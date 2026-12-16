@@ -2,12 +2,12 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 
 import {
-  getSeriesIndexForShot,
   getMatchSeriesShotCounts,
   type CompetitionTypeDefinition,
   type RankingShotEvidence,
 } from '@/shared/competitionTypes';
 
+import { seriesIndexOfShot, type QualificationSeriesLayout } from '../domain/FiledSeriesLayout';
 import type { FinalResult } from '../domain/FinalResult';
 import type { Result } from '../domain/Result';
 
@@ -94,9 +94,13 @@ export const noResultScoreCorrections: IResultScoreCorrectionSource = {
 export function qualificationCorrectionBasis(
   result: Result,
   history: QualificationScoreOverlayHistory,
-  base: ReturnType<typeof applyQualificationScoreOverlays> = applyQualificationScoreOverlays(result, history),
+  layout: QualificationSeriesLayout,
+  base: ReturnType<typeof applyQualificationScoreOverlays> = applyQualificationScoreOverlays(result, history, layout),
 ): ScoreCorrectionBasis {
-  const size = result.shots.length / result.seriesScores.length;
+  // An irregular row keeps its even share as its stored bases record it, and cannot be corrected.
+  const seriesShotCounts = layout.irregular ? result.seriesScores.map(() => layout.evenShare) : layout.seriesShotCounts;
+  const seriesIndexOf = (index: number) =>
+    layout.irregular ? Math.floor(index / layout.evenShare) : seriesIndexOfShot(layout.seriesShotCounts, index);
   return {
     resultScope: 'QUALIFICATION',
     resultId: result.id.value,
@@ -105,7 +109,7 @@ export function qualificationCorrectionBasis(
     relayNumber: result.relayNumber,
     competitionId: result.sourceCompetitionId,
     sourceRevision: sha256Json([base.sourceDigest, history.revision]),
-    seriesShotCounts: result.seriesScores.map(() => size),
+    seriesShotCounts: [...seriesShotCounts],
     shots: base.shotsX10.map((scoreX10, index) => ({
       scoreX10,
       ranking: base.rankingShots[index] ?? {
@@ -113,10 +117,10 @@ export function qualificationCorrectionBasis(
         ringScore: Math.floor(scoreX10 / 10),
         decimalScore: null,
         innerTen: null,
-        seriesIndex: Math.floor(index / size),
+        seriesIndex: seriesIndexOf(index),
       },
     })),
-    issues: [...base.issues, ...(!Number.isInteger(size) || size <= 0 ? ['Reconcile the source series layout'] : [])],
+    issues: [...base.issues, ...(layout.irregular ? ['Reconcile the source series layout'] : [])],
   };
 }
 /**
@@ -148,14 +152,9 @@ export function finalCorrectionBasis(result: FinalResult, seriesShotCounts: read
         ringScore: Math.floor(score),
         decimalScore: null,
         innerTen: null,
-        seriesIndex: correctionSeriesIndex(seriesShotCounts, index),
+        seriesIndex: seriesIndexOfShot(seriesShotCounts, index),
       },
     })),
     issues: [],
   };
-}
-export function correctionSeriesIndex(counts: readonly number[], shotIndex: number): number {
-  const index = getSeriesIndexForShot(counts, shotIndex);
-  if (index === null) throw new Error('Shot does not belong to the source series layout');
-  return index;
 }

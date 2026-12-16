@@ -4,6 +4,12 @@ export { assembleRankingEvidence } from './domain/RankingEvidenceAssembler';
 export { rankWithTies } from './domain/rankWithTies';
 export { qualificationScoreSourceDigest } from './application/QualificationScoreOverlaySource';
 export * from './application/ResultScoreCorrectionSource';
+export {
+  finalSeriesLayout,
+  qualificationSeriesLayout,
+  seriesIndexOfShot,
+  type QualificationSeriesLayout,
+} from './domain/FiledSeriesLayout';
 export type { IResultDisplayReader, ResultDisplayProjection } from './application/ResultDisplayProjection';
 export type {
   IQualificationScoreOverlaySource,

@@ -3,19 +3,17 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import type { IEventRepository } from '@/main/modules/championship';
 import {
   finalCorrectionBasis,
+  finalSeriesLayout,
   filedResultUnitIssues,
   qualificationCorrectionBasis,
+  qualificationSeriesLayout,
   type IFinalResultRepository,
   type IResultRepository,
   type IQualificationScoreOverlaySource,
   type ScoreCorrectionBasis,
 } from '@/main/modules/results';
 import { getTargetExaminationState, type ITargetExaminationRepository } from '@/main/modules/target-examinations';
-import {
-  getAvailableSeriesShotCounts,
-  getMatchSeriesShotCounts,
-  type CompetitionTypeRegistry,
-} from '@/shared/competitionTypes';
+import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 
 import type { IScoreCorrectionTargetSource, IScoreCorrectionCaseSource } from '../domain/ScoreCorrection';
 import { sha256Json } from '@/main/domain/sha256Json';
@@ -36,16 +34,13 @@ export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTarget
     const event = this.events.findById(result.eventId.value);
     if (!event) throw new Error('Result event not found');
     const definition = this.registry.get(event.eventType.value);
-    const basis =
-      scope === 'QUALIFICATION'
-        ? qualificationCorrectionBasis(qualification!, this.qualificationOverlays.forResult(qualification!))
-        : finalCorrectionBasis(
-            final!,
-            getAvailableSeriesShotCounts(
-              getMatchSeriesShotCounts(definition),
-              final!.stage1Shots.length + final!.stage2Shots.length,
-            ),
-          );
+    const basis = qualification
+      ? qualificationCorrectionBasis(
+          qualification,
+          this.qualificationOverlays.forResult(qualification),
+          qualificationSeriesLayout(qualification),
+        )
+      : finalCorrectionBasis(final!, finalSeriesLayout(definition, final!));
     if (
       !basis.shots.length ||
       basis.seriesShotCounts.some((count) => !Number.isInteger(count) || count < 1) ||

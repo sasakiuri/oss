@@ -4,6 +4,7 @@ import { EventId, Participant, ParticipantId } from '@/main/modules/championship
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
 import { applyQualificationScoreOverlays } from '@/main/modules/results/application/QualificationScoreOverlaySource';
 import { qualificationCorrectionBasis } from '@/main/modules/results/application/ResultScoreCorrectionSource';
+import { qualificationSeriesLayout } from '@/main/modules/results/domain/FiledSeriesLayout';
 import { ScoringDecisionTargetResolver } from '@/main/modules/results/application/ScoringDecisionTargetResolver';
 import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
@@ -70,14 +71,14 @@ describe('filed Qualification series layout as each reader sees it', () => {
   });
 
   it('bases a correction on even series and refuses a row that does not divide', () => {
-    const even = qualificationCorrectionBasis(row(60, 6), noOverlays);
+    const even = qualificationCorrectionBasis(row(60, 6), noOverlays, qualificationSeriesLayout(row(60, 6)));
     expect(even.seriesShotCounts).toEqual([10, 10, 10, 10, 10, 10]);
     expect(even.issues).toEqual([]);
     expect(even.shots.map((shot) => shot.ranking.seriesIndex)).toEqual(
       Array.from({ length: 60 }, (_, index) => Math.floor(index / 10)),
     );
 
-    const uneven = qualificationCorrectionBasis(row(25, 3), noOverlays);
+    const uneven = qualificationCorrectionBasis(row(25, 3), noOverlays, qualificationSeriesLayout(row(25, 3)));
     expect(uneven.seriesShotCounts).toEqual([25 / 3, 25 / 3, 25 / 3]);
     expect(uneven.issues).toEqual(['Reconcile the source series layout']);
     expect(uneven.shots.map((shot) => shot.ranking.seriesIndex)).toEqual(
@@ -91,7 +92,8 @@ describe('filed Qualification series layout as each reader sees it', () => {
       active: [
         {
           id: 'overlay-1',
-          sourceDigest: applyQualificationScoreOverlays(result, noOverlays).sourceDigest,
+          sourceDigest: applyQualificationScoreOverlays(result, noOverlays, qualificationSeriesLayout(result))
+            .sourceDigest,
           seriesIndex: 1,
           shotsX10,
           rankingShots: shotsX10.map((scoreX10) => ({
@@ -107,7 +109,11 @@ describe('filed Qualification series layout as each reader sees it', () => {
       ],
     });
     const even = row(60, 6);
-    const applied = applyQualificationScoreOverlays(even, replacement(even, Array<number>(10).fill(95)));
+    const applied = applyQualificationScoreOverlays(
+      even,
+      replacement(even, Array<number>(10).fill(95)),
+      qualificationSeriesLayout(even),
+    );
     expect(applied.issues).toEqual([]);
     expect(applied.seriesScoresX10).toEqual([1000, 950, 1000, 1000, 1000, 1000]);
     expect(applied.shotsX10.slice(10, 20)).toEqual(Array<number>(10).fill(95));
@@ -117,7 +123,11 @@ describe('filed Qualification series layout as each reader sees it', () => {
     expect(applied.rankingShots.slice(10, 20).map((shot) => shot.decimalScore)).toEqual(Array<number>(10).fill(9.5));
 
     const uneven = row(25, 3);
-    const held = applyQualificationScoreOverlays(uneven, replacement(uneven, Array<number>(9).fill(95)));
+    const held = applyQualificationScoreOverlays(
+      uneven,
+      replacement(uneven, Array<number>(9).fill(95)),
+      qualificationSeriesLayout(uneven),
+    );
     expect(held.issues).toEqual(['Score application overlay-1 requires reconciliation']);
     expect(held.seriesScoresX10).toEqual([900, 900, 700]);
   });
