@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { equipmentRegistryService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { EquipmentDetails, EquipmentRegistryWorkspace } from '@/shared/ipc/contracts';
+import type { EquipmentDetails } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { Input } from '../shared/common/Input';
+
+import { useEquipmentRegistry } from './useEquipmentRegistry';
 
 const blankEquipment: EquipmentDetails = {
   athleteIdentityId: '',
@@ -40,7 +39,6 @@ function localDate() {
 
 export function EquipmentRegistryPanel({ championshipId }: { championshipId: string }) {
   const registrationSection = useRef<HTMLDetailsElement>(null);
-  const [workspace, setWorkspace] = useState<EquipmentRegistryWorkspace | null>(null);
   const [asOfDate, setAsOfDate] = useState(localDate);
   const [testingDate, setTestingDate] = useState(localDate);
   const [officialName, setOfficialName] = useState('');
@@ -53,38 +51,9 @@ export function EquipmentRegistryPanel({ championshipId }: { championshipId: str
   const [calibrationIds, setCalibrationIds] = useState<string[]>([]);
   const [instrument, setInstrument] = useState('');
   const [reference, setReference] = useState('');
-  const { busy, error, setError, run: perform } = useAsyncAction();
-  useEffect(() => {
-    let disposed = false;
-    setWorkspace(null);
-    equipmentRegistryService
-      .getWorkspace({ championshipId, asOfDate })
-      .then((response) => {
-        if (disposed) return;
-        if (response.success) {
-          setWorkspace(response.data);
-          setError(null);
-        } else setError(response.error.message);
-      })
-      .catch((error: unknown) => {
-        if (!disposed) setError(String(error));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [championshipId, asOfDate]);
+  const { workspace, busy, error, commands } = useEquipmentRegistry(championshipId, asOfDate);
   const scope = { championshipId, asOfDate, expectedRevision: workspace?.revision ?? 0, officialName, statement };
   const canRecord = Boolean(workspace && officialName.trim() && statement.trim() && !busy);
-  function run(
-    operation: () => ReturnType<typeof equipmentRegistryService.saveEquipment>,
-    onSaved?: (data: EquipmentRegistryWorkspace) => void,
-  ) {
-    return perform(async () => {
-      const saved = unwrap(await operation());
-      setWorkspace(saved);
-      onSaved?.(saved);
-    });
-  }
   const withdrawn = new Set(
     workspace?.entries.flatMap((entry) => (entry.kind === 'WITHDRAWAL' ? [entry.withdrawsId] : [])),
   );
@@ -92,12 +61,7 @@ export function EquipmentRegistryPanel({ championshipId }: { championshipId: str
     <section className="space-y-4 p-4" aria-label="Equipment register">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold">Equipment register and voluntary inspections</h3>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy}
-          onClick={() => void run(() => equipmentRegistryService.getWorkspace({ championshipId, asOfDate }))}
-        >
+        <Button variant="secondary" size="sm" disabled={busy} onClick={() => void commands.reload()}>
           Reload register
         </Button>
       </div>
@@ -181,13 +145,10 @@ export function EquipmentRegistryPanel({ championshipId }: { championshipId: str
           <Button
             disabled={!canRecord || !details.athleteIdentityId || !details.description.trim()}
             onClick={() =>
-              void run(
-                () => equipmentRegistryService.saveEquipment({ ...scope, equipmentId, details }),
-                (data) => {
-                  const saved = data.entries.at(-1);
-                  if (saved?.kind === 'EQUIPMENT') setEquipmentId(saved.equipmentId);
-                },
-              )
+              void commands.saveEquipment({ ...scope, equipmentId, details }, (data) => {
+                const saved = data.entries.at(-1);
+                if (saved?.kind === 'EQUIPMENT') setEquipmentId(saved.equipmentId);
+              })
             }
           >
             {equipmentId ? 'Save equipment amendment' : 'Register equipment'}
@@ -220,11 +181,7 @@ export function EquipmentRegistryPanel({ championshipId }: { championshipId: str
             <Input label="Calibration evidence reference" value={reference} onChange={setReference} />
             <Button
               disabled={!canRecord || !instrument.trim() || !reference.trim()}
-              onClick={() =>
-                void run(() =>
-                  equipmentRegistryService.recordCalibration({ ...scope, testingDate, instrument, reference }),
-                )
-              }
+              onClick={() => void commands.recordCalibration({ ...scope, testingDate, instrument, reference })}
             >
               Record calibration
             </Button>
@@ -294,16 +251,14 @@ export function EquipmentRegistryPanel({ championshipId }: { championshipId: str
           <Button
             disabled={!canRecord || !inspectionEquipmentId || !testedItems.trim()}
             onClick={() =>
-              void run(() =>
-                equipmentRegistryService.recordInspection({
-                  ...scope,
-                  equipmentId: inspectionEquipmentId,
-                  testingDate,
-                  outcome,
-                  testedItems,
-                  calibrationIds,
-                }),
-              )
+              void commands.recordInspection({
+                ...scope,
+                equipmentId: inspectionEquipmentId,
+                testingDate,
+                outcome,
+                testedItems,
+                calibrationIds,
+              })
             }
           >
             Record equipment inspection
@@ -399,7 +354,7 @@ export function EquipmentRegistryPanel({ championshipId }: { championshipId: str
                 variant="secondary"
                 size="sm"
                 disabled={!canRecord}
-                onClick={() => void run(() => equipmentRegistryService.withdraw({ ...scope, withdrawsId: entry.id }))}
+                onClick={() => void commands.withdraw({ ...scope, withdrawsId: entry.id })}
               >
                 Withdraw record
               </Button>
