@@ -143,23 +143,23 @@ describe('publication journal rules on replay', () => {
     [
       'a repeated protest reference',
       [first, protest(first, 'P-1'), protest(first, 'P-1', minutes(7))],
-      'Duplicate protest reference P-1',
+      'Protest P-1 is already registered',
     ],
-    ['a resolution of an unknown protest', [first, resolution(first, 'P-9')], 'Cannot resolve unknown protest P-9'],
+    ['a resolution of an unknown protest', [first, resolution(first, 'P-9')], 'Protest P-9 is not registered'],
     [
       'a second resolution',
       [first, protest(first, 'P-1'), resolution(first, 'P-1'), resolution(first, 'P-1', minutes(7))],
       'Protest P-1 is already resolved',
     ],
     [
-      'a resolution after Official',
+      'a resolution of an unknown protest after Official',
       [first, official(first), resolution(first, 'P-9', minutes(16))],
-      'Official results cannot have an unresolved protest',
+      'Protest P-9 is not registered',
     ],
     [
       'a second Official publication',
       [first, official(first), official(first, minutes(16))],
-      `Preliminary publication ${first.id} is already official`,
+      'Results are already official',
     ],
     [
       'an Official publication of another revision',

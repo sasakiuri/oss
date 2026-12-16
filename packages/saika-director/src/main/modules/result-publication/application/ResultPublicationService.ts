@@ -158,7 +158,7 @@ export class ResultPublicationService {
       protestEndsAt: new Date(input.protestEndsAt),
       recordedAt: this.clock.now(),
     });
-    if (entry) this.repository.append(entry, String(publication.entries.length));
+    if (entry) this.commit(publication.with(entry));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -172,7 +172,7 @@ export class ResultPublicationService {
       protestReference: input.protestReference,
       registeredAt: this.clock.now(),
     });
-    this.repository.append(entry, String(publication.entries.length));
+    this.commit(publication.with(entry));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -190,7 +190,7 @@ export class ResultPublicationService {
       officialName: input.officialName,
       resolvedAt: this.clock.now(),
     });
-    this.repository.append(entry, String(publication.entries.length));
+    this.commit(publication.with(entry));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -264,14 +264,21 @@ export class ResultPublicationService {
     entry: ResultPublicationEntry,
     readiness: ResultPublicationReadiness,
   ): ResultPublicationView {
-    const committed = ResultPublication.reconstruct(entry.eventId, entry.resultScope, [...publication.entries, entry]);
+    const committed = publication.with(entry);
     const result = this.describe(committed, readiness, entry.recordedAt);
-    this.repository.append(entry, String(publication.entries.length), {
+    this.commit(committed, {
       ...command,
       summary: toPublicationSummary(result),
       ...(entry.type === 'OFFICIAL_PUBLISHED' ? { officialRows: result.currentRows } : {}),
     });
     return result;
+  }
+
+  /** Stores the entry by which the domain extended the loaded journal, against that journal's revision. */
+  private commit(committed: ResultPublication, command?: PublicationCommandResult): void {
+    const entry = committed.entries.at(-1);
+    if (!entry) throw new Error('No publication entry to store');
+    this.repository.append(entry, String(committed.entries.length - 1), command);
   }
 
   private readCommand(key: string, digest: string): ResultPublicationView | null {
