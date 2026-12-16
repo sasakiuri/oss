@@ -2,6 +2,7 @@
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { codedError } from '@/shared/errors/codedError';
 
 import type {
   ActivateLaneSafetyStopInput,
@@ -11,6 +12,8 @@ import type {
 } from '../domain/ILaneSafetyStopControl';
 import type { ILaneSafetyStopRepository } from '../domain/ILaneSafetyStopRepository';
 import { LaneSafetyStopState } from '../domain/LaneSafetyStopState';
+
+import { currentLaneSafetyState } from './toLaneSafetyStateDto';
 
 /**
  * Fail-safe, competition-independent safety latch.
@@ -84,7 +87,7 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
       this.repository.appendStopped(stopped);
     } catch (cause) {
       this.pendingStop = stopped;
-      this.emit(stopped, 'STOP_REQUEST_UNRECORDED');
+      this.emit(stopped);
       throw this.unrecordedError(cause);
     }
     this.pendingStop = undefined;
@@ -131,36 +134,20 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
   }
 
   private unrecordedError(cause?: unknown): Error {
-    return Object.assign(
-      new Error('Stop request unrecorded. Equipment status is unknown. Follow the venue emergency procedure.', {
-        cause,
-      }),
-      {
-        code: 'STOP_REQUEST_UNRECORDED',
-      },
+    return codedError(
+      'STOP_REQUEST_UNRECORDED',
+      'Stop request unrecorded. Equipment status is unknown. Follow the venue emergency procedure.',
+      { cause },
     );
   }
 
-  private emit(
-    state: LaneSafetyStopState,
-    status: LaneSafetyStopState['status'] | 'STOP_REQUEST_UNRECORDED' = state.status,
-  ): void {
+  /** Reports the latch after `state` became the recorded state or the unrecorded STOP request. */
+  private emit(state: LaneSafetyStopState): void {
     this.eventBus.emit({
       type: 'SafetyStopChanged',
       timestamp: Date.now(),
       aggregateId: state.safetyStopId,
-      safetyStopId: state.safetyStopId,
-      status,
-      reason: state.reason,
-      stoppedBy: state.stoppedBy,
-      stoppedAt: state.stoppedAt.getTime(),
-      competitionId: state.timerSnapshot?.competitionId ?? null,
-      remainingSeconds: state.timerSnapshot?.remainingSeconds ?? null,
-      totalSeconds: state.timerSnapshot?.totalSeconds ?? null,
-      frozenAt: state.timerSnapshot?.frozenAt.getTime() ?? null,
-      clearedBy: state.clearedBy,
-      clearanceReason: state.clearanceReason,
-      clearedAt: state.clearedAt?.getTime() ?? null,
+      state: currentLaneSafetyState(this),
     });
   }
 }

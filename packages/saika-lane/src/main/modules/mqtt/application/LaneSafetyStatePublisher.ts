@@ -4,7 +4,7 @@ import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { LaneSafetyStatePayload } from '@sasakiuri/saika-protocol/LaneState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
-import { toLaneSafetyStateDto, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
+import { currentLaneSafetyState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
@@ -31,11 +31,14 @@ export class LaneSafetyStatePublisher {
   }
 
   private async publishCurrentStateNow(): Promise<void> {
-    if (!this.mqttClient.isConnected() || this.safetyStopControl.unrecordedStop) return;
+    const state = currentLaneSafetyState(this.safetyStopControl);
+    // The retained topic carries recorded states only; Director sees the missing STOP in the command ACK.
+    if (!this.mqttClient.isConnected() || state.status === 'STOP_REQUEST_UNRECORDED') return;
     const laneId = readMirroredLaneId(this.storage);
     const payload = {
       laneId,
-      ...toLaneSafetyStateDto(this.safetyStopControl.getState()),
+      ...state,
+      status: state.status,
       publishedAt: new Date().toISOString(),
     } satisfies LaneSafetyStatePayload;
     await this.mqttClient.publish(mqttTopics.laneSafetyState(laneId), JSON.stringify(payload), {

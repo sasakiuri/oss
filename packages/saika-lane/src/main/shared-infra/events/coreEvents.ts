@@ -14,6 +14,7 @@ import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { ShotAcquisitionContext } from '@/main/modules/session/domain/ShotAcquisitionContext';
 import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { TimedTargetState } from '@/main/modules/timed-target';
+import type { LaneSafetyStateDto } from '@/shared/ipc/contracts';
 
 import type { DomainEvent } from './EventBus';
 
@@ -142,18 +143,8 @@ export interface CompetitionInterruptionChangedEvent extends DomainEvent {
 
 export interface SafetyStopChangedEvent extends DomainEvent {
   readonly type: 'SafetyStopChanged';
-  readonly safetyStopId: string;
-  readonly status: 'STOPPED' | 'CLEAR' | 'STOP_REQUEST_UNRECORDED';
-  readonly reason: string;
-  readonly stoppedBy: string;
-  readonly stoppedAt: number;
-  readonly competitionId: string | null;
-  readonly remainingSeconds: number | null;
-  readonly totalSeconds: number | null;
-  readonly frozenAt: number | null;
-  readonly clearedBy: string | null;
-  readonly clearanceReason: string | null;
-  readonly clearedAt: number | null;
+  /** The latch as `currentLaneSafetyState` reports it after the change. */
+  readonly state: LaneSafetyStateDto;
 }
 
 export interface ShotObservationRoutedEvent extends DomainEvent {
