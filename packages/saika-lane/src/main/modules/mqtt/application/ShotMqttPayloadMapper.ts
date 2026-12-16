@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionShotPayload } from '@sasakiuri/saika-protocol/Shots';
 
+import type { CompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { Shot } from '@/main/modules/session/domain/Shot';
-
-import type { CompetitionShotPlacement } from './ShotCompetitionPlacement';
 
 /**
  * Score evidence sent over MQTT.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AR60_FINAL } from '@/main/modules/competition/domain/competitionTypes';
-import { resolveCompetitionShotPlacement } from '@/main/modules/mqtt/application/ShotCompetitionPlacement';
+import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';

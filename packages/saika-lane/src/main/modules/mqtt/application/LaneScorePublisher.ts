@@ -9,6 +9,7 @@ import { projectShotResult, type ShotResultProjectionCapability } from '@sasakiu
 import { isRecordedMatchSeries } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -20,7 +21,6 @@ import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { readLaneAssignment, readRegisteredSessionAssignment } from './LaneAssignmentPublisher';
-import { resolveCompetitionShotPlacement } from './ShotCompetitionPlacement';
 
 type LaneScoreStage = LaneScorePayload['stages'][number];
 
