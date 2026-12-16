@@ -837,17 +837,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/renderer/presentation/features/shared/layout/StatusBar.tsx",
-    "to": "src/renderer/presentation/stores/system/connection.store.ts",
-    "unresolvedTo": "../../../stores/system/connection.store",
-    "dependencyTypes": ["local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/renderer/presentation/features/squadding/SquaddingPanel.tsx",
     "to": "src/renderer/services/index.ts",
     "unresolvedTo": "@/renderer/services",
