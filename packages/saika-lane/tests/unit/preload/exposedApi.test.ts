@@ -18,8 +18,9 @@ vi.mock('electron', () => ({
   ipcRenderer: { invoke: electron.invoke, on: electron.on, removeListener: electron.removeListener },
 }));
 
+import { buildPreloadAPI } from '@/preload/buildPreloadAPI';
 import '@/preload/preload';
-import { eventsContract } from '@/shared/ipc/contracts';
+import { SHOT_INJECTION_ENV, eventsContract } from '@/shared/ipc/contracts';
 
 const PROBE = { probe: true };
 
@@ -28,14 +29,13 @@ const expectedInvocations: Record<string, unknown[]> = {
   'startup.getStartupState': ['query:getStartupState'],
   'startup.setAsideSavedRun': ['command:setAsideSavedRun'],
   'startup.retryStartup': ['command:retryStartup'],
-  'commands.recordShot': ['command:recordShot', PROBE],
-  'commands.switchMode': ['command:switchMode', PROBE],
+  'session.switchMode': ['command:switchMode', PROBE],
   'usb.connect': ['usb:connect', PROBE],
   'usb.disconnect': ['usb:disconnect', PROBE],
   'usb.listPorts': ['usb:listPorts'],
   'usb.getDevicesByManufacturer': ['usb:getDevicesByManufacturer', PROBE],
-  'queries.getSessionScore': ['query:getSessionScore', PROBE],
-  'queries.getShotHistory': ['query:getShotHistory', PROBE],
+  'session.getSessionScore': ['query:getSessionScore', PROBE],
+  'session.getShotHistory': ['query:getShotHistory', PROBE],
   'competition.startCompetition': ['command:startCompetition', PROBE],
   'competition.startStage': ['command:startStage', PROBE],
   'competition.startNextSeries': ['command:startNextSeries', PROBE],
@@ -137,13 +137,12 @@ describe('exposed preload API', () => {
     expect(electron.exposeInMainWorld).toHaveBeenCalledExactlyOnceWith('electronAPI', api);
     expect(Object.fromEntries(Object.entries(api).map(([key, value]) => [key, typeof value]))).toEqual({
       appVersion: 'string',
-      commands: 'object',
       competition: 'object',
       hasNativeWindowFrame: 'boolean',
       mqtt: 'object',
       on: 'object',
-      queries: 'object',
       report: 'object',
+      session: 'object',
       settings: 'object',
       startup: 'object',
       timedTarget: 'object',
@@ -199,5 +198,24 @@ describe('exposed preload API', () => {
     expect(listener).toHaveBeenCalledExactlyOnceWith(PROBE);
     unsubscribe();
     expect(electron.removeListener).toHaveBeenCalledExactlyOnceWith(channel, handler);
+  });
+});
+
+describe('shot injection', () => {
+  it('is exposed only when main marked an unpackaged build', () => {
+    expect(api.shotInjection).toBeUndefined();
+    const previous = process.env[SHOT_INJECTION_ENV];
+    try {
+      process.env[SHOT_INJECTION_ENV] = '0';
+      expect(buildPreloadAPI().shotInjection).toBeUndefined();
+      process.env[SHOT_INJECTION_ENV] = '1';
+      const unpackaged = buildPreloadAPI();
+      electron.invoke.mockClear();
+      void unpackaged.shotInjection?.recordShot(PROBE as never);
+      expect(electron.invoke.mock.calls).toEqual([['command:recordShot', PROBE]]);
+    } finally {
+      if (previous === undefined) delete process.env[SHOT_INJECTION_ENV];
+      else process.env[SHOT_INJECTION_ENV] = previous;
+    }
   });
 });

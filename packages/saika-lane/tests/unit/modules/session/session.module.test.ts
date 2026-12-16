@@ -19,7 +19,7 @@ import { sessionEventForwarding } from '@/main/modules/session/application/sessi
 import { sessionModule } from '@/main/modules/session/session.module';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
-import { sessionContract } from '@/shared/ipc/contracts';
+import { sessionContract, shotInjectionContract } from '@/shared/ipc/contracts';
 
 import {
   createMockCommandBus,
@@ -64,6 +64,7 @@ describe('session.module', () => {
         'ipcRouter',
         'userDataPath',
         'shotObservationRepository',
+        'shotInjection',
       ]);
     });
   });
@@ -80,6 +81,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(output).toEqual({ eventForwarding: sessionEventForwarding });
@@ -96,6 +98,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(commandBus.register).toHaveBeenCalledTimes(3);
@@ -112,6 +115,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(commandBus.register).toHaveBeenCalledWith(RecordShotToken, expect.any(Function));
@@ -128,6 +132,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(commandBus.register).toHaveBeenCalledWith(SwitchModeToken, expect.any(Function));
@@ -144,6 +149,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(commandBus.register).toHaveBeenCalledWith(ResetSessionToken, expect.any(Function));
@@ -160,6 +166,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(queryBus.register).toHaveBeenCalledTimes(2);
@@ -176,6 +183,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(queryBus.register).toHaveBeenCalledWith(GetSessionScoreToken, expect.any(Function));
@@ -192,6 +200,7 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(queryBus.register).toHaveBeenCalledWith(GetShotHistoryToken, expect.any(Function));
@@ -208,9 +217,29 @@ describe('session.module', () => {
         applyShotProgress: vi.fn().mockResolvedValue(undefined),
         ipcRouter,
         userDataPath: '/tmp/test',
+        shotInjection: false,
       });
 
       expect(ipcRouter.register).toHaveBeenCalledTimes(1);
+      expect(ipcRouter.register).toHaveBeenCalledWith(sessionContract, expect.any(Object));
+    });
+
+    it('serves shot injection only in unpackaged builds', () => {
+      sessionModule.register({
+        shotObservationRepository: new SqliteShotObservationRepository(database),
+        commandBus,
+        queryBus,
+        eventBus,
+        sessionRepository,
+        competitionRepository: createMockCompetitionRepository(),
+        applyShotProgress: vi.fn().mockResolvedValue(undefined),
+        ipcRouter,
+        userDataPath: '/tmp/test',
+        shotInjection: true,
+      });
+
+      expect(ipcRouter.register).toHaveBeenCalledTimes(2);
+      expect(ipcRouter.register).toHaveBeenCalledWith(shotInjectionContract, expect.any(Object));
       expect(ipcRouter.register).toHaveBeenCalledWith(sessionContract, expect.any(Object));
     });
   });

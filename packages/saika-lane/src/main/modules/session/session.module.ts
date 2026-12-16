@@ -4,7 +4,7 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
-import { sessionContract } from '@/shared/ipc/contracts';
+import { sessionContract, shotInjectionContract } from '@/shared/ipc/contracts';
 
 import { createGetSessionScoreHandler } from './application/handlers/GetSessionScoreHandler';
 import { createGetShotHistoryHandler } from './application/handlers/GetShotHistoryHandler';
@@ -36,6 +36,7 @@ export const sessionModule = defineModule({
     'ipcRouter',
     'userDataPath',
     'shotObservationRepository',
+    'shotInjection',
   ],
   register({
     commandBus,
@@ -47,6 +48,7 @@ export const sessionModule = defineModule({
     ipcRouter,
     userDataPath,
     shotObservationRepository,
+    shotInjection,
   }) {
     const scoreService = new ScoreCalculationServiceImpl();
     const discrepancyLogger = new CsvScoreDiscrepancyLogger();
@@ -72,7 +74,8 @@ export const sessionModule = defineModule({
     );
 
     // Register IPC handlers via IpcRouter
-    const sessionHandlers: InferHandlers<typeof sessionContract> = {
+    // E2E records shots without a target; the command skips shot routing, so installers never serve it.
+    const shotInjectionHandlers: InferHandlers<typeof shotInjectionContract> = {
       recordShot: async (input) => {
         const impactPoint =
           input.impactPoint !== null ? new ImpactPoint(input.impactPoint.x, input.impactPoint.y) : null;
@@ -94,7 +97,10 @@ export const sessionModule = defineModule({
             : {}),
         });
       },
+    };
+    if (shotInjection) ipcRouter.register(shotInjectionContract, shotInjectionHandlers);
 
+    const sessionHandlers: InferHandlers<typeof sessionContract> = {
       switchMode: async (input) => {
         const mode = Mode.fromValue(input.mode);
 

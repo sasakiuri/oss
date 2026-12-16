@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-export { sessionContract } from './session.contract';
+export { SHOT_INJECTION_ENV, sessionContract, shotInjectionContract } from './session.contract';
 export type {
   Discipline,
   GetSessionScoreInput,

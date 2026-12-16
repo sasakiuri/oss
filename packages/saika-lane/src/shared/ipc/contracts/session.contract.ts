@@ -98,9 +98,6 @@ const ShotHistoryDtoSchema = z.object({
 // ============================================================
 
 export const sessionContract = defineContract('session', {
-  recordShot: command(RecordShotInputSchema, CommandResponseSchema, {
-    channel: 'command:recordShot',
-  }),
   switchMode: command(SwitchModeInputSchema, CommandResponseSchema, {
     channel: 'command:switchMode',
   }),
@@ -111,6 +108,19 @@ export const sessionContract = defineContract('session', {
     channel: 'query:getShotHistory',
   }),
 });
+
+/**
+ * Records a shot without a target, for E2E tests. Main registers it and the preload exposes it only in unpackaged
+ * builds (development and E2E); the shot bypasses target shot routing.
+ */
+export const shotInjectionContract = defineContract('shotInjection', {
+  recordShot: command(RecordShotInputSchema, CommandResponseSchema, {
+    channel: 'command:recordShot',
+  }),
+});
+
+/** Set by main before it opens a window: '1' in unpackaged builds, which expose shotInjectionContract. */
+export const SHOT_INJECTION_ENV = 'SAIKA_LANE_SHOT_INJECTION';
 
 // ============================================================
 // Exported inferred types

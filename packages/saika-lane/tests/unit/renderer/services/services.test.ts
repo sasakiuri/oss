@@ -47,11 +47,11 @@ const cases = [
   ...sameNamed('connectionService', connectionService, 'usb'),
   ...sameNamed('mqttService', mqttService, 'mqtt'),
   ...sameNamed('reportService', reportService, 'report'),
-  ...sameNamed('sessionService', { switchMode: sessionService.switchMode }, 'commands'),
+  ...sameNamed('sessionService', { switchMode: sessionService.switchMode }, 'session'),
   ...sameNamed(
     'sessionService',
     { getSessionScore: sessionService.getSessionScore, getShotHistory: sessionService.getShotHistory },
-    'queries',
+    'session',
   ),
   ...sameNamed('settingsService', settingsService, 'settings', SETTINGS_SAVE_ADAPTERS),
   ...sameNamed('startupService', startupService, 'startup'),

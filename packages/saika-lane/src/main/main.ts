@@ -12,6 +12,7 @@ import { app, BrowserWindow } from 'electron';
 import { createMainWindow } from '@/main/createMainWindowOptions';
 import { focusMainWindow } from '@/main/focusStartupWindow';
 import { getLogger, Logger } from '@/main/shared-infra/logging';
+import { SHOT_INJECTION_ENV } from '@/shared/ipc/contracts';
 
 import { createLaneApp } from './composition/createLaneApp';
 
@@ -28,6 +29,9 @@ const isWsl =
   process.platform === 'linux' &&
   (Boolean(process.env.WSL_DISTRO_NAME) || release().toLowerCase().includes('microsoft'));
 process.env.SAIKA_LANE_NATIVE_WINDOW_FRAME = isWsl ? '1' : '0';
+// Only unpackaged builds (development and E2E) can record shots without a target; installers never can.
+const shotInjection = !app.isPackaged;
+process.env[SHOT_INJECTION_ENV] = shotInjection ? '1' : '0';
 
 if (isWsl) {
   app.commandLine.appendSwitch('ozone-platform', 'x11');
@@ -84,6 +88,7 @@ function startLane(): void {
       userDataPath: app.getPath('userData'),
       preloadPath: join(appDir, '../preload/preload.mjs'),
       rendererDirectory: join(appDir, '../renderer'),
+      shotInjection,
     });
   });
 
