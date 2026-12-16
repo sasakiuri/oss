@@ -8,6 +8,8 @@ export interface ElectronMainMock {
   userDataPath: string;
   didFinishLoad: (() => void) | null;
   closeHandler: CloseHandler | null;
+  /** The window's `closed` handlers, in registration order. */
+  closedHandlers: (() => void)[];
   showMessageBox: Mock;
 }
 
@@ -16,6 +18,7 @@ export function createElectronMainMock(userDataPath: string): ElectronMainMock {
     userDataPath,
     didFinishLoad: null,
     closeHandler: null,
+    closedHandlers: [],
     showMessageBox: vi.fn().mockResolvedValue({ response: 1 }),
   };
 }
@@ -45,7 +48,11 @@ export function mockElectronMain(electron: ElectronMainMock): void {
           electron.closeHandler = callback;
         }
       });
-      once = vi.fn();
+      once = vi.fn((event: string, callback: () => void) => {
+        if (event === 'closed') {
+          electron.closedHandlers.push(callback);
+        }
+      });
       close = vi.fn();
       destroy = vi.fn();
       minimize = vi.fn();

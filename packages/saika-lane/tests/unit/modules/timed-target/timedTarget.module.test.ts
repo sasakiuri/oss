@@ -3,6 +3,7 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
+import { timedTargetEventForwarding } from '@/main/modules/timed-target/application/timedTargetEventForwarding';
 import { timedTargetModule } from '@/main/modules/timed-target/timedTarget.module';
 import { TimingProfileService } from '@/main/modules/timing-profiles';
 import { DEFAULT_TIMED_TARGET_TIMING_SETTINGS } from '@/main/modules/timing-profiles/domain/DefaultTimingSettings';
@@ -20,7 +21,7 @@ describe('shot timing settings', () => {
     const storage = createMockStorage();
     const ipcRouter = createMockIpcRouter();
     const competitionRepository = createMockCompetitionRepository();
-    timedTargetModule.register({
+    const output = timedTargetModule.register({
       ipcRouter,
       timingProfileService: new TimingProfileService(new StoredTimingProfiles(storage), {
         connection: () => null,
@@ -29,8 +30,12 @@ describe('shot timing settings', () => {
       timedTargetControl: { getState: vi.fn(), cancel: vi.fn() } as unknown as ITimedTargetControl,
     });
     const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as InferHandlers<typeof timedTargetContract>;
-    return { storage, competitionRepository, handlers };
+    return { storage, competitionRepository, handlers, output };
   }
+
+  it('forwards timed target sequence changes to the renderer', () => {
+    expect(setup().output).toEqual({ eventForwarding: timedTargetEventForwarding });
+  });
 
   it('starts with unknown measured bounds and stores a validated installation setting', async () => {
     const { storage, handlers } = setup();

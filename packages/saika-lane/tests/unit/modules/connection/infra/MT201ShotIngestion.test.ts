@@ -27,6 +27,7 @@ import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventFor
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { eventsContract } from '@/shared/ipc/contracts';
 
+import { laneEventForwarding } from '../../../../helpers/laneEventForwarding';
 import { createIdleShotRoutingReaders, createMockCompetitionRepository } from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -54,10 +55,14 @@ describe('MT-201 shot ingestion', () => {
     const recorded = vi.fn();
     events.on('ShotRecorded', recorded);
     const send = vi.fn();
-    new ContractEventForwarder(events, {
-      isDestroyed: () => false,
-      webContents: { send },
-    } as unknown as BrowserWindow).start();
+    new ContractEventForwarder(
+      events,
+      {
+        isDestroyed: () => false,
+        webContents: { send },
+      } as unknown as BrowserWindow,
+      laneEventForwarding,
+    ).start();
     const commands = new CommandBus();
     commands.register(
       RecordShotToken,
