@@ -11,6 +11,7 @@ import type {
 } from '@/main/modules/irregular-shot-cases';
 import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
 import { RangeIncidentReport } from '@/main/modules/incident-reports/domain/RangeIncidentReport';
+import { RangeIncidentReportEntry } from '@/main/modules/incident-reports/domain/RangeIncidentReportEntry';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
@@ -327,6 +328,101 @@ describe('IrregularShotCaseService', () => {
         officialName: 'RO A',
       }),
     ).rejects.toThrow('cannot add evidence');
+  });
+
+  it('refuses resolution artifacts outside the case and flags them again at publication', async () => {
+    const { fixture, value } = await openCase();
+    const resolve = (overrides: { incidentReportId?: string; scoringDecisionIds?: string[] } = {}) =>
+      fixture.service.appendEntry({
+        caseId: value.id,
+        type: 'RESOLVED',
+        resolutionCode: 'CROSS_FIRE_CONFIRMED',
+        incidentReportId: REPORT_ID,
+        scoringDecisionIds: [DECISION_ID],
+        statement: 'Resolved.',
+        officialName: 'Jury A',
+        ...overrides,
+      });
+    const otherDecision = (id: string, changes: Partial<Parameters<typeof ScoringDecision.reconstruct>[0]>) =>
+      fixture.decisions.push(ScoringDecision.reconstruct({ ...fixture.decisions[0]!, id, ...changes }));
+    const voidReport = () => {
+      fixture.reportRepository.findEntriesByReportIds = (ids) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            [
+              RangeIncidentReportEntry.createVoid({
+                reportId: id,
+                statement: 'Filed against the wrong event',
+                officialName: 'Jury A',
+              }),
+            ],
+          ]),
+        );
+    };
+
+    await expect(resolve({ incidentReportId: crypto.randomUUID() })).rejects.toThrow(
+      'The linked Range Incident Report must belong to this event',
+    );
+    const unknownDecision = crypto.randomUUID();
+    await expect(resolve({ scoringDecisionIds: [unknownDecision] })).rejects.toThrow(
+      `Scoring decision ${unknownDecision} must belong to this event and result scope`,
+    );
+    const finalDecision = crypto.randomUUID();
+    otherDecision(finalDecision, { resultScope: 'FINAL' });
+    await expect(resolve({ scoringDecisionIds: [finalDecision] })).rejects.toThrow(
+      `Scoring decision ${finalDecision} must belong to this event and result scope`,
+    );
+    const foreignDecision = crypto.randomUUID();
+    otherDecision(foreignDecision, { sourceCompetitionId: crypto.randomUUID() });
+    await expect(resolve({ scoringDecisionIds: [foreignDecision] })).rejects.toThrow(
+      `Scoring decision ${foreignDecision} belongs to another competition`,
+    );
+    const revokedDecision = crypto.randomUUID();
+    otherDecision(revokedDecision, {});
+    otherDecision(crypto.randomUUID(), {
+      type: 'REVOCATION',
+      applicationPolicy: 'NONE',
+      seriesIndex: null,
+      shotIndex: null,
+      reversesDecisionId: revokedDecision,
+    });
+    await expect(resolve({ scoringDecisionIds: [revokedDecision] })).rejects.toThrow(
+      'A revoked scoring decision cannot resolve a case',
+    );
+
+    await resolve();
+    const blocker = new IrregularShotPublicationBlocker(
+      fixture.repository,
+      fixture.reportRepository,
+      fixture.decisionRepository,
+    );
+    voidReport();
+    expect(blocker.getIssues(EVENT_ID, 'QUALIFICATION')).toEqual([
+      `Irregular shot case ${value.id} references an unavailable Range Incident Report`,
+    ]);
+    otherDecision(crypto.randomUUID(), {
+      type: 'REVOCATION',
+      applicationPolicy: 'NONE',
+      seriesIndex: null,
+      shotIndex: null,
+      reversesDecisionId: DECISION_ID,
+    });
+    expect(blocker.getIssues(EVENT_ID, 'QUALIFICATION')).toEqual([
+      `Irregular shot case ${value.id} references an unavailable Range Incident Report`,
+      `Irregular shot case ${value.id} references a revoked scoring decision`,
+    ]);
+    await expect(
+      fixture.service.appendEntry({
+        caseId: value.id,
+        type: 'REOPENED',
+        statement: 'Reopened.',
+        officialName: 'Jury A',
+      }),
+    ).resolves.toMatchObject({ status: 'OPEN' });
+    await expect(resolve({ scoringDecisionIds: [] })).rejects.toThrow(
+      'A voided Range Incident Report cannot resolve a case',
+    );
   });
 
   it('blocks publication while open and again if a linked decision is revoked', async () => {
