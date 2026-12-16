@@ -86,6 +86,10 @@ vi.mock('@/renderer/services', () => ({
   },
 }));
 
+function selectRelay(value: string) {
+  fireEvent.change(screen.getByLabelText('Relay:'), { target: { value } });
+}
+
 function createResult(id: string, relayNumber: number, playerName: string): RankedResultDto {
   return {
     id,
@@ -320,6 +324,44 @@ describe('ResultsView', () => {
 
     await waitFor(() => expect(getByRelay).toHaveBeenCalledWith({ eventId: 'event-1', relayNumber: 1 }));
     expect(await screen.findByRole('option', { name: 'Relay 2' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a failed response', () => fail('Results unavailable'), 'Results unavailable', 'Results unavailable'],
+    [
+      'a failed response without an error',
+      () => ({ success: false }),
+      'Failed to load results',
+      'Failed to load relay results',
+    ],
+  ])(
+    'shows %s of the event or a relay as its message or fallback text',
+    async (_case, response, eventText, relayText) => {
+      getByEvent.mockResolvedValueOnce(response());
+      const { unmount } = render(<ResultsView eventId="event-1" />);
+      expect(await screen.findByText(eventText)).toBeInTheDocument();
+      unmount();
+
+      getByRelay.mockResolvedValueOnce(response());
+      render(<ResultsView eventId="event-1" />);
+      await screen.findByText('Relay Two Athlete');
+      selectRelay('2');
+      expect(await screen.findByText(relayText)).toBeInTheDocument();
+      expect(screen.queryByText('Relay Two Athlete')).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows a rejected read of the event or a relay without a message as its fallback text', async () => {
+    getByEvent.mockRejectedValueOnce('offline');
+    const { unmount } = render(<ResultsView eventId="event-1" />);
+    expect(await screen.findByText('Failed to load results')).toBeInTheDocument();
+    unmount();
+
+    getByRelay.mockRejectedValueOnce('offline');
+    render(<ResultsView eventId="event-1" />);
+    await screen.findByText('Relay Two Athlete');
+    selectRelay('2');
+    expect(await screen.findByText('Failed to load relay results')).toBeInTheDocument();
   });
 
   it('resets the relay filter when switching events', async () => {
