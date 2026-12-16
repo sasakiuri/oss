@@ -66,7 +66,9 @@ flow, message validation and persistence requirements.
 Unit tests run in two Vitest projects: `renderer` (jsdom) for
 `tests/unit/renderer/` and `main` (Node.js) for everything else. The Playwright
 E2E specs in `e2e/` launch the unpackaged build and record shots without a target
-through `window.electronAPI.shotInjection`, which installers do not expose.
+through `window.electronAPI.shotInjection` (`recordShot`). It exists only in
+unpackaged runs (`npm run dev` and E2E): main serves it only when the application
+is not packaged, so installers neither serve nor expose it.
 
 ## Data Storage
 
