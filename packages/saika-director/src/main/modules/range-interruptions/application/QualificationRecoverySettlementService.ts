@@ -9,7 +9,7 @@ import {
   type QualificationRecoverySettlementRecord,
   type QualificationRecoverySettlementRequest,
 } from '../domain/QualificationRecoverySettlement';
-import { blocksDecisionSupersession } from '../domain/QualificationRecoveryExecution';
+import { blocksDecisionSupersession } from '@/shared/rangeInterruptionLifecycle';
 import { requireQualificationSighting } from '../domain/QualificationSightingReadiness';
 import { requiredText } from '@/main/domain/guards';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
