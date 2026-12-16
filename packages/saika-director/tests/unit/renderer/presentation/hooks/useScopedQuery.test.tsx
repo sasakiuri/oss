@@ -1,8 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
+import {
+  useScopedQuery,
+  type ScopedQueryErrorClearing,
+  type ScopedQueryPolling,
+} from '@/renderer/presentation/hooks/useScopedQuery';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -165,5 +169,133 @@ describe('useScopedQuery', () => {
     await act(async () => discarded.reject(new Error('Discarded request')));
     expect(setError).not.toHaveBeenCalledWith('Discarded request');
     expect(result.current.data).toBe('kept');
+  });
+
+  it('describes a failure with describeFailure when it is given', async () => {
+    fetch.mockRejectedValueOnce(new Error('Ledger unavailable'));
+    renderHook(() => useScopedQuery('A', { fetch: () => fetch('A'), setError, describeFailure: String }));
+    await waitFor(() => expect(setError).toHaveBeenLastCalledWith('Error: Ledger unavailable'));
+  });
+
+  describe('clearsError', () => {
+    function renderClearing(clearsError: ScopedQueryErrorClearing) {
+      return renderHook(() => useScopedQuery('A', { fetch: () => fetch('A'), setError, clearsError }));
+    }
+
+    it.each([
+      ['onRequest', [[null], ['Ledger unavailable'], [null]]],
+      ['onSuccess', [['Ledger unavailable'], [null]]],
+      ['never', [['Ledger unavailable']]],
+    ] as const)('clears the error as %s says', async (clearsError, calls) => {
+      fetch.mockRejectedValueOnce(new Error('Ledger unavailable'));
+      const { result } = renderClearing(clearsError);
+      await waitFor(() => expect(setError).toHaveBeenCalledWith('Ledger unavailable'));
+      await act(() => result.current.reload());
+      expect(setError.mock.calls).toEqual(calls);
+    });
+
+    it.each([
+      ['onRequest', [[null]]],
+      ['onSuccess', [[null]]],
+      ['never', []],
+    ] as const)('lets a background request clear the error only when it succeeds (%s)', async (clearsError, calls) => {
+      const { result } = renderClearing(clearsError);
+      await waitFor(() => expect(result.current.data).toBe('data of A'));
+      setError.mockClear();
+      const pending = deferred<string>();
+      fetch.mockReturnValueOnce(pending.promise);
+      const background = result.current.reloadInBackground();
+      expect(result.current.loading).toBe(false);
+      expect(setError).not.toHaveBeenCalled();
+      await act(async () => {
+        pending.resolve('refreshed');
+        await background;
+      });
+      expect(result.current.data).toBe('refreshed');
+      expect(setError.mock.calls).toEqual(calls);
+    });
+  });
+
+  describe('poll', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function renderPolling(poll: ScopedQueryPolling, scope = 'A') {
+      return renderHook(
+        ({ scope: key, poll: polling }: { scope: string; poll: ScopedQueryPolling }) =>
+          useScopedQuery(key, { fetch: () => fetch(key), setError, poll: polling }),
+        { initialProps: { scope, poll } },
+      );
+    }
+
+    it('requests in the background the interval after each request settled, also after a failure', async () => {
+      vi.useFakeTimers();
+      fetch.mockResolvedValueOnce('first').mockRejectedValueOnce(new Error('Disconnected'));
+      const { result } = renderPolling({ intervalMs: 2_000 });
+      await act(async () => {});
+      expect(result.current.data).toBe('first');
+      await act(() => vi.advanceTimersByTimeAsync(1_999));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(setError).toHaveBeenLastCalledWith('Disconnected');
+      expect(result.current.data).toBe('first');
+      expect(result.current.loading).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(result.current.data).toBe('data of A');
+      expect(setError).toHaveBeenLastCalledWith(null);
+    });
+
+    it('keeps one poll chain when a request starts between polls', async () => {
+      vi.useFakeTimers();
+      const { result } = renderPolling({ intervalMs: 2_000 });
+      await act(async () => {});
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await act(() => result.current.reload());
+      await act(() => vi.advanceTimersByTimeAsync(1_999));
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('drops a poll in flight while paused and polls at once when the pause ends', async () => {
+      vi.useFakeTimers();
+      const { result, rerender } = renderPolling({ intervalMs: 2_000 });
+      await act(async () => {});
+      const inFlight = deferred<string>();
+      fetch.mockReturnValueOnce(inFlight.promise);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      rerender({ scope: 'A', poll: { intervalMs: 2_000, paused: true } });
+      await act(async () => inFlight.resolve('older than the command'));
+      expect(result.current.data).toBe('data of A');
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      fetch.mockResolvedValueOnce('after the command');
+      rerender({ scope: 'A', poll: { intervalMs: 2_000, paused: false } });
+      expect(fetch).toHaveBeenCalledTimes(3);
+      await act(async () => {});
+      expect(result.current.data).toBe('after the command');
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(fetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('stops polling when the visit ends', async () => {
+      vi.useFakeTimers();
+      const { rerender, unmount } = renderPolling({ intervalMs: 2_000 });
+      await act(async () => {});
+      rerender({ scope: 'B', poll: { intervalMs: 2_000 } });
+      await act(async () => {});
+      expect(fetch.mock.calls).toEqual([['A'], ['B']]);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(fetch.mock.calls).toEqual([['A'], ['B'], ['B']]);
+      unmount();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
   });
 });

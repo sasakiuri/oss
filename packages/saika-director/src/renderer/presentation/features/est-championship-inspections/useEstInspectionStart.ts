@@ -7,15 +7,6 @@ import type { ChampionshipDto, EstInspectionStartSettingsDto } from '@/shared/ip
 
 const noChampionships: readonly ChampionshipDto[] = [];
 
-/** Runs a query and rethrows its failure as text, `Error: …` for an error, which is how this panel shows it. */
-async function failingAsText<T>(request: () => Promise<T>): Promise<T> {
-  try {
-    return await request();
-  } catch (caught) {
-    throw new Error(String(caught));
-  }
-}
-
 /**
  * Owns the EST inspection start policy of one competition: the stored settings, which the form edits in place until
  * they are saved, the championships to choose from, the inspection of the chosen championship, and the save command.
@@ -33,31 +24,27 @@ export function useEstInspectionStart(
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [inspectionRequest, setInspectionRequest] = useState(0);
-  const reportFailure = (message: string | null) => {
-    if (message !== null) setError(message);
-  };
+  // A query never clears the error and shows its failure as text, `Error: …` for an error.
+  const queryErrors = { setError, clearsError: 'never', describeFailure: String } as const;
 
   const start = useScopedQuery(competitionId, {
-    fetch: () =>
-      failingAsText(async () => {
-        const [config, all] = await Promise.all([
-          estChampionshipInspectionsService.getStartSettings({ competitionId }),
-          championshipService.getAll(),
-        ]);
-        const settings = unwrap(config);
-        return { settings, championships: unwrap(all).championships };
-      }),
-    setError: reportFailure,
+    fetch: async () => {
+      const [config, all] = await Promise.all([
+        estChampionshipInspectionsService.getStartSettings({ competitionId }),
+        championshipService.getAll(),
+      ]);
+      const settings = unwrap(config);
+      return { settings, championships: unwrap(all).championships };
+    },
+    ...queryErrors,
     refreshSignal,
   });
   const settings = start.data?.settings ?? null;
   const championshipId = settings?.championshipId;
   const inspection = useScopedQuery(`${championshipId ?? ''}:${inspectionRequest}`, {
-    fetch: () =>
-      failingAsText(async () =>
-        championshipId ? unwrap(await estChampionshipInspectionsService.get({ championshipId })) : null,
-      ),
-    setError: reportFailure,
+    fetch: async () =>
+      championshipId ? unwrap(await estChampionshipInspectionsService.get({ championshipId })) : null,
+    ...queryErrors,
     refreshSignal,
   });
 
