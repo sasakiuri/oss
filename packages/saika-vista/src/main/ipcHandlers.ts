@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { IpcProcedureRegistry } from '@sasakiuri/saika-ipc/main';
+import type { ProcedureDef } from '@sasakiuri/saika-ipc';
+import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
-import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { z } from 'zod';
 
-import { vistaContract } from '../shared/ipc';
-import { VISTA_CHANNEL } from '../shared/ipcChannels';
+import { updaterContract, vistaContract } from '../shared/ipc';
 
 import type { OutputWindows } from './OutputWindows';
 import type { VistaApplication } from './VistaApplication';
@@ -59,20 +59,43 @@ export function registerIpcHandlers({
         outputs.rendered(id, revision);
       },
     },
-    ({ proc, handler }) =>
-      async (event, payload) =>
-        proc.input instanceof z.ZodVoid ? handler(event) : handler(proc.input.parse(payload), event),
+    (binding) => (event, payload) => invoke(binding, event, payload),
   );
-  ipcMain.handle(VISTA_CHANNEL.updatesState, (event) => {
-    requireOperator(event);
-    return updater.getState();
-  });
-  ipcMain.handle(VISTA_CHANNEL.updatesCheck, (event) => {
-    requireOperator(event);
-    return updater.checkForUpdates();
-  });
-  ipcMain.handle(VISTA_CHANNEL.updatesInstall, (event) => {
-    requireOperator(event);
-    return updater.quitAndInstall();
-  });
+  // The update procedures answer with the response envelope of their contract, as in Lane and Director.
+  registry.register(
+    updaterContract,
+    {
+      getUpdateState: async (event) => {
+        requireOperator(event);
+        return updater.getState();
+      },
+      checkForUpdates: async (event) => {
+        requireOperator(event);
+        return updater.checkForUpdates();
+      },
+      quitAndInstall: async (event) => {
+        requireOperator(event);
+        await updater.quitAndInstall();
+      },
+    },
+    (binding) => async (event, payload) => {
+      try {
+        return { success: true, data: await invoke(binding, event, payload) };
+      } catch (error) {
+        return failedResponse(binding.proc.kind, toIpcError(error, { isDomainError: noDomainErrors }));
+      }
+    },
+  );
 }
+
+/** Calls a handler with the input parsed by its procedure's schema; an invalid input rejects. */
+async function invoke(
+  { proc, handler }: { proc: ProcedureDef; handler: (...args: unknown[]) => Promise<unknown> },
+  event: IpcMainInvokeEvent,
+  payload: unknown,
+): Promise<unknown> {
+  return proc.input instanceof z.ZodVoid ? handler(event) : handler(proc.input.parse(payload), event);
+}
+
+/** Vista has no domain error codes: every failure is sent as `UNKNOWN_ERROR` with its message. */
+const noDomainErrors = (_error: Error): _error is Error & { code: string } => false;

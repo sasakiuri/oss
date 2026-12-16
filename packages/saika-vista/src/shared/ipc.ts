@@ -7,6 +7,8 @@ import {
   query,
   type InferBridge,
 } from '@sasakiuri/saika-ipc';
+import { AppUpdateStateSchema } from '@sasakiuri/saika-updater';
+import { createUpdaterContract } from '@sasakiuri/saika-updater/ipc';
 import { z } from 'zod';
 
 import { AppStateSchema, AudienceStateSchema, CommandSchema, VistaNodeSchema } from './model';
@@ -23,10 +25,19 @@ export const vistaContract = defineContract('vista', {
   rendered: command(z.number().int().positive(), z.void(), { channel: 'vista:rendered' }),
 });
 
+/** The operator window's update procedures, answered with response envelopes like Lane's and Director's. */
+export const updaterContract = createUpdaterContract({
+  getUpdateState: 'vista:updates-state',
+  checkForUpdates: 'vista:updates-check',
+  quitAndInstall: 'vista:updates-install',
+});
+
 /** Notifications from the main process to the windows. */
 export const vistaEvents = defineEventContract('vista', {
   /** The state a window shows may have changed, so it reads it again. */
   changed: defineEvent(z.undefined(), { channel: 'vista:changed' }),
+  /** The update state changed; sent to the operator window. */
+  updateStateChanged: defineEvent(AppUpdateStateSchema, { channel: 'vista:updates-changed' }),
 });
 
 /** The operator and audience bridge, `window.vista`. */
