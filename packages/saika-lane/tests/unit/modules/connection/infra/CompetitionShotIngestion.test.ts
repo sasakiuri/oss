@@ -10,10 +10,10 @@ import { createSetAthleteTargetModeHandler } from '@/main/modules/competition/ap
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { AR60_FINAL, BR60S, R3P60 } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
+import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import { CompetitionInterruptionService, type LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
-import { resolveCompetitionShotPlacement } from '@/main/modules/mqtt/application/ShotCompetitionPlacement';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
 import { createSwitchModeHandler } from '@/main/modules/session/application/handlers/SwitchModeHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';

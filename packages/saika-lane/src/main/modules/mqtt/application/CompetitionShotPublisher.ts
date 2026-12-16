@@ -4,6 +4,7 @@
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
@@ -13,7 +14,6 @@ import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
-import { resolveCompetitionShotPlacement } from './ShotCompetitionPlacement';
 import { toCompetitionShotPayload } from './ShotMqttPayloadMapper';
 
 export class CompetitionShotPublisher {
