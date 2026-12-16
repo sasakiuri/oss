@@ -152,7 +152,6 @@ const pinned: [name: string, schema: z.ZodType, cases: Cases][] = [
     procedures.saveConnectionSettings.input,
     wrap(connection, (settings) => ({ settings })),
   ],
-  ['settings.getConnectionSettings.output', procedures.getConnectionSettings.output, wrap(connection, asQueryData)],
   [
     'settings.saveUserPreferences.input',
     procedures.saveUserPreferences.input,

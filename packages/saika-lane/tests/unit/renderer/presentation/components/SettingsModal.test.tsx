@@ -37,7 +37,6 @@ vi.mock('@/renderer/services/settingsService', () => ({
     saveUserPreferences: vi.fn().mockResolvedValue(undefined),
     getUserPreferences: vi.fn().mockResolvedValue({ laneNumber: 1 }),
     saveConnectionSettings: vi.fn().mockResolvedValue(undefined),
-    getConnectionSettings: vi.fn().mockResolvedValue({}),
     saveAppSettings: vi.fn().mockResolvedValue(undefined),
     getAppSettings: vi.fn().mockResolvedValue({
       connection: {

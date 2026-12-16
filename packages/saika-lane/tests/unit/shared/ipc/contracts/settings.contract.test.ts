@@ -15,18 +15,17 @@ describe('settingsContract', () => {
     expect(settingsContract.procedures.savePrintSettings.input.safeParse({ settings: printing }).success).toBe(false);
   });
 
-  it('has 5 commands and 5 queries', () => {
+  it('has 5 commands and 4 queries', () => {
     const procs = settingsContract.procedures;
     const commands = Object.values(procs).filter((p) => p.kind === 'command');
     const queries = Object.values(procs).filter((p) => p.kind === 'query');
 
     expect(commands).toHaveLength(5);
-    expect(queries).toHaveLength(5);
+    expect(queries).toHaveLength(4);
   });
 
   it('has the expected channel names configured', () => {
     expect(settingsContract.channels.saveConnectionSettings).toBe('settings:save-connection-settings');
-    expect(settingsContract.channels.getConnectionSettings).toBe('settings:get-connection-settings');
     expect(settingsContract.channels.saveUserPreferences).toBe('settings:save-user-preferences');
     expect(settingsContract.channels.getUserPreferences).toBe('settings:get-user-preferences');
     expect(settingsContract.channels.saveAppSettings).toBe('settings:save-app-settings');

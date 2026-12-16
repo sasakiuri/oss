@@ -9,7 +9,6 @@ import { createMockIpcRouter, createMockSettingsStore, createMockStorage } from 
 
 interface SettingsHandlers {
   saveConnectionSettings: (input: Record<string, unknown>) => Promise<void>;
-  getConnectionSettings: () => Promise<unknown>;
   saveUserPreferences: (input: Record<string, unknown>) => Promise<void>;
   getUserPreferences: () => Promise<unknown>;
 }
@@ -49,7 +48,6 @@ describe('settings.module', () => {
 
       const registeredHandlers = (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1];
       expect(registeredHandlers).toHaveProperty('saveConnectionSettings');
-      expect(registeredHandlers).toHaveProperty('getConnectionSettings');
       expect(registeredHandlers).toHaveProperty('saveUserPreferences');
       expect(registeredHandlers).toHaveProperty('getUserPreferences');
       expect(registeredHandlers).toHaveProperty('saveAppSettings');
@@ -80,23 +78,6 @@ describe('settings.module', () => {
       await handlers.saveConnectionSettings({ settings });
 
       expect(settingsStore.saveConnectionSettings).toHaveBeenCalledWith(settings);
-    });
-
-    it('getConnectionSettings should return stored settings', async () => {
-      const handlers = getHandlers();
-      const settings = { portName: 'COM3', manufacturer: 'KOHTO' };
-      (settingsStore.getConnectionSettings as ReturnType<typeof vi.fn>).mockReturnValue(settings);
-
-      const result = await handlers.getConnectionSettings();
-
-      expect(result).toEqual(settings);
-    });
-
-    it('getConnectionSettings should throw SETTINGS_NOT_FOUND when no settings', async () => {
-      const handlers = getHandlers();
-      (settingsStore.getConnectionSettings as ReturnType<typeof vi.fn>).mockReturnValue(null);
-
-      await expect(handlers.getConnectionSettings()).rejects.toThrow();
     });
 
     it('saveUserPreferences should merge with existing preferences', async () => {

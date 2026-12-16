@@ -208,15 +208,9 @@ describe('settings module handlers', () => {
 
       await handlers.saveConnectionSettings({ settings });
 
-      const result = await handlers.getConnectionSettings();
+      const result = await handlers.getAppSettings();
 
-      expect(result).toEqual(settings);
-    });
-
-    it('should throw SETTINGS_NOT_FOUND error when nothing is saved', async () => {
-      await expect(handlers.getConnectionSettings()).rejects.toMatchObject({
-        code: 'SETTINGS_NOT_FOUND',
-      });
+      expect(result.connection).toEqual(settings);
     });
   });
 
