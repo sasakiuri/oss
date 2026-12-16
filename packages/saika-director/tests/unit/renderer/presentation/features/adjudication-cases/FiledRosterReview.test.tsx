@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { FiledRosterReview } from '@/renderer/presentation/features/adjudication-cases/FiledRosterReview';
@@ -49,4 +49,36 @@ it("forgets an eligibility receipt read with the previous operator's desk connec
   act(() => useOperatorSessionStore.getState().setStatus(status(null)));
 
   expect(screen.queryByText(/Receipt R-7/)).not.toBeInTheDocument();
+});
+
+it('ignores an eligibility receipt that arrives after the operator changed', async () => {
+  desk.connect.mockResolvedValue(ok({ context: {}, expiresAt: new Date(Date.now() + 60_000).toISOString() }) as never);
+  let answer!: (value: unknown) => void;
+  desk.reviewRosterCase.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }) as never,
+  );
+  render(<FiledRosterReview caseId={CASE_ID} />);
+  fireEvent.change(screen.getByLabelText('Eligibility case ID'), { target: { value: 'central-case' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check eligibility receipt' }));
+  await waitFor(() => expect(desk.reviewRosterCase).toHaveBeenCalledTimes(1));
+
+  act(() => useOperatorSessionStore.getState().setStatus(status(null)));
+  await act(async () =>
+    answer(
+      ok({
+        receiptNumber: 'R-8',
+        caseRevision: '2',
+        lifecycle: 'OPEN',
+        admissibility: 'UNDECIDED',
+        documentDigest: 'digest',
+        checkedAt: '2026-12-16T10:00:00.000Z',
+        decisionHeadId: null,
+        closureRecord: null,
+      }),
+    ),
+  );
+
+  expect(screen.queryByText(/Receipt R-8/)).not.toBeInTheDocument();
 });

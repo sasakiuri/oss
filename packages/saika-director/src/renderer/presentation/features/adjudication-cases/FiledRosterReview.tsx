@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { RosterCaseReview } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { paddedInputClass } from '../shared/common/formClasses';
 import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
@@ -16,8 +16,12 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
   const [error, setError] = useState('');
   const [review, setReview] = useState<{ record: RosterCaseReview; expiresAt: string } | null>(null);
   useDeskExpiry(review?.expiresAt, () => setReview(null));
-  // The review was read with the operator's desk connection.
-  useOperatorChange(() => setReview(null));
+  // The review was read with the operator's desk connection; a review still in flight is dropped too.
+  const operatorEpoch = useRef(0);
+  useOperatorChange(() => {
+    operatorEpoch.current += 1;
+    setReview(null);
+  });
 
   async function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,12 +32,13 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
     setReview(null);
     setFiledRevision('');
     setError('');
+    const epoch = operatorEpoch.current;
     try {
       const { context, expiresAt } = unwrap(await receiptDeskService.connect());
       const record = unwrap(
         await receiptDeskService.reviewRosterCase({ context, localCaseId: caseId, centralCaseId, evidenceEntryId }),
       );
-      if (Date.parse(expiresAt) > Date.now()) setReview({ record, expiresAt });
+      if (epoch === operatorEpoch.current && Date.parse(expiresAt) > Date.now()) setReview({ record, expiresAt });
     } catch (cause) {
       setError(errorMessage(cause, 'Could not verify the eligibility receipt'));
     } finally {
