@@ -23,6 +23,7 @@ import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompe
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
+import type { Session } from '@/main/modules/session/domain/Session';
 import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
@@ -60,7 +61,7 @@ export class LaneVistaSource {
       catalog: ICompetitionCatalog;
       sessions: ISessionRepository;
       timer: Pick<ICompetitionTimer, 'sample'>;
-      readShotContexts: (competitionId: string, sessionId: string) => ReadonlyMap<string, LaneVistaShotContext>;
+      readShotContexts: (competitionId: string, session: Session) => ReadonlyMap<string, LaneVistaShotContext>;
       interruptions: Pick<ICompetitionInterruptionControl, 'get'>;
       shootOffs: Pick<ICompetitionShootOffControl, 'getState'>;
       readShootOffSeries: (competitionId: string, sessionId: string) => ReadonlyMap<string, number>;
@@ -305,7 +306,7 @@ export class LaneVistaSource {
             shotContexts.set(shot.id, { stage: shot.stage, series: shot.series });
           if (shot.mode === 'shoot-off' && shot.series !== null) shootOffSeries.set(shot.id, shot.series);
         }
-        for (const [shotId, context] of this.options.readShotContexts(id, linked.id)) shotContexts.set(shotId, context);
+        for (const [shotId, context] of this.options.readShotContexts(id, linked)) shotContexts.set(shotId, context);
         for (const [shotId, series] of this.options.readShootOffSeries(id, linked.id))
           shootOffSeries.set(shotId, series);
         history.push({
