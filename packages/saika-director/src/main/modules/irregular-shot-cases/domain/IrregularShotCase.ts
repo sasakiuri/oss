@@ -1,6 +1,6 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
-import type { CaseEntryType } from '@/main/domain/caseLifecycle';
+import type { CaseEntryType } from '@/shared/caseLifecycle';
 import { CASE_ENTRY_TYPES } from '@/shared/ipc/contracts/caseEntry.schema';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {

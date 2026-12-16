@@ -2,7 +2,7 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
-import type { CaseEntryType } from '@/main/domain/caseLifecycle';
+import type { CaseEntryType } from '@/shared/caseLifecycle';
 
 import type { IIrregularShotCaseRepository } from '../domain/IIrregularShotCaseRepository';
 import {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { caseEntryTypes, caseLinksEditable } from '@/shared/caseLifecycle';
 import { rosterDispositionRequiresDecision } from '@/shared/ipc/contracts/adjudicationCases.contract';
 import { FiledRosterReview } from './FiledRosterReview';
 import { TeamRosterRequestEvidence } from '../shared/cases/TeamRosterRequestEvidence';
@@ -30,7 +31,7 @@ export function AdjudicationCaseDetail({
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('');
   const [ruleReference, setRuleReference] = useState('');
-  const entryTypes = availableEntryTypes(value.status).filter(
+  const entryTypes = caseEntryTypes(value.status).filter(
     (type) => !value.rosterRequest || !rosterDispositionRequiresDecision(type),
   );
   const [entryType, setEntryType] = useEntryTypeSelection(entryTypes, 'NOTE');
@@ -95,7 +96,7 @@ export function AdjudicationCaseDetail({
                   {link.artifactType} · {link.relation} · {link.statement}
                 </p>
               </div>
-              {value.status !== 'CLOSED' && value.status !== 'VOID' && (
+              {caseLinksEditable(value.status) && (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -112,7 +113,7 @@ export function AdjudicationCaseDetail({
             </div>
           ))}
         </div>
-        {value.status !== 'CLOSED' && value.status !== 'VOID' && (
+        {caseLinksEditable(value.status) && (
           <div className="mt-2 flex flex-wrap gap-2">
             <select
               value={candidateKey}
@@ -216,12 +217,4 @@ export function AdjudicationCaseDetail({
       </Button>
     </div>
   );
-}
-
-function availableEntryTypes(status: AdjudicationCaseDto['status']): AdjudicationCaseDto['entries'][number]['type'][] {
-  if (status === 'VOID') return ['NOTE'];
-  if (status === 'CLOSED') return ['NOTE', 'REOPENED'];
-  if (status === 'RESOLVED') return ['NOTE', 'CLOSED', 'REOPENED', 'VOID'];
-  if (status === 'REFERRED') return ['NOTE', 'RESOLVED', 'VOID'];
-  return ['NOTE', 'REFERRED', 'RESOLVED', 'VOID'];
 }

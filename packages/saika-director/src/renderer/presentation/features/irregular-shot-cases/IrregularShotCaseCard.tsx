@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
+import { caseEntryTypes, caseEvidenceAddable } from '@/shared/caseLifecycle';
 import type { IrregularShotCaseDto, RangeIncidentReportDto, ScoringDecisionDto } from '@/shared/ipc/contracts';
 
 import { useEntryTypeSelection } from '../shared/cases/useEntryTypeSelection';
@@ -27,7 +28,7 @@ export function IrregularShotCaseCard({
   commands: Pick<IrregularShotCaseCommands, 'addEvidence' | 'appendEntry'>;
 }) {
   const [relation, setRelation] = useState<IrregularShotCaseDto['evidence'][number]['relation']>('CONTEXT');
-  const entryTypes = availableEntryTypes(value.status);
+  const entryTypes = caseEntryTypes(value.status);
   const [entryType, setEntryType] = useEntryTypeSelection(entryTypes, 'NOTE');
   const [resolutionCode, setResolutionCode] =
     useState<NonNullable<IrregularShotCaseDto['entries'][number]['resolutionCode']>>('NO_SCORE_CHANGE');
@@ -92,11 +93,7 @@ export function IrregularShotCaseCard({
                       size="sm"
                       variant="secondary"
                       disabled={
-                        disabled ||
-                        saving ||
-                        linked ||
-                        !officialName.trim() ||
-                        !['OPEN', 'REFERRED'].includes(value.status)
+                        disabled || saving || linked || !officialName.trim() || !caseEvidenceAddable(value.status)
                       }
                       onClick={() =>
                         void run(() =>
@@ -264,13 +261,3 @@ const RESOLUTION_CODES = [
   'DISQUALIFICATION_APPLIED',
   'NO_SCORE_CHANGE',
 ] as const;
-
-function availableEntryTypes(
-  status: IrregularShotCaseDto['status'],
-): IrregularShotCaseDto['entries'][number]['type'][] {
-  if (status === 'VOID') return ['NOTE'];
-  if (status === 'CLOSED') return ['NOTE', 'REOPENED'];
-  if (status === 'RESOLVED') return ['NOTE', 'CLOSED', 'REOPENED', 'VOID'];
-  if (status === 'REFERRED') return ['NOTE', 'RESOLVED', 'VOID'];
-  return ['NOTE', 'REFERRED', 'RESOLVED', 'VOID'];
-}

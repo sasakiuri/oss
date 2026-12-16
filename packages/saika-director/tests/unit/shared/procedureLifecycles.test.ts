@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { caseEntryTypes, caseEvidenceAddable, caseLinksEditable } from '@/shared/caseLifecycle';
 import { finalRecoveryEntryTypes, FINAL_RECOVERY_LIFECYCLE } from '@/shared/finalRecoveryLifecycle';
 import { lifecycleStatus } from '@/shared/procedureLifecycle';
 import {
@@ -26,6 +27,19 @@ describe('procedure lifecycles', () => {
       COMPLETED: ['NOTE', 'VOID'],
       VOID: [],
     });
+  });
+
+  it('offers the entries and actions of an adjudication or irregular shot case by status', () => {
+    const statuses = ['OPEN', 'REFERRED', 'RESOLVED', 'CLOSED', 'VOID'] as const;
+    expect(Object.fromEntries(statuses.map((status) => [status, caseEntryTypes(status)]))).toEqual({
+      OPEN: ['NOTE', 'REFERRED', 'RESOLVED', 'VOID'],
+      REFERRED: ['NOTE', 'RESOLVED', 'VOID'],
+      RESOLVED: ['NOTE', 'CLOSED', 'REOPENED', 'VOID'],
+      CLOSED: ['NOTE', 'REOPENED'],
+      VOID: [],
+    });
+    expect(statuses.filter(caseLinksEditable)).toEqual(['OPEN', 'REFERRED', 'RESOLVED']);
+    expect(statuses.filter(caseEvidenceAddable)).toEqual(['OPEN', 'REFERRED']);
   });
 
   it('offers the malfunction entries of each status under the case policy', () => {
