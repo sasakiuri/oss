@@ -1,3 +1,4 @@
+import type { FinalResultData } from '../finalResultRows';
 import { FinalResultSheetHeader } from './FinalResultSheetHeader';
 import { FinalResultSheetRow } from './FinalResultSheetRow';
 import { FinalResultSheetShootoff } from './FinalResultSheetShootoff';
@@ -14,25 +15,6 @@ interface FinalResultSheetProps {
   };
   results: FinalResultData[];
   shootoffs?: ShootoffData[];
-}
-
-export interface FinalResultData {
-  rank: number;
-  firingPointNumber: number;
-  playerName: string;
-  affiliation: string;
-  stage1Shots: number[];
-  stage1Total: number;
-  stage2Shots: number[];
-  stage2Total: number;
-  totalScore: number;
-  seriesScores?: number[];
-  seriesShotCounts?: number[];
-  scoreAdjustment?: number;
-  classificationCode?: 'DSQ' | 'DQB' | 'AD_DSQ' | null;
-  placementReviewRequired?: boolean;
-  eliminatedAtShot?: number;
-  remarks: string;
 }
 
 export interface ShootoffData {

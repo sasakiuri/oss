@@ -2,7 +2,8 @@ import { useCallback } from 'react';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 import { ResultsListSheet } from './components/ResultsListSheet';
-import { FinalResultSheet, type FinalResultData } from './components/FinalResultSheet';
+import { FinalResultSheet } from './components/FinalResultSheet';
+import type { FinalResultData } from './finalResultRows';
 import { useResultsListPrint } from './useResultsListPrint';
 
 interface Props {
