@@ -1,4 +1,5 @@
 import { deepFreeze, jsonCopy } from '@/main/domain/freeze';
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import type {
   QualificationTimedTargetInterruptionRecommendation,
   QualificationTimedTargetSeriesRecoveryRecommendation,
@@ -15,22 +16,25 @@ export interface QualificationTimedTargetAuthorizedRecovery {
   readonly seriesRecovery: QualificationTimedTargetSeriesRecoveryRecommendation;
 }
 
-export class QualificationTimedTargetRecoveryDecision {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly supersedesDecisionId: string | null,
-    readonly recommendation: QualificationTimedTargetInterruptionRecommendation,
-    readonly authorizedRecovery: QualificationTimedTargetAuthorizedRecovery,
-    readonly followsRecommendation: boolean,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly incidentReportReference: string,
-    readonly ruleReference: string,
-    readonly decidedAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+/** The recorded fields of an official Qualification timed-target recovery decision. */
+interface QualificationTimedTargetRecoveryDecisionFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly supersedesDecisionId: string | null;
+  readonly recommendation: QualificationTimedTargetInterruptionRecommendation;
+  readonly authorizedRecovery: QualificationTimedTargetAuthorizedRecovery;
+  readonly followsRecommendation: boolean;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly incidentReportReference: string;
+  readonly ruleReference: string;
+  readonly decidedAt: Date;
+  readonly recordedAt: Date;
+}
+
+export class QualificationTimedTargetRecoveryDecision extends frozenRecord<QualificationTimedTargetRecoveryDecisionFields>() {
+  private constructor(fields: QualificationTimedTargetRecoveryDecisionFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -48,36 +52,23 @@ export class QualificationTimedTargetRecoveryDecision {
   }): QualificationTimedTargetRecoveryDecision {
     const recommendation = deepFreeze(jsonCopy(props.recommendation));
     const authorizedRecovery = validateAuthorizedRecovery(props.authorizedRecovery);
-    return new QualificationTimedTargetRecoveryDecision(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      optionalText(props.supersedesDecisionId),
+    return new QualificationTimedTargetRecoveryDecision({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      supersedesDecisionId: optionalText(props.supersedesDecisionId),
       recommendation,
       authorizedRecovery,
-      authorizationMatchesRecommendation(authorizedRecovery, recommendation),
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      requiredText(props.incidentReportReference, 'incidentReportReference'),
-      requiredText(props.ruleReference, 'ruleReference'),
-      validDate(props.decidedAt ?? new Date(), 'decidedAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+      followsRecommendation: authorizationMatchesRecommendation(authorizedRecovery, recommendation),
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      incidentReportReference: requiredText(props.incidentReportReference, 'incidentReportReference'),
+      ruleReference: requiredText(props.ruleReference, 'ruleReference'),
+      decidedAt: validDate(props.decidedAt ?? new Date(), 'decidedAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    caseId: string;
-    supersedesDecisionId: string | null;
-    recommendation: QualificationTimedTargetInterruptionRecommendation;
-    authorizedRecovery: QualificationTimedTargetAuthorizedRecovery;
-    followsRecommendation: boolean;
-    statement: string;
-    officialName: string;
-    incidentReportReference: string;
-    ruleReference: string;
-    decidedAt: Date;
-    recordedAt: Date;
-  }): QualificationTimedTargetRecoveryDecision {
+  static reconstruct(props: QualificationTimedTargetRecoveryDecisionFields): QualificationTimedTargetRecoveryDecision {
     const value = QualificationTimedTargetRecoveryDecision.create({
       id: props.id,
       caseId: props.caseId,

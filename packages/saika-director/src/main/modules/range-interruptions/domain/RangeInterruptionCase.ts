@@ -2,6 +2,7 @@ import {
   createQualificationTimedTargetInterruptionContext,
   type QualificationTimedTargetInterruptionContext,
 } from './QualificationTimedTargetInterruptionContext';
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
 import {
   RANGE_INTERRUPTION_CAUSES,
@@ -27,24 +28,27 @@ export interface CreateRangeInterruptionCaseProps {
   createdAt?: Date;
 }
 
+/** The recorded facts of a range interruption. */
+export interface RangeInterruptionCaseFields {
+  readonly id: string;
+  readonly cause: RangeInterruptionCause;
+  readonly phase: RangeInterruptionPhase;
+  readonly startedAt: Date;
+  readonly remainingSecondsAtStart: number;
+  readonly laneId: string | null;
+  readonly firingPointNumber: number | null;
+  readonly athleteName: string | null;
+  readonly summary: string;
+  readonly details: string;
+  readonly openedBy: string;
+  readonly qualificationTimedTargetContext: QualificationTimedTargetInterruptionContext | null;
+  readonly createdAt: Date;
+}
+
 /** Immutable facts captured at the start of an ISSF range interruption. */
-export class RangeInterruptionCase {
-  private constructor(
-    readonly id: string,
-    readonly cause: RangeInterruptionCause,
-    readonly phase: RangeInterruptionPhase,
-    readonly startedAt: Date,
-    readonly remainingSecondsAtStart: number,
-    readonly laneId: string | null,
-    readonly firingPointNumber: number | null,
-    readonly athleteName: string | null,
-    readonly summary: string,
-    readonly details: string,
-    readonly openedBy: string,
-    readonly qualificationTimedTargetContext: QualificationTimedTargetInterruptionContext | null,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this);
+export class RangeInterruptionCase extends frozenRecord<RangeInterruptionCaseFields>() {
+  private constructor(fields: RangeInterruptionCaseFields) {
+    super(fields);
   }
 
   static create(props: CreateRangeInterruptionCaseProps): RangeInterruptionCase {
@@ -53,60 +57,38 @@ export class RangeInterruptionCase {
     validNonNegativeInteger(props.remainingSecondsAtStart, 'remainingSecondsAtStart');
     validPositiveInteger(props.firingPointNumber, 'firingPointNumber');
 
-    return new RangeInterruptionCase(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      props.cause,
-      props.phase,
-      validDate(props.startedAt, 'startedAt'),
-      props.remainingSecondsAtStart,
-      optionalText(props.laneId),
-      props.firingPointNumber ?? null,
-      optionalText(props.athleteName),
-      requiredText(props.summary, 'summary'),
-      requiredText(props.details, 'details'),
-      requiredText(props.openedBy, 'openedBy'),
-      props.qualificationTimedTargetContext
+    return new RangeInterruptionCase({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      cause: props.cause,
+      phase: props.phase,
+      startedAt: validDate(props.startedAt, 'startedAt'),
+      remainingSecondsAtStart: props.remainingSecondsAtStart,
+      laneId: optionalText(props.laneId),
+      firingPointNumber: props.firingPointNumber ?? null,
+      athleteName: optionalText(props.athleteName),
+      summary: requiredText(props.summary, 'summary'),
+      details: requiredText(props.details, 'details'),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
+      qualificationTimedTargetContext: props.qualificationTimedTargetContext
         ? createQualificationTimedTargetInterruptionContext(props.qualificationTimedTargetContext)
         : null,
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-    );
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    cause: RangeInterruptionCause;
-    phase: RangeInterruptionPhase;
-    startedAt: Date;
-    remainingSecondsAtStart: number;
-    laneId: string | null;
-    firingPointNumber: number | null;
-    athleteName: string | null;
-    summary: string;
-    details: string;
-    openedBy: string;
-    qualificationTimedTargetContext: QualificationTimedTargetInterruptionContext | null;
-    createdAt: Date;
-  }): RangeInterruptionCase {
-    validateCause(props.cause);
-    validatePhase(props.phase);
-    validNonNegativeInteger(props.remainingSecondsAtStart, 'remainingSecondsAtStart');
-    return new RangeInterruptionCase(
-      requiredText(props.id, 'id'),
-      props.cause,
-      props.phase,
-      validDate(props.startedAt, 'startedAt'),
-      props.remainingSecondsAtStart,
-      props.laneId,
-      props.firingPointNumber,
-      props.athleteName,
-      props.summary,
-      props.details,
-      props.openedBy,
-      props.qualificationTimedTargetContext
-        ? createQualificationTimedTargetInterruptionContext(props.qualificationTimedTargetContext)
+  static reconstruct(fields: RangeInterruptionCaseFields): RangeInterruptionCase {
+    validateCause(fields.cause);
+    validatePhase(fields.phase);
+    validNonNegativeInteger(fields.remainingSecondsAtStart, 'remainingSecondsAtStart');
+    return new RangeInterruptionCase({
+      ...fields,
+      id: requiredText(fields.id, 'id'),
+      startedAt: validDate(fields.startedAt, 'startedAt'),
+      qualificationTimedTargetContext: fields.qualificationTimedTargetContext
+        ? createQualificationTimedTargetInterruptionContext(fields.qualificationTimedTargetContext)
         : null,
-      validDate(props.createdAt, 'createdAt'),
-    );
+      createdAt: validDate(fields.createdAt, 'createdAt'),
+    });
   }
 }
 

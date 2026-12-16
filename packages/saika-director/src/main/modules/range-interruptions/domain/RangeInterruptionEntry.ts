@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
 import {
   RANGE_INTERRUPTION_ENTRY_TYPES,
@@ -23,80 +24,57 @@ export interface CreateRangeInterruptionEntryProps {
   recordedAt?: Date;
 }
 
+/** The recorded fields of a range interruption entry. */
+export interface RangeInterruptionEntryFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly type: RangeInterruptionEntryType;
+  readonly occurredAt: Date;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly ruleReference: string | null;
+  readonly lostTimeSeconds: number | null;
+  readonly extensionSeconds: number | null;
+  readonly authorizedRemainingSeconds: number | null;
+  readonly unlimitedSightingShots: boolean | null;
+  readonly incidentReportReference: string | null;
+  readonly commandId: string | null;
+  readonly recordedAt: Date;
+}
+
 /** Structured, immutable audit entry for an interruption workflow. */
-export class RangeInterruptionEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: RangeInterruptionEntryType,
-    readonly occurredAt: Date,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly ruleReference: string | null,
-    readonly lostTimeSeconds: number | null,
-    readonly extensionSeconds: number | null,
-    readonly authorizedRemainingSeconds: number | null,
-    readonly unlimitedSightingShots: boolean | null,
-    readonly incidentReportReference: string | null,
-    readonly commandId: string | null,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+export class RangeInterruptionEntry extends frozenRecord<RangeInterruptionEntryFields>() {
+  private constructor(fields: RangeInterruptionEntryFields) {
+    super(fields);
   }
 
   static create(props: CreateRangeInterruptionEntryProps): RangeInterruptionEntry {
     if (!RANGE_INTERRUPTION_ENTRY_TYPES.includes(props.type)) throw new Error('entry type is invalid');
     validateStructuredFields(props);
-    return new RangeInterruptionEntry(
-      crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      validDate(props.occurredAt, 'occurredAt'),
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      optionalText(props.ruleReference),
-      props.lostTimeSeconds ?? null,
-      props.extensionSeconds ?? null,
-      props.authorizedRemainingSeconds ?? null,
-      props.unlimitedSightingShots ?? null,
-      optionalText(props.incidentReportReference),
-      optionalText(props.commandId),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+    return new RangeInterruptionEntry({
+      id: crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      occurredAt: validDate(props.occurredAt, 'occurredAt'),
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      ruleReference: optionalText(props.ruleReference),
+      lostTimeSeconds: props.lostTimeSeconds ?? null,
+      extensionSeconds: props.extensionSeconds ?? null,
+      authorizedRemainingSeconds: props.authorizedRemainingSeconds ?? null,
+      unlimitedSightingShots: props.unlimitedSightingShots ?? null,
+      incidentReportReference: optionalText(props.incidentReportReference),
+      commandId: optionalText(props.commandId),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    caseId: string;
-    type: RangeInterruptionEntryType;
-    occurredAt: Date;
-    statement: string;
-    officialName: string;
-    ruleReference: string | null;
-    lostTimeSeconds: number | null;
-    extensionSeconds: number | null;
-    authorizedRemainingSeconds: number | null;
-    unlimitedSightingShots: boolean | null;
-    incidentReportReference: string | null;
-    commandId: string | null;
-    recordedAt: Date;
-  }): RangeInterruptionEntry {
-    return new RangeInterruptionEntry(
-      props.id,
-      props.caseId,
-      props.type,
-      validDate(props.occurredAt, 'occurredAt'),
-      props.statement,
-      props.officialName,
-      props.ruleReference,
-      props.lostTimeSeconds,
-      props.extensionSeconds,
-      props.authorizedRemainingSeconds,
-      props.unlimitedSightingShots,
-      props.incidentReportReference,
-      props.commandId,
-      validDate(props.recordedAt, 'recordedAt'),
-    );
+  static reconstruct(fields: RangeInterruptionEntryFields): RangeInterruptionEntry {
+    return new RangeInterruptionEntry({
+      ...fields,
+      occurredAt: validDate(fields.occurredAt, 'occurredAt'),
+      recordedAt: validDate(fields.recordedAt, 'recordedAt'),
+    });
   }
 }
 
