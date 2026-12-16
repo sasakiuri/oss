@@ -22,12 +22,12 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
 
   events(championshipId: string): EventRecord[] {
     return this.db
-      .prepare(
-        `SELECT id, name, event_type AS eventType, round, sort_order AS sortOrder, rule_pack_id AS rulePackId,
-                rule_pack_fingerprint_sha256 AS rulePackFingerprint
-         FROM events WHERE championship_id = ? ORDER BY sort_order, id`,
-      )
+      .prepare(`${EVENT_RECORD} WHERE championship_id = ? ORDER BY sort_order, id`)
       .all(championshipId) as EventRecord[];
+  }
+
+  event(eventId: string): EventRecord | undefined {
+    return this.db.prepare(`${EVENT_RECORD} WHERE id = ?`).get(eventId) as EventRecord | undefined;
   }
 
   participantEntries(championshipId: string): ParticipantEntryRecord[] {
@@ -81,6 +81,9 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
       .all(championshipId) as ParticipantReferenceRecord[];
   }
 }
+
+const EVENT_RECORD = `SELECT id, name, event_type AS eventType, round, sort_order AS sortOrder,
+  rule_pack_id AS rulePackId, rule_pack_fingerprint_sha256 AS rulePackFingerprint FROM events`;
 
 const PARTICIPANT_REFERENCE = `
   SELECT p.id AS participantId, e.id AS eventId, e.name AS eventName, e.event_type AS eventType, e.round,

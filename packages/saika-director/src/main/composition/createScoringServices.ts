@@ -92,8 +92,7 @@ export function createScoringServices({
     new StoredScoreCorrectionTargetSource(
       resultRepository,
       finalResultRepository,
-      events,
-      competitionTypeRegistry,
+      eventDefinitionReader,
       qualificationOverlays,
     ),
     new CompositeScoreCorrectionCaseSource([

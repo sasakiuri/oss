@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type {
-  EventLabels,
-  IChampionshipRecordReader,
-  IEventSummaryReader,
-  ParticipantRecord,
-} from '@/main/modules/championship';
+import type { EventLabels, IChampionshipRecordReader, ParticipantRecord } from '@/main/modules/championship';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import { projectFinalOperation, type IFinalOperationRepository } from '@/main/modules/final-operations';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
@@ -32,8 +27,7 @@ export interface VistaRecordSources {
   readonly finalControls: Pick<IFinalControlRepository, 'findByCompetition'>;
   readonly reserveTransfers: Pick<IReserveTransferRepository, 'list' | 'entries' | 'activationRevision'>;
   readonly results: Pick<IEventResultRows, 'links' | 'relay'>;
-  readonly championships: Pick<IChampionshipRecordReader, 'participant' | 'eventLabels'>;
-  readonly events: Pick<IEventSummaryReader, 'findSummary'>;
+  readonly championships: Pick<IChampionshipRecordReader, 'participant' | 'eventLabels' | 'event'>;
 }
 
 /**
@@ -92,7 +86,7 @@ export class VistaSourceHistory implements VistaProjectionReaders {
 
   /** The competition type the event is stored with, if the event exists. */
   eventType(eventId: string): string | undefined {
-    return this.sources.events.findSummary(eventId)?.eventType;
+    return this.sources.championships.event(eventId)?.eventType;
   }
 
   operations(competitionId: string): VistaOperations {

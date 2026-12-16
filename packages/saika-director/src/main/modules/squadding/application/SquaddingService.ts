@@ -1,7 +1,7 @@
 import {
   EventId,
   FiringPointAssignment,
-  type IEventSummaryReader,
+  type IChampionshipRecordReader,
   type IFiringPointAssignmentRepository,
   type IParticipantRepository,
 } from '@/main/modules/championship';
@@ -18,7 +18,7 @@ import { sha256Hex, sha256Json } from '@/main/domain/sha256Json';
 
 /** The championship data a draw reads, and the assignments an applied draw replaces. */
 export interface SquaddingSources {
-  readonly events: IEventSummaryReader;
+  readonly events: Pick<IChampionshipRecordReader, 'event'>;
   readonly participants: Pick<IParticipantRepository, 'findByEventId'>;
   readonly assignments: Pick<IFiringPointAssignmentRepository, 'replaceByEventId'>;
 }
@@ -167,7 +167,7 @@ export class SquaddingService {
   }
 
   private requireEventType(eventId: string): string {
-    const event = this.sources.events.findSummary(eventId);
+    const event = this.sources.events.event(eventId);
     if (!event) throw new Error(`Event not found: ${eventId}`);
     return event.eventType;
   }

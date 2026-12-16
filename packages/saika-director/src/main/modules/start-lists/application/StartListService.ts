@@ -1,5 +1,5 @@
 import type {
-  IEventSummaryReader,
+  IChampionshipRecordReader,
   IFiringPointAssignmentRepository,
   IParticipantRepository,
 } from '@/main/modules/championship';
@@ -29,7 +29,7 @@ type StartListStatus = StartListVersionDto['status'];
 
 /** The championship data a Start List snapshot is built from. */
 export interface StartListSources {
-  readonly events: IEventSummaryReader;
+  readonly events: Pick<IChampionshipRecordReader, 'event'>;
   readonly participants: Pick<IParticipantRepository, 'findByEventId'>;
   readonly assignments: Pick<IFiringPointAssignmentRepository, 'findByEventId'>;
 }
@@ -247,7 +247,7 @@ export class StartListService {
   }
 
   private buildSnapshot(eventId: string): StartListSnapshot {
-    const event = this.sources.events.findSummary(eventId);
+    const event = this.sources.events.event(eventId);
     if (!event) throw new Error(`Event not found: ${eventId}`);
     const assignmentsByParticipant = new Map(
       this.sources.assignments.findByEventId(eventId).map((assignment) => [assignment.participantId.value, assignment]),
