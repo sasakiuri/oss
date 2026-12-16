@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-import type { Contract, ProcedureMap } from '@sasakiuri/saika-ipc';
+import type { Contract, IpcErrorDto, ProcedureMap } from '@sasakiuri/saika-ipc';
 import { createEventBridge, createProcedureBridge, type IpcInvoker } from '@sasakiuri/saika-ipc/preload';
-import { AppUpdateStateSchema } from '@sasakiuri/saika-updater';
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { vistaContract, vistaEvents, type VistaBridge } from '../shared/ipc';
-import { VISTA_CHANNEL } from '../shared/ipcChannels';
+import { updaterContract, vistaContract, vistaEvents, type VistaBridge } from '../shared/ipc';
 import type { UpdateBridge } from '../shared/updateBridge';
 
 /** Invokes a procedure of `contracts` and resolves with its response once that matches the procedure's output schema. */
@@ -24,7 +22,16 @@ function validatingInvoker(contracts: Contract<string, ProcedureMap>[]): IpcInvo
   };
 }
 
-const invoker = validatingInvoker([vistaContract]);
+type Response = { success: boolean; data?: unknown; error?: IpcErrorDto };
+type DataOf<R> = R extends { success: true; data: infer D } ? D : never;
+
+/** The data of a successful update response; a failed one rejects with the main process's message. */
+function unwrap<R extends Response>(response: R): DataOf<R> {
+  if (!response.success) throw new Error(response.error?.message ?? 'Update request failed');
+  return response.data as DataOf<R>;
+}
+
+const invoker = validatingInvoker([vistaContract, updaterContract]);
 const events = createEventBridge(ipcRenderer, vistaEvents, 'parsed');
 const bridge: VistaBridge = {
   ...createProcedureBridge(invoker, vistaContract),
@@ -32,14 +39,13 @@ const bridge: VistaBridge = {
 };
 contextBridge.exposeInMainWorld('vista', bridge);
 
+const updater = createProcedureBridge(invoker, updaterContract);
 const updates: UpdateBridge = {
-  getState: async () => AppUpdateStateSchema.parse(await ipcRenderer.invoke(VISTA_CHANNEL.updatesState)),
-  check: async () => AppUpdateStateSchema.parse(await ipcRenderer.invoke(VISTA_CHANNEL.updatesCheck)),
-  install: () => ipcRenderer.invoke(VISTA_CHANNEL.updatesInstall),
-  onChange: (callback) => {
-    const listener = (_event: unknown, input: unknown) => callback(AppUpdateStateSchema.parse(input));
-    ipcRenderer.on(VISTA_CHANNEL.updatesChanged, listener);
-    return () => ipcRenderer.removeListener(VISTA_CHANNEL.updatesChanged, listener);
+  getState: async () => unwrap(await updater.getUpdateState()),
+  check: async () => unwrap(await updater.checkForUpdates()),
+  install: async () => {
+    unwrap(await updater.quitAndInstall());
   },
+  onChange: events.updateStateChanged,
 };
 contextBridge.exposeInMainWorld('vistaUpdates', updates);

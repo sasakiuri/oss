@@ -2,7 +2,7 @@
 import { InstallLifecycle, UpdaterService } from '@sasakiuri/saika-updater/main';
 import { app, dialog, type BrowserWindow } from 'electron';
 
-import { VISTA_CHANNEL } from '../shared/ipcChannels';
+import { vistaEvents } from '../shared/ipc';
 
 /** Shutdown progress shared by normal quit and update installation. */
 export interface ShutdownState {
@@ -43,7 +43,7 @@ export function createUpdater({
     autoInstallOnAppQuit: false,
     onStateChange: (state) => {
       const window = operator();
-      if (window && !window.isDestroyed()) window.webContents.send(VISTA_CHANNEL.updatesChanged, state);
+      if (window && !window.isDestroyed()) window.webContents.send(vistaEvents.channels.updateStateChanged, state);
       if (state.status === 'error') install.recover(state.errorMessage ?? 'Installation failed.');
     },
     beforeInstall: async () => {
