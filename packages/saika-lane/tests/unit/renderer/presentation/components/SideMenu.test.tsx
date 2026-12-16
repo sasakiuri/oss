@@ -4,33 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SideMenu, type SideMenuProps } from '@/renderer/presentation/components/SideMenu';
+import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 
 vi.mock('@/renderer/presentation/components/RangeOfficerMenu', () => ({
   RangeOfficerMenu: () => <button aria-label="Range Officer" />,
-}));
-
-// ---------- competitionStore mock ----------
-
-let mockPhase = 'IDLE';
-let mockScored = false;
-let mockCompetitionId: string | null = null;
-
-vi.mock('@/renderer/presentation/stores/competitionStore', () => ({
-  useCompetitionStore: (
-    selector: (s: {
-      phase: string;
-      scored: boolean;
-      competitionId: string | null;
-      athleteTargetControlLoaded: boolean;
-    }) => unknown,
-  ) =>
-    selector({
-      phase: mockPhase,
-      scored: mockScored,
-      competitionId: mockCompetitionId,
-      athleteTargetControlLoaded: true,
-    }),
 }));
 
 // ---------- helpers ----------
@@ -48,12 +26,14 @@ function defaultProps(overrides: Partial<SideMenuProps> = {}): SideMenuProps {
 
 // ---------- tests ----------
 
+beforeEach(() => {
+  useCompetitionStore.getState().resetCompetition();
+  useCompetitionStore.setState({ athleteTargetControlLoaded: true });
+});
+
 describe('SideMenu', () => {
   beforeEach(() => {
     useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
-    mockPhase = 'IDLE';
-    mockScored = false;
-    mockCompetitionId = null;
   });
 
   describe('basic rendering', () => {
@@ -104,8 +84,7 @@ describe('SideMenu', () => {
     });
 
     it('calls onMatchClick when Match button is clicked (during SERIES_COMPLETE)', async () => {
-      mockCompetitionId = 'comp-1';
-      mockPhase = 'SERIES_COMPLETE';
+      useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'SERIES_COMPLETE' });
       const user = userEvent.setup();
       const onMatchClick = vi.fn();
       render(<SideMenu {...defaultProps({ onMatchClick })} />);
@@ -136,9 +115,7 @@ describe('SideMenu', () => {
     });
 
     it('calls onNextStageClick when Next Stage button is clicked (during ACTIVE+!scored)', async () => {
-      mockCompetitionId = 'comp-1';
-      mockPhase = 'ACTIVE';
-      mockScored = false;
+      useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'ACTIVE', scored: false });
       const user = userEvent.setup();
       const onNextStageClick = vi.fn();
       render(<SideMenu {...defaultProps({ onNextStageClick })} />);
@@ -152,7 +129,7 @@ describe('SideMenu', () => {
   describe('legacy mode (no competitionId)', () => {
     beforeEach(() => {
       useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
-      mockCompetitionId = null;
+      useCompetitionStore.setState({ competitionId: null });
     });
 
     it('Preparation and Match are always enabled', () => {
@@ -169,8 +146,7 @@ describe('SideMenu', () => {
     });
 
     it('Preparation/Match do not become active', () => {
-      mockPhase = 'ACTIVE';
-      mockScored = false;
+      useCompetitionStore.setState({ phase: 'ACTIVE', scored: false });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toHaveAttribute('aria-pressed', 'false');
@@ -181,11 +157,11 @@ describe('SideMenu', () => {
   describe('competition mode disable logic', () => {
     beforeEach(() => {
       useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
-      mockCompetitionId = 'comp-1';
+      useCompetitionStore.setState({ competitionId: 'comp-1' });
     });
 
     it('IDLE: Preparation enabled, Match disabled, NextStage disabled', () => {
-      mockPhase = 'IDLE';
+      useCompetitionStore.setState({ phase: 'IDLE' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeEnabled();
@@ -194,8 +170,7 @@ describe('SideMenu', () => {
     });
 
     it('ACTIVE+!scored: Preparation enabled, Match enabled, NextStage enabled', () => {
-      mockPhase = 'ACTIVE';
-      mockScored = false;
+      useCompetitionStore.setState({ phase: 'ACTIVE', scored: false });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeEnabled();
@@ -205,8 +180,7 @@ describe('SideMenu', () => {
     });
 
     it('ACTIVE+scored: Preparation enabled, Match disabled, NextStage disabled', () => {
-      mockPhase = 'ACTIVE';
-      mockScored = true;
+      useCompetitionStore.setState({ phase: 'ACTIVE', scored: true });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeEnabled();
@@ -215,7 +189,7 @@ describe('SideMenu', () => {
     });
 
     it('SERIES_COMPLETE: all buttons enabled', () => {
-      mockPhase = 'SERIES_COMPLETE';
+      useCompetitionStore.setState({ phase: 'SERIES_COMPLETE' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeEnabled();
@@ -225,7 +199,7 @@ describe('SideMenu', () => {
     });
 
     it('SERIES_ENTERED: Preparation enabled, Match enabled, NextStage disabled', () => {
-      mockPhase = 'SERIES_ENTERED';
+      useCompetitionStore.setState({ phase: 'SERIES_ENTERED' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeEnabled();
@@ -234,7 +208,7 @@ describe('SideMenu', () => {
     });
 
     it('STAGE_ENTERED: Preparation enabled, Match enabled, NextStage disabled', () => {
-      mockPhase = 'STAGE_ENTERED';
+      useCompetitionStore.setState({ phase: 'STAGE_ENTERED' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeEnabled();
@@ -243,7 +217,7 @@ describe('SideMenu', () => {
     });
 
     it('FINISHED: all buttons disabled', () => {
-      mockPhase = 'FINISHED';
+      useCompetitionStore.setState({ phase: 'FINISHED' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toBeDisabled();
@@ -252,7 +226,7 @@ describe('SideMenu', () => {
     });
 
     it('Zoom/Settings are enabled even during FINISHED', () => {
-      mockPhase = 'FINISHED';
+      useCompetitionStore.setState({ phase: 'FINISHED' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Zoom' })).toBeEnabled();
@@ -263,12 +237,11 @@ describe('SideMenu', () => {
   describe('active state display', () => {
     beforeEach(() => {
       useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
-      mockCompetitionId = 'comp-1';
+      useCompetitionStore.setState({ competitionId: 'comp-1' });
     });
 
     it('Preparation has aria-pressed=true during ACTIVE+!scored', () => {
-      mockPhase = 'ACTIVE';
-      mockScored = false;
+      useCompetitionStore.setState({ phase: 'ACTIVE', scored: false });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toHaveAttribute('aria-pressed', 'true');
@@ -276,8 +249,7 @@ describe('SideMenu', () => {
     });
 
     it('Match has aria-pressed=true during ACTIVE+scored', () => {
-      mockPhase = 'ACTIVE';
-      mockScored = true;
+      useCompetitionStore.setState({ phase: 'ACTIVE', scored: true });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Match' })).toHaveAttribute('aria-pressed', 'true');
@@ -285,7 +257,7 @@ describe('SideMenu', () => {
     });
 
     it('neither is active during IDLE', () => {
-      mockPhase = 'IDLE';
+      useCompetitionStore.setState({ phase: 'IDLE' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Preparation' })).toHaveAttribute('aria-pressed', 'false');
@@ -296,26 +268,25 @@ describe('SideMenu', () => {
   describe('Next Stage tooltip', () => {
     beforeEach(() => {
       useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
-      mockCompetitionId = 'comp-1';
+      useCompetitionStore.setState({ competitionId: 'comp-1' });
     });
 
     it('shows "End Preparation" during ACTIVE+!scored', () => {
-      mockPhase = 'ACTIVE';
-      mockScored = false;
+      useCompetitionStore.setState({ phase: 'ACTIVE', scored: false });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'End Preparation' })).toBeInTheDocument();
     });
 
     it('shows "Advance" during SERIES_COMPLETE', () => {
-      mockPhase = 'SERIES_COMPLETE';
+      useCompetitionStore.setState({ phase: 'SERIES_COMPLETE' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Advance' })).toBeInTheDocument();
     });
 
     it('shows "Next Stage" during other phases', () => {
-      mockPhase = 'IDLE';
+      useCompetitionStore.setState({ phase: 'IDLE' });
       render(<SideMenu {...defaultProps()} />);
 
       expect(screen.getByRole('button', { name: 'Next Stage' })).toBeInTheDocument();
@@ -341,9 +312,7 @@ describe('Director membership menu controls', () => {
   it.each(['unknown', 'joined', 'failed'])(
     'disables progress with an accessible reason while %s, preserving other controls',
     async (status) => {
-      mockCompetitionId = 'comp-1';
-      mockPhase = 'SERIES_COMPLETE';
-      mockScored = false;
+      useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'SERIES_COMPLETE', scored: false });
       useDirectorMembershipStore.setState({
         membership: status === 'joined' ? { competitionId: 'remote-1', revision: 1 } : null,
         hydrated: status === 'joined',
