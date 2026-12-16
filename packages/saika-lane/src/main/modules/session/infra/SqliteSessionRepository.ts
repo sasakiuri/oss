@@ -5,17 +5,18 @@ import Database from 'better-sqlite3';
 
 import { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Session } from '@/main/modules/session/domain/Session';
-import type { SessionStorageData } from '@/main/modules/session/domain/SessionFactory';
 import { SessionFactory } from '@/main/modules/session/domain/SessionFactory';
+import type { SessionStorageData } from '@/main/modules/session/domain/SessionStorageSchema';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { parseShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
 import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
 import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
 
+/** Lane writes only the values of the stored form; SessionFactory checks them again when it rebuilds a session. */
 interface SessionRow {
   id: string;
-  discipline: string;
-  mode: string;
+  discipline: SessionStorageData['discipline'];
+  mode: SessionStorageData['mode'];
   startedAt: string;
   finishedAt: string | null;
   scoringMode: string;
@@ -31,7 +32,7 @@ interface ShotRow {
   score: number;
   innerTen: number;
   timestamp: string;
-  mode: string;
+  mode: SessionStorageData['mode'];
   deviceScore: number | null;
   calculatedScore: number | null;
   receivedAt: string | null;
