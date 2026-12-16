@@ -73,6 +73,14 @@ module.exports = {
       from: { path: '^src/renderer/' },
       to: { path: '^src/shared/ipc/contracts/index\\.ts$', dependencyTypesNot: ['type-only'] },
     },
+    {
+      name: 'no-renderer-view-to-services',
+      comment:
+        'Views in components/ and screens/ get data and commands from a hook beside them (useX.ts next to X.tsx) or from a shared hook or store; only hooks and stores call renderer services.',
+      severity: 'error',
+      from: { path: '^src/renderer/presentation/(components|screens)/', pathNot: '/use[A-Z][^/]*\\.ts$' },
+      to: { path: '^src/renderer/services/' },
+    },
     // === Process boundary rules (severity: error) ===
     {
       name: 'no-renderer-to-main',
