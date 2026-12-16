@@ -1,7 +1,10 @@
-import { isDeepStrictEqual } from 'node:util';
 import { GetEventByIdToken, type GetEventByIdResponse } from '@/main/modules/championship';
 import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
-import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
+import {
+  originalReceiptFingerprint,
+  type CompetitionShotObservation,
+  type ICompetitionShotJournal,
+} from '@/main/modules/mqtt';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -271,7 +274,8 @@ function sameFiledObservation(left: CompetitionShotObservation, right: Competiti
     return false;
   if (left.payloadJson === right.payloadJson) return true;
   try {
-    return isDeepStrictEqual(JSON.parse(left.payloadJson), JSON.parse(right.payloadJson));
+    // A Lane replay carries the same original as the receipt it repeats.
+    return originalReceiptFingerprint(left.payloadJson) === originalReceiptFingerprint(right.payloadJson);
   } catch {
     // Older archives can retain unparseable originals. Only identical bytes establish a redelivery there.
     return false;
