@@ -276,6 +276,37 @@ describe('SettingsModal', () => {
       expect(screen.getByText('ConnectionTab')).toBeInTheDocument();
     });
 
+    it('shows each tab with its own panel; Connection shows the connection, then shot timing', async () => {
+      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      const content = () => screen.getByRole('button', { name: 'General' }).parentElement!.nextElementSibling!;
+
+      expect(content()).toContainElement(screen.getByLabelText('Lane Number'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Target' }));
+      expect([...content().children].map((panel) => panel.getAttribute('data-testid'))).toEqual([
+        'settings-target-tab',
+      ]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connection' }));
+      expect([...content().children].map((panel) => panel.getAttribute('data-testid'))).toEqual([
+        'settings-connection-tab',
+        'shot-timing-settings',
+      ]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'MQTT' }));
+      expect(content()).toContainElement(await screen.findByLabelText('Enable MQTT'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Printing' }));
+      expect(content()).toContainElement(await screen.findByText('System printers'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Vista' }));
+      expect(content()).toContainElement(await screen.findByRole('region', { name: 'Saika Vista sharing' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
+      expect(content()).toContainElement(await screen.findByLabelText('Settings Document'));
+      await screen.findByText('/tmp/settings.json');
+    });
+
     it('JSON tab displays settings document metadata', async () => {
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
 
