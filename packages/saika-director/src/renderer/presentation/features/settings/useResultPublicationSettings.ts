@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { resultPublicationService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts';
@@ -10,24 +11,16 @@ import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts'
  * were saved, which an edit clears, and the save command.
  */
 export function useResultPublicationSettings() {
-  const [settings, setSettings] = useState<ResultPublicationReviewSettingsDto | null>(null);
   const { busy, error, setError, run } = useAsyncAction();
   const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    let disposed = false;
-    void resultPublicationService
-      .getReviewSettings()
-      .then((response) => {
-        if (disposed) return;
-        setSettings(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(String(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
+  // A failed read shows as text, `Error: …`.
+  const query = useScopedQuery<ResultPublicationReviewSettingsDto>('installation', {
+    fetch: async () => unwrap(await resultPublicationService.getReviewSettings()),
+    setError,
+    describeFailure: String,
+  });
+  const settings = query.data;
+  const setSettings = query.set;
   const save = async () => {
     if (!settings) return;
     await run(async () => {

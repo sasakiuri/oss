@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { mqttService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
+import { ServiceError, unwrap } from '@/renderer/services/serviceError';
 // A schema value: imported from its file so the renderer bundle does not include every contract.
 import { ClockQualitySettingsSchema, type ClockQualitySettingsDto } from '@/shared/ipc/contracts/mqtt.contract';
 
@@ -11,25 +12,15 @@ import { ClockQualitySettingsSchema, type ClockQualitySettingsDto } from '@/shar
  * tolerances first and reports a saved policy as the message.
  */
 export function useClockQualitySettings() {
-  const [settings, setSettings] = useState<ClockQualitySettingsDto | null>(null);
   const { busy, error, setError, run } = useAsyncAction();
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    let disposed = false;
-    void mqttService
-      .getClockQualitySettings()
-      .then((response) => {
-        if (disposed) return;
-        if (response.success) setSettings(response.data);
-        else setError(response.error.message);
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(String(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
+  const query = useScopedQuery<ClockQualitySettingsDto>('installation', {
+    fetch: async () => unwrap(await mqttService.getClockQualitySettings()),
+    setError,
+    // A failed response shows its message; a rejected request shows as text, `Error: …` for an error.
+    describeFailure: (caught) => (caught instanceof ServiceError ? caught.message : String(caught)),
+  });
+  const settings = query.data;
 
   const save = async () => {
     const parsed = ClockQualitySettingsSchema.safeParse(settings);
@@ -40,10 +31,10 @@ export function useClockQualitySettings() {
     await run(async () => {
       setMessage(null);
       const response = await mqttService.setClockQualitySettings(parsed.data);
-      setSettings(unwrap(response));
+      query.set(unwrap(response));
       setMessage('Clock policy saved. Probe the Lanes again before timed commands in Required mode.');
     });
   };
 
-  return { settings, setSettings, busy, error, message, save };
+  return { settings, setSettings: query.set, busy, error, message, save };
 }

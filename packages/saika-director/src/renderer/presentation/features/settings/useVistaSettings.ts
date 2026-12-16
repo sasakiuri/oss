@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { vistaService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { VistaSettingsDto } from '@/shared/ipc/contracts';
 
 /**
@@ -10,23 +10,13 @@ import type { VistaSettingsDto } from '@/shared/ipc/contracts';
  * command, which answers with the new state.
  */
 export function useVistaSettings() {
-  const [settings, setSettings] = useState<VistaSettingsDto | null>(null);
   const { busy, error, setError, run } = useAsyncAction();
-  useEffect(() => {
-    let disposed = false;
-    void vistaService
-      .getSettings()
-      .then((response) => {
-        const loaded = unwrap(response);
-        if (!disposed) setSettings(loaded);
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(errorMessage(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
+  const query = useScopedQuery<VistaSettingsDto>('installation', {
+    fetch: async () => unwrap(await vistaService.getSettings()),
+    setError,
+  });
+  const settings = query.data;
+  const setSettings = query.set;
   const save = async () => {
     if (!settings) return;
     await run(async () => {

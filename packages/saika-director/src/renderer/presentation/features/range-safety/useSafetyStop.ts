@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { mqttService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
@@ -13,6 +14,8 @@ import {
   type LaneClearanceDraft,
 } from './safetyStopRules';
 
+const noAudit: readonly SafetyStopAuditEntryDto[] = [];
+
 /**
  * Owns the safety STOP and clearance commands of the target Lanes, the per-Lane clearance drafts and the command
  * audit. Results and failures are reported as notifications.
@@ -21,20 +24,13 @@ export function useSafetyStop(targetLanes: readonly DirectorLaneSnapshotDto[]) {
   const addNotification = useNotificationStore((state) => state.addNotification);
   const [clearanceDrafts, setClearanceDrafts] = useState<Record<string, LaneClearanceDraft>>({});
   const [busy, setBusy] = useState<'stop' | 'clear' | null>(null);
-  const [audit, setAudit] = useState<SafetyStopAuditEntryDto[]>([]);
   const stoppedGroups = useMemo(() => stoppedLaneGroups(targetLanes), [targetLanes]);
-
-  const refreshAudit = useCallback(async () => {
-    try {
-      setAudit(unwrap(await mqttService.getSafetyStopAudit({})));
-    } catch {
-      // Audit availability must not disable the emergency control surface.
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshAudit();
-  }, [refreshAudit]);
+  const auditQuery = useScopedQuery<SafetyStopAuditEntryDto[]>('audit', {
+    fetch: async () => unwrap(await mqttService.getSafetyStopAudit({})),
+    // Audit availability must not disable the emergency control surface.
+    setError: () => undefined,
+  });
+  const refreshAudit = auditQuery.reload;
 
   const activate = useCallback(
     async (reason: string, officialName: string) => {
@@ -128,5 +124,13 @@ export function useSafetyStop(targetLanes: readonly DirectorLaneSnapshotDto[]) {
     [addNotification, clearanceDrafts, refreshAudit],
   );
 
-  return { audit, busy, stoppedGroups, clearanceDrafts, updateClearanceDraft, activate, clear };
+  return {
+    audit: auditQuery.data ?? noAudit,
+    busy,
+    stoppedGroups,
+    clearanceDrafts,
+    updateClearanceDraft,
+    activate,
+    clear,
+  };
 }
