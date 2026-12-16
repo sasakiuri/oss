@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 
 import { useConnectionNotificationStore } from '@/renderer/presentation/stores/connectionNotificationStore';
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
+import { USER_DISCONNECT_REASON } from '@/shared/ipc/contracts/connection.contract';
 
 /**
  * Subscription to connection status change IPC events
@@ -26,7 +27,7 @@ export function useConnectionEvents(): void {
         setConnection(event.connectionId, event.deviceId ?? useConnectionStore.getState().deviceId ?? undefined);
       } else {
         disconnectStore();
-        if (event.reason !== 'User requested disconnection') {
+        if (event.reason !== USER_DISCONNECT_REASON) {
           showUnexpectedDisconnect(event.reason);
         }
       }
