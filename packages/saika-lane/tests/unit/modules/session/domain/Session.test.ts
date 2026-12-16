@@ -6,7 +6,7 @@ import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 describe('Session', () => {
   let discipline: Discipline;

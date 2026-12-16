@@ -12,7 +12,7 @@ import {
 import { CommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
 import { laneCommandSchemas } from '@/main/modules/mqtt/domain/MqttCommandSchemas';
 import type { LaneSafetyStopState } from '@/main/modules/safety-stop';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),

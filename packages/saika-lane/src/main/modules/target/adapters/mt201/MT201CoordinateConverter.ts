@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import { isDomainError } from '@/shared/errors/isDomainError';
 
 export class MT201CoordinateConverter {
   /** Raw coordinate units per millimetre. */

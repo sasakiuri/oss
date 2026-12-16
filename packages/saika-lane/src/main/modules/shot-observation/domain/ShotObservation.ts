@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { parseShotTimestampSource, type ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { parseShotTimestampSource, type ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 
 export const SHOT_OBSERVATION_OUTCOMES = [
   'NULLIFIED_POSITION_EXTRA',

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Shot } from '@/main/modules/session/domain/Shot';
-import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/shared/validation';
+import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/shared-infra/validation';
 
 export type QualificationRecoveryAdjudicationTreatment = 'ANNUL_AND_REPEAT' | 'COMPLETE_REMAINING_SHOTS';
 

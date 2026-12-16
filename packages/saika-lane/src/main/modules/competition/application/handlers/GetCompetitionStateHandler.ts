@@ -4,7 +4,7 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import type { CompetitionStateDto } from '../dto';
 import { toCompetitionStateDto } from '../toCompetitionStateDto';

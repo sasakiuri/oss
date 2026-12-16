@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { USBConnectionConfig } from '@/main/modules/connection/domain/IUSBConnectionManager';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { BPT216TargetProtocol } from '../bpt216/BPT216TargetProtocol';
 import { MT201TargetProtocol } from '../mt201/MT201TargetProtocol';

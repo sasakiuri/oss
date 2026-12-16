@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { Discipline as DisciplineCode } from '@/shared/ipc/schemas/common';
 
 /** Immutable shooting discipline with distance and target dimensions. */

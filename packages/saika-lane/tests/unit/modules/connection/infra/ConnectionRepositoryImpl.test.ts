@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { ConnectionRepositoryImpl } from '@/main/modules/connection/infra/ConnectionRepositoryImpl';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
-import { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 describe('ConnectionRepositoryImpl', () => {
   let repository: ConnectionRepositoryImpl;

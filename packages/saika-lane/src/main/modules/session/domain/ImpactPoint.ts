@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** Immutable impact coordinates in millimeters from the target center. */
 export class ImpactPoint {

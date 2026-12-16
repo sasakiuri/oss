@@ -16,8 +16,8 @@ import {
   TargetConnectionSupport,
   type TargetAdapterAvailability,
 } from '@/main/modules/target/domain/TargetConnectionSupport';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { TargetProtocolSession } from './protocol/TargetProtocol';
 import { TargetProtocolRegistry } from './protocol/TargetProtocolRegistry';

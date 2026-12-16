@@ -457,11 +457,11 @@ records them with `recordCrashes` from `saika-platform` and keeps Electron's
 error dialog; Director logs them, shows its own error and exits.
 
 Lane's domain errors carry a code, message, severity, and metadata.
-`ErrorCatalog` creates errors from shared definitions. `toIpcError` from
-`saika-ipc` serializes errors at the process boundary in Lane and Director:
-domain errors keep their code and metadata, other errors become `UNKNOWN_ERROR`,
-and packaged builds omit stack traces. Renderer services expose the code and
-metadata through `ServiceError` for callers to handle.
+`ErrorCatalog` in the main process creates them from one definition per code.
+`toIpcError` from `saika-ipc` serializes errors at the process boundary in Lane
+and Director: domain errors keep their code and metadata, other errors become
+`UNKNOWN_ERROR`, and packaged builds omit stack traces. Renderer services expose
+the code and metadata through `ServiceError` for callers to handle.
 
 ## Documentation Site
 

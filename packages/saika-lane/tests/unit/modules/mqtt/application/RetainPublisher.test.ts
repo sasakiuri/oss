@@ -24,7 +24,7 @@ import { Shot } from '@/main/modules/session/domain/Shot';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { flushPromises } from '../../../../helpers/flushPromises';
 import { createMockStorage } from '../../../../helpers/mockDependencies';

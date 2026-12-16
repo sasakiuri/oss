@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/shared/validation';
+import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/shared-infra/validation';
 
 import type { QualificationRecoveryFiringAuthorization } from './QualificationRecoveryProgram';
 

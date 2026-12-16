@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { ErrorCatalog, type ErrorCode } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog, type ErrorCode } from '@/main/shared-infra/errors/ErrorCatalog';
 
 const golden = JSON.parse(readFileSync(join(__dirname, 'errorCatalog.golden.json'), 'utf8')) as Record<
   string,

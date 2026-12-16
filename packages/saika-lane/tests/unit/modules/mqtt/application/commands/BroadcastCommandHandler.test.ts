@@ -10,7 +10,7 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   }),
 }));
 
-vi.mock('@/shared/errors/ErrorCatalog', () => ({
+vi.mock('@/main/shared-infra/errors/ErrorCatalog', () => ({
   ErrorCatalog: {
     createError: (code: string, metadata?: Record<string, unknown>) => {
       const err = new Error(metadata?.detail ? `${code}: ${metadata.detail}` : code);

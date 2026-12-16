@@ -2,7 +2,7 @@
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Score } from '@/main/modules/session/domain/Score';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { Discipline as DisciplineCode } from '@/shared/ipc/schemas/common';
 import {
   DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE,

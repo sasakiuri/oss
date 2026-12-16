@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Command tokens associate handler input and output types at compile time. */
 
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 /** Token for type-safe command dispatch */
 export interface CommandToken<TInput, TOutput = void> {

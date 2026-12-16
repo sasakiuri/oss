@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { toError } from '@/shared/errors/toError';
+import { toError } from '@/main/shared-infra/errors/toError';
 
 describe('toError', () => {
   it('returns an Error instance as-is', () => {

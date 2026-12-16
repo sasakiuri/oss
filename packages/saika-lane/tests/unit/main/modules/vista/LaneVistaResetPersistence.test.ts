@@ -20,7 +20,7 @@ import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSess
 import { LaneVistaSource } from '@/main/modules/vista/infra/LaneVistaSource';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {

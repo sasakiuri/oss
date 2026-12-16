@@ -6,7 +6,7 @@ import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompe
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import {
   AdvanceStageToken,

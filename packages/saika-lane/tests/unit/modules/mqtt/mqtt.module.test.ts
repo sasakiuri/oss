@@ -61,8 +61,8 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import type { MqttSettings } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { buildSession } from '../../../helpers/factories';
 import {

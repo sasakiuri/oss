@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import type { ILaneAssignmentStore, LaneAssignmentSnapshot } from '../domain/LaneAssignment';
 import type { SourceAssignmentRegistration } from '../domain/SourceAssignmentRegistration';

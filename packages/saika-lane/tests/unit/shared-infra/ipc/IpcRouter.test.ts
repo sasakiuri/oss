@@ -4,9 +4,9 @@ import { app } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
-import { DomainError } from '@/shared/errors/DomainError';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 // ---------- hoisted mocks (vi.mock factories are hoisted, so use vi.hoisted) ----------
 

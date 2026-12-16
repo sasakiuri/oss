@@ -9,7 +9,7 @@ import type { SessionStorageData } from '@/main/modules/session/domain/SessionFa
 import { SessionFactory } from '@/main/modules/session/domain/SessionFactory';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { parseShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
-import { withRepositoryErrorHandling } from '@/shared/errors/withRepositoryErrorHandling';
+import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
 import {
   isScoringGaugeProfileId,
   isTargetScoringProfileId,

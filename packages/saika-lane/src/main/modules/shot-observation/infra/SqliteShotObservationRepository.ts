@@ -2,7 +2,7 @@
 
 import type Database from 'better-sqlite3';
 
-import type { ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
+import type { ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 
 import type { IShotObservationRepository } from '../domain/IShotObservationRepository';
 import {

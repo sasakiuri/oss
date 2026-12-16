@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { DEVICE_DEFINITIONS, type DeviceDefinition, type SerialConfig } from '@/shared/target/targetDevices';
 
 // Build Map from definition data (once at startup)

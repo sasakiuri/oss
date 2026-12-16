@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { Phase } from '@/main/modules/competition/domain/Phase';
-import { parseShotTimestampSource, type ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
+import { parseShotTimestampSource, type ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 
 import type { ShotObservation, ShotObservationOutcome, ShotObservationOutcomeType } from './ShotObservation';
 

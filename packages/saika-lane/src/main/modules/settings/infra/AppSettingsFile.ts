@@ -4,9 +4,9 @@ import { dirname } from 'node:path';
 
 import { replaceFileSync } from '@sasakiuri/saika-platform/files';
 
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { toError } from '@/main/shared-infra/errors/toError';
 import { getLogger } from '@/main/shared-infra/logging';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { toError } from '@/shared/errors/toError';
 import type { AppSettingsDto } from '@/shared/ipc/contracts';
 
 import { isRecord } from '../application/SettingsDocument';

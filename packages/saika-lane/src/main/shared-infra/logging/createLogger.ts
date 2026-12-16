@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { BrowserWindow } from 'electron';
 
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { IpcLogger } from './IpcLogger';
 
