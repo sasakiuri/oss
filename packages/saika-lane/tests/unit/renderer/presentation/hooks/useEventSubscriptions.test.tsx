@@ -168,7 +168,7 @@ describe('useEventSubscriptions', () => {
 
   describe('connectionStatusChanged event', () => {
     it('updates the store on connected event', () => {
-      useConnectionStore.setState({ selectedDeviceId: 'MT201' });
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useEventSubscriptions());
 
@@ -183,13 +183,11 @@ describe('useEventSubscriptions', () => {
       expect(connectionState.status).toBe('connected');
       expect(connectionState.connectionId).toBe('conn-123');
 
-      const sessionState = useSessionStore.getState();
-      expect(sessionState.deviceId).toBe('MT201');
+      expect(connectionState.deviceId).toBe('MT201');
     });
 
     it('resets the store on disconnected event', () => {
       useConnectionStore.getState().setConnection('conn-123', 'MT201');
-      useSessionStore.getState().setDeviceId('MT201');
 
       renderHook(() => useEventSubscriptions());
 
@@ -203,8 +201,7 @@ describe('useEventSubscriptions', () => {
       expect(connectionState.status).toBe('disconnected');
       expect(connectionState.connectionId).toBeNull();
 
-      const sessionState = useSessionStore.getState();
-      expect(sessionState.deviceId).toBeNull();
+      expect(connectionState.deviceId).toBeNull();
     });
 
     it('does not update the store on connected event without manufacturer', () => {
@@ -219,8 +216,7 @@ describe('useEventSubscriptions', () => {
       expect(connectionState.status).toBe('disconnected');
       expect(connectionState.connectionId).toBeNull();
 
-      const sessionState = useSessionStore.getState();
-      expect(sessionState.deviceId).toBeNull();
+      expect(connectionState.deviceId).toBeNull();
     });
   });
 
@@ -259,7 +255,7 @@ describe('useEventSubscriptions', () => {
     });
 
     it('does not play shot sound on shotRecorded (played on shotReceived instead)', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useEventSubscriptions());
       await audio.flushAudioLoad();
@@ -287,7 +283,7 @@ describe('useEventSubscriptions', () => {
 
   describe('shotReceived event (low-latency audio playback)', () => {
     it('plays shot sound for MT201 device', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useEventSubscriptions());
       await audio.flushAudioLoad();
@@ -302,7 +298,7 @@ describe('useEventSubscriptions', () => {
     it.each(['DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG_KT_RDT_ZIE_1_PISTOL'])(
       'plays shot sound for a validated DISAG RedDot hit from %s',
       async (deviceId) => {
-        useSessionStore.getState().setDeviceId(deviceId);
+        useConnectionStore.setState({ deviceId: deviceId });
 
         renderHook(() => useEventSubscriptions());
         await audio.flushAudioLoad();
@@ -316,7 +312,7 @@ describe('useEventSubscriptions', () => {
     );
 
     it('does not play shot sound for unsupported devices', async () => {
-      useSessionStore.getState().setDeviceId('HS10');
+      useConnectionStore.setState({ deviceId: 'HS10' });
 
       renderHook(() => useEventSubscriptions());
       await audio.flushAudioLoad();

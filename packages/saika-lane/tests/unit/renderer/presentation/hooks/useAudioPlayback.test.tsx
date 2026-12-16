@@ -3,8 +3,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetAudioPlaybackForTest, useAudioPlayback } from '@/renderer/presentation/hooks/useAudioPlayback';
+import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
-import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 vi.mock('@/assets/sounds/shot.wav', () => ({
   default: 'mock-shot-sound.wav',
@@ -98,7 +98,7 @@ async function flushAudioLoad() {
 describe('useAudioPlayback', () => {
   beforeEach(() => {
     _resetAudioPlaybackForTest();
-    useSessionStore.setState({ deviceId: null });
+    useConnectionStore.setState({ deviceId: null });
     usePreferencesStore.getState().applyUserPreferences({ audioVolume: 50 });
     vi.clearAllMocks();
     capturedGainValue = undefined;
@@ -166,7 +166,7 @@ describe('useAudioPlayback', () => {
 
   describe('playShotSound', () => {
     it('plays via BufferSource + GainNode for MT201 device', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -183,7 +183,7 @@ describe('useAudioPlayback', () => {
     it.each(['BPT216', 'BP216', 'BPT216_RS232'])(
       'plays the same shot sound for BPT-216 profile %s',
       async (deviceId) => {
-        useSessionStore.getState().setDeviceId(deviceId);
+        useConnectionStore.setState({ deviceId: deviceId });
 
         const { result } = renderHook(() => useAudioPlayback());
         await flushAudioLoad();
@@ -202,7 +202,7 @@ describe('useAudioPlayback', () => {
     it.each(['DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG_KT_RDT_ZIE_1_PISTOL'])(
       'plays the same shot sound for DISAG RedDot profile %s',
       async (deviceId) => {
-        useSessionStore.getState().setDeviceId(deviceId);
+        useConnectionStore.setState({ deviceId: deviceId });
 
         const { result } = renderHook(() => useAudioPlayback());
         await flushAudioLoad();
@@ -219,7 +219,7 @@ describe('useAudioPlayback', () => {
     );
 
     it('does not play sound for unsupported devices', async () => {
-      useSessionStore.getState().setDeviceId('HS10');
+      useConnectionStore.setState({ deviceId: 'HS10' });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -243,7 +243,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('sets GainNode gain.value based on store audioVolume (default 50 -> 0.5)', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -256,7 +256,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('sets gain.value to 0.8 when audioVolume is 80', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
       usePreferencesStore.getState().applyUserPreferences({ audioVolume: 80 });
 
       const { result } = renderHook(() => useAudioPlayback());
@@ -270,7 +270,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('does not play when audioVolume is 0 (muted)', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
       usePreferencesStore.getState().applyUserPreferences({ audioVolume: 0 });
 
       const { result } = renderHook(() => useAudioPlayback());
@@ -284,7 +284,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('sets gain.value to 1 when audioVolume is 100 (maximum)', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
       usePreferencesStore.getState().applyUserPreferences({ audioVolume: 100 });
 
       const { result } = renderHook(() => useAudioPlayback());
@@ -298,7 +298,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('calls resume() before playback when AudioContext is suspended', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
       mockCtxState = 'suspended';
 
       const { result } = renderHook(() => useAudioPlayback());
@@ -317,7 +317,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('plays even if resume() rejects (best-effort)', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
       mockCtxState = 'suspended';
       mockResume.mockRejectedValueOnce(new Error('resume failed'));
 
@@ -333,7 +333,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('does not play when AudioBuffer is not loaded', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       const { result } = renderHook(() => useAudioPlayback());
 
@@ -345,7 +345,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('monophonic: stops the previous source on consecutive playback', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -363,7 +363,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('clears activeSource on onended so next playback does not call stop()', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -412,7 +412,7 @@ describe('useAudioPlayback', () => {
     });
 
     it('plays regardless of deviceId (no MT201 check)', async () => {
-      useSessionStore.getState().setDeviceId('HS10');
+      useConnectionStore.setState({ deviceId: 'HS10' });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
