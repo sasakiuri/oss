@@ -16,6 +16,7 @@ import { resolveCompetitionTargetMode } from '@/main/modules/competition/domain/
 import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competitionTypes';
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { Session } from '@/main/modules/session/domain/Session';
+import { competitionSeriesTotals } from '@/shared/scoring/competitionSeriesTotals';
 import { getDefaultTargetScoringProfile, getScoringGaugeProfile } from '@/shared/target';
 
 /** Exact standard configuration matching prevents custom rules from masquerading as a supported event. */
@@ -125,14 +126,11 @@ export function projectLaneVista(input: {
   const matchShots = shots.filter((shot) => shot.recorded && shot.mode === 'match');
   const unassignedMatchShots = matchShots.some((shot) => shot.stage === null || shot.series === null);
   // Totals add the x10 integer scores, as LaneScore does, and convert once.
-  const seriesTotals = new Map<string, { stage: number; index: number; totalX10: number }>();
-  for (const shot of matchShots) {
-    if (shot.stage === null || shot.series === null) continue;
-    const key = `${shot.stage}:${shot.series}`;
-    const entry = seriesTotals.get(key) ?? { stage: shot.stage, index: shot.series, totalX10: 0 };
-    entry.totalX10 += shot.scoreX10;
-    seriesTotals.set(key, entry);
-  }
+  const seriesTotals = competitionSeriesTotals(
+    matchShots.flatMap(({ scoreX10, stage, series }) =>
+      stage === null || series === null ? [] : [{ score: scoreX10, stageIndex: stage, seriesIndex: series }],
+    ),
+  );
   return VistaSnapshotSchema.parse({
     protocolVersion: VISTA_PROTOCOL_VERSION,
     sourceId: input.sourceId,
@@ -166,7 +164,7 @@ export function projectLaneVista(input: {
                 'MATCH'
               ? 'match'
               : 'sighting',
-        series: [...seriesTotals.values()].map(({ stage, index, totalX10 }) => ({
+        series: seriesTotals.map(({ stageIndex: stage, seriesIndex: index, total: totalX10 }) => ({
           stage,
           index,
           total: unassignedMatchShots ? null : totalX10 / 10,

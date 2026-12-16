@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
 import type { ScoringAcc } from '@/shared/ipc/schemas/common';
+import { competitionSeriesTotals } from '@/shared/scoring/competitionSeriesTotals';
 
 const CLOCK_HOUR_DEGREES = 30;
 
@@ -82,22 +83,23 @@ export function calculateSeriesScores(scoringShots: readonly { score: number }[]
   return scores;
 }
 
+/** The stage that holds shots recorded outside a competition, apart from every competition stage. */
+const UNPLACED_STAGE = -1;
+
 /**
- * Totals MATCH shots per competition series, placing each shot by its stage and series as main does.
+ * Totals MATCH shots per competition series, placing each shot by its stage and series as main and Vista do.
  * Shots recorded outside a competition fill series of shotsPerSeries.
  */
 export function calculateMatchSeriesScores(
   matchShots: readonly Pick<ShotDto, 'score' | 'competitionContext'>[],
   shotsPerSeries: number,
 ): number[] {
-  const totals = new Map<string, number>();
   let unplacedShots = 0;
-  for (const shot of matchShots) {
-    const context = shot.competitionContext;
-    const series = context
-      ? `${context.stageIndex}:${context.seriesIndex}`
-      : `unplaced:${Math.floor(unplacedShots++ / shotsPerSeries)}`;
-    totals.set(series, (totals.get(series) ?? 0) + shot.score);
-  }
-  return [...totals.values()];
+  return competitionSeriesTotals(
+    matchShots.map(({ score, competitionContext: context }) =>
+      context
+        ? { score, stageIndex: context.stageIndex, seriesIndex: context.seriesIndex }
+        : { score, stageIndex: UNPLACED_STAGE, seriesIndex: Math.floor(unplacedShots++ / shotsPerSeries) },
+    ),
+  ).map(({ total }) => total);
 }
