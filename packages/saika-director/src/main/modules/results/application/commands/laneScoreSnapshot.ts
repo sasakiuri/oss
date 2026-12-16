@@ -2,6 +2,16 @@
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
+import type { PublishMqttResultLane } from './PublishMqttResults';
+
+/** The Lane's athlete and score when the Lane reports them for this competition, else null. */
+export function laneSnapshotFor(lane: PublishMqttResultLane, competitionId: string) {
+  return {
+    athlete: lane.assignment?.competitionId === competitionId ? lane.assignment.athlete : null,
+    score: lane.score?.competitionId === competitionId ? lane.score : null,
+  };
+}
+
 /** Returns the Lane scoring mode that the competition type's precision requires. */
 export function expectedScoreMode(definition: CompetitionTypeDefinition): LaneScorePayload['acc'] {
   return definition.scoring.precision === 0 ? 'RING' : 'DECIMAL';

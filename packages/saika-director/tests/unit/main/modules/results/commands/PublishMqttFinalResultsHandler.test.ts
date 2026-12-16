@@ -4,7 +4,6 @@ import { PublishMqttFinalResultsHandler } from '@/main/modules/results/applicati
 import type { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
 import type { PublishMqttResultLane } from '@/main/modules/results';
-import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { FinalControlDecisionDto } from '@/shared/ipc/contracts';
@@ -154,7 +153,6 @@ describe('PublishMqttFinalResultsHandler', () => {
       { competitionTypeId: 'OTHER_FINAL' },
       `Event uses ${BR60S_FINAL.id}, but competition uses OTHER_FINAL`,
     ],
-    ['a Qualification', () => undefined, { definition: BR60S }, `${BR60S.id} is not a Final`],
     [
       'a missing firing-point assignment',
       () => undefined,

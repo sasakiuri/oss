@@ -5,13 +5,8 @@ import type { ConfirmResultsCommand } from './commands/ConfirmResults';
 import type { ConfirmResultsResponse } from '@/shared/ipc/contracts';
 
 // --- Command Tokens ---
-export const PublishMqttResultsToken = defineCommand<PublishMqttResultsCommand, PublishResultsResponse>(
-  'PublishMqttResults',
-);
-export const PublishMqttFinalResultsToken = defineCommand<PublishMqttResultsCommand, PublishResultsResponse>(
-  'PublishMqttFinalResults',
-);
-export const PublishMqttMixedTeamFinalResultsToken = defineCommand<PublishMqttResultsCommand, PublishResultsResponse>(
-  'PublishMqttMixedTeamFinalResults',
+/** Files a finished competition's results as its event's round requires (`FileCompetitionResultsHandler`). */
+export const FileCompetitionResultsToken = defineCommand<PublishMqttResultsCommand, PublishResultsResponse>(
+  'FileCompetitionResults',
 );
 export const ConfirmResultsToken = defineCommand<ConfirmResultsCommand, ConfirmResultsResponse>('ConfirmResults');
