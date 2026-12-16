@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { TargetDevice } from '@/main/modules/target/domain/TargetDevice';
-import { getDisagRedDotTargetType } from '@/main/modules/target/domain/targetDeviceDefinitions';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { DomainError } from '@/shared/errors/DomainError';
 import { DEVICE_DEFINITIONS, findTargetDeviceDefinition } from '@/shared/target/targetDevices';
@@ -55,13 +54,6 @@ describe('TargetDevice value object', () => {
       expect(findTargetDeviceDefinition('BP216')?.id).toBe('BPT216');
       expect(findTargetDeviceDefinition('UNKNOWN')).toBeUndefined();
       expect(findTargetDeviceDefinition(undefined)).toBeUndefined();
-    });
-
-    it('should map only the two RedDot profiles to their wire target types', () => {
-      expect(getDisagRedDotTargetType('DISAG_KT_RDT_ZIE_1_RIFLE')).toBe('RIFLE');
-      expect(getDisagRedDotTargetType('DISAG_KT_RDT_ZIE_1_PISTOL')).toBe('PISTOL');
-      expect(getDisagRedDotTargetType('DISAG_DEFAULT')).toBeNull();
-      expect(getDisagRedDotTargetType(undefined)).toBeNull();
     });
   });
 

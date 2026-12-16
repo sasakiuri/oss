@@ -10,10 +10,14 @@ import {
   RED_DOT_RIFLE_TARGET_TYPE,
   RED_DOT_SET_TARGET_TYPE_COMMAND,
 } from '@/main/modules/connection/infra/usb/reddot/RedDotProtocolSession';
-import { RedDotTargetProtocol } from '@/main/modules/connection/infra/usb/reddot/RedDotTargetProtocol';
+import {
+  RedDotTargetProtocol,
+  redDotTargetType,
+} from '@/main/modules/connection/infra/usb/reddot/RedDotTargetProtocol';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
+import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({
@@ -32,6 +36,23 @@ const config: USBConnectionConfig = {
 };
 
 describe('RedDotTargetProtocol', () => {
+  it('should map only the two RedDot profiles to their wire target types', () => {
+    expect(redDotTargetType('DISAG_KT_RDT_ZIE_1_RIFLE')).toBe('RIFLE');
+    expect(redDotTargetType('DISAG_KT_RDT_ZIE_1_PISTOL')).toBe('PISTOL');
+    expect(redDotTargetType('DISAG_DEFAULT')).toBeNull();
+    expect(redDotTargetType(undefined)).toBeNull();
+  });
+
+  it('gives every RedDot profile exactly one discipline with a wire target type', () => {
+    const profiles = DEVICE_DEFINITIONS.filter((definition) => definition.protocol === 'DISAG_RED_DOT');
+
+    expect(profiles.map(({ id, supportedDisciplines }) => [id, supportedDisciplines])).toEqual([
+      ['DISAG_KT_RDT_ZIE_1_RIFLE', ['AIR_RIFLE_10M']],
+      ['DISAG_KT_RDT_ZIE_1_PISTOL', ['AIR_PISTOL_10M']],
+    ]);
+    expect(profiles.map(({ id }) => redDotTargetType(id))).toEqual(['RIFLE', 'PISTOL']);
+  });
+
   it('does not start the inner protocol after port setup is cancelled', async () => {
     const { port, completeControlSignals } = createPendingControlPort();
     const protocol = new RedDotTargetProtocol();

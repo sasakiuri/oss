@@ -6,12 +6,16 @@ import type {
   USBConnectionConfig,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
-import { isBpt216DeviceId } from '@/main/modules/target/domain/targetDeviceDefinitions';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { toError } from '@/shared/errors/toError';
 
 import { writeModeCommand } from '../protocol/ModeCommandWriter';
-import type { TargetProtocol, TargetProtocolHandlers, TargetProtocolSession } from '../protocol/TargetProtocol';
+import {
+  declaresProtocol,
+  type TargetProtocol,
+  type TargetProtocolHandlers,
+  type TargetProtocolSession,
+} from '../protocol/TargetProtocol';
 
 import { BPT216ProtocolSession } from './BPT216ProtocolSession';
 
@@ -20,7 +24,7 @@ export class BPT216TargetProtocol implements TargetProtocol {
   readonly id = 'BPT216';
 
   matches(config: USBConnectionConfig): boolean {
-    return isBpt216DeviceId(config.deviceId);
+    return declaresProtocol(config, this.id);
   }
 
   validate(config: USBConnectionConfig, sessionContextProvider: SessionContextProvider | null): void {

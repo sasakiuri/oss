@@ -21,6 +21,20 @@ describe('targetDevices', () => {
     ]);
   });
 
+  it('names a protocol and an adapter together for each device that offers a serial connection', () => {
+    expect(
+      DEVICE_DEFINITIONS.map(({ id, protocol, adapter }) => ({ id, protocol, adapter })).filter(
+        ({ protocol, adapter }) => protocol !== undefined || adapter !== undefined,
+      ),
+    ).toEqual([
+      { id: 'MT201', protocol: 'MT201', adapter: 'MT201' },
+      { id: 'BPT216', protocol: 'BPT216', adapter: 'BPT216' },
+      { id: 'BPT216_RS232', protocol: 'BPT216', adapter: 'BPT216' },
+      { id: 'DISAG_KT_RDT_ZIE_1_RIFLE', protocol: 'DISAG_RED_DOT', adapter: 'DISAG_RED_DOT' },
+      { id: 'DISAG_KT_RDT_ZIE_1_PISTOL', protocol: 'DISAG_RED_DOT', adapter: 'DISAG_RED_DOT' },
+    ]);
+  });
+
   it('gives immediate shot feedback for the decoded Kohto and RedDot targets, including the legacy BP216 id', () => {
     expect([...IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS]).toEqual([
       'MT201',

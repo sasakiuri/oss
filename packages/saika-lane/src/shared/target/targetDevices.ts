@@ -6,13 +6,6 @@
  */
 import type { Discipline } from '@/shared/ipc/schemas/common';
 
-export const DISAG_RED_DOT_RIFLE_DEVICE_ID = 'DISAG_KT_RDT_ZIE_1_RIFLE';
-export const DISAG_RED_DOT_PISTOL_DEVICE_ID = 'DISAG_KT_RDT_ZIE_1_PISTOL';
-
-export const BPT216_DEVICE_ID = 'BPT216';
-export const BPT216_RS232_DEVICE_ID = 'BPT216_RS232';
-export const LEGACY_BP216_DEVICE_ID = 'BP216';
-
 export interface SerialConfig {
   baudRate: number;
   dataBits: 5 | 6 | 7 | 8;
@@ -20,7 +13,17 @@ export interface SerialConfig {
   parity: 'none' | 'even' | 'odd';
 }
 
-/** Static definition of one target device; adding a device only requires adding an entry to DEVICE_DEFINITIONS. */
+/** The protocol sessions of the connection's TargetProtocolRegistry; each delimits whole records. */
+export type TargetProtocolId = 'MT201' | 'BPT216' | 'DISAG_RED_DOT';
+
+/** The adapters the target module registers; each converts one record into a shot. */
+export type TargetAdapterId = 'MT201' | 'BPT216' | 'DISAG_RED_DOT';
+
+/**
+ * Static definition of one target device. A device offers a serial connection
+ * when it names both the protocol that delimits its records and the adapter
+ * that converts them; otherwise it is a definition only.
+ */
 export interface DeviceDefinition {
   readonly id: string;
   readonly aliases?: readonly string[];
@@ -29,12 +32,10 @@ export interface DeviceDefinition {
   readonly displayName: string;
   readonly serialConfig: SerialConfig;
   readonly supportedDisciplines: readonly Discipline[];
-  /**
-   * The adapter that decodes this device's frames under its id and aliases:
-   * its manufacturer's adapter or the dedicated BPT-216 adapter. Without one
-   * the device offers no serial connection.
-   */
-  readonly adapter?: 'MANUFACTURER' | 'BPT216';
+  /** The protocol session that opens the port and delimits this device's records. */
+  readonly protocol?: TargetProtocolId;
+  /** The adapter that converts this device's records, under its id and aliases. */
+  readonly adapter?: TargetAdapterId;
   /** The renderer plays the impact sound as soon as a shot frame is decoded. */
   readonly immediateShotFeedback?: true;
 }
@@ -47,27 +48,30 @@ export const DEVICE_DEFINITIONS: readonly DeviceDefinition[] = [
     displayName: 'Kohto Electronics MT201',
     serialConfig: { baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' },
     supportedDisciplines: ['BEAM_RIFLE_10M'],
-    adapter: 'MANUFACTURER',
+    protocol: 'MT201',
+    adapter: 'MT201',
     immediateShotFeedback: true,
   },
   {
-    id: BPT216_DEVICE_ID,
-    aliases: [LEGACY_BP216_DEVICE_ID],
+    id: 'BPT216',
+    aliases: ['BP216'],
     manufacturer: 'KOHTO',
     modelName: 'BPT-216',
     displayName: 'Kohto Electronics BPT-216 (BP-217 I/F)',
     serialConfig: { baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none' },
     supportedDisciplines: ['BEAM_PISTOL_10M'],
+    protocol: 'BPT216',
     adapter: 'BPT216',
     immediateShotFeedback: true,
   },
   {
-    id: BPT216_RS232_DEVICE_ID,
+    id: 'BPT216_RS232',
     manufacturer: 'KOHTO',
     modelName: 'BPT-216',
     displayName: 'Kohto Electronics BPT-216 (RS-232C)',
     serialConfig: { baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' },
     supportedDisciplines: ['BEAM_PISTOL_10M'],
+    protocol: 'BPT216',
     adapter: 'BPT216',
     immediateShotFeedback: true,
   },
@@ -104,23 +108,25 @@ export const DEVICE_DEFINITIONS: readonly DeviceDefinition[] = [
     supportedDisciplines: ['AIR_RIFLE_10M', 'AIR_PISTOL_10M', 'RIFLE_50M', 'PISTOL_25M'],
   },
   {
-    id: DISAG_RED_DOT_RIFLE_DEVICE_ID,
+    id: 'DISAG_KT_RDT_ZIE_1_RIFLE',
     manufacturer: 'DISAG',
     modelName: 'KT RDT ZIE 1',
     displayName: 'DISAG RedDot Rifle',
     serialConfig: { baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' },
     supportedDisciplines: ['AIR_RIFLE_10M'],
-    adapter: 'MANUFACTURER',
+    protocol: 'DISAG_RED_DOT',
+    adapter: 'DISAG_RED_DOT',
     immediateShotFeedback: true,
   },
   {
-    id: DISAG_RED_DOT_PISTOL_DEVICE_ID,
+    id: 'DISAG_KT_RDT_ZIE_1_PISTOL',
     manufacturer: 'DISAG',
     modelName: 'KT RDT ZIE 1',
     displayName: 'DISAG RedDot Pistol',
     serialConfig: { baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' },
     supportedDisciplines: ['AIR_PISTOL_10M'],
-    adapter: 'MANUFACTURER',
+    protocol: 'DISAG_RED_DOT',
+    adapter: 'DISAG_RED_DOT',
     immediateShotFeedback: true,
   },
   {

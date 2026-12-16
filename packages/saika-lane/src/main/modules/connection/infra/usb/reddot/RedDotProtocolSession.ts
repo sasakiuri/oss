@@ -2,7 +2,6 @@
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 
 import { type RedDotStreamEvent, RedDotStreamScanner } from '@/main/modules/target/adapters/disag/RedDotStreamScanner';
-import type { DisagRedDotTargetType } from '@/main/modules/target/domain/targetDeviceDefinitions';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -29,6 +28,9 @@ export type RedDotProtocolState =
 
 export type RedDotInitializationMode = 'FORMAL' | 'LEGACY_RIFLE_FALLBACK';
 
+/** The scoring face the target-type handshake selects. */
+export type RedDotTargetType = 'RIFLE' | 'PISTOL';
+
 export interface RedDotSerialPort {
   on(event: 'data', listener: (chunk: Buffer) => void): unknown;
   removeListener(event: 'data', listener: (chunk: Buffer) => void): unknown;
@@ -41,7 +43,7 @@ export interface RedDotProtocolClock extends ProtocolTimerClock {
 }
 
 export interface RedDotProtocolSessionOptions {
-  readonly targetType: DisagRedDotTargetType;
+  readonly targetType: RedDotTargetType;
   readonly initializationTimeoutMs?: number;
   readonly fallbackSettleMs?: number;
   readonly pollIntervalMs?: number;
