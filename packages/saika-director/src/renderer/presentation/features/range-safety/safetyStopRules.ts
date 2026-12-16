@@ -71,10 +71,3 @@ export function laneClearance(
     ...(draft.verificationNote.trim() ? { verificationNote: draft.verificationNote.trim() } : {}),
   };
 }
-
-/** `Firing point <n>`, else the Lane alias, else `Lane` and the first eight characters of the Lane id. */
-export function clearanceLaneLabel(lane: DirectorLaneSnapshotDto): string {
-  return lane.firingPointNumber
-    ? `Firing point ${lane.firingPointNumber}`
-    : lane.laneAlias || `Lane ${lane.laneId.slice(0, 8)}`;
-}

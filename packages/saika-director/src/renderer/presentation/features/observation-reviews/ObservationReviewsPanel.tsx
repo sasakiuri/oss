@@ -4,6 +4,7 @@ import { observationReviewsService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { ObservationReviewItemDto, ResultScope } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
+import { shortLaneId } from '../shared/lanes/laneLabels';
 
 type Props =
   | { competitionId: string; eventId?: never; resultScope?: never }
@@ -92,7 +93,7 @@ export function ObservationReviewsPanel({ competitionId, eventId, resultScope }:
             <option value="">Select evidence</option>
             {items.map((item) => (
               <option key={item.subject.id} value={item.subject.id}>
-                {item.resolved ? 'Reviewed' : 'Pending'} · {item.subject.laneId.slice(0, 8)} ·{' '}
+                {item.resolved ? 'Reviewed' : 'Pending'} · {shortLaneId(item.subject.laneId)} ·{' '}
                 {item.subject.kind.replaceAll('_', ' ')} · {item.subject.occurredAt}
               </option>
             ))}

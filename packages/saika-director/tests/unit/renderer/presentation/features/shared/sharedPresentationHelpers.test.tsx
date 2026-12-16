@@ -4,7 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { toDateTimeLocalValue } from '@/renderer/presentation/features/shared/common/dateUtils';
 import { InlineError } from '@/renderer/presentation/features/shared/common/InlineError';
 import { toggleSetMember } from '@/renderer/presentation/features/shared/common/toggleSetMember';
-import { firingPointLabel, laneLabel, laneLabelById } from '@/renderer/presentation/features/shared/lanes/laneLabels';
+import {
+  firingPointLabel,
+  firingPointName,
+  firingPointOptionLabel,
+  firingPointOrLaneReference,
+  laneAliasOrReference,
+  laneLabel,
+  laneLabelById,
+  laneName,
+  shortLaneId,
+} from '@/renderer/presentation/features/shared/lanes/laneLabels';
 import { lowerCaseLabel, sentenceCaseLabel, titleCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
@@ -56,6 +66,29 @@ describe('lane labels', () => {
     expect(laneLabel(assigned)).toBe('FP 2 · Alex Smith');
     expect(laneLabelById([assigned], assigned.laneId)).toBe('FP 2 · Alex Smith');
     expect(laneLabelById([assigned], '99999999-0000-4000-8000-000000000000')).toBe('99999999');
+  });
+
+  it('names a Lane by its alias, else its short id or a Lane reference', () => {
+    expect(shortLaneId('abcdef12-3456-4789-8abc-def012345678')).toBe('abcdef12');
+    expect(laneName(lane({ laneAlias: 'North' }))).toBe('North');
+    expect(laneName(lane({}))).toBe('abcdef12');
+    expect(laneAliasOrReference(lane({ laneAlias: 'North' }), 'abcdef12-3456')).toBe('North');
+    expect(laneAliasOrReference(lane({}), 'abcdef12-3456')).toBe('Lane abcdef12');
+    expect(laneAliasOrReference(undefined, '99999999-0000')).toBe('Lane 99999999');
+  });
+
+  it('spells out the firing point, then falls back to the Lane name or reference', () => {
+    const numbered = lane({ firingPointNumber: 4, laneAlias: 'North' });
+    expect(firingPointName(numbered)).toBe('Firing point 4');
+    expect(firingPointName(lane({ laneAlias: 'North' }))).toBe('North');
+    expect(firingPointName(lane({}))).toBe('abcdef12');
+    expect(firingPointOptionLabel(numbered)).toBe('Firing point 4 · North');
+    expect(firingPointOptionLabel(lane({ firingPointNumber: 4 }))).toBe('Firing point 4 · abcdef12');
+    expect(firingPointOptionLabel(lane({ laneAlias: 'North' }))).toBe('North');
+    expect(firingPointOptionLabel(lane({}))).toBe('abcdef12');
+    expect(firingPointOrLaneReference(numbered)).toBe('Firing point 4');
+    expect(firingPointOrLaneReference(lane({ laneAlias: 'North' }))).toBe('North');
+    expect(firingPointOrLaneReference(lane({}))).toBe('Lane abcdef12');
   });
 });
 

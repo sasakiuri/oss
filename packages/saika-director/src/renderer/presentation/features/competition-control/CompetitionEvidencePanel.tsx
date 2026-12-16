@@ -7,6 +7,8 @@ import type {
   ShotObservationEvidenceDto,
 } from '@/shared/ipc/contracts';
 
+import { laneAliasOrReference } from '../shared/lanes/laneLabels';
+
 import { ObservationTimestamps } from './ObservationTimestamps';
 
 interface CompetitionEvidencePanelProps {
@@ -49,7 +51,7 @@ export function CompetitionEvidencePanel({
               return (
                 <li key={evidence.evidenceId} className="border-t border-vscode-border pt-2 text-xs leading-5">
                   <p className="font-semibold text-vscode-text">
-                    {lane?.laneAlias || `Lane ${evidence.laneId.slice(0, 8)}`} ·{' '}
+                    {laneAliasOrReference(lane, evidence.laneId)} ·{' '}
                     {evidence.outcome === 'NULLIFIED_POSITION_EXTRA'
                       ? 'Nullified extra (previous position) · ISSF 6.10.4(c) / 7.7.3'
                       : evidence.outcome === 'RECORDED'
@@ -84,7 +86,7 @@ export function CompetitionEvidencePanel({
               return (
                 <li key={violation.id} className="border-t border-vscode-border pt-2 text-xs leading-5">
                   <p className="font-semibold text-vscode-text">
-                    {lane?.laneAlias || `Lane ${violation.laneId.slice(0, 8)}`} · Rule {violation.ruleReference}
+                    {laneAliasOrReference(lane, violation.laneId)} · Rule {violation.ruleReference}
                   </p>
                   <p className="text-vscode-text-muted">
                     {violation.kind.replaceAll('_', ' ')} · {new Date(violation.evaluatedShotAt).toLocaleString()}
