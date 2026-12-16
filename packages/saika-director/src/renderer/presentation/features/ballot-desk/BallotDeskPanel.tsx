@@ -13,6 +13,7 @@ import { Button } from '../shared/common/Button';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useCursorPages } from '../shared/desk/useCursorPages';
 import { IndividualDecisions } from './IndividualDecisions';
 import { HearingRecord } from './HearingRecord';
 import { CaseProcedures } from './CaseProcedures';
@@ -24,8 +25,8 @@ const deskClass = 'space-y-3 border-t border-vscode-border pt-4';
 
 export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
   const [session, setSession] = useState<BallotSession | null>(null);
-  const [items, setItems] = useState<BallotSummary[]>([]);
-  const [next, setNext] = useState<string | null>(null);
+  const hearings = useCursorPages<BallotSummary>((row) => row.proposalId);
+  const clearHearings = hearings.clear;
   const [detail, setDetail] = useState<BallotHearing | null>(null);
   const [choice, setChoice] = useState<BallotChoice | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -36,15 +37,14 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
   const clear = useCallback(() => {
     generation.current++;
     setSession(null);
-    setItems([]);
-    setNext(null);
+    clearHearings();
     setDetail(null);
     setChoice(null);
     setConfirmClose(false);
     setReason('');
     setBusy(false);
     setError(null);
-  }, []);
+  }, [clearHearings]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) clear();
@@ -92,8 +92,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
       const page = unwrap(await ballotDeskService.list({ context: active.context, after: null }));
       if (current()) {
         setSession(active);
-        setItems(page.items);
-        setNext(page.next);
+        hearings.showFirst(page);
       }
     });
   };
@@ -104,8 +103,8 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
     setChoice(null);
     setConfirmClose(false);
     setReason('');
-    setItems((old) =>
-      old.map((row) => (row.proposalId === proposalId ? { ...row, closedCutId: result.hearing.closedCutId } : row)),
+    hearings.update((rows) =>
+      rows.map((row) => (row.proposalId === proposalId ? { ...row, closedCutId: result.hearing.closedCutId } : row)),
     );
   }
   const view = detail?.hearing;
@@ -149,9 +148,9 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
             <IndividualDecisions session={session} />
             <section className={deskClass}>
               <h2 className="font-semibold">Assigned hearings</h2>
-              {!items.length && <p>No hearings are visible for this account.</p>}
+              {!hearings.items?.length && <p>No hearings are visible for this account.</p>}
               <ul className="space-y-2">
-                {items.map((row) => (
+                {hearings.items?.map((row) => (
                   <li key={row.proposalId}>
                     <Button
                       variant="secondary"
@@ -168,20 +167,16 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                   </li>
                 ))}
               </ul>
-              {next && (
+              {hearings.next && (
                 <Button
                   variant="secondary"
                   disabled={busy}
                   onClick={() =>
                     void run(async (current) => {
-                      const page = unwrap(await ballotDeskService.list({ context: session.context, after: next }));
-                      if (current()) {
-                        setItems((old) => [
-                          ...old,
-                          ...page.items.filter((row) => !old.some((prev) => prev.proposalId === row.proposalId)),
-                        ]);
-                        setNext(page.next);
-                      }
+                      const page = unwrap(
+                        await ballotDeskService.list({ context: session.context, after: hearings.next }),
+                      );
+                      if (current()) hearings.showMore(page);
                     })
                   }
                 >
