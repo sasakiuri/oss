@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
+import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
+import { Timer } from '@/main/modules/competition/domain/Timer';
 import { CompetitionRepositoryImpl } from '@/main/modules/competition/infra/CompetitionRepositoryImpl';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
@@ -28,6 +30,34 @@ describe('CompetitionRepositoryImpl', () => {
   });
 
   describe('save()', () => {
+    it('stores the competition record with the same fields and key order', async () => {
+      const config = { name: 'Qualification', stages: [] } as unknown as RoundConfig;
+      const record = (athleteTargetMode?: 'MATCH' | null) => {
+        const state = CompetitionState.reconstruct({
+          id: 'comp-record',
+          sessionId: 'session-record',
+          config,
+          phase: 'ACTIVE',
+          currentStageIndex: 1,
+          currentSeriesIndex: 2,
+          seriesShotCount: 3,
+          ...(athleteTargetMode === undefined ? {} : { athleteTargetMode }),
+          timer: Timer.reconstruct(120, 900),
+          startedAt: 1_797_000_000_000,
+          finishedAt: null,
+        });
+        return repo.save(state).then(() => JSON.stringify(storage.get('competition:comp-record')));
+      };
+      const fields =
+        '"phase":"ACTIVE","currentStageIndex":1,"currentSeriesIndex":2,"seriesShotCount":3,%MODE%"timerRemaining":120,"timerTotal":900,"startedAt":1797000000000,"finishedAt":null}';
+      const prefix = '{"id":"comp-record","sessionId":"session-record","config":{"name":"Qualification","stages":[]},';
+
+      expect(await record()).toBe(prefix + fields.replace('%MODE%', ''));
+      expect(await record(null)).toBe(prefix + fields.replace('%MODE%', '"athleteTargetMode":null,'));
+      expect(await record('MATCH')).toBe(prefix + fields.replace('%MODE%', '"athleteTargetMode":"MATCH",'));
+      expect((await repo.findById('comp-record'))?.athleteTargetMode).toBe('MATCH');
+    });
+
     it('keeps active B when a delayed finish for A is saved', async () => {
       const old = CompetitionState.create('old', 'old-session', BR60S.config);
       const active = CompetitionState.create('current-run', 'new-session', BR60S.config);
