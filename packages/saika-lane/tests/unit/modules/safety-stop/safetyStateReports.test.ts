@@ -11,7 +11,6 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventForwarder';
 
 import { flushPromises } from '../../../helpers/flushPromises';
-import { createMockStorage } from '../../../helpers/mockDependencies';
 
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const STOP_ID = '77777777-7777-4777-8777-777777777777';
@@ -75,12 +74,7 @@ function lane(options: { failFirstStop?: boolean } = {}) {
     frozenAt: new Date('2026-09-01T01:00:01.000Z'),
   });
   const service = new LaneSafetyStopService(repository, { freeze }, eventBus);
-  const publisher = new LaneSafetyStatePublisher(
-    mqttClient,
-    eventBus,
-    createMockStorage({ 'mqtt.laneId': LANE_ID }),
-    service,
-  );
+  const publisher = new LaneSafetyStatePublisher(mqttClient, eventBus, { laneId: () => LANE_ID }, service);
   return { service, publisher, sent, published };
 }
 

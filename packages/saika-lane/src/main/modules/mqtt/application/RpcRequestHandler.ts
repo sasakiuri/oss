@@ -13,23 +13,22 @@ import {
   type RpcErrorResponseSchema,
   type RpcSuccessResponseSchema,
 } from '@/main/modules/mqtt/domain/MqttRpcSchemas';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 type RpcRequestTopic = ParsedMqttTopicOf<'laneQueryRequest'>;
 
 export class RpcRequestHandler {
   private readonly mqttClient: IMqttClientService;
-  private readonly storage: ILocalStorage;
+  private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
   private readonly queryBus: QueryBus;
   private readonly subscription: TopicSubscription;
 
-  constructor(mqttClient: IMqttClientService, storage: ILocalStorage, queryBus: QueryBus) {
+  constructor(mqttClient: IMqttClientService, laneIdentity: Pick<LaneIdentity, 'laneId'>, queryBus: QueryBus) {
     this.mqttClient = mqttClient;
-    this.storage = storage;
+    this.laneIdentity = laneIdentity;
     this.queryBus = queryBus;
     this.subscription = new TopicSubscription(mqttClient, {
       listenBeforeSubscribe: false,
@@ -45,13 +44,13 @@ export class RpcRequestHandler {
   async subscribe(competitionId: string): Promise<void> {
     await this.unsubscribe();
 
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     await this.subscription.open(mqttTopicFilters.laneQueryRequests(competitionId, laneId), (msgTopic, payload) => {
       const parsed = parseMqttTopic(msgTopic);
       if (parsed?.kind !== 'laneQueryRequest') return;
 
       // Verify the target laneId matches this lane's laneId
-      const currentLaneId = readMirroredLaneId(this.storage);
+      const currentLaneId = this.laneIdentity.laneId();
       if (parsed.laneId !== currentLaneId) return;
 
       void this.handleRequest(parsed, payload);

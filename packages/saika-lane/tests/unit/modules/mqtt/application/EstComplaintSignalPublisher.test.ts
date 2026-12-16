@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { EstComplaintSignalState, type EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
 import { EstComplaintSignalPublisher } from '@/main/modules/mqtt/application/EstComplaintSignalPublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 
@@ -41,11 +40,7 @@ describe('EstComplaintSignalPublisher', () => {
       },
     });
     const service = { getState: vi.fn().mockReturnValue(state) } as unknown as EstComplaintSignalService;
-    const publisher = new EstComplaintSignalPublisher(
-      mqtt,
-      { get: vi.fn().mockReturnValue(laneId) } as unknown as ILocalStorage,
-      service,
-    );
+    const publisher = new EstComplaintSignalPublisher(mqtt, { laneId: () => laneId }, service);
 
     await publisher.publishCurrentState();
 

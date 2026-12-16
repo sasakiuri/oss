@@ -11,7 +11,6 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
@@ -36,7 +35,7 @@ describe('QualificationRecoveryShotPublisher', () => {
     publisher = new QualificationRecoveryShotPublisher(
       mqttClient,
       eventBus,
-      { get: vi.fn().mockReturnValue(LANE_ID) } as unknown as ILocalStorage,
+      { laneId: () => LANE_ID },
       {
         get: vi.fn().mockReturnValue({
           runId: RUN_ID,

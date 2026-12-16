@@ -55,7 +55,10 @@ import { LaneSafetyStopService } from '@/main/modules/safety-stop';
 import { CompetitionSafetyTimerFreezer } from '@/main/modules/safety-stop/infra/CompetitionSafetyTimerFreezer';
 import { SqliteLaneSafetyStopRepository } from '@/main/modules/safety-stop/infra/SqliteLaneSafetyStopRepository';
 import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
-import { readMirroredConnectionSettings } from '@/main/modules/settings/application/MirroredSettings';
+import {
+  mirroredLaneIdentity,
+  readMirroredConnectionSettings,
+} from '@/main/modules/settings/application/MirroredSettings';
 import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { LocalStorageAdapter } from '@/main/modules/settings/infra/LocalStorageAdapter';
 import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/infra/SqliteShotObservationEvidenceOutbox';
@@ -99,6 +102,8 @@ export function createLaneServices(
     filePath: join(userDataPath, 'settings.json'),
     storage,
   });
+  // AppSettingsStore keeps these mirrors in step with settings.json; reading the identity does not read the file.
+  const laneIdentity = mirroredLaneIdentity(storage);
   const competitionShootOffControl = new LocalCompetitionShootOffControl(storage);
   settingsStore.initialize();
   const eventBus = new TypedEventBus();
@@ -286,7 +291,7 @@ export function createLaneServices(
       competitionInterruptionControl,
       eventBus,
     ),
-    () => settingsStore.getLaneId(),
+    laneIdentity,
   );
 
   const startup = new ActiveRunStartup({
@@ -322,6 +327,7 @@ export function createLaneServices(
     sessionContextCache,
     startup,
     settingsStore,
+    laneIdentity,
     usbManager: usbConnectionManager,
     sessionRepository,
     connectionRepository,

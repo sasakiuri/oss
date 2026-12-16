@@ -123,7 +123,7 @@ async function lane(id: string, withShots: boolean, type: CompetitionTypeDefinit
     competitions,
     port,
     journal,
-    service: new ReserveLaneTransferService(journal, port, () => id),
+    service: new ReserveLaneTransferService(journal, port, { laneId: () => id }),
     state: () => state,
     setState: (updated: CompetitionState) => {
       state = updated;
@@ -180,7 +180,10 @@ describe('reserve Lane state transfer', () => {
     expect(transferred.allShots).toEqual(source.original.allShots);
     const progressed = transferred.recordShot(null, new Score(90), new Date());
     await target.sessions.save(progressed);
-    await new ReserveLaneTransferService(target.journal, target.port, () => targetId).execute(competitionId, activate);
+    await new ReserveLaneTransferService(target.journal, target.port, { laneId: () => targetId }).execute(
+      competitionId,
+      activate,
+    );
     expect((await target.sessions.findById(source.original.id))!.shotCount).toBe(2);
     expect(target.pause).toHaveBeenCalledOnce();
     expect(() => target.db.exec('DELETE FROM reserve_lane_transfer_events')).toThrow(/append-only/);

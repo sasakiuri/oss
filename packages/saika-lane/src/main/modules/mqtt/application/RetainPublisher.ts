@@ -10,10 +10,9 @@ import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { HardwareStatePublisher } from './HardwareStatePublisher';
 import type { LaneCompetitionStatePublisher } from './LaneCompetitionStatePublisher';
@@ -22,7 +21,7 @@ import { toCompetitionShotPayload } from './ShotMqttPayloadMapper';
 
 export interface RetainPublisherDeps {
   mqttClient: IMqttClientService;
-  storage: ILocalStorage;
+  laneIdentity: Pick<LaneIdentity, 'laneId'>;
   competitionRepository: ICompetitionRepository;
   sessionRepository: ISessionRepository;
   hardwarePublisher: Pick<HardwareStatePublisher, 'publishState'>;
@@ -150,7 +149,7 @@ export class RetainPublisher {
       since: since.toISOString(),
     });
 
-    const laneId = readMirroredLaneId(this.deps.storage);
+    const laneId = this.deps.laneIdentity.laneId();
     const topic = mqttTopics.competitionShot(competitionId, laneId);
 
     for (const shot of backlogShots) {

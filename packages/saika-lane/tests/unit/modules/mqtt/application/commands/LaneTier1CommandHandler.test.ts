@@ -154,7 +154,7 @@ describe('LaneTier1CommandHandler', () => {
         mqttClient,
         idempotencyGuard: guard,
         commandAuthorization: new CommandAuthorizationPolicy(),
-        getLaneId: () => LANE_ID,
+        laneIdentity: { laneId: () => LANE_ID },
         isReady: () => startupReady,
         latches: {
           safetyStop: safetyStopControl,
@@ -172,7 +172,7 @@ describe('LaneTier1CommandHandler', () => {
       },
       retainPublisher,
       membership,
-      getLaneId: () => LANE_ID,
+      laneIdentity: { laneId: () => LANE_ID },
       safetyStopControl,
       safetyStatePublisher,
       competitionShootOffControl: shootOffControl,

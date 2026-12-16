@@ -10,7 +10,7 @@ import type {
   QualificationMalfunctionSignalService,
   QualificationMalfunctionSignalState,
 } from '@/main/modules/qualification-malfunction-signal';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -18,8 +18,12 @@ import { RetainedSignalPublisher } from './RetainedSignalPublisher';
 
 /** Publishes the Lane-owned declaration without issuing a competition-control command. */
 export class QualificationMalfunctionSignalPublisher extends RetainedSignalPublisher {
-  constructor(mqttClient: IMqttClientService, storage: ILocalStorage, service: QualificationMalfunctionSignalService) {
-    super(mqttClient, storage, mqttTopics.laneQualificationMalfunctionSignal, (laneId) =>
+  constructor(
+    mqttClient: IMqttClientService,
+    laneIdentity: Pick<LaneIdentity, 'laneId'>,
+    service: QualificationMalfunctionSignalService,
+  ) {
+    super(mqttClient, laneIdentity, mqttTopics.laneQualificationMalfunctionSignal, (laneId) =>
       toQualificationMalfunctionSignalPayload(laneId, service.getState()),
     );
   }

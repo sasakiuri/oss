@@ -5,7 +5,6 @@ import { GetCompetitionStateToken, GetSessionScoreToken, GetShotHistoryToken } f
 import { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHandler';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({
@@ -31,7 +30,6 @@ function createResponseTopic(requestId: string = REQUEST_ID): string {
 
 describe('RpcRequestHandler', () => {
   let mockMqttClient: IMqttClientService;
-  let mockStorage: ILocalStorage;
   let mockQueryBus: QueryBus;
   let handler: RpcRequestHandler;
   let messageHandler: (topic: string, payload: Buffer) => void;
@@ -58,22 +56,12 @@ describe('RpcRequestHandler', () => {
       isConnected: vi.fn().mockReturnValue(true),
     };
 
-    mockStorage = {
-      get: vi.fn((key: string) => {
-        if (key === 'mqtt.laneId') return LANE_ID;
-        return undefined;
-      }),
-      set: vi.fn(),
-      delete: vi.fn(),
-      has: vi.fn(),
-    } as unknown as ILocalStorage;
-
     mockQueryBus = {
       execute: vi.fn(),
       register: vi.fn(),
     } as unknown as QueryBus;
 
-    handler = new RpcRequestHandler(mockMqttClient, mockStorage, mockQueryBus);
+    handler = new RpcRequestHandler(mockMqttClient, { laneId: () => LANE_ID }, mockQueryBus);
   });
 
   describe('subscribe()', () => {

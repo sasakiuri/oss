@@ -9,12 +9,11 @@ import type {
   IQualificationRecoveryShotOutbox,
 } from '@/main/modules/qualification-recovery';
 import { QUALIFICATION_RECOVERY_ACQUISITION_OWNER } from '@/main/modules/qualification-recovery';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -24,7 +23,7 @@ export class QualificationRecoveryShotPublisher {
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    private readonly storage: ILocalStorage,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     private readonly control: Pick<IQualificationRecoveryControl, 'get'>,
     private readonly outbox: IQualificationRecoveryShotOutbox,
   ) {
@@ -56,7 +55,7 @@ export class QualificationRecoveryShotPublisher {
     if (context?.owner !== QUALIFICATION_RECOVERY_ACQUISITION_OWNER) return;
     const run = this.control.get(context.referenceId);
     if (!run) return;
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const shot = event.shot;
     const payload: QualificationRecoveryShotPayload = {
       schemaVersion: 1,

@@ -8,11 +8,11 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { Mode } from '@/main/modules/session/domain/Mode';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
-import { createMockEventBus, createMockMqttClient, createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -54,7 +54,7 @@ function createMockCompetition(): CompetitionState {
 describe('LaneCompetitionStatePublisher', () => {
   let mqttClient: IMqttClientService;
   let eventBus: IEventBus;
-  let storage: ILocalStorage;
+  let laneIdentity: Pick<LaneIdentity, 'laneId'>;
   let competitionRepository: ICompetitionRepository;
   let publisher: LaneCompetitionStatePublisher;
   const mockCompetition = createMockCompetition();
@@ -63,7 +63,7 @@ describe('LaneCompetitionStatePublisher', () => {
     vi.clearAllMocks();
     mqttClient = createMockMqttClient();
     eventBus = createMockEventBus();
-    storage = createMockStorage({ 'mqtt.laneId': 'lane-uuid-123' });
+    laneIdentity = { laneId: () => 'lane-uuid-123' };
     competitionRepository = {
       save: vi.fn(),
       findById: vi.fn().mockResolvedValue(mockCompetition),
@@ -71,7 +71,7 @@ describe('LaneCompetitionStatePublisher', () => {
       findActive: vi.fn().mockResolvedValue(mockCompetition),
       delete: vi.fn(),
     };
-    publisher = new LaneCompetitionStatePublisher(mqttClient, eventBus, storage, competitionRepository);
+    publisher = new LaneCompetitionStatePublisher(mqttClient, eventBus, laneIdentity, competitionRepository);
   });
 
   it('should subscribe to relevant events', () => {
@@ -282,12 +282,7 @@ describe('LaneCompetitionStatePublisher', () => {
       );
       const events = new TypedEventBus();
       events.on('ShotRecorded', createShotRecordedHandler({ competitionRepository, eventBus: events }));
-      new LaneCompetitionStatePublisher(
-        mqttClient,
-        events,
-        createMockStorage({ 'mqtt.laneId': 'lane-uuid-123' }),
-        competitionRepository,
-      );
+      new LaneCompetitionStatePublisher(mqttClient, events, { laneId: () => 'lane-uuid-123' }, competitionRepository);
 
       events.emit({
         type: 'ShotRecorded',

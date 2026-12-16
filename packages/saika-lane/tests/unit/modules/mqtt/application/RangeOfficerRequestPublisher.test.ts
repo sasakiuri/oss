@@ -5,7 +5,6 @@ import { RangeOfficerRequestPublisher } from '@/main/modules/mqtt/application/Ra
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { RangeOfficerRequestService } from '@/main/modules/range-officer-request';
 import { RangeOfficerRequestState } from '@/main/modules/range-officer-request';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 
@@ -15,7 +14,7 @@ describe('RangeOfficerRequestPublisher', () => {
       isConnected: vi.fn().mockReturnValue(true),
       publish: vi.fn().mockResolvedValue(undefined),
     } as unknown as IMqttClientService;
-    const storage = { get: vi.fn().mockReturnValue(laneId) } as unknown as ILocalStorage;
+    const laneIdentity = { laneId: () => laneId };
     const state = RangeOfficerRequestState.request({
       requestId: '22222222-2222-4222-8222-222222222222',
       category: 'SCORING',
@@ -24,7 +23,7 @@ describe('RangeOfficerRequestPublisher', () => {
     });
     const service = { getState: vi.fn().mockReturnValue(state) } as unknown as RangeOfficerRequestService;
 
-    await new RangeOfficerRequestPublisher(mqtt, storage, service).publishCurrentState();
+    await new RangeOfficerRequestPublisher(mqtt, laneIdentity, service).publishCurrentState();
 
     expect(mqtt.publish).toHaveBeenCalledWith(
       `saika/lane/${laneId}/range-officer/request`,
@@ -38,11 +37,9 @@ describe('RangeOfficerRequestPublisher', () => {
       isConnected: vi.fn().mockReturnValue(false),
       publish: vi.fn(),
     } as unknown as IMqttClientService;
-    const publisher = new RangeOfficerRequestPublisher(
-      mqtt,
-      { get: vi.fn().mockReturnValue(laneId) } as unknown as ILocalStorage,
-      { getState: vi.fn().mockReturnValue(null) } as unknown as RangeOfficerRequestService,
-    );
+    const publisher = new RangeOfficerRequestPublisher(mqtt, { laneId: () => laneId }, {
+      getState: vi.fn().mockReturnValue(null),
+    } as unknown as RangeOfficerRequestService);
 
     await publisher.publishCurrentState();
     expect(mqtt.publish).not.toHaveBeenCalled();

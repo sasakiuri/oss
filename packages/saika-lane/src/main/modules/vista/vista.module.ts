@@ -12,7 +12,6 @@ import {
 } from '@sasakiuri/saika-protocol/vista-node';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { vistaContract } from '@/shared/ipc/contracts/vista.contract';
@@ -26,6 +25,7 @@ type Deps =
   | 'database'
   | 'userDataPath'
   | 'storage'
+  | 'laneIdentity'
   | 'competitionRepository'
   | 'competitionCatalog'
   | 'sessionRepository'
@@ -42,6 +42,7 @@ export const vistaModule: ModuleDefinition<Deps> = {
     'database',
     'userDataPath',
     'storage',
+    'laneIdentity',
     'competitionRepository',
     'competitionCatalog',
     'sessionRepository',
@@ -56,6 +57,7 @@ export const vistaModule: ModuleDefinition<Deps> = {
     database,
     userDataPath,
     storage,
+    laneIdentity,
     competitionRepository,
     competitionCatalog,
     sessionRepository,
@@ -76,13 +78,13 @@ export const vistaModule: ModuleDefinition<Deps> = {
         sourceId: credentials.sourceId,
         bootId: laneClockEpoch,
         kind: 'lane',
-        name: readVistaLaneAlias(storage) ?? `Saika Lane ${readMirroredLaneNumber(storage) ?? 1}`,
+        name: readVistaLaneAlias(laneIdentity) ?? `Saika Lane ${laneIdentity.laneNumber() ?? 1}`,
       };
       const shootOffSeries = new LaneVistaShootOffSeriesReader(database);
       source = new LaneVistaSource({
         identity,
         directory: join(userDataPath, 'vista', 'snapshots'),
-        storage,
+        laneIdentity,
         competitions: competitionRepository,
         catalog: competitionCatalog,
         sessions: sessionRepository,

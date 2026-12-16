@@ -10,16 +10,17 @@ import type {
   LaneAssignmentSnapshot,
 } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 
 export class LaneAssignmentPublisher implements ILaneAssignmentPublication {
   constructor(
     private readonly mqttClient: IMqttClientService,
     private readonly assignments: Pick<ILaneAssignmentReader, 'current'>,
-    private readonly getLaneId: () => string,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
   ) {}
 
   async publish(assignment: LaneAssignmentSnapshot): Promise<void> {
-    const laneId = this.getLaneId();
+    const laneId = this.laneIdentity.laneId();
     const payload = LaneAssignmentPayloadSchema.parse({
       competitionId: assignment.competitionId,
       laneId,

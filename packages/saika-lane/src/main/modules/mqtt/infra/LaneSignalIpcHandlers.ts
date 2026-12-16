@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { mqttContract } from '@/shared/ipc/contracts';
@@ -48,20 +49,20 @@ export function laneSignalIpcHandlers<
   Declaration,
 >(
   signal: LaneSignalIpc<Get, Declare, Clear, State, Declaration>,
-  getLaneId: () => string,
+  laneIdentity: Pick<LaneIdentity, 'laneId'>,
 ): Pick<MqttHandlers, Get | Declare | Clear> {
   const { procedures, service, publisher, payload, retainedLocally } = signal;
   const handlers = {
-    [procedures.get]: async () => payload(getLaneId(), service.getState()),
+    [procedures.get]: async () => payload(laneIdentity.laneId(), service.getState()),
     [procedures.declare]: async (input: ProcedureInput<Declare>) => {
       const state = service.declare(await signal.declaration(input));
       await publishRetainedOrWarn(publisher, retainedLocally.declared);
-      return payload(getLaneId(), state);
+      return payload(laneIdentity.laneId(), state);
     },
     [procedures.clear]: async (input: ProcedureInput<Clear> & object) => {
       const state = service.clear({ ...input, clearedBy: 'Lane user' });
       await publishRetainedOrWarn(publisher, retainedLocally.cleared);
-      return payload(getLaneId(), state);
+      return payload(laneIdentity.laneId(), state);
     },
   };
   // Computed keys lose their literal types; the signal's types tie each handler to its procedure.

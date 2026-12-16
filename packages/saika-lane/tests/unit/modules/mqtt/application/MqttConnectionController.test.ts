@@ -47,12 +47,12 @@ function setup(ready = true) {
   const deps: MqttConnectionControllerDeps = {
     mqttClient,
     settingsStore: {
-      getLaneId: () => LANE_ID,
       getMqttSettings: () => ({ ...settings, laneId: LANE_ID }),
       saveMqttSettings: vi.fn(
         record('saveMqttSettings'),
       ) as unknown as MqttConnectionControllerDeps['settingsStore']['saveMqttSettings'],
     },
+    laneIdentity: { laneId: () => LANE_ID },
     eventBus: eventBus as unknown as IEventBus,
     isReady: () => ready,
     credentials: undefined,

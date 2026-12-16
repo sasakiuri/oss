@@ -8,6 +8,7 @@ import type { ICommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/Com
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { codedError } from '@/shared/errors/codedError';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
@@ -107,7 +108,7 @@ export interface LaneCommandProcessorDeps {
   mqttClient: Pick<IMqttClientService, 'publish'>;
   idempotencyGuard: Pick<CommandIdempotencyGuard, 'check' | 'forget'>;
   commandAuthorization: ICommandAuthorizationPolicy;
-  getLaneId: () => string;
+  laneIdentity: Pick<LaneIdentity, 'laneId'>;
   isReady: () => boolean;
   latches: LaneCommandLatches;
 }
@@ -222,7 +223,7 @@ export class LaneCommandProcessor {
       ...result,
       // DomainError contains internal metadata; only the wire error fields belong in an ACK.
       ...(result.error ? { error: { code: result.error.code, message: result.error.message } } : {}),
-      laneId: this.deps.getLaneId(),
+      laneId: this.deps.laneIdentity.laneId(),
       acknowledgedAt: new Date().toISOString(),
     };
     try {

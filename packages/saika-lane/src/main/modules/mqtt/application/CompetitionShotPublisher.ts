@@ -7,32 +7,31 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { toCompetitionShotPayload } from './ShotMqttPayloadMapper';
 
 export class CompetitionShotPublisher {
   private readonly mqttClient: IMqttClientService;
-  private readonly storage: ILocalStorage;
+  private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
   private readonly competitionRepository: ICompetitionRepository;
   private readonly sessionRepository: ISessionRepository;
 
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    storage: ILocalStorage,
+    laneIdentity: Pick<LaneIdentity, 'laneId'>,
     competitionRepository: ICompetitionRepository,
     sessionRepository: ISessionRepository,
     /** Shots that a dedicated workflow publishes on its own topic. */
     private readonly ownedElsewhere: (shotId: string) => boolean,
   ) {
     this.mqttClient = mqttClient;
-    this.storage = storage;
+    this.laneIdentity = laneIdentity;
     this.competitionRepository = competitionRepository;
     this.sessionRepository = sessionRepository;
 
@@ -59,7 +58,7 @@ export class CompetitionShotPublisher {
     // tie-break shot out of Director's MATCH evidence and firing-window detection.
     if (this.ownedElsewhere(event.shot.id)) return;
 
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const shot = event.shot;
     const session = await this.sessionRepository.findById(event.aggregateId);
     if (!session) throw new Error(`Session ${event.aggregateId} is unavailable for shot publication`);

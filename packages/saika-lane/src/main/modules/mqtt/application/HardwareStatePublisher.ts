@@ -5,19 +5,18 @@ import type { HardwareStatePayload } from '@sasakiuri/saika-protocol/LaneState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
-import { readMirroredLaneAlias, readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ConnectionEstablishedEvent, ConnectionLostEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 type HardwareConnectionState = HardwareStatePayload['connection'];
 type LaneRuntimeCapabilities = NonNullable<HardwareStatePayload['capabilities']>;
 
 export class HardwareStatePublisher {
   private readonly mqttClient: IMqttClientService;
-  private readonly storage: ILocalStorage;
+  private readonly laneIdentity: Pick<LaneIdentity, 'laneId' | 'laneAlias'>;
   private readonly appVersion: string;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private currentState: HardwareConnectionState = { status: 'disconnected' };
@@ -27,12 +26,12 @@ export class HardwareStatePublisher {
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    storage: ILocalStorage,
+    laneIdentity: Pick<LaneIdentity, 'laneId' | 'laneAlias'>,
     appVersion: string,
     private readonly capabilities?: LaneRuntimeCapabilities | (() => LaneRuntimeCapabilities),
   ) {
     this.mqttClient = mqttClient;
-    this.storage = storage;
+    this.laneIdentity = laneIdentity;
     this.appVersion = appVersion;
 
     eventBus.on('ConnectionEstablished', (event: ConnectionEstablishedEvent) => {
@@ -59,12 +58,12 @@ export class HardwareStatePublisher {
   }
 
   private getLaneId(): string {
-    return readMirroredLaneId(this.storage);
+    return this.laneIdentity.laneId();
   }
 
   private getLaneAlias(): string {
     if (this.runtimeLaneAlias !== null) return this.runtimeLaneAlias;
-    return readMirroredLaneAlias(this.storage) ?? '';
+    return this.laneIdentity.laneAlias() ?? '';
   }
 
   setRuntimeLaneAlias(laneAlias: string | null): void {

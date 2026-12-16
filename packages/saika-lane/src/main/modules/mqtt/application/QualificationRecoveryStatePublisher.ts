@@ -7,9 +7,8 @@ import type {
   IQualificationRecoveryControl,
   QualificationRecoveryRunRecord,
 } from '@/main/modules/qualification-recovery';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -19,7 +18,7 @@ export class QualificationRecoveryStatePublisher {
   constructor(
     private readonly mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    private readonly storage: ILocalStorage,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     private readonly control: IQualificationRecoveryControl,
   ) {
     eventBus.on('QualificationRecoveryChanged', (event) => {
@@ -40,7 +39,7 @@ export class QualificationRecoveryStatePublisher {
   private publish(state: QualificationRecoveryRunRecord): Promise<void> {
     return this.enqueue(async () => {
       if (!this.mqttClient.isConnected()) return;
-      const laneId = readMirroredLaneId(this.storage);
+      const laneId = this.laneIdentity.laneId();
       const payload = QualificationRecoveryStatePayloadSchema.parse({
         schemaVersion: 1,
         laneId,

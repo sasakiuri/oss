@@ -14,18 +14,17 @@ import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 type LaneScoreStage = LaneScorePayload['stages'][number];
 
 export class LaneScorePublisher {
   private readonly mqttClient: IMqttClientService;
-  private readonly storage: ILocalStorage;
+  private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
   private readonly competitionRepository: ICompetitionRepository;
   private readonly sessionRepository: ISessionRepository;
   private readonly publications = new SerialQueue();
@@ -33,14 +32,14 @@ export class LaneScorePublisher {
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    storage: ILocalStorage,
+    laneIdentity: Pick<LaneIdentity, 'laneId'>,
     competitionRepository: ICompetitionRepository,
     sessionRepository: ISessionRepository,
     private readonly assignments: ILaneAssignmentReader,
     private readonly canPublish: () => boolean = () => true,
   ) {
     this.mqttClient = mqttClient;
-    this.storage = storage;
+    this.laneIdentity = laneIdentity;
     this.competitionRepository = competitionRepository;
     this.sessionRepository = sessionRepository;
 
@@ -102,7 +101,7 @@ export class LaneScorePublisher {
       : await this.competitionRepository.findActive();
     if (!competition) return;
 
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
 
     const session = await this.sessionRepository.findById(competition.sessionId);
     if (!session) throw new Error(`Session ${competition.sessionId} is unavailable for score publication`);
