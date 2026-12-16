@@ -1,6 +1,6 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 
-import type { GuardedResultPublicationReadiness } from './GuardedResultPublicationReadiness';
+import type { PublicationHolds } from './PublicationHolds';
 import type {
   IResultListStateReader,
   IResultPublicationReadiness,
@@ -19,7 +19,7 @@ type ReadTransaction = <T>(read: () => T) => T;
 export class ResultListStateReader implements IResultListStateReader, IResultPublicationReadiness {
   constructor(
     private readonly verified: IResultListStateReader,
-    private readonly holds: Pick<GuardedResultPublicationReadiness, 'guard'>,
+    private readonly holds: Pick<PublicationHolds, 'guard'>,
     private readonly readTransaction: ReadTransaction,
   ) {}
 
