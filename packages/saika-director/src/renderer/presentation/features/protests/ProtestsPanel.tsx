@@ -5,19 +5,12 @@ import { boardService, protestsService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 
-import { useCaseWorkspace, type CaseWorkspaceOptions } from '../shared/cases/useCaseWorkspace';
+import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 
 import { CreateProtestForm } from './CreateProtestForm';
 import { ProtestDetail } from './ProtestDetail';
-
-const workspaceOptions: CaseWorkspaceOptions<'EVENT', ProtestCaseDto> = {
-  list: async (scope) => (scope ? unwrap(await protestsService.list(scope)) : []),
-  isDefaultCandidate: () => true,
-  loadFailure: 'Failed to load protest records',
-  mutationFailure: 'Failed to update the protest record',
-};
 
 export function ProtestsPanel({ scopeId }: { scopeId: string }) {
   const {
@@ -27,7 +20,14 @@ export function ProtestsPanel({ scopeId }: { scopeId: string }) {
     selectedCase: selected,
     error: loadError,
     loadCases,
-  } = useCaseWorkspace({ scopeType: 'EVENT', scopeId }, workspaceOptions);
+  } = useCaseWorkspace(scopeId, {
+    load: async (): Promise<readonly ProtestCaseDto[]> =>
+      unwrap(await protestsService.list({ scopeType: 'EVENT', scopeId })),
+    casesOf: (listed) => listed,
+    isDefaultCandidate: () => true,
+    loadFailure: 'Failed to load protest records',
+    mutationFailure: 'Failed to update the protest record',
+  });
   const [creating, setCreating] = useState(false);
   // The panel has one alert: a print request replaces the list error until the next reload. `undefined` means no
   // print request since the last reload.

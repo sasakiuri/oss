@@ -3,22 +3,26 @@ import { rangeInterruptionsService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
 
-import { useCaseWorkspace, type CaseWorkspaceOptions } from '../shared/cases/useCaseWorkspace';
+import { caseScopeKey } from '../shared/cases/caseScopes';
+import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 
 import type { RangeInterruptionCommands } from './interruptionPresentationTypes';
-
-const workspaceOptions: CaseWorkspaceOptions<CaseScopePayload['scopeType'], RangeInterruptionCaseDto> = {
-  list: async (scope) =>
-    unwrap(scope ? await rangeInterruptionsService.listByScope(scope) : await rangeInterruptionsService.listAll()),
-  isDefaultCandidate: (interruption) => interruption.status !== 'CLOSED' && interruption.status !== 'VOID',
-  loadFailure: 'Failed to load range interruptions',
-  mutationFailure: 'Failed to update the interruption record',
-};
 
 /** Owns one scope's queries, selection, commands and mutation recovery. */
 export function useRangeInterruptionCases(primaryScope?: CaseScopePayload) {
   const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, runMutation } =
-    useCaseWorkspace(primaryScope, workspaceOptions);
+    useCaseWorkspace(caseScopeKey(primaryScope), {
+      load: async (): Promise<readonly RangeInterruptionCaseDto[]> =>
+        unwrap(
+          primaryScope
+            ? await rangeInterruptionsService.listByScope(primaryScope)
+            : await rangeInterruptionsService.listAll(),
+        ),
+      casesOf: (listed) => listed,
+      isDefaultCandidate: (interruption) => interruption.status !== 'CLOSED' && interruption.status !== 'VOID',
+      loadFailure: 'Failed to load range interruptions',
+      mutationFailure: 'Failed to update the interruption record',
+    });
 
   const commands: RangeInterruptionCommands = {
     create: (input) => runMutation(async () => unwrap(await rangeInterruptionsService.create(input))),

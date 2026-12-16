@@ -5,7 +5,7 @@ import { lowerCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 import type { CaseScopePayload } from '@/shared/ipc/contracts';
 
 import { CaseListItem } from '../shared/cases/CaseListItem';
-import { uniqueCaseScopes } from '../shared/cases/caseScopes';
+import { caseScopeKey, uniqueCaseScopes } from '../shared/cases/caseScopes';
 import { Button } from '../shared/common/Button';
 
 import { CaseDetail } from './CaseDetail';
@@ -24,8 +24,7 @@ interface TargetExaminationsPanelProps {
 
 /** Each workspace visit owns its forms and pending commands. */
 export function TargetExaminationsPanel(props: TargetExaminationsPanelProps) {
-  const scopeKey = props.primaryScope ? `${props.primaryScope.scopeType}:${props.primaryScope.scopeId}` : 'ALL';
-  return <TargetExaminationWorkspace key={scopeKey} {...props} />;
+  return <TargetExaminationWorkspace key={caseScopeKey(props.primaryScope)} {...props} />;
 }
 
 function TargetExaminationWorkspace({

@@ -21,3 +21,8 @@ export function unlinkedCaseScopes(
       !linked.some((scope) => scope.scopeType === candidate.scopeType && scope.scopeId === candidate.scopeId),
   );
 }
+
+/** The workspace scope key of a case scope, or of every case when there is none. */
+export function caseScopeKey(scope: CaseScopePayload | undefined): string {
+  return scope ? `${scope.scopeType}:${scope.scopeId}` : 'ALL';
+}

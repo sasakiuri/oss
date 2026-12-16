@@ -1,0 +1,135 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const fetch = vi.fn<(scope: string) => Promise<string>>();
+const setError = vi.fn<(message: string | null) => void>();
+const onData = vi.fn<(data: string) => void>();
+
+function renderQuery(scope = 'A', wrapper?: typeof StrictMode) {
+  return renderHook(
+    ({ scope: key }: { scope: string }) =>
+      useScopedQuery(key, { fetch: () => fetch(key), setError, failure: 'Failed to load', onData }),
+    { initialProps: { scope }, wrapper },
+  );
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  fetch.mockImplementation(async (scope) => `data of ${scope}`);
+});
+
+describe('useScopedQuery', () => {
+  it('reads the scope when it mounts and clears the error first', async () => {
+    const { result } = renderQuery();
+    expect(result.current.loading).toBe(true);
+    expect(result.current.data).toBeNull();
+    await waitFor(() => expect(result.current.data).toBe('data of A'));
+    expect(result.current.loading).toBe(false);
+    expect(setError.mock.calls).toEqual([[null]]);
+    expect(onData).toHaveBeenCalledExactlyOnceWith('data of A');
+  });
+
+  it('keeps the newest response when an older request finishes last', async () => {
+    const older = deferred<string>();
+    fetch.mockReturnValueOnce(older.promise).mockResolvedValueOnce('newer');
+    const { result } = renderQuery();
+    await act(() => result.current.reload());
+    expect(result.current.data).toBe('newer');
+    await act(async () => older.resolve('older'));
+    expect(result.current.data).toBe('newer');
+    expect(result.current.loading).toBe(false);
+    expect(onData).toHaveBeenCalledExactlyOnceWith('newer');
+  });
+
+  it('clears the data when the scope changes and ignores the earlier visit, also on a return to its scope', async () => {
+    const first = deferred<string>();
+    fetch.mockReturnValueOnce(first.promise);
+    const { result, rerender } = renderQuery('A');
+    rerender({ scope: 'B' });
+    await waitFor(() => expect(result.current.data).toBe('data of B'));
+    const next = deferred<string>();
+    fetch.mockReturnValueOnce(next.promise);
+    rerender({ scope: 'A' });
+    expect(result.current.data).toBeNull();
+    expect(result.current.loading).toBe(true);
+    await act(async () => first.resolve('old visit of A'));
+    expect(result.current.data).toBeNull();
+    await act(async () => next.resolve('new visit of A'));
+    expect(result.current.data).toBe('new visit of A');
+  });
+
+  it('reports a failed request with its message, or the fallback for a non-error value, and keeps the data', async () => {
+    const { result } = renderQuery();
+    await waitFor(() => expect(result.current.data).toBe('data of A'));
+    fetch.mockRejectedValueOnce(new Error('Ledger unavailable'));
+    await act(() => result.current.reload());
+    fetch.mockRejectedValueOnce('bridge closed');
+    await act(() => result.current.reload());
+    expect(setError.mock.calls).toEqual([[null], [null], ['Ledger unavailable'], [null], ['Failed to load']]);
+    expect(result.current.data).toBe('data of A');
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('ignores a failure of a request that a newer one replaced', async () => {
+    const older = deferred<string>();
+    fetch.mockReturnValueOnce(older.promise).mockResolvedValueOnce('newer');
+    const { result } = renderQuery();
+    await act(() => result.current.reload());
+    await act(async () => older.reject(new Error('Old failure')));
+    expect(setError).not.toHaveBeenCalledWith('Old failure');
+  });
+
+  it('makes pending requests stale when the visit is invalidated', async () => {
+    const pending = deferred<string>();
+    fetch.mockReturnValueOnce(pending.promise);
+    const { result } = renderQuery();
+    act(() => result.current.visit.invalidate());
+    await act(async () => pending.resolve('stale'));
+    expect(result.current.data).toBeNull();
+  });
+
+  it('sets the data only while the visit that rendered the setter lasts', async () => {
+    const { result, rerender } = renderQuery('A');
+    await waitFor(() => expect(result.current.data).toBe('data of A'));
+    const { set } = result.current;
+    act(() => set('changed by a command'));
+    expect(result.current.data).toBe('changed by a command');
+    rerender({ scope: 'B' });
+    await waitFor(() => expect(result.current.data).toBe('data of B'));
+    act(() => set('late command of A'));
+    expect(result.current.data).toBe('data of B');
+  });
+
+  it('does not request after the owner unmounted', async () => {
+    const { result, unmount } = renderQuery();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const { reload, visit } = result.current;
+    unmount();
+    await reload();
+    expect(visit.active).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores requests from a discarded Strict Mode effect', async () => {
+    const discarded = deferred<string>();
+    fetch.mockReturnValueOnce(discarded.promise).mockResolvedValueOnce('kept');
+    const { result } = renderQuery('A', StrictMode);
+    await waitFor(() => expect(result.current.data).toBe('kept'));
+    await act(async () => discarded.reject(new Error('Discarded request')));
+    expect(setError).not.toHaveBeenCalledWith('Discarded request');
+    expect(result.current.data).toBe('kept');
+  });
+});
