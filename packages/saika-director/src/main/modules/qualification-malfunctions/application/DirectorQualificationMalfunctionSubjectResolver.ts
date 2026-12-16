@@ -1,15 +1,19 @@
 import type { IParticipantRepository } from '@/main/modules/championship';
-import type { ILaneControlRepository } from '@/main/modules/lane-control';
 
+import type { IQualificationMalfunctionLaneSource } from '../domain/IQualificationMalfunctionLaneSource';
 import type {
   IQualificationMalfunctionSubjectResolver,
   QualificationMalfunctionSubjectSnapshot,
 } from '../domain/IQualificationMalfunctionSubjectResolver';
 
+/**
+ * Resolves the athlete of a case. A Lane-originated case must still match the Lane's live state for the competition:
+ * its firing point, assigned athlete, series and recorded shots. MQTT reports no relay, so the relay is not checked.
+ */
 export class DirectorQualificationMalfunctionSubjectResolver implements IQualificationMalfunctionSubjectResolver {
   constructor(
     private readonly participants: IParticipantRepository,
-    private readonly lanes: ILaneControlRepository,
+    private readonly lanes: IQualificationMalfunctionLaneSource,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -29,18 +33,18 @@ export class DirectorQualificationMalfunctionSubjectResolver implements IQualifi
       };
     }
 
-    const lane = this.lanes.findById(input.laneId);
+    const lane = this.lanes.find(input.laneId, input.competitionId);
     if (!lane) throw new Error(`Lane ${input.laneId} not found`);
-    if (lane.channel.value !== input.laneChannel || lane.relayNumber !== input.relayNumber) {
+    if (lane.firingPointNumber !== input.laneChannel) {
       throw new Error('Lane signal context does not match the live channel and relay');
     }
-    if (lane.player?.participantId !== input.participantId) {
+    if (lane.participantId !== input.participantId) {
       throw new Error('Lane signal participant does not match the athlete assigned to the Lane');
     }
     if (lane.stageIndex !== input.stageIndex || lane.seriesIndex !== input.seriesIndex) {
       throw new Error('Lane signal stage and series do not match the live Lane state');
     }
-    if (lane.shotSlotInSeries !== input.recordedShots) {
+    if (lane.recordedShots !== input.recordedShots) {
       throw new Error('Lane signal recorded-shot count does not match the live Lane state');
     }
     return {

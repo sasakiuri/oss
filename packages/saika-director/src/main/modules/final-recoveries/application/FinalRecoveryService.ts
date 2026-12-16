@@ -19,13 +19,11 @@ import {
 } from '../domain/FinalRecoveryCase';
 import { requiresSingleRecoveryLane } from '@/shared/finalRecoveryProfiles';
 import type { IFinalRecoveryRepository } from '../domain/IFinalRecoveryRepository';
-import type { IFinalRecoverySubjectSource } from '../domain/IFinalRecoverySubjectSource';
 import { getIssfFinalRecoveryGuidance } from '../domain/IssfFinalRecoveryPolicy';
 
 export class FinalRecoveryService {
   constructor(
     private readonly repository: IFinalRecoveryRepository,
-    private readonly subjects?: IFinalRecoverySubjectSource,
     private readonly authorizationPolicy: IFinalRecoveryAuthorizationPolicy = new IssfFinalRecoveryAuthorizationPolicy(),
   ) {}
 
@@ -40,7 +38,7 @@ export class FinalRecoveryService {
   create(input: CreateFinalRecoveryCasePayload): FinalRecoveryCaseDto {
     assert25mMalfunctionCaseShape(input);
     const value = FinalRecoveryCase.create({
-      allowanceSubject: this.subjects?.resolve(input) ?? input.allowanceSubject,
+      allowanceSubject: input.allowanceSubject,
       competitionId: input.competitionId,
       ...(input.eventId ? { eventId: input.eventId } : {}),
       ...(input.finalRunId ? { finalRunId: input.finalRunId } : {}),
