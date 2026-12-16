@@ -1,3 +1,4 @@
+import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -12,7 +13,7 @@ import {
 } from '@/main/modules/post-competition-equipment-control';
 import { SqlitePostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control/infra/SqlitePostCompetitionEquipmentCheckRepository';
 import { StoredEquipmentControlPublicationSource } from '@/main/modules/post-competition-equipment-control/infra/StoredEquipmentControlPublicationSource';
-import { GuardedResultPublicationReadiness } from '@/main/modules/result-publication/application/GuardedResultPublicationReadiness';
+import { PublicationHolds } from '@/main/modules/result-publication/application/PublicationHolds';
 import { OptionalResultPublicationBlocker } from '@/main/modules/result-publication/application/OptionalResultPublicationBlocker';
 import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
@@ -204,9 +205,10 @@ describe('Equipment publication review', () => {
     let required = true;
     let publicationNow = now;
     const revision = 'a'.repeat(64);
-    const readiness = new GuardedResultPublicationReadiness(
-      {
-        getCurrent: () => ({
+    const holds = new PublicationHolds([new OptionalResultPublicationBlocker(blocker, () => required)]);
+    const readiness = {
+      getCurrent: (eventId: string, scope: ResultScope) =>
+        holds.guard(eventId, scope, {
           supported: true,
           rows: [],
           resultCount: 1,
@@ -215,9 +217,7 @@ describe('Equipment publication review', () => {
           approvalSnapshotRevision: revision,
           verificationIssues: [],
         }),
-      },
-      [new OptionalResultPublicationBlocker(blocker, () => required)],
-    );
+    };
     const publication = new ResultPublicationService(
       new SqliteResultPublicationRepository(db),
       readiness,
