@@ -2,10 +2,14 @@
 import type { CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
 import { z } from 'zod';
 
+import type { ICompetitionInterruptionControl, LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import type { ICommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
+import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { codedError } from '@/shared/errors/codedError';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
@@ -20,11 +24,31 @@ interface CommandEnvelope {
   issuerId?: string;
 }
 
-/** Receive-side facts every handler declares for each action it accepts. */
-export interface LaneCommandDescriptor {
-  readonly schema: z.ZodType<CommandEnvelope>;
+/** What an active latch does to an action before it runs: reject it, run it, or acknowledge it without effect. */
+type ActiveLatchPolicy = 'block' | 'run' | 'ignore';
+
+/**
+ * How the receive boundary gates one action after its `executing` acknowledgement. `run` leaves any check of that
+ * state to the action itself.
+ */
+export interface LaneCommandPolicy {
   /** The action is rejected until Lane startup is READY. */
   readonly requiresReady: boolean;
+  readonly whileSafetyStopped: ActiveLatchPolicy;
+  /** Read for the competition the command topic names; Lane-scope actions must `run`. */
+  readonly whileInterrupted: ActiveLatchPolicy;
+  /**
+   * Blocks the action while a reserve transfer is pending. Competition and session commands it sends through the
+   * command bus are also held there, whatever this says.
+   */
+  readonly whileTransferPending: 'block' | 'run';
+  /** Failure codes after which the same command ID runs again instead of being skipped as a duplicate. */
+  readonly retryAfterErrorCodes?: readonly string[];
+}
+
+/** Receive-side facts every handler declares for each action it accepts. */
+export interface LaneCommandDescriptor extends LaneCommandPolicy {
+  readonly schema: z.ZodType<CommandEnvelope>;
 }
 
 export type LaneCommandTable = Readonly<Record<string, LaneCommandDescriptor>>;
@@ -42,7 +66,7 @@ export type ReceivedLaneCommandArgs<Table extends LaneCommandTable> = {
 /** Joins the protocol payload schema of each action with the handler's policy for that action. */
 export function laneCommandTable<
   Schemas extends Readonly<Record<string, z.ZodType<CommandEnvelope>>>,
-  Policies extends { readonly [Action in keyof Schemas]: { readonly requiresReady: boolean } },
+  Policies extends { readonly [Action in keyof Schemas]: LaneCommandPolicy },
 >(schemas: Schemas, policies: Policies): LaneCommandTableOf<Schemas, Policies> {
   const entries = Object.entries(schemas).map(([action, schema]) => [action, { ...policies[action], schema }]);
   return Object.fromEntries(entries) as LaneCommandTableOf<Schemas, Policies>;
@@ -64,8 +88,19 @@ interface CommandRequest<Table extends LaneCommandTable> {
   payload: Buffer;
   acknowledgementTopic: string;
   commands: Table;
+  /** The competition the command topic names, whose interruption the policy reads. */
+  competitionId?: string;
   prepare?: (...command: LaneCommandArgs<Table>) => CommandPreparation;
+  /** Lets an action that the interruption blocks continue the interrupted stage instead. */
+  continuesInterruption?: (command: LaneCommandArgs<Table>, interruption: LaneInterruptionRecord) => Promise<boolean>;
   execute: (...command: ReceivedLaneCommandArgs<Table>) => Promise<Record<string, unknown> | void>;
+}
+
+/** The Lane states the command policies refer to. */
+interface LaneCommandLatches {
+  safetyStop: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
+  interruptions: Pick<ICompetitionInterruptionControl, 'get'>;
+  reserveTransfer: Pick<IReserveLaneTransferControl, 'assertMutationAllowed'>;
 }
 
 export interface LaneCommandProcessorDeps {
@@ -74,6 +109,7 @@ export interface LaneCommandProcessorDeps {
   commandAuthorization: ICommandAuthorizationPolicy;
   getLaneId: () => string;
   isReady: () => boolean;
+  latches: LaneCommandLatches;
 }
 
 /** Shared receive boundary for validation, authorization, deduplication and two-phase acknowledgements. */
@@ -132,7 +168,10 @@ export class LaneCommandProcessor {
       }
       const warning = [authorization.warning, preparation?.warning].filter(Boolean).join('; ') || undefined;
       await this.publishAck(logContext, topic, { commandId, status: 'executing' });
-      const data = await request.execute(...([...received, receivedAt] as ReceivedLaneCommandArgs<Table>));
+      const admitted = await this.admit(descriptor, request, received);
+      const data = admitted
+        ? await request.execute(...([...received, receivedAt] as ReceivedLaneCommandArgs<Table>))
+        : undefined;
       await this.publishAck(logContext, topic, {
         commandId,
         status: 'done',
@@ -142,11 +181,36 @@ export class LaneCommandProcessor {
     } catch (error) {
       const message = errorMessage(error);
       const code = stringProperty(error, 'code') ?? 'MQTT_COMMAND_EXECUTION_FAILED';
-      if (action === 'activate-safety-stop' && code === 'STOP_REQUEST_UNRECORDED')
-        this.deps.idempotencyGuard.forget(commandId);
+      if (descriptor.retryAfterErrorCodes?.includes(code)) this.deps.idempotencyGuard.forget(commandId);
       logger.error(`[${logContext}] Command failed: ${action}`, 'mqtt', { error: message, commandId });
       await this.publishAck(logContext, topic, { commandId, status: 'error', error: { code, message } });
     }
+  }
+
+  /**
+   * Applies the action's policy to the active latches: false acknowledges the command without effect, and a blocked
+   * action throws. An ignored safety stop wins; then the transfer, the safety stop and the interruption are checked.
+   */
+  private async admit<Table extends LaneCommandTable>(
+    policy: LaneCommandPolicy,
+    request: CommandRequest<Table>,
+    command: LaneCommandArgs<Table>,
+  ): Promise<boolean> {
+    const { safetyStop, interruptions, reserveTransfer } = this.deps.latches;
+    const [action] = command;
+    if (policy.whileSafetyStopped === 'ignore' && safetyStop.isStopped()) return false;
+    if (policy.whileTransferPending === 'block') reserveTransfer.assertMutationAllowed();
+    if (policy.whileSafetyStopped === 'block') assertSafetyStopCleared(safetyStop, action);
+    if (policy.whileInterrupted === 'run') return true;
+    if (request.competitionId === undefined) throw new Error(`${action} names no competition to check interruption`);
+    const interruption = interruptions.get(request.competitionId);
+    if (!interruption) return true;
+    if (policy.whileInterrupted === 'ignore') return false;
+    if (await request.continuesInterruption?.(command, interruption)) return true;
+    throw codedError(
+      'MQTT_LANE_INTERRUPTED',
+      `Cannot apply ${action} while Lane interruption ${interruption.interruptionId} is active`,
+    );
   }
 
   private async publishAck(

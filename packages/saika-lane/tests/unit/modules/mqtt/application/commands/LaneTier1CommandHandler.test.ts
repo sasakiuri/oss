@@ -156,6 +156,11 @@ describe('LaneTier1CommandHandler', () => {
         commandAuthorization: new CommandAuthorizationPolicy(),
         getLaneId: () => LANE_ID,
         isReady: () => startupReady,
+        latches: {
+          safetyStop: safetyStopControl,
+          interruptions: { get: () => null },
+          reserveTransfer: { assertMutationAllowed: vi.fn() },
+        },
       }),
       broadcastHandler,
       perLaneHandler,

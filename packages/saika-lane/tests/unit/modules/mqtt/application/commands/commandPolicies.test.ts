@@ -87,13 +87,13 @@ describe('per-Lane command policies', () => {
   });
 
   it('lets only the transfer itself and evidence reads run while a reserve transfer is pending', () => {
-    expect(actionsWhere(PER_LANE_COMMANDS, (policy) => policy.allowedDuringReserveTransfer)).toEqual(
+    expect(actionsWhere(PER_LANE_COMMANDS, (policy) => policy.whileTransferPending === 'run')).toEqual(
       ['reserve-lane-transfer', 'read-malfunction-firing'].sort(),
     );
   });
 
   it('blocks starting or resuming firing during a safety stop', () => {
-    expect(actionsWhere(PER_LANE_COMMANDS, (policy) => policy.blockedWhileSafetyStopped)).toEqual(
+    expect(actionsWhere(PER_LANE_COMMANDS, (policy) => policy.whileSafetyStopped === 'block')).toEqual(
       [
         'start-malfunction-firing',
         'resume-timer',
@@ -108,5 +108,35 @@ describe('per-Lane command policies', () => {
 describe('Lane Tier 1 command policies', () => {
   it('requires a READY Lane only to join a competition', () => {
     expect(actionsWhere(TIER1_COMMANDS, (policy) => policy.requiresReady)).toEqual(['join-competition']);
+  });
+
+  it('leaves every Lane latch to the membership and safety commands', () => {
+    expect(
+      actionsWhere(
+        TIER1_COMMANDS,
+        (policy) =>
+          policy.whileSafetyStopped !== 'run' ||
+          policy.whileInterrupted !== 'run' ||
+          policy.whileTransferPending !== 'run',
+      ),
+    ).toEqual([]);
+  });
+
+  it('runs a STOP again only after its request could not be recorded', () => {
+    expect(
+      Object.entries(TIER1_COMMANDS).flatMap(([action, policy]) =>
+        'retryAfterErrorCodes' in policy ? [[action, policy.retryAfterErrorCodes]] : [],
+      ),
+    ).toEqual([['activate-safety-stop', ['STOP_REQUEST_UNRECORDED']]]);
+  });
+});
+
+describe('command bus transfer hold', () => {
+  it('leaves broadcast actions to the command bus and their own checks during a reserve transfer', () => {
+    expect(actionsWhere(BROADCAST_COMMANDS, (policy) => policy.whileTransferPending !== 'run')).toEqual([]);
+  });
+
+  it('checks no interruption before per-Lane actions', () => {
+    expect(actionsWhere(PER_LANE_COMMANDS, (policy) => policy.whileInterrupted !== 'run')).toEqual([]);
   });
 });
