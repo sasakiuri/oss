@@ -8,6 +8,7 @@ import { usePhaseEvents } from './usePhaseEvents';
 import { useSafetyStopEvents } from './useSafetyStopEvents';
 import { useSessionEvents } from './useSessionEvents';
 import { useShotEvents } from './useShotEvents';
+import { useShotHistoryEvents } from './useShotHistoryEvents';
 import { useTimerEvents } from './useTimerEvents';
 import { useUpdateEvents } from './useUpdateEvents';
 
@@ -23,6 +24,7 @@ export function useEventSubscriptions(): void {
   useFinalCueEvents();
   useConnectionEvents();
   useShotEvents();
+  useShotHistoryEvents();
   usePhaseEvents();
   useAthleteTargetEvents();
   useTimerEvents();
