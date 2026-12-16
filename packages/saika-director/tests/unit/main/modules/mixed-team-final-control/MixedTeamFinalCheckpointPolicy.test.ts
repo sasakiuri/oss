@@ -1,4 +1,4 @@
-import { ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
+import { ISSF_2026_APMIX_FINAL, ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 import { MixedTeamFinalCheckpointPolicy } from '@/main/modules/mixed-team-final-control/domain/MixedTeamFinalCheckpointPolicy';
 import { competitionTypeFromRulePack } from '@/shared/competitionTypes';
@@ -49,6 +49,26 @@ describe('MixedTeamFinalCheckpointPolicy', () => {
       candidateTeamIds: ['team-2'],
     });
   });
+
+  it.each([ISSF_2026_ARMIX_FINAL, ISSF_2026_APMIX_FINAL])(
+    'decides ranks 4, 3 and 2 after shots 18, 21 and 24 in $id',
+    (pack) => {
+      const mixed = competitionTypeFromRulePack(pack);
+      const due = [0, 1, 2].map((index) => {
+        const shotCount = 18 + 3 * index;
+        const active = teams(shotCount).map((team, teamIndex) => ({
+          ...team,
+          members: team.members.map((member) => ({ ...member, finished: teamIndex < index })),
+        }));
+        return policy.assess(mixed, { teams: active, completedRanks: new Set([4, 3, 2].slice(0, index)) });
+      });
+      expect(due.map(({ afterShot, expectedRank, status }) => ({ afterShot, expectedRank, status }))).toEqual([
+        { afterShot: 18, expectedRank: 4, status: 'READY' },
+        { afterShot: 21, expectedRank: 3, status: 'READY' },
+        { afterShot: 24, expectedRank: 2, status: 'READY' },
+      ]);
+    },
+  );
 
   it('requires tie resolution and rejects bypassed checkpoints', () => {
     expect(
