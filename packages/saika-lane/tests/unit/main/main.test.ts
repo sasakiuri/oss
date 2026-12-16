@@ -34,6 +34,7 @@ const crashes = vi.hoisted(() => ({ recordCrashes: vi.fn() }));
 vi.mock('@sasakiuri/saika-platform/record-crashes', () => crashes);
 
 const commandExecute = vi.fn();
+const disposeModules = vi.fn();
 const fileLog = { error: vi.fn() };
 const logger = {
   info: vi.fn(),
@@ -156,6 +157,7 @@ function setupMainHarness({
   vi.doMock('@/main/shared-infra/ipc', () => ({
     ContractEventForwarder: class {
       start = vi.fn();
+      stop = vi.fn();
     },
   }));
   vi.doMock('@/main/shared-infra/ipc/IpcRouter', () => ({
@@ -170,7 +172,7 @@ function setupMainHarness({
   }));
   vi.doMock('@/main/composition/ModuleLoader', () => ({
     ModuleLoader: class {
-      load = vi.fn();
+      load = vi.fn(() => ({ eventForwarding: [], dispose: disposeModules }));
     },
   }));
 }
@@ -204,6 +206,7 @@ beforeEach(() => {
   electron = createElectronMainMock(userDataPath);
   releaseStartup = null;
   commandExecute.mockReset();
+  disposeModules.mockReset();
   commandExecute.mockResolvedValue(undefined);
   Object.values(logger).forEach((mockFn) => mockFn.mockReset());
 });
@@ -342,6 +345,20 @@ describe('main.ts updater close confirmation handling', () => {
 
     expect(secondCloseEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('main.ts window close', () => {
+  it('releases the modules first when the main window closes', async () => {
+    setupMainHarness({ savedConnection: null });
+    await startMain();
+    expect(disposeModules).not.toHaveBeenCalled();
+
+    electron.closedHandlers[0]?.();
+    expect(disposeModules).toHaveBeenCalledOnce();
+
+    for (const handler of electron.closedHandlers.slice(1)) handler();
+    expect(disposeModules).toHaveBeenCalledOnce();
   });
 });
 

@@ -11,6 +11,7 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventForwarder';
 
 import { flushPromises } from '../../../helpers/flushPromises';
+import { laneEventForwarding } from '../../../helpers/laneEventForwarding';
 
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const STOP_ID = '77777777-7777-4777-8777-777777777777';
@@ -59,7 +60,7 @@ function lane(options: { failFirstStop?: boolean } = {}) {
       },
     },
   } as unknown as BrowserWindow;
-  new ContractEventForwarder(eventBus, window).start();
+  new ContractEventForwarder(eventBus, window, laneEventForwarding).start();
   const published: { topic: string; payload: string; options: unknown }[] = [];
   const mqttClient = {
     isConnected: () => true,

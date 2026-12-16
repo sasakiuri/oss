@@ -5,6 +5,7 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { connectionContract, eventsContract } from '@/shared/ipc/contracts';
 
+import { connectionEventForwarding } from './application/connectionEventForwarding';
 import { createConnectToTargetHandler } from './application/handlers/ConnectToTargetHandler';
 import { createDisconnectFromTargetHandler } from './application/handlers/DisconnectFromTargetHandler';
 import { TargetModeSynchronizer } from './application/TargetModeSynchronizer';
@@ -151,5 +152,7 @@ export const connectionModule = defineModule({
     });
 
     modeSync.subscribe(eventBus);
+
+    return { eventForwarding: connectionEventForwarding };
   },
 });

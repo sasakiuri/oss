@@ -15,6 +15,7 @@ import {
   ResetSessionToken,
   SwitchModeToken,
 } from '@/main/modules/session';
+import { sessionEventForwarding } from '@/main/modules/session/application/sessionEventForwarding';
 import { sessionModule } from '@/main/modules/session/session.module';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
@@ -68,6 +69,22 @@ describe('session.module', () => {
   });
 
   describe('register', () => {
+    it('forwards its session events to the renderer', () => {
+      const output = sessionModule.register({
+        shotObservationRepository: new SqliteShotObservationRepository(database),
+        commandBus,
+        queryBus,
+        eventBus,
+        sessionRepository,
+        competitionRepository: createMockCompetitionRepository(),
+        applyShotProgress: vi.fn().mockResolvedValue(undefined),
+        ipcRouter,
+        userDataPath: '/tmp/test',
+      });
+
+      expect(output).toEqual({ eventForwarding: sessionEventForwarding });
+    });
+
     it('should register 3 command handlers', () => {
       sessionModule.register({
         shotObservationRepository: new SqliteShotObservationRepository(database),

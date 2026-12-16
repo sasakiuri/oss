@@ -58,38 +58,35 @@ function deferred<T>() {
 /** A Lane with neither a saved alias nor a saved number. */
 const noLaneIdentity = { laneAlias: () => undefined, laneNumber: () => undefined };
 
-/** Registers the module and returns its IPC handlers, the storage it writes and the window close hook. */
+/** Registers the module and returns its IPC handlers, the storage it writes and its window close teardown. */
 function registerVista(values: Record<string, unknown> = {}) {
   const register = vi.fn();
-  const once = vi.fn();
   const eventBus = createMockEventBus();
   const storage = { get: vi.fn((key: string) => values[key]), set: vi.fn() };
-  vistaModule.register({
+  const output = vistaModule.register({
     userDataPath: '/unused',
     storage,
     laneIdentity: noLaneIdentity,
     eventBus,
-    mainWindow: { once },
     ipcRouter: { register },
   } as unknown as Parameters<typeof vistaModule.register>[0]);
   return {
     handlers: register.mock.calls[0]![1] as VistaHandlers,
     storage,
     eventBus,
-    closeWindow: () => (once.mock.calls[0]![1] as () => void)(),
+    closeWindow: () => output?.dispose?.(),
+    output,
   };
 }
 
 describe('vista module target mode refresh', () => {
   it('refreshes the competition on a selection even without a clock tick and unsubscribes on close', () => {
     const events = createMockEventBus();
-    const closed = vi.fn();
-    vistaModule.register({
+    const output = vistaModule.register({
       userDataPath: '/unused',
       storage: { get: vi.fn() },
       laneIdentity: noLaneIdentity,
       eventBus: events,
-      mainWindow: { once: closed },
       ipcRouter: { register: vi.fn() },
     } as unknown as Parameters<typeof vistaModule.register>[0]);
     refresh.mockClear();
@@ -101,7 +98,7 @@ describe('vista module target mode refresh', () => {
     };
     events.emit(event);
     expect(refresh).toHaveBeenCalledExactlyOnceWith('comp-1');
-    closed.mock.calls[0]![1]();
+    output?.dispose?.();
     refresh.mockClear();
     events.emit(event);
     expect(refresh).not.toHaveBeenCalled();
@@ -116,7 +113,6 @@ describe('vista module source identity', () => {
       storage: { get: vi.fn() },
       laneIdentity: { laneAlias: () => laneAlias, laneNumber: () => laneNumber },
       eventBus: createMockEventBus(),
-      mainWindow: { once: vi.fn() },
       ipcRouter: { register: vi.fn() },
     } as unknown as Parameters<typeof vistaModule.register>[0]);
     return sourceOptions[0]!.identity.name;
@@ -235,7 +231,7 @@ describe('vista module sharing host', () => {
       throw new Error('credentials.json is corrupt');
     });
     sourceOptions.length = 0;
-    const { handlers, storage, eventBus } = registerVista();
+    const { handlers, storage, eventBus, output } = registerVista();
     const unavailable = {
       enabled: false,
       sourceId: '',
@@ -246,6 +242,7 @@ describe('vista module sharing host', () => {
 
     expect(sourceOptions).toHaveLength(0);
     expect(eventBus.on).not.toHaveBeenCalled();
+    expect(output).toBeUndefined();
     await expect(handlers.getStatus()).resolves.toEqual(unavailable);
     await expect(handlers.resetPairing({})).rejects.toThrow('credentials.json is corrupt');
     await expect(handlers.setEnabled({ enabled: true })).rejects.toThrow('credentials.json is corrupt');

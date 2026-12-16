@@ -1,41 +1,13 @@
 // SPDX-License-Identifier: MIT
-/** Forwards domain events to the renderer using the channels in eventsContract. */
+/** Forwards domain events to the renderer by the modules' rules, on the channels in eventsContract. */
 
 import type { BrowserWindow } from 'electron';
-import type { z } from 'zod';
 
-import { toShotDto } from '@/main/modules/session/application/toShotDto';
-import { toTimedTargetStateDto } from '@/main/modules/timed-target/toTimedTargetStateDto';
-import type {
-  CompetitionFinishedEvent,
-  CompetitionCueChangedEvent,
-  CompetitionInterruptionChangedEvent,
-  CompetitionStartedEvent,
-  CompetitionProgressChangedEvent,
-  ConnectionEstablishedEvent,
-  ConnectionLostEvent,
-  ModeSwitchedEvent,
-  DirectorMembershipChangedEvent,
-  MqttConnectedEvent,
-  MqttDisconnectedEvent,
-  PhaseChangedEvent,
-  SeriesCompletedEvent,
-  SafetyStopChangedEvent,
-  SessionResetEvent,
-  SessionStartedEvent,
-  ShotRecordedEvent,
-  PositionExtraNullifiedEvent,
-  ShotRecordingFailedEvent,
-  TimerExpiredEvent,
-  TimerTickEvent,
-  TimedTargetSequenceChangedEvent,
-} from '@/main/shared-infra/events/coreEvents';
-import type { EventName } from '@/main/shared-infra/events/EventBus';
+import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ConnectionStatusChangedEventPayload, MqttStatusChangedEventPayload } from '@/shared/ipc/contracts';
 import { eventsContract } from '@/shared/ipc/contracts';
 
-type EventKey = keyof typeof eventsContract.events;
+import type { EventForwardingRule } from './EventForwardingRule';
 
 export class ContractEventForwarder {
   private readonly unsubscribers: (() => void)[] = [];
@@ -43,170 +15,11 @@ export class ContractEventForwarder {
   constructor(
     private readonly eventBus: IEventBus,
     private readonly mainWindow: BrowserWindow,
+    private readonly rules: readonly EventForwardingRule[],
   ) {}
 
   start(): void {
-    this.forward('PositionExtraNullified', 'positionExtraNullified', (event: PositionExtraNullifiedEvent) => ({
-      sessionId: event.aggregateId,
-      competitionId: event.competitionId,
-      ...(event.resetError ? { resetError: event.resetError } : {}),
-    }));
-    this.forward('ShotRecordingFailed', 'error', (event: ShotRecordingFailedEvent) => ({
-      code: 'SHOT_PROGRESS_FAILED',
-      message: event.message,
-      userMessage: event.message,
-      severity: 'error',
-    }));
-    // ShotRecorded → event:shotRecorded
-    this.forward('ShotRecorded', 'shotRecorded', (event: ShotRecordedEvent) => ({
-      sessionId: event.aggregateId,
-      shot: toShotDto(event.shot, event.reportedMode ?? null),
-    }));
-
-    // ConnectionEstablished → event:connectionStatusChanged
-    this.forward(
-      'ConnectionEstablished',
-      'connectionStatusChanged',
-      (event: ConnectionEstablishedEvent): ConnectionStatusChangedEventPayload => ({
-        connectionId: event.aggregateId,
-        status: 'connected',
-        manufacturer: event.manufacturer.value as ConnectionStatusChangedEventPayload['manufacturer'],
-        portPath: event.portPath,
-        deviceId: event.deviceId,
-      }),
-    );
-
-    // ConnectionLost → event:connectionStatusChanged
-    this.forward(
-      'ConnectionLost',
-      'connectionStatusChanged',
-      (event: ConnectionLostEvent): ConnectionStatusChangedEventPayload => ({
-        connectionId: event.aggregateId,
-        status: 'disconnected',
-        reason: event.reason,
-      }),
-    );
-
-    // SessionStarted → event:sessionStarted
-    this.forward('SessionStarted', 'sessionStarted', (event: SessionStartedEvent) => ({
-      sessionId: event.aggregateId,
-      discipline: event.discipline.value,
-    }));
-
-    // ModeSwitched → event:modeSwitched
-    this.forward('ModeSwitched', 'modeSwitched', (event: ModeSwitchedEvent) => ({
-      sessionId: event.aggregateId,
-      mode: event.newMode.value,
-    }));
-
-    // SessionReset → event:sessionReset
-    this.forward('SessionReset', 'sessionReset', (event: SessionResetEvent) => ({
-      sessionId: event.aggregateId,
-    }));
-
-    // CompetitionStarted → event:competitionStarted
-    this.forward('CompetitionStarted', 'competitionStarted', (event: CompetitionStartedEvent) => ({
-      competitionId: event.aggregateId,
-      competitionTypeId: event.competitionTypeId,
-      sessionId: event.sessionId,
-      config: event.config,
-      shotsPerSeries: event.config.shotsPerSeries,
-      acc: event.config.acc,
-    }));
-
-    // PhaseChanged → event:phaseChanged
-    this.forward('PhaseChanged', 'phaseChanged', (event: PhaseChangedEvent) => ({
-      previousPhase: event.previousPhase,
-      newPhase: event.newPhase,
-      stageIndex: event.stageIndex,
-      seriesIndex: event.seriesIndex,
-      stageName: event.stageName,
-      scored: event.scored,
-      targetProfileId: event.targetProfileId,
-      scoringGaugeProfileId: event.scoringGaugeProfileId,
-    }));
-
-    this.forward(
-      'CompetitionProgressChanged',
-      'competitionProgressChanged',
-      (event: CompetitionProgressChangedEvent) => ({
-        competitionId: event.aggregateId,
-        stageIndex: event.stageIndex,
-        seriesIndex: event.seriesIndex,
-        shotCount: event.shotCount,
-      }),
-    );
-
-    // TimerTick → event:timerTick
-    this.forward('TimerTick', 'timerTick', (event: TimerTickEvent) => ({
-      remainingSeconds: event.remainingSeconds,
-      totalSeconds: event.totalSeconds,
-      formattedRemaining: event.formattedRemaining,
-    }));
-
-    // TimerExpired → event:timerExpired
-    this.forward('TimerExpired', 'timerExpired', (event: TimerExpiredEvent) => ({
-      stageIndex: event.stageIndex,
-    }));
-
-    this.forward(
-      'CompetitionInterruptionChanged',
-      'competitionInterruptionChanged',
-      (event: CompetitionInterruptionChangedEvent) => ({
-        competitionId: event.aggregateId,
-        interruptionId: event.interruptionId,
-        status: event.status,
-        remainingSeconds: event.remainingSeconds,
-        unlimitedSightingShots: event.unlimitedSightingShots,
-        remainingTimeVerified: event.remainingTimeVerified,
-      }),
-    );
-
-    this.forward('SafetyStopChanged', 'safetyStopChanged', (event: SafetyStopChangedEvent) => event.state);
-
-    this.forward('CompetitionCueChanged', 'competitionCueChanged', (event: CompetitionCueChangedEvent) => ({
-      competitionId: event.aggregateId,
-      cue: event.cue,
-    }));
-
-    this.forward('TimedTargetSequenceChanged', 'timedTargetSequenceChanged', (event: TimedTargetSequenceChangedEvent) =>
-      toTimedTargetStateDto(event.state),
-    );
-
-    // SeriesCompleted → event:seriesCompleted
-    this.forward('SeriesCompleted', 'seriesCompleted', (event: SeriesCompletedEvent) => ({
-      stageIndex: event.stageIndex,
-      seriesIndex: event.seriesIndex,
-      shotCount: event.shotCount,
-    }));
-
-    // CompetitionFinished → event:competitionFinished
-    this.forward('CompetitionFinished', 'competitionFinished', (event: CompetitionFinishedEvent) => ({
-      sessionId: event.sessionId,
-    }));
-
-    this.forward('DirectorMembershipChanged', 'directorMembershipChanged', (event: DirectorMembershipChangedEvent) => ({
-      competitionId: event.competitionId,
-      revision: event.revision,
-    }));
-
-    // MqttConnected → event:mqttStatusChanged
-    this.forward('MqttConnected', 'mqttStatusChanged', (event: MqttConnectedEvent): MqttStatusChangedEventPayload => ({
-      status: 'connected',
-      ...(event.error ? { error: event.error } : {}),
-      brokerUrl: event.brokerUrl,
-      laneId: event.laneId,
-    }));
-
-    // MqttDisconnected → event:mqttStatusChanged
-    this.forward(
-      'MqttDisconnected',
-      'mqttStatusChanged',
-      (event: MqttDisconnectedEvent): MqttStatusChangedEventPayload => ({
-        status: 'disconnected',
-        ...(event.reason ? { error: event.reason } : {}),
-      }),
-    );
+    for (const rule of this.rules) this.unsubscribers.push(this.forward(rule));
   }
 
   stop(): void {
@@ -214,18 +27,17 @@ export class ContractEventForwarder {
     this.unsubscribers.length = 0;
   }
 
-  /** Forwards one domain event; the payload type is the event's contract schema, which the preload bridge enforces. */
-  private forward<E, K extends EventKey>(
-    eventType: EventName,
-    key: K,
-    transform: (event: E) => z.input<(typeof eventsContract.events)[K]['schema']>,
-  ): void {
-    const channel = eventsContract.channels[key];
-    const unsub = this.eventBus.on(eventType, (event: unknown) => {
+  /**
+   * Forwards one domain event; the payload type is the event's contract schema, which the preload bridge enforces.
+   * The bus delivers only events of the rule's type, which is the type its payload extraction accepts.
+   */
+  private forward(rule: EventForwardingRule): () => void {
+    const channel = eventsContract.channels[rule.event];
+    const extractPayload = rule.extractPayload.bind(rule) as (event: AnyDomainEvent) => unknown;
+    return this.eventBus.on(rule.eventType, (event: AnyDomainEvent) => {
       if (!this.mainWindow.isDestroyed()) {
-        this.mainWindow.webContents.send(channel, transform(event as E));
+        this.mainWindow.webContents.send(channel, extractPayload(event));
       }
     });
-    this.unsubscribers.push(unsub);
   }
 }

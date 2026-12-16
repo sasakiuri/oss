@@ -36,7 +36,6 @@ export const vistaModule = defineModule({
     'competitionShootOffControl',
     'ipcRouter',
     'eventBus',
-    'mainWindow',
   ],
   register({
     database,
@@ -51,7 +50,6 @@ export const vistaModule = defineModule({
     competitionShootOffControl,
     ipcRouter,
     eventBus,
-    mainWindow,
   }) {
     let credentials: VistaCredentials;
     let identity: VistaIdentity;
@@ -176,10 +174,12 @@ export const vistaModule = defineModule({
       void configure(true).catch(() => {
         /* Shown in settings. */
       });
-    mainWindow.once('closed', () => {
-      disposed = true;
-      for (const stop of unsubscribe) stop();
-      void host?.close();
-    });
+    return {
+      dispose: () => {
+        disposed = true;
+        for (const stop of unsubscribe) stop();
+        void host?.close();
+      },
+    };
   },
 });

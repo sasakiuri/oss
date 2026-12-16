@@ -4,6 +4,7 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { timedTargetContract } from '@/shared/ipc/contracts/timedTarget.contract';
 
+import { timedTargetEventForwarding } from './application/timedTargetEventForwarding';
 import { toTimedTargetStateDto } from './toTimedTargetStateDto';
 
 export const timedTargetModule = defineModule({
@@ -28,5 +29,7 @@ export const timedTargetModule = defineModule({
         ),
     };
     ipcRouter.register(timedTargetContract, handlers);
+
+    return { eventForwarding: timedTargetEventForwarding };
   },
 });

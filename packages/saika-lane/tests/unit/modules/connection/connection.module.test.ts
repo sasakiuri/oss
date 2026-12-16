@@ -19,6 +19,7 @@ import { SessionLifecycleService } from '@/main/modules/competition/application/
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { BR60S, R3P_FINAL } from '@/main/modules/competition/domain/competitionTypes';
 import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
+import { connectionEventForwarding } from '@/main/modules/connection/application/connectionEventForwarding';
 import { connectionModule } from '@/main/modules/connection/connection.module';
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
@@ -116,7 +117,7 @@ describe('connection.module', () => {
         get: getInterruption,
       } as never);
       const { safetyStopReader, shootOffReader, timedTargetReader } = createIdleShotRoutingReaders();
-      connectionModule.register({
+      return connectionModule.register({
         sessionContextCache,
         startup: {
           isReady: () => readyForIntake,
@@ -166,6 +167,10 @@ describe('connection.module', () => {
       ) => Promise<void>;
       await data({ x: 0, y: 0, score: 100, mode: 'MATCH', timestamp: new Date() });
       expect(commandBus.execute).not.toHaveBeenCalled();
+    });
+
+    it('forwards its connection events to the renderer', () => {
+      expect(registerModule()).toEqual({ eventForwarding: connectionEventForwarding });
     });
 
     it('should register 2 command handlers', () => {

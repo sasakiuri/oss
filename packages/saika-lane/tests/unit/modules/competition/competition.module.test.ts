@@ -23,6 +23,7 @@ import {
   StartNextSeriesToken,
   StartStageToken,
 } from '@/main/modules/competition';
+import { competitionEventForwarding } from '@/main/modules/competition/application/competitionEventForwarding';
 import type { CompetitionStateDto } from '@/main/modules/competition/application/dto';
 import { competitionModule } from '@/main/modules/competition/competition.module';
 import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
@@ -66,7 +67,7 @@ describe('competition.module', () => {
     startup = createMockStartup(),
     membership = new DirectorMembership(createMockStorage(), eventBus),
   ) {
-    competitionModule.register({
+    return competitionModule.register({
       startup,
       membership,
       safetyStopControl: { isStopped: () => false } as import('@/main/modules/safety-stop').ILaneSafetyStopControl,
@@ -133,6 +134,10 @@ describe('competition.module', () => {
         expect((await handlers.getCompetitionState({ competitionId: 'run' })).timer.running).toBe(running);
       },
     );
+    it('forwards its competition events to the renderer', () => {
+      expect(registerModule()).toEqual({ eventForwarding: competitionEventForwarding });
+    });
+
     it('should register 7 command handlers', () => {
       registerModule();
 
