@@ -6,7 +6,6 @@ services:
       dockerfile: docker/docs/Dockerfile
       target: production
       args:
-        API_BASE_URL: ${API_BASE_URL:-}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:5175}
         NEXT_PUBLIC_BASE_PATH: ${NEXT_PUBLIC_BASE_PATH:-}
         NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
@@ -24,8 +23,6 @@ services:
         DOCS_IMAGE_HOSTS: ${DOCS_IMAGE_HOSTS:-}
         DOCS_SOFT_BREAKS: ${DOCS_SOFT_BREAKS:-0}
     ports: ["127.0.0.1:5175:5175"]
-    environment:
-      API_BASE_URL: ${API_BASE_URL:-}
     env_file:
       - path: ./packages/saika-docs/.env.local
         required: false

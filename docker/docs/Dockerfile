@@ -18,7 +18,6 @@ CMD ["npm", "run", "dev", "--workspace=@sasakiuri/saika-docs"]
 
 FROM dependencies AS build
 ARG NEXT_PUBLIC_SITE_URL=http://localhost:5175
-ARG API_BASE_URL=
 ARG NEXT_PUBLIC_BASE_PATH=
 ARG NEXT_PUBLIC_SENTRY_DSN=
 ARG NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE=0

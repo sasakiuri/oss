@@ -31,10 +31,6 @@ const nextConfig: NextConfig = {
     imageSizes: [32, 64, 128, 256, 384],
   },
   serverExternalPackages: ['isomorphic-dompurify'],
-  rewrites:
-    !isExport && env.API_BASE_URL
-      ? async () => [{ source: '/backend/:path*', destination: `${env.API_BASE_URL}/api/:path*` }]
-      : undefined,
   headers: isExport
     ? undefined
     : async () => [

@@ -77,7 +77,6 @@ export const serverEnvSchema = z
     SENTRY_CSP_REPORT_URI: optionalUrl,
     AXIOM_TOKEN: optionalText,
     AXIOM_DATASET: optionalText,
-    API_BASE_URL: optionalUrl,
     PREVIEW_AUTH_USER: optionalText,
     PREVIEW_AUTH_PASSWORD: optionalText,
     DOCS_PREVIEW_AUTH: flag,
