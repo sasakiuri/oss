@@ -1,40 +1,50 @@
 // SPDX-License-Identifier: MIT
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import {
+  type TargetManufacturer as TargetManufacturerValue,
+  TargetManufacturerSchema,
+} from '@/shared/ipc/schemas/common';
+
+const DISPLAY_NAMES: Record<TargetManufacturerValue, string> = {
+  SIUS: 'SIUS',
+  MEYTON: 'Meyton',
+  DISAG: 'DISAG',
+  CUSTOM: 'Custom',
+  KOHTO: 'Kohto Electronics',
+};
 
 /** Electronic-target manufacturer identifier and display name. */
 export class TargetManufacturer {
-  /**
-   * Manufacturer value (SIUS | MEYTON | DISAG | CUSTOM | KOHTO)
-   */
-  readonly value: string;
+  /** One of the manufacturer values the IPC schema accepts. */
+  readonly value: TargetManufacturerValue;
 
   readonly displayName: string;
 
-  private constructor(value: string, displayName: string) {
+  private constructor(value: TargetManufacturerValue) {
     this.value = value;
-    this.displayName = displayName;
+    this.displayName = DISPLAY_NAMES[value];
 
     Object.freeze(this);
   }
 
   static sius(): TargetManufacturer {
-    return new TargetManufacturer('SIUS', 'SIUS');
+    return new TargetManufacturer('SIUS');
   }
 
   static meyton(): TargetManufacturer {
-    return new TargetManufacturer('MEYTON', 'Meyton');
+    return new TargetManufacturer('MEYTON');
   }
 
   static disag(): TargetManufacturer {
-    return new TargetManufacturer('DISAG', 'DISAG');
+    return new TargetManufacturer('DISAG');
   }
 
   static custom(): TargetManufacturer {
-    return new TargetManufacturer('CUSTOM', 'Custom');
+    return new TargetManufacturer('CUSTOM');
   }
 
   static kohto(): TargetManufacturer {
-    return new TargetManufacturer('KOHTO', 'Kohto Electronics');
+    return new TargetManufacturer('KOHTO');
   }
 
   equals(other: TargetManufacturer): boolean {
@@ -44,24 +54,16 @@ export class TargetManufacturer {
   /**
    * Reconstructs a TargetManufacturer from a string value.
    *
-   * @param value - Manufacturer value (SIUS | MEYTON | DISAG | CUSTOM | KOHTO)
+   * @param value - Manufacturer value
    * @returns TargetManufacturer instance
    * @throws {Error} If the value is invalid
    */
   static fromValue(value: string): TargetManufacturer {
-    const mapping: { [key: string]: () => TargetManufacturer } = {
-      SIUS: () => TargetManufacturer.sius(),
-      MEYTON: () => TargetManufacturer.meyton(),
-      DISAG: () => TargetManufacturer.disag(),
-      CUSTOM: () => TargetManufacturer.custom(),
-      KOHTO: () => TargetManufacturer.kohto(),
-    };
-
-    const factory = mapping[value];
-    if (!factory) {
+    const parsed = TargetManufacturerSchema.safeParse(value);
+    if (!parsed.success) {
       throw ErrorCatalog.createError('UNKNOWN_MANUFACTURER', { detail: `Unknown manufacturer value: ${value}` });
     }
 
-    return factory();
+    return new TargetManufacturer(parsed.data);
   }
 }
