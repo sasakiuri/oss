@@ -352,39 +352,6 @@ describe('connection.module', () => {
       expect(eventBus.on).toHaveBeenCalledWith('ModeSwitched', expect.any(Function));
     });
 
-    it('should subscribe to SessionReset event', () => {
-      registerModule();
-
-      expect(eventBus.on).toHaveBeenCalledWith('SessionReset', expect.any(Function));
-    });
-
-    it('should reset shot counter on SessionStarted event', () => {
-      registerModule();
-
-      // Trigger SessionStarted event
-      const discipline = { value: 'AIR_RIFLE_10M' };
-      (eventBus.emit as Mock)({
-        type: 'SessionStarted',
-        aggregateId: 'session-1',
-        discipline,
-        timestamp: Date.now(),
-      });
-
-      expect(usbManager.resetShotCounter).toHaveBeenCalled();
-    });
-
-    it('should reset shot counter on SessionReset event', () => {
-      registerModule();
-
-      (eventBus.emit as Mock)({
-        type: 'SessionReset',
-        aggregateId: 'session-1',
-        timestamp: Date.now(),
-      });
-
-      expect(usbManager.resetShotCounter).toHaveBeenCalled();
-    });
-
     it('should bootstrap context from persisted active session', async () => {
       registerModule();
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
+import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
@@ -18,11 +19,7 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   }),
 }));
 
-const defaultContext = (): AdapterContext => ({
-  shotNumber: 1,
-  discipline: Discipline.beamRifle10m(),
-  mode: Mode.sighting(),
-});
+const sessionContext = (mode: Mode): AdapterContext => ({ discipline: Discipline.beamRifle10m(), mode });
 
 describe('MT201Adapter', () => {
   let adapter: MT201Adapter;
@@ -32,7 +29,7 @@ describe('MT201Adapter', () => {
   });
 
   describe('convert() - normal cases', () => {
-    it('should convert valid data (mode R) to a Shot object', () => {
+    it('should decode valid data (mode R) with the device mode', () => {
       // Sample: R 9.7 0250 FF5F 70
       // X coordinate: 0x0250 = 592 -> 592/150 = 3.947mm
       // Y coordinate: 0xFF5F = -161 -> -161/150 = -1.073mm
@@ -42,13 +39,11 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.impactPoint!.x).toBeCloseTo(3.947, 2);
       expect(shot.impactPoint!.y).toBeCloseTo(-1.073, 2);
       expect(shot.score.value).toBe(97);
-      expect(shot.shotNumber).toBe(1);
-      expect(shot.timestamp).toEqual(rawData.timestamp);
       expect(shot.mode.value).toBe('MATCH');
     });
 
@@ -62,7 +57,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.impactPoint!.x).toBeCloseTo(1.387, 2);
       expect(shot.impactPoint!.y).toBeCloseTo(-0.373, 2);
@@ -79,7 +74,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.impactPoint!.x).toBeCloseTo(-27.307, 2);
       expect(shot.impactPoint!.y).toBeCloseTo(-54.613, 2);
@@ -93,7 +88,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.impactPoint!.x).toBe(0);
       expect(shot.impactPoint!.y).toBe(0);
@@ -108,27 +103,11 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.impactPoint!.x).toBeCloseTo(1.707, 2);
       expect(shot.impactPoint!.y).toBeCloseTo(3.413, 2);
       expect(shot.score.value).toBe(55);
-    });
-
-    it('should reflect context shotNumber in the Shot', () => {
-      const rawData: RawData = {
-        raw: Buffer.from('R 9.0 0100 0100 70'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.kohto(),
-      };
-
-      const shot1 = adapter.convert(rawData, { ...defaultContext(), shotNumber: 1 });
-      const shot2 = adapter.convert(rawData, { ...defaultContext(), shotNumber: 2 });
-      const shot3 = adapter.convert(rawData, { ...defaultContext(), shotNumber: 3 });
-
-      expect(shot1.shotNumber).toBe(1);
-      expect(shot2.shotNumber).toBe(2);
-      expect(shot3.shotNumber).toBe(3);
     });
   });
 
@@ -141,30 +120,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.score.value).toBe(0);
       expect(shot.impactPoint).toBeNull();
-    });
-
-    it('should reflect context shotNumber even for miss shots', () => {
-      const rawData1: RawData = {
-        raw: Buffer.from('R 9.0 0100 0100 70'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.kohto(),
-      };
-
-      const rawData2: RawData = {
-        raw: Buffer.from('R 0.0 7FFF 7FFF 73'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.kohto(),
-      };
-
-      const shot1 = adapter.convert(rawData1, { ...defaultContext(), shotNumber: 1 });
-      const shot2 = adapter.convert(rawData2, { ...defaultContext(), shotNumber: 2 });
-
-      expect(shot1.shotNumber).toBe(1);
-      expect(shot2.shotNumber).toBe(2);
     });
   });
 
@@ -176,7 +135,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       // 7FFF = 32767 -> detected as miss shot so impactPoint becomes null
       expect(shot.impactPoint).toBeNull();
@@ -189,7 +148,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       // 0x8000 = -32768 → -32768/150 = -218.453mm
       expect(shot.impactPoint!.x).toBeCloseTo(-218.453, 2);
@@ -203,7 +162,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       // 0x8001 = -32767 → -32767/150 = -218.447mm
       expect(shot.impactPoint!.x).toBeCloseTo(-218.447, 2);
@@ -217,7 +176,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       // 0xFFFF = -1 → -1/150 = -0.007mm
       expect(shot.impactPoint!.x).toBeCloseTo(-0.007, 3);
@@ -231,7 +190,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       expect(shot.impactPoint!.x).toBe(0);
       expect(shot.impactPoint!.y).toBe(0);
@@ -244,7 +203,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       // 0x0001 = 1 → 1/150 = 0.007mm
       expect(shot.impactPoint!.x).toBeCloseTo(0.007, 3);
@@ -261,10 +220,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -280,10 +239,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -299,10 +258,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -318,10 +277,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -337,10 +296,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -356,10 +315,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -375,10 +334,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -394,10 +353,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -415,10 +374,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -434,10 +393,10 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      expect(() => adapter.convert(rawData, defaultContext())).toThrow();
+      expect(() => adapter.convert(rawData)).toThrow();
 
       try {
-        adapter.convert(rawData, defaultContext());
+        adapter.convert(rawData);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
@@ -459,7 +418,7 @@ describe('MT201Adapter', () => {
 
       // 7FFF = 32767 -> 32767/150 = 218.4mm (within range)
       // X=7FFF, Y=7FFF, Score=0.0 -> detected as miss shot so impactPoint is null
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
       expect(shot.impactPoint).toBeNull();
     });
 
@@ -471,7 +430,7 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shot = adapter.convert(rawData, defaultContext());
+      const shot = adapter.convert(rawData);
 
       // 0x7FFE = 32766 → 32766/150 = 218.44mm
       expect(shot.impactPoint!.x).toBeCloseTo(218.44, 2);
@@ -487,9 +446,8 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      // Even if context is SIGHTING, 'R' data becomes MATCH
-      const ctx = { ...defaultContext(), mode: Mode.sighting() };
-      const shot = adapter.convert(rawData, ctx);
+      // Even if the session is in SIGHTING, 'R' data becomes MATCH
+      const shot = (adapter as ITargetAdapter).convert(rawData, sessionContext(Mode.sighting()));
 
       expect(shot.mode.value).toBe('MATCH');
       expect(shot.mode.isMatch()).toBe(true);
@@ -502,29 +460,11 @@ describe('MT201Adapter', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      // Even if context is MATCH, 'S' data becomes SIGHTING
-      const ctx = { ...defaultContext(), mode: Mode.match() };
-      const shot = adapter.convert(rawData, ctx);
+      // Even if the session is in MATCH, 'S' data becomes SIGHTING
+      const shot = (adapter as ITargetAdapter).convert(rawData, sessionContext(Mode.match()));
 
       expect(shot.mode.value).toBe('SIGHTING');
       expect(shot.mode.isSighting()).toBe(true);
-    });
-  });
-
-  describe('Immutability', () => {
-    it('should produce an immutable Shot object', () => {
-      const rawData: RawData = {
-        raw: Buffer.from('R 9.5 0100 0100 70'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.kohto(),
-      };
-
-      const shot = adapter.convert(rawData, defaultContext());
-
-      // Shot entity is frozen, so attempting to modify it throws an error
-      expect(() => {
-        (shot as any).shotNumber = 999;
-      }).toThrow();
     });
   });
 });

@@ -21,7 +21,6 @@ import type { USBEventEmitter } from './USBEventEmitter';
  */
 export class USBDataPipeline {
   readonly dataConversionService: ITargetDataConverter;
-  private shotNumberCounter = 0;
   private sessionContextProvider: SessionContextProvider | null = null;
   private onShotDetected: (() => void) | null = null;
 
@@ -39,10 +38,6 @@ export class USBDataPipeline {
   /** Runs once per converted shot before persistence, for immediate sound feedback. */
   setOnShotDetected(callback: () => void): void {
     this.onShotDetected = callback;
-  }
-
-  resetCounter(): void {
-    this.shotNumberCounter = 0;
   }
 
   /** Reports received data a protocol discarded; the connection stays open. */
@@ -82,25 +77,19 @@ export class USBDataPipeline {
       }
 
       const { discipline, mode } = this.sessionContextProvider();
-      const shotNumber = this.shotNumberCounter + 1;
-      const context: AdapterContext = {
-        shotNumber,
-        discipline,
-        mode,
-      };
+      const context: AdapterContext = { discipline, mode };
 
       const deviceId = config.deviceId;
-      const shot = deviceId
+      const decoded = deviceId
         ? this.dataConversionService.convertByDeviceId(rawData, deviceId, context)
         : this.dataConversionService.convert(rawData, context);
-      this.shotNumberCounter = shotNumber;
 
       const shotData: ShotData = {
-        x: shot.impactPoint !== null ? shot.impactPoint.x : null,
-        y: shot.impactPoint !== null ? shot.impactPoint.y : null,
-        timestamp: shot.timestamp,
-        score: shot.score.value,
-        mode: shot.mode.value,
+        x: decoded.impactPoint !== null ? decoded.impactPoint.x : null,
+        y: decoded.impactPoint !== null ? decoded.impactPoint.y : null,
+        timestamp: rawData.timestamp,
+        score: decoded.score.value,
+        mode: decoded.mode.value,
         raw: rawData.raw,
       };
 

@@ -309,7 +309,7 @@ describe('reserve Lane state transfer', () => {
     );
     await interruptions.pause({ competitionId, interruptionId: request.id, pausedAt: new Date() });
     const cache = new SessionContextCache(events);
-    cache.subscribeEvents(vi.fn());
+    cache.subscribeEvents();
     await cache.bootstrap(target.sessions, target.competitions, interruptions);
     expect(cache.getContext().mode.value).toBe('SIGHTING');
     await interruptions.resume({

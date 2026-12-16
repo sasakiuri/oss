@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
-import { Shot } from '@/main/modules/session/domain/Shot';
-import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
+import type { DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
-import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 import { DomainError } from '@/main/shared-infra/errors/DomainError';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
@@ -13,24 +11,19 @@ import { errorMessage } from '@/shared/errors/errorMessage';
 import { ITargetAdapter } from './ITargetAdapter';
 import { MT201CoordinateConverter } from './mt201/MT201CoordinateConverter';
 import { MT201DataParser } from './mt201/MT201DataParser';
-import { MT201ShotFactory } from './mt201/MT201ShotFactory';
 
-/** Converts MT201 text records to shots using the parser, coordinate converter and shot factory. */
+/** Decodes MT201 text records with the parser and the coordinate converter. */
 export class MT201Adapter implements ITargetAdapter {
   private readonly dataParser = new MT201DataParser();
   private readonly coordinateConverter = new MT201CoordinateConverter();
-  private readonly shotFactory = new MT201ShotFactory();
 
   /**
-   * Converts RawData to a Shot object.
+   * Decodes one record. The device's R/S mode is the shot's mode.
    *
-   * @param rawData - RawData to convert
-   * @param context - Adapter context (shot number, discipline, mode)
-   * @returns Created Shot entity
    * @throws DATA_CONVERSION_ERROR - If data conversion fails
    * @throws VALIDATION_ERROR - If data format is invalid
    */
-  convert(rawData: RawData, context: AdapterContext): Shot {
+  convert(rawData: RawData): DecodedShot {
     const logger = getLogger();
 
     try {
@@ -51,15 +44,14 @@ export class MT201Adapter implements ITargetAdapter {
       });
 
       // The device's R/S mode overrides the mode selected in the application.
-      const deviceMode: Mode = parsedData.mode === 'R' ? Mode.match() : Mode.sighting();
-      const effectiveContext: AdapterContext = { ...context, mode: deviceMode };
+      const mode: Mode = parsedData.mode === 'R' ? Mode.match() : Mode.sighting();
 
       // 2. Miss shot determination
       // parsedData.score is the raw float value from the device parser (before ×10 conversion)
       const isMiss = parsedData.xHex === '7FFF' && parsedData.yHex === '7FFF' && parsedData.score === 0.0;
 
       if (isMiss) {
-        return this.shotFactory.createMissShot(rawData.timestamp, effectiveContext);
+        return { impactPoint: null, score: Score.miss(), mode };
       }
 
       // 3. Coordinate conversion
@@ -69,13 +61,8 @@ export class MT201Adapter implements ITargetAdapter {
         y: impactPoint.y,
       });
 
-      // 4. X ring determination (physical geometry)
-      const targetDesign = TargetDesign.forDiscipline(context.discipline);
-      const innerTen = targetDesign.isInnerTen(impactPoint);
-
-      // 5. Create Score + Create Shot
-      const score = new Score(Math.round(parsedData.score * 10));
-      return this.shotFactory.createShot(impactPoint, score, rawData.timestamp, effectiveContext, innerTen);
+      // 4. Score
+      return { impactPoint, score: new Score(Math.round(parsedData.score * 10)), mode };
     } catch (error) {
       // Re-throw DomainError as-is
       if (error instanceof DomainError) {

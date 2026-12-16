@@ -97,8 +97,6 @@ export interface IUSBConnectionManager {
   /** Runs once per converted shot before persistence, for immediate sound feedback. */
   setOnShotDetected(callback: () => void): void;
 
-  resetShotCounter(): void;
-
   /**
    * Sends ASCII S for sighting or R for match. Devices without mode commands
    * ignore this call. Send failures are not propagated to the caller.

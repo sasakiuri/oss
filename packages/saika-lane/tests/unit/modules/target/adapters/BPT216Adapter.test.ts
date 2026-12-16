@@ -12,16 +12,12 @@ describe('BPT216Adapter', () => {
   const adapter = new BPT216Adapter();
   const timestamp = new Date('2026-08-14T00:00:00.000Z');
 
-  it('creates a Beam Pistol shot with device score and 0.01 mm coordinates', () => {
+  it('decodes a Beam Pistol shot with its device score and 0.01 mm coordinates', () => {
     const shot = adapter.convert(rawData('10.90,123,-456,0,0,T'), context(Mode.match()));
 
     expect(shot.impactPoint).toMatchObject({ x: 1.23, y: -4.56 });
     expect(shot.score.value).toBe(109);
-    expect(shot.deviceScore?.value).toBe(109);
     expect(shot.mode.value).toBe('MATCH');
-    expect(shot.timestamp).toEqual(timestamp);
-    expect(shot.shotNumber).toBe(4);
-    expect(shot.innerTen).toBe(true);
   });
 
   it('uses the active Saika Lane mode because the BPT frame has no match/sighting field', () => {
@@ -33,7 +29,6 @@ describe('BPT216Adapter', () => {
 
     expect(shot.impactPoint).toMatchObject({ x: -13.41, y: -29.56 });
     expect(shot.score.value).toBe(69);
-    expect(shot.deviceScore?.value).toBe(69);
     expect(shot.mode.value).toBe('SIGHTING');
   });
 
@@ -72,6 +67,6 @@ describe('BPT216Adapter', () => {
   }
 
   function context(mode: Mode): AdapterContext {
-    return { shotNumber: 4, discipline: Discipline.beamPistol10m(), mode };
+    return { discipline: Discipline.beamPistol10m(), mode };
   }
 });

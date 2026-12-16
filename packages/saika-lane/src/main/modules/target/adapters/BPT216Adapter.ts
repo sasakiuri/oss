@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Score } from '@/main/modules/session/domain/Score';
-import { Shot } from '@/main/modules/session/domain/Shot';
-import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
+import type { AdapterContext, DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
-import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 
@@ -12,12 +10,12 @@ import { BPT216CoordinateConverter } from './bpt216/BPT216CoordinateConverter';
 import { BPT216DataParser } from './bpt216/BPT216DataParser';
 import { ITargetAdapter } from './ITargetAdapter';
 
-/** Converts Kohto BPT-216 shot frames into the common Shot entity. */
+/** Decodes Kohto BPT-216 shot frames; the frame reports no mode, so a shot takes the session mode. */
 export class BPT216Adapter implements ITargetAdapter {
   private readonly parser = new BPT216DataParser();
   private readonly coordinateConverter = new BPT216CoordinateConverter();
 
-  convert(rawData: RawData, context: AdapterContext): Shot {
+  convert(rawData: RawData, context: AdapterContext): DecodedShot {
     try {
       if (rawData.manufacturer.value !== 'KOHTO') {
         throw ErrorCatalog.createError('DATA_CONVERSION_ERROR', {
@@ -35,18 +33,8 @@ export class BPT216Adapter implements ITargetAdapter {
       const parsed = this.parser.parse(rawData.raw);
       const impactPoint = this.coordinateConverter.toImpactPoint(parsed.xRaw, parsed.yRaw);
       const score = new Score(parsed.scoreTenths);
-      const targetDesign = TargetDesign.forDiscipline(context.discipline);
 
-      return Shot.create({
-        impactPoint,
-        score,
-        mode: context.mode,
-        timestamp: rawData.timestamp,
-        shotNumber: context.shotNumber,
-        seriesNumber: 0,
-        innerTen: targetDesign.isInnerTen(impactPoint),
-        deviceScore: score,
-      });
+      return { impactPoint, score, mode: context.mode };
     } catch (error) {
       if (isDomainError(error)) {
         throw error;

@@ -2,10 +2,8 @@
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Score } from '@/main/modules/session/domain/Score';
-import { Shot } from '@/main/modules/session/domain/Shot';
-import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
+import type { AdapterContext, DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
-import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
@@ -15,14 +13,11 @@ import { ITargetAdapter } from './ITargetAdapter';
 
 const DISTANCE_TOLERANCE_RAW = 0.100001;
 
-/** Converts validated DISAG RedDot frames into the common Shot entity. */
+/** Decodes validated DISAG RedDot frames; the frame reports no mode, so a shot takes the session mode. */
 export class DisagAdapter implements ITargetAdapter {
   private readonly decoder = new RedDotFrameDecoder();
 
-  /**
-   * Converts RawData to a Shot object.
-   */
-  convert(rawData: RawData, context: AdapterContext): Shot {
+  convert(rawData: RawData, context: AdapterContext): DecodedShot {
     try {
       if (rawData.manufacturer.value !== 'DISAG') {
         throw ErrorCatalog.createError('DATA_CONVERSION_ERROR', {
@@ -50,18 +45,8 @@ export class DisagAdapter implements ITargetAdapter {
 
       const impactPoint = new ImpactPoint(parsed.xMm, parsed.yMm);
       const score = new Score(parsed.scoreTenths);
-      const targetDesign = TargetDesign.forDiscipline(context.discipline);
 
-      return Shot.create({
-        impactPoint,
-        score,
-        mode: context.mode,
-        timestamp: rawData.timestamp,
-        shotNumber: context.shotNumber,
-        seriesNumber: 0,
-        innerTen: targetDesign.isInnerTen(impactPoint),
-        deviceScore: score,
-      });
+      return { impactPoint, score, mode: context.mode };
     } catch (error) {
       if (isDomainError(error)) {
         throw error;

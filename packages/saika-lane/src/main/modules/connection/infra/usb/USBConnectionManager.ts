@@ -98,10 +98,6 @@ export class USBConnectionManager implements IUSBConnectionManager {
     this.pipeline.setOnShotDetected(callback);
   }
 
-  resetShotCounter(): void {
-    this.pipeline.resetCounter();
-  }
-
   async sendMode(mode: Mode): Promise<void> {
     const activeSession = this.activeSession;
     if (!activeSession) {

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-import type { Shot } from '@/main/modules/session/domain/Shot';
-import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
+import type { AdapterContext, DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
 import type { RawData } from '@/main/modules/target/domain/RawData';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { AdapterRegistry } from './AdapterRegistry';
 
-/** Selects a device or manufacturer adapter and converts a received record to a shot. */
+/** Selects a device or manufacturer adapter and decodes a received record with it. */
 export class DataConversionService implements ITargetDataConverter {
   private readonly registry: AdapterRegistry;
 
@@ -16,17 +15,11 @@ export class DataConversionService implements ITargetDataConverter {
   }
 
   /**
-   * Converts RawData to a Shot object.
+   * Decodes RawData with the adapter of its manufacturer.
    *
-   * Selects the appropriate adapter based on the manufacturer information in RawData,
-   * and dispatches the conversion.
-   *
-   * @param rawData - RawData to convert
-   * @param context - Adapter context (shot number, discipline, mode)
-   * @returns Converted Shot entity
    * @throws DATA_CONVERSION_ERROR - If no corresponding adapter exists
    */
-  convert(rawData: RawData, context: AdapterContext): Shot {
+  convert(rawData: RawData, context: AdapterContext): DecodedShot {
     const manufacturerValue = rawData.manufacturer.value;
     const adapter = this.registry.getAdapter(manufacturerValue);
 
@@ -42,15 +35,11 @@ export class DataConversionService implements ITargetDataConverter {
   }
 
   /**
-   * Converts RawData to a Shot using a specified device ID.
+   * Decodes RawData with the adapter of a device ID (MT201, BPT216, etc.).
    *
-   * @param rawData - RawData to convert
-   * @param deviceId - Device ID (MT201, BPT216, etc.)
-   * @param context - Adapter context
-   * @returns Converted Shot entity
    * @throws DATA_CONVERSION_ERROR - If no corresponding adapter exists
    */
-  convertByDeviceId(rawData: RawData, deviceId: string, context: AdapterContext): Shot {
+  convertByDeviceId(rawData: RawData, deviceId: string, context: AdapterContext): DecodedShot {
     const adapter = this.registry.getAdapterByDeviceId(deviceId);
 
     if (!adapter) {

@@ -55,7 +55,7 @@ describe('SessionContextCache', () => {
     });
 
     it('should return cached context after SessionStarted event', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       (eventBus.emit as Mock)({
         type: 'SessionStarted',
@@ -77,8 +77,7 @@ describe('SessionContextCache', () => {
     vi.mocked(sessionRepository.findById).mockResolvedValue(session);
     await cache.bootstrap(sessionRepository, competitionRepository);
     expect(cache.getContext().mode.value).toBe('SIGHTING');
-    const reset = vi.fn();
-    cache.subscribeEvents(reset);
+    cache.subscribeEvents();
     eventBus.emit({
       type: 'AthleteTargetModeChanged',
       aggregateId: state.id,
@@ -86,7 +85,6 @@ describe('SessionContextCache', () => {
       newMode: Mode.match(),
     });
     expect(cache.getContext().mode.value).toBe('MATCH');
-    expect(reset).not.toHaveBeenCalled();
   });
 
   describe('bootstrap', () => {
@@ -148,32 +146,26 @@ describe('SessionContextCache', () => {
 
   describe('subscribeEvents', () => {
     it('should subscribe to SessionStarted event', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       expect(eventBus.on).toHaveBeenCalledWith('SessionStarted', expect.any(Function));
     });
 
     it('should subscribe to ModeSwitched event', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       expect(eventBus.on).toHaveBeenCalledWith('ModeSwitched', expect.any(Function));
     });
 
     it('leaves repository-based stage and phase refresh to the connection module', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       expect(eventBus.on).not.toHaveBeenCalledWith('StageAdvanced', expect.any(Function));
       expect(eventBus.on).not.toHaveBeenCalledWith('PhaseChanged', expect.any(Function));
     });
 
-    it('should subscribe to SessionReset event', () => {
-      cache.subscribeEvents(vi.fn());
-
-      expect(eventBus.on).toHaveBeenCalledWith('SessionReset', expect.any(Function));
-    });
-
     it('should update discipline and set mode to sighting on SessionStarted', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       (eventBus.emit as Mock)({
         type: 'SessionStarted',
@@ -187,22 +179,8 @@ describe('SessionContextCache', () => {
       expect(context.mode.value).toBe('SIGHTING');
     });
 
-    it('should call onSessionReset callback on SessionStarted', () => {
-      const onReset = vi.fn();
-      cache.subscribeEvents(onReset);
-
-      (eventBus.emit as Mock)({
-        type: 'SessionStarted',
-        aggregateId: 'session-1',
-        discipline: Discipline.airRifle10m(),
-        timestamp: Date.now(),
-      });
-
-      expect(onReset).toHaveBeenCalledTimes(1);
-    });
-
     it('should update mode on ModeSwitched', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       // First, start a session to set up context
       (eventBus.emit as Mock)({
@@ -226,7 +204,7 @@ describe('SessionContextCache', () => {
     });
 
     it('restores the persisted scored stage without deriving mode from StageAdvanced metadata', async () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
       (eventBus.emit as Mock)({
         type: 'SessionStarted',
         aggregateId: 'session-1',
@@ -259,7 +237,7 @@ describe('SessionContextCache', () => {
     });
 
     it('restores changed competition context without deriving mode from phase metadata', async () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
       (eventBus.emit as Mock)({
         type: 'SessionStarted',
         aggregateId: 'session-1',
@@ -307,7 +285,7 @@ describe('SessionContextCache', () => {
     });
 
     it('should preserve active context on SessionReset', () => {
-      cache.subscribeEvents(vi.fn());
+      cache.subscribeEvents();
 
       // First, start a session
       (eventBus.emit as Mock)({
@@ -326,44 +304,6 @@ describe('SessionContextCache', () => {
 
       expect(cache.getContext().discipline.value).toBe('AIR_RIFLE_10M');
       expect(cache.getContext().mode.value).toBe('SIGHTING');
-    });
-
-    it('should call onSessionReset callback on SessionReset', () => {
-      const onReset = vi.fn();
-      cache.subscribeEvents(onReset);
-
-      (eventBus.emit as Mock)({
-        type: 'SessionReset',
-        aggregateId: 'session-1',
-        timestamp: Date.now(),
-      });
-
-      expect(onReset).toHaveBeenCalledTimes(1);
-    });
-
-    it('should not call onSessionReset on ModeSwitched', () => {
-      const onReset = vi.fn();
-      cache.subscribeEvents(onReset);
-
-      // Start session first
-      (eventBus.emit as Mock)({
-        type: 'SessionStarted',
-        aggregateId: 'session-1',
-        discipline: Discipline.airRifle10m(),
-        timestamp: Date.now(),
-      });
-
-      onReset.mockClear();
-
-      (eventBus.emit as Mock)({
-        type: 'ModeSwitched',
-        aggregateId: 'session-1',
-        previousMode: Mode.sighting(),
-        newMode: Mode.match(),
-        timestamp: Date.now(),
-      });
-
-      expect(onReset).not.toHaveBeenCalled();
     });
   });
 });
