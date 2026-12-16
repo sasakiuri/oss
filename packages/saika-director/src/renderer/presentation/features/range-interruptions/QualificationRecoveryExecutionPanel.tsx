@@ -7,13 +7,14 @@ import type {
   RangeInterruptionCaseDto,
 } from '@/shared/ipc/contracts';
 
+import { authorizedRecoveryShotCount } from '@/shared/rangeInterruptionLifecycle';
+
 import { Button } from '../shared/common/Button';
 
 import { FormButtons } from './InterruptionFields';
 import {
   activeRecoveryFiring,
   canAdjudicateRecoveryRun,
-  authorizedRecoveryShots,
   cancellableRecoveryRun,
   recoveryAdjudicationRequest,
   retryableRecoveryStart,
@@ -247,7 +248,7 @@ function RecoveryPhaseCard({
       <PhaseCardHeader title={title} description={description} execution={execution} />
       {execution && (
         <p className="mt-2 text-xs text-vscode-dimmed">
-          {execution.shots.length}/{authorizedRecoveryShots(execution)} shot(s) observed · run{' '}
+          {execution.shots.length}/{authorizedRecoveryShotCount(execution.authorization)} shot(s) observed · run{' '}
           {execution.runId.slice(0, 8)}
         </p>
       )}
@@ -299,7 +300,7 @@ function SeriesRecoveryCard({
       />
       {execution && (
         <p className="mt-2 text-xs text-vscode-dimmed">
-          {execution.shots.length}/{authorizedRecoveryShots(execution)} shot(s) observed · Lane{' '}
+          {execution.shots.length}/{authorizedRecoveryShotCount(execution.authorization)} shot(s) observed · Lane{' '}
           {laneStateLabel(execution)} · run {execution.runId.slice(0, 8)}
         </p>
       )}
@@ -438,7 +439,7 @@ function AdjudicateRecoveryForm({
   const [appliedBy, setAppliedBy] = useState(priorRequest?.appliedBy ?? decision.officialName);
   const [statement, setStatement] = useState(priorRequest?.statement ?? '');
   const [confirmed, setConfirmed] = useState(false);
-  const unfired = Math.max(0, authorizedRecoveryShots(execution) - execution.shots.length);
+  const unfired = Math.max(0, authorizedRecoveryShotCount(execution.authorization) - execution.shots.length);
   const treatment = decision.authorizedRecovery.seriesRecovery.treatment;
   return (
     <form

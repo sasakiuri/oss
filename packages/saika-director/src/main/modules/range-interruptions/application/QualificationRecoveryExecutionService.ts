@@ -20,6 +20,7 @@ import {
 } from '../domain/QualificationRecoveryExecution';
 import { requireQualificationSighting } from '../domain/QualificationSightingReadiness';
 import { requiredText } from '@/main/domain/guards';
+import { authorizedRecoveryShotCount } from '@/shared/rangeInterruptionLifecycle';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import {
   assertCompetitionLinked,
@@ -376,18 +377,12 @@ function stateBindingError(
     state.officialName === execution.officialName ? null : 'officialName',
     state.decisionRuleReference === execution.decisionRuleReference ? null : 'decisionRuleReference',
     Date.parse(state.decidedAt) === execution.decidedAt.getTime() ? null : 'decidedAt',
-    state.shots.length <= authorizedShotCount(execution.authorization) ? null : 'shots',
+    state.shots.length <= authorizedRecoveryShotCount(execution.authorization) ? null : 'shots',
     new Set(state.shots.map((shot) => shot.shotId)).size === state.shots.length ? null : 'shotIds',
   ].filter((value): value is string => value !== null);
   return mismatches.length > 0
     ? `Lane state does not match immutable execution fields: ${mismatches.join(', ')}`
     : null;
-}
-
-function authorizedShotCount(authorization: QualificationRecoveryExecutionRecord['authorization']): number {
-  return authorization.phase === 'EXTRA_SIGHTING'
-    ? authorization.shotsToFire
-    : authorization.seriesRecovery.shotsToFire;
 }
 
 function shotBindingError(

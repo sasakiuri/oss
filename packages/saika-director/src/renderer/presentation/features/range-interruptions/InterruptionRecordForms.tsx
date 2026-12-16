@@ -9,6 +9,7 @@ import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
 import { type FormProps } from './interruptionPresentationTypes';
+import { interruptionEntryAllowed } from './interruptionRecoveryState';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 
 export function EndInterruptionForm({ interruption, saving, onCancel, onSubmitCommand }: FormProps<'appendEntry'>) {
@@ -120,7 +121,7 @@ export function GenericEntryForm({
   onCancel,
   onSubmitCommand,
 }: FormProps<'appendEntry'> & { allowFinalization: boolean }) {
-  const options = entryOptions(interruption.status, allowFinalization);
+  const options = entryOptions(interruption, allowFinalization);
   const [type, setType] = useState<GenericEntryType>(options[0]!.value);
   const [statement, setStatement] = useState('');
   const [officialName, setOfficialName] = useState('');
@@ -187,19 +188,23 @@ export function GenericEntryForm({
   );
 }
 
+const GENERIC_ENTRY_LABELS: Readonly<Record<GenericEntryType, string>> = {
+  NOTE: 'Note',
+  CLOSED: 'Close record and release hold',
+  REOPENED: 'Reopen record and reinstate hold',
+  VOID: 'Void record',
+};
+
+/**
+ * The audit entries main accepts now. Outside a closed record, closing and voiding wait for the Lane and Qualification
+ * recovery (`allowFinalization`).
+ */
 function entryOptions(
-  status: RangeInterruptionCaseDto['status'],
+  interruption: RangeInterruptionCaseDto,
   allowFinalization: boolean,
 ): Array<{ value: GenericEntryType; label: string }> {
-  if (status === 'CLOSED')
-    return [
-      { value: 'REOPENED', label: 'Reopen record and reinstate hold' },
-      { value: 'VOID', label: 'Void record' },
-    ];
-  const options: Array<{ value: GenericEntryType; label: string }> = [{ value: 'NOTE', label: 'Note' }];
-  if (allowFinalization) {
-    if (status !== 'OPEN') options.push({ value: 'CLOSED', label: 'Close record and release hold' });
-    options.push({ value: 'VOID', label: 'Void record' });
-  }
-  return options;
+  return (Object.keys(GENERIC_ENTRY_LABELS) as GenericEntryType[])
+    .filter((type) => interruptionEntryAllowed(interruption, type))
+    .filter((type) => interruption.status === 'CLOSED' || type === 'NOTE' || allowFinalization)
+    .map((value) => ({ value, label: GENERIC_ENTRY_LABELS[value] }));
 }

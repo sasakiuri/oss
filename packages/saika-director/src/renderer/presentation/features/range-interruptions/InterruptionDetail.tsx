@@ -3,6 +3,7 @@ import { PauseCircle, Play } from 'lucide-react';
 
 import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
 import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
+import { qualificationDecisionSupersessionBlock } from '@/shared/rangeInterruptionLifecycle';
 
 import { Detail } from '../shared/cases/CaseFields';
 import { LinkCaseScopeForm } from '../shared/cases/LinkCaseScopeForm';
@@ -19,8 +20,8 @@ import {
 } from './interruptionPresentationTypes';
 import { EndInterruptionForm, LaneOperationForm, GenericEntryForm } from './InterruptionRecordForms';
 import {
-  qualificationSeriesRecoveryComplete,
-  blocksQualificationDecisionSupersession,
+  interruptionEntryAllowed,
+  outstandingQualificationRecovery,
   rangeTargetLaneIds,
   rangeBatchRecoveryComplete,
 } from './interruptionRecoveryState';
@@ -68,17 +69,17 @@ export function InterruptionDetail({
   const operationalRecoveryComplete = laneControlAvailable
     ? laneRecoveryComplete
     : rangeBatchRecoveryComplete(interruption);
-  const qualificationDecisionRecorded =
-    !interruption.qualificationTimedTargetContext || latestQualificationDecision !== null;
-  const qualificationRecoveryComplete = qualificationSeriesRecoveryComplete(interruption, latestQualificationDecision);
+  const outstandingRecovery = outstandingQualificationRecovery(interruption);
+  const qualificationDecisionRecorded = outstandingRecovery !== 'DECISION';
+  const qualificationRecoveryComplete = outstandingRecovery === null;
   const qualificationDecisionLocked = latestQualificationDecision
-    ? interruption.qualificationRecoveryExecutions
-        .filter((execution) => execution.decisionId === latestQualificationDecision.id)
-        .some(blocksQualificationDecisionSupersession) ||
-      interruption.qualificationRecoverySettlements.some(
-        (settlement) => settlement.decisionId === latestQualificationDecision.id,
-      )
+    ? qualificationDecisionSupersessionBlock(
+        latestQualificationDecision,
+        interruption.qualificationRecoveryExecutions,
+        interruption.qualificationRecoverySettlements,
+      ) !== null
     : false;
+  const allows = (type: Parameters<typeof interruptionEntryAllowed>[1]) => interruptionEntryAllowed(interruption, type);
   const missingScopes = unlinkedCaseScopes(interruption.scopes, additionalScopes);
   /** Closes the operation form when its command succeeded. */
   const submitAndClose = async (command: Promise<boolean>) => {
@@ -131,23 +132,22 @@ export function InterruptionDetail({
         </p>
         {interruption.status !== 'VOID' && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-vscode-border pt-3">
-            {interruption.status === 'OPEN' && (laneControlAvailable || rangeControlAvailable) && !pauseRecorded && (
+            {allows('PAUSE_APPLIED') && (laneControlAvailable || rangeControlAvailable) && !pauseRecorded && (
               <Button size="sm" variant="secondary" disabled={saving} onClick={() => onAction('pause')}>
                 <PauseCircle size={13} aria-hidden="true" />{' '}
                 {laneControlAvailable ? 'Apply Lane STOP' : 'Apply range STOP'}
               </Button>
             )}
-            {interruption.status === 'OPEN' && (
+            {allows('ENDED') && (
               <Button size="sm" disabled={saving} onClick={() => onAction('end')}>
                 End interruption
               </Button>
             )}
-            {(interruption.status === 'ENDED' || interruption.status === 'GRANTED') &&
-              interruption.recommendation?.type !== 'QUALIFICATION_TIMED_TARGET' && (
-                <Button size="sm" disabled={saving} onClick={() => onAction('grant')}>
-                  Record official grant
-                </Button>
-              )}
+            {allows('TIME_GRANTED') && (
+              <Button size="sm" disabled={saving} onClick={() => onAction('grant')}>
+                Record official grant
+              </Button>
+            )}
             {interruption.status === 'ENDED' && interruption.recommendation?.type === 'QUALIFICATION_TIMED_TARGET' && (
               <Button
                 size="sm"
@@ -162,7 +162,7 @@ export function InterruptionDetail({
                 Record target recovery
               </Button>
             )}
-            {interruption.status === 'GRANTED' && (laneControlAvailable || rangeControlAvailable) && latestGrant && (
+            {allows('RESUME_APPLIED') && (laneControlAvailable || rangeControlAvailable) && latestGrant && (
               <Button
                 size="sm"
                 disabled={saving || (latestGrant.authorizedRemainingSeconds ?? 0) <= 0}
@@ -172,14 +172,11 @@ export function InterruptionDetail({
                 {laneControlAvailable ? 'Apply Lane resume' : 'Apply range resume'}
               </Button>
             )}
-            {interruption.status === 'RESUMED' &&
-              latestGrant?.unlimitedSightingShots &&
-              !matchResumeRecorded &&
-              (laneControlAvailable || rangeControlAvailable) && (
-                <Button size="sm" disabled={saving} onClick={() => onAction('match')}>
-                  Resume MATCH fire
-                </Button>
-              )}
+            {allows('MATCH_RESUMED') && !matchResumeRecorded && (laneControlAvailable || rangeControlAvailable) && (
+              <Button size="sm" disabled={saving} onClick={() => onAction('match')}>
+                Resume MATCH fire
+              </Button>
+            )}
             <Button size="sm" variant="secondary" disabled={saving} onClick={() => onAction('entry')}>
               Record action
             </Button>

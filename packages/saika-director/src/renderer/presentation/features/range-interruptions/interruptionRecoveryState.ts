@@ -1,39 +1,36 @@
 // SPDX-License-Identifier: MIT
-import type {
-  QualificationRecoveryExecutionDto,
-  QualificationTimedTargetRecoveryDecisionDto,
-  RangeInterruptionCaseDto,
-} from '@/shared/ipc/contracts';
+import type { QualificationRecoveryExecutionDto, RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
 
 import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
+import { qualificationRecoveryOutstanding, rangeInterruptionEntryRefusal } from '@/shared/rangeInterruptionLifecycle';
 
 import { type RangeInterruptionLaneOption } from './interruptionPresentationTypes';
 
-export function qualificationSeriesRecoveryComplete(
+/** Whether the interruption accepts an entry of the type now, by the rules main records with. */
+export function interruptionEntryAllowed(
   interruption: RangeInterruptionCaseDto,
-  decision: QualificationTimedTargetRecoveryDecisionDto | null,
+  type: RangeInterruptionCaseDto['entries'][number]['type'],
 ): boolean {
-  if (!interruption.qualificationTimedTargetContext) return true;
-  if (!decision) return false;
-  const recovery = decision.authorizedRecovery.seriesRecovery;
-  if (recovery.treatment === 'KEEP_RECORDED_SERIES') {
-    return interruption.qualificationRecoverySettlements.some(
-      (settlement) => settlement.decisionId === decision.id && settlement.status === 'APPLIED',
-    );
-  }
-  return interruption.qualificationRecoveryExecutions.some(
-    (execution) =>
-      execution.decisionId === decision.id &&
-      execution.phase === 'SERIES_RECOVERY' &&
-      execution.status === 'ADJUDICATED',
+  const grantEntry = [...interruption.entries].reverse().find((entry) => entry.type === 'TIME_GRANTED') ?? null;
+  return (
+    rangeInterruptionEntryRefusal(
+      { status: interruption.status, grantEntry },
+      type,
+      interruption.qualificationTimedTargetContext !== null,
+    ) === null
   );
 }
 
-export function blocksQualificationDecisionSupersession(
-  execution: RangeInterruptionCaseDto['qualificationRecoveryExecutions'][number],
-): boolean {
-  if (execution.status === 'CANCELLED') return false;
-  return execution.phase !== 'EXTRA_SIGHTING' || execution.status !== 'COMPLETED';
+/** What a Qualification timed-target interruption's recovery still needs before it closes; null otherwise. */
+export function outstandingQualificationRecovery(
+  interruption: RangeInterruptionCaseDto,
+): ReturnType<typeof qualificationRecoveryOutstanding> {
+  if (!interruption.qualificationTimedTargetContext) return null;
+  return qualificationRecoveryOutstanding(
+    interruption.qualificationTimedTargetRecoveryDecisions,
+    interruption.qualificationRecoveryExecutions,
+    interruption.qualificationRecoverySettlements,
+  );
 }
 
 export function rangeTargetLaneIds(
@@ -84,10 +81,4 @@ export function recoveryAdjudicationRequest(
   const appliedBy = Reflect.get(value, 'appliedBy');
   const statement = Reflect.get(value, 'statement');
   return typeof appliedBy === 'string' && typeof statement === 'string' ? { appliedBy, statement } : null;
-}
-
-export function authorizedRecoveryShots(execution: QualificationRecoveryExecutionDto): number {
-  return execution.authorization.phase === 'EXTRA_SIGHTING'
-    ? execution.authorization.shotsToFire
-    : execution.authorization.seriesRecovery.shotsToFire;
 }
