@@ -76,6 +76,10 @@ const mocks = vi.hoisted(() => {
     relaunch: vi.fn(),
     checkForUpdates: vi.fn(),
     updater: null as UpdaterServiceOptions | null,
+    recordCrashes: vi.fn<(record: (origin: string, error: unknown) => void) => () => void>(() => () => undefined),
+    logDirectory: null as string | null,
+    logError: vi.fn<(message: string, error: unknown) => void>(),
+    startFailure: null as Error | null,
     desktop: null as DesktopPort | null,
     onStart: null as ((desktop: DesktopPort) => void) | null,
     application: {
@@ -129,10 +133,18 @@ vi.mock('electron', () => ({
   powerMonitor: { on: (name: string, handler: Handler) => mocks.power.set(name, handler) },
   powerSaveBlocker: { start: mocks.powerStart, stop: mocks.powerStop },
 }));
+vi.mock('@sasakiuri/saika-platform/record-crashes', () => ({ recordCrashes: mocks.recordCrashes }));
+vi.mock('../src/main/errorLog', () => ({
+  errorLog: (directory: string) => {
+    mocks.logDirectory = directory;
+    return mocks.logError;
+  },
+}));
 vi.mock('../src/main/loginStart', () => ({ setLoginStart: vi.fn() }));
 vi.mock('../src/main/VistaApplication', () => ({
   VistaApplication: {
     start: async (_directory: string, desktop: DesktopPort) => {
+      if (mocks.startFailure) throw mocks.startFailure;
       mocks.desktop = desktop;
       mocks.onStart?.(desktop);
       return mocks.application;
@@ -171,6 +183,7 @@ beforeEach(() => {
   mocks.power.clear();
   mocks.desktop = null;
   mocks.onStart = null;
+  mocks.startFailure = null;
   mocks.load.next = () => Promise.resolve();
   mocks.checkForUpdates.mockResolvedValue(updateState);
   mocks.application.stop.mockResolvedValue(undefined);
@@ -403,6 +416,35 @@ describe('Vista main process', () => {
     await launch();
     expect(windows()).toHaveLength(1);
     expect(windows()[0]!.options).toMatchObject({ fullscreen: true });
+  });
+});
+
+describe('Vista main-process failures', () => {
+  it('writes uncaught failures to the error log in the data directory and leaves their handling to Electron', async () => {
+    await launch();
+    expect(mocks.logDirectory).toBe('vista-user-data');
+    expect(mocks.recordCrashes).toHaveBeenCalledOnce();
+    const record = mocks.recordCrashes.mock.calls[0]![0];
+    const failure = new Error('Display lost');
+
+    record('uncaughtException', failure);
+
+    expect(mocks.logError).toHaveBeenCalledExactlyOnceWith('Main process failure (uncaughtException)', failure);
+    expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.quit).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed start, shows it and quits', async () => {
+    mocks.startFailure = new Error('Unsupported vista.json version');
+    vi.resetModules();
+    await import('../src/main/main');
+
+    await vi.waitFor(() => expect(mocks.quit).toHaveBeenCalledOnce());
+    expect(mocks.logError).toHaveBeenCalledExactlyOnceWith('Startup failed', mocks.startFailure);
+    expect(mocks.error).toHaveBeenCalledExactlyOnceWith(
+      'Saika Vista could not start',
+      'Unsupported vista.json version',
+    );
   });
 });
 
