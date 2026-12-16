@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
 import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
+import { readBoundedUtf8File } from '@/renderer/presentation/utils/readBoundedUtf8File';
 import { settingsService } from '@/renderer/services/settingsService';
 import {
   MAX_SOFTWARE_INVENTORY_BYTES,
@@ -47,9 +48,10 @@ export function SoftwareInventoryReview({ profile }: { profile: AppSettingsDto['
             event.currentTarget.value = '';
             if (!file) return;
             void run(async () => {
-              if (file.size > MAX_SOFTWARE_INVENTORY_BYTES) throw new Error('The software inventory exceeds 1 MiB.');
-              const original = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-                await file.arrayBuffer(),
+              const original = await readBoundedUtf8File(
+                file,
+                MAX_SOFTWARE_INVENTORY_BYTES,
+                'The software inventory exceeds 1 MiB.',
               );
               setReceipt(await settingsService.reviewSoftwareInventory({ profile, original }));
             });
