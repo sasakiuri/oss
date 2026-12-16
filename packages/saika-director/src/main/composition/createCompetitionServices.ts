@@ -2,7 +2,7 @@
 import { AthleteSanctionService } from '@/main/modules/athlete-sanctions';
 import { AthleteSanctionParticipantEligibilityReader } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionParticipantEligibilityReader';
 import { AthleteSanctionResultClassificationSource } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionResultClassificationSource';
-import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
+import { ChampionshipAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/ChampionshipAthleteEntryReferenceSource';
 import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 import { EventDefinitionReader } from '@/main/modules/championship';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
@@ -92,7 +92,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const finalResultDeclarationRepository = new SqliteFinalResultDeclarationRepository(database);
   const irregularShotCaseRepository = new SqliteIrregularShotCaseRepository(database);
   const athleteSanctionRepository = new SqliteAthleteSanctionRepository(database);
-  const athleteEntryReferenceSource = new SqliteAthleteEntryReferenceSource(database);
+  const athleteEntryReferenceSource = new ChampionshipAthleteEntryReferenceSource(championshipRecordReader);
   const athleteSanctionService = new AthleteSanctionService(athleteSanctionRepository, athleteEntryReferenceSource);
   const sanctionResultClassificationSource = new AthleteSanctionResultClassificationSource(
     athleteSanctionRepository,

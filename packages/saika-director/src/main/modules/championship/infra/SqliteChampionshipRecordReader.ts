@@ -5,9 +5,11 @@ import type {
   ChampionshipRecord,
   EventLabels,
   EventRecord,
+  EventReferenceRecord,
   IChampionshipRecordReader,
   ParticipantEntryRecord,
   ParticipantRecord,
+  ParticipantReferenceRecord,
 } from '../domain/IChampionshipRecordReader';
 
 export class SqliteChampionshipRecordReader implements IChampionshipRecordReader {
@@ -55,4 +57,33 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
       )
       .get(eventId) as EventLabels | undefined;
   }
+
+  eventReference(eventId: string): EventReferenceRecord | undefined {
+    return this.db
+      .prepare('SELECT id AS eventId, championship_id AS championshipId, name AS eventName FROM events WHERE id = ?')
+      .get(eventId) as EventReferenceRecord | undefined;
+  }
+
+  participantReference(participantId: string): ParticipantReferenceRecord | undefined {
+    return this.db.prepare(`${PARTICIPANT_REFERENCE} WHERE p.id = ?`).get(participantId) as
+      ParticipantReferenceRecord | undefined;
+  }
+
+  eventParticipantReferences(eventId: string): ParticipantReferenceRecord[] {
+    return this.db
+      .prepare(`${PARTICIPANT_REFERENCE} WHERE e.id = ? ORDER BY p.sort_order, p.id`)
+      .all(eventId) as ParticipantReferenceRecord[];
+  }
+
+  championshipParticipantReferences(championshipId: string): ParticipantReferenceRecord[] {
+    return this.db
+      .prepare(`${PARTICIPANT_REFERENCE} WHERE e.championship_id = ? ORDER BY e.sort_order, e.id, p.sort_order, p.id`)
+      .all(championshipId) as ParticipantReferenceRecord[];
+  }
 }
+
+const PARTICIPANT_REFERENCE = `
+  SELECT p.id AS participantId, e.id AS eventId, e.name AS eventName, e.event_type AS eventType, e.round,
+         e.championship_id AS championshipId, p.player_name AS playerName, p.issf_id AS issfId,
+         p.start_number AS startNumber, p.gender, p.entry_status AS entryStatus
+  FROM participants p JOIN events e ON e.id = p.event_id`;

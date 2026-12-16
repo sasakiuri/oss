@@ -12,9 +12,11 @@ export type {
   ChampionshipRecord,
   EventLabels,
   EventRecord,
+  EventReferenceRecord,
   IChampionshipRecordReader,
   ParticipantEntryRecord,
   ParticipantRecord,
+  ParticipantReferenceRecord,
 } from './domain/IChampionshipRecordReader';
 export { EventDefinitionReader, type IEventDefinitionReader } from './application/EventDefinitionReader';
 export type { IFiringPointAssignmentRepository } from './domain/IFiringPointAssignmentRepository';

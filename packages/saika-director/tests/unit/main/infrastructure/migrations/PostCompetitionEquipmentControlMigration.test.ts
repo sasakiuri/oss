@@ -2,7 +2,8 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PostCompetitionEquipmentControlService } from '@/main/modules/post-competition-equipment-control';
-import { SqliteEquipmentControlSubjectSource } from '@/main/modules/post-competition-equipment-control/infra/SqliteEquipmentControlSubjectSource';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
+import { ChampionshipEquipmentControlSubjectSource } from '@/main/modules/post-competition-equipment-control/infra/ChampionshipEquipmentControlSubjectSource';
 import { SqlitePostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control/infra/SqlitePostCompetitionEquipmentCheckRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
@@ -40,7 +41,7 @@ describe('migration063PostCompetitionEquipmentControl', () => {
   it('round-trips trusted snapshots and protects the complete evidence chain', () => {
     const service = new PostCompetitionEquipmentControlService(
       new SqlitePostCompetitionEquipmentCheckRepository(database),
-      new SqliteEquipmentControlSubjectSource(database),
+      new ChampionshipEquipmentControlSubjectSource(new SqliteChampionshipRecordReader(database)),
       () => new Date('2026-09-07T01:00:30.000Z'),
     );
     const selected = service.select({
@@ -80,7 +81,7 @@ describe('migration063PostCompetitionEquipmentControl', () => {
   it('snapshots the selected participant of the event and refuses one outside it', () => {
     const service = new PostCompetitionEquipmentControlService(
       new SqlitePostCompetitionEquipmentCheckRepository(database),
-      new SqliteEquipmentControlSubjectSource(database),
+      new ChampionshipEquipmentControlSubjectSource(new SqliteChampionshipRecordReader(database)),
       () => new Date('2026-09-07T01:00:30.000Z'),
     );
     const select = (event: string, participant: string) =>

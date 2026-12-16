@@ -2,7 +2,8 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AthleteIdentity, AthleteIdentityLinkEntry, SanctionDecision } from '@/main/modules/athlete-sanctions';
-import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
+import { ChampionshipAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/ChampionshipAthleteEntryReferenceSource';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 import {
   createEquipmentControlEntry,
@@ -45,7 +46,11 @@ describe('Equipment publication review', () => {
       INSERT INTO participants (id, event_id, player_name, affiliation) VALUES ('participant', 'event', 'Athlete', 'Team');`);
     checks = new SqlitePostCompetitionEquipmentCheckRepository(db);
     sanctions = new SqliteAthleteSanctionRepository(db);
-    source = new StoredEquipmentControlPublicationSource(checks, sanctions, new SqliteAthleteEntryReferenceSource(db));
+    source = new StoredEquipmentControlPublicationSource(
+      checks,
+      sanctions,
+      new ChampionshipAthleteEntryReferenceSource(new SqliteChampionshipRecordReader(db)),
+    );
     blocker = new EquipmentControlPublicationBlocker(source);
     sanctions.appendIdentity(
       AthleteIdentity.create({
