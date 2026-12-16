@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { RecordShotToken, SwitchModeToken } from '@/main/composition/tokens';
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';
 import { createSetAthleteTargetModeHandler } from '@/main/modules/competition/application/handlers/SetAthleteTargetModeHandler';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
@@ -19,6 +18,7 @@ import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/Store
 import { CompetitionShotPublisher } from '@/main/modules/mqtt/application/CompetitionShotPublisher';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import { RecordShotToken, SwitchModeToken } from '@/main/modules/session';
 import { createGetShotHistoryHandler } from '@/main/modules/session/application/handlers/GetShotHistoryHandler';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
 import { createSwitchModeHandler } from '@/main/modules/session/application/handlers/SwitchModeHandler';

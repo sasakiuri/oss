@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-import type { StartStageInput, StartStageResult } from '@/main/composition/tokens';
 import { emitPhaseChanged } from '@/main/modules/competition/application/emitPhaseChanged';
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { SessionLifecycleService } from '@/main/modules/competition/application/SessionLifecycleService';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+
+import type { StartStageInput, StartStageResult } from '../tokens';
 
 /** Starts from IDLE; an active or completed stage rotates the session before restarting. */
 export function createStartStageHandler(

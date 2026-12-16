@@ -2,12 +2,12 @@
 import type { BrowserWindow } from 'electron';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { RecordShotToken } from '@/main/composition/tokens';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
 import { USBDataPipeline } from '@/main/modules/connection/infra/usb/USBDataPipeline';
 import { USBEventEmitter } from '@/main/modules/connection/infra/usb/USBEventEmitter';
+import { RecordShotToken } from '@/main/modules/session';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';

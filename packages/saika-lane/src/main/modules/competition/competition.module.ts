@@ -2,17 +2,6 @@
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import {
-  AdvanceStageToken,
-  EndStageToken,
-  FinishCompetitionToken,
-  GetCompetitionStateToken,
-  SetAthleteTargetModeToken,
-  GetCompetitionTypesToken,
-  StartCompetitionToken,
-  StartNextSeriesToken,
-  StartStageToken,
-} from '@/main/composition/tokens';
 import { competitionContract } from '@/shared/ipc/contracts';
 
 import {
@@ -29,6 +18,17 @@ import { createStartCompetitionHandler } from './application/handlers/StartCompe
 import { createStartNextSeriesHandler } from './application/handlers/StartNextSeriesHandler';
 import { createStartStageHandler } from './application/handlers/StartStageHandler';
 import { SessionLifecycleService } from './application/SessionLifecycleService';
+import {
+  AdvanceStageToken,
+  EndStageToken,
+  FinishCompetitionToken,
+  GetCompetitionStateToken,
+  SetAthleteTargetModeToken,
+  GetCompetitionTypesToken,
+  StartCompetitionToken,
+  StartNextSeriesToken,
+  StartStageToken,
+} from './application/tokens';
 
 type CompetitionDeps =
   | 'membership'

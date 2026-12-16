@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { SwitchModeToken } from '@/main/composition/tokens';
 import { isAthleteTargetSwitchSeries } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { resolveCompetitionTargetMode } from '@/main/modules/competition/domain/CompetitionTargetModePolicy';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
+import { SwitchModeToken } from '@/main/modules/session';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';

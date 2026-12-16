@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { GetShotHistoryInput } from '@/main/composition/tokens';
 import { previousPositionLabel } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -8,6 +7,7 @@ import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { ShotDto, ShotHistoryDto } from '../dto';
+import type { GetShotHistoryInput } from '../tokens';
 import { toShotDto } from '../toShotDto';
 
 export function createGetShotHistoryHandler(

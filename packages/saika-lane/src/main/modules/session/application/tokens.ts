@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+/** Session command and query tokens carry their input and output types for dispatch. */
+
+import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
+
+import type { ImpactPoint } from '../domain/ImpactPoint';
+import type { Mode } from '../domain/Mode';
+import type { ShotAcquisitionContext } from '../domain/ShotAcquisitionContext';
+import type { ShotCompetitionContext } from '../domain/ShotCompetitionContext';
+
+import type { SessionScoreDto, ShotHistoryDto } from './dto';
+
+/** Input for the record impact point command */
+export interface RecordShotInput {
+  sessionId: string;
+  impactPoint: ImpactPoint | null;
+  timestamp: Date;
+  /** Local receipt time, distinct from the target-provided firing time. */
+  receivedAt?: Date;
+  deviceScore?: number;
+  reportedMode?: 'SIGHTING' | 'MATCH';
+  /** Link to the immutable observation journal entry. */
+  sourceObservationId?: string;
+  /** Mode reported by the device (if omitted, the Session's mode is used) */
+  mode?: Mode;
+  /** Stage-selected target face; omitted for discipline defaults and practice. */
+  targetProfileId?: TargetScoringProfileId;
+  /** Event-selected scoring geometry; omitted to use the target face's practice default. */
+  scoringGaugeProfileId?: ScoringGaugeProfileId;
+  /** Opaque owner for an acquisition isolated from the normal series. */
+  acquisitionContext?: ShotAcquisitionContext;
+  competitionContext?: ShotCompetitionContext;
+}
+
+/** Input for the mode switch command */
+export interface SwitchModeInput {
+  sessionId: string;
+  mode: Mode;
+  preserveSeries?: boolean;
+}
+
+/** Input for the session reset command */
+export interface ResetSessionInput {
+  sessionId: string;
+}
+
+/** Input for the session score query */
+export interface GetSessionScoreInput {
+  sessionId: string;
+}
+
+/** Input for the shot history query */
+export interface GetShotHistoryInput {
+  sessionId: string;
+}
+
+export const RecordShotToken = defineCommand<RecordShotInput>('RecordShot');
+
+export const SwitchModeToken = defineCommand<SwitchModeInput>('SwitchMode');
+
+export const ResetSessionToken = defineCommand<ResetSessionInput>('ResetSession');
+
+export const GetSessionScoreToken = defineQuery<GetSessionScoreInput, SessionScoreDto>('GetSessionScore');
+
+export const GetShotHistoryToken = defineQuery<GetShotHistoryInput, ShotHistoryDto>('GetShotHistory');

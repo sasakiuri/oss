@@ -22,7 +22,7 @@ import {
   StartCompetitionToken,
   StartNextSeriesToken,
   StartStageToken,
-} from '@/main/composition/tokens';
+} from '@/main/modules/competition';
 import type { CompetitionStateDto } from '@/main/modules/competition/application/dto';
 import { competitionModule } from '@/main/modules/competition/competition.module';
 import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';

@@ -13,15 +13,16 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   resetLogger: vi.fn(),
 }));
 
-import { ConnectToTargetToken, DisconnectFromTargetToken, RecordShotToken } from '@/main/composition/tokens';
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';
 import { createStartStageHandler } from '@/main/modules/competition/application/handlers/StartStageHandler';
 import { SessionLifecycleService } from '@/main/modules/competition/application/SessionLifecycleService';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { BR60S, R3P_FINAL } from '@/main/modules/competition/domain/competitionTypes';
+import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
 import { connectionModule } from '@/main/modules/connection/connection.module';
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
+import { RecordShotToken } from '@/main/modules/session';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';

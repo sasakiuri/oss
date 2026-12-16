@@ -3,14 +3,12 @@ import {
   AdvanceStageToken,
   EndStageToken,
   FinishCompetitionToken,
-  RecordShotToken,
-  ResetSessionToken,
   SetAthleteTargetModeToken,
   StartCompetitionToken,
   StartNextSeriesToken,
   StartStageToken,
-  SwitchModeToken,
-} from '@/main/composition/tokens';
+} from '@/main/modules/competition';
+import { RecordShotToken, ResetSessionToken, SwitchModeToken } from '@/main/modules/session';
 import type { CommandMiddleware } from '@/main/shared-infra/cqrs/CommandBus';
 
 /**

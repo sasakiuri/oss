@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-import type { GetSessionScoreInput } from '@/main/composition/tokens';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { SessionScoreDto } from '../dto';
+import type { GetSessionScoreInput } from '../tokens';
 
 export function createGetSessionScoreHandler(
   sessionRepo: ISessionRepository,

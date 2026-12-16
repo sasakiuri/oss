@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConnectToTargetInput, ConnectToTargetResult } from '@/main/composition/tokens';
+import type { ConnectToTargetInput, ConnectToTargetResult } from '@/main/modules/connection';
 import { createConnectToTargetHandler } from '@/main/modules/connection/application/handlers/ConnectToTargetHandler';
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';

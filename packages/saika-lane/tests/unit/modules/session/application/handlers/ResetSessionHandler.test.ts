@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ResetSessionInput } from '@/main/composition/tokens';
+import type { ResetSessionInput } from '@/main/modules/session';
 import { createResetSessionHandler } from '@/main/modules/session/application/handlers/ResetSessionHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';

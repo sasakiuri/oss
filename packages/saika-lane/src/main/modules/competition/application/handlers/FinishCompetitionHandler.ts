@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-import type { FinishCompetitionInput } from '@/main/composition/tokens';
 import { emitPhaseChanged } from '@/main/modules/competition/application/emitPhaseChanged';
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+
+import type { FinishCompetitionInput } from '../tokens';
 
 /**
  * createFinishCompetitionHandler

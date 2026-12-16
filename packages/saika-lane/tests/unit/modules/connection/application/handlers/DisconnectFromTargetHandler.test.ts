@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { DisconnectFromTargetInput } from '@/main/composition/tokens';
+import type { DisconnectFromTargetInput } from '@/main/modules/connection';
 import { createDisconnectFromTargetHandler } from '@/main/modules/connection/application/handlers/DisconnectFromTargetHandler';
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';

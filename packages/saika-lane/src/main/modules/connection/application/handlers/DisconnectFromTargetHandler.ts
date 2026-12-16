@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import type { DisconnectFromTargetInput } from '@/main/composition/tokens';
 import type { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+
+import type { DisconnectFromTargetInput } from '../tokens';
 
 export function createDisconnectFromTargetHandler(
   connectionRepository: IConnectionRepository,

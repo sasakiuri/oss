@@ -8,6 +8,7 @@ import {
   TimedTargetCommandPause,
 } from '@/main/modules/command-observations/application/TimedTargetCommandPause';
 import { SqliteCommandObservationRepository } from '@/main/modules/command-observations/infra/SqliteCommandObservationRepository';
+import { StartCompetitionToken } from '@/main/modules/competition';
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';
 import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competitionTypes';
@@ -82,7 +83,6 @@ import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 
 import type { ServiceRegistry } from './ModuleDefinition';
-import { StartCompetitionToken } from './tokens';
 
 export interface LaneApplicationPaths {
   userDataPath: string;

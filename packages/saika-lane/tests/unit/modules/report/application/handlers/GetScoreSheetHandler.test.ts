@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { GetScoreSheetInput } from '@/main/composition/tokens';
+import type { GetScoreSheetInput } from '@/main/modules/report';
 import type { ScoreSheetDto } from '@/main/modules/report/application/dto';
 import { createGetScoreSheetHandler } from '@/main/modules/report/application/handlers/GetScoreSheetHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
