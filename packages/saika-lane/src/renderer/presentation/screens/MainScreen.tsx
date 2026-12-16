@@ -78,7 +78,6 @@ export const MainScreen: React.FC<MainScreenProps> = ({ className = '', modeSwit
   }, []);
 
   useMainScreenKeyboardShortcuts({
-    isSettingsModalOpen,
     onZoomClick: handleZoomClick,
     setZoomMode,
     setSettingsInitialTab,

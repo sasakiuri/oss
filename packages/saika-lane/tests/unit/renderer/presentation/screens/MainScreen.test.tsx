@@ -118,10 +118,11 @@ vi.mock('@/renderer/presentation/components/DebugPane', () => ({
   DebugPane: (props: Record<string, unknown>) => <div data-testid="debug-pane" {...filterProps(props)} />,
 }));
 vi.mock('@/renderer/presentation/components/SettingsModal', () => ({
-  SettingsModal: ({ isOpen, initialTab }: { isOpen: boolean; initialTab?: string }) =>
+  SettingsModal: ({ isOpen, initialTab, onClose }: { isOpen: boolean; initialTab?: string; onClose: () => void }) =>
     isOpen ? (
       <div data-testid="settings-modal-open" data-initial-tab={initialTab ?? 'general'}>
         SettingsModal
+        <button onClick={onClose}>Close settings</button>
       </div>
     ) : (
       <div data-testid="settings-modal-closed" />
@@ -589,7 +590,7 @@ describe('MainScreen', () => {
       expect(screen.queryByTestId('settings-modal-open')).not.toBeInTheDocument();
     });
 
-    it('ESC closes SettingsModal', () => {
+    it("closes SettingsModal through the dialog's onClose (Escape, Cancel, backdrop)", () => {
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
       // Open modal first with NumpadDecimal
@@ -598,10 +599,7 @@ describe('MainScreen', () => {
       });
       expect(screen.getByTestId('settings-modal-open')).toBeInTheDocument();
 
-      // Press ESC
-      act(() => {
-        fireEvent.keyDown(window, { key: 'Escape' });
-      });
+      fireEvent.click(screen.getByText('Close settings'));
 
       // Now closed
       expect(screen.getByTestId('settings-modal-closed')).toBeInTheDocument();

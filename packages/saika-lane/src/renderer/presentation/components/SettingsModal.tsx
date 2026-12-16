@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { Volume2, X } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { ErrorAlert } from '@/renderer/presentation/components/common/ErrorAlert';
+import { useEscapeKey } from '@/renderer/presentation/hooks/useEscapeKey';
+import { useFocusTrap } from '@/renderer/presentation/hooks/useFocusTrap';
 import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -56,7 +58,7 @@ export interface SettingsModalProps {
 }
 
 /**
- * SettingsModal component
+ * SettingsModal component. Closes on Escape and keeps focus inside while open, wherever it is shown.
  */
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
@@ -64,6 +66,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab = 'general',
   className = '',
 }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEscapeKey(isOpen, onClose);
+  useFocusTrap(isOpen, panelRef);
   const laneNumber = useSessionStore((state) => state.laneNumber);
   const setLaneNumber = useSessionStore((state) => state.setLaneNumber);
   const audioVolume = useSessionStore((state) => state.audioVolume);
@@ -138,7 +143,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
       aria-labelledby="settings-title"
     >
-      <div className="flex max-h-full w-[500px] max-w-full flex-col overflow-hidden rounded-lg border border-zinc-700 bg-zinc-800 shadow-xl">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="flex max-h-full w-[500px] max-w-full flex-col overflow-hidden rounded-lg border border-zinc-700 bg-zinc-800 shadow-xl"
+      >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-700 bg-zinc-900 px-4 py-3">
           <h2 id="settings-title" className="text-lg font-semibold text-zinc-100">

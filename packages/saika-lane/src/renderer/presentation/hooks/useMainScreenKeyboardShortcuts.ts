@@ -7,7 +7,6 @@ import { isEditableShortcutTarget } from '@/renderer/presentation/utils/keyboard
 import type { ZoomMode } from '@/renderer/presentation/utils/zoomCalculator';
 
 interface UseMainScreenKeyboardShortcutsParams {
-  isSettingsModalOpen: boolean;
   onZoomClick: () => void;
   setZoomMode: React.Dispatch<React.SetStateAction<ZoomMode>>;
   setSettingsInitialTab: (tab: SettingsTab) => void;
@@ -19,11 +18,9 @@ interface UseMainScreenKeyboardShortcutsParams {
  *
  * - Numpad6: Cycle zoom mode
  * - Numpad5: Auto zoom
- * - NumpadDecimal: Toggle settings modal
- * - Escape: Close settings modal
+ * - NumpadDecimal: Toggle settings modal (the modal closes itself on Escape)
  */
 export function useMainScreenKeyboardShortcuts({
-  isSettingsModalOpen,
   onZoomClick,
   setZoomMode,
   setSettingsInitialTab,
@@ -31,9 +28,7 @@ export function useMainScreenKeyboardShortcuts({
 }: UseMainScreenKeyboardShortcutsParams): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      const isEditableTarget = isEditableShortcutTarget(event.target);
-
-      if (isEditableTarget && event.key !== 'Escape') {
+      if (isEditableShortcutTarget(event.target)) {
         return;
       }
 
@@ -55,17 +50,11 @@ export function useMainScreenKeyboardShortcuts({
         setIsSettingsModalOpen((prev) => !prev);
         return;
       }
-
-      if (event.key === 'Escape' && isSettingsModalOpen) {
-        event.preventDefault();
-        setIsSettingsModalOpen(false);
-        return;
-      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isSettingsModalOpen, onZoomClick, setZoomMode, setSettingsInitialTab, setIsSettingsModalOpen]);
+  }, [onZoomClick, setZoomMode, setSettingsInitialTab, setIsSettingsModalOpen]);
 }
