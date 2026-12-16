@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { OutdoorEliminationPlanningPanel } from '@/renderer/presentation/features/elimination-planning/OutdoorEliminationPlanningPanel';
@@ -36,6 +36,24 @@ const plan: OutdoorEliminationPlanDto = {
 };
 
 describe('OutdoorEliminationPlanningPanel', () => {
+  it('keeps the listed plans after a failed read and the read error after a later successful read', async () => {
+    vi.mocked(eliminationPlanningService.list)
+      .mockResolvedValueOnce(ok([plan]))
+      .mockResolvedValueOnce(fail('Event ledger locked'))
+      .mockResolvedValueOnce(ok([plan]));
+    render(<OutdoorEliminationPlanningPanel eventId="event" />);
+    expect(await screen.findByText(/Source snapshot current/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Event ledger locked')).toBeVisible();
+    expect(screen.getByText(/Source snapshot current/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(eliminationPlanningService.list).toHaveBeenCalledTimes(3));
+    expect(screen.getByText('Event ledger locked')).toBeVisible();
+    expect(screen.getByText(/Source snapshot current/)).toBeVisible();
+  });
+
   it('shows a failed assessment as its message or the rejected value', async () => {
     vi.mocked(eliminationPlanningService.list).mockResolvedValue(ok([]));
     vi.mocked(eliminationPlanningService.create)
