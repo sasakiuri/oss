@@ -41,16 +41,14 @@ describe('TitleBar', () => {
       expect(screen.getByRole('banner')).toBeInTheDocument();
     });
 
-    it('displays 5 menu items', () => {
+    it('displays the File, View and Window menus', () => {
       render(<TitleBar {...defaultProps()} />);
       const menubar = screen.getByRole('menubar');
       const menuItems = within(menubar).getAllByRole('menuitem');
-      expect(menuItems).toHaveLength(5);
+      expect(menuItems).toHaveLength(3);
       expect(menuItems[0]).toHaveTextContent('File');
-      expect(menuItems[1]).toHaveTextContent('Edit');
-      expect(menuItems[2]).toHaveTextContent('View');
-      expect(menuItems[3]).toHaveTextContent('Window');
-      expect(menuItems[4]).toHaveTextContent('Help');
+      expect(menuItems[1]).toHaveTextContent('View');
+      expect(menuItems[2]).toHaveTextContent('Window');
     });
 
     it('hides the menu bar in fullscreen mode', () => {
@@ -151,9 +149,9 @@ describe('TitleBar', () => {
       await user.click(menuItems[0]!);
       expect(screen.getByText('Settings...')).toBeInTheDocument();
 
-      // Hover over Edit
+      // Hover over View
       await user.hover(menuItems[1]!);
-      expect(screen.getByText('Undo')).toBeInTheDocument();
+      expect(screen.getByText('Toggle Fullscreen')).toBeInTheDocument();
       expect(screen.queryByText('Settings...')).not.toBeInTheDocument();
     });
 
@@ -178,7 +176,7 @@ describe('TitleBar', () => {
 
       // Open the View menu
       const menubar = screen.getByRole('menubar');
-      await user.click(within(menubar).getAllByRole('menuitem')[2]!);
+      await user.click(within(menubar).getByText('View'));
 
       await user.click(screen.getByText('Toggle Fullscreen'));
       expect(props.onToggleFullscreen).toHaveBeenCalledTimes(1);
@@ -197,15 +195,50 @@ describe('TitleBar', () => {
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
 
-    it('displays keyboard shortcuts', async () => {
+    it('displays only the keyboard shortcuts Lane implements', async () => {
       const user = userEvent.setup();
       render(<TitleBar {...defaultProps()} />);
 
       const menubar = screen.getByRole('menubar');
       await user.click(within(menubar).getAllByRole('menuitem')[0]!);
 
-      expect(screen.getByText('Ctrl+,')).toBeInTheDocument();
-      expect(screen.getByText('Ctrl+Q')).toBeInTheDocument();
+      expect(within(screen.getByText('Settings...').closest('button')!).getByText('Numpad .')).toBeInTheDocument();
+      expect(screen.getByText('Quit').closest('button')).toHaveTextContent(/^Quit$/);
+      expect(screen.queryByText('Ctrl+,')).not.toBeInTheDocument();
+      expect(screen.queryByText('Ctrl+Q')).not.toBeInTheDocument();
+    });
+
+    it('lists only items that perform an action', async () => {
+      const user = userEvent.setup();
+      const props = defaultProps();
+      render(<TitleBar {...props} />);
+      const menus = within(screen.getByRole('menubar'))
+        .getAllByRole('menuitem')
+        .map((menu) => menu.textContent ?? '');
+
+      let clicked = 0;
+      for (const menu of menus) {
+        await user.click(within(screen.getByRole('menubar')).getByText(menu));
+        const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+        for (let index = 0; index < items.length; index++) {
+          if (index > 0) await user.click(within(screen.getByRole('menubar')).getByText(menu));
+          await user.click(within(screen.getByRole('menu')).getAllByRole('menuitem')[index]!);
+          clicked += 1;
+        }
+      }
+
+      const handlers = [
+        props.onSettingsOpen,
+        props.onClose,
+        props.onToggleFullscreen,
+        props.onDebugPanelToggle,
+        props.onZoomIn,
+        props.onZoomOut,
+        props.onMinimize,
+        props.onMaximize,
+      ];
+      expect(clicked).toBe(handlers.length);
+      for (const handler of handlers) expect(handler).toHaveBeenCalledOnce();
     });
 
     it('displays the fullscreen shortcut in the View menu', async () => {

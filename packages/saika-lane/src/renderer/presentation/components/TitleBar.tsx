@@ -49,19 +49,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const menuBarRef = useRef<HTMLDivElement>(null);
   const isEmbeddedMenuBar = useNativeControlsOverlay;
 
+  // Lists only what Lane implements, with the shortcuts the main screen handles.
   const menus: MenuDefinition[] = [
     {
       label: 'File',
       items: [
-        { label: 'Settings...', shortcut: 'Ctrl+,', action: onSettingsOpen },
-        { label: 'Quit', shortcut: 'Ctrl+Q', action: onClose },
-      ],
-    },
-    {
-      label: 'Edit',
-      items: [
-        { label: 'Undo', shortcut: 'Ctrl+Z' },
-        { label: 'Redo', shortcut: 'Ctrl+Shift+Z' },
+        { label: 'Settings...', shortcut: 'Numpad .', action: onSettingsOpen },
+        { label: 'Quit', action: onClose },
       ],
     },
     {
@@ -80,10 +74,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         { label: 'Minimize', action: onMinimize },
         { label: 'Maximize', action: onMaximize },
       ],
-    },
-    {
-      label: 'Help',
-      items: [{ label: 'About' }],
     },
   ];
 
