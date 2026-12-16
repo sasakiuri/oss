@@ -16,7 +16,6 @@ export const settingsService = {
   saveConnectionSettings: createServiceMethod(
     (api) => (settings: ConnectionSettingsDto) => api.settings.saveConnectionSettings({ settings }),
   ),
-  getConnectionSettings: createServiceMethod((api) => api.settings.getConnectionSettings),
   saveUserPreferences: createServiceMethod(
     (api) => (preferences: UserPreferencesDto) => api.settings.saveUserPreferences({ preferences }),
   ),

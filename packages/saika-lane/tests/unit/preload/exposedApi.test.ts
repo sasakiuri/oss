@@ -46,7 +46,6 @@ const expectedInvocations: Record<string, unknown[]> = {
   'competition.getCompetitionState': ['query:getCompetitionState', PROBE],
   'competition.getCompetitionTypes': ['query:getCompetitionTypes'],
   'settings.saveConnectionSettings': ['settings:save-connection-settings', PROBE],
-  'settings.getConnectionSettings': ['settings:get-connection-settings'],
   'settings.saveUserPreferences': ['settings:save-user-preferences', PROBE],
   'settings.getUserPreferences': ['settings:get-user-preferences'],
   'settings.saveAppSettings': ['settings:save-app-settings', PROBE],

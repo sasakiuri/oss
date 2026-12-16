@@ -151,9 +151,6 @@ export const settingsContract = defineContract('settings', {
   saveConnectionSettings: command(SaveConnectionSettingsInputSchema, CommandResponseSchema, {
     channel: 'settings:save-connection-settings',
   }),
-  getConnectionSettings: query(queryResponseSchema(ConnectionSettingsSchema), {
-    channel: 'settings:get-connection-settings',
-  }),
   saveUserPreferences: command(SaveUserPreferencesInputSchema, CommandResponseSchema, {
     channel: 'settings:save-user-preferences',
   }),

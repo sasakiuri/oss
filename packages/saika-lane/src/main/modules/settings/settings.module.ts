@@ -3,7 +3,6 @@
 
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
-import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { settingsContract } from '@/shared/ipc/contracts';
 
@@ -26,16 +25,6 @@ export const settingsModule = defineModule({
       },
       saveConnectionSettings: async (input) => {
         settingsStore.saveConnectionSettings(input.settings);
-      },
-
-      getConnectionSettings: async () => {
-        const settings = settingsStore.getConnectionSettings();
-
-        if (!settings) {
-          throw ErrorCatalog.createError('SETTINGS_NOT_FOUND');
-        }
-
-        return settings;
       },
 
       saveUserPreferences: async (input) => {
