@@ -2,7 +2,7 @@
 import { createServiceMethod } from './createServiceMethod';
 
 export const sessionService = {
-  switchMode: createServiceMethod((api) => api.commands.switchMode),
-  getSessionScore: createServiceMethod((api) => api.queries.getSessionScore),
-  getShotHistory: createServiceMethod((api) => api.queries.getShotHistory),
+  switchMode: createServiceMethod((api) => api.session.switchMode),
+  getSessionScore: createServiceMethod((api) => api.session.getSessionScore),
+  getShotHistory: createServiceMethod((api) => api.session.getShotHistory),
 };

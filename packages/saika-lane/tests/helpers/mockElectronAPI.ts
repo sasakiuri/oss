@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { vi, type Mock } from 'vitest';
 
-import { eventsContract, sessionContract } from '@/shared/ipc/contracts';
+import { eventsContract } from '@/shared/ipc/contracts';
 import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
 
@@ -72,13 +72,10 @@ export function createMockElectronAPI(): MockedElectronAPI {
       mockMethods(Object.keys(contract.procedures)),
     ]),
   );
-  const session = mockMethods(Object.keys(sessionContract.procedures));
   const api = {
     ...bridge,
     hasNativeWindowFrame: false,
     appVersion: '0.1.0',
-    commands: { recordShot: session.recordShot, switchMode: session.switchMode },
-    queries: { getSessionScore: session.getSessionScore, getShotHistory: session.getShotHistory },
     on: mockEvents(),
   } as MockedElectronAPI;
 

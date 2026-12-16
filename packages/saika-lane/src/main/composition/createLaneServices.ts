@@ -87,12 +87,14 @@ export interface LaneApplicationPaths {
   userDataPath: string;
   preloadPath: string;
   rendererDirectory: string;
+  /** Whether the renderer may record shots without a target (unpackaged builds: development and E2E). */
+  shotInjection: boolean;
 }
 
 /** Constructs services; module registration and window behavior are owned by createLaneApp. */
 export function createLaneServices(
   mainWindow: BrowserWindow,
-  { userDataPath, preloadPath, rendererDirectory }: LaneApplicationPaths,
+  { userDataPath, preloadPath, rendererDirectory, shotInjection }: LaneApplicationPaths,
 ) {
   const logger = getLogger();
   // 1. Create infrastructure components
@@ -357,6 +359,7 @@ export function createLaneServices(
     timingProfileService,
     mainWindow,
     userDataPath,
+    shotInjection,
   } satisfies ServiceRegistry;
   return { registry };
 }

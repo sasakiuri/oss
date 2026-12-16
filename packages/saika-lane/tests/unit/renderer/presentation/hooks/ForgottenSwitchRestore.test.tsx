@@ -150,11 +150,11 @@ it.each([false, true])(
       success: true,
       data: await queryState(input),
     }));
-    api.queries.getShotHistory.mockImplementation(async (input) => ({
+    api.session.getShotHistory.mockImplementation(async (input) => ({
       success: true,
       data: await queryHistory(input),
     }));
-    api.queries.getSessionScore.mockImplementation(async (input) => ({ success: true, data: await queryScore(input) }));
+    api.session.getSessionScore.mockImplementation(async (input) => ({ success: true, data: await queryScore(input) }));
     useSessionStore.getState().resetSession();
     useCompetitionStore.getState().resetCompetition();
     const view = render(<RestoredHistory />);

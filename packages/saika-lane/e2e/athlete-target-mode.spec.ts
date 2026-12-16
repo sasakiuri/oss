@@ -11,6 +11,9 @@ test('requires Sighting before Match at a three-position boundary and accepts 1 
   const page = await running.app.firstWindow();
   const competitionId = await page.evaluate(async () => {
     const api = window.electronAPI;
+    // Unpackaged builds (E2E) expose shot injection; installers do not.
+    const injectShot = api.shotInjection?.recordShot;
+    if (!injectShot) throw new Error('Shot injection is unavailable in this build');
     const started = await api.competition.startCompetition({ competitionTypeId: 'R3P60' });
     if (!started.success) throw new Error('Competition start failed');
     const id = started.data.competitionId;
@@ -23,10 +26,10 @@ test('requires Sighting before Match at a three-position boundary and accepts 1 
     requireSuccess(await api.competition.startNextSeries({ competitionId: id }));
     const state = await api.competition.getCompetitionState({ competitionId: id });
     if (!state.success) throw new Error('Competition query failed');
-    requireSuccess(await api.commands.switchMode({ sessionId: state.data.sessionId, mode: 'MATCH' }));
+    requireSuccess(await api.session.switchMode({ sessionId: state.data.sessionId, mode: 'MATCH' }));
     for (let i = 0; i < 20; i++)
       requireSuccess(
-        await api.commands.recordShot({
+        await injectShot({
           sessionId: state.data.sessionId,
           impactPoint: { x: 0, y: 0 },
           timestamp: new Date().toISOString(),

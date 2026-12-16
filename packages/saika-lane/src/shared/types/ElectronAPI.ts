@@ -3,10 +3,8 @@
 
 import type { InferBridge, InferEventBridge } from '@sasakiuri/saika-ipc';
 
-import type { eventsContract, sessionContract } from '@/shared/ipc/contracts';
+import type { eventsContract, shotInjectionContract } from '@/shared/ipc/contracts';
 import type { LaneBridge } from '@/shared/ipc/laneBridgeContracts';
-
-type SessionBridge = InferBridge<typeof sessionContract>;
 
 /**
  * Electron API interface exposed to Renderer Process
@@ -18,11 +16,8 @@ export interface ElectronAPI extends LaneBridge {
   /** Application version from package.json */
   readonly appVersion: string;
 
-  /** Session commands */
-  readonly commands: Pick<SessionBridge, 'recordShot' | 'switchMode'>;
-
-  /** Session queries */
-  readonly queries: Pick<SessionBridge, 'getSessionScore' | 'getShotHistory'>;
+  /** Shot recording without a target; present only in unpackaged builds (development and E2E). */
+  readonly shotInjection?: InferBridge<typeof shotInjectionContract>;
 
   /** Event subscription methods */
   readonly on: InferEventBridge<typeof eventsContract>;
