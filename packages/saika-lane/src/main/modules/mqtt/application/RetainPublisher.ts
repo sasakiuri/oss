@@ -41,8 +41,8 @@ export interface RetainPublisherDeps {
   estComplaintSignalPublisher: Pick<EstComplaintSignalPublisher, 'publishCurrentState'>;
   timedTargetStatePublisher: Pick<TimedTargetStatePublisher, 'publishCurrentState' | 'clear'>;
   qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState' | 'clear'>;
-  /** Shots owned by another outbox are not replayed as competition shots. */
-  excludeCompetitionShotReplay: (shotId: string) => boolean;
+  /** Shots a dedicated workflow captured; like live publication, replay leaves them to that workflow's topic. */
+  shotOwnedElsewhere: (shotId: string) => boolean;
   /** Competition-owned topics wait until Lane startup is READY. */
   canPublishCompetition: () => boolean;
 }
@@ -156,7 +156,7 @@ export class RetainPublisher {
 
     // Filter shots recorded after disconnection (sorted by timestamp ascending)
     const backlogShots = session.allShots
-      .filter((shot: Shot) => shot.timestamp >= since && !this.deps.excludeCompetitionShotReplay(shot.id))
+      .filter((shot: Shot) => shot.timestamp >= since && !this.deps.shotOwnedElsewhere(shot.id))
       .sort((a: Shot, b: Shot) => a.timestamp.getTime() - b.timestamp.getTime());
 
     if (backlogShots.length === 0) return;

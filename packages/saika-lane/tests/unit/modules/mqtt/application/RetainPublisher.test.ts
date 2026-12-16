@@ -124,7 +124,7 @@ describe('RetainPublisher', () => {
       estComplaintSignalPublisher: createIdleStatePublisher(),
       timedTargetStatePublisher: createIdleStatePublisher(),
       qualificationRecoveryStatePublisher: createIdleStatePublisher(),
-      excludeCompetitionShotReplay: () => false,
+      shotOwnedElsewhere: () => false,
       canPublishCompetition: () => true,
       ...overrides,
     });
@@ -323,7 +323,7 @@ describe('RetainPublisher', () => {
       >,
     );
     const publisher = createRetainPublisher({
-      excludeCompetitionShotReplay: (shotId) => shotId === recoveryShot.id,
+      shotOwnedElsewhere: (shotId) => shotId === recoveryShot.id,
     });
     (publisher as unknown as { disconnectedAt: Date }).disconnectedAt = disconnectTime;
 
