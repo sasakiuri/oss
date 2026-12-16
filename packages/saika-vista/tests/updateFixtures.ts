@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { AppUpdateStateDto } from '@sasakiuri/saika-updater';
+import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { vi } from 'vitest';
-
-import type { UpdateBridge } from '../src/shared/updateBridge';
 
 export const updateState: AppUpdateStateDto = {
   status: 'unsupported',
@@ -21,7 +20,7 @@ export const updateState: AppUpdateStateDto = {
   canInstallUpdate: false,
 };
 
-export function updateBridge(state = updateState): UpdateBridge {
+export function updateBridge(state = updateState): AppUpdateSource {
   return {
     getState: vi.fn(async () => state),
     check: vi.fn(async () => state),

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+/** The renderer side of application updates: one React hook for the update panels of Lane, Director and Vista. */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { AppUpdateStateDto } from './state';
+
+/** How a renderer follows the update state and asks for a check or an installation. */
+export interface AppUpdateSource {
+  /** Calls `listener` with every update state the main process sends, until the returned function is called. */
+  readonly onChange: (listener: (state: AppUpdateStateDto) => void) => () => void;
+  /** Resolves the current state; a failure rejects with the message to show. */
+  readonly getState: () => Promise<AppUpdateStateDto>;
+  /** Checks for an update and resolves the state after the check. */
+  readonly check: () => Promise<AppUpdateStateDto>;
+  /** Installs the downloaded update. */
+  readonly install: () => Promise<void>;
+}
+
+export interface AppUpdate {
+  /** The latest update state, or `null` until the first one arrives. */
+  readonly state: AppUpdateStateDto | null;
+  /** The failure to show: the last failed read, check or installation, else the error of an `error` state. */
+  readonly error: string | null;
+  /** A check or installation started here has not finished. */
+  readonly busy: boolean;
+  readonly check: () => Promise<void>;
+  readonly install: () => Promise<void>;
+  /** Forgets the last failure, for a panel that is shown again. */
+  readonly clearError: () => void;
+}
+
+const messageOf = (caught: unknown): string => (caught instanceof Error ? caught.message : String(caught));
+
+/**
+ * Follows the update state of `source` while mounted: subscribes first and then reads the current state, which is
+ * dropped when a sent state arrived in between. A sent state also outdates a check in flight and replaces the last
+ * failure. `source` must keep its identity; a new one subscribes again.
+ */
+export function useAppUpdate(source: AppUpdateSource): AppUpdate {
+  const [state, setState] = useState<AppUpdateStateDto | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(false);
+  /** Counts the states sent by the main process, so an older reply cannot replace a newer state. */
+  const revision = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    const unsubscribe = source.onChange((next) => {
+      revision.current += 1;
+      if (!mounted.current) return;
+      setFailure(null);
+      setState(next);
+    });
+    const requested = revision.current;
+    source.getState().then(
+      (next) => {
+        if (mounted.current && revision.current === requested) setState(next);
+      },
+      (caught: unknown) => {
+        if (mounted.current) setFailure(messageOf(caught));
+      },
+    );
+    return () => {
+      mounted.current = false;
+      unsubscribe();
+    };
+  }, [source]);
+
+  const run = useCallback(async (operation: () => Promise<void>) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await operation();
+    } catch (caught) {
+      if (mounted.current) setFailure(messageOf(caught));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }, []);
+
+  const check = useCallback(
+    () =>
+      run(async () => {
+        const requested = revision.current;
+        const next = await source.check();
+        if (mounted.current && revision.current === requested) setState(next);
+      }),
+    [run, source],
+  );
+  const install = useCallback(() => run(() => source.install()), [run, source]);
+  const clearError = useCallback(() => setFailure(null), []);
+
+  return {
+    state,
+    error: failure ?? (state?.status === 'error' ? state.errorMessage : null),
+    busy,
+    check,
+    install,
+    clearError,
+  };
+}

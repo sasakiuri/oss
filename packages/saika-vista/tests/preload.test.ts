@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
+import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VistaBridge } from '../src/shared/ipc';
 import type { AppState, AudienceState } from '../src/shared/model';
-import type { UpdateBridge } from '../src/shared/updateBridge';
 
 import { screenConfig, snapshot } from './fixtures';
 import { updateState } from './updateFixtures';
@@ -59,11 +59,11 @@ const discovered = {
 } as const;
 
 let vista: VistaBridge;
-let updates: UpdateBridge;
+let updates: AppUpdateSource;
 beforeAll(async () => {
   await import('../src/preload/preload');
   vista = electron.exposed.get('vista') as VistaBridge;
-  updates = electron.exposed.get('vistaUpdates') as UpdateBridge;
+  updates = electron.exposed.get('vistaUpdates') as AppUpdateSource;
 });
 beforeEach(() => {
   electron.invoke.mockReset();

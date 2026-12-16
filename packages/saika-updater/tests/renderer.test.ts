@@ -1,0 +1,217 @@
+// @vitest-environment jsdom
+// SPDX-License-Identifier: MIT
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { useAppUpdate, type AppUpdateSource } from '../src/renderer';
+import type { AppUpdateStateDto } from '../src/state';
+
+const state = (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto => ({
+  status: 'idle',
+  currentVersion: '1.0.0',
+  targetVersion: null,
+  releaseName: null,
+  releaseDate: null,
+  releaseNotes: null,
+  downloadPercent: null,
+  transferredBytes: null,
+  totalBytes: null,
+  bytesPerSecond: null,
+  lastCheckedAt: null,
+  errorMessage: null,
+  canCheckForUpdates: true,
+  canInstallUpdate: false,
+  ...overrides,
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+/** A source whose sent states are delivered with `send`; `calls` records the order of subscription and reads. */
+function source(overrides: Partial<AppUpdateSource> = {}) {
+  const calls: string[] = [];
+  let listener: ((next: AppUpdateStateDto) => void) | null = null;
+  const unsubscribe = vi.fn(() => {
+    listener = null;
+  });
+  const updates: AppUpdateSource = {
+    onChange: (next) => {
+      calls.push('onChange');
+      listener = next;
+      return unsubscribe;
+    },
+    getState: vi.fn(async () => {
+      calls.push('getState');
+      return state();
+    }),
+    check: vi.fn(async () => state({ status: 'no-update' })),
+    install: vi.fn(async () => undefined),
+    ...overrides,
+  };
+  const send = (next: AppUpdateStateDto) => act(() => listener?.(next));
+  return { updates, calls, unsubscribe, send };
+}
+
+describe('useAppUpdate', () => {
+  it('subscribes before reading the current state and unsubscribes on unmount', async () => {
+    const { updates, calls, unsubscribe } = source();
+    const { result, unmount } = renderHook(() => useAppUpdate(updates));
+
+    expect(result.current.state).toBeNull();
+    await waitFor(() => expect(result.current.state).toEqual(state()));
+    expect(calls).toEqual(['onChange', 'getState']);
+    expect(result.current.error).toBeNull();
+    expect(result.current.busy).toBe(false);
+
+    unmount();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a state sent while the first read is pending', async () => {
+    const read = deferred<AppUpdateStateDto>();
+    const { updates, send } = source({ getState: () => read.promise });
+    const { result } = renderHook(() => useAppUpdate(updates));
+
+    send(state({ status: 'downloaded', canInstallUpdate: true }));
+    await act(async () => read.resolve(state()));
+
+    expect(result.current.state?.status).toBe('downloaded');
+  });
+
+  it('shows a failed read until a sent state replaces it', async () => {
+    const { updates, send } = source({ getState: () => Promise.reject(new Error('Main process unavailable')) });
+    const { result } = renderHook(() => useAppUpdate(updates));
+
+    await waitFor(() => expect(result.current.error).toBe('Main process unavailable'));
+    send(state({ status: 'checking' }));
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.state?.status).toBe('checking');
+  });
+
+  it('shows the error of an error state unless a failure of its own is newer', async () => {
+    const { updates, send } = source({
+      getState: async () => state({ status: 'error', errorMessage: 'Download failed' }),
+      check: () => Promise.reject('Offline'),
+    });
+    const { result } = renderHook(() => useAppUpdate(updates));
+
+    await waitFor(() => expect(result.current.error).toBe('Download failed'));
+    await act(() => result.current.check());
+    expect(result.current.error).toBe('Offline');
+
+    act(() => result.current.clearError());
+    expect(result.current.error).toBe('Download failed');
+    send(state({ status: 'error', errorMessage: null }));
+    expect(result.current.error).toBeNull();
+  });
+
+  it('applies a check result and reports the check as busy until it ends', async () => {
+    const checked = deferred<AppUpdateStateDto>();
+    const { updates } = source({ check: () => checked.promise });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    await waitFor(() => expect(result.current.state).not.toBeNull());
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.check();
+    });
+    expect(result.current.busy).toBe(true);
+    await act(async () => {
+      checked.resolve(state({ status: 'available', targetVersion: '1.1.0' }));
+      await pending;
+    });
+
+    expect(result.current.busy).toBe(false);
+    expect(result.current.state).toMatchObject({ status: 'available', targetVersion: '1.1.0' });
+  });
+
+  it('drops a check result older than a state sent during the check', async () => {
+    const checked = deferred<AppUpdateStateDto>();
+    const { updates, send } = source({ check: () => checked.promise });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    await waitFor(() => expect(result.current.state).not.toBeNull());
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.check();
+    });
+    send(state({ status: 'downloaded', canInstallUpdate: true }));
+    await act(async () => {
+      checked.resolve(state({ status: 'checking' }));
+      await pending;
+    });
+
+    expect(result.current.state?.status).toBe('downloaded');
+  });
+
+  it('installs, clears the previous failure and shows a failed installation', async () => {
+    const install = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('Update installation was cancelled.'))
+      .mockResolvedValueOnce(undefined);
+    const { updates } = source({ install });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    await waitFor(() => expect(result.current.state).not.toBeNull());
+
+    await act(() => result.current.install());
+    expect(result.current.error).toBe('Update installation was cancelled.');
+    expect(result.current.busy).toBe(false);
+
+    await act(() => result.current.install());
+    expect(result.current.error).toBeNull();
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
+  it('delivers nothing after unmount', async () => {
+    const read = deferred<AppUpdateStateDto>();
+    const checked = deferred<AppUpdateStateDto>();
+    const { updates } = source({ getState: () => read.promise, check: () => checked.promise });
+    const { result, unmount } = renderHook(() => useAppUpdate(updates));
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.check();
+    });
+    unmount();
+    await act(async () => {
+      read.reject(new Error('late read'));
+      checked.reject(new Error('late check'));
+      await pending;
+    });
+
+    expect(result.current.state).toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(result.current.busy).toBe(true);
+  });
+
+  it('ignores a sent state and a read that arrive after unmount', async () => {
+    const read = deferred<AppUpdateStateDto>();
+    let listener!: (next: AppUpdateStateDto) => void;
+    const updates: AppUpdateSource = {
+      onChange: (next) => {
+        listener = next;
+        return () => undefined;
+      },
+      getState: () => read.promise,
+      check: async () => state(),
+      install: async () => undefined,
+    };
+    const { result, unmount } = renderHook(() => useAppUpdate(updates));
+
+    unmount();
+    await act(async () => {
+      listener(state({ status: 'checking' }));
+      read.resolve(state({ status: 'no-update' }));
+    });
+
+    expect(result.current.state).toBeNull();
+  });
+});

@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ipc": "./src/ipc.ts",
-    "./main": "./src/main.ts"
+    "./main": "./src/main.ts",
+    "./renderer": "./src/renderer.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
@@ -25,17 +26,25 @@
     "electron-updater": "^6.8.9",
     "zod": "^4.6.7"
   },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
   "devDependencies": {
     "@sasakiuri/eslint-config": "*",
     "@sasakiuri/prettier-config": "*",
     "@sasakiuri/typescript-config": "*",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.0.0",
     "@vitest/coverage-v8": "4.1.12",
     "dependency-cruiser": "17.4.3",
     "electron": "43.8.3",
     "eslint": "^9",
+    "jsdom": "25.0.1",
     "prettier": "^3.6.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "typescript": "5.7.3",
     "vitest": "4.1.12"
   },
