@@ -21,6 +21,7 @@ vi.mock('@/shared/errors/ErrorCatalog', () => ({
 }));
 
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
+import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { BR60S, P25, P25_FINAL, RFPM_FINAL } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
@@ -68,15 +69,40 @@ function createCompetitionState(
   phase: CompetitionState['phase'],
   currentStageIndex: number,
   currentSeriesIndex: number,
+  config: RoundConfig = BR60S.config,
 ): CompetitionState {
   return buildCompetitionState({
     id: COMPETITION_ID,
     sessionId: 'd4444444-4444-4444-a444-444444444444',
+    config,
     phase,
     currentStageIndex,
     currentSeriesIndex,
     finishedAt: phase === 'FINISHED' ? Date.now() : null,
   });
+}
+
+/** The round with no target scoring profile on the round or any stage. */
+function withoutTargetProfiles(config: RoundConfig): RoundConfig {
+  return {
+    ...config,
+    targetProfileId: undefined,
+    stages: config.stages.map((stage) => ({ ...stage, targetProfileId: undefined })),
+  };
+}
+
+/** A safety latch that stays clear until the test raises it. */
+function safetyLatch() {
+  let stopped = false;
+  return {
+    control: {
+      isStopped: () => stopped,
+      getState: () => ({ safetyStopId: 'stop-1' }) as ReturnType<ILaneSafetyStopControl['getState']>,
+    },
+    raise: () => {
+      stopped = true;
+    },
+  };
 }
 
 describe('BroadcastCommandHandler', () => {
@@ -179,6 +205,35 @@ describe('BroadcastCommandHandler', () => {
     const topic = `saika/competition/${COMPETITION_ID}/command/${action}`;
     messageHandler(topic, Buffer.from(JSON.stringify(payload)));
     await flushPromises();
+  }
+
+  function lastAcknowledgement(): { status: string; error?: { code: string; message: string } } {
+    const acknowledgements = vi
+      .mocked(mqttClient.publish)
+      .mock.calls.filter(([topic]) => topic.includes('/acknowledgement/'));
+    return JSON.parse(acknowledgements.at(-1)![1] as string);
+  }
+
+  /** The command executed, and Director told that it did nothing. */
+  function expectDoneWithoutEffect() {
+    expect(commandBus.execute).not.toHaveBeenCalled();
+    expect(timerService.startAt).not.toHaveBeenCalled();
+    expect(timerService.expire).not.toHaveBeenCalled();
+    expect(lastAcknowledgement()).toMatchObject({ status: 'done' });
+  }
+
+  function expectInvalidTransition(detail: string) {
+    expect(lastAcknowledgement()).toMatchObject({
+      status: 'error',
+      error: { code: 'INVALID_PHASE_TRANSITION', message: `INVALID_PHASE_TRANSITION: ${detail}` },
+    });
+  }
+
+  function expectExecutionFailure(message: string) {
+    expect(lastAcknowledgement()).toMatchObject({
+      status: 'error',
+      error: { code: 'MQTT_COMMAND_EXECUTION_FAILED', message },
+    });
   }
 
   it('subscribes to competition broadcast topic', async () => {
@@ -290,6 +345,35 @@ describe('BroadcastCommandHandler', () => {
       expect(commandBus.execute).not.toHaveBeenCalled();
       expect(timerService.startAt).toHaveBeenCalledOnce();
     });
+
+    it.each([
+      ['SERIES_COMPLETE', 0, 0],
+      ['ACTIVE', 1, 0],
+    ] as const)('leaves a Lane in %s at %i:%i untouched', async (phase, stageIndex, seriesIndex) => {
+      competitionState = createCompetitionState(phase, stageIndex, seriesIndex);
+
+      await sendMessage(
+        'start-sighting',
+        buildCommand({ timerStartAt: new Date().toISOString(), timerDurationSeconds: 900 }),
+      );
+
+      expectDoneWithoutEffect();
+    });
+
+    it('does not start the sighting timer when safety STOP activates during StartStage', async () => {
+      const latch = safetyLatch();
+      handler = createHandler({ safetyStopControl: latch.control });
+      vi.mocked(commandBus.execute).mockImplementation(async () => latch.raise());
+
+      await sendMessage(
+        'start-sighting',
+        buildCommand({ timerStartAt: new Date().toISOString(), timerDurationSeconds: 900 }),
+      );
+
+      expect(commandBus.execute).toHaveBeenCalledOnce();
+      expect(timerService.startAt).not.toHaveBeenCalled();
+      expectExecutionFailure('Safety stop stop-1 is active; timer-started is blocked');
+    });
   });
 
   describe('end-sighting', () => {
@@ -297,6 +381,28 @@ describe('BroadcastCommandHandler', () => {
       await sendMessage('end-sighting', buildCommand());
 
       expect(commandBus.execute).toHaveBeenCalled();
+    });
+
+    it('rejects end-sighting before the sighting stage started', async () => {
+      competitionState = createCompetitionState('IDLE', 0, 0);
+
+      await sendMessage('end-sighting', buildCommand());
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expectInvalidTransition(
+        'end-sighting requires an active or completed sighting stage; current state is IDLE at 0:0',
+      );
+    });
+
+    it.each([
+      ['SERIES_COMPLETE', 0, 0],
+      ['ACTIVE', 1, 0],
+    ] as const)('treats a Lane in %s at %i:%i as past the sighting stage', async (phase, stageIndex, seriesIndex) => {
+      competitionState = createCompetitionState(phase, stageIndex, seriesIndex);
+
+      await sendMessage('end-sighting', buildCommand());
+
+      expectDoneWithoutEffect();
     });
   });
 
@@ -404,6 +510,28 @@ describe('BroadcastCommandHandler', () => {
         error: { message: expect.stringContaining('Safety stop') },
       });
     });
+
+    it.each([
+      { round: 'a Qualification', config: BR60S.config, phase: 'SERIES_COMPLETE' },
+      { round: 'a running Final series', config: { ...BR60S.config, name: 'Final' }, phase: 'ACTIVE' },
+    ] as const)('rejects a shoot-off in $round', async ({ config, phase }) => {
+      competitionState = createCompetitionState(phase, 0, 0, config);
+
+      await sendMessage(
+        'start-shoot-off',
+        buildCommand({
+          runId: RUN_ID,
+          iteration: 1,
+          timerStartAt: new Date().toISOString(),
+          timerDurationSeconds: 50,
+          shotsPerLane: 1,
+          targetLaneIds: [LANE_ID, OTHER_LANE_ID],
+        }),
+      );
+
+      expect(shootOffControl.open).not.toHaveBeenCalled();
+      expectInvalidTransition(`start-shoot-off requires a completed Final series; current state is ${phase} at 0:0`);
+    });
   });
 
   describe('start-match', () => {
@@ -457,6 +585,69 @@ describe('BroadcastCommandHandler', () => {
         error: { message: 'A conventional match requires timerDurationSeconds' },
       });
     });
+
+    it('resumes StartNextSeries from SERIES_ENTERED at the first match series', async () => {
+      competitionState = createCompetitionState('SERIES_ENTERED', 1, 0);
+      const now = new Date().toISOString();
+
+      await sendMessage('start-match', buildCommand({ timerStartAt: now, timerDurationSeconds: 3600 }));
+
+      expect(vi.mocked(commandBus.execute).mock.calls.map(([token]) => token.name)).toEqual(['StartNextSeries']);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600);
+    });
+
+    it('restarts only the match timer of a Lane already firing the first match series', async () => {
+      competitionState = createCompetitionState('ACTIVE', 1, 0);
+      const now = new Date().toISOString();
+
+      await sendMessage('start-match', buildCommand({ timerStartAt: now, timerDurationSeconds: 3600 }));
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600);
+    });
+
+    it.each([
+      ['ACTIVE', 1, 1],
+      ['SERIES_COMPLETE', 1, 0],
+    ] as const)('leaves a Lane in %s at %i:%i untouched', async (phase, stageIndex, seriesIndex) => {
+      competitionState = createCompetitionState(phase, stageIndex, seriesIndex);
+
+      await sendMessage(
+        'start-match',
+        buildCommand({ timerStartAt: new Date().toISOString(), timerDurationSeconds: 3600 }),
+      );
+
+      expectDoneWithoutEffect();
+    });
+
+    it('rejects a match start before the sighting stage completed', async () => {
+      competitionState = createCompetitionState('ACTIVE', 0, 0);
+
+      await sendMessage(
+        'start-match',
+        buildCommand({ timerStartAt: new Date().toISOString(), timerDurationSeconds: 3600 }),
+      );
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expectInvalidTransition('start-match requires a completed sighting stage; current state is ACTIVE at 0:0');
+    });
+
+    it('rejects a match start in a round without a scored stage', async () => {
+      competitionState = createCompetitionState('SERIES_COMPLETE', 0, 0, {
+        ...BR60S.config,
+        stages: BR60S.config.stages.map((stage) => ({ ...stage, scored: false })),
+      });
+
+      await sendMessage(
+        'start-match',
+        buildCommand({ timerStartAt: new Date().toISOString(), timerDurationSeconds: 3600 }),
+      );
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expectInvalidTransition(
+        'start-match requires a configured scored stage; current state is SERIES_COMPLETE at 0:0',
+      );
+    });
   });
 
   describe('timed-target commands', () => {
@@ -474,6 +665,7 @@ describe('BroadcastCommandHandler', () => {
         cancel: vi.fn().mockReturnValue({}),
         getState: vi.fn().mockReturnValue(null),
         tryAcceptShot: vi.fn(),
+        recordUnload: vi.fn().mockReturnValue({}),
         restore: vi.fn(),
         dispose: vi.fn(),
       } as unknown as ITimedTargetControl;
@@ -696,6 +888,336 @@ describe('BroadcastCommandHandler', () => {
         reason: 'Range interruption',
       });
     });
+
+    it('acknowledges a cancel of a finished sequence without cancelling it again', async () => {
+      vi.mocked(timedTargetControl.getState).mockReturnValue({
+        sequenceId: '07777777-7777-4777-a777-777777777777',
+        phase: 'COMPLETE',
+      } as ReturnType<ITimedTargetControl['getState']>);
+
+      await sendMessage(
+        'cancel-timed-target',
+        buildCommand({ sequenceId: '07777777-7777-4777-a777-777777777777', reason: 'Range interruption' }),
+      );
+
+      expect(timedTargetControl.cancel).not.toHaveBeenCalled();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'done' });
+    });
+
+    it('rejects a cancel of a sequence that is not current', async () => {
+      vi.mocked(timedTargetControl.getState).mockReturnValue({
+        sequenceId: '18888888-8888-4888-a888-888888888888',
+        phase: 'FIRING',
+      } as ReturnType<ITimedTargetControl['getState']>);
+
+      await sendMessage(
+        'cancel-timed-target',
+        buildCommand({ sequenceId: '07777777-7777-4777-a777-777777777777', reason: 'Range interruption' }),
+      );
+
+      expect(timedTargetControl.cancel).not.toHaveBeenCalled();
+      expectExecutionFailure('Timed target sequence 07777777-7777-4777-a777-777777777777 is not current');
+    });
+
+    it('records an UNLOAD of the current sequence', async () => {
+      vi.mocked(timedTargetControl.getState).mockReturnValue({
+        sequenceId: '07777777-7777-4777-a777-777777777777',
+        phase: 'AFTER_TIME',
+      } as ReturnType<ITimedTargetControl['getState']>);
+      const observedAt = new Date().toISOString();
+
+      await sendMessage(
+        'record-timed-target-unload',
+        buildCommand({
+          sequenceId: '07777777-7777-4777-a777-777777777777',
+          observedAt,
+          officialName: 'Range Officer',
+          targetLaneIds: [LANE_ID],
+        }),
+      );
+
+      expect(timedTargetControl.getState).toHaveBeenCalledWith(COMPETITION_ID);
+      expect(timedTargetControl.recordUnload).toHaveBeenCalledWith({
+        observationId: COMMAND_ID,
+        sequenceId: '07777777-7777-4777-a777-777777777777',
+        occurredAt: new Date(observedAt),
+        officialName: 'Range Officer',
+      });
+      expect(lastAcknowledgement()).toMatchObject({ status: 'done' });
+    });
+
+    it.each([
+      { current: 'no sequence', state: null },
+      {
+        current: 'another sequence',
+        state: { sequenceId: '18888888-8888-4888-a888-888888888888', phase: 'AFTER_TIME' },
+      },
+    ])('rejects an UNLOAD while $current is current', async ({ state }) => {
+      vi.mocked(timedTargetControl.getState).mockReturnValue(state as ReturnType<ITimedTargetControl['getState']>);
+
+      await sendMessage(
+        'record-timed-target-unload',
+        buildCommand({
+          sequenceId: '07777777-7777-4777-a777-777777777777',
+          observedAt: new Date().toISOString(),
+          officialName: 'Range Officer',
+          targetLaneIds: [LANE_ID],
+        }),
+      );
+
+      expect(timedTargetControl.recordUnload).not.toHaveBeenCalled();
+      expectExecutionFailure('UNLOAD sequence is not current');
+    });
+
+    it('rejects a generic MATCH timer for a timed-target match', async () => {
+      competitionState = CompetitionState.create(COMPETITION_ID, 'd4444444-4444-4444-a444-444444444444', P25.config)
+        .startStage()
+        .expireTimer();
+
+      await sendMessage(
+        'start-match',
+        buildCommand({ timerStartAt: new Date().toISOString(), timerDurationSeconds: 600 }),
+      );
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expectExecutionFailure('A timed-target match must not use a generic MATCH timer');
+    });
+
+    it('arms the sighting program of the stage', async () => {
+      const loadAt = new Date().toISOString();
+
+      await sendMessage(
+        'start-timed-target',
+        buildCommand({
+          programId: 'P25_SIGHTING_PRECISION_240',
+          purpose: 'SIGHTING',
+          stageIndex: 1,
+          seriesIndex: 0,
+          loadAt,
+        }),
+      );
+
+      expect(timedTargetControl.start).toHaveBeenCalledWith({
+        sequenceId: COMMAND_ID,
+        competitionId: COMPETITION_ID,
+        program: expect.objectContaining({ id: 'P25_SIGHTING_PRECISION_240', purpose: 'SIGHTING' }),
+        stageIndex: 1,
+        seriesIndex: 0,
+        targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026',
+        loadAt: new Date(loadAt),
+      });
+    });
+
+    it.each([
+      { phase: 'ACTIVE', seriesIndex: 1 },
+      { phase: 'SERIES_COMPLETE', seriesIndex: 0 },
+    ] as const)('rejects a timed target for 1:$seriesIndex while the Lane is $phase at 1:0', async (row) => {
+      competitionState = createCompetitionState(row.phase, 1, 0, P25.config);
+
+      await sendMessage(
+        'start-timed-target',
+        buildCommand({
+          programId: 'P25_MATCH_PRECISION_240',
+          purpose: 'MATCH',
+          stageIndex: 1,
+          seriesIndex: row.seriesIndex,
+          loadAt: new Date().toISOString(),
+        }),
+      );
+
+      expect(timedTargetControl.start).not.toHaveBeenCalled();
+      expectInvalidTransition(
+        `start-timed-target requires active series 1:${row.seriesIndex}; current state is ${row.phase} at 1:0`,
+      );
+    });
+
+    it.each([
+      { purpose: 'MATCH', programId: 'P25_MATCH_RAPID_3_7' },
+      { purpose: 'SIGHTING', programId: 'P25_MATCH_PRECISION_240' },
+    ])('rejects $programId, which is not the $purpose program at the series', async ({ purpose, programId }) => {
+      await sendMessage(
+        'start-timed-target',
+        buildCommand({ programId, purpose, stageIndex: 1, seriesIndex: 0, loadAt: new Date().toISOString() }),
+      );
+
+      expect(timedTargetControl.start).not.toHaveBeenCalled();
+      expectExecutionFailure(`Timed target program ${programId} is not configured for ${purpose} at 1:0`);
+    });
+
+    it.each([
+      {
+        round: 'does not define',
+        programId: 'P25_MATCH_PRECISION_240',
+        config: {
+          ...P25.config,
+          timedTarget: {
+            ...P25.config.timedTarget!,
+            programs: P25.config.timedTarget!.programs.filter((program) => program.id !== 'P25_MATCH_PRECISION_240'),
+          },
+        },
+      },
+      {
+        round: 'defines for another purpose',
+        programId: 'P25_SIGHTING_PRECISION_240',
+        config: {
+          ...P25.config,
+          stages: P25.config.stages.map((stage) => ({
+            ...stage,
+            series: stage.series.map((series) => ({ ...series, timedTargetProgramId: 'P25_SIGHTING_PRECISION_240' })),
+          })),
+        },
+      },
+    ])('rejects a configured MATCH program the round $round', async ({ programId, config }) => {
+      competitionState = createCompetitionState('ACTIVE', 1, 0, config);
+
+      await sendMessage(
+        'start-timed-target',
+        buildCommand({ programId, purpose: 'MATCH', stageIndex: 1, seriesIndex: 0, loadAt: new Date().toISOString() }),
+      );
+
+      expect(timedTargetControl.start).not.toHaveBeenCalled();
+      expectExecutionFailure(`Timed target program ${programId} is unavailable`);
+    });
+
+    it('rejects a timed target without a target scoring profile', async () => {
+      competitionState = createCompetitionState('ACTIVE', 1, 0, withoutTargetProfiles(P25.config));
+
+      await sendMessage(
+        'start-timed-target',
+        buildCommand({
+          programId: 'P25_MATCH_PRECISION_240',
+          purpose: 'MATCH',
+          stageIndex: 1,
+          seriesIndex: 0,
+          loadAt: new Date().toISOString(),
+        }),
+      );
+
+      expect(timedTargetControl.start).not.toHaveBeenCalled();
+      expectExecutionFailure('Timed target stage has no target scoring profile');
+    });
+
+    describe('timed shoot-off', () => {
+      const SHOOT_OFF_PROGRAM_ID = 'P25_FINAL_SHOOT_OFF_RAPID_3_7';
+
+      beforeEach(() => {
+        competitionState = createCompetitionState('SERIES_COMPLETE', 1, 0, P25_FINAL.config);
+        vi.mocked(timedTargetControl.start).mockReturnValue({
+          sequenceId: COMMAND_ID,
+        } as ReturnType<ITimedTargetControl['start']>);
+      });
+
+      function sendTimedShootOff(overrides: Record<string, unknown> = {}) {
+        return sendMessage(
+          'start-shoot-off',
+          buildCommand({
+            runId: RUN_ID,
+            iteration: 1,
+            timerStartAt: new Date(Date.now() + 5_000).toISOString(),
+            shotsPerLane: 5,
+            targetLaneIds: [LANE_ID, OTHER_LANE_ID],
+            timedTarget: { programId: SHOOT_OFF_PROGRAM_ID, participantExecution: 'SIMULTANEOUS' },
+            ...overrides,
+          }),
+        );
+      }
+
+      it.each(['P25_FINAL_MATCH_RAPID_3_7', 'P25_FINAL_UNKNOWN'])(
+        'rejects program %s, which the round has not for shoot-offs',
+        async (programId) => {
+          await sendTimedShootOff({ timedTarget: { programId, participantExecution: 'SIMULTANEOUS' } });
+
+          expect(timedTargetControl.start).not.toHaveBeenCalled();
+          expect(shootOffControl.open).not.toHaveBeenCalled();
+          expectExecutionFailure(`Shoot-off timed target program ${programId} is unavailable`);
+        },
+      );
+
+      it('rejects a shoot-off whose shots per Lane differ from the program', async () => {
+        await sendTimedShootOff({ shotsPerLane: 4 });
+
+        expect(timedTargetControl.start).not.toHaveBeenCalled();
+        expectExecutionFailure(`Shoot-off timed target program ${SHOOT_OFF_PROGRAM_ID} requires 5 shots`);
+      });
+
+      it('rejects a timed shoot-off without a target scoring profile', async () => {
+        competitionState = createCompetitionState('SERIES_COMPLETE', 1, 0, withoutTargetProfiles(P25_FINAL.config));
+
+        await sendTimedShootOff();
+
+        expect(timedTargetControl.start).not.toHaveBeenCalled();
+        expectExecutionFailure('Timed target Final stage has no target scoring profile');
+      });
+
+      it('does not arm the sequence when safety STOP activates during the competition lookup', async () => {
+        const latch = safetyLatch();
+        competitionRepository = {
+          findById: vi.fn(async () => {
+            latch.raise();
+            return competitionState;
+          }),
+        };
+        handler = createHandler({ safetyStopControl: latch.control, timedTargetControl });
+
+        await sendTimedShootOff();
+
+        expect(timedTargetControl.start).not.toHaveBeenCalled();
+        expect(shootOffControl.open).not.toHaveBeenCalled();
+        expectExecutionFailure('Safety stop stop-1 is active; start-shoot-off is blocked');
+      });
+
+      it('cancels the armed sequence when safety STOP activates before the window opens', async () => {
+        const latch = safetyLatch();
+        vi.mocked(timedTargetControl.start).mockImplementation(() => {
+          latch.raise();
+          return { sequenceId: COMMAND_ID } as ReturnType<ITimedTargetControl['start']>;
+        });
+        handler = createHandler({ safetyStopControl: latch.control, timedTargetControl });
+
+        await sendTimedShootOff();
+
+        expect(shootOffControl.open).not.toHaveBeenCalled();
+        expect(timedTargetControl.cancel).toHaveBeenCalledWith({
+          sequenceId: COMMAND_ID,
+          reason: 'Shoot-off acquisition window could not be opened',
+        });
+        expectExecutionFailure('Safety stop stop-1 is active; start-shoot-off is blocked');
+      });
+
+      it('cancels the armed sequence when the window does not open', async () => {
+        vi.mocked(shootOffControl.open).mockReturnValueOnce({
+          status: 'CLOSED',
+        } as unknown as ReturnType<ICompetitionShootOffControl['open']>);
+
+        await sendTimedShootOff();
+
+        expect(timedTargetControl.cancel).toHaveBeenCalledWith({
+          sequenceId: COMMAND_ID,
+          reason: 'Shoot-off acquisition window could not be opened',
+        });
+        expectExecutionFailure('Unexpected shoot-off window state: CLOSED');
+      });
+    });
+
+    it.each([
+      { purpose: 'MATCH', phase: 'FIRING' },
+      { purpose: 'SHOOT_OFF', phase: 'COMPLETE' },
+    ])('leaves a $purpose sequence in $phase alone when STOP closes the shoot-off', async ({ purpose, phase }) => {
+      vi.mocked(timedTargetControl.getState).mockReturnValue({
+        sequenceId: '07777777-7777-4777-a777-777777777777',
+        purpose,
+        phase,
+      } as ReturnType<ITimedTargetControl['getState']>);
+
+      await sendMessage(
+        'stop-shoot-off',
+        buildCommand({ runId: RUN_ID, iteration: 1, targetLaneIds: [LANE_ID, OTHER_LANE_ID] }),
+      );
+
+      expect(shootOffControl.close).toHaveBeenCalledWith(COMPETITION_ID, RUN_ID, 1);
+      expect(timedTargetControl.cancel).not.toHaveBeenCalled();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'done' });
+    });
   });
 
   describe('advance-series', () => {
@@ -782,6 +1304,76 @@ describe('BroadcastCommandHandler', () => {
 
       expect(commandBus.execute).not.toHaveBeenCalled();
     });
+
+    it('acknowledges an advance of a finished competition without effect', async () => {
+      competitionState = createCompetitionState('FINISHED', 1, 5);
+
+      await sendMessage('advance-series', buildCommand({ stageIndex: 1, fromSeriesIndex: 5 }));
+
+      expectDoneWithoutEffect();
+    });
+
+    it.each([
+      { from: 9, phase: 'SERIES_COMPLETE', at: 0, expected: 'existing series 1:9' },
+      { from: 2, phase: 'SERIES_COMPLETE', at: 0, expected: 'series 1:2' },
+      { from: 0, phase: 'ACTIVE', at: 0, expected: 'completed series 1:0' },
+      { from: 5, phase: 'SERIES_COMPLETE', at: 5, expected: 'a series after 1:5' },
+    ] as const)('rejects an advance from 1:$from while the Lane is $phase at 1:$at', async (row) => {
+      competitionState = createCompetitionState(row.phase, 1, row.at);
+
+      await sendMessage('advance-series', buildCommand({ stageIndex: 1, fromSeriesIndex: row.from }));
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expectInvalidTransition(`advance-series requires ${row.expected}; current state is ${row.phase} at 1:${row.at}`);
+    });
+
+    it.each([
+      { phase: 'SERIES_COMPLETE', at: 0, from: 0 },
+      { phase: 'ACTIVE', at: 2, from: 1 },
+    ] as const)('ignores a resume-only advance from 1:$from while the Lane is $phase at 1:$at', async (row) => {
+      competitionState = createCompetitionState(row.phase, 1, row.at);
+
+      await sendMessage('advance-series', buildCommand({ stageIndex: 1, fromSeriesIndex: row.from, resumeOnly: true }));
+
+      expectDoneWithoutEffect();
+    });
+
+    it('leaves a Lane beyond the destination untouched', async () => {
+      competitionState = createCompetitionState('SERIES_ENTERED', 1, 2);
+
+      await sendMessage('advance-series', buildCommand({ stageIndex: 1, fromSeriesIndex: 0 }));
+
+      expectDoneWithoutEffect();
+    });
+
+    it('starts the timer of the next series after StartNextSeries', async () => {
+      const timerStartAt = new Date().toISOString();
+
+      await sendMessage(
+        'advance-series',
+        buildCommand({ stageIndex: 1, fromSeriesIndex: 0, timerStartAt, timerDurationSeconds: 300 }),
+      );
+
+      expect(vi.mocked(commandBus.execute).mock.calls.map(([token]) => token.name)).toEqual([
+        'AdvanceStage',
+        'StartNextSeries',
+      ]);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, timerStartAt, 300);
+      expect(vi.mocked(timerService.startAt).mock.invocationCallOrder[0]).toBeGreaterThan(
+        vi.mocked(commandBus.execute).mock.invocationCallOrder[1]!,
+      );
+    });
+
+    it('does not start the next series when safety STOP activates during AdvanceStage', async () => {
+      const latch = safetyLatch();
+      handler = createHandler({ safetyStopControl: latch.control });
+      vi.mocked(commandBus.execute).mockImplementation(async () => latch.raise());
+
+      await sendMessage('advance-series', buildCommand({ stageIndex: 1, fromSeriesIndex: 0 }));
+
+      expect(vi.mocked(commandBus.execute).mock.calls.map(([token]) => token.name)).toEqual(['AdvanceStage']);
+      expectExecutionFailure('Safety stop stop-1 is active; advance-series is blocked');
+    });
   });
 
   describe('finish-competition', () => {
@@ -851,9 +1443,29 @@ describe('BroadcastCommandHandler', () => {
         .mock.calls.filter((call) => (call[0] as string).includes('/acknowledgement/'));
       expect(JSON.parse(acknowledgementCalls[1]![1] as string)).toMatchObject({ status: 'done' });
     });
+
+    it('reports a failed finish without publishing the final snapshots', async () => {
+      vi.mocked(commandBus.execute).mockRejectedValueOnce(new Error('finish failed'));
+
+      await sendMessage('finish-competition', buildCommand());
+
+      expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      expect(scorePublisher.publishCurrentScore).not.toHaveBeenCalled();
+      expectExecutionFailure('finish failed');
+    });
   });
 
   describe('timer-started', () => {
+    function timerStarted() {
+      return buildCommand({
+        timerScope: 'STAGE',
+        timerStartAt: new Date().toISOString(),
+        timerDurationSeconds: 600,
+        stageIndex: 0,
+        seriesIndex: null,
+      });
+    }
+
     it('calls timerService.startAt', async () => {
       const now = new Date().toISOString();
       const cmd = buildCommand({
@@ -867,6 +1479,30 @@ describe('BroadcastCommandHandler', () => {
       await sendMessage('timer-started', cmd);
 
       expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 600);
+    });
+
+    it('ignores a timer start of a finished competition', async () => {
+      competitionState = createCompetitionState('FINISHED', 1, 5);
+
+      await sendMessage('timer-started', timerStarted());
+
+      expectDoneWithoutEffect();
+    });
+
+    it('does not start the timer when safety STOP activates during the competition lookup', async () => {
+      const latch = safetyLatch();
+      competitionRepository = {
+        findById: vi.fn(async () => {
+          latch.raise();
+          return competitionState;
+        }),
+      };
+      handler = createHandler({ safetyStopControl: latch.control });
+
+      await sendMessage('timer-started', timerStarted());
+
+      expect(timerService.startAt).not.toHaveBeenCalled();
+      expectExecutionFailure('Safety stop stop-1 is active; timer-started is blocked');
     });
   });
 
@@ -882,6 +1518,17 @@ describe('BroadcastCommandHandler', () => {
       await sendMessage('timer-expired', cmd);
 
       expect(timerService.expire).toHaveBeenCalledWith(COMPETITION_ID);
+    });
+
+    it('ignores a timer expiry of a finished competition', async () => {
+      competitionState = createCompetitionState('FINISHED', 1, 5);
+
+      await sendMessage(
+        'timer-expired',
+        buildCommand({ timerScope: 'STAGE', stageIndex: 1, seriesIndex: null, expiredAt: new Date().toISOString() }),
+      );
+
+      expectDoneWithoutEffect();
     });
   });
 
@@ -921,6 +1568,43 @@ describe('BroadcastCommandHandler', () => {
       await sendMessage('advance-series', buildCommand({ stageIndex: 1, fromSeriesIndex: 1, resumeOnly: true }));
       expect(commandBus.execute).toHaveBeenCalledOnce();
       expect(vi.mocked(commandBus.execute).mock.calls[0]![0].name).toBe('StartNextSeries');
+    });
+
+    it.each([
+      {
+        reason: 'while the stage clock is still paused',
+        status: 'PAUSED',
+        at: 0,
+        fields: { stageIndex: 1, fromSeriesIndex: 0 },
+      },
+      {
+        reason: 'that brings its own timer',
+        status: 'RUNNING_MATCH',
+        at: 0,
+        fields: {
+          stageIndex: 1,
+          fromSeriesIndex: 0,
+          timerStartAt: '2026-02-24T10:00:00.000Z',
+          timerDurationSeconds: 300,
+        },
+      },
+      { reason: 'of another stage', status: 'RUNNING_MATCH', at: 0, fields: { stageIndex: 0, fromSeriesIndex: 0 } },
+      {
+        reason: 'past the last completed series',
+        status: 'RUNNING_MATCH',
+        at: 5,
+        fields: { stageIndex: 1, fromSeriesIndex: 5 },
+      },
+    ] as const)('keeps blocking an advance-series $reason', async ({ status, at, fields }) => {
+      competitionState = createCompetitionState('SERIES_COMPLETE', 1, at);
+      vi.mocked(interruptionControl.get).mockReturnValue({ interruptionId: OTHER_LANE_ID, status } as ReturnType<
+        ICompetitionInterruptionControl['get']
+      >);
+
+      await sendMessage('advance-series', buildCommand(fields));
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'error', error: { code: 'MQTT_LANE_INTERRUPTED' } });
     });
   });
 
@@ -1191,6 +1875,34 @@ describe('BroadcastCommandHandler', () => {
 
       expectNothingStarted();
       expectCancelledAcknowledgements();
+    });
+
+    it.each(actions)('does not run a pending %s when safety STOP activates during the wait', async (action) => {
+      const latch = safetyLatch();
+      handler = createHandler({ safetyStopControl: latch.control });
+      await receiveWaitingStart(action);
+
+      latch.raise();
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expectNothingStarted();
+      expectExecutionFailure(`Safety stop stop-1 is active; ${action} is blocked`);
+    });
+
+    it('opens a pending shoot-off window although an interruption arrived during the wait', async () => {
+      // Suspected bug B6 (owner question): start-shoot-off reads the competition, and the receive boundary the
+      // interruption, only before the wait; start-sighting and start-match read the competition after theirs.
+      await receiveWaitingStart('start-shoot-off');
+
+      vi.mocked(interruptionControl.get).mockReturnValue({
+        interruptionId: OTHER_LANE_ID,
+        status: 'PAUSED',
+      } as ReturnType<ICompetitionInterruptionControl['get']>);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(competitionRepository.findById).toHaveBeenCalledOnce();
+      expect(shootOffControl.open).toHaveBeenCalledOnce();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'done' });
     });
   });
 
