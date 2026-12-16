@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { Shot } from '@/main/modules/session/domain/Shot';
+import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
 import type { CompetitionState } from '../domain/CompetitionState';
 import { resolveCompetitionTargetMode } from '../domain/CompetitionTargetModePolicy';
-
-import type { CompetitionStateDto } from './dto';
 
 /** Projects the current series; prior positions never supply its observed mode. */
 export function toCompetitionStateDto(

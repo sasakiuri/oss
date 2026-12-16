@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Shot } from '@/main/modules/session/domain/Shot';
-
-import type { ShotDto } from './dto';
+import type { ShotDto } from '@/shared/ipc/contracts';
 
 /** The renderer view of a recorded shot, with the device-reported mode when its observation is known. */
 export function toShotDto(shot: Shot, reportedMode?: ShotDto['reportedMode']): ShotDto {

@@ -2,8 +2,8 @@
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import type { SessionScoreDto } from '@/shared/ipc/contracts';
 
-import type { SessionScoreDto } from '../dto';
 import type { GetSessionScoreInput } from '../tokens';
 
 export function createGetSessionScoreHandler(

@@ -3,9 +3,8 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import type { Discipline } from '@/shared/ipc/contracts';
+import type { Discipline, ScoreSheetDto, ScoreSheetShotDto } from '@/shared/ipc/contracts';
 
-import type { ScoreSheetDto, ScoreSheetShotDto } from '../dto';
 import type { GetScoreSheetInput } from '../tokens';
 
 const SIGHTING_SHOTS_PER_PRINT_SERIES = 10;
