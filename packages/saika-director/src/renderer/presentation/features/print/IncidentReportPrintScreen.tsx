@@ -1,43 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 
-import { incidentReportsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { RangeIncidentReportDto } from '@/shared/ipc/contracts';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 import { IncidentReportSheet } from './components/IncidentReportSheet';
+import { useIncidentReportPrint } from './useIncidentReportPrint';
 
 interface IncidentReportPrintScreenProps {
   config: BoardWindowConfig;
 }
 
 export function IncidentReportPrintScreen({ config }: IncidentReportPrintScreenProps) {
-  const [report, setReport] = useState<RangeIncidentReportDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!config.reportId) {
-      setError('No Range Incident Report was specified');
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    void incidentReportsService
-      .getById({ reportId: config.reportId })
-      .then((response) => {
-        if (cancelled) return;
-        setReport(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(errorMessage(caught, 'Failed to load the incident report'));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [config.reportId]);
+  const { report, loading, error } = useIncidentReportPrint(config.reportId);
 
   const print = useCallback(() => window.print(), []);
   const close = useCallback(() => window.close(), []);

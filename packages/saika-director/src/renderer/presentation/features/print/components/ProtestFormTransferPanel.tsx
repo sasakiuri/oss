@@ -1,11 +1,8 @@
-import { useState } from 'react';
-
-import { errorMessage } from '@/renderer/services/serviceError';
-import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 
 import { ProtestOfficialFormPanel } from './ProtestOfficialFormPanel';
 import { printInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
+import { useProtestFormTransfer } from './useProtestFormTransfer';
 
 export function ProtestFormTransferPanel({
   protest,
@@ -14,29 +11,24 @@ export function ProtestFormTransferPanel({
   protest: ProtestCaseDto;
   parent: ProtestCaseDto | null;
 }) {
-  const [timeZone, setTimeZone] = useState('UTC');
-  const [eventName, setEventName] = useState('');
-  const [juryName, setJuryName] = useState('');
-  const [nation, setNation] = useState('');
-  const [receivingOfficial, setReceivingOfficial] = useState('');
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const {
+    timeZone,
+    setTimeZone,
+    eventName,
+    setEventName,
+    juryName,
+    setJuryName,
+    nation,
+    setNation,
+    receivingOfficial,
+    setReceivingOfficial,
+    copyError,
+    prepare,
+    copy,
+  } = useProtestFormTransfer(protest, parent);
   if (protest.kind !== 'WRITTEN' && protest.kind !== 'APPEAL') return null;
   if (protest.status === 'VOID') return null;
-  let transfer;
-  let error: string | null = null;
-  try {
-    transfer = createProtestFormTransfer(protest, { timeZone, parent, eventName, juryName, nation, receivingOfficial });
-  } catch (caught) {
-    error = errorMessage(caught, 'Unable to prepare form values');
-  }
-  const copy = async (value: string) => {
-    setCopyError(null);
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      setCopyError('Clipboard unavailable. Select and copy the displayed value manually.');
-    }
-  };
+  const { transfer, error } = prepare();
   return (
     <details className="no-print my-4 rounded border p-4">
       <summary className="cursor-pointer font-semibold">Transfer values to a protest or appeal form</summary>
