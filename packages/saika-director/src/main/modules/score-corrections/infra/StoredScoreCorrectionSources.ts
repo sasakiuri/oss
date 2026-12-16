@@ -38,7 +38,7 @@ export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTarget
       ? qualificationCorrectionBasis(
           qualification,
           this.qualificationOverlays.forResult(qualification),
-          qualificationSeriesLayout(qualification),
+          qualificationSeriesLayout(qualification, definition),
         )
       : finalCorrectionBasis(final!, finalSeriesLayout(definition, final!));
     if (

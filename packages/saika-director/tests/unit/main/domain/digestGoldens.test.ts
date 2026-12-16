@@ -337,7 +337,7 @@ describe('exported JSON digest functions', () => {
       qualificationCorrectionBasis(
         qualificationResult(),
         { revision: 'overlay-v1', active: [] },
-        qualificationSeriesLayout(qualificationResult()),
+        qualificationSeriesLayout(qualificationResult(), BR60S),
       ).sourceRevision,
     ).toBe('98eed307544c8b93ad34ab26b785b2abf6ed823658e83c8e3df406cf76b407bf');
   });

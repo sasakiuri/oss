@@ -6,12 +6,13 @@ import {
 } from '@/shared/competitionTypes';
 
 import type { FinalResult } from './FinalResult';
+import { declaredQualificationSeries } from './QualificationScoreLayout';
 import type { Result } from './Result';
 
 /**
- * The series of a filed Qualification result. A row whose shots split evenly over its series totals is read in
- * those series. A row that does not is irregular: readers show it in series of the rounded-up size, and nothing may
- * correct or replace one of its series.
+ * The series of a filed Qualification result. A row that holds the series its definition declares is read in them,
+ * and an older row whose shots split evenly over its series totals in those even series. Any other row is
+ * irregular: readers show it in series of the rounded-up size, and nothing may correct or replace one of its series.
  */
 export type QualificationSeriesLayout =
   | { readonly irregular: false; readonly seriesShotCounts: readonly number[] }
@@ -23,9 +24,20 @@ export type QualificationSeriesLayout =
       readonly readShotsPerSeries: number;
     };
 
-export function qualificationSeriesLayout(result: Pick<Result, 'shots' | 'seriesScores'>): QualificationSeriesLayout {
+export function qualificationSeriesLayout(
+  result: Pick<Result, 'shots' | 'seriesScores'>,
+  definition: CompetitionTypeDefinition,
+): QualificationSeriesLayout {
   const shotCount = result.shots.length;
   const seriesCount = result.seriesScores.length;
+  const declared = declaredQualificationSeries(definition).map((series) => series.shots);
+  if (
+    declared.length === seriesCount &&
+    declared.every((shots) => Number.isInteger(shots) && shots > 0) &&
+    declared.reduce((sum, shots) => sum + shots, 0) === shotCount
+  ) {
+    return { irregular: false, seriesShotCounts: declared };
+  }
   const evenShare = shotCount / seriesCount;
   if (Number.isInteger(evenShare) && evenShare > 0) {
     return { irregular: false, seriesShotCounts: result.seriesScores.map(() => evenShare) };
