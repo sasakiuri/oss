@@ -2,34 +2,21 @@
 import { useEffect } from 'react';
 
 import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
+import { latestOf, subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { updateService } from '@/renderer/services/updateService';
 
+/** Reads the update state and follows its events; a failed read waits for the next event. */
 export function useUpdateEvents(): void {
-  useEffect(() => {
-    let cancelled = false;
-    let eventGeneration = 0;
-
-    const unsubscribe = window.electronAPI.on.updateStateChanged((state) => {
-      eventGeneration += 1;
-      useUpdateStore.getState().setState(state);
-    });
-
-    const bootstrapGeneration = eventGeneration;
-
-    void updateService
-      .getUpdateState()
-      .then((state) => {
-        if (!cancelled && eventGeneration === bootstrapGeneration) {
-          useUpdateStore.getState().setState(state);
-        }
-      })
-      .catch(() => {
-        // Best-effort bootstrap; event stream continues even if the initial query fails.
-      });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, []);
+  useEffect(
+    () =>
+      subscribeThenQuery(
+        window.electronAPI.on.updateStateChanged,
+        updateService.getUpdateState,
+        latestOf(
+          (state) => useUpdateStore.getState().setState(state),
+          () => undefined,
+        ),
+      ),
+    [],
+  );
 }
