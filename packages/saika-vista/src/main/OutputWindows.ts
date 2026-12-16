@@ -2,7 +2,7 @@
 import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { BrowserWindow, powerSaveBlocker, screen, type WebContents } from 'electron';
 
-import { VISTA_CHANNEL } from '../shared/ipcChannels';
+import { vistaEvents } from '../shared/ipc';
 import type { ScreenConfig } from '../shared/model';
 
 type Output = { window: BrowserWindow; revision: number | null; renderedAt: number };
@@ -32,7 +32,7 @@ export class OutputWindows {
       existing.window.setFullScreen(true);
       existing.window.showInactive();
       if (existing.window.webContents.isCrashed()) this.options.load(existing.window, config.id);
-      else existing.window.webContents.send(VISTA_CHANNEL.changed);
+      else existing.window.webContents.send(vistaEvents.channels.changed);
       return;
     }
     const window = new BrowserWindow({
@@ -104,7 +104,7 @@ export class OutputWindows {
   /** Asks every open audience window to reload its state. */
   notify(): void {
     for (const output of this.outputs.values())
-      if (!output.window.isDestroyed()) output.window.webContents.send(VISTA_CHANNEL.changed);
+      if (!output.window.isDestroyed()) output.window.webContents.send(vistaEvents.channels.changed);
   }
 
   private maintainPower(): void {
