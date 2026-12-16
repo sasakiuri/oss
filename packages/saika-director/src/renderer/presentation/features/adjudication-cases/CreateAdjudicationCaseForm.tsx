@@ -27,13 +27,18 @@ export function CreateAdjudicationCaseForm({
       className="rounded-[3px] border border-vscode-border p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        void onCreate(
-          { scopeType: 'EVENT', scopeId: eventId, category, subject, summary, openedBy: officialName },
-          () => {
-            setSubject('');
-            setSummary('');
-          },
-        );
+        void onCreate({
+          scopeType: 'EVENT',
+          scopeId: eventId,
+          category,
+          subject,
+          summary,
+          openedBy: officialName,
+        }).then((saved) => {
+          if (!saved) return;
+          setSubject('');
+          setSummary('');
+        });
       }}
     >
       <p className="text-xs font-semibold text-vscode-text">Open an optional case file</p>
