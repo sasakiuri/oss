@@ -304,7 +304,6 @@ test("uses each workspace's resolved scope and includes untested Docs runtime co
   for (const story of [
     "src/shared/ui/button.stories.tsx",
     "src/shared/ui/dialog.stories.tsx",
-    "src/features/reference/components.stories.tsx",
   ]) {
     assert.equal(scope.includes(resolve(docs, story)), false, story);
   }

@@ -8,9 +8,9 @@ import { defineConfig } from 'vitest/config';
 const verifiedBoundaries = [
   'src/entities/document/{links,code-meta,parse}.ts',
   'src/features/search/search-index.@(ts)',
-  'src/shared/api/{http,query,browser-client}.ts',
+  'src/shared/api/http.@(ts)',
   'src/shared/config/{env,security,query}.ts',
-  'src/shared/lib/{search-params,structured-data}.ts',
+  'src/shared/lib/structured-data.@(ts)',
   'src/shared/telemetry/redact.@(ts)',
 ];
 

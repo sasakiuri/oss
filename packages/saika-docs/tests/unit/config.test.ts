@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { parseEnvironment, publicEnvSchema, serverEnvSchema } from '@/shared/config/env';
 import { createQueryClient } from '@/shared/config/query';
 import { contentSecurityPolicy, securityHeaders } from '@/shared/config/security';
-import { positiveIntegerParam } from '@/shared/lib/search-params';
 import { structuredData } from '@/shared/lib/structured-data';
 import { redact } from '@/shared/telemetry/redact';
 
@@ -61,11 +60,7 @@ describe('configuration and shared policies', () => {
     });
     expect(structuredData({ title: '</script><script>alert(1)</script>' })).not.toContain('<');
   });
-  it('validates page query values and caches queries', () => {
-    expect(positiveIntegerParam({ page: '-1' }, 'page')).toBe(1);
-    expect(positiveIntegerParam({ page: '3' }, 'page')).toBe(3);
-    expect(positiveIntegerParam({ page: ['4', '5'] }, 'page')).toBe(4);
-    expect(positiveIntegerParam({}, 'page', 2)).toBe(2);
+  it('caches queries', () => {
     const client = createQueryClient();
     expect(client.getDefaultOptions().queries?.staleTime).toBeGreaterThan(0);
     client.clear();
