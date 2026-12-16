@@ -2,46 +2,26 @@ import { useState, useCallback, useMemo } from 'react';
 import { ArrowLeft, CalendarDays, MapPin, PackageOpen, Pencil, Target } from 'lucide-react';
 import { Button } from '../shared/common/Button';
 import { Card } from '../shared/common/Card';
-import { SectionTabs } from '../shared/common/SectionTabs';
+import { SectionTabPanel, SectionTabs, visibleSectionTabs } from '../shared/common/SectionTabs';
 import { PageHeader } from '../shared/layout/PageHeader';
 import { ChampionshipList } from './components/ChampionshipList';
 import { ChampionshipForm } from './components/ChampionshipForm';
 import { EventList } from './components/EventList';
 import { EventForm } from './components/EventForm';
 import { RosterImportDialog } from './components/RosterImportDialog';
-import { ParticipantEditor } from './components/ParticipantEditor';
-import { FiringPointAssignmentEditor } from './components/FiringPointAssignmentEditor';
-import { ResultsView } from '../results/ResultsView';
-import { IncidentReportsView } from '../incident-reports/IncidentReportsView';
 import { EquipmentRegistryPanel } from '../equipment-registry/EquipmentRegistryPanel';
 import { EstChampionshipInspectionPanel } from '../est-championship-inspections/EstChampionshipInspectionPanel';
 import { ResultsBookPanel } from '../results-books/ResultsBookPanel';
-import { OutdoorEliminationPlanningPanel } from '../elimination-planning/OutdoorEliminationPlanningPanel';
-import { PostCompetitionEquipmentControlPanel } from '../post-competition-equipment-control/PostCompetitionEquipmentControlPanel';
+import { eventWorkspaceTabs, type EventTab, type EventWorkspaceContext } from './eventWorkspaceTabs';
 import { useChampionshipScreenCommands, type ChampionshipScreenNavigation } from './useChampionshipScreenCommands';
-import { TargetExaminationsPanel } from '../target-examinations';
-import { RangeInterruptionsPanel } from '../range-interruptions';
 import { BallotDeskPanel } from '../ballot-desk/BallotDeskPanel';
 import { ReceiptDeskPanel } from '../receipt-desk/ReceiptDeskPanel';
-import { ProtestsPanel } from '../protests';
-import { AdjudicationCasesPanel } from '../adjudication-cases';
 import { AthleteSanctionsPanel } from '../athlete-sanctions';
 import { useChampionshipStore } from '../../stores/domain/championship.store';
 import { useChampionshipActions } from '../../hooks/useChampionshipActions';
 import type { ChampionshipDto, EventDto } from '@/shared/ipc/contracts';
 
 type View = 'list' | 'create' | 'edit' | 'detail' | 'receipts' | 'ballots';
-type EventTab =
-  | 'participants'
-  | 'assignments'
-  | 'elimination'
-  | 'examinations'
-  | 'interruptions'
-  | 'incidents'
-  | 'protests'
-  | 'cases'
-  | 'equipment-control'
-  | 'results';
 
 export function ChampionshipScreen() {
   const [view, setView] = useState<View>('list');
@@ -106,6 +86,20 @@ export function ChampionshipScreen() {
   }, [setSelectedEventId]);
 
   const selectedEvent = selectedChampionship?.events.find((event) => event.id === selectedEventId);
+  const eventWorkspace: EventWorkspaceContext | null =
+    selectedChampionship && selectedEventId
+      ? {
+          championshipId: selectedChampionship.id,
+          eventId: selectedEventId,
+          event: selectedEvent,
+          participants,
+          firingPointAssignments,
+          saveParticipants: commands.saveEventParticipants,
+          saveAssignments: commands.saveEventAssignments,
+          openRosterImport: setRosterImportEventId,
+          loadFiringPointAssignments,
+        }
+      : null;
 
   return (
     <div className="min-h-full">
@@ -234,177 +228,22 @@ export function ChampionshipScreen() {
                   onCancel={navigation.closeEventForm}
                 />
               </section>
-            ) : selectedEventId ? (
+            ) : eventWorkspace ? (
               <section className="min-w-0 overflow-hidden rounded-sm border border-vscode-border bg-vscode-bg-light">
                 <SectionTabs<EventTab>
                   label="Event workspace"
                   prefix="event"
                   value={eventTab}
                   onChange={setEventTab}
-                  tabs={[
-                    { id: 'participants', label: 'Participants' },
-                    { id: 'assignments', label: 'Firing-Point Assignment' },
-                    ...(selectedEvent?.round === 'Elimination'
-                      ? [{ id: 'elimination' as const, label: 'Elimination Plan' }]
-                      : []),
-                    { id: 'results', label: 'Results' },
-                    { id: 'examinations', label: 'Target Examination' },
-                    { id: 'interruptions', label: 'Interruptions' },
-                    { id: 'incidents', label: 'Incidents' },
-                    { id: 'protests', label: 'Protests' },
-                    { id: 'cases', label: 'Cases' },
-                    { id: 'equipment-control', label: 'Equipment Control' },
-                  ]}
+                  tabs={visibleSectionTabs(eventWorkspaceTabs, eventWorkspace)}
                 />
-                {eventTab === 'participants' && (
-                  <div
-                    id="event-participants-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-participants-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <ParticipantEditor
-                      key={selectedEventId}
-                      participants={participants}
-                      mixedTeamEntries={
-                        selectedEvent?.teamFormat === 'MIXED_PAIR' && selectedEvent.round === 'Qualification'
-                      }
-                      onSave={commands.saveEventParticipants}
-                      onOpenRosterImport={() => setRosterImportEventId(selectedEventId)}
-                    />
-                  </div>
-                )}
-                {eventTab === 'assignments' && (
-                  <div
-                    id="event-assignments-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-assignments-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <FiringPointAssignmentEditor
-                      key={selectedEventId}
-                      assignments={firingPointAssignments}
-                      participants={participants}
-                      onSave={commands.saveEventAssignments}
-                      eventId={selectedEventId}
-                      competitionTypeId={selectedEvent?.eventType ?? ''}
-                      round={selectedEvent?.round}
-                      onAssignmentsApplied={async () => {
-                        await loadFiringPointAssignments(selectedEventId);
-                      }}
-                    />
-                  </div>
-                )}
-                {eventTab === 'results' && (
-                  <div
-                    id="event-results-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-results-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <ResultsView
-                      eventId={selectedEventId}
-                      eventName={selectedEvent?.name}
-                      round={selectedEvent?.round}
-                    />
-                  </div>
-                )}
-                {eventTab === 'elimination' && (
-                  <div
-                    id="event-elimination-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-elimination-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <OutdoorEliminationPlanningPanel key={selectedEventId} eventId={selectedEventId} />
-                  </div>
-                )}
-                {eventTab === 'incidents' && (
-                  <div
-                    id="event-incidents-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-incidents-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <IncidentReportsView
-                      key={selectedEventId}
-                      eventId={selectedEventId}
-                      eventName={selectedEvent?.name}
-                      participants={participants}
-                    />
-                  </div>
-                )}
-                {eventTab === 'examinations' && (
-                  <div
-                    id="event-examinations-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-examinations-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <TargetExaminationsPanel
-                      key={selectedEventId}
-                      primaryScope={{ scopeType: 'EVENT', scopeId: selectedEventId }}
-                    />
-                  </div>
-                )}
-                {eventTab === 'interruptions' && (
-                  <div
-                    id="event-interruptions-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-interruptions-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <RangeInterruptionsPanel
-                      key={selectedEventId}
-                      primaryScope={{ scopeType: 'EVENT', scopeId: selectedEventId }}
-                    />
-                  </div>
-                )}
-                {eventTab === 'protests' && (
-                  <div
-                    id="event-protests-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-protests-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <ProtestsPanel key={selectedEventId} scopeId={selectedEventId} />
-                  </div>
-                )}
-                {eventTab === 'cases' && (
-                  <div
-                    id="event-cases-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-cases-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <AdjudicationCasesPanel key={selectedEventId} eventId={selectedEventId} />
-                  </div>
-                )}
-                {eventTab === 'equipment-control' && (
-                  <div
-                    id="event-equipment-control-panel"
-                    role="tabpanel"
-                    aria-labelledby="event-equipment-control-tab"
-                    tabIndex={0}
-                    className="p-4"
-                  >
-                    <PostCompetitionEquipmentControlPanel
-                      key={selectedEventId}
-                      championshipId={selectedChampionship.id}
-                      eventId={selectedEventId}
-                      participants={participants}
-                    />
-                  </div>
-                )}
+                {eventWorkspaceTabs
+                  .filter((tab) => tab.id === eventTab)
+                  .map((tab) => (
+                    <SectionTabPanel key={tab.id} prefix="event" id={tab.id} className="p-4">
+                      {tab.render(eventWorkspace)}
+                    </SectionTabPanel>
+                  ))}
               </section>
             ) : (
               <section className="flex min-h-28 items-start gap-3 border-y border-vscode-border px-4 py-5">

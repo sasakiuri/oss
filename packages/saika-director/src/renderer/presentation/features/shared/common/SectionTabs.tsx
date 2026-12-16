@@ -1,4 +1,22 @@
 // SPDX-License-Identifier: MIT
+import type { ReactNode } from 'react';
+
+/** One entry of a screen's tab table: `visible` hides the tab, `render` draws its panel. */
+export interface SectionTab<Id extends string, Context> {
+  id: Id;
+  label: string;
+  visible?: (context: Context) => boolean;
+  render: (context: Context) => ReactNode;
+}
+
+/** The tabs of a tab table that are shown for this context. */
+export function visibleSectionTabs<Id extends string, Context>(
+  tabs: readonly SectionTab<Id, Context>[],
+  context: Context,
+): SectionTab<Id, Context>[] {
+  return tabs.filter((tab) => tab.visible?.(context) ?? true);
+}
+
 interface SectionTabsProps<T extends string> {
   label: string;
   tabs: readonly { id: T; label: string }[];
@@ -45,6 +63,34 @@ export function SectionTabs<T extends string>({ label, tabs, value, onChange, pr
           {tab.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The panel of one tab; its ids match the tab that `SectionTabs` renders with the same prefix. */
+export function SectionTabPanel({
+  prefix,
+  id,
+  className,
+  hidden,
+  children,
+}: {
+  prefix: string;
+  id: string;
+  className?: string;
+  hidden?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      id={`${prefix}-${id}-panel`}
+      role="tabpanel"
+      aria-labelledby={`${prefix}-${id}-tab`}
+      tabIndex={0}
+      className={className}
+      hidden={hidden}
+    >
+      {children}
     </div>
   );
 }
