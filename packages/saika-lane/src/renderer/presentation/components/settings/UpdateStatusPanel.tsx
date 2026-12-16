@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: MIT
 import { updateErrorSummary } from '@sasakiuri/saika-updater';
+import type { AppUpdate } from '@sasakiuri/saika-updater/renderer';
 
 import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
 
-import { useUpdateStatusPanel } from './useUpdateStatusPanel';
+/** What the panel shows before the first update state arrives. */
+const UNREAD_UPDATE_STATE: AppUpdateStateDto = {
+  status: 'idle',
+  currentVersion: '',
+  targetVersion: null,
+  releaseName: null,
+  releaseDate: null,
+  releaseNotes: null,
+  downloadPercent: null,
+  transferredBytes: null,
+  totalBytes: null,
+  bytesPerSecond: null,
+  lastCheckedAt: null,
+  errorMessage: null,
+  canCheckForUpdates: true,
+  canInstallUpdate: false,
+};
 
 function formatUpdateTimestamp(value: string | null): string | null {
   if (!value) {
@@ -62,23 +79,19 @@ function describeUpdateState(state: AppUpdateStateDto, fallbackVersion: string):
 }
 
 /**
- * Application update status with the check and install actions. The dialog keeps the action error so that it
- * survives tab switches and clears it when it opens or the update state changes.
+ * Application update status with the check and install actions. The settings dialog follows the update state, so
+ * that a failed action survives tab switches.
  */
-export function UpdateStatusPanel({
-  actionError,
-  onActionError,
-}: {
-  actionError: string | null;
-  onActionError: (message: string | null) => void;
-}) {
-  const { updateState, checkForUpdates, quitAndInstall } = useUpdateStatusPanel(onActionError);
+export function UpdateStatusPanel({ update }: { update: AppUpdate }) {
+  const updateState = update.state ?? UNREAD_UPDATE_STATE;
+  const checkForUpdates = () => void update.check();
+  const quitAndInstall = () => void update.install();
 
   const displayedVersion = updateState.currentVersion || window.electronAPI.appVersion;
   const formattedLastChecked = formatUpdateTimestamp(updateState.lastCheckedAt);
   const formattedTransferred = formatByteCount(updateState.transferredBytes);
   const formattedTotal = formatByteCount(updateState.totalBytes);
-  const visibleUpdateError = actionError ?? (updateState.status === 'error' ? updateState.errorMessage : null);
+  const visibleUpdateError = update.error;
   const updateErrorText = visibleUpdateError === null ? null : updateErrorSummary(visibleUpdateError);
 
   return (

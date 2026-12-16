@@ -44,7 +44,8 @@ describe('useEventSubscriptions', () => {
       expect(api.on.connectionStatusChanged).toHaveBeenCalledTimes(1);
       expect(api.on.shotRecorded).toHaveBeenCalledTimes(2);
       expect(api.on.competitionCueChanged).toHaveBeenCalledTimes(1);
-      expect(api.on.updateStateChanged).toHaveBeenCalledTimes(1);
+      // The settings dialog follows the update state itself (useGeneralSettingsTab).
+      expect(api.on.updateStateChanged).not.toHaveBeenCalled();
     });
 
     it('unregisters all event listeners on unmount', () => {
@@ -54,7 +55,6 @@ describe('useEventSubscriptions', () => {
       const unsubConnectionStatusChanged = vi.fn();
       const unsubShotRecorded = vi.fn();
       const unsubCompetitionCueChanged = vi.fn();
-      const unsubUpdateStateChanged = vi.fn();
 
       api.on.sessionStarted.mockReturnValue(unsubSessionStarted);
       api.on.modeSwitched.mockReturnValue(unsubModeSwitched);
@@ -62,7 +62,6 @@ describe('useEventSubscriptions', () => {
       api.on.connectionStatusChanged.mockReturnValue(unsubConnectionStatusChanged);
       api.on.shotRecorded.mockReturnValue(unsubShotRecorded);
       api.on.competitionCueChanged.mockReturnValue(unsubCompetitionCueChanged);
-      api.on.updateStateChanged.mockReturnValue(unsubUpdateStateChanged);
 
       const { unmount } = renderHook(() => useEventSubscriptions());
 
@@ -74,7 +73,6 @@ describe('useEventSubscriptions', () => {
       expect(unsubConnectionStatusChanged).toHaveBeenCalledTimes(1);
       expect(unsubShotRecorded).toHaveBeenCalledTimes(2);
       expect(unsubCompetitionCueChanged).toHaveBeenCalledTimes(1);
-      expect(unsubUpdateStateChanged).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -1,43 +1,49 @@
 // SPDX-License-Identifier: MIT
+import { useAppUpdate, type AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { useEffect, useState } from 'react';
 
 import { useAudioPlayback } from '@/renderer/presentation/hooks/useAudioPlayback';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
-import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
 import { settingsService } from '@/renderer/services/settingsService';
+import { updateService } from '@/renderer/services/updateService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 /** The General tab's draft, errors and commands. */
 export type GeneralSettingsForm = ReturnType<typeof useGeneralSettingsTab>;
 
+/** The update procedures and event of the preload API, as the shared update hook reads them. */
+const laneUpdates: AppUpdateSource = {
+  onChange: (listener) => window.electronAPI.on.updateStateChanged(listener),
+  getState: updateService.getUpdateState,
+  check: updateService.checkForUpdates,
+  install: updateService.quitAndInstall,
+};
+
 /**
- * The General tab's lane number and volume draft with its save and update action errors. The settings dialog runs
- * it, so that the draft and the errors survive tab switches. They are reset when the dialog opens and when the saved
- * lane number or volume changes; the update action error is also cleared when the update state changes.
+ * The General tab's lane number and volume draft with its save error, and the application update state. The
+ * settings dialog runs it, so that the draft and the errors survive tab switches. They are reset when the dialog
+ * opens and when the saved lane number or volume changes; the update hook also replaces its failure with the next
+ * update state.
  */
 export function useGeneralSettingsTab(isOpen: boolean) {
   const laneNumber = usePreferencesStore((state) => state.laneNumber);
   const audioVolume = usePreferencesStore((state) => state.audioVolume);
   const applyUserPreferences = usePreferencesStore((state) => state.applyUserPreferences);
   const { playTestSound } = useAudioPlayback();
-  const updateState = useUpdateStore((state) => state);
+  const update = useAppUpdate(laneUpdates);
+  const { clearError: clearUpdateError } = update;
   const [laneNumberInput, setLaneNumberInput] = useState(laneNumber.toString());
   const [volume, setVolume] = useState(audioVolume);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [updateActionError, setUpdateActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setLaneNumberInput(laneNumber.toString());
       setVolume(audioVolume);
       setSaveError(null);
-      setUpdateActionError(null);
+      clearUpdateError();
     }
-  }, [isOpen, laneNumber, audioVolume]);
-
-  useEffect(() => {
-    setUpdateActionError(null);
-  }, [updateState]);
+  }, [isOpen, laneNumber, audioVolume, clearUpdateError]);
 
   /**
    * Saves the volume, and the lane number when it is an integer of 1 or greater. The store follows only a
@@ -65,8 +71,7 @@ export function useGeneralSettingsTab(isOpen: boolean) {
     setVolume,
     playTestSound,
     saveError,
-    updateActionError,
-    setUpdateActionError,
+    update,
     save,
   };
 }
