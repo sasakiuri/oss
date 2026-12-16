@@ -50,7 +50,6 @@ import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { BackupServices } from './createBackupServices';
 import type { CompetitionServices } from './createCompetitionServices';
-import type { EvidenceServices } from './createEvidenceServices';
 import type { ScoringServices } from './createScoringServices';
 import type { OperatorServices } from './createOperatorServices';
 
@@ -95,8 +94,7 @@ type PublicationServicesDependencies = {
     | 'qualificationMalfunctionRepository'
     | 'finalRecoveryRepository'
     | 'championshipOfficialLedger'
-  > &
-  Pick<EvidenceServices, 'archiveFileGateway'>;
+  >;
 
 /** Composes publication services from explicit dependencies. */
 export function createPublicationServices({
@@ -125,7 +123,6 @@ export function createPublicationServices({
   finalResultDeclarationRepository,
   officialResultLists,
   teamResultsService,
-  archiveFileGateway,
   rulePackRegistry,
   resultCompetitionScope,
   protestRepository,
@@ -253,7 +250,6 @@ export function createPublicationServices({
     championshipOfficials,
     recordClaimService,
     resultsBookSource,
-    archiveFileGateway,
     new ElectronResultsBookDocumentExporter(),
     officialSigningPolicy,
     bookPublicationChanged,

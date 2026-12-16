@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { expect, it } from 'vitest';
 
-import { publicResultsBookContent } from '@/main/modules/results-books/domain/publicResultsBookContent';
+import {
+  publicResultsBookContent,
+  resultsBookJson,
+  type ResultsBookDocument,
+} from '@/main/modules/results-books/domain/publicResultsBookContent';
 import { storedResultsBookEditionSchema } from '@/main/modules/results-books/domain/StoredResultsBookEdition';
 
 it('selects public fields from historical snapshots, including nested entries and members', () => {
@@ -43,4 +47,9 @@ it('selects public fields from historical snapshots, including nested entries an
     { code: 'NR', members: [{ playerName: 'Example Athlete', scoreX10: 4100 }] },
   ]);
   expect(JSON.stringify(document)).not.toContain(privateReference);
+});
+
+it('writes a JSON book as the document text and one final newline', () => {
+  const document = { championship: { name: 'Spring meeting' }, finalResults: [] } as unknown as ResultsBookDocument;
+  expect(resultsBookJson(document)).toBe('{"championship":{"name":"Spring meeting"},"finalResults":[]}\n');
 });

@@ -129,6 +129,13 @@ describe('RecordClaimService', () => {
     expect(documentExporter.export).toHaveBeenNthCalledWith(
       1,
       JSON.parse(written.content),
+      'JSON',
+      `official-results-book-v${book.versionNumber}.json`,
+      expect.any(Function),
+    );
+    expect(documentExporter.export).toHaveBeenNthCalledWith(
+      2,
+      JSON.parse(written.content),
       'HTML',
       `official-results-book-v${book.versionNumber}.html`,
       expect.any(Function),

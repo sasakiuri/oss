@@ -3,7 +3,7 @@ import type { FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic'
 
 import type { ResultsBookDocument } from '../domain/publicResultsBookContent';
 
-export type ResultsBookDocumentFormat = 'HTML' | 'PDF';
+export type ResultsBookDocumentFormat = 'JSON' | 'HTML' | 'PDF';
 export type ResultsBookExportResult =
   | { readonly status: 'CANCELLED' }
   | {
@@ -44,7 +44,7 @@ export function describeBookExportFailure(error: unknown): string {
   return 'The export could not be completed.';
 }
 
-/** Receives the same certified snapshot used by JSON export. Owns no scoring or certification policy. */
+/** Saves a Results Book document as JSON, HTML or PDF. Owns no scoring or certification policy. */
 export interface IResultsBookDocumentExporter {
   renderPdf(document: ResultsBookDocument): Promise<{ bytes: Buffer; rendererDigest: string }>;
   savePdf(bytes: Buffer, suggestedName: string, commit?: FileCommitGuard): Promise<ResultsBookExportResult>;

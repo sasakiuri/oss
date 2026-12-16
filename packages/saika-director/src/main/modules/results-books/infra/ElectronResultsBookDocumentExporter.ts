@@ -12,8 +12,15 @@ import {
   type ResultsBookDocumentFormat,
   type ResultsBookExportResult,
 } from '../application/IResultsBookDocumentExporter';
-import type { ResultsBookDocument } from '../domain/publicResultsBookContent';
+import { resultsBookJson, type ResultsBookDocument } from '../domain/publicResultsBookContent';
 import { renderResultsBookHtml } from '../domain/renderResultsBookHtml';
+
+/** The save dialog and file mode of each format; a JSON book is the Official edition other systems read. */
+const saveOptions: Record<ResultsBookDocumentFormat, { title: string; filterName: string; mode?: number }> = {
+  JSON: { title: 'Export Official Results Book', filterName: 'Saika Official Results Book', mode: 0o666 },
+  HTML: { title: 'Export Results Book HTML', filterName: 'Results Book HTML' },
+  PDF: { title: 'Export Results Book PDF', filterName: 'Results Book PDF' },
+};
 
 const printOptions = {
   pageSize: 'A4',
@@ -48,6 +55,7 @@ export class ElectronResultsBookDocumentExporter implements IResultsBookDocument
       format,
       suggestedName,
       () => {
+        if (format === 'JSON') return Buffer.from(resultsBookJson(document), 'utf8');
         const html = renderResultsBookHtml(document);
         return format === 'HTML' ? Buffer.from(html, 'utf8') : renderPdf(html);
       },
@@ -61,14 +69,15 @@ export class ElectronResultsBookDocumentExporter implements IResultsBookDocument
     contentForFile: () => Buffer | Promise<Buffer>,
     commit?: FileCommitGuard,
   ): Promise<ResultsBookExportResult> {
+    const options = saveOptions[format];
     const destination = await dialog.showSaveDialog({
-      title: `Export Results Book ${format}`,
+      title: options.title,
       defaultPath: suggestedName,
-      filters: [{ name: `Results Book ${format}`, extensions: [format.toLowerCase()] }],
+      filters: [{ name: options.filterName, extensions: [format.toLowerCase()] }],
     });
     if (destination.canceled || !destination.filePath) return { status: 'CANCELLED' };
     const content = await contentForFile();
-    await writeFileAtomic(destination.filePath, content, undefined, commit);
+    await writeFileAtomic(destination.filePath, content, options.mode, commit);
     return {
       status: 'COMPLETED',
       path: destination.filePath,

@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto';
-import { basename } from 'node:path';
 
 import { requiredText } from '@/main/domain/guards';
-import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy, OfficialSigningRequest } from '@/main/modules/official-signing';
 
 import {
@@ -40,7 +38,6 @@ export class ResultsBookEditionService {
     private readonly officials: Pick<ChampionshipOfficials, 'entries' | 'active'>,
     private readonly claims: Pick<RecordClaimService, 'forBook'>,
     private readonly source: Pick<IResultsBookSource, 'build'>,
-    private readonly files: ArchiveFileGateway,
     private readonly documentExporter: IResultsBookDocumentExporter,
     private readonly signing: IOfficialSigningPolicy,
     private readonly publicationChanged: (championshipId: string, bookId: string) => void,
@@ -236,7 +233,7 @@ export class ResultsBookEditionService {
 
   async exportBook(
     bookId: string,
-    format: 'JSON' | ResultsBookDocumentFormat = 'JSON',
+    format: ResultsBookDocumentFormat = 'JSON',
     purpose: 'DISTRIBUTION' | 'ARCHIVE' = 'DISTRIBUTION',
   ) {
     const book = this.repository.findBookById(bookId);
@@ -250,7 +247,7 @@ export class ResultsBookEditionService {
 
   private async recordFileAttempt(
     bookId: string,
-    format: 'JSON' | ResultsBookDocumentFormat,
+    format: ResultsBookDocumentFormat,
     purpose: 'REVIEW' | 'DISTRIBUTION' | 'ARCHIVE',
     write: () => Promise<ResultsBookExportResult>,
   ) {
@@ -276,7 +273,7 @@ export class ResultsBookEditionService {
   private async writeCertifiedBook(
     book: ResultsBookVersion,
     finalization: ResultsBookFinalization,
-    format: 'JSON' | ResultsBookDocumentFormat,
+    format: ResultsBookDocumentFormat,
     purpose: 'ARCHIVE' | 'DISTRIBUTION',
   ): Promise<ResultsBookExportResult> {
     const commit =
@@ -295,20 +292,7 @@ export class ResultsBookEditionService {
     const document = this.bookDocument(book, finalization.officialName, finalization.statement, {
       finalizedAt: finalization.finalizedAt.toISOString(),
     });
-    if (format !== 'JSON') {
-      return this.documentExporter.export(document, format, fileName, commit);
-    }
-    const destination = await this.files.chooseResultsBookDestination(fileName);
-    if (!destination) return { status: 'CANCELLED' };
-    const output = `${JSON.stringify(document)}\n`;
-    await this.files.writeUtf8Atomic(destination, output, commit);
-    return {
-      status: 'COMPLETED',
-      path: destination,
-      fileName: basename(destination),
-      sizeBytes: Buffer.byteLength(output),
-      sha256: createHash('sha256').update(output).digest('hex'),
-    };
+    return this.documentExporter.export(document, format, fileName, commit);
   }
 
   private bookDocument(

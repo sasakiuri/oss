@@ -53,7 +53,7 @@ describe('ResultsBookEditionService', () => {
   });
 
   it('keeps independent export outcomes on the certified input, including an unconfirmed file write', async () => {
-    const { service, repository, files, documentExporter } = setup();
+    const { service, repository, written, documentExporter } = setup();
     await appointCertifiers(service);
     const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
     for (const signer of book.requiredSigners) {
@@ -86,7 +86,7 @@ describe('ResultsBookEditionService', () => {
     await service.exportBook(book.id, 'PDF');
     rejectFirst(Object.assign(new Error('Private output path'), { code: 'EACCES' }));
     await expect(first).rejects.toThrow('Private output path');
-    vi.mocked(files.chooseResultsBookDestination).mockResolvedValueOnce(null);
+    documentExporter.export.mockResolvedValueOnce({ status: 'CANCELLED' });
     await expect(service.exportBook(book.id)).resolves.toEqual({ status: 'CANCELLED' });
     expect(history()).toMatchObject([
       { status: 'CANCELLED', format: 'JSON', sha256: null, error: null },
@@ -101,7 +101,9 @@ describe('ResultsBookEditionService', () => {
       throw new Error('Receipt storage unavailable');
     });
     await expect(service.exportBook(book.id)).rejects.toThrow('Receipt storage unavailable');
-    expect(files.writeUtf8Atomic).toHaveBeenCalledTimes(1);
+    // The cancelled export saved nothing; the last one saved its file before the receipt failed.
+    expect(documentExporter.export.mock.calls.map(([, format]) => format)).toEqual(['JSON', 'JSON']);
+    expect(written.content).not.toBe('');
     expect(history()[0]).toMatchObject({ status: 'UNCONFIRMED', sha256: null });
   });
 
