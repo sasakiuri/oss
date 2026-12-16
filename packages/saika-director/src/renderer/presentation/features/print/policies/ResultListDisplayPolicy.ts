@@ -8,6 +8,17 @@ export interface ResultListDisplayPolicy {
   readonly totalSeries: number;
 }
 
+/** The publication state a results list prints with its results. */
+export interface ResultListCertification {
+  readonly status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
+  readonly postedAt: string | null;
+  readonly protestEndsAt: string | null;
+  readonly approvalOfficialName: string | null;
+  readonly publicationCurrent: boolean;
+  readonly protestPending?: boolean;
+  readonly referenceOnly?: boolean;
+}
+
 export function createResultListDisplayPolicy(input: {
   scoringPrecision: number;
   totalSeries: number;
