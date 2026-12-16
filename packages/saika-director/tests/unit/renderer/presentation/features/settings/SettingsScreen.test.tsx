@@ -361,4 +361,25 @@ describe('SettingsScreen', () => {
     expect(reminderSwitch).toHaveAttribute('aria-checked', 'true');
     expect(reminderSwitch).toHaveTextContent('Enabled');
   });
+
+  it('keeps every settings panel mounted and hides the unselected ones', async () => {
+    render(<SettingsScreen />);
+    await screen.findByRole('button', { name: 'External' });
+    const ids = ['network', 'competition', 'vista', 'backups', 'updates'];
+
+    for (const selected of ids) {
+      fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${selected}$`, 'i') }));
+      const panels = screen.getAllByRole('tabpanel', { hidden: true });
+      expect(panels.map((panel) => panel.id)).toEqual(ids.map((id) => `settings-${id}-panel`));
+      for (const [index, panel] of panels.entries()) {
+        const id = ids[index]!;
+        const hidden = id === selected ? '' : ' hidden=""';
+        expect(panel.outerHTML).toMatch(
+          new RegExp(
+            `^<div id="settings-${id}-panel" role="tabpanel" aria-labelledby="settings-${id}-tab" tabindex="0"${hidden}>`,
+          ),
+        );
+      }
+    }
+  });
 });
