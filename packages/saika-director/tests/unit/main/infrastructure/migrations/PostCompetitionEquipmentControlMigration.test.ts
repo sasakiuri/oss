@@ -76,4 +76,37 @@ describe('migration063PostCompetitionEquipmentControl', () => {
       database.prepare('DELETE FROM post_competition_equipment_check_entries WHERE check_id = ?').run(selected.id),
     ).toThrow('append-only');
   });
+
+  it('snapshots the selected participant of the event and refuses one outside it', () => {
+    const service = new PostCompetitionEquipmentControlService(
+      new SqlitePostCompetitionEquipmentCheckRepository(database),
+      new SqliteEquipmentControlSubjectSource(database),
+      () => new Date('2026-09-07T01:00:30.000Z'),
+    );
+    const select = (event: string, participant: string) =>
+      service.select({
+        championshipId,
+        eventId: event,
+        participantIds: [participant],
+        selectionBasis: 'RANDOM_DRAW',
+        selectionStatement: 'Drawn after Qualification.',
+        selectedBy: 'EC Jury A',
+        selectedAt: '2026-09-07T01:00:00.000Z',
+      });
+
+    expect(() => select(crypto.randomUUID(), participantId)).toThrow(
+      `Participant ${participantId} does not belong to the selected event and Championship`,
+    );
+    expect(select(eventId, participantId)[0]).toMatchObject({
+      championshipId,
+      eventId,
+      eventName: '10m Air Pistol Women',
+      eventType: 'AP60W',
+      round: 'Qualification',
+      participantId,
+      athleteName: 'Athlete One',
+      startNumber: '101',
+      gender: 'F',
+    });
+  });
 });
