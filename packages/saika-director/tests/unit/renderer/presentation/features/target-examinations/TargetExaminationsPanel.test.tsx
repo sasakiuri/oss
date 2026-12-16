@@ -62,6 +62,37 @@ describe('TargetExaminationsPanel', () => {
     );
   });
 
+  it.each([
+    [
+      { status: 'OPEN', evidenceHoldActive: true },
+      ['Note', 'Jury / RTS decision', 'Release evidence hold', 'Void case'],
+      true,
+    ],
+    [
+      { status: 'OPEN', evidenceHoldActive: false },
+      ['Note', 'Jury / RTS decision', 'Reinstate evidence hold', 'Close case', 'Void case'],
+      true,
+    ],
+    [{ status: 'CLOSED', evidenceHoldActive: false }, ['Reopen case and reinstate hold', 'Void case'], false],
+  ] as const)('offers the actions and evidence import of a %j case', async (state, labels, evidenceOpen) => {
+    listByScope.mockResolvedValue(ok([caseFixture(state)]));
+    render(<TargetExaminationsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+    const action = screen.getByLabelText('Action') as HTMLSelectElement;
+    expect([...action.options].map((option) => option.textContent)).toEqual(labels);
+    expect(screen.getByRole('button', { name: 'Add evidence' }).hasAttribute('disabled')).toBe(!evidenceOpen);
+  });
+
+  it('offers no action on a void case', async () => {
+    listByScope.mockResolvedValue(ok([caseFixture({ status: 'VOID', evidenceHoldActive: false })]));
+    render(<TargetExaminationsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
+
+    expect((await screen.findAllByText('Void')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Record action' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add evidence' })).not.toBeInTheDocument();
+  });
+
   it('opens a Lane case with independent competition and event scope links', async () => {
     listByScope.mockResolvedValueOnce(ok([]));
     render(
