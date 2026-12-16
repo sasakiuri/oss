@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 import type { VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 import { createVistaHost, type VistaServer } from '@sasakiuri/saika-protocol/vista-node';
-import { z } from 'zod';
 
-import { VISTA_DISPLAY_PATH } from '../shared/displayPaths';
-import { ScreenConfigSchema, type NodeState } from '../shared/model';
+import type { NodeState } from '../shared/model';
 
-import { OwnerSchema, type DisplayState } from './DisplayState';
+import { DISPLAY_REQUEST, OwnerSchema, VISTA_DISPLAY_PATH } from './displayRequests';
+import type { DisplayState } from './DisplayState';
 import { messageOf, withoutController } from './document';
 import type { LocalScreens } from './LocalScreens';
 
@@ -105,11 +104,11 @@ export class DisplayServer {
     const owner = OwnerSchema.parse(input);
     this.state.assertOwner(owner);
     if (path === VISTA_DISPLAY_PATH.apply) {
-      const body = OwnerSchema.extend({ config: ScreenConfigSchema }).parse(input);
+      const body = DISPLAY_REQUEST[path].parse(input);
       await this.screens.apply(body.config, { owner, secret: authoritySecret });
     } else if (path === VISTA_DISPLAY_PATH.frame) await this.state.receiveFrame(input, authoritySecret);
     else if (path === VISTA_DISPLAY_PATH.identify || path === VISTA_DISPLAY_PATH.remove) {
-      const body = OwnerSchema.extend({ screenId: z.string().min(1) }).parse(input);
+      const body = DISPLAY_REQUEST[path].parse(input);
       if (path === VISTA_DISPLAY_PATH.identify) this.screens.identify(body.screenId);
       else await this.screens.remove(body.screenId, { owner, secret: authoritySecret });
     } else if (path === VISTA_DISPLAY_PATH.release) {
