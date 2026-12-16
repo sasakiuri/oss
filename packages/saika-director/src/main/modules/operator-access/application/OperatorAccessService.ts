@@ -41,6 +41,7 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
   private readonly sessions = new Map<number, { accountId: string; expiresAt: number }>();
   private readonly attempts = new Map<string, { count: number; until: number }>();
   private readonly context = new AsyncLocalStorage<OperatorAccount | null>();
+  private readonly listeners = new Set<() => void>();
   constructor(
     private readonly store: IOperatorAccessStore,
     private readonly access: OperatorAccessPolicy,
@@ -49,6 +50,15 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     private readonly hashCost = passwordHashCost,
   ) {}
 
+  /**
+   * Calls `listener` after anything that can change a window's status: a sign-in or sign-out, an authorized operation
+   * that extends a session, an account change and a change of the sign-in requirement. Expiry itself is noticed when a
+   * status is read. Returns the unsubscribe function.
+   */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
   currentActor(): OperatorAccount | null {
     return this.context.getStore() ?? null;
   }
@@ -88,16 +98,19 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     }
     this.attempts.delete(key);
     this.sessions.set(senderId, { accountId: account.id, expiresAt: this.now() + sessionDurationMs });
+    this.changed();
     return this.status(senderId);
   }
   signOut(senderId: number) {
     this.sessions.delete(senderId);
+    this.changed();
     return this.status(senderId);
   }
   setEnabled(senderId: number, enabled: boolean) {
     this.assertAdmin(senderId);
     this.audit(this.actor(senderId), 'operatorAccess.setEnabled', 'ACCEPTED');
     this.store.setEnabled(enabled);
+    this.changed();
     return this.status(senderId);
   }
   setEnabledForCurrentActor(enabled: boolean): void {
@@ -107,6 +120,7 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
       throw new Error('Create and sign in as an administrator before changing access control');
     this.audit(publicAccount(account), 'operatorAccess.setEnabled', 'ACCEPTED');
     this.store.setEnabled(enabled);
+    this.changed();
   }
   administration(senderId: number) {
     this.assertAdmin(senderId);
@@ -146,6 +160,7 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     this.store.saveAccount(account);
     for (const [id, session] of this.sessions) if (session.accountId === account.id) this.sessions.delete(id);
     if (bootstrap) this.sessions.set(senderId, { accountId: account.id, expiresAt: this.now() + sessionDurationMs });
+    this.changed();
     return this.status(senderId);
   }
   async invoke<T>(invocation: IpcInvocation, next: () => Promise<T>): Promise<T> {
@@ -160,7 +175,10 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
       this.audit(actor, operation, 'DENIED');
       throw new Error('Sign in with an operator account authorized for this operation');
     }
-    if (actor) this.sessions.get(invocation.senderId)!.expiresAt = this.now() + sessionDurationMs;
+    if (actor) {
+      this.sessions.get(invocation.senderId)!.expiresAt = this.now() + sessionDurationMs;
+      this.changed();
+    }
     if (!this.store.enabled() && !actor) return this.context.run(null, next);
     this.audit(actor, operation, 'ACCEPTED');
     try {
@@ -181,6 +199,9 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
       return null;
     }
     return publicAccount(account);
+  }
+  private changed() {
+    for (const listener of this.listeners) listener();
   }
   private assertAdmin(senderId: number) {
     if (!this.actor(senderId)?.permissions.includes('ADMIN'))

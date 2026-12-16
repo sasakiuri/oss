@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEvent } from '@/renderer/presentation/hooks/useEvent';
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 import { operatorAccessService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  OperatorAccount,
-  OperatorAccessStatus,
-  OperatorAuditEntry,
-  OperatorPermission,
-} from '@/shared/ipc/contracts';
+import type { OperatorAccount, OperatorAuditEntry, OperatorPermission } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { Input } from '../shared/common/Input';
 import { Modal } from '../shared/common/Modal';
@@ -25,8 +22,10 @@ const officialRoles: [OperatorAccount['officialRoles'][number], string][] = [
 ];
 const blank: OperatorAccount = { id: '', name: '', permissions: [], officialRoles: [], disabled: false };
 
+/** Shows and changes the window's operator session, and keeps the operator session store current. */
 export function OperatorAccessPanel() {
-  const [status, setStatus] = useState<OperatorAccessStatus | null>(null);
+  const status = useOperatorSessionStore((state) => state.status);
+  const setStatus = useOperatorSessionStore((state) => state.setStatus);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,17 +58,18 @@ export function OperatorAccessPanel() {
     } catch (error) {
       if (current === generation.current) setError(errorMessage(error));
     }
-  }, [open]);
+  }, [open, setStatus]);
   useEffect(() => {
     void load();
-    const interval = setInterval(() => {
-      if (!busyRef.current) void load();
-    }, 30_000);
     return () => {
-      clearInterval(interval);
       generation.current++;
     };
   }, [load]);
+  // Main sends the window's status when its operator, the sign-in requirement or the account setup changes, also
+  // when the session expires. A command in progress loads the status when it ends.
+  useEvent('operatorSessionChanged', () => {
+    if (!busyRef.current) void load();
+  });
   async function run(operation: () => ReturnType<typeof operatorAccessService.signIn>) {
     window.dispatchEvent(new Event('saika-operator-session-change'));
     generation.current++;
