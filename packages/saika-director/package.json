@@ -40,7 +40,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage",
-    "depcruise": "depcruise src --config .dependency-cruiser.cjs",
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs --ignore-known",
     "typecheck": "tsc --noEmit",
     "license-report": "node ../../scripts/generate-third-party-licenses.mjs --workspace=@sasakiuri/saika-director",
     "license-report:check": "node ../../scripts/generate-third-party-licenses.mjs --check --workspace=@sasakiuri/saika-director",

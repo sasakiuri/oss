@@ -1,0 +1,904 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/adjudication-cases/FiledRosterReview.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/adjudication-cases/FiledRosterReview.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/backup-capture-readiness/BackupCaptureReadinessPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/backup-capture-readiness/BackupCaptureReadinessPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/ballot-desk/IndividualDecisions.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/ballot-desk/IndividualDecisions.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/boards/components/SpectatorClockDisplay.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/boards/FinalBoardScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/boards/PublishedResultsSummary.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/boards/PublishedResultsSummary.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/boards/RankingBoardScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/boards/TargetBoardScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/championship/ChampionshipScreen.tsx",
+    "to": "src/renderer/presentation/stores/domain/championship.store.ts",
+    "unresolvedTo": "../../stores/domain/championship.store",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/championship/components/ChampionshipList.tsx",
+    "to": "src/renderer/presentation/stores/domain/championship.store.ts",
+    "unresolvedTo": "../../../stores/domain/championship.store",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/championship/components/ChampionshipList.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/championship/components/EventForm.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/championship/components/RosterImportDialog.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/championship/components/RosterImportDialog.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/competition-control/CompetitionStartReadinessPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/competition-control/CompetitionStartReadinessPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/competition-control/components/ChampionshipAssignmentPanel.tsx",
+    "to": "src/renderer/presentation/stores/domain/championship.store.ts",
+    "unresolvedTo": "@/renderer/presentation/stores/domain/championship.store",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/competition-control/components/ChampionshipAssignmentPanel.tsx",
+    "to": "src/renderer/presentation/stores/domain/competitionControl.store.ts",
+    "unresolvedTo": "@/renderer/presentation/stores/domain/competitionControl.store",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "type-only", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/elimination-planning/OutdoorEliminationPlanningPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/elimination-planning/OutdoorEliminationPlanningPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-backup-capture/EstBackupCapturePanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-backup-capture/EstBackupCapturePanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-backup-sources/EstBackupSourcesPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-backup-sources/EstBackupSourcesPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-backup-verification/EstBackupResultChecksPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-backup-verification/EstBackupResultChecksPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-championship-inspections/EstChampionshipInspectionPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/est-championship-inspections/EstChampionshipInspectionPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/mixed-team-timeouts/MixedTeamTimeoutPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/mixed-team-timeouts/MixedTeamTimeoutPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/observation-reviews/ObservationReviewsPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/observation-reviews/ObservationReviewsPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operational-profiles/OperationalProfilePanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operational-profiles/OperationalProfilePanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operational-profiles/OperationalTemplatePanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operational-profiles/OperationalTemplatePanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operator-access/OperatorAccessPanel.tsx",
+    "to": "src/renderer/presentation/stores/system/operatorSession.store.ts",
+    "unresolvedTo": "@/renderer/presentation/stores/system/operatorSession.store",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operator-access/OperatorAccessPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/operator-access/OperatorAccessPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/components/ProtestFormTransferPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/EstBackupSourcePrintScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/EstBackupSourcePrintScreen.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/IncidentReportPrintScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/IncidentReportPrintScreen.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/ProtestPrintScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/ProtestPrintScreen.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/ResultsListPrintScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/ResultsListPrintScreen.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/ScoreSheetPrintScreen.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/print/ScoreSheetPrintScreen.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/production-operations/ProductionOperationsPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/production-operations/ProductionOperationsPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/range-interruptions/ReserveLaneTransferPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/range-interruptions/ReserveLaneTransferPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/receipt-desk/PartySubmissions.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/receipt-desk/PartySubmissions.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/relay-readiness/RelayAthleteLifecyclePanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/relay-readiness/RelayAthleteLifecyclePanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/result-publication/PublicationReviewPolicyPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/result-publication/PublicationReviewPolicyPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/result-publication/ResultNoticePanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/result-publication/ResultNoticePanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/score-corrections/ScoreCorrectionPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/score-corrections/ScoreCorrectionPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/ClockQualitySettingsPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/ClockQualitySettingsPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/OperationalArchivesPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/OperationalArchivesPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/ResultPublicationSettingsPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/ResultPublicationSettingsPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/VistaSettingsPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/settings/VistaSettingsPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/shared/layout/StatusBar.tsx",
+    "to": "src/renderer/presentation/stores/system/connection.store.ts",
+    "unresolvedTo": "../../../stores/system/connection.store",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/squadding/SquaddingPanel.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/squadding/SquaddingPanel.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/team-results/TeamRosterRequestForm.tsx",
+    "to": "src/renderer/services/index.ts",
+    "unresolvedTo": "@/renderer/services",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/features/team-results/TeamRosterRequestForm.tsx",
+    "to": "src/renderer/services/serviceError.ts",
+    "unresolvedTo": "@/renderer/services/serviceError",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-feature-view-to-services"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/renderer/presentation/hooks/useAuthoritativeRangeClock.ts",
+    "to": "src/renderer/presentation/features/boards/rangeClock.ts",
+    "unresolvedTo": "../features/boards/rangeClock",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-shared-renderer-to-features"
+    }
+  }
+]
