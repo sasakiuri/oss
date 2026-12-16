@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { incidentReportsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { RangeIncidentReportDto } from '@/shared/ipc/contracts';
 
 /**
@@ -9,33 +10,15 @@ import type { RangeIncidentReportDto } from '@/shared/ipc/contracts';
  * report ID nothing is read. A response for a replaced report changes nothing.
  */
 export function useIncidentReportPrint(reportId: string | undefined) {
-  const [report, setReport] = useState<RangeIncidentReportDto | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const query = useScopedQuery<RangeIncidentReportDto>(reportId ?? '', {
+    fetch: async () => {
+      if (!reportId) throw new Error('No Range Incident Report was specified');
+      return unwrap(await incidentReportsService.getById({ reportId }));
+    },
+    setError,
+    failure: 'Failed to load the incident report',
+  });
 
-  useEffect(() => {
-    if (!reportId) {
-      setError('No Range Incident Report was specified');
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    void incidentReportsService
-      .getById({ reportId })
-      .then((response) => {
-        if (cancelled) return;
-        setReport(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(errorMessage(caught, 'Failed to load the incident report'));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reportId]);
-
-  return { report, loading, error };
+  return { report: query.data, loading: query.loading, error };
 }
