@@ -7,6 +7,7 @@ import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { deskCommandIdentity } from '../shared/desk/deskCommand';
 import { HearingRecord } from './HearingRecord';
 
 const unavailable = {
@@ -63,8 +64,7 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
     if (!app || review.state !== 'READY') return;
     setPending({
       context: session.context,
-      commandId: crypto.randomUUID(),
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      ...deskCommandIdentity(),
       caseId: review.caseId,
       proposalId: review.proposalId,
       proposalDigest: review.proposalDigest,
