@@ -43,6 +43,13 @@ export const SnapshotEntrySchema = z.object({
   error: z.string().nullable(),
 });
 export type SnapshotEntry = z.infer<typeof SnapshotEntrySchema>;
+/** Main shows live data received longer ago than this as stale ("Updates have stopped"). */
+export const LIVE_DATA_MAX_AGE_MS = 4000;
+/**
+ * The windows' own limit for live data, for when main's next state does not arrive. It is a second longer than
+ * main's, so that a window does not mark stale what main still reports as live.
+ */
+export const SHOWN_LIVE_DATA_MAX_AGE_MS = LIVE_DATA_MAX_AGE_MS + 1000;
 /** A competition subject of one source, as selected for a screen or received in a snapshot. */
 export type SubjectRef = Pick<Selection, 'sourceId' | 'subjectId'>;
 export const sameSubject = (a: SubjectRef, b: SubjectRef): boolean =>
