@@ -3,8 +3,7 @@
 
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
-
-import type { CompetitionStateDto, CompetitionTypeDto } from './dto';
+import type { CompetitionStateDto, CompetitionTypeDto } from '@/shared/ipc/contracts';
 
 /** Input for the start competition command */
 export interface StartCompetitionInput {

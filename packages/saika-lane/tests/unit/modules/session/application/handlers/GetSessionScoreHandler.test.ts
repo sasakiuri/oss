@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GetSessionScoreInput } from '@/main/modules/session';
-import type { SessionScoreDto } from '@/main/modules/session/application/dto';
 import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
@@ -11,6 +10,7 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
+import type { SessionScoreDto } from '@/shared/ipc/contracts';
 
 describe('createGetSessionScoreHandler', () => {
   let handler: QueryHandler<GetSessionScoreInput, SessionScoreDto>;

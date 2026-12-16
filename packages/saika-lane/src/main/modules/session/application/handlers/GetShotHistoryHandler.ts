@@ -5,8 +5,8 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import type { IShotObservationRepository } from '@/main/modules/shot-observation/domain/IShotObservationRepository';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import type { ShotDto, ShotHistoryDto } from '@/shared/ipc/contracts';
 
-import type { ShotDto, ShotHistoryDto } from '../dto';
 import type { GetShotHistoryInput } from '../tokens';
 import { toShotDto } from '../toShotDto';
 
