@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CheckCircle2, Megaphone, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
-
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { eliminationPlanningService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { OutdoorEliminationPlanDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 
+import { useOutdoorEliminationPlans } from './useOutdoorEliminationPlans';
+
 export function OutdoorEliminationPlanningPanel({ eventId }: { eventId: string }) {
-  const [plans, setPlans] = useState<OutdoorEliminationPlanDto[]>([]);
   const [capacity, setCapacity] = useState('');
   const [firstPoint, setFirstPoint] = useState('1');
   const [unavailable, setUnavailable] = useState('');
@@ -19,78 +15,11 @@ export function OutdoorEliminationPlanningPanel({ eventId }: { eventId: string }
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Checked against the published start list and current range capacity.');
   const [waive, setWaive] = useState(false);
-  const { busy, error, setError, run: perform } = useAsyncAction();
-  const latest = plans.at(-1) ?? null;
-
-  const load = useCallback(async () => {
-    try {
-      setPlans(unwrap(await eliminationPlanningService.list({ eventId })));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const run = (operation: () => Promise<OutdoorEliminationPlanDto>) =>
-    perform(async () => {
-      const updated = await operation();
-      setPlans((current) => {
-        const without = current.filter((plan) => plan.id !== updated.id);
-        return [...without, updated];
-      });
-    });
-
-  const create = async () => {
-    const pointCount = Number(capacity);
-    const firstFiringPoint = Number(firstPoint);
-    const unavailableFiringPoints = unavailable.trim()
-      ? unavailable
-          .trim()
-          .split(/[\s,]+/)
-          .map(Number)
-      : [];
-    if (
-      ![firstFiringPoint, pointCount, ...unavailableFiringPoints].every(
-        (number) => Number.isSafeInteger(number) && number > 0,
-      )
-    ) {
-      setError('Enter positive whole numbers for venue capacity and firing points.');
-      return;
-    }
-    await run(async () => {
-      const response = await eliminationPlanningService.create({
-        eventId,
-        venueCapacity: { firstFiringPoint, pointCount, unavailableFiringPoints },
-        createdBy: createdBy.trim(),
-        ...(waive
-          ? {
-              waiver: {
-                authorityRole: 'TECHNICAL_DELEGATE' as const,
-                officialName: officialName.trim(),
-                reason: 'SCHEDULE_LIMITATIONS' as const,
-                statement: statement.trim(),
-              },
-            }
-          : {}),
-      });
-      return unwrap(response);
-    });
-  };
-
-  const append = async (action: 'approve' | 'announceQuotas' | 'voidPlan') => {
-    if (!latest || !officialName.trim() || !statement.trim()) return;
-    await run(async () => {
-      const response = await eliminationPlanningService[action]({
-        planId: latest.id,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      });
-      return unwrap(response);
-    });
-  };
+  const { latest, busy, error, load, ...commands } = useOutdoorEliminationPlans(eventId);
+  const create = () =>
+    commands.create({ capacity, firstPoint, unavailable, createdBy, waive, officialName, statement });
+  const append = (action: 'approve' | 'announceQuotas' | 'voidPlan') =>
+    commands.append(action, { officialName, statement });
 
   return (
     <div className="space-y-4">
