@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { competitionContract } from '@/shared/ipc/contracts';
 
 import {
@@ -30,21 +30,7 @@ import {
   StartStageToken,
 } from './application/tokens';
 
-type CompetitionDeps =
-  | 'membership'
-  | 'safetyStopControl'
-  | 'startup'
-  | 'commandBus'
-  | 'queryBus'
-  | 'eventBus'
-  | 'sessionRepository'
-  | 'competitionRepository'
-  | 'ipcRouter'
-  | 'timerService'
-  | 'competitionInterruptionControl'
-  | 'competitionTypes';
-
-export const competitionModule: ModuleDefinition<CompetitionDeps> = {
+export const competitionModule = defineModule({
   name: 'competition',
   deps: [
     'membership',
@@ -59,7 +45,7 @@ export const competitionModule: ModuleDefinition<CompetitionDeps> = {
     'timerService',
     'competitionInterruptionControl',
     'competitionTypes',
-  ] as const,
+  ],
   register({
     membership,
     safetyStopControl,
@@ -189,4 +175,4 @@ export const competitionModule: ModuleDefinition<CompetitionDeps> = {
 
     ipcRouter.register(competitionContract, competitionHandlers);
   },
-};
+});

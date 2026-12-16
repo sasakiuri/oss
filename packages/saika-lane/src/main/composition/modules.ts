@@ -8,8 +8,7 @@ import { settingsModule } from '@/main/modules/settings/settings.module';
 import { targetModule } from '@/main/modules/target/target.module';
 import { timedTargetModule } from '@/main/modules/timed-target';
 import { vistaModule } from '@/main/modules/vista/vista.module';
-
-import type { ModuleDefinition } from './ModuleDefinition';
+import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 
 /** Registration order is explicit because modules install handlers consumed by later modules. */
 export const laneModules = [

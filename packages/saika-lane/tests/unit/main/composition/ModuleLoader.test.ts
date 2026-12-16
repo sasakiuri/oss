@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ModuleDefinition, ServiceRegistry } from '@/main/composition/ModuleDefinition';
 import { ModuleLoader } from '@/main/composition/ModuleLoader';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
+import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 
 // ---------- logger mock ----------
 

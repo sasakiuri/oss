@@ -2,11 +2,11 @@
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
 
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { DirectorProgression } from '@/main/modules/competition/application/DirectorProgression';
 import { DirectorShootOff } from '@/main/modules/competition/application/DirectorShootOff';
 import { DirectorTimedTarget } from '@/main/modules/competition/application/DirectorTimedTarget';
 import { currentLaneSafetyState } from '@/main/modules/safety-stop';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { mqttContract } from '@/shared/ipc/contracts';
 
 import { BroadcastCommandHandler } from './application/commands/BroadcastCommandHandler';
@@ -42,39 +42,6 @@ import { commandAuthorizationPolicyFromEnvironment } from './domain/CommandAutho
 import { laneSignalIpcHandlers } from './infra/LaneSignalIpcHandlers';
 import { MqttClientService } from './infra/MqttClientService';
 
-type MqttDeps =
-  | 'membership'
-  | 'laneAssignments'
-  | 'startup'
-  | 'eventBus'
-  | 'ipcRouter'
-  | 'laneIdentity'
-  | 'settingsStore'
-  | 'queryBus'
-  | 'commandBus'
-  | 'competitionRepository'
-  | 'competitionTypes'
-  | 'timerService'
-  | 'competitionInterruptionControl'
-  | 'competitionShootOffControl'
-  | 'qualificationRecoveryControl'
-  | 'qualificationRecoveryAdjudicationControl'
-  | 'qualificationRecoverySettlementControl'
-  | 'safetyStopControl'
-  | 'reserveTransferControl'
-  | 'malfunctionFiringControl'
-  | 'rangeOfficerRequestService'
-  | 'qualificationMalfunctionSignalService'
-  | 'qualificationMalfunctionContextSource'
-  | 'estComplaintSignalService'
-  | 'estComplaintContextSource'
-  | 'timingProfileService'
-  | 'timedTargetControl'
-  | 'qualificationRecoveryShotOutbox'
-  | 'competitionShootOffShotOutbox'
-  | 'shotObservationEvidenceOutbox'
-  | 'sessionRepository';
-
 function mqttCredentialsFromEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
 ): { username: string; password: string } | undefined {
@@ -87,7 +54,7 @@ function mqttCredentialsFromEnvironment(
   return { username, password };
 }
 
-export const mqttModule: ModuleDefinition<MqttDeps> = {
+export const mqttModule = defineModule({
   name: 'mqtt',
   deps: [
     'membership',
@@ -121,7 +88,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     'shotObservationEvidenceOutbox',
     'timingProfileService',
     'sessionRepository',
-  ] as const,
+  ],
   register({
     membership,
     laneAssignments,
@@ -489,4 +456,4 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
 
     ipcRouter.register(mqttContract, handlers);
   },
-};
+});
