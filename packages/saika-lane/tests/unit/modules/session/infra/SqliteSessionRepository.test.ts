@@ -6,9 +6,16 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
+import { Series } from '@/main/modules/session/domain/Series';
 import { Session } from '@/main/modules/session/domain/Session';
 import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+
+import {
+  shotWithEveryField,
+  shotWithoutOptionalFields,
+  shotWithZeroDeviceScore,
+} from '../../../../helpers/storedShots';
 
 describe('SqliteSessionRepository', () => {
   let db: Database.Database;
@@ -449,6 +456,123 @@ describe('SqliteSessionRepository', () => {
       expect(found?.shotCount).toBe(1);
       // Sighting shot seriesNumber = 0
       expect(found?.allShots[0]?.seriesNumber).toBe(0);
+    });
+  });
+
+  describe('stored shot rows', () => {
+    const storedSession = () =>
+      Session.reconstruct({
+        id: 'session-rows',
+        discipline: Discipline.airRifle10m(),
+        mode: Mode.match(),
+        series: [Series.create(1).addScore(new Score(0)).addScore(new Score(98))],
+        allShots: [shotWithEveryField(), shotWithoutOptionalFields(), shotWithZeroDeviceScore()],
+        startedAt: new Date('2026-12-17T01:00:00.000Z'),
+        finishedAt: null,
+        scoringMode: 'DECIMAL',
+      });
+    const expectedRows = [
+      {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        sessionId: 'session-rows',
+        shotNumber: 1,
+        seriesNumber: 0,
+        impactPointX: 1.25,
+        impactPointY: -0.5,
+        score: 104,
+        innerTen: 1,
+        timestamp: '2026-12-17T01:00:01.000Z',
+        mode: 'SIGHTING',
+        deviceScore: 103,
+        calculatedScore: 105,
+        receivedAt: '2026-12-17T01:00:01.020Z',
+        observationId: 'bbbbbbbb-0000-4000-8000-000000000001',
+        targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
+        scoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
+        competitionContext:
+          '{"competitionId":"competition-1","stageIndex":0,"seriesIndex":2,"athleteModeObserved":true}',
+      },
+      {
+        id: 'aaaaaaaa-0000-4000-8000-000000000002',
+        sessionId: 'session-rows',
+        shotNumber: 2,
+        seriesNumber: 1,
+        impactPointX: null,
+        impactPointY: null,
+        score: 0,
+        innerTen: 0,
+        timestamp: '2026-12-17T01:00:02.000Z',
+        mode: 'MATCH',
+        deviceScore: null,
+        calculatedScore: 0,
+        receivedAt: '2026-12-17T01:00:02.000Z',
+        observationId: null,
+        targetProfileId: null,
+        scoringGaugeProfileId: null,
+        competitionContext: null,
+      },
+      {
+        id: 'aaaaaaaa-0000-4000-8000-000000000003',
+        sessionId: 'session-rows',
+        shotNumber: 3,
+        seriesNumber: 1,
+        impactPointX: 0,
+        impactPointY: 0,
+        score: 98,
+        innerTen: 0,
+        timestamp: '2026-12-17T01:00:03.000Z',
+        mode: 'MATCH',
+        deviceScore: 0,
+        calculatedScore: 98,
+        receivedAt: '2026-12-17T01:00:03.000Z',
+        observationId: null,
+        targetProfileId: null,
+        scoringGaugeProfileId: null,
+        competitionContext: '{"competitionId":"competition-1","stageIndex":1,"seriesIndex":0}',
+      },
+    ];
+    const storedRows = () => db.prepare('SELECT * FROM shots ORDER BY shotNumber').all();
+
+    it('writes every shot field to its column on a full save and reads the same shots back', async () => {
+      const session = storedSession();
+      await repository.save(session);
+
+      expect(storedRows()).toEqual(expectedRows);
+      expect(db.prepare('SELECT * FROM sessions').all()).toEqual([
+        {
+          id: 'session-rows',
+          discipline: 'AIR_RIFLE_10M',
+          mode: 'MATCH',
+          startedAt: '2026-12-17T01:00:00.000Z',
+          finishedAt: null,
+          scoringMode: 'DECIMAL',
+        },
+      ]);
+      expect((await repository.findById('session-rows'))!.allShots).toEqual(session.allShots);
+    });
+
+    it('writes the same row for a shot saved on its own', async () => {
+      const session = storedSession();
+      for (const shot of session.allShots) await repository.saveShot(session, shot);
+
+      expect(storedRows()).toEqual(expectedRows);
+      expect((await repository.findById('session-rows'))!.allShots).toEqual(session.allShots);
+    });
+
+    it('rejects a stored profile id that Lane does not know', async () => {
+      await repository.save(storedSession());
+      db.prepare("UPDATE shots SET targetProfileId = 'UNKNOWN' WHERE shotNumber = 1").run();
+      await expect(repository.findById('session-rows')).rejects.toMatchObject({
+        code: 'REPOSITORY_ERROR',
+        cause: { message: 'Unknown persisted target scoring profile: UNKNOWN' },
+      });
+      db.prepare(
+        "UPDATE shots SET targetProfileId = NULL, scoringGaugeProfileId = 'UNKNOWN' WHERE shotNumber = 1",
+      ).run();
+      await expect(repository.findById('session-rows')).rejects.toMatchObject({
+        code: 'REPOSITORY_ERROR',
+        cause: { message: 'Unknown persisted scoring gauge profile: UNKNOWN' },
+      });
     });
   });
 });
