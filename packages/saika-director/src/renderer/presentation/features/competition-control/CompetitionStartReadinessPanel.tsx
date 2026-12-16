@@ -1,10 +1,6 @@
-import { useEffect, useState } from 'react';
-
-import { mqttService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { CompetitionStartReadinessDto } from '@/shared/ipc/contracts';
-
 import { Button } from '../shared/common/Button';
+
+import { useCompetitionStartReadiness } from './useCompetitionStartReadiness';
 
 export function CompetitionStartReadinessPanel({
   competitionId,
@@ -13,40 +9,12 @@ export function CompetitionStartReadinessPanel({
   competitionId: string;
   phase: 'SIGHTING' | 'MATCH';
 }) {
-  const [assessment, setAssessment] = useState<CompetitionStartReadinessDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    setAssessment(null);
-    setError(null);
-    const load = async () => {
-      try {
-        const response = await mqttService.getStartReadiness({ competitionId, phase });
-        if (disposed) return;
-        setAssessment(unwrap(response));
-        setError(null);
-      } catch (caught) {
-        if (disposed) return;
-        setAssessment(null);
-        setError(errorMessage(caught));
-      } finally {
-        if (!disposed) timer = setTimeout(() => void load(), 10_000);
-      }
-    };
-    void load();
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-    };
-  }, [competitionId, phase, refresh]);
-  const current = assessment?.competitionId === competitionId && assessment.phase === phase ? assessment : null;
+  const { current, error, refresh } = useCompetitionStartReadiness(competitionId, phase);
   return (
     <section aria-label="Pre-start checks" className="mt-4 space-y-2 border-t border-vscode-border pt-3 text-xs">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">Pre-start checks: {phase === 'SIGHTING' ? 'sighting' : 'match'}</h3>
-        <Button size="sm" variant="secondary" onClick={() => setRefresh((value) => value + 1)}>
+        <Button size="sm" variant="secondary" onClick={refresh}>
           Refresh checks
         </Button>
       </div>

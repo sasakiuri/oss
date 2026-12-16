@@ -67,50 +67,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/renderer/presentation/features/competition-control/CompetitionStartReadinessPanel.tsx",
-    "to": "src/renderer/services/index.ts",
-    "unresolvedTo": "@/renderer/services",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/renderer/presentation/features/competition-control/CompetitionStartReadinessPanel.tsx",
-    "to": "src/renderer/services/serviceError.ts",
-    "unresolvedTo": "@/renderer/services/serviceError",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/renderer/presentation/features/competition-control/components/ChampionshipAssignmentPanel.tsx",
-    "to": "src/renderer/presentation/stores/domain/championship.store.ts",
-    "unresolvedTo": "@/renderer/presentation/stores/domain/championship.store",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/renderer/presentation/features/competition-control/components/ChampionshipAssignmentPanel.tsx",
-    "to": "src/renderer/presentation/stores/domain/competitionControl.store.ts",
-    "unresolvedTo": "@/renderer/presentation/stores/domain/competitionControl.store",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "type-only", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/renderer/presentation/features/elimination-planning/OutdoorEliminationPlanningPanel.tsx",
     "to": "src/renderer/services/index.ts",
     "unresolvedTo": "@/renderer/services",
