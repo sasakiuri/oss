@@ -4,6 +4,7 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { PublishMqttResultsHandler } from './application/commands/PublishMqttResultsHandler';
 import { PublishMqttFinalResultsHandler } from './application/commands/PublishMqttFinalResultsHandler';
 import { PublishMqttMixedTeamFinalResultsHandler } from './application/commands/PublishMqttMixedTeamFinalResultsHandler';
+import { FileCompetitionResultsHandler } from './application/commands/FileCompetitionResultsHandler';
 import { ConfirmResultsHandler } from './application/commands/ConfirmResultsHandler';
 
 // IPC Contract & response types
@@ -15,12 +16,7 @@ import type {
 } from '@/shared/ipc/contracts';
 
 // Command Tokens (kept for cross-module command dispatch)
-import {
-  PublishMqttResultsToken,
-  PublishMqttFinalResultsToken,
-  PublishMqttMixedTeamFinalResultsToken,
-  ConfirmResultsToken,
-} from './application/tokens';
+import { FileCompetitionResultsToken, ConfirmResultsToken } from './application/tokens';
 
 export const resultsModule = defineModule({
   name: 'results',
@@ -81,11 +77,13 @@ export const resultsModule = defineModule({
     );
     const confirmResultsHandler = new ConfirmResultsHandler(resultRepository);
 
-    commandBus.register(PublishMqttResultsToken, (input) => publishMqttResultsHandler.execute(input));
-    commandBus.register(PublishMqttFinalResultsToken, (input) => publishMqttFinalResultsHandler.execute(input));
-    commandBus.register(PublishMqttMixedTeamFinalResultsToken, (input) =>
-      publishMqttMixedTeamFinalResultsHandler.execute(input),
-    );
+    const fileCompetitionResultsHandler = new FileCompetitionResultsHandler(eventDefinitionReader, {
+      qualification: publishMqttResultsHandler,
+      final: publishMqttFinalResultsHandler,
+      mixedTeamFinal: publishMqttMixedTeamFinalResultsHandler,
+    });
+
+    commandBus.register(FileCompetitionResultsToken, (input) => fileCompetitionResultsHandler.execute(input));
     commandBus.register(ConfirmResultsToken, async (input) => confirmResultsHandler.execute(input));
 
     // 2. IPC Registration — queries through public readers, commands via bus

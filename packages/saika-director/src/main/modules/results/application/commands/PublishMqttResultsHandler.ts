@@ -17,8 +17,8 @@ import type { IResultRepository, SubmittedResultSession } from '../../domain/IRe
 import { Result } from '../../domain/Result';
 import { ResultId } from '../../domain/ResultId';
 import { layoutQualificationScoreSeries } from '../../domain/QualificationScoreLayout';
-import type { PublishMqttResultsCommand, PublishResultsResponse } from './PublishMqttResults';
-import { expectedScoreMode } from './laneScoreSnapshot';
+import { failure, type PublishMqttResultsCommand, type PublishResultsResponse } from './PublishMqttResults';
+import { expectedScoreMode, laneSnapshotFor } from './laneScoreSnapshot';
 import { assembleRankingEvidence, type RankingShotSourceEvidence } from '../../domain/RankingEvidenceAssembler';
 
 function scoreFromX10(value: number): number {
@@ -89,43 +89,27 @@ export class PublishMqttResultsHandler {
 
   async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
     const definition = this.events.find(command.eventId);
-    if (!definition) {
-      return { savedCount: 0, errors: [`Event ${command.eventId} not found`] };
-    }
+    if (!definition) return failure(`Event ${command.eventId} not found`);
     if (definition.id !== command.competitionTypeId) {
-      return {
-        savedCount: 0,
-        errors: [
-          `Event ${command.eventId} uses competition type ${definition.id}, but competition ${command.competitionId} uses ${command.competitionTypeId}`,
-        ],
-      };
+      return failure(
+        `Event ${command.eventId} uses competition type ${definition.id}, but competition ${command.competitionId} uses ${command.competitionTypeId}`,
+      );
     }
-    if (command.lanes.length === 0) {
-      return {
-        savedCount: 0,
-        errors: [`Competition ${command.competitionId} has no Lane result data`],
-      };
-    }
+    if (command.lanes.length === 0) return failure(`Competition ${command.competitionId} has no Lane result data`);
 
     const relayAssignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
       eventId: command.eventId,
       relayNumber: command.relayNumber,
     });
     if (relayAssignments.length === 0) {
-      return {
-        savedCount: 0,
-        errors: [`Event ${command.eventId} relay ${command.relayNumber} has no firing-point assignments`],
-      };
+      return failure(`Event ${command.eventId} relay ${command.relayNumber} has no firing-point assignments`);
     }
     const file = () => this.file(command, definition, relayAssignments);
     try {
       return this.resultRepository.transaction(file);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return {
-        savedCount: 0,
-        errors: [error instanceof ArchivedSourceError ? `Cannot verify archived sources: ${message}` : message],
-      };
+      return failure(error instanceof ArchivedSourceError ? `Cannot verify archived sources: ${message}` : message);
     }
   }
 
@@ -174,8 +158,7 @@ export class PublishMqttResultsHandler {
     const { journalObservations, conflicts, undecoded, resolved } = this.archivedSources(command.competitionId);
     const holds: string[] = [];
     for (const lane of command.lanes) {
-      const athlete = lane.assignment?.competitionId === command.competitionId ? lane.assignment.athlete : null;
-      const score = lane.score?.competitionId === command.competitionId ? lane.score : null;
+      const { athlete, score } = laneSnapshotFor(lane, command.competitionId);
       if (!athlete) {
         errors.push(`Lane ${lane.laneId} has no tournament athlete assigned`);
         continue;
@@ -349,10 +332,7 @@ export class PublishMqttResultsHandler {
       );
       return { savedCount: results.length, errors: holds };
     } catch (error) {
-      return {
-        savedCount: 0,
-        errors: [`Failed to save results: ${error instanceof Error ? error.message : String(error)}`],
-      };
+      return failure(`Failed to save results: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }
