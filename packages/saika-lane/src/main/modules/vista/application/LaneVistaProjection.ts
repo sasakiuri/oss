@@ -97,7 +97,7 @@ export function projectLaneVista(input: {
         sequence: ++sequence,
         x: shot.impactPoint?.x ?? null,
         y: shot.impactPoint?.y ?? null,
-        score: shot.score.value / 10,
+        scoreX10: shot.score.value,
         mode,
         stage: context?.stage ?? null,
         series: context ? (shootOffSeries.get(shot.id) ?? context.series) : null,
@@ -108,12 +108,13 @@ export function projectLaneVista(input: {
   );
   const matchShots = shots.filter((shot) => shot.recorded && shot.mode === 'match');
   const unassignedMatchShots = matchShots.some((shot) => shot.stage === null || shot.series === null);
-  const seriesTotals = new Map<string, { stage: number; index: number; total: number }>();
+  // Totals add the x10 integer scores, as LaneScore does, and convert once.
+  const seriesTotals = new Map<string, { stage: number; index: number; totalX10: number }>();
   for (const shot of matchShots) {
     if (shot.stage === null || shot.series === null) continue;
     const key = `${shot.stage}:${shot.series}`;
-    const entry = seriesTotals.get(key) ?? { stage: shot.stage, index: shot.series, total: 0 };
-    entry.total = Math.round((entry.total + shot.score) * 10) / 10;
+    const entry = seriesTotals.get(key) ?? { stage: shot.stage, index: shot.series, totalX10: 0 };
+    entry.totalX10 += shot.scoreX10;
     seriesTotals.set(key, entry);
   }
   return VistaSnapshotSchema.parse({
@@ -138,7 +139,7 @@ export function projectLaneVista(input: {
         affiliation: null,
         assignmentRevision: competition.id,
         status: competition.phase,
-        total: Math.round(matchShots.reduce((sum, shot) => sum + shot.score, 0) * 10) / 10,
+        total: matchShots.reduce((sum, shot) => sum + shot.scoreX10, 0) / 10,
         shotCount: matchShots.length,
         currentStage: competition.currentStageIndex,
         currentSeries: input.shootOffSeries ?? competition.currentSeriesIndex,
@@ -149,11 +150,12 @@ export function projectLaneVista(input: {
                 'MATCH'
               ? 'match'
               : 'sighting',
-        series: [...seriesTotals.values()].map((series) => ({
-          ...series,
-          total: unassignedMatchShots ? null : series.total,
+        series: [...seriesTotals.values()].map(({ stage, index, totalX10 }) => ({
+          stage,
+          index,
+          total: unassignedMatchShots ? null : totalX10 / 10,
         })),
-        shots,
+        shots: shots.map(({ scoreX10, ...shot }) => ({ ...shot, score: scoreX10 / 10 })),
         historyComplete: input.historyComplete && shots.every((shot) => shot.stage !== null && shot.series !== null),
         dataState: competition.phase === 'FINISHED' ? 'saved' : 'live',
         clock: input.clock,

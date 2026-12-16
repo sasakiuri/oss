@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import type { Shot } from '@/main/modules/session/domain/Shot';
+
+import type { RoundConfig } from './CompetitionTypeDefinition';
 
 export interface CompetitionShotPlacement {
   readonly stageIndex: number;

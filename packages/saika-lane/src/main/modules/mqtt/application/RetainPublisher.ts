@@ -5,6 +5,7 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -22,7 +23,6 @@ import type { LaneScorePublisher } from './LaneScorePublisher';
 import type { QualificationMalfunctionSignalPublisher } from './QualificationMalfunctionSignalPublisher';
 import type { QualificationRecoveryStatePublisher } from './QualificationRecoveryStatePublisher';
 import type { RangeOfficerRequestPublisher } from './RangeOfficerRequestPublisher';
-import { resolveCompetitionShotPlacement } from './ShotCompetitionPlacement';
 import { toCompetitionShotPayload } from './ShotMqttPayloadMapper';
 import type { TimedTargetStatePublisher } from './TimedTargetStatePublisher';
 
