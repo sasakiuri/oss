@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: MIT
+import { laneRetainedCompetitionTopics } from '@sasakiuri/saika-protocol/topics';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { HardwareStatePublisher } from '@/main/modules/mqtt/application/HardwareStatePublisher';
-import type { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
-import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
-import type { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
+import { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
+import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
+import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
+import { QualificationRecoveryStatePublisher } from '@/main/modules/mqtt/application/QualificationRecoveryStatePublisher';
 import { RetainPublisher, type RetainPublisherDeps } from '@/main/modules/mqtt/application/RetainPublisher';
+import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/TimedTargetStatePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import type { IQualificationRecoveryControl } from '@/main/modules/qualification-recovery';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
+import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
+import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
+import { flushPromises } from '../../../../helpers/flushPromises';
 import { createMockStorage } from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
@@ -86,8 +93,8 @@ function createMockSession(shots: Shot[]) {
   };
 }
 
-function createIdleStatePublisher(): { publishCurrentState: () => Promise<void> } {
-  return { publishCurrentState: vi.fn().mockResolvedValue(undefined) };
+function createIdleStatePublisher(): { publishCurrentState: () => Promise<void>; clear: () => Promise<void> } {
+  return { publishCurrentState: vi.fn().mockResolvedValue(undefined), clear: vi.fn().mockResolvedValue(undefined) };
 }
 
 describe('RetainPublisher', () => {
@@ -152,12 +159,15 @@ describe('RetainPublisher', () => {
     } as unknown as HardwareStatePublisher;
     competitionStatePublisher = {
       publishCurrentState: vi.fn().mockResolvedValue(undefined),
+      clear: vi.fn().mockResolvedValue(undefined),
     } as unknown as LaneCompetitionStatePublisher;
     scorePublisher = {
       publishCurrentScore: vi.fn().mockResolvedValue(undefined),
+      clear: vi.fn().mockResolvedValue(undefined),
     } as unknown as LaneScorePublisher;
     assignmentPublisher = {
       publishCurrentAssignment: vi.fn().mockResolvedValue(undefined),
+      clear: vi.fn().mockResolvedValue(undefined),
       clearStoredAssignment: vi.fn(),
     } as unknown as LaneAssignmentPublisher;
 
@@ -403,15 +413,93 @@ describe('RetainPublisher', () => {
   });
 
   it('clears all lane-owned retained topics when leaving', async () => {
+    const eventBus = new TypedEventBus();
+    const assignments = new LaneAssignmentPublisher(mqttClient, storage, () => 'lane-id');
+    vi.spyOn(assignments, 'clearStoredAssignment');
+    retainPublisher = createRetainPublisher({
+      competitionStatePublisher: new LaneCompetitionStatePublisher(
+        mqttClient,
+        eventBus,
+        storage,
+        competitionRepository,
+      ),
+      scorePublisher: new LaneScorePublisher(mqttClient, eventBus, storage, competitionRepository, sessionRepository),
+      assignmentPublisher: assignments,
+      timedTargetStatePublisher: new TimedTargetStatePublisher(
+        mqttClient,
+        eventBus,
+        storage,
+        {} as unknown as ITimedTargetControl,
+      ),
+      qualificationRecoveryStatePublisher: new QualificationRecoveryStatePublisher(
+        mqttClient,
+        eventBus,
+        storage,
+        {} as unknown as IQualificationRecoveryControl,
+      ),
+    });
     await retainPublisher.clearCompetitionTopics('competition-id', 'lane-id');
 
     expect(mqttClient.publish).toHaveBeenCalledTimes(5);
-    for (const suffix of ['state', 'score', 'assignment', 'timed-target/state', 'qualification-recovery/state']) {
-      expect(mqttClient.publish).toHaveBeenCalledWith(`saika/competition/competition-id/lane/lane-id/${suffix}`, '', {
-        qos: 1,
-        retain: true,
-      });
+    for (const topic of laneRetainedCompetitionTopics('competition-id', 'lane-id')) {
+      expect(mqttClient.publish).toHaveBeenCalledWith(topic, '', { qos: 1, retain: true });
     }
-    expect(assignmentPublisher.clearStoredAssignment).toHaveBeenCalledWith('competition-id');
+    expect(assignments.clearStoredAssignment).toHaveBeenCalledWith('competition-id');
+  });
+
+  it('clears the timed target topic after a state that the leave queued before it', async () => {
+    const eventBus = new TypedEventBus();
+    const laneId = '11111111-1111-4111-8111-111111111111';
+    const timedTargetStatePublisher = new TimedTargetStatePublisher(
+      mqttClient,
+      eventBus,
+      createMockStorage({ 'mqtt.laneId': laneId }),
+      {
+        enforcementMode: 'REQUIRED',
+        getState: vi.fn().mockReturnValue(null),
+      } as unknown as ITimedTargetControl,
+    );
+    retainPublisher = createRetainPublisher({ timedTargetStatePublisher });
+    const cancelled: TimedTargetState = {
+      sequenceId: '33333333-3333-4333-8333-333333333333',
+      competitionId: '22222222-2222-4222-8222-222222222222',
+      programId: 'P25_MATCH_RAPID_3_7',
+      programLabel: 'Rapid-fire competition series',
+      purpose: 'MATCH',
+      stageIndex: 2,
+      seriesIndex: 0,
+      targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+      ruleReference: '6.4.12(c), 6.4.13, 8.7.6.4(i)',
+      phase: 'CANCELLED',
+      signal: 'RED',
+      shotWindowOpen: false,
+      exposureIndex: 0,
+      exposureCount: 5,
+      acceptedShotsInExposure: 0,
+      loadAt: new Date('2026-09-03T00:00:00.000Z'),
+      attentionAt: new Date('2026-09-03T00:01:00.000Z'),
+      completesAt: new Date('2026-09-03T00:01:50.700Z'),
+      nextLoadAllowedAt: new Date('2026-09-03T00:02:50.700Z'),
+      nextTransitionAt: null,
+      terminalReason: 'Lane left the competition',
+    };
+    // Leaving cancels the timed target first; its retained state is queued synchronously by the event.
+    eventBus.emit({
+      type: 'TimedTargetSequenceChanged',
+      timestamp: Date.now(),
+      aggregateId: cancelled.competitionId,
+      state: cancelled,
+    });
+    await retainPublisher.clearCompetitionTopics(cancelled.competitionId, laneId);
+    await flushPromises();
+
+    const topic = `saika/competition/${cancelled.competitionId}/lane/${laneId}/timed-target/state`;
+    const payloads = vi
+      .mocked(mqttClient.publish)
+      .mock.calls.filter((call) => call[0] === topic)
+      .map((call) => call[1]);
+    expect(payloads).toHaveLength(2);
+    expect(JSON.parse(payloads[0]!)).toMatchObject({ phase: 'CANCELLED' });
+    expect(payloads[1]).toBe('');
   });
 });

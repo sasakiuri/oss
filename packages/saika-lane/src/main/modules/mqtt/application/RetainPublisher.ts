@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Republishes retained state after reconnecting and marks replayed shots with isReplay=true. */
 
-import { laneRetainedCompetitionTopics, mqttTopics } from '@sasakiuri/saika-protocol/topics';
+import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
@@ -32,15 +32,15 @@ export interface RetainPublisherDeps {
   competitionRepository: ICompetitionRepository;
   sessionRepository: ISessionRepository;
   hardwarePublisher: Pick<HardwareStatePublisher, 'publishState'>;
-  competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
-  scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore'>;
-  assignmentPublisher: Pick<LaneAssignmentPublisher, 'publishCurrentAssignment' | 'clearStoredAssignment'>;
+  competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState' | 'clear'>;
+  scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore' | 'clear'>;
+  assignmentPublisher: Pick<LaneAssignmentPublisher, 'publishCurrentAssignment' | 'clear' | 'clearStoredAssignment'>;
   safetyStatePublisher: Pick<LaneSafetyStatePublisher, 'publishCurrentState'>;
   rangeOfficerRequestPublisher: Pick<RangeOfficerRequestPublisher, 'publishCurrentState'>;
   qualificationMalfunctionSignalPublisher: Pick<QualificationMalfunctionSignalPublisher, 'publishCurrentState'>;
   estComplaintSignalPublisher: Pick<EstComplaintSignalPublisher, 'publishCurrentState'>;
-  timedTargetStatePublisher: Pick<TimedTargetStatePublisher, 'publishCurrentState'>;
-  qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState'>;
+  timedTargetStatePublisher: Pick<TimedTargetStatePublisher, 'publishCurrentState' | 'clear'>;
+  qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState' | 'clear'>;
   /** Shots owned by another outbox are not replayed as competition shots. */
   excludeCompetitionShotReplay: (shotId: string) => boolean;
   /** Competition-owned topics wait until Lane startup is READY. */
@@ -122,13 +122,20 @@ export class RetainPublisher {
     this.disconnectedAt = null;
   }
 
-  /** Clears all lane-owned retained topics when leaving a competition. */
+  /**
+   * Clears every retained topic the Lane publishes for a competition (`laneRetainedCompetitionTopics`) when leaving
+   * it. Each owner clears its topic after the publications it already queued, so a state published by the leave
+   * itself cannot reach the broker after the clear.
+   */
   async clearCompetitionTopics(competitionId: string, laneId: string): Promise<void> {
-    const retainedTopics = laneRetainedCompetitionTopics(competitionId, laneId);
     try {
-      await Promise.all(
-        retainedTopics.map((topic) => this.deps.mqttClient.publish(topic, '', { qos: 1, retain: true })),
-      );
+      await Promise.all([
+        this.deps.competitionStatePublisher.clear(competitionId, laneId),
+        this.deps.scorePublisher.clear(competitionId, laneId),
+        this.deps.assignmentPublisher.clear(competitionId, laneId),
+        this.deps.timedTargetStatePublisher.clear(competitionId, laneId),
+        this.deps.qualificationRecoveryStatePublisher.clear(competitionId, laneId),
+      ]);
     } finally {
       this.deps.assignmentPublisher.clearStoredAssignment(competitionId);
     }
