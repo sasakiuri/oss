@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { windowService } from '@/renderer/services/windowService';
 
 export interface UseTitleBarResult {
@@ -24,28 +25,19 @@ export async function toggleFullscreen(): Promise<void> {
 export function useTitleBar(): UseTitleBarResult {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const hasObservedFullscreenEvent = useRef(false);
 
-  useEffect(() => {
-    windowService
-      .getWindowState()
-      .then((state) => {
-        setIsMaximized(state.isMaximized);
-        if (!hasObservedFullscreenEvent.current) {
-          setIsFullscreen(state.isFullscreen);
-        }
-      })
-      .catch(() => {
-        /* Initial fetch failure is non-critical */
-      });
-  }, []);
-
-  useEffect(() => {
-    return window.electronAPI.on.fullscreenChanged((state) => {
-      hasObservedFullscreenEvent.current = true;
-      setIsFullscreen(state.isFullscreen);
-    });
-  }, []);
+  // A fullscreen event newer than the window state read wins over the read; a failed read is non-critical.
+  useEffect(
+    () =>
+      subscribeThenQuery(window.electronAPI.on.fullscreenChanged, windowService.getWindowState, {
+        onEvent: (state) => setIsFullscreen(state.isFullscreen),
+        onReply: (state, superseded) => {
+          setIsMaximized(state.isMaximized);
+          if (!superseded) setIsFullscreen(state.isFullscreen);
+        },
+      }),
+    [],
+  );
 
   const handleMinimize = useCallback(() => {
     windowService.minimize().catch(() => {});
