@@ -8,6 +8,7 @@ import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useCursorPages } from '../shared/desk/useCursorPages';
 import { useSingleFlight } from '../shared/desk/useSingleFlight';
 import { HearingRecord } from './HearingRecord';
 
@@ -23,7 +24,8 @@ const unavailable = {
 };
 
 export function IndividualDecisions({ session }: { session: BallotSession }) {
-  const [page, setPage] = useState<{ items: string[]; next: string | null } | null>(null);
+  // Null until the official first opens the individual proposals.
+  const proposals = useCursorPages<string>((proposalId) => proposalId);
   const [detail, setDetail] = useState<IndividualDetail | null>(null);
   const [appointmentId, setAppointmentId] = useState('');
   const [pending, setPending] = useState<IndividualIssue | null>(null);
@@ -31,7 +33,8 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
   const { busy, error, run } = useSingleFlight('The individual review is unavailable.');
   async function list(after: string | null) {
     const result = unwrap(await ballotDeskService.individualProposals({ context: session.context, after }));
-    setPage((old) => ({ items: after ? [...(old?.items ?? []), ...result.items] : result.items, next: result.next }));
+    if (after) proposals.showMore(result);
+    else proposals.showFirst(result);
     setDetail(null);
     setPending(null);
     setIssued('');
@@ -65,19 +68,19 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Individual decisions">
       <Button variant="secondary" disabled={busy} onClick={() => void run(() => list(null))}>
-        {page ? 'Refresh individual proposals' : 'Review individual decisions'}
+        {proposals.items ? 'Refresh individual proposals' : 'Review individual decisions'}
       </Button>
       {error && <InlineError role="alert">{error}</InlineError>}
-      {page && (
+      {proposals.items && (
         <div className="space-y-2">
-          {!page.items.length && <p>No individual proposals are visible for this account.</p>}
-          {page.items.map((id) => (
+          {!proposals.items.length && <p>No individual proposals are visible for this account.</p>}
+          {proposals.items.map((id) => (
             <Button key={id} size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => open(id))}>
               Review proposal {id}
             </Button>
           ))}
-          {page.next && (
-            <Button disabled={busy} onClick={() => void run(() => list(page.next))}>
+          {proposals.next && (
+            <Button disabled={busy} onClick={() => void run(() => list(proposals.next))}>
               More individual proposals
             </Button>
           )}

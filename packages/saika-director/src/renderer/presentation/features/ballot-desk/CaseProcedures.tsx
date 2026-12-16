@@ -15,6 +15,7 @@ import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useCursorPages } from '../shared/desk/useCursorPages';
 import { useSingleFlight } from '../shared/desk/useSingleFlight';
 import { WithdrawalDetails } from '../shared/desk/WithdrawalDetails';
 import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
@@ -269,9 +270,8 @@ function ProcedureForm({
 }
 
 export function CaseProcedures({ session }: { session: BallotSession }) {
-  const [items, setItems] = useState<string[]>([]);
-  const [opened, setOpened] = useState(false);
-  const [next, setNext] = useState<string | null>(null);
+  // Null until the official first opens the assigned cases.
+  const cases = useCursorPages<string>((caseId) => caseId);
   const [record, setRecord] = useState<ProcedureView | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
   const [review, setReview] = useState<{
@@ -283,9 +283,8 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   const { busy, error, setError, run } = useSingleFlight('The case desk is unavailable.');
   async function list(after: string | null) {
     const result = unwrap(await ballotDeskService.cases({ context: session.context, after }));
-    setItems((previous) => (after ? [...previous, ...result.items] : result.items));
-    setNext(result.next);
-    setOpened(true);
+    if (after) cases.showMore(result);
+    else cases.showFirst(result);
   }
   async function select(caseId: string) {
     setRecord(null);
@@ -378,20 +377,20 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
             setRecord(null);
             setReview(null);
             setOperation(null);
-            setItems([]);
+            cases.update(() => []);
             await list(null);
           })
         }
       >
-        {opened ? 'Refresh assigned cases' : 'Manage assigned cases'}
+        {cases.items ? 'Refresh assigned cases' : 'Manage assigned cases'}
       </Button>
       {error && <InlineError role="alert">{error}</InlineError>}
-      {opened && (
+      {cases.items && (
         <>
           <h2 className="font-semibold">Assigned cases</h2>
-          {!items.length && <p>No cases are visible for this account.</p>}
+          {!cases.items.length && <p>No cases are visible for this account.</p>}
           <ul>
-            {items.map((id) => (
+            {cases.items.map((id) => (
               <li key={id}>
                 <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => select(id))}>
                   {id}
@@ -399,8 +398,8 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
               </li>
             ))}
           </ul>
-          {next && (
-            <Button disabled={busy} onClick={() => void run(() => list(next))}>
+          {cases.next && (
+            <Button disabled={busy} onClick={() => void run(() => list(cases.next))}>
               More cases
             </Button>
           )}
