@@ -26,16 +26,32 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { BroadcastCommandHandler } from './BroadcastCommandHandler';
-import { laneCommandTable, type LaneCommandProcessor, type ReceivedLaneCommandArgs } from './LaneCommandProcessor';
+import {
+  laneCommandTable,
+  type LaneCommandPolicy,
+  type LaneCommandProcessor,
+  type ReceivedLaneCommandArgs,
+} from './LaneCommandProcessor';
 import type { PerLaneCommandHandler } from './PerLaneCommandHandler';
 
+interface Tier1CommandPolicy extends LaneCommandPolicy {
+  /** Membership and safety commands handle the Lane latches themselves. */
+  readonly whileSafetyStopped: 'run';
+  /** Lane-scope commands name no competition. */
+  readonly whileInterrupted: 'run';
+  readonly whileTransferPending: 'run';
+}
+
+const UNGATED = { whileSafetyStopped: 'run', whileInterrupted: 'run', whileTransferPending: 'run' } as const;
+
 const TIER1_POLICIES = {
-  'join-competition': { requiresReady: true },
-  'leave-competition': { requiresReady: false },
-  'probe-clock': { requiresReady: false },
-  'activate-safety-stop': { requiresReady: false },
-  'clear-safety-stop': { requiresReady: false },
-} as const satisfies Record<MqttCommandActionOf<'lane'>, { requiresReady: boolean }>;
+  'join-competition': { requiresReady: true, ...UNGATED },
+  'leave-competition': { requiresReady: false, ...UNGATED },
+  'probe-clock': { requiresReady: false, ...UNGATED },
+  /** A STOP whose request could not be recorded may be delivered again with the same command ID. */
+  'activate-safety-stop': { requiresReady: false, ...UNGATED, retryAfterErrorCodes: ['STOP_REQUEST_UNRECORDED'] },
+  'clear-safety-stop': { requiresReady: false, ...UNGATED },
+} as const satisfies Record<MqttCommandActionOf<'lane'>, Tier1CommandPolicy>;
 
 export const TIER1_COMMANDS = laneCommandTable(commandSchemasForScope(laneCommandSchemas, 'lane'), TIER1_POLICIES);
 

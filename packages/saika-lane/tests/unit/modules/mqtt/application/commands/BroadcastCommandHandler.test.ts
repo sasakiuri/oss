@@ -95,6 +95,7 @@ describe('BroadcastCommandHandler', () => {
   let messageHandler: (topic: string, payload: Buffer) => void;
 
   function createHandler(overrides: Partial<BroadcastCommandHandlerDeps> = {}): BroadcastCommandHandler {
+    const safetyStopControl = overrides.safetyStopControl ?? { isStopped: () => false, getState: () => null };
     return new BroadcastCommandHandler({
       mqttClient,
       processor: new LaneCommandProcessor({
@@ -103,6 +104,11 @@ describe('BroadcastCommandHandler', () => {
         commandAuthorization: new CommandAuthorizationPolicy(),
         getLaneId: () => LANE_ID,
         isReady: () => startupReady,
+        latches: {
+          safetyStop: safetyStopControl,
+          interruptions: interruptionControl,
+          reserveTransfer: { assertMutationAllowed: vi.fn() },
+        },
       }),
       commandBus,
       timerService,
@@ -110,8 +116,7 @@ describe('BroadcastCommandHandler', () => {
       competitionStatePublisher,
       scorePublisher,
       getLaneId: () => LANE_ID,
-      interruptionControl,
-      safetyStopControl: { isStopped: () => false, getState: () => null },
+      safetyStopControl,
       shootOffControl,
       timedTargetControl: {
         getState: vi.fn().mockReturnValue(null),

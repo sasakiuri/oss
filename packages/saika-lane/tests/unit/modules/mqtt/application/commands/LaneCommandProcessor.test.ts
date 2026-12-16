@@ -2,10 +2,16 @@
 import type { CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import { CommandIdempotencyGuard } from '@/main/modules/mqtt/application/commands/CommandIdempotencyGuard';
-import { LaneCommandProcessor } from '@/main/modules/mqtt/application/commands/LaneCommandProcessor';
+import {
+  LaneCommandProcessor,
+  type LaneCommandPolicy,
+  type LaneCommandTable,
+} from '@/main/modules/mqtt/application/commands/LaneCommandProcessor';
 import { CommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
 import { laneCommandSchemas } from '@/main/modules/mqtt/domain/MqttCommandSchemas';
+import type { LaneSafetyStopState } from '@/main/modules/safety-stop';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -16,7 +22,14 @@ const commandId = 'c3333333-3333-4333-a333-333333333333';
 const now = '2026-09-09T00:00:00.000Z';
 const command = { commandId, issuedBy: 'director', issuedAt: now, directorSentAt: now };
 
+const UNGATED = { whileSafetyStopped: 'run', whileInterrupted: 'run', whileTransferPending: 'run' } as const;
+
 function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) {
+  const latches = {
+    stopped: false,
+    interruption: null as LaneInterruptionRecord | null,
+    transferPending: false,
+  };
   const publications: CommandAcknowledgement[] = [];
   const mqtt = {
     publish: vi.fn(async (_topic: string, payload: string) => {
@@ -30,6 +43,18 @@ function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) 
     commandAuthorization: policy,
     getLaneId: () => 'lane',
     isReady,
+    latches: {
+      safetyStop: {
+        isStopped: () => latches.stopped,
+        getState: () => (latches.stopped ? ({ safetyStopId: 'stop-1' } as LaneSafetyStopState) : null),
+      },
+      interruptions: { get: () => latches.interruption },
+      reserveTransfer: {
+        assertMutationAllowed: () => {
+          if (latches.transferPending) throw new Error('Transfer pending');
+        },
+      },
+    },
   });
   const execute = vi.fn().mockResolvedValue(undefined);
   const request = {
@@ -37,10 +62,12 @@ function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) 
     action: 'probe-clock',
     payload: Buffer.from(JSON.stringify(command)),
     acknowledgementTopic: 'ack',
-    commands: { 'probe-clock': { schema: laneCommandSchemas.ProbeClockCommandSchema, requiresReady: true } },
+    commands: {
+      'probe-clock': { schema: laneCommandSchemas.ProbeClockCommandSchema, requiresReady: true, ...UNGATED },
+    } as LaneCommandTable,
     execute,
   };
-  return { processor, mqtt, guard, publications, execute, request };
+  return { processor, mqtt, guard, publications, execute, request, latches };
 }
 
 describe('LaneCommandProcessor', () => {
@@ -204,5 +231,112 @@ describe('LaneCommandProcessor', () => {
     await expect(processor.handle(request)).resolves.toBeUndefined();
     expect(execute).toHaveBeenCalledOnce();
     expect(mqtt.publish).toHaveBeenCalledTimes(2);
+  });
+
+  describe('command policies', () => {
+    function gated(policy: Partial<LaneCommandPolicy>) {
+      const context = setup();
+      const request = {
+        ...context.request,
+        competitionId: 'competition-1',
+        commands: {
+          'probe-clock': {
+            schema: laneCommandSchemas.ProbeClockCommandSchema,
+            requiresReady: false,
+            ...UNGATED,
+            ...policy,
+          },
+        } as LaneCommandTable,
+      };
+      return { ...context, request };
+    }
+    const paused = { interruptionId: 'interruption-1', status: 'PAUSED' } as LaneInterruptionRecord;
+
+    it('acknowledges an ignored action without effect during a safety stop, before any other latch', async () => {
+      const { processor, request, publications, execute, latches } = gated({
+        whileSafetyStopped: 'ignore',
+        whileInterrupted: 'block',
+        whileTransferPending: 'block',
+      });
+      Object.assign(latches, { stopped: true, transferPending: true, interruption: paused });
+      await processor.handle(request);
+      expect(execute).not.toHaveBeenCalled();
+      expect(publications.map((ack) => ack.status)).toEqual(['executing', 'done']);
+    });
+
+    it('refuses a pending transfer before a safety stop and a safety stop before an interruption', async () => {
+      const { processor, request, publications, execute, latches } = gated({
+        whileSafetyStopped: 'block',
+        whileInterrupted: 'block',
+        whileTransferPending: 'block',
+      });
+      Object.assign(latches, { stopped: true, transferPending: true, interruption: paused });
+      await processor.handle(request);
+      latches.transferPending = false;
+      await processor.handle({
+        ...request,
+        payload: Buffer.from(JSON.stringify({ ...command, commandId: 'c4444444-4444-4444-a444-444444444444' })),
+      });
+      latches.stopped = false;
+      await processor.handle({
+        ...request,
+        payload: Buffer.from(JSON.stringify({ ...command, commandId: 'c5555555-5555-4555-a555-555555555555' })),
+      });
+      expect(execute).not.toHaveBeenCalled();
+      expect(publications.filter((ack) => ack.status === 'error').map((ack) => ack.error)).toEqual([
+        { code: 'MQTT_COMMAND_EXECUTION_FAILED', message: 'Transfer pending' },
+        { code: 'MQTT_COMMAND_EXECUTION_FAILED', message: 'Safety stop stop-1 is active; probe-clock is blocked' },
+        {
+          code: 'MQTT_LANE_INTERRUPTED',
+          message: 'Cannot apply probe-clock while Lane interruption interruption-1 is active',
+        },
+      ]);
+    });
+
+    it('runs an action whose policy lets the latch run', async () => {
+      const { processor, request, execute, latches } = gated({});
+      Object.assign(latches, { stopped: true, transferPending: true, interruption: paused });
+      await processor.handle(request);
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    it('ignores an action during an interruption, or lets the handler continue the interrupted stage', async () => {
+      const ignored = gated({ whileInterrupted: 'ignore' });
+      ignored.latches.interruption = paused;
+      await ignored.processor.handle(ignored.request);
+      expect(ignored.execute).not.toHaveBeenCalled();
+      expect(ignored.publications.map((ack) => ack.status)).toEqual(['executing', 'done']);
+
+      const continued = gated({ whileInterrupted: 'block' });
+      continued.latches.interruption = paused;
+      const continuesInterruption = vi.fn().mockResolvedValue(true);
+      await continued.processor.handle({ ...continued.request, continuesInterruption });
+      expect(continuesInterruption).toHaveBeenCalledWith(['probe-clock', command], paused);
+      expect(continued.execute).toHaveBeenCalledOnce();
+    });
+
+    it('refuses an interruption policy for a command that names no competition', async () => {
+      const { processor, request, publications, execute } = gated({ whileInterrupted: 'block' });
+      await processor.handle({ ...request, competitionId: undefined });
+      expect(execute).not.toHaveBeenCalled();
+      expect(publications.at(-1)?.error?.message).toBe('probe-clock names no competition to check interruption');
+    });
+
+    it('runs a command ID again only after one of its retry codes', async () => {
+      const { processor, request, execute } = gated({ retryAfterErrorCodes: ['RETRYABLE'] });
+      execute.mockRejectedValueOnce(Object.assign(new Error('retry me'), { code: 'RETRYABLE' }));
+      await processor.handle(request);
+      await processor.handle(request);
+      execute.mockRejectedValueOnce(Object.assign(new Error('final'), { code: 'OTHER' }));
+      await processor.handle({
+        ...request,
+        payload: Buffer.from(JSON.stringify({ ...command, commandId: 'c6666666-6666-4666-a666-666666666666' })),
+      });
+      await processor.handle({
+        ...request,
+        payload: Buffer.from(JSON.stringify({ ...command, commandId: 'c6666666-6666-4666-a666-666666666666' })),
+      });
+      expect(execute).toHaveBeenCalledTimes(3);
+    });
   });
 });
