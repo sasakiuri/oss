@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { ballotDeskService } from '@/renderer/services';
 import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type { BallotSession, IndividualDetail, IndividualIssue } from '@/shared/ipc/contracts/ballotDesk.contract';
 
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
 import { useCursorPages } from '../shared/desk/useCursorPages';
-import { useSingleFlight } from '../shared/desk/useSingleFlight';
 
 /**
  * The individual decisions of the ballot desk: the visible proposals, the reviewed proposal, the chosen deciding
@@ -21,7 +21,7 @@ export function useIndividualDecisions(session: BallotSession) {
   const [appointmentId, setAppointmentId] = useState('');
   const [pending, setPending] = useState<IndividualIssue | null>(null);
   const [issued, setIssued] = useState('');
-  const { busy, error, run } = useSingleFlight('The individual review is unavailable.');
+  const { busy, error, run } = useAsyncAction({ exclusive: true, failure: 'The individual review is unavailable.' });
   async function list(after: string | null) {
     const result = unwrap(await ballotDeskService.individualProposals({ context: session.context, after }));
     if (after) proposals.showMore(result);

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { championshipService, estChampionshipInspectionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { ChampionshipDto, EstInspectionStartSettingsDto } from '@/shared/ipc/contracts';
 
 const noChampionships: readonly ChampionshipDto[] = [];
@@ -20,8 +21,7 @@ export function useEstInspectionStart(
   lanes: readonly { laneId: string }[],
   refreshSignal?: number,
 ) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run } = useAsyncAction();
   const [saved, setSaved] = useState(false);
   const [inspectionRequest, setInspectionRequest] = useState(0);
   // A query never clears the error and shows its failure as text, `Error: …` for an error.
@@ -57,10 +57,8 @@ export function useEstInspectionStart(
   /** Saves the draft with the targets of the current Lanes only, then requests the inspection again. */
   const save = async () => {
     if (!settings) return;
-    setBusy(true);
-    setError(null);
     setSaved(false);
-    try {
+    await run(async () => {
       const response = await estChampionshipInspectionsService.setStartSettings({
         ...settings,
         laneTargets: settings.laneTargets.filter((binding) => lanes.some((lane) => lane.laneId === binding.laneId)),
@@ -69,11 +67,7 @@ export function useEstInspectionStart(
       start.set((current) => current && { ...current, settings: stored });
       setSaved(true);
       setInspectionRequest((value) => value + 1);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { ballotDeskService } from '@/renderer/services';
 import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type { BallotSession } from '@/shared/ipc/contracts/ballotDesk.contract';
@@ -9,7 +10,6 @@ import type { ProcedureView } from '@/shared/ipc/contracts/caseProcedure.schema'
 import { downloadFile } from '../shared/common/downloadFile';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
 import { useCursorPages } from '../shared/desk/useCursorPages';
-import { useSingleFlight } from '../shared/desk/useSingleFlight';
 import {
   readProcedureAction,
   referralCopy,
@@ -28,7 +28,7 @@ export function useCaseProcedures(session: BallotSession) {
   const [record, setRecord] = useState<ProcedureView | null>(null);
   const [operation, setOperation] = useState<ProcedureOperation | null>(null);
   const [review, setReview] = useState<ProcedureReview | null>(null);
-  const { busy, error, setError, run } = useSingleFlight('The case desk is unavailable.');
+  const { busy, error, setError, run } = useAsyncAction({ exclusive: true, failure: 'The case desk is unavailable.' });
 
   async function list(after: string | null) {
     const result = unwrap(await ballotDeskService.cases({ context: session.context, after }));
