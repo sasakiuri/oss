@@ -73,4 +73,44 @@ describe('QualificationMalfunctionSignalService', () => {
     );
     database.close();
   });
+
+  it('stores each event with the context in its own columns', () => {
+    const database = createSqliteDb(':memory:');
+    const service = new QualificationMalfunctionSignalService(
+      new SqliteQualificationMalfunctionSignalRepository(database),
+    );
+    const active = service.declare({ context, message: 'Possible failure to fire' });
+    service.clear({ signalId: active.signalId, clearedBy: 'Lane user' });
+
+    const columns = database
+      .prepare('SELECT * FROM qualification_malfunction_signal_events ORDER BY rowid')
+      .all()
+      .map((row) => {
+        const { id, recorded_at, occurred_at, signal_id, signalled_at, ...rest } = row as Record<string, unknown>;
+        expect(
+          [id, recorded_at, occurred_at, signal_id, signalled_at].every((value) => typeof value === 'string'),
+        ).toBe(true);
+        return rest;
+      });
+    const stored = {
+      competition_id: context.competitionId,
+      session_id: context.sessionId,
+      participant_id: context.participantId,
+      participant_name: 'Test Athlete',
+      start_number: '12',
+      phase: 'MATCH',
+      stage_index: 1,
+      series_index: 2,
+      series_shot_limit: 5,
+      recorded_shots: 3,
+      timed_target_program_id: 'issf-pistol-25-rapid-8s',
+      exposure_index: 2,
+      message: 'Possible failure to fire',
+    };
+    expect(columns).toEqual([
+      { event_type: 'SIGNALLED', ...stored, cleared_by: null },
+      { event_type: 'CLEARED', ...stored, cleared_by: 'Lane user' },
+    ]);
+    database.close();
+  });
 });
