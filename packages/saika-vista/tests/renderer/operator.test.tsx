@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Operator } from '../../src/renderer/Operator';
-import type { AppState, Command, VistaBridge } from '../../src/shared/model';
+import type { VistaBridge } from '../../src/shared/ipc';
+import type { AppState, Command } from '../../src/shared/model';
 import { publishedSnapshot, screenConfig, snapshot } from '../fixtures';
 import { updateBridge } from '../updateFixtures';
 

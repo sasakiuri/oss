@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { IpcProcedureRegistry } from '@sasakiuri/saika-ipc/main';
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { z } from 'zod';
 
+import { vistaContract } from '../shared/ipc';
 import { VISTA_CHANNEL } from '../shared/ipcChannels';
 
 import type { OutputWindows } from './OutputWindows';
@@ -26,20 +28,41 @@ export function registerIpcHandlers({
   outputs: OutputWindows;
 }): void {
   const isMainFrame = (event: IpcMainInvokeEvent) => event.senderFrame === event.sender.mainFrame;
-  const requireOperator = (event: IpcMainInvokeEvent) => {
+  const requireOperator = (sender: unknown) => {
+    const event = sender as IpcMainInvokeEvent;
     if (!isMainFrame(event) || event.sender !== operator())
       throw new Error('This operation requires the local operator window');
     if (updating()) throw new Error('Vista is restarting to install an update.');
     return application();
   };
-  const audienceScreen = (event: IpcMainInvokeEvent) => {
+  const audienceScreen = (sender: unknown) => {
+    const event = sender as IpcMainInvokeEvent;
     const id = outputs.screenOf(event.sender);
     if (!isMainFrame(event) || id === undefined) throw new Error('This operation requires an audience window');
     return id;
   };
-  ipcMain.handle(VISTA_CHANNEL.state, (event) => requireOperator(event).view());
-  ipcMain.handle(VISTA_CHANNEL.command, (event, input: unknown) => requireOperator(event).command(input));
-  ipcMain.handle(VISTA_CHANNEL.discover, (event) => requireOperator(event).discover());
+  const registry = new IpcProcedureRegistry({
+    missingHandler: (namespace, key) => new Error(`Missing IPC handler ${namespace}.${key}`),
+    duplicateChannel: (channel) => new Error(`Duplicate IPC channel ${channel}`),
+  });
+  // The handler's value or failure is the response itself; the preload validates it.
+  registry.register(
+    vistaContract,
+    {
+      getState: async (event) => requireOperator(event).view(),
+      command: async (command, event) => requireOperator(event).command(command),
+      discover: async (event) => requireOperator(event).discover(),
+      getAudience: async (event) => application().state.audience(audienceScreen(event)),
+      rendered: async (revision, event) => {
+        const id = audienceScreen(event);
+        if (application().state.document.screens.find((config) => config.id === id)?.revision !== revision) return;
+        outputs.rendered(id, revision);
+      },
+    },
+    ({ proc, handler }) =>
+      async (event, payload) =>
+        proc.input instanceof z.ZodVoid ? handler(event) : handler(proc.input.parse(payload), event),
+  );
   ipcMain.handle(VISTA_CHANNEL.updatesState, (event) => {
     requireOperator(event);
     return updater.getState();
@@ -51,12 +74,5 @@ export function registerIpcHandlers({
   ipcMain.handle(VISTA_CHANNEL.updatesInstall, (event) => {
     requireOperator(event);
     return updater.quitAndInstall();
-  });
-  ipcMain.handle(VISTA_CHANNEL.audience, (event) => application().state.audience(audienceScreen(event)));
-  ipcMain.handle(VISTA_CHANNEL.rendered, (event, input: unknown) => {
-    const id = audienceScreen(event);
-    const revision = z.number().int().positive().parse(input);
-    if (application().state.document.screens.find((config) => config.id === id)?.revision !== revision) return;
-    outputs.rendered(id, revision);
   });
 }
