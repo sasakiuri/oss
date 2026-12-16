@@ -94,7 +94,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
       const history = inputs.decisions(targetKey(result.participantId.value, result.relayNumber));
       const overlay = inputs.classification(result.participantId.value);
       const scoreHistory = this.scoreOverlays.forResult(result);
-      const layout = qualificationSeriesLayout(result);
+      const layout = qualificationSeriesLayout(result, definition);
       const overlaid = applyQualificationScoreOverlays(result, scoreHistory, layout);
       const basis = qualificationCorrectionBasis(result, scoreHistory, layout, overlaid);
       const correction = this.corrections.project(basis);
