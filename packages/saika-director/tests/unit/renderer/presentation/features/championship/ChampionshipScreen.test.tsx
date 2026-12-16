@@ -15,6 +15,7 @@ const {
   saveFiringPointAssignments,
   loadParticipants,
   loadFiringPointAssignments,
+  loadChampionships,
   setSelectedEventId,
 } = vi.hoisted(() => ({
   addNotification: vi.fn(),
@@ -34,6 +35,7 @@ const {
   saveFiringPointAssignments: vi.fn(),
   loadParticipants: vi.fn(),
   loadFiringPointAssignments: vi.fn(),
+  loadChampionships: vi.fn(),
   setSelectedEventId: vi.fn(),
 }));
 
@@ -48,14 +50,10 @@ vi.mock('@/renderer/presentation/stores/ui/notifications.store', () => ({
 
 vi.mock('@/renderer/presentation/hooks/useChampionshipActions', () => ({
   useChampionshipActions: () => ({
+    loadChampionships,
     loadChampionshipDetail,
     loadParticipants,
     loadFiringPointAssignments,
-    createChampionship,
-    updateChampionship,
-    createEvent,
-    updateEvent,
-    deleteEvent,
     saveParticipants,
     saveFiringPointAssignments,
     setSelectedEventId,
@@ -182,7 +180,7 @@ vi.mock('@/renderer/presentation/features/athlete-sanctions', () => ({
 
 import { ChampionshipScreen } from '@/renderer/presentation/features/championship/ChampionshipScreen';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
-import { operationalArchivesService } from '@/renderer/services';
+import { championshipService, operationalArchivesService } from '@/renderer/services';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
@@ -225,6 +223,14 @@ describe('ChampionshipScreen', () => {
       firingPointAssignments: [],
     });
     if (useConfirmDialogStore.getState().isOpen) useConfirmDialogStore.getState().handleCancel();
+    loadChampionships.mockResolvedValue(ok({ championships: [] }));
+    loadChampionshipDetail.mockResolvedValue(ok(selectedChampionship));
+    // The screen's championship and event commands call these service procedures.
+    vi.mocked(championshipService.create).mockImplementation(createChampionship);
+    vi.mocked(championshipService.update).mockImplementation(updateChampionship);
+    vi.mocked(championshipService.createEvent).mockImplementation(createEvent);
+    vi.mocked(championshipService.updateEvent).mockImplementation(updateEvent);
+    vi.mocked(championshipService.deleteEvent).mockImplementation(deleteEvent);
   });
 
   it('keeps the form open when championship creation fails', async () => {
@@ -599,7 +605,7 @@ describe('ChampionshipScreen', () => {
       expect(deleteEvent).not.toHaveBeenCalled();
       act(() => useConfirmDialogStore.getState().handleConfirm());
       await waitFor(() => expect(setSelectedEventId).toHaveBeenCalledWith(null));
-      expect(deleteEvent).toHaveBeenCalledWith(EVENT_ID);
+      expect(deleteEvent).toHaveBeenCalledWith({ id: EVENT_ID });
       expect(addNotification).not.toHaveBeenCalled();
     });
 
@@ -610,7 +616,7 @@ describe('ChampionshipScreen', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete BR60S' }));
       await act(async () => useConfirmDialogStore.getState().handleConfirm());
 
-      expect(deleteEvent).toHaveBeenCalledWith(EVENT_ID);
+      expect(deleteEvent).toHaveBeenCalledWith({ id: EVENT_ID });
       expect(setSelectedEventId).not.toHaveBeenCalled();
     });
 
