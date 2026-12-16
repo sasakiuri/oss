@@ -4,7 +4,7 @@ import { AthleteSchema } from '@sasakiuri/saika-protocol/LaneAssignment';
 import { app } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import { toLaneSafetyStateDto } from '@/main/modules/safety-stop';
+import { currentLaneSafetyState } from '@/main/modules/safety-stop';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { mqttContract } from '@/shared/ipc/contracts';
@@ -412,11 +412,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
 
       getDirectorMembership: async () => membership.snapshot,
 
-      getSafetyState: async () => {
-        const warning = safetyStopControl.unrecordedStop;
-        if (warning) return { ...toLaneSafetyStateDto(warning), status: 'STOP_REQUEST_UNRECORDED' as const };
-        return toLaneSafetyStateDto(safetyStopControl.getState());
-      },
+      getSafetyState: async () => currentLaneSafetyState(safetyStopControl),
 
       getRangeOfficerRequest: async () =>
         toRangeOfficerRequestPayload(getLaneId(), rangeOfficerRequestService.getState()),

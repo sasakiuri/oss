@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type { LaneSafetyStateDto } from '@/shared/ipc/contracts';
 
+import type { ILaneSafetyStopControl } from '../domain/ILaneSafetyStopControl';
 import type { LaneSafetyStopState } from '../domain/LaneSafetyStopState';
 
-/** The Lane safety latch as served over IPC and published over MQTT; no state reads as CLEAR. */
-export function toLaneSafetyStateDto(state: LaneSafetyStopState | null) {
+/** A recorded latch as served over IPC and published over MQTT. */
+export type RecordedLaneSafetyStateDto = LaneSafetyStateDto & { readonly status: LaneSafetyStopState['status'] };
+
+/** Maps a recorded latch; no state reads as CLEAR. */
+export function toLaneSafetyStateDto(state: LaneSafetyStopState | null): RecordedLaneSafetyStateDto {
   return {
     status: state?.status ?? 'CLEAR',
     safetyStopId: state?.safetyStopId ?? null,
@@ -22,5 +26,14 @@ export function toLaneSafetyStateDto(state: LaneSafetyStopState | null) {
     clearedBy: state?.clearedBy ?? null,
     clearanceReason: state?.clearanceReason ?? null,
     clearedAt: state?.clearedAt?.toISOString() ?? null,
-  } satisfies LaneSafetyStateDto;
+  };
+}
+
+/** The latch as the Lane reports it: a STOP request that could not be recorded wins over the recorded state. */
+export function currentLaneSafetyState(
+  control: Pick<ILaneSafetyStopControl, 'getState' | 'unrecordedStop'>,
+): LaneSafetyStateDto {
+  const requested = control.unrecordedStop;
+  if (requested) return { ...toLaneSafetyStateDto(requested), status: 'STOP_REQUEST_UNRECORDED' };
+  return toLaneSafetyStateDto(control.getState());
 }
