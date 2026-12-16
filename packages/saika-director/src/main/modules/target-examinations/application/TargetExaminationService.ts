@@ -21,6 +21,11 @@ import {
 } from '../domain/TargetExaminationEntry';
 import { TargetExaminationEvidence } from '../domain/TargetExaminationEvidence';
 import { assertUniqueCaseScopes, CaseScopeLink } from '@/main/domain/caseScope';
+import {
+  HOLD_RELEASE_RULE_REFERENCE,
+  targetExaminationChangeRefusal,
+  targetExaminationEntryRefusal,
+} from '@/shared/targetExaminationLifecycle';
 
 /** Coordinates the independent, append-only EST examination and evidence-hold ledger. */
 export class TargetExaminationService {
@@ -61,7 +66,7 @@ export class TargetExaminationService {
   }
 
   linkScope(input: LinkCaseScopePayload): TargetExaminationCaseDto {
-    this.requireChangeableCase(input.caseId, { allowClosed: true });
+    refuse(targetExaminationChangeRefusal(this.requireState(input.caseId).status, true));
     const existing = this.repository.findScopesByCaseIds([input.caseId]).get(input.caseId) ?? [];
     if (existing.some((scope) => scope.scopeType === input.scope.scopeType && scope.scopeId === input.scope.scopeId)) {
       throw new Error('This scope is already linked to the target examination');
@@ -77,7 +82,7 @@ export class TargetExaminationService {
   }
 
   addEvidence(input: AddTargetExaminationEvidencePayload): TargetExaminationCaseDto {
-    this.requireChangeableCase(input.caseId);
+    refuse(targetExaminationChangeRefusal(this.requireState(input.caseId).status, false));
     const evidence = TargetExaminationEvidence.create({
       ...input,
       collectedAt: new Date(input.collectedAt),
@@ -87,14 +92,13 @@ export class TargetExaminationService {
   }
 
   appendEntry(input: AppendTargetExaminationEntryPayload): TargetExaminationCaseDto {
-    const { state } = this.requireChangeableCase(input.caseId, {
-      allowClosed: input.type === 'REOPENED' || input.type === 'VOID',
-    });
-    validateTransition(input.type, state);
+    refuse(targetExaminationEntryRefusal(this.requireState(input.caseId), input.type));
     const entry = TargetExaminationEntry.create({
       ...input,
       ruleReference:
-        input.type === 'HOLD_RELEASED' && input.ruleReference === undefined ? 'ISSF 6.10.8.3' : input.ruleReference,
+        input.type === 'HOLD_RELEASED' && input.ruleReference === undefined
+          ? HOLD_RELEASE_RULE_REFERENCE
+          : input.ruleReference,
     });
     this.repository.appendEntry(entry);
     return this.getById(input.caseId);
@@ -106,18 +110,10 @@ export class TargetExaminationService {
     return examination;
   }
 
-  private requireChangeableCase(
-    caseId: string,
-    options: { allowClosed?: boolean } = {},
-  ): { examination: TargetExaminationCase; entries: TargetExaminationEntry[]; state: TargetExaminationState } {
-    const examination = this.requireCase(caseId);
-    const entries = this.repository.findEntriesByCaseIds([caseId]).get(caseId) ?? [];
-    const state = getTargetExaminationState(entries);
-    if (state.status === 'VOID') throw new Error('A voided target examination cannot be changed');
-    if (state.status === 'CLOSED' && !options.allowClosed) {
-      throw new Error('A closed target examination must be reopened before it can be changed');
-    }
-    return { examination, entries, state };
+  /** The state that the examination's recorded entries leave it in; throws for an unknown examination. */
+  private requireState(caseId: string): TargetExaminationState {
+    this.requireCase(caseId);
+    return getTargetExaminationState(this.repository.findEntriesByCaseIds([caseId]).get(caseId) ?? []);
   }
 
   private projectCases(examinations: readonly TargetExaminationCase[]): TargetExaminationCaseDto[] {
@@ -139,25 +135,8 @@ export class TargetExaminationService {
   }
 }
 
-function validateTransition(type: AppendTargetExaminationEntryPayload['type'], state: TargetExaminationState): void {
-  switch (type) {
-    case 'HOLD_RELEASED':
-      if (!state.evidenceHoldActive) throw new Error('The evidence hold has already been released');
-      break;
-    case 'HOLD_REINSTATED':
-      if (state.evidenceHoldActive) throw new Error('The evidence hold is already active');
-      break;
-    case 'CLOSED':
-      if (state.evidenceHoldActive) throw new Error('Release the evidence hold before closing the examination');
-      break;
-    case 'REOPENED':
-      if (state.status !== 'CLOSED') throw new Error('Only a closed target examination can be reopened');
-      break;
-    case 'NOTE':
-    case 'DECISION':
-    case 'VOID':
-      break;
-  }
+function refuse(refusal: string | null): void {
+  if (refusal) throw new Error(refusal);
 }
 
 function toDto(
