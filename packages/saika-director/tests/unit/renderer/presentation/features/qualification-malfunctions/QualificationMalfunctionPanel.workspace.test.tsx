@@ -572,6 +572,7 @@ describe('QualificationMalfunctionPanel workspace', () => {
       expect(within(createForm()).getByRole('button', { name: 'Open malfunction case' })).toBeDisabled();
       expect(within(appendForm()).getByRole('button', { name: 'Append entry' })).toBeDisabled();
 
+      service.listByCompetition.mockResolvedValue(ok([malfunctionCase(), secondCase(), created]));
       await act(async () => pending.resolve(ok(created)));
 
       expect(row(/^FP 7 · Athlete C/)).toHaveClass('bg-vscode-highlight');
@@ -581,7 +582,7 @@ describe('QualificationMalfunctionPanel workspace', () => {
       expect(within(createForm()).getByLabelText('Opening official')).toHaveValue('RO A');
       expect(within(createForm()).getByLabelText('Record mode')).toHaveValue('DOCUMENTATION_ONLY');
       expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-      expect(service.listByCompetition).toHaveBeenCalledTimes(1);
+      expect(service.listByCompetition).toHaveBeenCalledTimes(2);
     });
 
     it.each([
@@ -663,10 +664,10 @@ describe('QualificationMalfunctionPanel workspace', () => {
 
     it('marks a declaration whose case is already open and clears the selected declaration after opening', async () => {
       service.listByCompetition.mockResolvedValue(ok([]));
-      service.create.mockResolvedValue(
-        ok(malfunctionCase({ id: CREATED_ID, reportSource: 'LANE_SIGNAL', sourceSignalId: SIGNAL_ID })),
-      );
+      const created = malfunctionCase({ id: CREATED_ID, reportSource: 'LANE_SIGNAL', sourceSignalId: SIGNAL_ID });
+      service.create.mockResolvedValue(ok(created));
       await renderLoaded({ lanes: [lane({ qualificationMalfunctionSignal: signal({ message: 'Trigger failed.' }) })] });
+      service.listByCompetition.mockResolvedValue(ok([created]));
       fireEvent.click(within(createForm()).getByRole('button', { name: 'Use Lane declaration' }));
       fillCreate('Trigger failed.', 'RO A');
       fireEvent.click(within(createForm()).getByRole('button', { name: 'Open malfunction case' }));
@@ -925,8 +926,10 @@ describe('QualificationMalfunctionPanel workspace', () => {
 
     it('extends a repair as a Jury member and clears the extension after it is recorded', async () => {
       service.listByCompetition.mockResolvedValue(ok([malfunctionCase({ status: 'REPAIRING' })]));
-      service.appendEntry.mockResolvedValue(ok(malfunctionCase({ status: 'REPAIRING', summary: 'Extended.' })));
+      const extended = malfunctionCase({ status: 'REPAIRING', summary: 'Extended.' });
+      service.appendEntry.mockResolvedValue(ok(extended));
       await renderLoaded();
+      service.listByCompetition.mockResolvedValue(ok([extended]));
       fillAppend('REPAIR_EXTENDED');
       const form = appendForm();
       const button = within(form).getByRole('button', { name: 'Append entry' });
@@ -1005,9 +1008,9 @@ describe('QualificationMalfunctionPanel workspace', () => {
       expect(within(appendForm()).getByRole('button', { name: 'Append entry' })).toBeDisabled();
       expect(within(createForm()).getByRole('button', { name: 'Open malfunction case' })).toBeDisabled();
 
-      await act(async () =>
-        pending.resolve(ok(malfunctionCase({ status: 'EXECUTED', entries: [entry({ type: 'EXECUTION_RECORDED' })] }))),
-      );
+      const executed = malfunctionCase({ status: 'EXECUTED', entries: [entry({ type: 'EXECUTION_RECORDED' })] });
+      service.listByCompetition.mockResolvedValue(ok([executed, secondCase()]));
+      await act(async () => pending.resolve(ok(executed)));
 
       expect(row(/^FP 7 · Athlete A/)).toHaveTextContent('FP 7 · Athlete AExecuted · Claim · Projectile lodged.');
       expect(row(/^FP 7 · Athlete A/)).toHaveClass('bg-vscode-highlight');
@@ -1017,7 +1020,7 @@ describe('QualificationMalfunctionPanel workspace', () => {
       expect(within(appendForm()).getByLabelText('Statement')).toHaveValue('');
       expect(within(appendForm()).getByLabelText('Official name')).toHaveValue('Jury B');
       expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-      expect(service.listByCompetition).toHaveBeenCalledTimes(1);
+      expect(service.listByCompetition).toHaveBeenCalledTimes(2);
     });
 
     it.each([

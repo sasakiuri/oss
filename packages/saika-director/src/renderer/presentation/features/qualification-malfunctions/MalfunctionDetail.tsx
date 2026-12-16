@@ -13,13 +13,13 @@ export function MalfunctionDetail({
   value,
   disabled,
   onAppend,
-  onChanged,
+  onScoreChanged,
 }: {
   value: QualificationMalfunctionCaseDto;
   disabled: boolean;
-  onAppend: (payload: AppendQualificationMalfunctionEntryPayload, onSaved: () => void) => Promise<boolean>;
-  /** Shows a case the score calculation changed. */
-  onChanged: (value: QualificationMalfunctionCaseDto) => void;
+  onAppend: (payload: AppendQualificationMalfunctionEntryPayload) => Promise<boolean>;
+  /** Refreshes the cases after the score calculation or its application changed this case. */
+  onScoreChanged: () => void;
 }) {
   const stageRule = value.policySnapshot.stages.find((candidate) => candidate.stageId === value.stageId);
   return (
@@ -80,7 +80,7 @@ export function MalfunctionDetail({
         )}
       </div>
 
-      <MalfunctionScoreSheetPanel value={value} disabled={disabled} onChanged={onChanged} />
+      <MalfunctionScoreSheetPanel value={value} disabled={disabled} onChanged={onScoreChanged} />
 
       {value.status !== 'VOID' && <MalfunctionEntryForm value={value} disabled={disabled} onAppend={onAppend} />}
     </div>
