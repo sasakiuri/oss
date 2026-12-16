@@ -1,20 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react';
-
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
-import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
-import { readBoundedUtf8File } from '@/renderer/presentation/utils/readBoundedUtf8File';
-import { timedTargetService } from '@/renderer/services/timedTargetService';
-import {
-  MAX_TIMING_MEASUREMENT_BYTES,
-  type TimingMeasurementAnalysis,
-  type TimingMeasurementRequest,
-} from '@/shared/ipc/contracts/timingMeasurements.schema';
+import { MAX_TIMING_MEASUREMENT_BYTES } from '@/shared/ipc/contracts/timingMeasurements.schema';
 
-export interface AnalyzedTimingMeasurements {
-  request: TimingMeasurementRequest;
-  analysis: TimingMeasurementAnalysis;
-}
+import { useTimingMeasurementImport, type AnalyzedTimingMeasurements } from './useTimingMeasurementImport';
 
 /** Produces a reviewed draft; saving and activating a profile remain separate operations. */
 export function TimingMeasurementImport({
@@ -22,28 +10,22 @@ export function TimingMeasurementImport({
 }: {
   onAnalyzed: (value: AnalyzedTimingMeasurements | null) => void;
 }) {
-  const [sourceName, setSourceName] = useState('');
-  const [content, setContent] = useState('');
-  const [receiptMargin, setReceiptMargin] = useState('');
-  const [clockMargin, setClockMargin] = useState('');
-  const [analysis, setAnalysis] = useState<TimingMeasurementAnalysis | null>(null);
-  const { busy, error, setError, run } = useBusyAction();
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const invalidate = () => {
-    setAnalysis(null);
-    setError(null);
-    onAnalyzed(null);
-  };
-  const act = (work: () => Promise<void>) => {
-    invalidate();
-    return run(work);
-  };
+  const {
+    sourceName,
+    setSourceName,
+    content,
+    setContent,
+    receiptMargin,
+    setReceiptMargin,
+    clockMargin,
+    setClockMargin,
+    analysis,
+    busy,
+    error,
+    invalidate,
+    importFile,
+    analyze,
+  } = useTimingMeasurementImport(onAnalyzed);
   return (
     <fieldset disabled={busy} className="space-y-2 rounded border border-zinc-700 p-2">
       <legend>Timing measurement data</legend>
@@ -70,15 +52,7 @@ export function TimingMeasurementImport({
             const file = event.target.files?.[0];
             event.target.value = '';
             if (!file) return;
-            void act(async () => {
-              const text = await readBoundedUtf8File(
-                file,
-                MAX_TIMING_MEASUREMENT_BYTES,
-                'Measurement files must not exceed 256 KiB',
-              );
-              setSourceName(file.name);
-              setContent(text);
-            });
+            void importFile(file);
           }}
         />
       </label>
@@ -133,20 +107,7 @@ export function TimingMeasurementImport({
         type="button"
         className="rounded bg-zinc-700 px-3 py-2 disabled:opacity-50"
         disabled={!sourceName.trim() || !content.trim() || receiptMargin === '' || clockMargin === ''}
-        onClick={() =>
-          void act(async () => {
-            const request = {
-              sourceName,
-              content,
-              receiptMarginMilliseconds: Number(receiptMargin),
-              clockMarginMilliseconds: Number(clockMargin),
-            };
-            const value = await timedTargetService.analyzeMeasurements(request);
-            if (!mounted.current) return;
-            setAnalysis(value);
-            onAnalyzed({ request, analysis: value });
-          })
-        }
+        onClick={() => void analyze()}
       >
         Analyze timing measurements
       </button>

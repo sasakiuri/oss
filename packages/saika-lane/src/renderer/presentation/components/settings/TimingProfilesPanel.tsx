@@ -3,11 +3,10 @@ import type { ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSet
 import { useState } from 'react';
 
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
-import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
-import { timedTargetService } from '@/renderer/services/timedTargetService';
-import type { TimingProfileStatus } from '@/shared/ipc/contracts/timingProfiles.schema';
 
-import { TimingMeasurementImport, type AnalyzedTimingMeasurements } from './TimingMeasurementImport';
+import { TimingMeasurementImport } from './TimingMeasurementImport';
+import type { AnalyzedTimingMeasurements } from './useTimingMeasurementImport';
+import { useTimingProfilesPanel } from './useTimingProfilesPanel';
 
 export function TimingProfilesPanel({
   settings,
@@ -16,7 +15,20 @@ export function TimingProfilesPanel({
   settings: ShotTimingSettings;
   onApplied: (settings: ShotTimingSettings) => void;
 }) {
-  const [status, setStatus] = useState<TimingProfileStatus | null>(null);
+  const {
+    status,
+    selected,
+    setSelected,
+    confirmed,
+    setConfirmed,
+    busy,
+    error,
+    message,
+    loadProfiles,
+    applyProfile,
+    recordInstallation,
+    saveProfile,
+  } = useTimingProfilesPanel(onApplied);
   const [name, setName] = useState('');
   const [installation, setInstallation] = useState('');
   const [reference, setReference] = useState('');
@@ -24,31 +36,13 @@ export function TimingProfilesPanel({
   const [validUntil, setValidUntil] = useState('');
   const [installationDescription, setInstallationDescription] = useState('');
   const [official, setOfficial] = useState('');
-  const [selected, setSelected] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
-  const { busy, error, run } = useBusyAction();
-  const [message, setMessage] = useState<string | null>(null);
   const [boundsSource, setBoundsSource] = useState<'ENTERED' | 'MEASUREMENTS'>('ENTERED');
   const [measurements, setMeasurements] = useState<AnalyzedTimingMeasurements | null>(null);
   const profileSettings = boundsSource === 'MEASUREMENTS' ? measurements?.analysis.settings : settings;
-  const act = (work: () => Promise<void>) => {
-    setMessage(null);
-    return run(work);
-  };
   const profile = status?.profiles.find((value) => value.id === selected);
   return (
     <section aria-label="Measured timing profiles" className="space-y-3 border-t border-zinc-700 pt-3">
-      <button
-        type="button"
-        className={button}
-        disabled={busy}
-        onClick={() =>
-          void act(async () => {
-            setStatus(await timedTargetService.getTimingProfiles());
-            setConfirmed(false);
-          })
-        }
-      >
+      <button type="button" className={button} disabled={busy} onClick={() => void loadProfiles()}>
         Load measured timing profiles
       </button>
       {error && <InlineError>{error}</InlineError>}
@@ -129,17 +123,11 @@ export function TimingProfilesPanel({
                 className={button}
                 disabled={!confirmed || !official.trim()}
                 onClick={() =>
-                  void act(async () => {
-                    const result = await timedTargetService.applyTimingProfile({
-                      profileId: profile.id,
-                      expectedRevision: status.revision,
-                      installationConfirmed: true,
-                      officialName: official,
-                    });
-                    setStatus(result);
-                    setConfirmed(false);
-                    onApplied(result.settings);
-                    setMessage('Measured timing profile applied.');
+                  void applyProfile({
+                    profileId: profile.id,
+                    expectedRevision: status.revision,
+                    installationConfirmed: true,
+                    officialName: official,
                   })
                 }
               >
@@ -177,16 +165,10 @@ export function TimingProfilesPanel({
               className={button}
               disabled={!installationDescription.trim() || !official.trim()}
               onClick={() =>
-                void act(async () => {
-                  const result = await timedTargetService.recordTimingInstallation({
-                    expectedRevision: status.revision,
-                    description: installationDescription,
-                    officialName: official,
-                  });
-                  setStatus(result);
-                  setConfirmed(false);
-                  onApplied(result.settings);
-                  setMessage('Installation recorded. Review timing measurements for this configuration.');
+                void recordInstallation({
+                  expectedRevision: status.revision,
+                  description: installationDescription,
+                  officialName: official,
                 })
               }
             >
@@ -277,11 +259,10 @@ export function TimingProfilesPanel({
                   !official.trim()
                 }
                 onClick={() =>
-                  void act(async () => {
-                    if (!profileSettings || profileSettings.mode !== 'BOUNDED') return;
-                    const id = crypto.randomUUID();
-                    const result = await timedTargetService.saveTimingProfile({
-                      id,
+                  void saveProfile(() => {
+                    if (!profileSettings || profileSettings.mode !== 'BOUNDED') return null;
+                    return {
+                      id: crypto.randomUUID(),
                       expectedRevision: status.revision,
                       name,
                       installationReference: installation,
@@ -293,11 +274,7 @@ export function TimingProfilesPanel({
                       ...(boundsSource === 'MEASUREMENTS' && measurements
                         ? { measurements: measurements.request }
                         : {}),
-                    });
-                    setStatus(result);
-                    setSelected(id);
-                    setConfirmed(false);
-                    setMessage('Measurement saved. Select Apply to change the active bounds.');
+                    };
                   })
                 }
               >

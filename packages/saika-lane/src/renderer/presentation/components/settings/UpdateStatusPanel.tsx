@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { updateErrorSummary } from '@sasakiuri/saika-updater';
 
-import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
-import { updateService } from '@/renderer/services/updateService';
-import { errorMessage } from '@/shared/errors/errorMessage';
 import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
+
+import { useUpdateStatusPanel } from './useUpdateStatusPanel';
 
 function formatUpdateTimestamp(value: string | null): string | null {
   if (!value) {
@@ -73,25 +72,7 @@ export function UpdateStatusPanel({
   actionError: string | null;
   onActionError: (message: string | null) => void;
 }) {
-  const updateState = useUpdateStore((state) => state);
-
-  const handleCheckForUpdates = async () => {
-    try {
-      onActionError(null);
-      await updateService.checkForUpdates();
-    } catch (err) {
-      onActionError(errorMessage(err));
-    }
-  };
-
-  const handleQuitAndInstall = async () => {
-    try {
-      onActionError(null);
-      await updateService.quitAndInstall();
-    } catch (err) {
-      onActionError(errorMessage(err));
-    }
-  };
+  const { updateState, checkForUpdates, quitAndInstall } = useUpdateStatusPanel(onActionError);
 
   const displayedVersion = updateState.currentVersion || window.electronAPI.appVersion;
   const formattedLastChecked = formatUpdateTimestamp(updateState.lastCheckedAt);
@@ -111,7 +92,7 @@ export function UpdateStatusPanel({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={handleCheckForUpdates}
+            onClick={checkForUpdates}
             disabled={!updateState.canCheckForUpdates}
             className="rounded bg-zinc-700 px-3 py-2 text-sm text-zinc-100 transition-colors enabled:hover:bg-zinc-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -121,7 +102,7 @@ export function UpdateStatusPanel({
           {updateState.canInstallUpdate && (
             <button
               type="button"
-              onClick={handleQuitAndInstall}
+              onClick={quitAndInstall}
               className="rounded bg-emerald-600 px-3 py-2 text-sm text-white transition-colors hover:bg-emerald-500"
             >
               Restart &amp; Install

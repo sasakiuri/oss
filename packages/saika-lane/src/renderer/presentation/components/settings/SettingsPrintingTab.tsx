@@ -1,81 +1,25 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react';
-
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
 import { SHORTCUT_LABELS } from '@/renderer/presentation/constants/shortcuts';
-import { reportService } from '@/renderer/services/reportService';
-import { settingsService } from '@/renderer/services/settingsService';
-import { errorMessage } from '@/shared/errors/errorMessage';
-import type { PrinterDto, PrintSettingsDto } from '@/shared/ipc/contracts';
 import { PrintSettingsSchema } from '@/shared/ipc/contracts/settings.contract';
+
+import { useSettingsPrintingTab } from './useSettingsPrintingTab';
 
 const inputClass = 'w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100';
 const buttonClass = 'rounded bg-zinc-700 px-3 py-2 text-sm text-zinc-100 disabled:opacity-50';
 
 export function SettingsPrintingTab() {
-  const [settings, setSettings] = useState<PrintSettingsDto | null>(null);
-  const [printers, setPrinters] = useState<PrinterDto[]>([]);
-  const [refreshing, setRefreshing] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [printerError, setPrinterError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.allSettled([settingsService.getAppSettings(), reportService.listPrinters()]).then(
-      ([document, list]) => {
-        if (cancelled) return;
-        if (document.status === 'fulfilled') setSettings(PrintSettingsSchema.parse(document.value.printing ?? {}));
-        else setError('Failed to load printing settings. Close Settings and try again.');
-        if (list.status === 'fulfilled') setPrinters(list.value);
-        else setPrinterError('Failed to load printers. Check the system printer settings and refresh.');
-        setRefreshing(false);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const refresh = async () => {
-    setRefreshing(true);
-    setPrinterError(null);
-    try {
-      setPrinters(await reportService.listPrinters());
-    } catch {
-      setPrinters([]);
-      setPrinterError('Failed to load printers. Check the system printer settings and refresh.');
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const update = (patch: Partial<PrintSettingsDto>) => {
-    setSettings((current) => (current ? { ...current, ...patch } : current));
-    setSaved(false);
-    setError(null);
-  };
+  const { settings, printers, refreshing, saving, error, printerError, saved, refresh, update, save } =
+    useSettingsPrintingTab();
   const missingPrinter = !!settings?.deviceName && !printers.some((printer) => printer.name === settings.deviceName);
 
-  const save = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!settings || saving) return;
-    setSaving(true);
-    setError(null);
-    setSaved(false);
-    try {
-      await settingsService.savePrintSettings(PrintSettingsSchema.parse(settings));
-      setSaved(true);
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to save printing settings'));
-    } finally {
-      setSaving(false);
-    }
+    void save();
   };
 
   return (
-    <form onSubmit={save} className="space-y-4 p-4 text-sm text-zinc-300">
+    <form onSubmit={handleSubmit} className="space-y-4 p-4 text-sm text-zinc-300">
       <p>
         Select a printer to print immediately from Print or {SHORTCUT_LABELS.PRINT}. Choose Preview to use the print
         dialog each time.
