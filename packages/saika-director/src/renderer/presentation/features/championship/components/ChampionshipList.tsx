@@ -1,13 +1,8 @@
-import { useEffect } from 'react';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trash2, Trophy } from 'lucide-react';
 import { Button } from '../../shared/common/Button';
 import { PageHeader } from '../../shared/layout/PageHeader';
-import { useChampionshipStore } from '../../../stores/domain/championship.store';
-import { useChampionshipActions } from '../../../hooks/useChampionshipActions';
 import type { ChampionshipDto } from '@/shared/ipc/contracts';
-import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
-import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
-import { unwrap } from '@/renderer/services/serviceError';
+import { useChampionshipList } from '../useChampionshipList';
 
 interface ChampionshipListProps {
   onSelect: (championship: ChampionshipDto) => void;
@@ -17,25 +12,11 @@ interface ChampionshipListProps {
 }
 
 export function ChampionshipList({ onSelect, onCreate, onOpenReceiptDesk, onOpenBallotDesk }: ChampionshipListProps) {
-  const championships = useChampionshipStore((s) => s.championships);
-  const { loadChampionships, deleteChampionship } = useChampionshipActions();
+  const { championships, confirmAndDelete } = useChampionshipList();
 
-  useEffect(() => {
-    loadChampionships();
-  }, [loadChampionships]);
-
-  const handleDelete = async (e: React.MouseEvent, id: string) => {
+  const handleDelete = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (!(await useConfirmDialogStore.getState().openConfirm('Delete this championship?'))) return;
-    const fallback = 'Failed to delete the championship';
-    let failure: string | null;
-    try {
-      unwrap(await deleteChampionship(id), fallback);
-      failure = null;
-    } catch (error) {
-      failure = error instanceof Error ? error.message : fallback;
-    }
-    if (failure !== null) useNotificationStore.getState().addNotification('error', failure);
+    return confirmAndDelete(id);
   };
 
   return (
