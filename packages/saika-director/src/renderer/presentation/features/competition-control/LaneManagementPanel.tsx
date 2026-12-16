@@ -8,7 +8,10 @@ import { Card } from '../shared/common/Card';
 import { laneName } from '../shared/lanes/laneLabels';
 
 import { formatClockMetric } from './competitionFormatting';
-import { LANE_COMPETITION_TYPES, type SupportedLaneCompetitionType } from './supportedCompetitionTypes';
+import {
+  LANE_COMPETITION_TYPES,
+  type SupportedLaneCompetitionType,
+} from '../shared/competition/supportedCompetitionTypes';
 import type { CompetitionCommands } from './useCompetitionCommands';
 import type { CompetitionSelection } from './useCompetitionSelection';
 import { stackedMediumLabelClass } from '../shared/common/formClasses';

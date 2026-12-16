@@ -9,7 +9,7 @@ import {
   getLaneCompetitionDefinition,
   getLaneCompetitionTiming,
   type SupportedLaneCompetitionType,
-} from './supportedCompetitionTypes';
+} from '../shared/competition/supportedCompetitionTypes';
 
 export function useCompetitionSelection(snapshot: MqttControlSnapshotDto) {
   const [selectedLaneIds, setSelectedLaneIds] = useState<Set<string>>(new Set());

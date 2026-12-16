@@ -11,11 +11,11 @@ import type {
   FinalOperationScriptStepDto,
 } from '@/shared/ipc/contracts';
 
-import { buildPhaseStartConfirmation } from '../competition-control/phaseStartRequirements';
+import { buildPhaseStartConfirmation } from '../shared/competition/phaseStartRequirements';
 import {
   asSupportedLaneCompetitionType,
   getLaneCompetitionTiming,
-} from '../competition-control/supportedCompetitionTypes';
+} from '../shared/competition/supportedCompetitionTypes';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 import { toggleSetMember } from '../shared/common/toggleSetMember';
 

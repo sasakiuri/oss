@@ -15,7 +15,7 @@ import type { Athlete } from '@sasakiuri/saika-protocol/LaneAssignment';
 
 import { applyFiringPointAssignmentPlan, type FiringPointAssignmentPlan } from './assignmentPlanning';
 import { formatClockMetric } from './competitionFormatting';
-import { buildPhaseStartConfirmation } from './phaseStartRequirements';
+import { buildPhaseStartConfirmation } from '../shared/competition/phaseStartRequirements';
 import type { CompetitionSelection } from './useCompetitionSelection';
 
 function commandSummary(result: MqttCommandExecutionResultDto): string {

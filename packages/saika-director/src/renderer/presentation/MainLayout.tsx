@@ -1,6 +1,6 @@
-import { Sidebar } from './Sidebar';
-import { StatusBar } from './StatusBar';
-import { OperatorAccessPanel } from '../../operator-access/OperatorAccessPanel';
+import { Sidebar } from './features/shared/layout/Sidebar';
+import { StatusBar } from './features/shared/layout/StatusBar';
+import { OperatorAccessPanel } from './features/operator-access/OperatorAccessPanel';
 
 interface MainLayoutProps {
   children: React.ReactNode;
