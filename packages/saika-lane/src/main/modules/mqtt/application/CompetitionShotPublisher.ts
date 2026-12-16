@@ -4,7 +4,6 @@
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
@@ -29,7 +28,8 @@ export class CompetitionShotPublisher {
     storage: ILocalStorage,
     competitionRepository: ICompetitionRepository,
     sessionRepository: ISessionRepository,
-    private readonly shootOffControl?: Pick<ICompetitionShootOffControl, 'getState' | 'canAcceptShot'>,
+    /** Shots that a dedicated workflow publishes on its own topic. */
+    private readonly ownedElsewhere: (shotId: string) => boolean,
   ) {
     this.mqttClient = mqttClient;
     this.storage = storage;
@@ -55,17 +55,9 @@ export class CompetitionShotPublisher {
     const competition = await this.competitionRepository.findActive();
     if (!competition) return;
 
-    // The dedicated shoot-off publisher owns this observation. Suppressing it
-    // here prevents a tie-break shot from appearing in MATCH evidence or firing-
-    // window detection while keeping the normal publisher otherwise unchanged.
-    const shootOff = this.shootOffControl?.getState();
-    if (
-      shootOff?.competitionId === competition.id &&
-      (shootOff.recordedShotIds.includes(event.shot.id) ||
-        this.shootOffControl?.canAcceptShot(competition.id, event.shot.timestamp))
-    ) {
-      return;
-    }
+    // The shoot-off publisher captured this shot synchronously when it was recorded. Suppressing it here keeps a
+    // tie-break shot out of Director's MATCH evidence and firing-window detection.
+    if (this.ownedElsewhere(event.shot.id)) return;
 
     const laneId = readMirroredLaneId(this.storage);
     const shot = event.shot;

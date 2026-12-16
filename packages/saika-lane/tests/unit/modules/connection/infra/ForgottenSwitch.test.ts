@@ -108,7 +108,7 @@ async function setup(type = R3P60) {
   const mqtt = { isConnected: () => true, publish } as unknown as IMqttClientService;
   const storage = createMockStorage();
   storage.set('mqtt.laneId', randomUUID());
-  new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions);
+  new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions, () => false);
   new LaneScorePublisher(mqtt, events, storage, competitions, sessions);
   const select = createSetAthleteTargetModeHandler(competitions, events, interruptions, sessions);
   return {

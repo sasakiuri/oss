@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import { CompetitionShotPublisher } from '@/main/modules/mqtt/application/CompetitionShotPublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
@@ -79,7 +78,7 @@ describe('CompetitionShotPublisher', () => {
   let storage: ILocalStorage;
   let competitionRepository: ICompetitionRepository;
   let sessionRepository: ISessionRepository;
-  let shootOffControl: Pick<ICompetitionShootOffControl, 'getState' | 'canAcceptShot'>;
+  let ownedElsewhere: Set<string>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -105,17 +104,9 @@ describe('CompetitionShotPublisher', () => {
       delete: vi.fn(),
       findActive: vi.fn().mockResolvedValue(null),
     };
-    shootOffControl = {
-      getState: vi.fn().mockReturnValue(null),
-      canAcceptShot: vi.fn().mockReturnValue(false),
-    };
-    new CompetitionShotPublisher(
-      mqttClient,
-      eventBus,
-      storage,
-      competitionRepository,
-      sessionRepository,
-      shootOffControl,
+    ownedElsewhere = new Set();
+    new CompetitionShotPublisher(mqttClient, eventBus, storage, competitionRepository, sessionRepository, (shotId) =>
+      ownedElsewhere.has(shotId),
     );
   });
 
@@ -259,18 +250,9 @@ describe('CompetitionShotPublisher', () => {
     expect(payload.mode).toBe('SIGHTING');
   });
 
-  it('does not publish a shot owned by an active shoot-off window', async () => {
+  it('does not publish a shot that a dedicated workflow captured', async () => {
     const shot = createSightingShot();
-    vi.mocked(shootOffControl.getState).mockReturnValue({
-      competitionId: mockCompetition.id,
-      runId: '11111111-1111-4111-8111-111111111111',
-      iteration: 1,
-      timerStartAt: '2026-02-24T11:59:59.000Z',
-      timerDurationSeconds: 50,
-      shotsPerLane: 1,
-      status: 'COMPLETE',
-      recordedShotIds: [shot.id],
-    });
+    ownedElsewhere.add(shot.id);
 
     (eventBus as { emit: Function }).emit({
       type: 'ShotRecorded',

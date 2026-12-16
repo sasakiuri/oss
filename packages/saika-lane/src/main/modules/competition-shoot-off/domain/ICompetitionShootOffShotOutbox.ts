@@ -3,6 +3,8 @@ import type { CompetitionShootOffShotPayload } from '@sasakiuri/saika-protocol/C
 
 export interface ICompetitionShootOffShotOutbox {
   enqueue(payload: CompetitionShootOffShotPayload): void;
+  /** Whether a shot was captured for a shoot-off; such a shot is published only on the shoot-off topic. */
+  hasShot(shotId: string): boolean;
   findByRound(runId: string, iteration: number, laneId: string): CompetitionShootOffShotPayload[];
   findPending(limit?: number): CompetitionShootOffShotPayload[];
   markPublished(shotId: string, publishedAt: Date): void;
