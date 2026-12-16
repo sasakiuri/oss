@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { RosterCaseReview } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { paddedInputClass } from '../shared/common/formClasses';
+import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { adjudicationCasesService, receiptDeskService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import { Button } from '../shared/common/Button';
@@ -18,6 +19,8 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
     const timeout = setTimeout(() => setReview(null), Math.max(0, Date.parse(review.expiresAt) - Date.now()));
     return () => clearTimeout(timeout);
   }, [review]);
+  // The review was read with the operator's desk connection.
+  useOperatorChange(() => setReview(null));
 
   async function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

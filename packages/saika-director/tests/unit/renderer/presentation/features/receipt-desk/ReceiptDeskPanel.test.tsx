@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptDeskPanel } from '@/renderer/presentation/features/receipt-desk/ReceiptDeskPanel';
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 
 const service = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -30,7 +31,19 @@ function arrange(mode: 'ACTIVE' | 'RECOVERY') {
   render(<ReceiptDeskPanel onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Connect to receipt desk' }));
 }
-beforeEach(() => vi.resetAllMocks());
+/** The window's operator access status, signed in as `actorId` or signed out. */
+const operatorStatus = (actorId: string | null) => ({
+  enabled: true,
+  setupRequired: false,
+  actor: actorId
+    ? { id: actorId, name: 'Clerk', permissions: ['OFFICIATE' as const], officialRoles: [], disabled: false }
+    : null,
+  expiresAt: actorId ? '2026-12-16T10:30:00.000Z' : null,
+});
+beforeEach(() => {
+  vi.resetAllMocks();
+  useOperatorSessionStore.setState({ status: operatorStatus(id), actorGeneration: 0 });
+});
 it('shows a spectator where to report a safety concern before connecting', () => {
   render(<ReceiptDeskPanel onBack={() => {}} />);
   expect(screen.getByText(/report a safety concern to the venue safety officer in person/i)).toBeVisible();
@@ -223,6 +236,18 @@ it('keeps the selected receipt visible when its original cannot be downloaded', 
   expect(service.original).toHaveBeenCalledWith({ context, caseId: id });
   expect(screen.getByRole('heading', { name: 'Receipt ' + id })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: new RegExp(id) })).toBeInTheDocument();
+});
+it("clears the previous clerk's receipts when the window's operator changes", async () => {
+  const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: new Date().toISOString() };
+  arrange('RECOVERY');
+  service.list.mockResolvedValue({ success: true, data: { items: [item], next: null } });
+  expect(await screen.findByRole('button', { name: new RegExp(id) })).toBeInTheDocument();
+
+  act(() => useOperatorSessionStore.getState().setStatus(operatorStatus(null)));
+
+  expect(screen.queryByRole('button', { name: new RegExp(id) })).not.toBeInTheDocument();
+  expect(screen.queryByText('Clerk ' + id)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Connect to receipt desk' })).toBeEnabled();
 });
 it('offers the local filing route offline and no filing control in recovery', async () => {
   arrange('RECOVERY');
