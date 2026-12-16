@@ -1,3 +1,4 @@
+import { LANE_COMMAND_RECORD_STATUSES } from '@/shared/laneCommandOutcome';
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { PARTICIPANT_GENDERS } from './championship.contract';
@@ -34,7 +35,7 @@ const assessment = z.object({
 const laneResult = z.object({
   laneId: uuidSchema,
   commandId: uuidSchema,
-  status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
+  status: z.enum(LANE_COMMAND_RECORD_STATUSES),
   error: z.string().nullable(),
 });
 const attempt = z.object({
@@ -62,7 +63,7 @@ const decision = z.object({
   recordedAt: z.string().datetime(),
   voided: z.boolean(),
   commandCompleted: z.boolean(),
-  latestLaneStatuses: z.record(uuidSchema, z.enum(['DONE', 'ERROR', 'TIMEOUT'])),
+  latestLaneStatuses: z.record(uuidSchema, z.enum(LANE_COMMAND_RECORD_STATUSES)),
   commandAttempts: z.array(attempt),
 });
 const recordDecision = input.extend({

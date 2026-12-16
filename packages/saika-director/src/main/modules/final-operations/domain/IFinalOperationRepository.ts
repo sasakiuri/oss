@@ -1,3 +1,4 @@
+import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import type { FinalCommandScriptCapability, RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 
 import type { ShootOffRoundClosedMetadata, ShootOffStartedMetadata } from './FinalOperationEntryMetadata';
@@ -15,7 +16,7 @@ export interface FinalOperationRun {
   readonly createdAt: string;
 }
 
-export type FinalOperationExecutionStatus = 'DONE' | 'ERROR' | 'TIMEOUT';
+export type FinalOperationExecutionStatus = LaneCommandRecordStatus;
 export type FinalOperationBranch = 'MAIN' | 'SHOOT_OFF';
 
 /** The fields every Final run entry has. */

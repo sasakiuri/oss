@@ -1,3 +1,4 @@
+import { laneCommandRecordStatus, type LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
@@ -17,7 +18,7 @@ import type { IFinalistRetirementTransport } from '../domain/IFinalistRetirement
 export interface FinalControlCommandResultInput {
   readonly decisionId: string;
   readonly commandId: string;
-  readonly status: 'DONE' | 'ERROR' | 'TIMEOUT';
+  readonly status: LaneCommandRecordStatus;
   readonly statement: string;
   readonly officialName: string;
 }
@@ -120,7 +121,7 @@ export class FinalControlService {
       afterShot: decision.afterShot,
     });
     const laneResult = command.lanes.find((lane) => lane.laneId === decision.selectedLaneId);
-    const status = laneResult?.status === 'done' ? 'DONE' : laneResult?.status === 'error' ? 'ERROR' : 'TIMEOUT';
+    const status = laneCommandRecordStatus(laneResult?.status);
     return this.recordCommandResult({
       decisionId: decision.id,
       commandId: command.commandId,

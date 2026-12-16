@@ -6,6 +6,7 @@ import {
   type QualificationRecoveryStatePayload,
 } from '@sasakiuri/saika-protocol/QualificationRecovery';
 import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/domain/guards';
+import type { LaneCommandOutcome } from '@/shared/laneCommandOutcome';
 
 export type QualificationRecoveryExecutionPhase = QualificationRecoveryFiringAuthorizationPayload['phase'];
 export type QualificationRecoveryExecutionStatus =
@@ -20,15 +21,6 @@ export type QualificationRecoveryExecutionStatus =
   | 'ADJUDICATION_FAILED'
   | 'ADJUDICATED';
 
-export interface QualificationRecoveryCommandLaneResult {
-  readonly laneId: string;
-  readonly status: 'done' | 'error' | 'timeout';
-  readonly error?: { readonly code: string; readonly message: string };
-  readonly warning?: string;
-  readonly acknowledgedAt?: string;
-  readonly data?: Readonly<Record<string, unknown>>;
-}
-
 export interface QualificationRecoveryCommandResult {
   readonly commandId: string;
   readonly action:
@@ -37,7 +29,7 @@ export interface QualificationRecoveryCommandResult {
     | 'apply-qualification-recovery'
     | 'settle-qualification-recovery';
   readonly success: boolean;
-  readonly lanes: readonly QualificationRecoveryCommandLaneResult[];
+  readonly lanes: readonly LaneCommandOutcome[];
 }
 
 export interface QualificationRecoveryExecutionStart {

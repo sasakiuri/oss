@@ -2,7 +2,8 @@
 import type { MqttCommandAction } from '@sasakiuri/saika-protocol/commands';
 import type { CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
 import type { IMqttTransport } from '../domain/IMqttTransport';
-import type { CommandExecutionResult, LaneCommandResult } from './DirectorMqttTypes';
+import type { LaneCommandOutcome } from '@/shared/laneCommandOutcome';
+import type { CommandExecutionResult } from './DirectorMqttTypes';
 
 interface PendingCommand {
   action: MqttCommandAction;
@@ -134,7 +135,7 @@ export class MqttCommandDispatcher {
   private completePendingCommand(commandId: string, pending: PendingCommand): void {
     clearTimeout(pending.timer);
     this.pendingCommands.delete(commandId);
-    const lanes: LaneCommandResult[] = [...pending.expectedLaneIds].map((laneId) => {
+    const lanes: LaneCommandOutcome[] = [...pending.expectedLaneIds].map((laneId) => {
       const acknowledgement = pending.acknowledgements.get(laneId);
       if (!acknowledgement || acknowledgement.status === 'executing') {
         return { laneId, status: 'timeout' };

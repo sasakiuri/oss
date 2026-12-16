@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { LaneCommandStatus } from './laneCommandOutcome';
 import type { RANGE_COMMAND_OPERATIONS } from './ipc/contracts/rangeInterruptions.contract';
 
 /** The operation, competition and intended Lanes that make range batches retries of one another. */
@@ -15,7 +16,7 @@ interface RangeCommandBatchOutcomes<O extends RangeCommandOutcome> extends Range
 
 interface RangeCommandOutcome {
   readonly laneId: string;
-  readonly status: 'done' | 'error' | 'timeout';
+  readonly status: LaneCommandStatus;
 }
 
 /** The latest outcome of each Lane over the batches of one range command scope, in recording order. */
