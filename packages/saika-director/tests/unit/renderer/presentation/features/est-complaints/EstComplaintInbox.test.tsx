@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EstComplaintInbox } from '@/renderer/presentation/features/est-complaints';
@@ -82,6 +82,24 @@ describe('EstComplaintInbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open examination' }));
     expect(await screen.findByText('Failed to open the target examination')).toBeInTheDocument();
     expect(screen.queryByText('The signal is already linked')).not.toBeInTheDocument();
+  });
+
+  it('ignores a late list of the previous competition after the competition changed', async () => {
+    const otherCompetitionId = '66666666-6666-4666-8666-666666666666';
+    let resolveFirst!: (value: unknown) => void;
+    listByCompetition
+      .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce(ok([]));
+    const { rerender } = render(<EstComplaintInbox competitionId={competitionId} observedSignalIds={[]} />);
+    rerender(<EstComplaintInbox competitionId={otherCompetitionId} observedSignalIds={[]} />);
+    expect(
+      await screen.findByText('No Lane EST complaints have been observed for this competition.'),
+    ).toBeInTheDocument();
+
+    await act(async () => resolveFirst(ok([observation()])));
+
+    expect(screen.queryByText(/Athlete A/)).not.toBeInTheDocument();
+    expect(listByCompetition).toHaveBeenLastCalledWith({ competitionId: otherCompetitionId });
   });
 });
 
