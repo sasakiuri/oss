@@ -165,6 +165,34 @@ describe('executeFinalScriptStep', () => {
     expect(result.success).toBe(true);
   });
 
+  it('refuses a timed-target step whose Lanes do not fit its participant selection', async () => {
+    const adapter = port();
+    const official = step({
+      type: 'RUN_TIMED_TARGET',
+      purpose: 'MATCH',
+      participantSelection: 'OFFICIAL_SELECTED',
+      requiredParticipantCount: 2,
+      programId: 'RFPM_FINAL_MATCH_4',
+      shotsPerParticipant: 5,
+    });
+    const tied = step({
+      type: 'RUN_TIMED_TARGET',
+      purpose: 'SHOOT_OFF',
+      participantSelection: 'TIED_ONLY',
+      programId: 'RFPM_FINAL_SHOOT_OFF_4',
+      shotsPerParticipant: 5,
+    });
+    const lane = '77777777-7777-4777-8777-777777777777';
+
+    await expect(executeFinalScriptStep({ ...input(official), eligibleLaneIds: [lane] }, adapter)).rejects.toThrow(
+      'Timed-target step requires exactly 2 officially selected Lanes',
+    );
+    await expect(executeFinalScriptStep({ ...input(tied), eligibleLaneIds: [lane] }, adapter)).rejects.toThrow(
+      'A tied-only timed-target step requires at least two eligible Lanes',
+    );
+    expect(adapter.runTimedTarget).not.toHaveBeenCalled();
+  });
+
   it('durably declares results before publishing the RESULTS ARE FINAL cue', async () => {
     const calls: string[] = [];
     const adapter = port();
