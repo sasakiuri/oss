@@ -1,16 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw, UsersRound } from 'lucide-react';
-import { mixedTeamFinalControlService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  DirectorLaneSnapshotDto,
-  MixedTeamFinalAssessmentDto,
-  MixedTeamFinalDecisionDto,
-  MixedTeamFinalSnapshotDto,
-} from '@/shared/ipc/contracts';
+import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+
+import { useMixedTeamFinalControl } from './useMixedTeamFinalControl';
 
 interface Props {
   competitionId: string;
@@ -27,74 +22,25 @@ export function MixedTeamFinalControlPanel({
   lanes,
   disabled = false,
 }: Props) {
-  const teams = useMemo(() => buildTeams(competitionId, lanes), [competitionId, lanes]);
-  const teamKey = JSON.stringify(teams);
-  const input = useMemo(
-    () => ({ competitionId, competitionTypeId, teams }),
-    [competitionId, competitionTypeId, teamKey],
-  );
-  const [assessment, setAssessment] = useState<MixedTeamFinalAssessmentDto | null>(null);
-  const [decisions, setDecisions] = useState<MixedTeamFinalDecisionDto[]>([]);
-  const [selectedTeamId, setSelectedTeamId] = useState('');
-  const [resolution, setResolution] = useState<'CLEAR_LOWEST' | 'SHOOT_OFF' | 'JURY_DECISION'>('CLEAR_LOWEST');
+  const {
+    teams,
+    assessment,
+    decisions,
+    pending,
+    canDecide,
+    selectedTeamId,
+    selectTeam,
+    resolution,
+    setResolution,
+    saving,
+    error,
+    load,
+    commands,
+  } = useMixedTeamFinalControl(competitionId, competitionTypeId, eventId, lanes);
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [listResponse, assessmentResponse] = await Promise.all([
-        mixedTeamFinalControlService.list({ competitionId }),
-        mixedTeamFinalControlService.assess(input),
-      ]);
-      const listed = unwrap(listResponse);
-      const assessed = unwrap(assessmentResponse);
-      setDecisions(listed);
-      setAssessment(assessed);
-      setSelectedTeamId((current) =>
-        assessed.candidateTeamIds.includes(current) ? current : (assessed.candidateTeamIds[0] ?? ''),
-      );
-      setResolution(assessed.status === 'TIE' ? 'SHOOT_OFF' : 'CLEAR_LOWEST');
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [competitionId, input]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const pending = [...decisions].reverse().find((decision) => !decision.voided && !decision.commandCompleted) ?? null;
-  const canDecide = assessment?.status === 'READY' || assessment?.status === 'TIE';
-
-  const execute = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      let decision = pending;
-      if (!decision) {
-        if (!canDecide || !selectedTeamId) throw new Error('No Mixed Team checkpoint is ready');
-        const recorded = await mixedTeamFinalControlService.recordDecision({
-          ...input,
-          ...(eventId ? { eventId } : {}),
-          selectedTeamId,
-          resolution,
-          ...(statement.trim() ? { resolutionStatement: statement.trim() } : {}),
-          officialName: officialName.trim(),
-        });
-        decision = unwrap(recorded);
-      }
-      unwrap(await mixedTeamFinalControlService.retire({ decisionId: decision.id, officialName: officialName.trim() }));
-      await load();
-      setStatement('');
-    } catch (caught) {
-      await load();
-      setError(errorMessage(caught));
-    } finally {
-      setSaving(false);
-    }
-  };
+  const execute = () => commands.retire({ officialName, statement }, () => setStatement(''));
 
   return (
     <div className="space-y-4">
@@ -172,7 +118,7 @@ export function MixedTeamFinalControlPanel({
               <select
                 className={blockInputClass}
                 value={selectedTeamId}
-                onChange={(event) => setSelectedTeamId(event.target.value)}
+                onChange={(event) => selectTeam(event.target.value)}
               >
                 {assessment?.candidateTeamIds.map((teamId) => (
                   <option key={teamId} value={teamId}>
@@ -224,34 +170,4 @@ export function MixedTeamFinalControlPanel({
       )}
     </div>
   );
-}
-
-function buildTeams(competitionId: string, lanes: readonly DirectorLaneSnapshotDto[]): MixedTeamFinalSnapshotDto[] {
-  const groups = new Map<string, MixedTeamFinalSnapshotDto>();
-  for (const lane of lanes) {
-    const athlete = lane.assignment?.competitionId === competitionId ? lane.assignment.athlete : null;
-    const teamId = athlete?.teamId || `MISSING:${lane.laneId}`;
-    const current = groups.get(teamId) ?? {
-      teamId,
-      teamName: athlete?.teamName || teamId,
-      nationCode: athlete?.nationCode ?? null,
-      members: [],
-    };
-    current.members.push({
-      laneId: lane.laneId,
-      participantId: athlete?.id ?? lane.laneId,
-      athleteName: athlete?.name || lane.laneAlias || lane.laneId.slice(0, 8),
-      gender: athlete?.gender ?? 'UNSPECIFIED',
-      totalShotCount: lane.score?.competitionId === competitionId ? lane.score.totalShotCount : 0,
-      totalScoreX10: lane.score?.competitionId === competitionId ? lane.score.totalScoreX10 : 0,
-      finished: lane.competitionState?.competitionId === competitionId && lane.competitionState.phase === 'FINISHED',
-    });
-    groups.set(teamId, current);
-  }
-  return [...groups.values()]
-    .map((team) => ({
-      ...team,
-      members: [...team.members].sort((left, right) => (left.gender === 'F' ? -1 : right.gender === 'F' ? 1 : 0)),
-    }))
-    .sort((left, right) => left.teamId.localeCompare(right.teamId));
 }
