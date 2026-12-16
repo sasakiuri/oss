@@ -133,6 +133,28 @@ describe('SoftwareInventoryReview', () => {
       expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
     });
 
+    it('replaces a failed read with the upload: no message while reviewing, then the receipt', async () => {
+      getReviewed.mockRejectedValue(new Error('The filed inventory is unreadable.'));
+      let answer!: (receipt: ReviewedSoftwareInventory) => void;
+      review.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const input = await renderLoaded();
+      expect(screen.getByRole('alert')).toHaveTextContent('The filed inventory is unreadable.');
+
+      await userEvent.upload(input, inventoryFile(new TextEncoder().encode('{}')));
+      await waitFor(() => expect(review).toHaveBeenCalledExactlyOnceWith({ profile, original: '{}' }));
+      expect(input).toBeDisabled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      answer(reviewed);
+      expect(await screen.findByText(`Inventory SHA-256 ${reviewed.sha256}`)).toBeVisible();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(input).toBeEnabled();
+    });
+
     it('shows the message of a failed review and keeps the filed receipt', async () => {
       getReviewed.mockResolvedValue(filed);
       review.mockRejectedValue(new Error('The file is not a SIUS software inventory.'));
