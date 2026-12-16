@@ -26,18 +26,14 @@ export function useShotEvents(): void {
       addShot(event.shot);
     });
     const unsubExtra = window.electronAPI.on.positionExtraNullified((event) => {
-      if (event.sessionId === useSessionStore.getState().currentSessionId)
-        useSessionStore.setState({
-          nullificationMessage: event.resetError ? null : 'Extra shot nullified. Target reset to Sighting.',
-          targetResetError: event.resetError ?? null,
-        });
+      useSessionStore.getState().applyPositionExtraNullified(event);
     });
     const unsubError = window.electronAPI.on.error((event) => {
-      if (event.code === 'SHOT_PROGRESS_FAILED') useSessionStore.setState({ recordingError: event.userMessage });
+      if (event.code === 'SHOT_PROGRESS_FAILED') useSessionStore.getState().setRecordingError(event.userMessage);
     });
     const unsubProgress = window.electronAPI.on.competitionProgressChanged((event) => {
       if (event.competitionId === useCompetitionStore.getState().competitionId)
-        useSessionStore.setState({ nullificationMessage: null });
+        useSessionStore.getState().clearNullificationMessage();
     });
 
     return () => {

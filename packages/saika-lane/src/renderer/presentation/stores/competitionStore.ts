@@ -4,7 +4,12 @@ import { create } from 'zustand';
 
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 import type { ScoringAcc } from '@/shared/ipc/schemas/common';
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
+import {
+  knownScoringGaugeProfileId,
+  knownTargetProfileId,
+  type ScoringGaugeProfileId,
+  type TargetScoringProfileId,
+} from '@/shared/target';
 import type { Phase } from '@/shared/types/Phase';
 
 interface CompetitionState {
@@ -30,6 +35,11 @@ interface CompetitionState {
 
 interface CompetitionActions {
   setAthleteTargetControl: (control: CompetitionStateDto['athleteTargetControl']) => void;
+  setAthleteTargetControlPending: (pending: boolean) => void;
+  /** Drops the athlete target control of a previous position; the next query loads the new one. */
+  clearAthleteTargetControl: () => void;
+  /** Restores the competition main runs after startup. */
+  applySnapshot: (competition: CompetitionStateDto) => void;
   updateTimer: (remaining: number, total: number) => void;
   setTimerExpired: (expired: boolean) => void;
   advanceSeries: (seriesIndex: number) => void;
@@ -67,8 +77,7 @@ export function isSameCompetitionPosition(a: CompetitionPosition, b: Competition
   );
 }
 
-/** Drops the athlete target control of a previous position; the next query loads the new one. */
-export const clearedAthleteTargetControl = { athleteTargetControl: null, athleteTargetControlLoaded: false } as const;
+const clearedAthleteTargetControl = { athleteTargetControl: null, athleteTargetControlLoaded: false } as const;
 
 const initialState: CompetitionState = {
   athleteTargetControl: null,
@@ -95,6 +104,36 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
 
   setAthleteTargetControl: (athleteTargetControl) =>
     set({ athleteTargetControl, athleteTargetControlPending: false, athleteTargetControlLoaded: true }),
+
+  setAthleteTargetControlPending: (athleteTargetControlPending) => set({ athleteTargetControlPending }),
+
+  clearAthleteTargetControl: () => set(clearedAthleteTargetControl),
+
+  applySnapshot: (competition) =>
+    set({
+      competitionId: competition.id,
+      phase: competition.phase,
+      stageIndex: competition.currentStageIndex,
+      seriesIndex: competition.currentSeriesIndex,
+      scored: competition.scored,
+      shotsPerSeries: competition.shotsPerSeries,
+      acc: competition.acc,
+      remainingSeconds: competition.timer.remainingSeconds,
+      totalSeconds: competition.timer.totalSeconds,
+      isTimerExpired: competition.timer.isExpired,
+      // Set only here: a Lane restarted between series waits for Director instead of showing a stale clock.
+      waitingForDirector:
+        competition.phase === 'SERIES_COMPLETE' &&
+        competition.timer.running === false &&
+        !competition.timer.isExpired &&
+        !competition.interruption,
+      interruption: competition.interruption,
+      athleteTargetControl: competition.athleteTargetControl,
+      athleteTargetControlLoaded: true,
+      athleteTargetControlPending: false,
+      targetProfileId: knownTargetProfileId(competition.targetProfileId),
+      scoringGaugeProfileId: knownScoringGaugeProfileId(competition.scoringGaugeProfileId),
+    }),
 
   updateTimer: (remaining, total) => {
     set({ remainingSeconds: remaining, totalSeconds: total });

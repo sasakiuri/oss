@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
-import { mergeShots, useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { competitionService } from '@/renderer/services/competitionService';
 import { sessionService } from '@/renderer/services/sessionService';
 import { startupService } from '@/renderer/services/startupService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { StartupStateDto } from '@/shared/ipc/contracts';
-import { knownScoringGaugeProfileId, knownTargetProfileId } from '@/shared/target';
 
 /** The screen to show; the recovery screen carries the startup state that needs attention. */
 export type AppScreen = { screen: 'splash' } | { screen: 'main' } | { screen: 'recovery'; startup: StartupStateDto };
@@ -54,41 +53,17 @@ export function useAppNavigation() {
         sessionService.getSessionScore({ sessionId: state.sessionId }),
       ]);
       if (cancelled || (dirty && !requery)) return;
-      const previous = useSessionStore.getState();
-      const shots = mergeShots(history.shots, previous.currentSessionId === state.sessionId ? previous.shots : []);
-      useSessionStore.setState({
-        currentSessionId: state.sessionId,
+      useSessionStore.getState().restore({
+        sessionId: state.sessionId,
         discipline: score.discipline,
         mode:
           competition.athleteTargetControl?.effective ??
           (competition.interruption?.status === 'SIGHTING' ? 'SIGHTING' : competition.scored ? 'MATCH' : 'SIGHTING'),
-        shots,
+        shots: history.shots,
         nullifiedExtras: history.nullifiedExtras,
         currentSeriesStartIndex: state.currentSeriesStartIndex,
       });
-      useCompetitionStore.setState({
-        competitionId: competition.id,
-        phase: competition.phase,
-        stageIndex: competition.currentStageIndex,
-        seriesIndex: competition.currentSeriesIndex,
-        scored: competition.scored,
-        shotsPerSeries: competition.shotsPerSeries,
-        acc: competition.acc,
-        remainingSeconds: competition.timer.remainingSeconds,
-        totalSeconds: competition.timer.totalSeconds,
-        isTimerExpired: competition.timer.isExpired,
-        waitingForDirector:
-          competition.phase === 'SERIES_COMPLETE' &&
-          competition.timer.running === false &&
-          !competition.timer.isExpired &&
-          !competition.interruption,
-        interruption: competition.interruption,
-        athleteTargetControl: competition.athleteTargetControl,
-        athleteTargetControlLoaded: true,
-        athleteTargetControlPending: false,
-        targetProfileId: knownTargetProfileId(competition.targetProfileId),
-        scoringGaugeProfileId: knownScoringGaugeProfileId(competition.scoringGaugeProfileId),
-      });
+      useCompetitionStore.getState().applySnapshot(competition);
     };
     void (async () => {
       let state: StartupStateDto;
