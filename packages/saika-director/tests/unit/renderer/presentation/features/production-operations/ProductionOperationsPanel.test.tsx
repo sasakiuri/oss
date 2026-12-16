@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductionOperationsPanel } from '@/renderer/presentation/features/production-operations/ProductionOperationsPanel';
@@ -58,5 +58,25 @@ describe('ProductionOperationsPanel', () => {
     });
     expect(productionOperationsService.assess).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Record music started' })).toBeEnabled());
+  });
+
+  it('ignores the assessment of the previous phase that arrives after the next one', async () => {
+    let answerSighting!: (response: ReturnType<typeof ok<typeof assessment>>) => void;
+    vi.mocked(productionOperationsService.assess)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerSighting = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(ok({ ...assessment, guidance: ['Match music checked'] }));
+    const { rerender } = render(<ProductionOperationsPanel {...scope} phase="SIGHTING" />);
+    rerender(<ProductionOperationsPanel {...scope} phase="MATCH" />);
+    expect(await screen.findByText('Match music checked')).toBeInTheDocument();
+
+    await act(async () => answerSighting(ok({ ...assessment, guidance: ['Sighting music checked'] })));
+
+    expect(screen.getByText('Match music checked')).toBeInTheDocument();
+    expect(screen.queryByText('Sighting music checked')).not.toBeInTheDocument();
+    expect(productionOperationsService.assess).toHaveBeenLastCalledWith({ ...scope, phase: 'MATCH' });
   });
 });
