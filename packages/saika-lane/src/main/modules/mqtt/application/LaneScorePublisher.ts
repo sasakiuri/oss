@@ -63,6 +63,13 @@ export class LaneScorePublisher {
     return this.publications.run(() => this.publishScoreInternal(competitionId, finalSnapshotCommandId));
   }
 
+  /** Removes the retained score after any publication already queued. */
+  clear(competitionId: string, laneId: string): Promise<void> {
+    return this.publications.run(() =>
+      this.mqttClient.publish(mqttTopics.laneScore(competitionId, laneId), '', { qos: 1, retain: true }),
+    );
+  }
+
   private finalAssignment(
     competitionId: string,
     sessionId: string,

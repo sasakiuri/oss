@@ -88,6 +88,11 @@ export class LaneAssignmentPublisher {
     await this.publish(stored);
   }
 
+  /** Removes the retained assignment; assignments are published directly, so nothing is queued before it. */
+  clear(competitionId: string, laneId: string): Promise<void> {
+    return this.mqttClient.publish(mqttTopics.laneAssignment(competitionId, laneId), '', { qos: 1, retain: true });
+  }
+
   clearStoredAssignment(competitionId: string): void {
     const stored = this.storage.get<LaneAssignmentSnapshot>(ASSIGNMENT_STORAGE_KEY);
     if (stored?.competitionId === competitionId) {
