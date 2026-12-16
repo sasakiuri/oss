@@ -1,9 +1,7 @@
 import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { protestsService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { ProtestCaseDto } from '@/shared/ipc/contracts';
+import type { CreateProtestPayload, ProtestCaseDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
@@ -15,12 +13,13 @@ export function CreateProtestForm({
   scopeId,
   cases,
   onCancel,
-  onSaved,
+  onCreate,
 }: {
   scopeId: string;
   cases: readonly ProtestCaseDto[];
   onCancel: () => void;
-  onSaved: (item: ProtestCaseDto) => Promise<void>;
+  /** Records the protest; throws on failure, so the form shows the error and keeps its draft. */
+  onCreate: (payload: CreateProtestPayload) => Promise<void>;
 }) {
   const [kind, setKind] = useState<'VERBAL' | 'WRITTEN' | 'FINAL_VERBAL' | 'APPEAL'>('VERBAL');
   const [subject, setSubject] = useState('');
@@ -42,28 +41,25 @@ export function CreateProtestForm({
         event.preventDefault();
         if (saving) return;
         void run(async () => {
-          const created = unwrap(
-            await protestsService.create({
-              scopeType: 'EVENT',
-              scopeId,
-              kind,
-              ...(kind === 'APPEAL' ? { parentProtestId: parentId } : {}),
-              subject,
-              statement,
-              lodgedBy,
-              lodgedAt: new Date(lodgedAt).toISOString(),
-              ...(formal
-                ? {
-                    triggeringDecisionAt: triggeredAt ? new Date(triggeredAt).toISOString() : null,
-                    formReference: formReference.trim() || null,
-                    lateAcceptanceReason: lateAcceptanceReason.trim() || null,
-                  }
-                : {}),
-              feePaidEuro: feePaid === '' ? null : Number(feePaid),
-              openedBy: official,
-            }),
-          );
-          await onSaved(created);
+          await onCreate({
+            scopeType: 'EVENT',
+            scopeId,
+            kind,
+            ...(kind === 'APPEAL' ? { parentProtestId: parentId } : {}),
+            subject,
+            statement,
+            lodgedBy,
+            lodgedAt: new Date(lodgedAt).toISOString(),
+            ...(formal
+              ? {
+                  triggeringDecisionAt: triggeredAt ? new Date(triggeredAt).toISOString() : null,
+                  formReference: formReference.trim() || null,
+                  lateAcceptanceReason: lateAcceptanceReason.trim() || null,
+                }
+              : {}),
+            feePaidEuro: feePaid === '' ? null : Number(feePaid),
+            openedBy: official,
+          });
         }, 'Failed to record the protest');
       }}
     >
