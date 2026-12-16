@@ -13,10 +13,10 @@ import type { FinalRecoveryCommands } from './finalRecoveryCommands';
  */
 export function useFinalRecoveryCases(competitionId: string) {
   const [cases, setCases] = useState<FinalRecoveryCaseDto[]>([]);
-  const [run, setRun] = useState<FinalOperationRunDto | null>(null);
+  const [finalRun, setFinalRun] = useState<FinalOperationRunDto | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(true);
-  const { busy: saving, error, setError, run: runCommand } = useAsyncAction();
+  const { busy: saving, error, setError, run } = useAsyncAction();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -29,7 +29,7 @@ export function useFinalRecoveryCases(competitionId: string) {
       const listed = unwrap(caseResponse);
       const currentRun = unwrap(runResponse);
       setCases(listed);
-      setRun(currentRun);
+      setFinalRun(currentRun);
       setSelectedId((current) => (listed.some((value) => value.id === current) ? current : (listed.at(-1)?.id ?? '')));
     } catch (caught) {
       setError(errorMessage(caught));
@@ -43,6 +43,17 @@ export function useFinalRecoveryCases(competitionId: string) {
   }, [load]);
 
   const selected = useMemo(() => cases.find((value) => value.id === selectedId) ?? null, [cases, selectedId]);
+
+  // A command may have been recorded although its response was lost: reload the cases before showing its error.
+  const runCommand = (work: () => Promise<void>) =>
+    run(async () => {
+      try {
+        await work();
+      } catch (caught) {
+        await load();
+        throw caught;
+      }
+    });
 
   const replaceCase = (value: FinalRecoveryCaseDto) => {
     setCases((current) => current.map((candidate) => (candidate.id === value.id ? value : candidate)));
@@ -68,5 +79,5 @@ export function useFinalRecoveryCases(competitionId: string) {
       }),
   };
 
-  return { cases, run, selectedId, setSelectedId, selected, loading, saving, error, load, commands };
+  return { cases, run: finalRun, selectedId, setSelectedId, selected, loading, saving, error, load, commands };
 }
