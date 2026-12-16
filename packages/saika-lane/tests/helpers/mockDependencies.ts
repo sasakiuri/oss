@@ -8,6 +8,7 @@ import type { IConnectionRepository } from '@/main/modules/connection/domain/ICo
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { PrintWindowService } from '@/main/modules/report/infra/PrintWindowService';
+import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import type { IShotObservationRepository } from '@/main/modules/shot-observation/domain/IShotObservationRepository';
@@ -118,6 +119,23 @@ export function createIdleShotRoutingReaders(): Pick<
       tryAcceptShot: vi.fn(() => {
         throw new Error('No timed-target sequence is running');
       }),
+    },
+  };
+}
+
+/** A safety latch, with stop ID `stop-1`, that stays clear until the test raises it. */
+export function createSafetyLatch(): {
+  control: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
+  raise: () => void;
+} {
+  let stopped = false;
+  return {
+    control: {
+      isStopped: () => stopped,
+      getState: () => ({ safetyStopId: 'stop-1' }) as ReturnType<ILaneSafetyStopControl['getState']>,
+    },
+    raise: () => {
+      stopped = true;
     },
   };
 }
