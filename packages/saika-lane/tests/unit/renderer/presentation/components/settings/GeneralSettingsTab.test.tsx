@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeneralSettingsTab } from '@/renderer/presentation/components/settings/GeneralSettingsTab';
 import { useGeneralSettingsTab } from '@/renderer/presentation/components/settings/useGeneralSettingsTab';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
-import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import { updateService } from '@/renderer/services/updateService';
 import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
+
+import { emit } from '../../../../../helpers/mockElectronAPI';
 
 /** An idle update state with an update check available; `overrides` replaces single fields. */
 const { updateState } = vi.hoisted(() => ({
@@ -73,7 +74,6 @@ describe('GeneralSettingsTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
-    useUpdateStore.getState().reset();
   });
 
   describe('application update section', () => {
@@ -93,11 +93,11 @@ describe('GeneralSettingsTab', () => {
     });
 
     it('shows a failed Restart & Install', async () => {
-      useUpdateStore.getState().setState(downloadedUpdate);
+      vi.mocked(updateService.getUpdateState).mockResolvedValueOnce(downloadedUpdate);
       mockQuitAndInstall.mockRejectedValueOnce(new Error('Install blocked'));
       render(<GeneralTab />);
 
-      fireEvent.click(screen.getByText('Restart & Install'));
+      fireEvent.click(await screen.findByText('Restart & Install'));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Install blocked');
     });
@@ -134,9 +134,7 @@ describe('GeneralSettingsTab', () => {
 
       expect(await screen.findByText('IPC failed')).toBeInTheDocument();
 
-      act(() => {
-        useUpdateStore.getState().setState(downloadedUpdate);
-      });
+      act(() => emit('updateStateChanged', downloadedUpdate));
 
       expect(screen.queryByText('IPC failed')).not.toBeInTheDocument();
       expect(screen.getByText('Restart & Install')).toBeInTheDocument();
@@ -151,13 +149,12 @@ describe('GeneralSettingsTab', () => {
 
       expect(await screen.findByText('IPC failed')).toBeInTheDocument();
 
-      act(() => {
-        useUpdateStore
-          .getState()
-          .setState(
-            updateState({ status: 'error', lastCheckedAt: '2026-04-23T00:00:00.000Z', errorMessage: 'network down' }),
-          );
-      });
+      act(() =>
+        emit(
+          'updateStateChanged',
+          updateState({ status: 'error', lastCheckedAt: '2026-04-23T00:00:00.000Z', errorMessage: 'network down' }),
+        ),
+      );
 
       expect(screen.queryByText('IPC failed')).not.toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent('network down');

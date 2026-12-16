@@ -16,7 +16,7 @@ export function GeneralSettingsTab({ general, onClose }: { general: GeneralSetti
     <>
       <div className="p-4">
         <div className="flex flex-col gap-4">
-          <UpdateStatusPanel actionError={general.updateActionError} onActionError={general.setUpdateActionError} />
+          <UpdateStatusPanel update={general.update} />
 
           {/* Lane Number Input */}
           <div className="flex flex-col gap-2">

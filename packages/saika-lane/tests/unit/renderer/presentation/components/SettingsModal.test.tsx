@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import { updateService } from '@/renderer/services/updateService';
 import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
@@ -113,7 +112,6 @@ describe('SettingsModal', () => {
     // Reset store
     useSessionStore.getState().resetSession();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
-    useUpdateStore.getState().reset();
   });
 
   describe('show/hide', () => {
