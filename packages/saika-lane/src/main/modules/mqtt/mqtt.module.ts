@@ -30,6 +30,7 @@ import { QualificationRecoveryShotPublisher } from './application/QualificationR
 import { QualificationRecoveryStatePublisher } from './application/QualificationRecoveryStatePublisher';
 import { RangeOfficerRequestPublisher, toRangeOfficerRequestPayload } from './application/RangeOfficerRequestPublisher';
 import { RawShotPublisher } from './application/RawShotPublisher';
+import type { RetainedTopic } from './application/RetainedTopic';
 import { RetainPublisher } from './application/RetainPublisher';
 import { RpcRequestHandler } from './application/RpcRequestHandler';
 import { ShotObservationEvidencePublisher } from './application/ShotObservationEvidencePublisher';
@@ -249,6 +250,42 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       qualificationRecoveryControl,
     );
 
+    // Every retained topic the connect sequence and the retained republish publish, in publication order.
+    // The competition topics are also cleared in this order when the Lane leaves the competition.
+    const retainedTopics: readonly RetainedTopic[] = [
+      { scope: 'lane', publish: () => safetyStatePublisher.publishCurrentState() },
+      { scope: 'ready', publish: () => rangeOfficerRequestPublisher.publishCurrentState() },
+      { scope: 'ready', publish: () => qualificationMalfunctionSignalPublisher.publishCurrentState() },
+      { scope: 'ready', publish: () => estComplaintSignalPublisher.publishCurrentState() },
+      {
+        scope: 'competition',
+        publish: () => competitionStatePublisher.publishCurrentState(),
+        clear: (competitionId, laneId) => competitionStatePublisher.clear(competitionId, laneId),
+      },
+      {
+        scope: 'competition',
+        publish: () => scorePublisher.publishCurrentScore(),
+        clear: (competitionId, laneId) => scorePublisher.clear(competitionId, laneId),
+      },
+      {
+        scope: 'assignment',
+        publish: (competitionId) => assignmentPublisher.publishCurrentAssignment(competitionId),
+        clear: (competitionId, laneId) => assignmentPublisher.clear(competitionId, laneId),
+      },
+      {
+        scope: 'competition',
+        publish: (competitionId) => timedTargetStatePublisher.publishCurrentState(competitionId),
+        publishOnConnect: () => timedTargetStatePublisher.publishCurrentState(),
+        clear: (competitionId, laneId) => timedTargetStatePublisher.clear(competitionId, laneId),
+      },
+      {
+        scope: 'competition',
+        publish: (competitionId) => qualificationRecoveryStatePublisher.publishCurrentState(competitionId),
+        publishOnConnect: () => qualificationRecoveryStatePublisher.publishCurrentState(),
+        clear: (competitionId, laneId) => qualificationRecoveryStatePublisher.clear(competitionId, laneId),
+      },
+    ];
+
     // Initialize retain publisher (handles reconnect republish + shot backlog replay)
     const retainPublisher = new RetainPublisher({
       mqttClient,
@@ -256,16 +293,9 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       competitionRepository,
       sessionRepository,
       hardwarePublisher,
+      retainedTopics,
       competitionStatePublisher,
-      scorePublisher,
-      assignmentPublisher,
       laneAssignments,
-      safetyStatePublisher,
-      rangeOfficerRequestPublisher,
-      qualificationMalfunctionSignalPublisher,
-      estComplaintSignalPublisher,
-      timedTargetStatePublisher,
-      qualificationRecoveryStatePublisher,
       shotOwnedElsewhere,
       canPublishCompetition: () => startup.isReady(),
     });
@@ -354,14 +384,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       isReady: () => startup.isReady(),
       credentials: mqttCredentials,
       hardwarePublisher,
-      safetyStatePublisher,
-      readyStatePublishers: [
-        rangeOfficerRequestPublisher,
-        qualificationMalfunctionSignalPublisher,
-        estComplaintSignalPublisher,
-        timedTargetStatePublisher,
-        qualificationRecoveryStatePublisher,
-      ],
+      retainedTopics,
       tier1Handler,
       retainPublisher,
     });
