@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { operationalTemplatesService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
@@ -18,36 +19,20 @@ export function useOperationalTemplates(
   settings: OperationalProfilePreviewDto['changes'] | null,
   disabled: boolean,
 ) {
-  const [templates, setTemplates] = useState<OperationalTemplateDto[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    let disposed = false;
-    void operationalTemplatesService
-      .list({})
-      .then((response) => {
-        if (disposed) return;
-        setTemplates(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(errorMessage(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [refresh]);
+  // The templates of this Director: one visit while the panel is mounted.
+  const query = useScopedQuery<OperationalTemplateDto[]>('templates', {
+    fetch: async () => unwrap(await operationalTemplatesService.list({})),
+    setError,
+  });
+  const templates = query.data;
+  const setTemplates = query.set;
+  const { visit } = query;
 
   const selected = templates?.find((template) => template.id === selectedId);
   const compatible =
@@ -78,7 +63,7 @@ export function useOperationalTemplates(
         modes,
         ...(replace && selected ? { id: selected.id, expectedRevision: selected.revision } : { expectedRevision: 0 }),
       });
-      if (!mounted.current) return;
+      if (!visit.active) return;
       const saved = unwrap(response);
       setTemplates((current) => [...(current ?? []).filter((item) => item.id !== saved.id), saved]);
       setSelectedId(saved.id);
@@ -86,9 +71,9 @@ export function useOperationalTemplates(
       setDescription(saved.description);
       setMessage('Template saved.');
     } catch (caught) {
-      if (mounted.current) setError(errorMessage(caught));
+      if (visit.active) setError(errorMessage(caught));
     } finally {
-      if (mounted.current) setBusy(false);
+      if (visit.active) setBusy(false);
     }
   };
   const remove = async () => {
@@ -101,22 +86,22 @@ export function useOperationalTemplates(
         id: selected.id,
         expectedRevision: selected.revision,
       });
-      if (!mounted.current) return;
+      if (!visit.active) return;
       unwrap(response, 'Unable to remove template');
       setTemplates((current) => (current ?? []).filter((item) => item.id !== selected.id));
       select('');
       setMessage('Template removed.');
     } catch (caught) {
-      if (mounted.current) setError(errorMessage(caught));
+      if (visit.active) setError(errorMessage(caught));
     } finally {
-      if (mounted.current) setBusy(false);
+      if (visit.active) setBusy(false);
     }
   };
   /** Forgets the listed templates and the selection and reads the templates again. */
   const reload = () => {
     setTemplates(null);
     select('');
-    setRefresh((value) => value + 1);
+    void query.reload();
   };
 
   return {
