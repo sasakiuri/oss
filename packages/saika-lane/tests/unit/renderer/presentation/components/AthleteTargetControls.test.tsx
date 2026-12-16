@@ -17,7 +17,7 @@ const { restart, switchMode } = vi.hoisted(() => ({ restart: vi.fn(), switchMode
 vi.mock('@/renderer/presentation/hooks/useCompetition', () => ({
   useCompetition: () => ({ startStage: restart, startNextSeries: restart, advanceStage: restart, endStage: restart }),
 }));
-vi.mock('@/renderer/presentation/hooks/useSession', () => ({ useSession: () => ({ switchMode }) }));
+vi.mock('@/renderer/presentation/stores/sessionModeSwitch', () => ({ switchSessionMode: switchMode }));
 vi.mock('@/renderer/services/competitionService', () => ({
   competitionService: { setAthleteTargetMode: vi.fn(), getCompetitionState: vi.fn() },
 }));
