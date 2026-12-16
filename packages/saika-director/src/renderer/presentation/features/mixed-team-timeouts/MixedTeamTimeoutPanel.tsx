@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Clock3, RefreshCw } from 'lucide-react';
 
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { mixedTeamTimeoutsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { DirectorLaneSnapshotDto, MixedTeamTimeoutDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { mutedLabelClass, smallBlockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { toggleSetMember } from '../shared/common/toggleSetMember';
+
+import { useMixedTeamTimeouts } from './useMixedTeamTimeouts';
 
 export function MixedTeamTimeoutPanel({
   competitionId,
@@ -34,35 +33,14 @@ export function MixedTeamTimeoutPanel({
     }
     return [...result.values()].sort((left, right) => left.name.localeCompare(right.name));
   }, [lanes]);
-  const [sessions, setSessions] = useState<MixedTeamTimeoutDto[]>([]);
   const [requestingTeamId, setRequestingTeamId] = useState('');
   const [courtesyTeamIds, setCourtesyTeamIds] = useState<Set<string>>(new Set());
   const [requestedByRole, setRequestedByRole] = useState<'COACH' | 'ATHLETE'>('COACH');
   const [requestedByName, setRequestedByName] = useState('');
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Timeout requested after completed round; Jury timing started');
-  const [now, setNow] = useState(Date.now());
-  const { busy, error, setError, run } = useAsyncAction();
-  const active = sessions.find((session) => session.active && Date.parse(session.expiresAt) > now) ?? null;
-  const remainingSeconds = active ? Math.max(0, Math.ceil((Date.parse(active.expiresAt) - now) / 1000)) : 0;
+  const { sessions, active, remainingSeconds, busy, error, load, ...commands } = useMixedTeamTimeouts(competitionId);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setSessions(unwrap(await mixedTeamTimeoutsService.list({ competitionId })));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [competitionId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [active?.id]);
   useEffect(() => {
     if (!requestingTeamId && teams[0]) setRequestingTeamId(teams[0].id);
   }, [requestingTeamId, teams]);
@@ -75,35 +53,18 @@ export function MixedTeamTimeoutPanel({
     requestingTeamId && requestedByName.trim() && officialName.trim() && statement.trim() && consistentShotCount,
   );
 
-  const start = async () => {
-    if (consistentShotCount === null) return;
-    await run(async () => {
-      const response = await mixedTeamTimeoutsService.start({
-        competitionId,
-        requestingTeamId,
-        courtesyTeamIds: [...courtesyTeamIds],
-        requestedByRole,
-        requestedByName: requestedByName.trim(),
-        afterShot: consistentShotCount,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      });
-      unwrap(response);
-      setNow(Date.now());
-      await load();
+  const start = () =>
+    commands.start({
+      requestingTeamId,
+      courtesyTeamIds,
+      requestedByRole,
+      requestedByName,
+      afterShot: consistentShotCount,
+      officialName,
+      statement,
     });
-  };
 
-  const close = (session: MixedTeamTimeoutDto) =>
-    run(async () => {
-      const response = await mixedTeamTimeoutsService.close({
-        timeoutId: session.id,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      });
-      unwrap(response);
-      await load();
-    });
+  const close = (session: MixedTeamTimeoutDto) => commands.close(session, { officialName, statement });
 
   return (
     <div className="space-y-3">
