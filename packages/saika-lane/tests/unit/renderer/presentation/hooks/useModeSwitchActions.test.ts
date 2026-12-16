@@ -77,7 +77,7 @@ describe('useModeSwitchActions (3-button model)', () => {
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([0]);
     });
 
-    it('treats phase FINISHED as non-competition and calls switchMode', async () => {
+    it('does nothing after the competition finished, like the disabled button', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'FINISHED' });
 
       const { result } = renderHook(() => useModeSwitchActions());
@@ -86,9 +86,9 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handlePreparationClick();
       });
 
-      expect(mockSwitchMode).toHaveBeenCalledWith('SIGHTING');
+      expect(mockSwitchMode).not.toHaveBeenCalled();
       expect(mockStartStage).not.toHaveBeenCalled();
-      expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([0]);
+      expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([]);
     });
 
     it('does not throw when startStage fails', async () => {
@@ -218,7 +218,7 @@ describe('useModeSwitchActions (3-button model)', () => {
       expect(mockSwitchMode).not.toHaveBeenCalled();
     });
 
-    it('treats phase FINISHED as non-competition and calls switchMode', async () => {
+    it('does nothing after the competition finished, like the disabled button', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'FINISHED' });
 
       const { result } = renderHook(() => useModeSwitchActions());
@@ -227,7 +227,7 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockSwitchMode).toHaveBeenCalledWith('MATCH');
+      expect(mockSwitchMode).not.toHaveBeenCalled();
       expect(mockStartNextSeries).not.toHaveBeenCalled();
     });
   });
@@ -499,19 +499,17 @@ describe('mode change confirmation rules', () => {
   );
 
   it.each(['handlePreparationClick', 'handleMatchClick'] as const)(
-    '%s keeps FINISHED immediate without offering confirmation for a finished session',
+    '%s neither confirms nor switches the mode of a finished session',
     async (action) => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'FINISHED' });
       useSessionStore.getState().addShot(shot);
-      mockSwitchMode.mockRejectedValueOnce(new Error('Session already finished'));
       const { result } = renderHook(() => useModeSwitchActions());
       await act(async () => {
         await result.current[action]();
       });
       expect(result.current.confirmation).toBeNull();
-      expect(mockSwitchMode).toHaveBeenCalledExactlyOnceWith(
-        action === 'handlePreparationClick' ? 'SIGHTING' : 'MATCH',
-      );
+      expect(result.current.progressError).toBeNull();
+      expect(mockSwitchMode).not.toHaveBeenCalled();
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([]);
       expect(mockStartStage).not.toHaveBeenCalled();
       expect(mockEndStage).not.toHaveBeenCalled();
