@@ -132,6 +132,23 @@ export class WindowManager {
   }
 
   /**
+   * Sends a message to the window whose web contents has `webContentsId`.
+   * @returns False when no open window has it.
+   */
+  sendTo(webContentsId: number, channel: string, data: unknown): boolean {
+    for (const info of this.windows.values()) {
+      if (info.window.isDestroyed() || info.window.webContents.id !== webContentsId) continue;
+      try {
+        info.window.webContents.send(channel, data);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Gets a window configuration.
    * @param windowId Window ID.
    * @returns Board configuration, or null when absent.

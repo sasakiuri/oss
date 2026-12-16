@@ -17,7 +17,7 @@ interface WindowStub extends EventEmitter {
   isDestroyed: Mock;
   loadFile: Mock;
   loadURL: Mock;
-  webContents: { send: Mock; on: Mock; getURL: Mock; setWindowOpenHandler: Mock };
+  webContents: { id: number; send: Mock; on: Mock; getURL: Mock; setWindowOpenHandler: Mock };
 }
 
 const mocks = vi.hoisted(() => ({
@@ -42,6 +42,7 @@ vi.mock('electron', async () => {
       loadFile = vi.fn(() => (mocks.loadError ? Promise.reject(mocks.loadError) : Promise.resolve()));
       loadURL = vi.fn(() => (mocks.loadError ? Promise.reject(mocks.loadError) : Promise.resolve()));
       webContents = {
+        id: mocks.windows.length + 1,
         send: vi.fn(),
         on: vi.fn(),
         getURL: vi.fn(() => ''),
@@ -172,6 +173,25 @@ describe('WindowManager', () => {
     expect(healthy.webContents.send).toHaveBeenCalledWith('state:changed', payload);
     expect(windows.findWindowIdByWebContents(destroyed.webContents as unknown as Electron.WebContents)).toBeNull();
     expect(windows.getWindowsByType('ranking-board')).toEqual([first]);
+  });
+
+  it('sends to the one open window with the given web contents', () => {
+    const windows = new WindowManager('/suite/preload.mjs', '/suite/renderer');
+    const main = mainWindow(windows);
+    windows.createBoardWindow({ type: 'ranking-board' });
+    const board = mocks.windows[1]!;
+    const payload = { state: 'updated' };
+
+    expect(windows.sendTo(main.webContents.id, 'state:changed', payload)).toBe(true);
+    expect(main.webContents.send).toHaveBeenCalledExactlyOnceWith('state:changed', payload);
+    expect(board.webContents.send).not.toHaveBeenCalled();
+    main.webContents.send.mockImplementationOnce(() => {
+      throw new Error('Renderer is closing');
+    });
+    expect(windows.sendTo(main.webContents.id, 'state:changed', payload)).toBe(false);
+    board.destroyed = true;
+    expect(windows.sendTo(board.webContents.id, 'state:changed', payload)).toBe(false);
+    expect(windows.sendTo(999, 'state:changed', payload)).toBe(false);
   });
 
   it('waits for every board to release native resources while keeping the main window open', async () => {

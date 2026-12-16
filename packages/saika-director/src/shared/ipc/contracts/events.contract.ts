@@ -8,6 +8,7 @@ import {
 import { defineEventContract, defineEvent, type InferEventPayload } from '@sasakiuri/saika-ipc';
 import { ROUND_TYPES } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import { LANE_PHASES } from '@/shared/constants/competition';
+import { OperatorAccessStatusSchema } from './operatorAccess.contract';
 import { uuidSchema } from './primitives.schema';
 
 // ---------------------------------------------------------------------------
@@ -94,6 +95,8 @@ export type CompetitionAnnouncementDueEvent = z.infer<typeof competitionAnnounce
 
 export const eventsContract = defineEventContract('event', {
   resultsBookPublicationChanged: defineEvent(z.object({ championshipId: uuidSchema, bookId: uuidSchema })),
+  /** Sent to a window when its operator, the sign-in requirement or the account setup changes, also on expiry. */
+  operatorSessionChanged: defineEvent(OperatorAccessStatusSchema),
   appUpdateStateChanged: defineEvent(AppUpdateStateSchema),
   laneConnected: defineEvent(laneConnectedSchema),
   mqttConnectionError: defineEvent(mqttConnectionErrorSchema),
