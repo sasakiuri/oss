@@ -4,7 +4,7 @@ import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
-import type { RawData } from '@/main/modules/target/domain/ISerialDataParser';
+import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';

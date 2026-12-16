@@ -19,7 +19,6 @@ import { DisagAdapter } from '@/main/modules/target/adapters/DisagAdapter';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { DataConversionService } from '@/main/modules/target/infra/DataConversionService';
-import { SerialDataParser } from '@/main/modules/target/infra/SerialDataParser';
 import { targetModule } from '@/main/modules/target/target.module';
 
 import { validRedDotFrame, validRedDotPistolFrame } from '../../../../../helpers/redDotFixtures';
@@ -33,7 +32,6 @@ vi.mock('electron', () => ({
 let mockPortInstance: any;
 const mockPortInstances: any[] = [];
 let autoRedDotHandshake = true;
-let mockDataParserInstance: any;
 
 // Mock serialport
 vi.mock('serialport', () => {
@@ -139,29 +137,13 @@ vi.mock('@/main/modules/connection/infra/usb/USBDeviceDetector', () => ({
   }),
 }));
 
-/** Builds the manager as the composition root does, with the (mocked) parser and a real converter. */
+/** Builds the manager as the composition root does, with a real converter. */
 function createManager(adapters: AdapterRegistry): USBConnectionManager {
   return new USBConnectionManager({
     adapters,
-    dataParser: new SerialDataParser(SerialDataParser.defaultParsers()),
     dataConverter: new DataConversionService(adapters),
   });
 }
-
-// Mock SerialDataParser
-vi.mock('@/main/modules/target/infra/SerialDataParser', () => {
-  const MockSerialDataParser = Object.assign(
-    vi.fn().mockImplementation(function () {
-      mockDataParserInstance = {
-        parse: vi.fn().mockReturnValue([]),
-        clearBuffer: vi.fn(),
-      };
-      return mockDataParserInstance;
-    }),
-    { defaultParsers: vi.fn().mockReturnValue({}) },
-  );
-  return { SerialDataParser: MockSerialDataParser };
-});
 
 // Mock Logger
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -182,7 +164,6 @@ describe('USBConnectionManager', () => {
     mockPortInstance = null;
     mockPortInstances.length = 0;
     autoRedDotHandshake = true;
-    mockDataParserInstance = null;
     const adapterRegistry = new AdapterRegistry();
     targetModule.register({ adapterRegistry });
     manager = createManager(adapterRegistry);
@@ -296,13 +277,6 @@ describe('USBConnectionManager', () => {
         deviceId: 'MT201',
       });
 
-      mockDataParserInstance.parse.mockReturnValueOnce([
-        {
-          raw: Buffer.from('R 9.7 0250 FF5F 70'),
-          timestamp: new Date(),
-          manufacturer: TargetManufacturer.kohto(),
-        },
-      ]);
       const shots = vi.fn();
       manager.on('data', shots);
       mockPortInstance._events.data(Buffer.from('R 9.7 0250 FF5F 70\n'));
@@ -619,19 +593,6 @@ describe('USBConnectionManager', () => {
 
       // The protocol session and lifecycle remove listeners from the old port.
       expect(firstPort.removeAllListeners).toHaveBeenCalled();
-    });
-
-    it('should discard partial direct-stream data before reconnecting', async () => {
-      await manager.connect({
-        portName: 'COM3',
-        manufacturer: TargetManufacturer.kohto(),
-        deviceId: 'MT201',
-      });
-      mockDataParserInstance.clearBuffer.mockClear();
-
-      await manager.reconnect();
-
-      expect(mockDataParserInstance.clearBuffer).toHaveBeenCalledTimes(1);
     });
 
     it('should stop the old RedDot session and start one poller on the new port', async () => {

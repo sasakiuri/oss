@@ -9,8 +9,10 @@ import type { Mode } from '@/main/modules/session/domain/Mode';
 
 /** Data callbacks exposed by the hardware-independent USB data pipeline. */
 export interface TargetProtocolHandlers {
-  readonly onStreamData: (chunk: Buffer) => void;
+  /** One delimited record and the arrival time of the data that completed it. */
   readonly onShotFrame: (frame: Buffer, receivedAt: Date) => void;
+  /** Received data was discarded; the connection stays open. */
+  readonly onReceiveError: (error: Error) => void;
   readonly onConnectionError: (error: Error) => void;
 }
 
@@ -25,7 +27,8 @@ export interface TargetProtocolSession {
  * Hardware boundary for an electronic target protocol.
  *
  * Implementations own device-specific port setup, framing, handshakes, and
- * outbound commands. USBConnectionManager only coordinates their lifecycle.
+ * outbound commands, and deliver whole records. USBConnectionManager only
+ * coordinates their lifecycle.
  */
 export interface TargetProtocol {
   readonly id: string;

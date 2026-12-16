@@ -5,7 +5,7 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { DisagAdapter } from '@/main/modules/target/adapters/DisagAdapter';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
-import type { RawData } from '@/main/modules/target/domain/ISerialDataParser';
+import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { DomainError } from '@/shared/errors/DomainError';
 

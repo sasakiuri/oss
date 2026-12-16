@@ -5,8 +5,8 @@ import type {
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
-import type { ISerialDataParser, RawData } from '@/main/modules/target/domain/ISerialDataParser';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
+import type { RawData } from '@/main/modules/target/domain/RawData';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { toError } from '@/shared/errors/toError';
@@ -16,23 +16,19 @@ import type { USBEventEmitter } from './USBEventEmitter';
 /**
  * USBDataPipeline
  *
- * Parse and conversion pipeline for data received via USB.
- * Receives binary data from the serial port,
- * splits it into target records, then converts each one to ShotData through the device adapters.
+ * Conversion pipeline for the records a target protocol delimits.
+ * Converts each record to ShotData through the device adapters and emits it.
  */
 export class USBDataPipeline {
-  readonly dataParser: ISerialDataParser;
   readonly dataConversionService: ITargetDataConverter;
   private shotNumberCounter = 0;
   private sessionContextProvider: SessionContextProvider | null = null;
   private onShotDetected: (() => void) | null = null;
 
   constructor(
-    dataParser: ISerialDataParser,
     dataConversionService: ITargetDataConverter,
     private readonly emitter: USBEventEmitter,
   ) {
-    this.dataParser = dataParser;
     this.dataConversionService = dataConversionService;
   }
 
@@ -49,56 +45,15 @@ export class USBDataPipeline {
     this.shotNumberCounter = 0;
   }
 
-  /**
-   * Discard partial data retained by the direct-stream parser.
-   * Connection and protocol boundaries must not share an incomplete frame.
-   */
-  clearBufferedData(): void {
-    this.dataParser.clearBuffer();
+  /** Reports received data a protocol discarded; the connection stays open. */
+  reportReceiveError(error: Error): void {
+    getLogger().error('Data parse error', 'usb', { error: error.stack });
+    this.emitter.emit('error', { error, recoverable: true });
   }
 
   /**
-   * Process received data
-   *
-   * Parses binary data, converts it to ShotData, and emits the event.
-   *
-   * @param chunk - Received binary data
-   * @param config - USB connection settings
-   */
-  processReceivedData(chunk: Buffer, config: USBConnectionConfig): void {
-    try {
-      // Log chunk reception
-      const logger = getLogger();
-      if (logger.isLevelEnabled('debug')) {
-        logger.debug('[USB] Raw chunk received', 'usb', {
-          chunkLength: chunk.length,
-          chunkHex: chunk.toString('hex'),
-          chunkUtf8: chunk.toString('utf-8').replace(/\r?\n/g, '\\n'),
-        });
-      }
-
-      // Parse the data
-      const rawDataList = this.dataParser.parse(chunk, config.manufacturer);
-
-      // Convert parse results to ShotData and emit
-      rawDataList.forEach((rawData) => {
-        this.convertAndEmit(rawData, config);
-      });
-    } catch (error) {
-      const logger = getLogger();
-      logger.error(
-        'Data parse error',
-        'usb',
-        error instanceof Error ? { error: error.stack } : { error: String(error) },
-      );
-      this.emitter.emit('error', { error: toError(error), recoverable: true });
-    }
-  }
-
-  /**
-   * Processes one shot frame already delimited by a target protocol.
-   * This bypasses SerialDataParser so control bytes and partial frames cannot
-   * trigger shot notifications or manufacturer stream parsing.
+   * Processes one shot frame already delimited by a target protocol, so
+   * control bytes and partial frames cannot trigger shot notifications.
    */
   processShotFrame(frame: Buffer, receivedAt: Date, config: USBConnectionConfig): void {
     try {

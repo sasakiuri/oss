@@ -3,9 +3,9 @@ import type { USBConnectionConfig } from '@/main/modules/connection/domain/IUSBC
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import { BPT216TargetProtocol } from '../bpt216/BPT216TargetProtocol';
+import { MT201TargetProtocol } from '../mt201/MT201TargetProtocol';
 import { RedDotTargetProtocol } from '../reddot/RedDotTargetProtocol';
 
-import { DirectSerialTargetProtocol } from './DirectSerialTargetProtocol';
 import type { TargetProtocol } from './TargetProtocol';
 
 /** Resolves a device configuration to its hardware protocol implementation. */
@@ -24,10 +24,10 @@ export class TargetProtocolRegistry {
       // configurations fail before an OS port is opened.
       new RedDotTargetProtocol(),
       new BPT216TargetProtocol(),
-      new DirectSerialTargetProtocol('MT201', (config) => config.deviceId === 'MT201'),
-      // Transparent transport for installed readers that do not need a framed
-      // session. USBConnectionManager separately requires a matching reader.
-      new DirectSerialTargetProtocol('DIRECT_SERIAL', () => true),
+      new MT201TargetProtocol('MT201', (config) => config.deviceId === 'MT201'),
+      // Profiles without a protocol of their own read the MT-201 line stream.
+      // USBConnectionManager separately requires a matching reader.
+      new MT201TargetProtocol('DIRECT_SERIAL', () => true),
     ]);
   }
 

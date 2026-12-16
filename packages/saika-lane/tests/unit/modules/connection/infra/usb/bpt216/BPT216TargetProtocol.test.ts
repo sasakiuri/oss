@@ -31,8 +31,8 @@ describe('BPT216TargetProtocol', () => {
       config,
       () => () => ({ discipline: Discipline.beamPistol10m(), mode: Mode.sighting() }),
       {
-        onStreamData: vi.fn(),
         onShotFrame: vi.fn(),
+        onReceiveError: vi.fn(),
         onConnectionError: vi.fn(),
       },
     );
