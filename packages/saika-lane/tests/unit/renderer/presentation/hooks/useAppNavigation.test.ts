@@ -30,6 +30,7 @@ const competition = {
   shotsPerSeries: 10,
   acc: 'RING',
   athleteTargetControl: null,
+  effectiveMode: 'MATCH',
   interruption: {
     status: 'PAUSED',
     interruptionId: 'hold',
@@ -79,6 +80,22 @@ it('keeps the minimum splash and hydrates the saved position without creating a 
     currentSeriesStartIndex: 10,
   });
   expect(api.competition.startCompetition).not.toHaveBeenCalled();
+});
+
+it("restores the session mode main records the next shot in, also during an official sighting's resume", async () => {
+  api.competition.getCompetitionState.mockResolvedValue(
+    data({
+      ...competition,
+      phase: 'ACTIVE',
+      effectiveMode: 'SIGHTING',
+      interruption: { ...competition.interruption, status: 'RESUME_PENDING', unlimitedSightingShots: true },
+    }),
+  );
+  renderHook(() => useAppNavigation());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  expect(useSessionStore.getState().mode).toBe('SIGHTING');
 });
 
 it('waits for main readiness even after two seconds', async () => {

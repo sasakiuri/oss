@@ -68,6 +68,8 @@ const CompetitionStateDtoSchema = z.object({
       effective: SessionModeSchema,
     })
     .nullable(),
+  /** The mode main records the next shot in, by the competition's one target-mode policy. */
+  effectiveMode: SessionModeSchema,
   id: z.string(),
   sessionId: z.string(),
   phase: z.enum(PHASE_VALUES),
