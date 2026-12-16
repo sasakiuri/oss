@@ -1038,6 +1038,20 @@ describe('QualificationMalfunctionPanel workspace', () => {
       expect(within(appendForm()).getByRole('button', { name: 'Append entry' })).toBeEnabled();
     });
 
+    it('reloads the cases after a failed entry before showing its error', async () => {
+      await renderLoaded();
+      service.listByCompetition.mockResolvedValue(
+        ok([malfunctionCase(), secondCase({ summary: 'Recorded before the failure.' })]),
+      );
+      service.appendEntry.mockRejectedValueOnce(new Error('Response lost'));
+      fillAppend('NOTE');
+      fireEvent.click(within(appendForm()).getByRole('button', { name: 'Append entry' }));
+
+      await waitFor(() => expect(errorBanner()).toHaveTextContent(/^Response lost$/));
+      expect(service.listByCompetition).toHaveBeenCalledTimes(2);
+      expect(row(/^FP 8 · Athlete B/)).toHaveTextContent('Recorded before the failure.');
+    });
+
     it('discards the entry draft when another case is selected', async () => {
       await renderLoaded();
       fillAppend('NOTE', 'Draft for B');

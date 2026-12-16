@@ -821,6 +821,20 @@ describe('FinalRecoveryPanel', () => {
       expect(within(detail()).getByRole('button', { name: 'Append recovery action' })).toBeEnabled();
     });
 
+    it('reloads the cases after a failed case command before showing its error', async () => {
+      await renderLoaded();
+      recoveries.listByCompetition.mockResolvedValue(
+        ok([recoveryCase(), secondCase({ summary: 'Recorded before the failure.' })]),
+      );
+      recoveries.appendEntry.mockRejectedValueOnce(new Error('Response lost'));
+      fillAction('NOTE');
+      fireEvent.click(within(detail()).getByRole('button', { name: 'Append recovery action' }));
+
+      await screen.findByText('Response lost');
+      expect(recoveries.listByCompetition).toHaveBeenCalledTimes(2);
+      expect(row(/^Est failure · Sighting/)).toHaveTextContent('STOPPED · Recorded before the failure.');
+    });
+
     it('confirms the allowance identity of a malfunction and keeps the draft', async () => {
       recoveries.listByCompetition.mockResolvedValue(
         ok([recoveryCase({ procedureProfile: 'RIFLE_PISTOL_10M_50M_MIXED_TEAM' })]),

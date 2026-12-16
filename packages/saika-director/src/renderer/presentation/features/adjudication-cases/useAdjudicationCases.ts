@@ -43,7 +43,7 @@ export function useAdjudicationCases(eventId: string) {
   const [selectedId, setSelectedId] = useState('');
   const [candidates, setCandidates] = useState<ArtifactCandidate[]>([]);
   const [loading, setLoading] = useState(true);
-  const { busy: saving, error, setError, run } = useAsyncAction();
+  const { busy: saving, error, setError, run: runAction } = useAsyncAction();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -97,6 +97,17 @@ export function useAdjudicationCases(eventId: string) {
   }, [load]);
 
   const selected = useMemo(() => cases.find((value) => value.id === selectedId) ?? null, [cases, selectedId]);
+
+  // A command may have been recorded although its response was lost: reload the cases before showing its error.
+  const run = (work: () => Promise<void>) =>
+    runAction(async () => {
+      try {
+        await work();
+      } catch (caught) {
+        await load();
+        throw caught;
+      }
+    });
 
   const change = (request: () => ReturnType<typeof adjudicationCasesService.appendEntry>, onSaved: () => void) =>
     run(async () => {
