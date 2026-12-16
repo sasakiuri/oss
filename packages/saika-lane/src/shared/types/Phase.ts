@@ -11,11 +11,9 @@
  * - STAGE_ENTERED: Entered new stage (waiting to start)
  * - FINISHED: Competition finished
  */
-export type Phase = 'IDLE' | 'ACTIVE' | 'SERIES_COMPLETE' | 'SERIES_ENTERED' | 'STAGE_ENTERED' | 'FINISHED';
+export type Phase = (typeof PHASE_VALUES)[number];
 
-/**
- * Array of Phase values — for Zod schema generation
- */
+/** The Phase values, also for the Zod schemas. */
 export const PHASE_VALUES = [
   'IDLE',
   'ACTIVE',

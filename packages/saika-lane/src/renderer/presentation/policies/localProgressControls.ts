@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionStateDto, DirectorMembershipDto, SessionMode } from '@/shared/ipc/contracts';
+import type { InterruptionStatus } from '@/shared/ipc/schemas/common';
 import type { Phase } from '@/shared/types/Phase';
 
 interface MembershipState {
@@ -20,8 +21,8 @@ export function localProgressControls(
   membershipState: MembershipState,
   action: 'progress' | 'sighting' | 'match' = 'progress',
   competition?: {
-    phase: string;
-    interruption?: { status: string } | null;
+    phase: Phase;
+    interruption?: { status: InterruptionStatus } | null;
     athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
     athleteTargetControlPending?: boolean;
     athleteTargetControlLoaded?: boolean;
@@ -77,7 +78,7 @@ export interface ProgressCompetition {
   competitionId: string | null;
   phase: Phase;
   scored: boolean;
-  interruption?: { status: string } | null;
+  interruption?: { status: InterruptionStatus } | null;
   athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
   athleteTargetControlPending: boolean;
   athleteTargetControlLoaded: boolean;

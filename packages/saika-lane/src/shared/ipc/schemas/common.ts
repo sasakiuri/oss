@@ -31,6 +31,8 @@ export type ScoringAcc = z.infer<typeof ScoringAccSchema>;
 
 export const InterruptionStatusSchema = z.enum(['PAUSED', 'RESUME_PENDING', 'SIGHTING', 'RUNNING_MATCH']);
 
+export type InterruptionStatus = z.infer<typeof InterruptionStatusSchema>;
+
 export const MqttConnectionStatusSchema = z.enum(['connected', 'disconnected', 'connecting']);
 
 /** Matches an mqtt:// or mqtts:// URL. */
