@@ -3,7 +3,8 @@ import { planQualificationMalfunctionFiring } from '@sasakiuri/saika-rules';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
-import type { IMalfunctionFiringContextSource, MalfunctionFiringRequest } from '@/main/modules/malfunction-firing';
+
+import type { IMalfunctionFiringContextSource, MalfunctionFiringRequest } from '../domain/MalfunctionFiring';
 
 export class AssignedMalfunctionFiringContextSource implements IMalfunctionFiringContextSource {
   constructor(

@@ -3,13 +3,17 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
+import { LaneEstComplaintContextSource } from '@/main/modules/est-complaint-signal';
+import {
+  AssignedFinalRecoveryFiringContextSource,
+  AssignedMalfunctionFiringContextSource,
+} from '@/main/modules/malfunction-firing';
+import { LaneQualificationMalfunctionContextSource } from '@/main/modules/qualification-malfunction-signal';
 import { currentLaneSafetyState } from '@/main/modules/safety-stop';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { mqttContract } from '@/shared/ipc/contracts';
 
-import { AssignedFinalRecoveryFiringContextSource } from './application/AssignedFinalRecoveryFiringContextSource';
-import { AssignedMalfunctionFiringContextSource } from './application/AssignedMalfunctionFiringContextSource';
 import { BroadcastCommandHandler } from './application/commands/BroadcastCommandHandler';
 import { CommandIdempotencyGuard } from './application/commands/CommandIdempotencyGuard';
 import { LaneCommandProcessor } from './application/commands/LaneCommandProcessor';
@@ -23,8 +27,6 @@ import { EstComplaintSignalPublisher, toEstComplaintSignalPayload } from './appl
 import { HardwareStatePublisher } from './application/HardwareStatePublisher';
 import { LaneAssignmentPublisher } from './application/LaneAssignmentPublisher';
 import { LaneCompetitionStatePublisher } from './application/LaneCompetitionStatePublisher';
-import { LaneEstComplaintContextSource } from './application/LaneEstComplaintContextSource';
-import { LaneQualificationMalfunctionContextSource } from './application/LaneQualificationMalfunctionContextSource';
 import { LaneSafetyStatePublisher } from './application/LaneSafetyStatePublisher';
 import { LaneScorePublisher } from './application/LaneScorePublisher';
 import { MqttConnectionController } from './application/MqttConnectionController';
