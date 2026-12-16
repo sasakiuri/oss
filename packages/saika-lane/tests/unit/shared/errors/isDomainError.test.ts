@@ -12,7 +12,7 @@ describe('isDomainError', () => {
   });
 
   it('returns true for an error created by DomainError.wrap', () => {
-    const wrapped = DomainError.wrap(new Error('inner'), 'WRAP_TEST', 'test');
+    const wrapped = DomainError.wrap(new Error('inner'), 'WRAP_TEST');
     expect(isDomainError(wrapped)).toBe(true);
   });
 

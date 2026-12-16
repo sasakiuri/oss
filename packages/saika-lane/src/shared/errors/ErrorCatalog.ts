@@ -15,11 +15,10 @@ import { DomainError } from './DomainError';
 export interface ErrorDefinition {
   code: string;
   message: string;
-  userMessage: string;
   severity: 'error' | 'warning' | 'info';
 }
 
-/** A domain catalog: each error code once, with its texts and severity. */
+/** A domain catalog: each error code once, with its message and severity. */
 export type ErrorCatalogEntries = Readonly<Record<string, Omit<ErrorDefinition, 'code'>>>;
 
 const CATALOG_ENTRIES = {
@@ -45,12 +44,11 @@ class CatalogError extends DomainError {
   constructor(
     code: string,
     message: string,
-    userMessage: string,
     severity: 'error' | 'warning' | 'info' = 'error',
     metadata?: Record<string, unknown>,
     cause?: Error,
   ) {
-    super(code, message, userMessage, severity, metadata, cause);
+    super(code, message, severity, metadata, cause);
   }
 }
 
@@ -58,7 +56,7 @@ class CatalogError extends DomainError {
  * ErrorCatalog
  *
  * Centralized error management class used throughout the application.
- * Integrates domain-specific catalogs and provides error creation and definition retrieval.
+ * Integrates domain-specific catalogs and creates errors from their definitions.
  */
 export class ErrorCatalog {
   private static readonly ERROR_DEFINITIONS: ReadonlyMap<ErrorCode, ErrorDefinition> = new Map(
@@ -73,7 +71,6 @@ export class ErrorCatalog {
       return new CatalogError(
         unknownDefinition.code,
         unknownDefinition.message,
-        unknownDefinition.userMessage,
         unknownDefinition.severity,
         metadata,
         cause,
@@ -81,13 +78,8 @@ export class ErrorCatalog {
     }
 
     const message = this.replaceTemplateVariables(definition.message, metadata);
-    const userMessage = this.replaceTemplateVariables(definition.userMessage, metadata);
 
-    return new CatalogError(definition.code, message, userMessage, definition.severity, metadata, cause);
-  }
-
-  static getErrorDefinition(code: ErrorCode): ErrorDefinition | undefined {
-    return this.ERROR_DEFINITIONS.get(code);
+    return new CatalogError(definition.code, message, definition.severity, metadata, cause);
   }
 
   private static replaceTemplateVariables(template: string, metadata?: Record<string, unknown>): string {

@@ -48,8 +48,6 @@ describe('error catalog consistency', () => {
         for (const def of Object.values(catalog.errors)) {
           expect(typeof def.message).toBe('string');
           expect(def.message.length).toBeGreaterThan(0);
-          expect(typeof def.userMessage).toBe('string');
-          expect(def.userMessage.length).toBeGreaterThan(0);
           expect(['error', 'warning', 'info']).toContain(def.severity);
         }
       });
@@ -71,7 +69,7 @@ describe('error catalog consistency', () => {
   it('all catalog errors are registered in ErrorCatalog', () => {
     for (const catalog of ALL_CATALOGS) {
       for (const code of codesOf(catalog)) {
-        const definition = ErrorCatalog.getErrorDefinition(code);
+        const definition = ErrorCatalog['ERROR_DEFINITIONS'].get(code);
         expect(definition).toBeDefined();
         expect(definition?.code).toBe(code);
       }

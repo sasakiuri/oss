@@ -12,7 +12,6 @@ describe('ErrorCatalog', () => {
       expect(error).toBeInstanceOf(DomainError);
       expect(error.code).toBe('SESSION_NOT_FOUND');
       expect(error.message).toBe('Session not found');
-      expect(error.userMessage).toBe('Session not found');
       expect(error.severity).toBe('error');
     });
 
@@ -21,7 +20,6 @@ describe('ErrorCatalog', () => {
 
       expect(error.code).toBe('CONNECTION_FAILED');
       expect(error.message).toBe('Failed to connect to target');
-      expect(error.userMessage).toBe('Failed to connect to target');
       expect(error.severity).toBe('error');
     });
 
@@ -38,7 +36,6 @@ describe('ErrorCatalog', () => {
       });
 
       expect(error.message).toBe('Unknown competition type: BR100');
-      expect(error.userMessage).toBe('Unknown competition type: BR100');
     });
 
     it('substitutes multiple template variables', () => {
@@ -49,14 +46,12 @@ describe('ErrorCatalog', () => {
       });
 
       expect(error.message).toBe('Target T1 requires RIFLE, but the active session uses PISTOL');
-      expect(error.userMessage).toBe('Select a RIFLE competition before connecting target T1 (current: PISTOL)');
     });
 
     it('leaves placeholders intact when template variables are not provided', () => {
       const error = ErrorCatalog.createError('UNKNOWN_COMPETITION_TYPE');
 
       expect(error.message).toBe('Unknown competition type: {{typeId}}');
-      expect(error.userMessage).toBe('Unknown competition type: {{typeId}}');
     });
 
     it('creates an error with metadata', () => {
@@ -88,7 +83,6 @@ describe('ErrorCatalog', () => {
 
       expect(error.code).toBe('UNKNOWN_ERROR');
       expect(error.message).toBe('Unknown error occurred');
-      expect(error.userMessage).toBe('An unexpected error occurred');
       expect(error.severity).toBe('error');
     });
 
@@ -99,24 +93,6 @@ describe('ErrorCatalog', () => {
     });
   });
 
-  describe('getErrorDefinition() method', () => {
-    it('retrieves the definition for SESSION_NOT_FOUND', () => {
-      const definition = ErrorCatalog.getErrorDefinition('SESSION_NOT_FOUND');
-
-      expect(definition).toBeDefined();
-      expect(definition?.code).toBe('SESSION_NOT_FOUND');
-      expect(definition?.message).toBe('Session not found');
-      expect(definition?.userMessage).toBe('Session not found');
-      expect(definition?.severity).toBe('error');
-    });
-
-    it('returns undefined for an undefined error code', () => {
-      const definition = ErrorCatalog.getErrorDefinition('UNDEFINED_CODE' as any);
-
-      expect(definition).toBeUndefined();
-    });
-  });
-
   describe('error creation consistency', () => {
     it('errors created with the same error code have the same definition', () => {
       const error1 = ErrorCatalog.createError('SESSION_NOT_FOUND');
@@ -124,17 +100,16 @@ describe('ErrorCatalog', () => {
 
       expect(error1.code).toBe(error2.code);
       expect(error1.message).toBe(error2.message);
-      expect(error1.userMessage).toBe(error2.userMessage);
       expect(error1.severity).toBe(error2.severity);
     });
 
-    it('error from createError() matches the definition from getErrorDefinition()', () => {
+    it('error from createError() matches its catalog definition', () => {
       const error = ErrorCatalog.createError('CONNECTION_FAILED');
-      const definition = ErrorCatalog.getErrorDefinition('CONNECTION_FAILED');
+      // ErrorCatalog exposes no definition lookup; read the definition it actually serves.
+      const definition = ErrorCatalog['ERROR_DEFINITIONS'].get('CONNECTION_FAILED');
 
       expect(error.code).toBe(definition?.code);
       expect(error.message).toBe(definition?.message);
-      expect(error.userMessage).toBe(definition?.userMessage);
       expect(error.severity).toBe(definition?.severity);
     });
   });

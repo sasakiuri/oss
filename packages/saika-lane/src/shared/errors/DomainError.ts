@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: MIT
-/** Immutable error with a code, user message, severity, metadata, and optional cause. */
+/** Immutable error with a code, message, severity, metadata, and optional cause. */
 export abstract class DomainError extends Error {
   /**
    * Error code (e.g. SESSION_NOT_FOUND, VALIDATION_ERROR)
    */
   readonly code: string;
-
-  /**
-   * User-facing error message
-   */
-  readonly userMessage: string;
 
   readonly severity: 'error' | 'warning' | 'info';
 
@@ -22,11 +17,9 @@ export abstract class DomainError extends Error {
 
   readonly timestamp: Date;
 
-  /** message is for logs; userMessage is for display. */
   constructor(
     code: string,
     message: string,
-    userMessage: string,
     severity: 'error' | 'warning' | 'info' = 'error',
     metadata?: Record<string, unknown>,
     cause?: Error,
@@ -49,7 +42,6 @@ export abstract class DomainError extends Error {
     }
 
     this.code = code;
-    this.userMessage = userMessage;
     this.severity = severity;
     this.metadata = metadata ? this.deepFreeze(metadata) : undefined;
     this.cause = cause;
@@ -63,7 +55,6 @@ export abstract class DomainError extends Error {
       name: this.name,
       code: this.code,
       message: this.message,
-      userMessage: this.userMessage,
       severity: this.severity,
       timestamp: this.timestamp.toISOString(),
       metadata: this.metadata,
@@ -77,19 +68,15 @@ export abstract class DomainError extends Error {
     };
   }
 
-  toUserDisplay(): string {
-    return this.userMessage;
-  }
-
   /** Preserves an existing DomainError; otherwise wraps the error as its cause. */
-  static wrap(error: Error, code: string, userMessage: string): DomainError {
+  static wrap(error: Error, code: string): DomainError {
     // If already a DomainError, return as-is
     if (error instanceof DomainError) {
       return error;
     }
 
     // Wrap the standard Error
-    return new WrappedDomainError(code, error.message, userMessage, 'error', undefined, error);
+    return new WrappedDomainError(code, error.message, 'error', undefined, error);
   }
 
   private deepFreeze<T>(obj: T): T {
@@ -120,11 +107,10 @@ class WrappedDomainError extends DomainError {
   constructor(
     code: string,
     message: string,
-    userMessage: string,
     severity: 'error' | 'warning' | 'info' = 'error',
     metadata?: Record<string, unknown>,
     cause?: Error,
   ) {
-    super(code, message, userMessage, severity, metadata, cause);
+    super(code, message, severity, metadata, cause);
   }
 }
