@@ -71,14 +71,14 @@ describe('filed Qualification series layout as each reader sees it', () => {
   });
 
   it('bases a correction on even series and refuses a row that does not divide', () => {
-    const even = qualificationCorrectionBasis(row(60, 6), noOverlays, qualificationSeriesLayout(row(60, 6)));
+    const even = qualificationCorrectionBasis(row(60, 6), noOverlays, qualificationSeriesLayout(row(60, 6), BR60S));
     expect(even.seriesShotCounts).toEqual([10, 10, 10, 10, 10, 10]);
     expect(even.issues).toEqual([]);
     expect(even.shots.map((shot) => shot.ranking.seriesIndex)).toEqual(
       Array.from({ length: 60 }, (_, index) => Math.floor(index / 10)),
     );
 
-    const uneven = qualificationCorrectionBasis(row(25, 3), noOverlays, qualificationSeriesLayout(row(25, 3)));
+    const uneven = qualificationCorrectionBasis(row(25, 3), noOverlays, qualificationSeriesLayout(row(25, 3), BR60S));
     expect(uneven.seriesShotCounts).toEqual([25 / 3, 25 / 3, 25 / 3]);
     expect(uneven.issues).toEqual(['Reconcile the source series layout']);
     expect(uneven.shots.map((shot) => shot.ranking.seriesIndex)).toEqual(
@@ -92,7 +92,7 @@ describe('filed Qualification series layout as each reader sees it', () => {
       active: [
         {
           id: 'overlay-1',
-          sourceDigest: applyQualificationScoreOverlays(result, noOverlays, qualificationSeriesLayout(result))
+          sourceDigest: applyQualificationScoreOverlays(result, noOverlays, qualificationSeriesLayout(result, BR60S))
             .sourceDigest,
           seriesIndex: 1,
           shotsX10,
@@ -112,7 +112,7 @@ describe('filed Qualification series layout as each reader sees it', () => {
     const applied = applyQualificationScoreOverlays(
       even,
       replacement(even, Array<number>(10).fill(95)),
-      qualificationSeriesLayout(even),
+      qualificationSeriesLayout(even, BR60S),
     );
     expect(applied.issues).toEqual([]);
     expect(applied.seriesScoresX10).toEqual([1000, 950, 1000, 1000, 1000, 1000]);
@@ -126,7 +126,7 @@ describe('filed Qualification series layout as each reader sees it', () => {
     const held = applyQualificationScoreOverlays(
       uneven,
       replacement(uneven, Array<number>(9).fill(95)),
-      qualificationSeriesLayout(uneven),
+      qualificationSeriesLayout(uneven, BR60S),
     );
     expect(held.issues).toEqual(['Score application overlay-1 requires reconciliation']);
     expect(held.seriesScoresX10).toEqual([900, 900, 700]);

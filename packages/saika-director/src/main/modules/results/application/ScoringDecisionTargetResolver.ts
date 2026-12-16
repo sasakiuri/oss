@@ -25,7 +25,7 @@ export class ScoringDecisionTargetResolver implements IScoringDecisionTargetReso
     if (!result) return null;
     const seriesCount = result.seriesScores.length;
     if (seriesCount === 0 && result.shots.length > 0) throw new Error('Qualification result has shots without series');
-    const layout = qualificationSeriesLayout(result);
+    const layout = qualificationSeriesLayout(result, this.events.get(result.eventId.value));
     // A decision addresses an irregular row in the series it is read in, the last one cut to the shots it holds.
     const seriesShotCounts = !layout.irregular
       ? [...layout.seriesShotCounts]

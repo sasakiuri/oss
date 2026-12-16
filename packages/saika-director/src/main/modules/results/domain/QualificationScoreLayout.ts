@@ -7,18 +7,25 @@ export interface ObservedQualificationSeries {
   readonly totalX10: number;
 }
 
-/** Keep absent shot slots in their own series. Zero placeholders carry no invented shot evidence. */
-export function layoutQualificationScoreSeries(
+/** The series a Qualification result is filed in: every match series but a position change and sighting one. */
+export function declaredQualificationSeries(
   definition: CompetitionTypeDefinition,
-  observed: readonly ObservedQualificationSeries[],
-): ObservedQualificationSeries[] {
-  const layout = definition.config.stages.flatMap((stage, stageIndex) =>
+): { readonly stageIndex: number; readonly seriesIndex: number; readonly shots: number }[] {
+  return definition.config.stages.flatMap((stage, stageIndex) =>
     stage.type !== 'match'
       ? []
       : stage.series.flatMap((series, seriesIndex) =>
           series.purpose === 'POSITION_CHANGE_AND_SIGHTING' ? [] : [{ stageIndex, seriesIndex, shots: series.shots }],
         ),
   );
+}
+
+/** Keep absent shot slots in their own series. Zero placeholders carry no invented shot evidence. */
+export function layoutQualificationScoreSeries(
+  definition: CompetitionTypeDefinition,
+  observed: readonly ObservedQualificationSeries[],
+): ObservedQualificationSeries[] {
+  const layout = declaredQualificationSeries(definition);
   if (
     layout.length !== definition.resultFormat.totalSeries ||
     layout.some((series) => !Number.isInteger(series.shots) || series.shots < 1) ||

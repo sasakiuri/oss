@@ -511,7 +511,7 @@ export function useDirectorVistaFixture() {
             : qualificationCorrectionBasis(
                 resultRepository.findById(id)!,
                 { revision: '', active: [] },
-                qualificationSeriesLayout(resultRepository.findById(id)!),
+                qualificationSeriesLayout(resultRepository.findById(id)!, definition),
               ),
           scoring: definition.laneProtocol!.acc,
         }),
