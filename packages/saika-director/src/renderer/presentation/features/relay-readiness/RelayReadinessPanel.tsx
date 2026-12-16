@@ -1,13 +1,13 @@
 import { CheckCircle2, ClipboardCheck, RefreshCw, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { relayReadinessService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { RelayReadinessAssessmentDto, RelayStartSettingsDto } from '@/shared/ipc/contracts';
+import type { RelayStartSettingsDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+
+import { readinessItemKey, useRelayReadiness } from './useRelayReadiness';
 
 interface RelayReadinessPanelProps {
   competitionId: string;
@@ -24,77 +24,10 @@ export function RelayReadinessPanel({
 }: RelayReadinessPanelProps) {
   const [phase, setPhase] = useState(suggestedPhase);
   useEffect(() => setPhase(suggestedPhase), [suggestedPhase]);
-  const [startSettings, setStartSettings] = useState<RelayStartSettingsDto | null>(null);
-  const [mode, setMode] = useState<RelayStartSettingsDto['mode']>('ADVISORY');
-  const [assessment, setAssessment] = useState<RelayReadinessAssessmentDto | null>(null);
+  const { startSettings, mode, setMode, assessment, savingKey, error, load, saveStartSettings, record } =
+    useRelayReadiness(competitionId, relayNumber, phase, lanes);
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Operational readiness checked');
-  const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const laneIds = useMemo(() => lanes.map((lane) => lane.laneId), [lanes]);
-  const laneIdsKey = laneIds.join('|');
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [response, settings] = await Promise.all([
-        relayReadinessService.assess({ competitionId, relayNumber, phase, laneIds }),
-        relayReadinessService.getStartSettings({ competitionId }),
-      ]);
-      const loadedSettings = unwrap(settings);
-      setStartSettings(loadedSettings);
-      setMode(loadedSettings.mode);
-      setAssessment(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [competitionId, laneIdsKey, phase, relayNumber]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const saveStartSettings = async () => {
-    setSavingKey('start-settings');
-    setError(null);
-    try {
-      const response = await relayReadinessService.setStartSettings({ competitionId, relayNumber, mode });
-      unwrap(response);
-      await load();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setSavingKey(null);
-    }
-  };
-
-  const record = async (
-    item: NonNullable<RelayReadinessAssessmentDto['items'][number]>,
-    state: 'CONFIRMED' | 'REVOKED',
-  ) => {
-    const key = `${item.requirement}:${item.laneId ?? 'range'}`;
-    setSavingKey(key);
-    setError(null);
-    try {
-      const response = await relayReadinessService.record({
-        competitionId,
-        relayNumber,
-        phase: item.phase,
-        laneId: item.laneId,
-        requirement: item.requirement,
-        state,
-        source: 'MANUAL',
-        statement: statement.trim(),
-        officialName: officialName.trim(),
-      });
-      unwrap(response);
-      await load();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setSavingKey(null);
-    }
-  };
 
   return (
     <div className="space-y-3">
@@ -171,7 +104,7 @@ export function RelayReadinessPanel({
       </div>
       <ul className="divide-y divide-vscode-border border-y border-vscode-border">
         {assessment?.items.map((item) => {
-          const key = `${item.requirement}:${item.laneId ?? 'range'}`;
+          const key = readinessItemKey(item);
           const label = item.laneId
             ? `${item.label} · ${lanes.find((lane) => lane.laneId === item.laneId)?.label ?? item.laneId.slice(0, 8)}`
             : item.label;
@@ -198,7 +131,7 @@ export function RelayReadinessPanel({
                 size="sm"
                 variant={item.confirmed ? 'secondary' : 'primary'}
                 disabled={savingKey !== null || !officialName.trim() || !statement.trim()}
-                onClick={() => void record(item, item.confirmed ? 'REVOKED' : 'CONFIRMED')}
+                onClick={() => void record(item, item.confirmed ? 'REVOKED' : 'CONFIRMED', { officialName, statement })}
               >
                 {savingKey === key ? 'Saving…' : item.confirmed ? 'Revoke' : 'Confirm'}
               </Button>
