@@ -25,7 +25,7 @@ describe('OperatorAccessPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     bus = new TestEventBus();
-    useOperatorSessionStore.setState({ status: null });
+    useOperatorSessionStore.setState({ status: null, actorGeneration: 0 });
   });
   it('reads the status again when main reports a session change and keeps it in the session store', async () => {
     const signedOut = { enabled: true, setupRequired: false, actor: null, expiresAt: null };
@@ -50,6 +50,40 @@ describe('OperatorAccessPanel', () => {
     ).toBeInTheDocument();
     expect(operatorAccessService.status).toHaveBeenCalledTimes(2);
     expect(useOperatorSessionStore.getState().status).toEqual(signedOut);
+  });
+  it('counts an operator change only for this window, not when an administrator saves another account', async () => {
+    const admin = {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Admin A',
+      permissions: ['ADMIN' as const],
+      officialRoles: [],
+      disabled: false,
+    };
+    const signedIn = { enabled: true, setupRequired: false, actor: admin, expiresAt: '2026-12-16T10:30:00.000Z' };
+    vi.mocked(operatorAccessService.status).mockResolvedValue(ok(signedIn));
+    vi.mocked(operatorAccessService.getAdministration).mockResolvedValue(ok({ accounts: [admin], audit: [] }));
+    vi.mocked(operatorAccessService.saveAccount).mockResolvedValue(ok(signedIn));
+    const dispatched = vi.spyOn(window, 'dispatchEvent');
+    render(<OperatorAccessPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Operator: Admin A' }));
+    fireEvent.change(screen.getByLabelText('Account name'), { target: { value: 'Range B' } });
+    fireEvent.change(screen.getByLabelText('New password (at least 10 characters)'), {
+      target: { value: 'a long password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save operator account' }));
+
+    await waitFor(() => expect(operatorAccessService.status).toHaveBeenCalledTimes(3));
+    expect(useOperatorSessionStore.getState().actorGeneration).toBe(0);
+    expect(dispatched.mock.calls.map(([event]) => event.type)).not.toContain('saika-operator-session-change');
+    dispatched.mockRestore();
+
+    vi.mocked(operatorAccessService.status).mockResolvedValue(
+      ok({ enabled: true, setupRequired: false, actor: null, expiresAt: null }),
+    );
+    act(() =>
+      bus.emit('operatorSessionChanged', { enabled: true, setupRequired: false, actor: null, expiresAt: null }),
+    );
+    await waitFor(() => expect(useOperatorSessionStore.getState().actorGeneration).toBe(1));
   });
   it('retains an authentication failure and does not report that the operator signed in', async () => {
     vi.mocked(operatorAccessService.status).mockResolvedValue(

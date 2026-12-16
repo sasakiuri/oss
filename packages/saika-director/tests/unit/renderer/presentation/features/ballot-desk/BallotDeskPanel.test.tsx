@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BallotDeskPanel } from '@/renderer/presentation/features/ballot-desk/BallotDeskPanel';
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 
 const service = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -44,6 +45,17 @@ const viewer = {
   closedBallotIds: [] as string[],
 };
 const wrap = <T,>(data: T) => ({ success: true, data });
+/** The window's operator access status as main reports it, signed in as `actorId` or signed out. */
+const operatorStatus = (actorId: string | null, enabled = true) => ({
+  enabled,
+  setupRequired: false,
+  actor: actorId
+    ? { id: actorId, name: 'Jury member', permissions: ['OFFICIATE' as const], officialRoles: [], disabled: false }
+    : null,
+  expiresAt: actorId ? '2026-12-16T10:30:00.000Z' : null,
+});
+const OPERATOR_A = '00000000-0000-4000-8000-00000000000a';
+const OPERATOR_B = '00000000-0000-4000-8000-00000000000b';
 function detail(view = viewer, closedCutId: string | null = null) {
   return {
     hearing: { ...pins, closedCutId, viewer: view },
@@ -82,7 +94,10 @@ async function open(view = viewer, mode = 'ACTIVE', selected: unknown = detail(v
   fireEvent.click(await screen.findByRole('button', { name: 'Open hearing proposal' }));
   await screen.findByText('Reasoning · Reasoning');
 }
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  useOperatorSessionStore.setState({ status: operatorStatus(OPERATOR_A), actorGeneration: 0 });
+});
 it('shows the upcoming desk connection expiry to the assigned official', async () => {
   await open();
   const warning = await screen.findByText(/This desk connection expires at/);
@@ -225,11 +240,20 @@ it('clears private content on an operator change and ignores responses still in 
   );
   fireEvent.click(screen.getByRole('button', { name: 'Refresh hearing' }));
   await act(async () => {
-    window.dispatchEvent(new Event('saika-operator-session-change'));
+    useOperatorSessionStore.getState().setStatus(operatorStatus(OPERATOR_B));
     complete(wrap(detail({ ...viewer, myBallot: { choice: 'NO', ballotId: 'private' } })));
   });
   expect(screen.queryByText(/private/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Connect to ballot desk' })).toBeInTheDocument();
+});
+
+it('keeps the desk when the operator stays the same, also when the sign-in requirement changes', async () => {
+  await open();
+  act(() => {
+    useOperatorSessionStore.getState().setStatus(operatorStatus(OPERATOR_A));
+    useOperatorSessionStore.getState().setStatus(operatorStatus(OPERATOR_A, false));
+  });
+  expect(screen.queryByRole('button', { name: 'Connect to ballot desk' })).toBeNull();
 });
 
 it('shows the consulted official’s response and retries the same reviewed individual decision after a lost acknowledgement', async () => {
