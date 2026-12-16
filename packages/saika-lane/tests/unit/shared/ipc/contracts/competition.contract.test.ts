@@ -74,6 +74,7 @@ describe('competitionContract', () => {
           selected: 'MATCH',
           effective: 'SIGHTING',
         },
+        effectiveMode: 'SIGHTING',
       };
       const schema = competitionContract.procedures[procedure].output;
       expect(schema.parse({ success: true, data: dto })).toEqual({ success: true, data: dto });
