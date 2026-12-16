@@ -51,9 +51,11 @@ because operators start them by path. See the
 ## Application Composition
 
 Lane and Director construct services under `src/main/composition/`. Electron
-entry points handle application and window events. Feature modules declare their
-dependencies in a static catalog; `ModuleLoader` checks the whole catalog before
-registering any module and passes each module only the services it declared.
+entry points handle application and window events. Feature modules are declared
+with `defineModule`, which derives the services `register` receives from the
+`deps` list, and listed in a static catalog; `ModuleLoader` checks the whole catalog
+before registering any module and passes each module only the services it declared.
+The registry must satisfy the `ServiceRegistry` type in `composition/ServiceRegistry.ts`.
 Feature code is separated into layers:
 
 - `domain/` defines competition objects, rules, and service interfaces.
@@ -61,20 +63,23 @@ Feature code is separated into layers:
 - `infra/` implements storage, device, and network access.
 
 Lane's `createLaneServices` constructs shared instances; `createLaneApp` loads the
-module catalog and restores state. `bindMainWindow` registers window controls, and
+module catalog and restores state. A Lane module's `register` returns the forwarding
+rules of its renderer events and, if it starts something to release, a `dispose`;
+when the main window closes, the modules are disposed, the last registered first,
+before the application's own teardown. `bindMainWindow` registers window controls, and
 `bindCompetitionEvents` returns subscriptions to release at shutdown. A Lane feature
 reaches another feature through its public interfaces or a service built in
-`composition/`, never through the other feature's `infra/`. Module `index.ts` files
-export no `infra/` classes; composition imports them by path.
+`composition/`, never through the other feature's `infra/`. A module defines the
+command and query tokens of the handlers it registers, with their input and output
+types, in `application/tokens.ts` and exports them from its `index.ts`; other modules,
+composition and startup import them from there. Module `index.ts` files export no
+`infra/` classes; composition imports them by path.
 
 Director's `createApp` in `createContainer.ts` combines service factories. Each
 factory builds its services once; `createApp` passes the factory results to later
-factories and spreads them into the registry, which must satisfy the
-`ServiceRegistry` type in `composition/ServiceRegistry.ts`. Modules are declared
-with `defineModule`, which derives the services `register` receives from the
-`deps` list. Repositories and services used by more than one module are built in
-composition and passed through `ServiceRegistry`; a module does not construct
-another module's `infra/`. Module `index.ts` files export no `infra/`
+factories and spreads them into the registry. Repositories and services used by
+more than one module are built in composition and passed through `ServiceRegistry`;
+a module does not construct another module's `infra/`. Module `index.ts` files export no `infra/`
 classes; composition imports them by path, and dependency-cruiser rejects a
 module's import of another module's `infra/`. Composition also reads the environment
 variables and command-line flags once into the `runtimeOptions` entry; modules do not
@@ -138,10 +143,12 @@ with `createUpdaterContract` from `saika-updater/ipc`. Lane supplies its existin
 channel names and Director uses the namespace defaults.
 
 Lane uses `ContractEventForwarder` and Director uses `DomainEventForwarder` to
-convert domain events to IPC payloads; Director modules return their forwarding
-rules at registration. A Director rule names the renderer event by its
-`eventsContract` key, which fixes the channel and types the payload by the
-event's schema; events sent outside a module use the same typed sender. Renderer hooks subscribe and update Zustand stores.
+convert domain events to IPC payloads; modules return their forwarding rules at
+registration. A rule names the renderer event by its `eventsContract` key, which
+fixes the channel and types the payload by the event's schema. A Lane event is
+forwarded by the module that maps it or serves the matching IPC read; the mqtt
+module forwards the safety state and Director membership changes it serves.
+Director's events sent outside a module use the same typed sender. Renderer hooks subscribe and update Zustand stores.
 Subscriptions are removed when their owner stops or unmounts.
 
 Contracts can be imported by all three processes without loading Electron services
