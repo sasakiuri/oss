@@ -11,10 +11,10 @@ export interface CaseWorkspaceOptions<TData, TCase extends { readonly id: string
   readonly casesOf: (data: TData) => readonly TCase[];
   /** Cases the workspace selects by default: the newest such case, else the newest case. */
   readonly isDefaultCandidate: (record: TCase) => boolean;
-  /** Error text when a query rejects with a value that is not an `Error`. */
-  readonly loadFailure: string;
-  /** Error text when a command rejects with a value that is not an `Error`. */
-  readonly mutationFailure: string;
+  /** Error text when a query rejects with a value that is not an `Error`; without it, the value as text. */
+  readonly loadFailure?: string;
+  /** Error text when a command rejects with a value that is not an `Error`; without it, the value as text. */
+  readonly mutationFailure?: string;
 }
 
 const noCases: readonly never[] = [];
@@ -110,6 +110,8 @@ export function useCaseWorkspace<TData, TCase extends { readonly id: string }>(
     loading: query.loading,
     saving,
     error,
+    /** Shows an error of another action in the workspace error; the next query or command clears it. */
+    setError,
     loadCases,
     runMutation,
   };

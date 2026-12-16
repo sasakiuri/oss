@@ -58,37 +58,35 @@ export function CreateRecoveryForm({
     setRecoveryPhase(next.phase);
   }, [competitionTypeId, phase, purpose, shotsPerParticipant]);
 
-  const submit = () => {
+  const submit = async () => {
     const currentStep = run?.currentStep?.step;
-    return onCreate(
-      {
-        competitionId,
-        ...(eventId ? { eventId } : {}),
-        ...(run ? { finalRunId: run.id } : {}),
-        ...(currentStep
-          ? { scriptStepId: currentStep.id, scriptStepSnapshot: `${currentStep.actor}: ${currentStep.text}` }
-          : {}),
-        ...(allowanceIdentity.trim()
-          ? {
-              allowanceSubject: {
-                kind: allowanceSubjectKind(procedureProfile),
-                key: allowanceIdentity.trim(),
-                description: `Official reference: ${allowanceIdentity.trim()}`,
-              },
-            }
-          : {}),
-        procedureProfile,
-        incidentType,
-        phase: recoveryPhase,
-        affectedLaneIds: [...affectedLaneIds],
-        summary,
-        openedBy: officialName,
-      },
-      () => {
-        setSummary('');
-        setAffectedLaneIds(new Set());
-      },
-    );
+    const saved = await onCreate({
+      competitionId,
+      ...(eventId ? { eventId } : {}),
+      ...(run ? { finalRunId: run.id } : {}),
+      ...(currentStep
+        ? { scriptStepId: currentStep.id, scriptStepSnapshot: `${currentStep.actor}: ${currentStep.text}` }
+        : {}),
+      ...(allowanceIdentity.trim()
+        ? {
+            allowanceSubject: {
+              kind: allowanceSubjectKind(procedureProfile),
+              key: allowanceIdentity.trim(),
+              description: `Official reference: ${allowanceIdentity.trim()}`,
+            },
+          }
+        : {}),
+      procedureProfile,
+      incidentType,
+      phase: recoveryPhase,
+      affectedLaneIds: [...affectedLaneIds],
+      summary,
+      openedBy: officialName,
+    });
+    if (saved) {
+      setSummary('');
+      setAffectedLaneIds(new Set());
+    }
   };
 
   return (
