@@ -80,9 +80,9 @@ npx turbo test --concurrency=1 -- --maxWorkers=2
 
 Runtime coverage includes files not reached by tests. Each workspace defines
 its own measured thresholds; keep those gates when updating test tooling.
-Docs measures all `src` TypeScript except generated API types, declarations,
-and Storybook stories, while retaining higher thresholds on its previously
-verified boundaries. Storybook stories use the separate Storybook checks.
+Docs measures all `src` TypeScript except declarations and Storybook stories,
+while retaining higher thresholds on its previously verified boundaries.
+Storybook stories use the separate Storybook checks.
 Reports include text, HTML, JSON, and a JSON summary.
 Lane, Director, and Vista run main-process tests in Node.js and renderer tests in
 jsdom. Lane and Director select the environment by Vitest project: tests under
@@ -135,8 +135,8 @@ Run `make lint-infra` (or `npm run lint:infra`) with Docker to check Shell,
 Actions, Dockerfiles, and Actions security using the same pinned tool images as
 CI. ShellCheck reports correctness diagnostics; zizmor fails on low or higher
 severity findings. Narrow exceptions are documented at the affected operation.
-For API contract checks and local k6 smoke or explicitly configured load tests,
-see [the site development guide](docs/reference-nextjs.md#api-and-http-load-checks).
+For local k6 smoke or explicitly configured load tests, see
+[the site development guide](docs/reference-nextjs.md#http-load-checks).
 
 ### CI Scope
 
@@ -222,8 +222,7 @@ CI artifacts in the final CI job, even after test failures, while keeping separa
 platform and E2E suite reports. Cancelled runs and fork pull requests skip reports.
 Label updates are previewed on PRs and applied on `1.x` pushes when the label
 configuration, workflow, or package files change. Fork PRs skip the Labeler job.
-Docs runs API lint and a local production-server k6 smoke test in its dedicated
-workflow.
+Docs runs a local production-server k6 smoke test in its dedicated workflow.
 
 Dependabot updates the npm workspaces through the shared root lockfile. Normal
 updates run weekly with a seven-day cooldown; security updates bypass cooldown.

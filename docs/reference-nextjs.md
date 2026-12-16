@@ -1,6 +1,6 @@
 # Next.js documentation site
 
-Saika Docs serves the Markdown manuals in `packages/saika-docs` through Next.js. The `/reference/` pages demonstrate the site’s UI components, data fetching, and validation.
+Saika Docs serves the Markdown manuals in `packages/saika-docs` through Next.js.
 
 Use Node.js 24.16.0 and npm 11.21.2.
 
@@ -31,8 +31,6 @@ hook rebuilds the shared Electron native modules once.
 | Distribution archive                                                 | `npm run docs:package -w @sasakiuri/saika-docs`                                         |
 
 Development and server output use port 5175. Static output is written to `packages/saika-docs/out/` and previewed over HTTP on port 4175. Storybook uses port 6006, and browser tests start a production server on port 5178.
-
-Visit `/reference/` for forms, lists, dialogs, tabs, QR codes, and DOT diagrams. `/reference/material/` contains Material UI and Emotion examples. The input examples run in the browser.
 
 Documents work without front matter. Optional `title`, `description`, `published`, `updated`, `tags`, and `image` fields are validated when provided. Dates must use `YYYY-MM-DD`, and images must refer to existing files under `public`. RSS is available at `/rss.xml`, and the print view is at `/print/`.
 
@@ -66,13 +64,11 @@ PDF generation recreates the output directory. Distribution archives require cov
 
 Prose checks cover Markdown and text files, with an explicit baseline for findings in existing documents. New findings fail the check. CI does not update the baseline. The repository-wide Japanese/English spacing rule runs separately without baseline exceptions; see [Code Style](../CONTRIBUTING.md#code-style). Mobile Lighthouse performance is reported as an improvement target and displayed separately from the other quality criteria.
 
-## API and HTTP load checks
+## HTTP load checks
 
-`npm run api:check -w @sasakiuri/saika-docs` lints `contracts/openapi.json` with Redocly, verifies generated client types, and checks that every declared operation has a Next.js handler and every handler has a contract. The contract specifies the vitals payload and its 204, 400, and 403 responses; unit tests validate payloads against that schema and check the handler responses. Lint requires operation summaries and client-error responses. The two static catalog and health GET operations have explicit exceptions to the client-error rule because their handlers always return 200. Use `api:lint` to run only definition linting. Regenerate client types with `api:generate`; their formatting is owned by the generator.
+`npm run test:load:smoke -w @sasakiuri/saika-docs` builds the production server, starts it on `127.0.0.1:5188`, and runs a pinned k6 Docker image. Docker host networking is required (Linux, or enabled in Docker Desktop); alternatively, set `K6_BINARY` to a locally installed k6 executable. Use `test:load:smoke:run` after an existing server build, including in CI. The smoke test performs five iterations with one virtual user and a one-second pause: ten GET requests across `/api/health/` and `/search-index.json`. Every response must succeed and contain the expected data. Timing is reported without a machine-dependent smoke latency gate.
 
-`npm run test:load:smoke -w @sasakiuri/saika-docs` builds the production server, starts it on `127.0.0.1:5188`, and runs a pinned k6 Docker image. Docker host networking is required (Linux, or enabled in Docker Desktop); alternatively, set `K6_BINARY` to a locally installed k6 executable. Use `test:load:smoke:run` after an existing server build, including in CI. The smoke test performs five iterations with one virtual user and a one-second pause: ten GET requests across `/api/health/` and `/api/catalog/`. Every response must succeed and contain the expected data. Timing is reported without a machine-dependent smoke latency gate.
-
-The catalog uses the generated manuals from the build. Both endpoints are static reads; the test does not call the telemetry write endpoint. Preview authentication uses the existing `DOCS_PREVIEW_AUTH=1`, `PREVIEW_AUTH_USER`, and `PREVIEW_AUTH_PASSWORD` variables. Local smoke respects the build's `NEXT_PUBLIC_BASE_PATH`; external targets must include their base path in `DOCS_LOAD_BASE_URL`. TLS verification stays enabled and redirects fail the response checks.
+The search index is generated from the manuals at build time. Both endpoints are static reads; the test does not call the telemetry write endpoint. Preview authentication uses the existing `DOCS_PREVIEW_AUTH=1`, `PREVIEW_AUTH_USER`, and `PREVIEW_AUTH_PASSWORD` variables. Local smoke respects the build's `NEXT_PUBLIC_BASE_PATH`; external targets must include their base path in `DOCS_LOAD_BASE_URL`. TLS verification stays enabled and redirects fail the response checks.
 
 For a manually selected staging target, supply the workload and latency budget explicitly:
 
