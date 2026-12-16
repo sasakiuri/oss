@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { eliminationPlanningService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { OutdoorEliminationPlanDto } from '@/shared/ipc/contracts';
 
 /** The entered venue capacity, author and waiver of a new assessment, as the operator typed them. */
@@ -28,27 +27,20 @@ export interface EliminationPlanSignature {
  * the plan it returns in place of the listed one. A failed read shows its error and keeps the plans.
  */
 export function useOutdoorEliminationPlans(eventId: string) {
-  const [plans, setPlans] = useState<OutdoorEliminationPlanDto[]>([]);
   const { busy, error, setError, run: perform } = useAsyncAction();
-  const latest = plans.at(-1) ?? null;
-
-  const load = useCallback(async () => {
-    try {
-      setPlans(unwrap(await eliminationPlanningService.list({ eventId })));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // A read shows its failure but never clears the error; only a command does.
+  const query = useScopedQuery<OutdoorEliminationPlanDto[]>(eventId, {
+    fetch: async () => unwrap(await eliminationPlanningService.list({ eventId })),
+    setError,
+    clearsError: 'never',
+  });
+  const latest = query.data?.at(-1) ?? null;
 
   const run = (operation: () => Promise<OutdoorEliminationPlanDto>) =>
     perform(async () => {
       const updated = await operation();
-      setPlans((current) => {
-        const without = current.filter((plan) => plan.id !== updated.id);
+      query.set((current) => {
+        const without = (current ?? []).filter((plan) => plan.id !== updated.id);
         return [...without, updated];
       });
     });
@@ -113,5 +105,5 @@ export function useOutdoorEliminationPlans(eventId: string) {
     });
   };
 
-  return { latest, busy, error, load, create, append };
+  return { latest, busy, error, load: query.reload, create, append };
 }
