@@ -4,6 +4,7 @@
 import { Copy, Minus, Square, Target, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { SHORTCUT_LABELS } from '@/renderer/presentation/constants/shortcuts';
 import { useEscapeKey } from '@/renderer/presentation/hooks/useEscapeKey';
 
 export interface TitleBarProps {
@@ -54,14 +55,14 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     {
       label: 'File',
       items: [
-        { label: 'Settings...', shortcut: 'Numpad .', action: onSettingsOpen },
+        { label: 'Settings...', shortcut: SHORTCUT_LABELS.SETTINGS, action: onSettingsOpen },
         { label: 'Quit', action: onClose },
       ],
     },
     {
       label: 'View',
       items: [
-        { label: 'Toggle Fullscreen', shortcut: 'F11', action: onToggleFullscreen },
+        { label: 'Toggle Fullscreen', shortcut: SHORTCUT_LABELS.FULLSCREEN, action: onToggleFullscreen },
         ...(onDebugPanelToggle ? [{ label: 'Toggle Debug Panel', action: onDebugPanelToggle }] : []),
         { separator: true, label: '' },
         { label: 'Zoom In', action: onZoomIn },

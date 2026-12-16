@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
+import { SHORTCUT_LABELS } from '@/renderer/presentation/constants/shortcuts';
 import { reportService } from '@/renderer/services/reportService';
 import { settingsService } from '@/renderer/services/settingsService';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -75,7 +76,8 @@ export function SettingsPrintingTab() {
   return (
     <form onSubmit={save} className="space-y-4 p-4 text-sm text-zinc-300">
       <p>
-        Select a printer to print immediately from Print or Numpad 9. Choose Preview to use the print dialog each time.
+        Select a printer to print immediately from Print or {SHORTCUT_LABELS.PRINT}. Choose Preview to use the print
+        dialog each time.
       </p>
       <div className="flex items-center justify-between gap-2">
         <span>System printers</span>

@@ -19,3 +19,15 @@ export const SHORTCUTS = {
   /** Toggle fullscreen */
   FULLSCREEN: 'F11',
 } as const;
+
+/** How menus and help texts name each shortcut key. */
+export const SHORTCUT_LABELS: Readonly<Record<keyof typeof SHORTCUTS, string>> = {
+  PREPARATION: 'Numpad 1',
+  MATCH: 'Numpad 2',
+  NEXT_STAGE: 'Numpad 3',
+  AUTO_ZOOM: 'Numpad 5',
+  PRINT: 'Numpad 9',
+  SETTINGS: 'Numpad .',
+  ZOOM: 'Numpad 6',
+  FULLSCREEN: 'F11',
+};
