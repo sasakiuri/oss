@@ -29,6 +29,8 @@ export const RANGE_INTERRUPTION_ENTRY_TYPES = [
   'VOID',
 ] as const;
 
+export const RANGE_INTERRUPTION_STATUSES = ['OPEN', 'ENDED', 'GRANTED', 'RESUMED', 'CLOSED', 'VOID'] as const;
+
 export const RANGE_INTERRUPTION_PHASES = ['SIGHTING', 'MATCH'] as const;
 
 export const RANGE_INTERRUPTION_CAUSES = [
@@ -300,7 +302,7 @@ const RangeInterruptionCaseDtoSchema = z.object({
   qualificationTimedTargetRecoveryDecisions: z.array(QualificationTimedTargetRecoveryDecisionDtoSchema),
   qualificationRecoveryExecutions: z.array(QualificationRecoveryExecutionDtoSchema),
   qualificationRecoverySettlements: z.array(QualificationRecoverySettlementDtoSchema),
-  status: z.enum(['OPEN', 'ENDED', 'GRANTED', 'RESUMED', 'CLOSED', 'VOID']),
+  status: z.enum(RANGE_INTERRUPTION_STATUSES),
   dataHoldActive: z.boolean(),
   recommendation: z
     .union([IssfInterruptionRecommendationDtoSchema, QualificationTimedTargetInterruptionRecommendationDtoSchema])

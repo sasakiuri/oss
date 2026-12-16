@@ -4,6 +4,7 @@ import type {
   QualificationTimedTargetSeriesRecoveryRecommendation,
 } from '@sasakiuri/saika-rules';
 import { nonNegativeInteger, optionalText, positiveInteger, requiredText, validDate } from '@/main/domain/guards';
+import { qualificationRecoveryOutstanding } from '@/shared/rangeInterruptionLifecycle';
 
 import type { QualificationRecoveryExecutionRecord } from './QualificationRecoveryExecution';
 import type { QualificationRecoverySettlementRecord } from './QualificationRecoverySettlement';
@@ -153,21 +154,14 @@ export function assertQualificationRecoveryCarriedOut(
   executions: readonly QualificationRecoveryExecutionRecord[],
   settlements: readonly QualificationRecoverySettlementRecord[],
 ): void {
-  const decision = decisions.at(-1);
-  if (!decision) {
-    throw new Error('Record an official Qualification recovery decision before closing this interruption');
-  }
-  if (decision.authorizedRecovery.seriesRecovery.treatment === 'KEEP_RECORDED_SERIES') {
-    const settlement = settlements.find((candidate) => candidate.decisionId === decision.id);
-    if (settlement?.status !== 'APPLIED') {
+  switch (qualificationRecoveryOutstanding(decisions, executions, settlements)) {
+    case 'DECISION':
+      throw new Error('Record an official Qualification recovery decision before closing this interruption');
+    case 'SETTLEMENT':
       throw new Error('Apply the Qualification retain-series settlement before closing this interruption');
-    }
-  } else {
-    const seriesExecution = executions.find(
-      (execution) => execution.decisionId === decision.id && execution.phase === 'SERIES_RECOVERY',
-    );
-    if (seriesExecution?.status !== 'ADJUDICATED') {
+    case 'SERIES_ADJUDICATION':
       throw new Error('Adjudicate the authorized Qualification series recovery before closing this interruption');
-    }
+    case null:
+      return;
   }
 }

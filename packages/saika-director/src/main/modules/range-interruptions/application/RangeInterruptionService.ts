@@ -12,10 +12,7 @@ import type {
 import type { IQualificationRecoveryExecutionRepository } from '../domain/IQualificationRecoveryExecutionRepository';
 import type { IQualificationRecoverySettlementRepository } from '../domain/IQualificationRecoverySettlementRepository';
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
-import {
-  blocksDecisionSupersession,
-  type QualificationRecoveryExecutionRecord,
-} from '../domain/QualificationRecoveryExecution';
+import type { QualificationRecoveryExecutionRecord } from '../domain/QualificationRecoveryExecution';
 import type { QualificationRecoverySettlementRecord } from '../domain/QualificationRecoverySettlement';
 import {
   assertQualificationSeriesRecoveryApplies,
@@ -27,6 +24,12 @@ import {
 } from '../domain/QualificationTimedTargetRecoveryDecision';
 import { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
 import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
+import {
+  qualificationDecisionSupersessionBlock,
+  qualificationTimedTargetEntryRefusal,
+  rangeInterruptionChangeRefusal,
+  rangeInterruptionTransitionRefusal,
+} from '@/shared/rangeInterruptionLifecycle';
 import {
   RangeInterruptionCommandBatch,
   type RangeCommandLaneOutcome,
@@ -169,7 +172,7 @@ export class RangeInterruptionService {
         this.qualificationSettlements(input.caseId),
       );
     }
-    validateTransition(input.type, state);
+    refuse(rangeInterruptionTransitionRefusal(state, input.type));
 
     const occurredAt = new Date(input.occurredAt);
     const entry = RangeInterruptionEntry.create({
@@ -201,7 +204,7 @@ export class RangeInterruptionService {
     assertCompetitionLinked(this.repository, input.caseId, input.competitionId);
     const type = transitionForOperation(input.operation);
     if (input.scope === 'LANE') assertLaneCommandEntryAllowed(interruption, type);
-    validateTransition(type, state);
+    refuse(rangeInterruptionTransitionRefusal(state, type));
   }
 
   async recordTargetRecovery(input: RecordTargetRecoveryAssessmentPayload): Promise<RangeInterruptionCaseDto> {
@@ -257,16 +260,19 @@ export class RangeInterruptionService {
     if (!latest && input.supersedesDecisionId !== undefined) {
       throw new Error('The first recovery decision must not supersede another decision');
     }
-    if (latest && this.qualificationExecutions(input.caseId).some(blocksDecisionSupersession)) {
+    const supersessionBlock = latest
+      ? qualificationDecisionSupersessionBlock(
+          latest,
+          this.qualificationExecutions(input.caseId),
+          this.qualificationSettlements(input.caseId),
+        )
+      : null;
+    if (supersessionBlock === 'ACTIVE_RUN') {
       throw new Error(
         'A Qualification recovery decision cannot be superseded while an execution remains active or requires adjudication',
       );
     }
-    if (
-      latest &&
-      latest.authorizedRecovery.seriesRecovery.treatment === 'KEEP_RECORDED_SERIES' &&
-      this.qualificationSettlements(input.caseId).some((settlement) => settlement.decisionId === latest.id)
-    ) {
+    if (supersessionBlock === 'SETTLEMENT_REQUESTED') {
       throw new Error('A Qualification recovery decision cannot be superseded after settlement was requested');
     }
 
@@ -299,7 +305,7 @@ export class RangeInterruptionService {
   async recordCommandBatch(input: RangeCommandBatchInput): Promise<RangeInterruptionCaseDto> {
     const { state } = this.requireChangeableCase(input.caseId);
     const transitionType = transitionForOperation(input.operation);
-    validateTransition(transitionType, state);
+    refuse(rangeInterruptionTransitionRefusal(state, transitionType));
     const outcomes: RangeCommandLaneOutcome[] = input.commands.flatMap((command) =>
       command.lanes.map((lane) => ({
         commandId: command.commandId,
@@ -359,10 +365,7 @@ export class RangeInterruptionService {
     const interruption = this.requireCase(caseId);
     const entries = this.repository.findEntriesByCaseIds([caseId]).get(caseId) ?? [];
     const state = getRangeInterruptionState(entries);
-    if (state.status === 'VOID') throw new Error('A voided range interruption cannot be changed');
-    if (state.status === 'CLOSED' && !options.allowClosed) {
-      throw new Error('A closed range interruption must be reopened before it can be changed');
-    }
+    refuse(rangeInterruptionChangeRefusal(state.status, options.allowClosed ?? false));
     return { interruption, entries, state };
   }
 
@@ -390,48 +393,13 @@ export class RangeInterruptionService {
   }
 }
 
-function validateTransition(type: RangeInterruptionEntryType, state: RangeInterruptionState): void {
-  switch (type) {
-    case 'PAUSE_APPLIED':
-      if (state.status !== 'OPEN') throw new Error('A pause can only be recorded before the interruption ends');
-      break;
-    case 'ENDED':
-      if (state.status !== 'OPEN') throw new Error('Only an open interruption can be ended');
-      break;
-    case 'TIME_GRANTED':
-      if (state.status !== 'ENDED' && state.status !== 'GRANTED') {
-        throw new Error('End the interruption before recording a time grant');
-      }
-      break;
-    case 'RESUME_APPLIED':
-      if (state.status !== 'GRANTED') throw new Error('Record the authorized time grant before applying a resume');
-      break;
-    case 'MATCH_RESUMED':
-      if (state.status !== 'RESUMED') throw new Error('The Lane timer must be resumed before MATCH fire is resumed');
-      if (!state.grantEntry?.unlimitedSightingShots) {
-        throw new Error('MATCH resume is only a separate step when sighting shots were authorized');
-      }
-      break;
-    case 'CLOSED':
-      if (state.status === 'OPEN') throw new Error('End the interruption before closing its record');
-      break;
-    case 'REOPENED':
-      if (state.status !== 'CLOSED') throw new Error('Only a closed range interruption can be reopened');
-      break;
-    case 'NOTE':
-    case 'VOID':
-      break;
-  }
+function refuse(refusal: string | null): void {
+  if (refusal) throw new Error(refusal);
 }
 
 /** A Qualification timed-target interruption grants and resumes through its own decision and execution workflow. */
 function assertLaneCommandEntryAllowed(interruption: RangeInterruptionCase, type: RangeInterruptionEntryType): void {
-  if (
-    interruption.qualificationTimedTargetContext &&
-    (type === 'TIME_GRANTED' || type === 'RESUME_APPLIED' || type === 'MATCH_RESUMED')
-  ) {
-    throw new Error('Qualification timed-target recovery must use its separate decision and execution workflow');
-  }
+  if (interruption.qualificationTimedTargetContext) refuse(qualificationTimedTargetEntryRefusal(type));
 }
 
 function elapsedSeconds(startedAt: Date, endedAt: Date): number {
