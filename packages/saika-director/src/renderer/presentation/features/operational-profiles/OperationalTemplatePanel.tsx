@@ -1,14 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-
-import { operationalTemplatesService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  OperationalProfileMode,
-  OperationalProfilePreviewDto,
-  OperationalTemplateDto,
-} from '@/shared/ipc/contracts';
+import type { OperationalProfileMode, OperationalProfilePreviewDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
+
+import { useOperationalTemplates } from './useOperationalTemplates';
 
 export function OperationalTemplatePanel({
   modes,
@@ -21,100 +15,25 @@ export function OperationalTemplatePanel({
   onChoose: (modes: Record<string, OperationalProfileMode>) => void;
   disabled: boolean;
 }) {
-  const [templates, setTemplates] = useState<OperationalTemplateDto[] | null>(null);
-  const [selectedId, setSelectedId] = useState('');
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    let disposed = false;
-    void operationalTemplatesService
-      .list({})
-      .then((response) => {
-        if (disposed) return;
-        setTemplates(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(errorMessage(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [refresh]);
-
-  const selected = templates?.find((template) => template.id === selectedId);
-  const compatible =
-    !!settings &&
-    !!selected &&
-    Object.entries(selected.modes).every(([id, mode]) => {
-      const setting = settings.find((item) => item.id === id);
-      return !!setting && (setting.supportedModes ?? ['DISABLED', 'ADVISORY', 'REQUIRED']).includes(mode);
-    });
-  const canSave = !!templates && !!settings && name.trim().length > 0 && Object.keys(modes).length > 0;
-  const select = (id: string) => {
-    const template = templates?.find((item) => item.id === id);
-    setSelectedId(id);
-    setName(template?.name ?? '');
-    setDescription(template?.description ?? '');
-    setError(null);
-    setMessage(null);
-  };
-  const save = async (replace: boolean) => {
-    if (busy || disabled || !canSave || (replace && !selected)) return;
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const response = await operationalTemplatesService.save({
-        name,
-        description,
-        modes,
-        ...(replace && selected ? { id: selected.id, expectedRevision: selected.revision } : { expectedRevision: 0 }),
-      });
-      if (!mounted.current) return;
-      const saved = unwrap(response);
-      setTemplates((current) => [...(current ?? []).filter((item) => item.id !== saved.id), saved]);
-      setSelectedId(saved.id);
-      setName(saved.name);
-      setDescription(saved.description);
-      setMessage('Template saved.');
-    } catch (caught) {
-      if (mounted.current) setError(errorMessage(caught));
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  };
-  const remove = async () => {
-    if (busy || disabled || !selected) return;
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const response = await operationalTemplatesService.remove({
-        id: selected.id,
-        expectedRevision: selected.revision,
-      });
-      if (!mounted.current) return;
-      unwrap(response, 'Unable to remove template');
-      setTemplates((current) => (current ?? []).filter((item) => item.id !== selected.id));
-      select('');
-      setMessage('Template removed.');
-    } catch (caught) {
-      if (mounted.current) setError(errorMessage(caught));
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  };
+  const {
+    templates,
+    selectedId,
+    selected,
+    compatible,
+    canSave,
+    name,
+    setName,
+    description,
+    setDescription,
+    busy,
+    error,
+    message,
+    dismissMessage,
+    select,
+    save,
+    remove,
+    reload,
+  } = useOperationalTemplates(modes, settings, disabled);
 
   return (
     <section aria-label="Saved operational templates" className="space-y-2">
@@ -157,21 +76,13 @@ export function OperationalTemplatePanel({
             onClick={() => {
               if (selected && compatible) {
                 onChoose({ ...selected.modes });
-                setMessage(null);
+                dismissMessage();
               }
             }}
           >
             Add template to proposed settings
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setTemplates(null);
-              select('');
-              setRefresh((value) => value + 1);
-            }}
-          >
+          <Button size="sm" variant="secondary" onClick={reload}>
             Reload templates
           </Button>
           <Button size="sm" variant="danger" disabled={!selected} onClick={() => void remove()}>
