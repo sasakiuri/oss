@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { settingsModule } from '@/main/modules/settings/settings.module';
+import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { settingsContract } from '@/shared/ipc/contracts';
 
 import { createMockIpcRouter, createMockSettingsStore, createMockStorage } from '../../../helpers/mockDependencies';
@@ -31,20 +32,20 @@ describe('settings.module', () => {
     });
 
     it('should declare correct dependencies', () => {
-      expect(settingsModule.deps).toEqual(['ipcRouter', 'settingsStore', 'storage']);
+      expect(settingsModule.deps).toEqual(['database', 'ipcRouter', 'settingsStore', 'storage']);
     });
   });
 
   describe('register', () => {
     it('should register IPC handlers with settingsContract', () => {
-      settingsModule.register({ ipcRouter, settingsStore, storage });
+      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
 
       expect(ipcRouter.register).toHaveBeenCalledTimes(1);
       expect(ipcRouter.register).toHaveBeenCalledWith(settingsContract, expect.any(Object));
     });
 
     it('should register handlers with all settings methods', () => {
-      settingsModule.register({ ipcRouter, settingsStore, storage });
+      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
 
       const registeredHandlers = (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1];
       expect(registeredHandlers).toHaveProperty('saveConnectionSettings');
@@ -59,7 +60,7 @@ describe('settings.module', () => {
     });
 
     it('should not register command or query bus handlers', () => {
-      settingsModule.register({ ipcRouter, settingsStore, storage });
+      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
 
       // Only ipcRouter.register was called
       expect(ipcRouter.register).toHaveBeenCalledTimes(1);
@@ -68,7 +69,7 @@ describe('settings.module', () => {
 
   describe('IPC handlers', () => {
     function getHandlers(): SettingsHandlers {
-      settingsModule.register({ ipcRouter, settingsStore, storage });
+      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
       return (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1] as SettingsHandlers;
     }
 
@@ -126,7 +127,7 @@ describe('settings.module', () => {
     }
 
     function getExtendedHandlers(): ExtendedSettingsHandlers {
-      settingsModule.register({ ipcRouter, settingsStore, storage });
+      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
       return (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1] as ExtendedSettingsHandlers;
     }
 
