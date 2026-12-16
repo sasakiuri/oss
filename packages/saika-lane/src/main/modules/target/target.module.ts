@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
 import { BPT216Adapter } from './adapters/BPT216Adapter';
@@ -7,11 +7,9 @@ import { DisagAdapter } from './adapters/DisagAdapter';
 import { MT201Adapter } from './adapters/MT201Adapter';
 import { TargetManufacturer } from './domain/TargetManufacturer';
 
-type TargetDeps = 'adapterRegistry';
-
-export const targetModule: ModuleDefinition<TargetDeps> = {
+export const targetModule = defineModule({
   name: 'target',
-  deps: ['adapterRegistry'] as const,
+  deps: ['adapterRegistry'],
   register({ adapterRegistry }) {
     // Register by manufacturer ID
     adapterRegistry.registerAdapter(TargetManufacturer.disag().value, new DisagAdapter());
@@ -31,4 +29,4 @@ export const targetModule: ModuleDefinition<TargetDeps> = {
       }
     }
   },
-};
+});

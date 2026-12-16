@@ -3,18 +3,16 @@
 
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { settingsContract } from '@/shared/ipc/contracts';
 
 import { SoftwareInventoryReviews } from './application/SoftwareInventoryReviews';
 import { SqliteSoftwareInventoryOriginals } from './infra/SqliteSoftwareInventoryOriginals';
 
-type SettingsDeps = 'database' | 'ipcRouter' | 'settingsStore' | 'storage';
-
-export const settingsModule: ModuleDefinition<SettingsDeps> = {
+export const settingsModule = defineModule({
   name: 'settings',
-  deps: ['database', 'ipcRouter', 'settingsStore', 'storage'] as const,
+  deps: ['database', 'ipcRouter', 'settingsStore', 'storage'],
   register({ database, ipcRouter, settingsStore, storage }) {
     const inventories = new SoftwareInventoryReviews(
       storage,
@@ -62,4 +60,4 @@ export const settingsModule: ModuleDefinition<SettingsDeps> = {
 
     ipcRouter.register(settingsContract, settingsHandlers);
   },
-};
+});

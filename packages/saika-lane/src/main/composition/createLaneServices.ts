@@ -82,7 +82,7 @@ import { getLogger } from '@/main/shared-infra/logging';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 
-import type { ServiceRegistry } from './ModuleDefinition';
+import type { ServiceRegistry } from './ServiceRegistry';
 
 export interface LaneApplicationPaths {
   userDataPath: string;

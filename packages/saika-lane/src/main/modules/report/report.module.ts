@@ -2,23 +2,14 @@
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import type { IpcMainInvokeEvent } from 'electron';
 
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { reportContract } from '@/shared/ipc/contracts';
 
 import { createGetScoreSheetHandler } from './application/handlers/GetScoreSheetHandler';
 import { createOpenPrintWindowHandler } from './application/handlers/OpenPrintWindowHandler';
 import { GetScoreSheetToken, OpenPrintWindowToken } from './application/tokens';
 
-type ReportDeps =
-  | 'queryBus'
-  | 'commandBus'
-  | 'ipcRouter'
-  | 'sessionRepository'
-  | 'competitionRepository'
-  | 'laneIdentity'
-  | 'printWindowService';
-
-export const reportModule: ModuleDefinition<ReportDeps> = {
+export const reportModule = defineModule({
   name: 'report',
   deps: [
     'queryBus',
@@ -28,7 +19,7 @@ export const reportModule: ModuleDefinition<ReportDeps> = {
     'competitionRepository',
     'laneIdentity',
     'printWindowService',
-  ] as const,
+  ],
   register({
     queryBus,
     commandBus,
@@ -65,4 +56,4 @@ export const reportModule: ModuleDefinition<ReportDeps> = {
 
     ipcRouter.register(reportContract, reportHandlers);
   },
-};
+});

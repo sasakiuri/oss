@@ -2,8 +2,9 @@
 /** Registers modules with the dependencies declared in their definitions. */
 
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 
-import type { ModuleDefinition, ServiceRegistry } from './ModuleDefinition';
+import type { ServiceRegistry } from './ServiceRegistry';
 
 export class ModuleLoader {
   load(modules: readonly ModuleDefinition[], registry: ServiceRegistry): void {
