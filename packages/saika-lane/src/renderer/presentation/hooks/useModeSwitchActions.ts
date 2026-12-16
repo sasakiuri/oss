@@ -48,6 +48,11 @@ function isCurrentConfirmation(pending: PendingConfirmation): boolean {
   );
 }
 
+/** A finished competition's session is finished too: its Preparation and Match are unavailable, as in the menu. */
+function isFinishedCompetition({ competitionId, phase }: { competitionId: string | null; phase: string }): boolean {
+  return competitionId !== null && phase === 'FINISHED';
+}
+
 export function useModeSwitchActions() {
   const { switchMode } = useSession();
   const { startStage, startNextSeries, advanceStage, endStage } = useCompetition();
@@ -155,7 +160,7 @@ export function useModeSwitchActions() {
 
   const handlePreparationClick = useCallback(async () => {
     const competition = useCompetitionStore.getState();
-    if (pendingRef.current) return;
+    if (pendingRef.current || isFinishedCompetition(competition)) return;
     if (!localProgressControls(useDirectorMembershipStore.getState(), 'sighting', competition).allowed) {
       await retryAthleteTargetControl();
       return;
@@ -185,7 +190,7 @@ export function useModeSwitchActions() {
 
   const handleMatchClick = useCallback(async () => {
     const competition = useCompetitionStore.getState();
-    if (pendingRef.current) return;
+    if (pendingRef.current || isFinishedCompetition(competition)) return;
     if (!localProgressControls(useDirectorMembershipStore.getState(), 'match', competition).allowed) {
       await retryAthleteTargetControl();
       return;
