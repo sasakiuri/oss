@@ -2,20 +2,23 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { deleteChampionship, loadChampionships } = vi.hoisted(() => ({
+const { deleteChampionship, loadChampionships, setSelectedChampionship } = vi.hoisted(() => ({
   deleteChampionship: vi.fn(),
   loadChampionships: vi.fn(),
+  setSelectedChampionship: vi.fn(),
 }));
 
 vi.mock('@/renderer/presentation/hooks/useChampionshipActions', () => ({
-  useChampionshipActions: () => ({ loadChampionships, deleteChampionship }),
+  useChampionshipActions: () => ({ loadChampionships, setSelectedChampionship }),
 }));
+
+vi.mock('@/renderer/services', () => ({ championshipService: { delete: deleteChampionship } }));
 
 import { ChampionshipList } from '@/renderer/presentation/features/championship/components/ChampionshipList';
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
-import { fail } from '../../../../../../helpers/renderer/serviceResponses';
+import { fail, ok } from '../../../../../../helpers/renderer/serviceResponses';
 
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -37,16 +40,34 @@ describe('ChampionshipList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useNotificationStore.setState({ notifications: [] });
+    loadChampionships.mockResolvedValue(ok({ championships: [] }));
     useChampionshipStore.setState({
       championships: [{ id: CHAMPIONSHIP_ID, name: 'Spring Cup', date: '2026-03-01', venue: 'Main range' }],
+      selectedChampionship: null,
     } as never);
   });
 
   it('deletes a championship after confirmation without a notification', async () => {
     deleteChampionship.mockResolvedValue({ success: true });
     await requestDelete(true);
-    await waitFor(() => expect(deleteChampionship).toHaveBeenCalledExactlyOnceWith(CHAMPIONSHIP_ID));
+    await waitFor(() => expect(deleteChampionship).toHaveBeenCalledExactlyOnceWith({ id: CHAMPIONSHIP_ID }));
+    await waitFor(() => expect(loadChampionships).toHaveBeenCalledTimes(2));
+    expect(setSelectedChampionship).not.toHaveBeenCalled();
     expect(notifications()).toEqual([]);
+  });
+
+  it('reads the list again after a deletion, clears the deleted selection and reports a failed read', async () => {
+    useChampionshipStore.setState({ selectedChampionship: { id: CHAMPIONSHIP_ID } } as never);
+    deleteChampionship.mockResolvedValue({ success: true });
+    await requestDelete(false);
+    loadChampionships.mockRejectedValue(new Error('Director database is busy'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Spring Cup' }));
+    await waitFor(() => expect(useConfirmDialogStore.getState().isOpen).toBe(true));
+    useConfirmDialogStore.getState().handleConfirm();
+    await waitFor(() => expect(setSelectedChampionship).toHaveBeenCalledExactlyOnceWith(null));
+    expect(notifications()).toEqual([
+      ['error', 'The championship was deleted, but refreshing the list failed: Director database is busy'],
+    ]);
   });
 
   it('does not delete when the confirmation is cancelled', async () => {

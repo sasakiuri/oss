@@ -1,8 +1,10 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useChampionshipList } from '@/renderer/presentation/features/championship/useChampionshipList';
 import { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
+import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { championshipService } from '@/renderer/services';
 import type { ChampionshipDetailDto } from '@/shared/ipc/contracts';
 
@@ -27,7 +29,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-describe('useChampionshipActions instances sharing the championship store', () => {
+describe('championship store readers on two screens', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useChampionshipStore.getState().reset();
@@ -40,10 +42,13 @@ describe('useChampionshipActions instances sharing the championship store', () =
     vi.mocked(championshipService.delete).mockResolvedValue({ success: true });
     vi.mocked(championshipService.getAll).mockResolvedValue(ok({ championships: [] }));
     const { result: screenActions } = renderHook(() => useChampionshipActions());
-    const { result: listActions } = renderHook(() => useChampionshipActions());
+    const { result: list } = renderHook(() => useChampionshipList());
 
     const opening = screenActions.current.loadChampionshipDetail('c-1');
-    await act(() => listActions.current.deleteChampionship('c-1'));
+    const deleting = list.current.confirmAndDelete('c-1');
+    await waitFor(() => expect(useConfirmDialogStore.getState().isOpen).toBe(true));
+    useConfirmDialogStore.getState().handleConfirm();
+    await act(() => deleting);
     expect(useChampionshipStore.getState().selectedChampionship).toBeNull();
 
     await act(async () => {
