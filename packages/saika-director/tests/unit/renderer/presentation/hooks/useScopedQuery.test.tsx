@@ -117,6 +117,23 @@ describe('useScopedQuery', () => {
     expect(result.current.data).toBe('data of B');
   });
 
+  it('stores a command answer as the newest response and drops the requests in flight', async () => {
+    const pending = deferred<string>();
+    fetch.mockReturnValueOnce(pending.promise);
+    const { result, rerender } = renderQuery('A');
+    expect(result.current.loading).toBe(true);
+    const { setNewest } = result.current;
+    act(() => setNewest('answered by a command'));
+    expect(result.current.data).toBe('answered by a command');
+    expect(result.current.loading).toBe(false);
+    await act(async () => pending.resolve('older read'));
+    expect(result.current.data).toBe('answered by a command');
+    rerender({ scope: 'B' });
+    await waitFor(() => expect(result.current.data).toBe('data of B'));
+    act(() => setNewest('late command of A'));
+    expect(result.current.data).toBe('data of B');
+  });
+
   it('does not request after the owner unmounted', async () => {
     const { result, unmount } = renderQuery();
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -175,6 +192,28 @@ describe('useScopedQuery', () => {
     fetch.mockRejectedValueOnce(new Error('Ledger unavailable'));
     renderHook(() => useScopedQuery('A', { fetch: () => fetch('A'), setError, describeFailure: String }));
     await waitFor(() => expect(setError).toHaveBeenLastCalledWith('Error: Ledger unavailable'));
+  });
+
+  it('requests nothing while disabled, keeps the data and requests within the visit when enabled', async () => {
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => useScopedQuery('A', { fetch: () => fetch('A'), setError, enabled }),
+      { initialProps: { enabled: false } },
+    );
+    await act(async () => {});
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(false);
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.data).toBe('data of A'));
+    const { visit } = result.current;
+    rerender({ enabled: false });
+    await act(() => result.current.reload());
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(result.current.data).toBe('data of A');
+    fetch.mockResolvedValueOnce('reopened');
+    rerender({ enabled: true });
+    expect(result.current.data).toBe('data of A');
+    await waitFor(() => expect(result.current.data).toBe('reopened'));
+    expect(result.current.visit).toBe(visit);
   });
 
   describe('clearsError', () => {

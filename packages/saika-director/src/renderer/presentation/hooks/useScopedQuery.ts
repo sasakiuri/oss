@@ -44,6 +44,11 @@ export interface ScopedQueryOptions<T> {
   readonly clearsError?: ScopedQueryErrorClearing;
   /** Polls the data while the visit lasts. */
   readonly poll?: ScopedQueryPolling;
+  /**
+   * While false, no request starts and the data stays as it is, such as while the view that shows it is closed. A
+   * change to true requests the data within the visit. True without it.
+   */
+  readonly enabled?: boolean;
   /** Runs with the response of the newest request, in the update that stores it. */
   readonly onData?: (data: T) => void;
   /**
@@ -65,6 +70,11 @@ export interface ScopedQuery<T> {
   readonly reloadInBackground: () => Promise<void>;
   /** Replaces the data, for a command that answers with it. Ignored once the visit that rendered it ended. */
   readonly set: (data: SetStateAction<T | null>) => void;
+  /**
+   * Stores data that a command returned or read as the newest response: requests in flight become stale, so an older
+   * response cannot replace it, and `loading` ends. Ignored once the visit that rendered it ended.
+   */
+  readonly setNewest: (data: T) => void;
   readonly visit: ScopeVisit;
 }
 
@@ -95,6 +105,10 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
   const request = useCallback(
     async (background: boolean) => {
       if (!visit.active) return;
+      if (latest.current.enabled === false) {
+        setLoading(false);
+        return;
+      }
       const requestId = ++visit.requestId;
       const isCurrent = () => visit.active && requestId === visit.requestId;
       clearTimeout(visit.pollTimer);
@@ -137,6 +151,14 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
     };
   }, [visit, reload]);
 
+  const enabled = options.enabled ?? true;
+  const seenEnabled = useRef({ visit, enabled });
+  useEffect(() => {
+    const seen = seenEnabled.current;
+    seenEnabled.current = { visit, enabled };
+    if (seen.visit === visit && !seen.enabled && enabled) void reload();
+  }, [visit, enabled, reload]);
+
   const pollPaused = options.poll?.paused ?? false;
   const seenPause = useRef({ visit, paused: pollPaused });
   useEffect(() => {
@@ -169,5 +191,15 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
     [visit],
   );
 
-  return { data, loading, reload, reloadInBackground, set, visit };
+  const setNewest = useCallback(
+    (newest: T) => {
+      if (!visit.active) return;
+      visit.invalidate();
+      setData(newest);
+      setLoading(false);
+    },
+    [visit],
+  );
+
+  return { data, loading, reload, reloadInBackground, set, setNewest, visit };
 }
