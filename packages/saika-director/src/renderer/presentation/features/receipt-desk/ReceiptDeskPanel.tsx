@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { caseKindLabels } from './caseKindLabels';
+import { caseKindLabels } from '../shared/desk/caseKindLabels';
 import { useEffect, useRef, useState } from 'react';
 import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { receiptDeskService } from '@/renderer/services';
@@ -15,7 +15,7 @@ import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
 import { PageHeader } from '../shared/layout/PageHeader';
 import { PartySubmissions } from './PartySubmissions';
-import { ReceiptDetails } from './ReceiptDetails';
+import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
 import { ReceiptForm } from './ReceiptForm';
 
 export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
