@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { FinalScriptStepTransportInput } from '@/main/modules/final-operations';
+import { finalStepSelectionIssue } from '@/shared/finalOperationRules';
 import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
 import type { CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 
@@ -111,15 +112,13 @@ async function executeEffect(
 ): Promise<CommandExecutionResult | null> {
   const effect = input.step.effect;
   if (effect.type === 'RUN_TIMED_TARGET') {
-    if (
-      effect.participantSelection === 'OFFICIAL_SELECTED' &&
-      input.eligibleLaneIds.length !== effect.requiredParticipantCount
-    ) {
+    const selectionIssue = finalStepSelectionIssue(input.step, input.eligibleLaneIds.length);
+    if (selectionIssue === 'OFFICIAL_SELECTION_COUNT') {
       throw new Error(
         `Timed-target step requires exactly ${effect.requiredParticipantCount ?? 0} officially selected Lanes`,
       );
     }
-    if (effect.participantSelection === 'TIED_ONLY' && input.eligibleLaneIds.length < 2) {
+    if (selectionIssue === 'TIED_TOO_FEW') {
       throw new Error('A tied-only timed-target step requires at least two eligible Lanes');
     }
     return port.runTimedTarget(input.step, input.acknowledgedRequirementIds, input.eligibleLaneIds);

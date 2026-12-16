@@ -1,3 +1,10 @@
+import {
+  awaitingMainCheckpoint,
+  finalStepSelectionIssue,
+  finalStepSkippable,
+  officialSelectionCount,
+  shootOffUnitTotalX10,
+} from '@/shared/finalOperationRules';
 import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import { projectShotResult, type RulePackRegistry } from '@sasakiuri/saika-rules';
 
@@ -145,17 +152,15 @@ export class FinalOperationService {
     }
     const eligibleLaneIds =
       branch === 'SHOOT_OFF' ? [...(projection.shootOff?.eligibleLaneIds ?? [])] : submittedLaneIds;
-    if (current.step.effect.type !== 'NONE' && participantSelection === 'TIED_ONLY' && eligibleLaneIds.length < 2) {
+    const selectionIssue = finalStepSelectionIssue(current.step, eligibleLaneIds.length);
+    if (selectionIssue === 'TIED_TOO_FEW')
       throw new Error('A tied-only Final step requires at least two eligible Lanes');
+    if (selectionIssue === 'OFFICIAL_SELECTION_COUNT') {
+      throw new Error(
+        `Final step ${input.stepId} requires exactly ${officialSelectionCount(current.step) ?? 0} officially selected Lane(s)`,
+      );
     }
     if (participantSelection === 'OFFICIAL_SELECTED') {
-      const requiredCount =
-        current.step.effect.type === 'RUN_TIMED_TARGET' ? current.step.effect.requiredParticipantCount : undefined;
-      if (requiredCount === undefined || eligibleLaneIds.length !== requiredCount) {
-        throw new Error(
-          `Final step ${input.stepId} requires exactly ${requiredCount ?? 0} officially selected Lane(s)`,
-        );
-      }
       assertNoRepeatedOfficialSelection(projection, current.step, eligibleLaneIds);
     }
     this.repository.appendEntry({
@@ -211,7 +216,7 @@ export class FinalOperationService {
     if (!current || current.status !== 'AWAITING_CONFIRMATION' || current.step.id !== input.stepId) {
       throw new Error(`Step ${input.stepId} is not awaiting confirmation`);
     }
-    if (current.step.effect.type !== 'NONE' || !['CHECK', 'ANNOUNCEMENT'].includes(current.step.kind)) {
+    if (!finalStepSkippable(current.step)) {
       throw new Error(`Operational command step ${input.stepId} cannot be skipped`);
     }
     this.repository.appendEntry({
@@ -234,13 +239,7 @@ export class FinalOperationService {
   startShootOff(input: StartFinalOperationShootOffPayload): FinalOperationRunDto {
     const projection = this.requireActive(input.runId);
     const current = projection.currentStep;
-    if (
-      projection.currentBranch !== 'MAIN' ||
-      !current ||
-      current.status !== 'AWAITING_CONFIRMATION' ||
-      current.step.id !== input.checkpointStepId ||
-      current.step.effect.type !== 'CHECKPOINT'
-    ) {
+    if (!awaitingMainCheckpoint(projection.currentBranch, current) || current?.step.id !== input.checkpointStepId) {
       throw new Error(`Checkpoint ${input.checkpointStepId} is not ready for a shoot-off`);
     }
     const eligibleLaneIds = [...new Set(input.eligibleLaneIds)];
@@ -350,11 +349,7 @@ export class FinalOperationService {
       unitId: unit.unitId,
       label: unit.label,
       laneIds: [...unit.laneIds],
-      scoreX10: unit.laneIds.reduce(
-        (total, laneId) =>
-          total + (shotsByLane.get(laneId) ?? []).reduce((laneTotal, shot) => laneTotal + shot.scoreX10, 0),
-        0,
-      ),
+      scoreX10: shootOffUnitTotalX10(unit, shootOff.shots),
     }));
     const minimumScore = Math.min(...unitScores.map((unit) => unit.scoreX10));
     const lowestUnits = unitScores.filter((unit) => unit.scoreX10 === minimumScore);
