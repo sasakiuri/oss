@@ -1,9 +1,6 @@
 import { useState } from 'react';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { evidenceFilesService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { EvidenceFileDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
+import { useEvidenceFiles } from './useEvidenceFiles';
 
 /** File custody is optional and has no dependency on examination decisions or scoring. */
 export function EvidenceFilesPanel({
@@ -16,24 +13,12 @@ export function EvidenceFilesPanel({
   canImport: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [files, setFiles] = useState<EvidenceFileDto[]>([]);
   const [importedBy, setImportedBy] = useState('');
   const [statement, setStatement] = useState('');
-  const { busy, error, run: perform } = useAsyncAction();
-  const load = async () => {
-    setFiles(unwrap(await evidenceFilesService.list({ evidenceId })));
-  };
+  const { files, busy, error, exportFile, importFile } = useEvidenceFiles({ caseId, evidenceId, expanded });
   return (
     <div className="mt-2 space-y-2">
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={busy}
-        onClick={() => {
-          setExpanded(!expanded);
-          if (!expanded) void perform(load);
-        }}
-      >
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setExpanded(!expanded)}>
         {expanded ? 'Hide stored files' : 'Stored evidence files'}
       </Button>
       {expanded && (
@@ -55,16 +40,7 @@ export function EvidenceFilesPanel({
               <p>{file.statement}</p>
               <code className="block break-all text-[10px]">File ID {file.id}</code>
               <code className="block break-all text-[10px]">SHA-256 {file.sha256}</code>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                onClick={() =>
-                  void perform(async () => {
-                    unwrap(await evidenceFilesService.exportFile({ id: file.id }));
-                  })
-                }
-              >
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void exportFile(file.id)}>
                 Save verified copy
               </Button>
             </div>
@@ -94,19 +70,7 @@ export function EvidenceFilesPanel({
               <Button
                 size="sm"
                 disabled={busy || !importedBy.trim() || !statement.trim()}
-                onClick={() =>
-                  void perform(async () => {
-                    const response = await evidenceFilesService.importFile({
-                      id: crypto.randomUUID(),
-                      caseId,
-                      evidenceId,
-                      importedBy,
-                      statement,
-                    });
-                    unwrap(response);
-                    await load();
-                  })
-                }
+                onClick={() => void importFile(importedBy, statement)}
               >
                 Choose and import original file
               </Button>
