@@ -1,8 +1,11 @@
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
-import { TARGET_EXAMINATION_ENTRY_TYPES } from '@/shared/ipc/contracts/targetExaminations.contract';
+import {
+  TARGET_EXAMINATION_ENTRY_TYPES,
+  type TARGET_EXAMINATION_STATUSES,
+} from '@/shared/ipc/contracts/targetExaminations.contract';
 
 export type TargetExaminationEntryType = (typeof TARGET_EXAMINATION_ENTRY_TYPES)[number];
-export type TargetExaminationStatus = 'OPEN' | 'CLOSED' | 'VOID';
+export type TargetExaminationStatus = (typeof TARGET_EXAMINATION_STATUSES)[number];
 
 interface CreateTargetExaminationEntryProps {
   caseId: string;

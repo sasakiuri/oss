@@ -1,5 +1,6 @@
 import type { ITargetExaminationRepository } from '@/main/modules/target-examinations';
 import { getTargetExaminationState } from '@/main/modules/target-examinations';
+import { targetExaminationEvidenceOpen } from '@/shared/targetExaminationLifecycle';
 import type { IEvidenceFileSubjectSource } from '../domain/EvidenceFile';
 
 export class TargetEvidenceFileSubjectSource implements IEvidenceFileSubjectSource {
@@ -8,7 +9,7 @@ export class TargetEvidenceFileSubjectSource implements IEvidenceFileSubjectSour
     const examination = this.repository.findCaseById(caseId);
     if (!examination) throw new Error('Target examination not found');
     const entries = this.repository.findEntriesByCaseIds([caseId]).get(caseId) ?? [];
-    if (getTargetExaminationState(entries).status !== 'OPEN')
+    if (!targetExaminationEvidenceOpen(getTargetExaminationState(entries).status))
       throw new Error('Reopen the examination before importing evidence');
     const evidence = this.repository
       .findEvidenceByCaseIds([caseId])

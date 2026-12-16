@@ -1,3 +1,4 @@
+import { HOLD_RELEASE_RULE_REFERENCE, targetExaminationEntryTypes } from '@/shared/targetExaminationLifecycle';
 import type {
   TargetExaminationCaseDto,
   TargetExaminationEntryTypeDto,
@@ -37,28 +38,25 @@ export const EVIDENCE_OPTIONS: ReadonlyArray<{ value: TargetExaminationEvidenceT
   { value: 'OTHER', label: 'Other evidence' },
 ];
 
+const ENTRY_LABELS: Readonly<Record<TargetExaminationEntryTypeDto, string>> = {
+  NOTE: 'Note',
+  DECISION: 'Jury / RTS decision',
+  HOLD_RELEASED: 'Release evidence hold',
+  HOLD_REINSTATED: 'Reinstate evidence hold',
+  CLOSED: 'Close case',
+  REOPENED: 'Reopen case and reinstate hold',
+  VOID: 'Void case',
+};
+
+/** The actions main accepts on the examination in its state, labelled for the official. */
 export function entryOptions(
   examination: TargetExaminationCaseDto,
 ): Array<{ value: TargetExaminationEntryTypeDto; label: string }> {
-  if (examination.status === 'CLOSED') {
-    return [
-      { value: 'REOPENED', label: 'Reopen case and reinstate hold' },
-      { value: 'VOID', label: 'Void case' },
-    ];
-  }
-  return [
-    { value: 'NOTE', label: 'Note' },
-    { value: 'DECISION', label: 'Jury / RTS decision' },
-    examination.evidenceHoldActive
-      ? { value: 'HOLD_RELEASED', label: 'Release evidence hold' }
-      : { value: 'HOLD_REINSTATED', label: 'Reinstate evidence hold' },
-    ...(examination.evidenceHoldActive ? [] : [{ value: 'CLOSED' as const, label: 'Close case' }]),
-    { value: 'VOID', label: 'Void case' },
-  ];
+  return targetExaminationEntryTypes(examination).map((value) => ({ value, label: ENTRY_LABELS[value] }));
 }
 
 export function defaultEntryRule(type: TargetExaminationEntryTypeDto, examination: TargetExaminationCaseDto): string {
-  if (type === 'HOLD_RELEASED') return 'ISSF 6.10.8.3';
+  if (type === 'HOLD_RELEASED') return HOLD_RELEASE_RULE_REFERENCE;
   if (type === 'DECISION') return examination.ruleReferences;
   return '';
 }
