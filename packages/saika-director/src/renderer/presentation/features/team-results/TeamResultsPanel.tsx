@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { teamResultsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { TeamResultDto, TeamResultFormatDto } from '@/shared/ipc/contracts';
+import type { TeamResultFormatDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 import { spacedPanelClass } from '../shared/common/formClasses';
 
 import { TeamRosterRequestForm } from './TeamRosterRequestForm';
+import { useTeamResults } from './useTeamResults';
 
 const registrationChangeLabels = {
   ADDED: 'Added to registration',
@@ -17,26 +16,7 @@ const registrationChangeLabels = {
 
 export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClose: () => void }) {
   const [format, setFormat] = useState<TeamResultFormatDto>('THREE_MEMBER');
-  const [results, setResults] = useState<TeamResultDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await teamResultsService.getQualification({ eventId, format });
-      setResults(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to load team results'));
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId, format]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { results, loading, error, load } = useTeamResults(eventId, format);
 
   return (
     <section className={spacedPanelClass}>
