@@ -96,4 +96,42 @@ describe('RelayReadinessPanel', () => {
     expect(screen.queryByText('Relay 2 has already started')).not.toBeInTheDocument();
     expect(assess).toHaveBeenCalledTimes(1);
   });
+
+  it('reloads on a refresh signal and keeps the official, the statement and the checked phase', async () => {
+    let mode = 'ADVISORY';
+    assess.mockImplementation(async () => ok({ mode, ready: false, mayStart: true, items: [item] }));
+    getStartSettings.mockImplementation(async () => ok({ competitionId: 'competition-a', relayNumber: 1, mode }));
+    const { rerender } = render(
+      <RelayReadinessPanel
+        competitionId="competition-a"
+        relayNumber={1}
+        phase="SIGHTING"
+        lanes={lanes}
+        refreshSignal={0}
+      />,
+    );
+    expect(await screen.findByText(/START uses relay 1 in advisory mode/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Range Officer' } });
+    fireEvent.change(screen.getByLabelText('Audit statement'), { target: { value: 'Draft statement' } });
+    fireEvent.change(screen.getByLabelText('Check target mode'), { target: { value: 'MATCH' } });
+    await waitFor(() => expect(assess).toHaveBeenCalledTimes(2));
+    mode = 'REQUIRED';
+
+    rerender(
+      <RelayReadinessPanel
+        competitionId="competition-a"
+        relayNumber={1}
+        phase="SIGHTING"
+        lanes={lanes}
+        refreshSignal={1}
+      />,
+    );
+
+    expect(await screen.findByText(/START uses relay 1 in required mode/)).toBeInTheDocument();
+    expect(assess).toHaveBeenCalledTimes(3);
+    expect(assess).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'MATCH' }));
+    expect(screen.getByLabelText('Official name')).toHaveValue('Range Officer');
+    expect(screen.getByLabelText('Audit statement')).toHaveValue('Draft statement');
+    expect(screen.getByLabelText('Check target mode')).toHaveValue('MATCH');
+  });
 });

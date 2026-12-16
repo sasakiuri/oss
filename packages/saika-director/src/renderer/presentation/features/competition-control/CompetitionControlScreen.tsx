@@ -210,7 +210,8 @@ export function CompetitionControlScreen() {
                 {activeCompetition.phase !== 'MATCH_COMPLETE' && (
                   <Card>
                     <RelayReadinessPanel
-                      key={`${activeCompetition.competitionId}:${activeCompetition.phase}:${operationalSettingsRevision}`}
+                      key={`${activeCompetition.competitionId}:${activeCompetition.phase}`}
+                      refreshSignal={operationalSettingsRevision}
                       competitionId={activeCompetition.competitionId}
                       relayNumber={resultContext?.relayNumber ?? 1}
                       phase={
@@ -226,7 +227,8 @@ export function CompetitionControlScreen() {
                 {activeCompetition.phase !== 'MATCH_COMPLETE' && (
                   <Card>
                     <EstInspectionStartPanel
-                      key={`inspection:${activeCompetition.competitionId}:${operationalSettingsRevision}`}
+                      key={`inspection:${activeCompetition.competitionId}`}
+                      refreshSignal={operationalSettingsRevision}
                       competitionId={activeCompetition.competitionId}
                       lanes={competitionLanes.map((lane) => ({
                         laneId: lane.laneId,
@@ -239,7 +241,8 @@ export function CompetitionControlScreen() {
                 {activeCompetition.phase !== 'MATCH_COMPLETE' && (
                   <Card>
                     <BackupCaptureReadinessPanel
-                      key={`backup:${activeCompetition.competitionId}:${operationalSettingsRevision}`}
+                      key={`backup:${activeCompetition.competitionId}`}
+                      refreshSignal={operationalSettingsRevision}
                       competitionId={activeCompetition.competitionId}
                     />
                   </Card>

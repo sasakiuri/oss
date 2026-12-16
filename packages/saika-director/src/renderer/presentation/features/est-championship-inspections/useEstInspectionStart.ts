@@ -20,9 +20,15 @@ async function failingAsText<T>(request: () => Promise<T>): Promise<T> {
  * Owns the EST inspection start policy of one competition: the stored settings, which the form edits in place until
  * they are saved, the championships to choose from, the inspection of the chosen championship, and the save command.
  * A query never clears the error and reports its failure there; the save clears it when it starts. A new inspection
- * request (another championship, Refresh inspection or a save) clears the shown inspection first.
+ * request (another championship, Refresh inspection or a save) clears the shown inspection first. A new
+ * `refreshSignal` value reads the stored settings, the championships and the inspection again and keeps them meanwhile;
+ * the stored settings replace unsaved edits.
  */
-export function useEstInspectionStart(competitionId: string, lanes: readonly { laneId: string }[]) {
+export function useEstInspectionStart(
+  competitionId: string,
+  lanes: readonly { laneId: string }[],
+  refreshSignal?: number,
+) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -42,6 +48,7 @@ export function useEstInspectionStart(competitionId: string, lanes: readonly { l
         return { settings, championships: unwrap(all).championships };
       }),
     setError: reportFailure,
+    refreshSignal,
   });
   const settings = start.data?.settings ?? null;
   const championshipId = settings?.championshipId;
@@ -51,6 +58,7 @@ export function useEstInspectionStart(competitionId: string, lanes: readonly { l
         championshipId ? unwrap(await estChampionshipInspectionsService.get({ championshipId })) : null,
       ),
     setError: reportFailure,
+    refreshSignal,
   });
 
   /** Edits the settings draft; the saved notice no longer applies. */
