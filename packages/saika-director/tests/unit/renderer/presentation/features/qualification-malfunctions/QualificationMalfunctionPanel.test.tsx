@@ -111,6 +111,7 @@ describe('QualificationMalfunctionPanel', () => {
     );
 
     await waitFor(() => expect(listByCompetition).toHaveBeenCalledWith({ competitionId }));
+    listByCompetition.mockResolvedValue(ok([malfunctionCase()]));
     expect(screen.getByLabelText('Stage index')).toHaveValue(1);
     expect(screen.getByLabelText('Series index')).toHaveValue(3);
     expect(screen.getByLabelText('Shots already recorded')).toHaveValue(2);
@@ -141,15 +142,12 @@ describe('QualificationMalfunctionPanel', () => {
   });
 
   it('requires an explicit official action and preserves a Lane declaration as immutable case context', async () => {
-    create.mockResolvedValue(
-      ok(
-        malfunctionCase({
-          reportSource: 'LANE_SIGNAL',
-          sourceSignalId,
-          laneSnapshotCapturedAt: '2026-09-04T01:00:01.000Z',
-        }),
-      ),
-    );
+    const created = malfunctionCase({
+      reportSource: 'LANE_SIGNAL',
+      sourceSignalId,
+      laneSnapshotCapturedAt: '2026-09-04T01:00:01.000Z',
+    });
+    create.mockResolvedValue(ok(created));
     render(
       <QualificationMalfunctionPanel
         competitionId={competitionId}
@@ -161,6 +159,7 @@ describe('QualificationMalfunctionPanel', () => {
     );
 
     await waitFor(() => expect(listByCompetition).toHaveBeenCalledWith({ competitionId }));
+    listByCompetition.mockResolvedValue(ok([created]));
     expect(create).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Use Lane declaration' }));
 

@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { malfunctionScoreApplicationsService, qualificationMalfunctionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
-  MalfunctionScoreApplicationHistoryDto,
   MalfunctionScoreApplicationPreviewDto,
   MalfunctionScoreApplicationRequestDto,
   MalfunctionScoreSheetDto,
   QualificationMalfunctionCaseDto,
 } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
+import { useMalfunctionScoreApplications } from './useMalfunctionScoreApplications';
 import { smallFieldClass } from '@/renderer/presentation/features/shared/common/formClasses';
 
 export function MalfunctionScoreApplicationPanel({
@@ -24,7 +22,6 @@ export function MalfunctionScoreApplicationPanel({
   onChanged: (value: QualificationMalfunctionCaseDto) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [history, setHistory] = useState<MalfunctionScoreApplicationHistoryDto[]>([]);
   const [officialName, setOfficialName] = useState('');
   const [officialRole, setOfficialRole] = useState<'RTS_OFFICER' | 'JURY_MEMBER'>('RTS_OFFICER');
   const [statement, setStatement] = useState('');
@@ -32,17 +29,12 @@ export function MalfunctionScoreApplicationPanel({
   const [preview, setPreview] = useState<MalfunctionScoreApplicationPreviewDto | null>(null);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const { busy, error, setError, run: perform } = useAsyncAction();
+  const applications = useMalfunctionScoreApplications(value.id, open, setError);
+  const { history } = applications;
   const sheet = sheets.filter((candidate) => candidate.input.caseId === value.id).at(-1);
-  const load = useCallback(async () => {
-    setHistory(unwrap(await malfunctionScoreApplicationsService.list({ caseId: value.id })));
-  }, [value.id]);
-  useEffect(() => {
-    if (open) void load().catch((caught) => setError(errorMessage(caught)));
-  }, [load, open]);
 
-  async function refresh() {
-    await load();
-    onChanged(unwrap(await qualificationMalfunctionsService.getById({ caseId: value.id })));
+  function settle(changed: QualificationMalfunctionCaseDto) {
+    onChanged(changed);
     setPreview(null);
     setRequestId(crypto.randomUUID());
   }
@@ -144,7 +136,7 @@ export function MalfunctionScoreApplicationPanel({
                   onClick={() =>
                     void perform(async () => {
                       setPreview(null);
-                      setPreview(unwrap(await malfunctionScoreApplicationsService.preview(request())));
+                      setPreview(await applications.preview(request()));
                     })
                   }
                 >
@@ -168,14 +160,14 @@ export function MalfunctionScoreApplicationPanel({
                 disabled={disabled || busy}
                 onClick={() =>
                   void perform(async () => {
-                    const response = await malfunctionScoreApplicationsService.apply({
-                      id: requestId,
-                      request: preview.request,
-                      expectedDigest: preview.digest,
-                      confirmed: true,
-                    });
-                    unwrap(response);
-                    await refresh();
+                    settle(
+                      await applications.apply({
+                        id: requestId,
+                        request: preview.request,
+                        expectedDigest: preview.digest,
+                        confirmed: true,
+                      }),
+                    );
                   })
                 }
               >
@@ -202,15 +194,15 @@ export function MalfunctionScoreApplicationPanel({
                   disabled={disabled || busy || !officialName.trim() || !statement.trim()}
                   onClick={() =>
                     void perform(async () => {
-                      const response = await malfunctionScoreApplicationsService.withdraw({
-                        id: requestId,
-                        applicationId: application.id,
-                        officialName,
-                        officialRole,
-                        statement,
-                      });
-                      unwrap(response);
-                      await refresh();
+                      settle(
+                        await applications.withdraw({
+                          id: requestId,
+                          applicationId: application.id,
+                          officialName,
+                          officialRole,
+                          statement,
+                        }),
+                      );
                     })
                   }
                 >

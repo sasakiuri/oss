@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { qualificationMalfunctionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
-  MalfunctionScoreSheetDto,
   MalfunctionScoreSheetInputDto,
   MalfunctionScoreSheetPreviewDto,
   QualificationMalfunctionCaseDto,
@@ -12,6 +9,7 @@ import type {
 
 import { Button } from '../shared/common/Button';
 import { MalfunctionScoreApplicationPanel } from './MalfunctionScoreApplicationPanel';
+import { useMalfunctionScoreSheets } from './useMalfunctionScoreSheets';
 import { smallFieldClass } from '@/renderer/presentation/features/shared/common/formClasses';
 
 type Evidence = MalfunctionScoreSheetInputDto['original'][number];
@@ -31,9 +29,9 @@ export function MalfunctionScoreSheetPanel({
 }: {
   value: QualificationMalfunctionCaseDto;
   disabled: boolean;
+  /** Runs with the case read again after a saved calculation or a score application changed it. */
   onChanged: (value: QualificationMalfunctionCaseDto) => void;
 }) {
-  const [sheets, setSheets] = useState<MalfunctionScoreSheetDto[]>([]);
   const [original, setOriginal] = useState(emptyRow);
   const [recovery, setRecovery] = useState(emptyRow);
   const [originalSource, setOriginalSource] = useState('');
@@ -46,6 +44,8 @@ export function MalfunctionScoreSheetPanel({
   const [preview, setPreview] = useState<MalfunctionScoreSheetPreviewDto | null>(null);
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
   const { busy, error, setError, run } = useAsyncAction();
+  const scoreSheets = useMalfunctionScoreSheets(value.id, setError);
+  const { sheets } = scoreSheets;
   const [notice, setNotice] = useState<string | null>(null);
   const stage = value.policySnapshot.stages.find((candidate) => candidate.stageId === value.stageId);
   const repeat = stage?.allowableTreatment.type === 'REPEAT_FULL_SERIES';
@@ -58,17 +58,6 @@ export function MalfunctionScoreSheetPanel({
     'SCORE_UNFIRED_AS_MISS';
   const supported = value.seriesShotLimit === 5 && value.phase === 'MATCH' && value.claimMode === 'CLAIM';
   const editable = supported && value.status === 'EXECUTED';
-
-  const load = useCallback(async () => {
-    try {
-      setSheets(unwrap(await qualificationMalfunctionsService.listScoreSheets({ caseId: value.id })));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [value.id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const calculate = () =>
     run(async () => {
@@ -85,29 +74,24 @@ export function MalfunctionScoreSheetPanel({
         officialRole,
         statement,
       };
-      setPreview(unwrap(await qualificationMalfunctionsService.previewScoreSheet(input)));
+      setPreview(await scoreSheets.preview(input));
     });
   const save = () =>
     run(async () => {
       setNotice(null);
       if (!preview) return;
-      const response = await qualificationMalfunctionsService.saveScoreSheet({
-        id: draftId,
-        expectedDigest: preview.digest,
-        input: preview.input,
-      });
-      const saved = unwrap(response);
-      await load();
+      const saved = await scoreSheets.save({ id: draftId, expectedDigest: preview.digest, input: preview.input });
+      await scoreSheets.reloadSheets();
       setPreview(null);
       setDraftId(crypto.randomUUID());
       setNotice(`Calculation v${saved.version} saved. Reference ${saved.id} after the official score application.`);
-      const updated = await qualificationMalfunctionsService.getById({ caseId: value.id });
-      if (updated.success) onChanged(updated.data);
+      const updated = await scoreSheets.readCase();
+      if (updated) onChanged(updated);
     });
   const exportSheet = (id: string) =>
     run(async () => {
       setNotice(null);
-      const exported = unwrap(await qualificationMalfunctionsService.exportScoreSheet({ id }));
+      const exported = await scoreSheets.exportSheet(id);
       if (exported.status === 'COMPLETED') setNotice(`Calculation exported to ${exported.path}`);
     });
 

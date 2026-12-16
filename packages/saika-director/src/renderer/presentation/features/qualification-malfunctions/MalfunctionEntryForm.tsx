@@ -23,8 +23,8 @@ export function MalfunctionEntryForm({
 }: {
   value: QualificationMalfunctionCaseDto;
   disabled: boolean;
-  /** Appends the entry; `onSaved` runs once the case shows it. */
-  onAppend: (payload: AppendQualificationMalfunctionEntryPayload, onSaved: () => void) => Promise<boolean>;
+  /** Appends the entry; resolves `true` once the case shows it. */
+  onAppend: (payload: AppendQualificationMalfunctionEntryPayload) => Promise<boolean>;
 }) {
   const entryTypes = availableEntryTypes(value);
   const [type, setType] = useEntryTypeSelection(entryTypes, 'NOTE');
@@ -48,25 +48,24 @@ export function MalfunctionEntryForm({
     else if (type === 'REPAIR_EXTENDED') setOfficialRole('JURY_MEMBER');
   }, [type]);
 
-  const submit = () =>
-    onAppend(
-      {
-        caseId: value.id,
-        type,
-        statement,
-        officialName,
-        officialRole,
-        ...(type === 'CLASSIFIED' ? { classification, causeCode } : {}),
-        ...(type === 'REMEDY_AUTHORIZED' && remedy ? { remedy: remedy.remedy, shotsToFire: remedy.shotsToFire } : {}),
-        ...(type === 'REPAIR_EXTENDED' ? { repairSeconds: Number(repairSeconds) } : {}),
-        ...(type === 'EXECUTION_RECORDED' || type === 'SCORE_SETTLED' ? { artifactId } : {}),
-      },
-      () => {
-        setStatement('');
-        setArtifactId('');
-        setRepairSeconds('');
-      },
-    );
+  const submit = async () => {
+    const saved = await onAppend({
+      caseId: value.id,
+      type,
+      statement,
+      officialName,
+      officialRole,
+      ...(type === 'CLASSIFIED' ? { classification, causeCode } : {}),
+      ...(type === 'REMEDY_AUTHORIZED' && remedy ? { remedy: remedy.remedy, shotsToFire: remedy.shotsToFire } : {}),
+      ...(type === 'REPAIR_EXTENDED' ? { repairSeconds: Number(repairSeconds) } : {}),
+      ...(type === 'EXECUTION_RECORDED' || type === 'SCORE_SETTLED' ? { artifactId } : {}),
+    });
+    if (saved) {
+      setStatement('');
+      setArtifactId('');
+      setRepairSeconds('');
+    }
+  };
 
   const conditionalValid =
     (type !== 'CLASSIFIED' || Boolean(causeCode)) &&
