@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useChampionshipStore } from '../stores/domain/championship.store';
+import { useChampionshipStore, type ChampionshipReadSlice } from '../stores/domain/championship.store';
 import { useNotificationStore } from '../stores/ui/notifications.store';
 import { championshipService } from '@/renderer/services';
 import { errorMessage, type DataResponse } from '@/renderer/services/serviceError';
@@ -24,32 +24,39 @@ async function refreshAfterCommand(refresh: () => Promise<DataResponse<unknown>>
   if (message !== null) useNotificationStore.getState().addNotification('error', `${failure}: ${message}`);
 }
 
+/** Starts a request of `slice` in the store; `isCurrent` holds while no later request of the slice started. */
+function startRequest(slice: ChampionshipReadSlice) {
+  const request = useChampionshipStore.getState().startRequest(slice);
+  return { isCurrent: () => useChampionshipStore.getState().requests[slice] === request };
+}
+
+/**
+ * Championship reads and commands over the shared championship store. Every instance shares the store's request
+ * numbers, so a selection or a newer read from any screen makes an older reply stale; a reply that arrives after its
+ * own instance unmounted is dropped as well.
+ */
 export function useChampionshipActions() {
   const setSelectedChampionshipInStore = useChampionshipStore((state) => state.setSelectedChampionship);
   const setSelectedEventId = useChampionshipStore((state) => state.setSelectedEventId);
   const setParticipants = useChampionshipStore((state) => state.setParticipants);
   const setFiringPointAssignments = useChampionshipStore((state) => state.setFiringPointAssignments);
   const resetStore = useChampionshipStore((state) => state.reset);
-  const championshipDetailRequestIdRef = useRef(0);
-  const participantRequestIdRef = useRef(0);
-  const firingPointAssignmentRequestIdRef = useRef(0);
+  const mounted = useRef(true);
 
   const setSelectedChampionship = useCallback(
     (championship: Parameters<typeof setSelectedChampionshipInStore>[0]) => {
-      championshipDetailRequestIdRef.current += 1;
+      startRequest('detail');
       setSelectedChampionshipInStore(championship);
     },
     [setSelectedChampionshipInStore],
   );
 
-  useEffect(
-    () => () => {
-      championshipDetailRequestIdRef.current += 1;
-      participantRequestIdRef.current += 1;
-      firingPointAssignmentRequestIdRef.current += 1;
-    },
-    [],
-  );
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const loadChampionships = useCallback(async () => {
     const response = await championshipService.getAll();
@@ -60,20 +67,21 @@ export function useChampionshipActions() {
   }, []);
 
   const loadChampionshipDetail = useCallback(async (id: string) => {
-    const requestId = ++championshipDetailRequestIdRef.current;
+    const request = startRequest('detail');
     const response = await championshipService.getDetail({ id });
-    if (response.success && requestId === championshipDetailRequestIdRef.current) {
+    if (response.success && mounted.current && request.isCurrent()) {
       useChampionshipStore.getState().setSelectedChampionship(response.data);
     }
     return response;
   }, []);
 
   const loadParticipants = useCallback(async (eventId: string) => {
-    const requestId = ++participantRequestIdRef.current;
+    const request = startRequest('participants');
     const response = await championshipService.getParticipants({ eventId });
     if (
       response.success &&
-      requestId === participantRequestIdRef.current &&
+      mounted.current &&
+      request.isCurrent() &&
       useChampionshipStore.getState().selectedEventId === eventId
     ) {
       useChampionshipStore.getState().setParticipants(response.data.participants);
@@ -82,11 +90,12 @@ export function useChampionshipActions() {
   }, []);
 
   const loadFiringPointAssignments = useCallback(async (eventId: string) => {
-    const requestId = ++firingPointAssignmentRequestIdRef.current;
+    const request = startRequest('firingPointAssignments');
     const response = await championshipService.getFiringPointAssignments({ eventId });
     if (
       response.success &&
-      requestId === firingPointAssignmentRequestIdRef.current &&
+      mounted.current &&
+      request.isCurrent() &&
       useChampionshipStore.getState().selectedEventId === eventId
     ) {
       useChampionshipStore.getState().setFiringPointAssignments(response.data.assignments);
@@ -183,11 +192,12 @@ export function useChampionshipActions() {
   );
 
   const saveParticipants = useCallback(async (payload: SaveParticipantsPayload) => {
-    const requestId = ++participantRequestIdRef.current;
+    const request = startRequest('participants');
     const result = await championshipService.saveParticipants(payload);
     if (
       result.success &&
-      requestId === participantRequestIdRef.current &&
+      mounted.current &&
+      request.isCurrent() &&
       useChampionshipStore.getState().selectedEventId === payload.eventId
     ) {
       useChampionshipStore.getState().setParticipants(result.data.participants);
@@ -196,11 +206,12 @@ export function useChampionshipActions() {
   }, []);
 
   const saveFiringPointAssignments = useCallback(async (payload: SaveFiringPointAssignmentsPayload) => {
-    const requestId = ++firingPointAssignmentRequestIdRef.current;
+    const request = startRequest('firingPointAssignments');
     const result = await championshipService.saveFiringPointAssignments(payload);
     if (
       result.success &&
-      requestId === firingPointAssignmentRequestIdRef.current &&
+      mounted.current &&
+      request.isCurrent() &&
       useChampionshipStore.getState().selectedEventId === payload.eventId
     ) {
       useChampionshipStore.getState().setFiringPointAssignments(result.data.assignments);

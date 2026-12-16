@@ -6,13 +6,23 @@ import type {
   FiringPointAssignmentDto,
 } from '@/shared/ipc/contracts';
 
+/** The slices that reads fill: the selected championship's details and the selected event's entries. */
+export type ChampionshipReadSlice = 'detail' | 'participants' | 'firingPointAssignments';
+
 interface ChampionshipState {
   championships: ChampionshipDto[];
   selectedChampionship: ChampionshipDetailDto | null;
   selectedEventId: string | null;
   participants: ParticipantDto[];
   firingPointAssignments: FiringPointAssignmentDto[];
+  /**
+   * The newest request of each slice. Every hook that reads or changes a slice shares it, so a reply stores its data
+   * only while no later request of the slice, from any screen, started.
+   */
+  requests: Readonly<Record<ChampionshipReadSlice, number>>;
 
+  /** Starts a request of `slice`, which makes the earlier requests of the slice stale, and returns its number. */
+  startRequest: (slice: ChampionshipReadSlice) => number;
   setChampionships: (championships: ChampionshipDto[]) => void;
   setSelectedChampionship: (championship: ChampionshipDetailDto | null) => void;
   setSelectedEventId: (eventId: string | null) => void;
@@ -29,8 +39,16 @@ const initialState = {
   firingPointAssignments: [] as FiringPointAssignmentDto[],
 };
 
-export const useChampionshipStore = create<ChampionshipState>((set) => ({
+const noRequests: Record<ChampionshipReadSlice, number> = { detail: 0, participants: 0, firingPointAssignments: 0 };
+
+export const useChampionshipStore = create<ChampionshipState>((set, get) => ({
   ...initialState,
+  requests: noRequests,
+  startRequest: (slice) => {
+    const request = get().requests[slice] + 1;
+    set((state) => ({ requests: { ...state.requests, [slice]: request } }));
+    return request;
+  },
   setChampionships: (championships) => set({ championships }),
   setSelectedChampionship: (championship) =>
     set((state) => {
@@ -62,5 +80,14 @@ export const useChampionshipStore = create<ChampionshipState>((set) => ({
     }),
   setParticipants: (participants) => set({ participants }),
   setFiringPointAssignments: (assignments) => set({ firingPointAssignments: assignments }),
-  reset: () => set(initialState),
+  // Requests that started before the reset are stale afterwards, so the numbers keep counting.
+  reset: () =>
+    set((state) => ({
+      ...initialState,
+      requests: {
+        detail: state.requests.detail + 1,
+        participants: state.requests.participants + 1,
+        firingPointAssignments: state.requests.firingPointAssignments + 1,
+      },
+    })),
 }));
