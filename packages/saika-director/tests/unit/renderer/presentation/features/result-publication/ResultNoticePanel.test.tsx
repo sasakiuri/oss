@@ -108,6 +108,30 @@ describe('ResultNoticePanel', () => {
     expect(await screen.findByText('offline')).toBeVisible();
   });
 
+  it('ignores a failed read of the previous event after the event changed', async () => {
+    const otherEventId = '66666666-6666-4666-8666-666666666666';
+    let failFirst!: (response: ReturnType<typeof fail>) => void;
+    vi.mocked(resultPublicationService.getNoticeRegister)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          failFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(ok({ editions: [], records: [] }));
+    const { rerender } = renderOpen();
+    await waitFor(() => expect(resultPublicationService.getNoticeRegister).toHaveBeenCalledTimes(1));
+    rerender(<ResultNoticePanel eventId={otherEventId} resultScope="QUALIFICATION" />);
+    expect(await screen.findByText('No results have been published for this event.')).toBeVisible();
+
+    await act(async () => failFirst(fail('Register of the previous event unavailable')));
+
+    expect(screen.queryByText('Register of the previous event unavailable')).not.toBeInTheDocument();
+    expect(resultPublicationService.getNoticeRegister).toHaveBeenLastCalledWith({
+      eventId: otherEventId,
+      resultScope: 'QUALIFICATION',
+    });
+  });
+
   it('says when the event has no published edition', async () => {
     vi.mocked(resultPublicationService.getNoticeRegister).mockResolvedValue(ok({ editions: [], records: [] }));
     renderOpen();
