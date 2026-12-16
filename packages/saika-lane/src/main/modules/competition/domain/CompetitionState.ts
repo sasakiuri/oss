@@ -135,6 +135,27 @@ export class CompetitionState {
     return this.currentSeriesIndex - seriesIndex;
   }
 
+  /**
+   * The position after the existing series `stageIndex:seriesIndex`: the next series of its stage, else the first
+   * series of the next stage, else null after the last series of the round.
+   */
+  nextPosition(stageIndex: number, seriesIndex: number): { stageIndex: number; seriesIndex: number } | null {
+    const stage = this.config.stages[stageIndex]!;
+    if (seriesIndex + 1 < stage.series.length) return { stageIndex, seriesIndex: seriesIndex + 1 };
+    if (stageIndex + 1 < this.config.stages.length) return { stageIndex: stageIndex + 1, seriesIndex: 0 };
+    return null;
+  }
+
+  /** The index of the round's first scored (match) stage, or -1 when no stage is scored. */
+  firstScoredStageIndex(): number {
+    return this.config.stages.findIndex((stage) => stage.scored);
+  }
+
+  /** The competition is in a stage before the first scored stage. */
+  isSightingStage(): boolean {
+    return this.currentStageIndex < this.firstScoredStageIndex();
+  }
+
   /** A stage clock spans the series whose own timers do not override it. */
   get usesStageTimer(): boolean {
     const series = this.currentSeriesConfig;

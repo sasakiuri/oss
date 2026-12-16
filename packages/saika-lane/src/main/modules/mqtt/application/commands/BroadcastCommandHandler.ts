@@ -337,7 +337,7 @@ export class BroadcastCommandHandler {
         // command rotates the session and resets the Lane to IDLE.
         // Restart the shared sighting timer only while the Lane is still in the
         // sighting stage; later states mean this operation has been superseded.
-        if (this.isSightingStage(state) && state.phase === 'ACTIVE') {
+        if (state.isSightingStage() && state.phase === 'ACTIVE') {
           await this.startTimer(command, competitionId);
         }
         break;
@@ -345,7 +345,7 @@ export class BroadcastCommandHandler {
 
       case 'end-sighting': {
         const state = await requireCompetition(this.deps.competitionRepository, competitionId);
-        if (this.isSightingStage(state) && state.phase === 'ACTIVE') {
+        if (state.isSightingStage() && state.phase === 'ACTIVE') {
           await this.deps.commandBus.execute(EndStageToken, { competitionId });
           break;
         }
@@ -363,7 +363,7 @@ export class BroadcastCommandHandler {
         const state = await requireCompetition(this.deps.competitionRepository, competitionId);
         // The lookup yields: a leave or disconnect that landed meanwhile must still prevent the start.
         assertStillJoined();
-        const matchStageIndex = this.firstScoredStageIndex(state);
+        const matchStageIndex = state.firstScoredStageIndex();
         if (matchStageIndex < 0) {
           throw this.invalidState(action, state, 'a configured scored stage');
         }
@@ -378,7 +378,7 @@ export class BroadcastCommandHandler {
         }
 
         if (state.currentStageIndex < matchStageIndex) {
-          if (!this.isSightingStage(state) || state.phase !== 'SERIES_COMPLETE') {
+          if (!state.isSightingStage() || state.phase !== 'SERIES_COMPLETE') {
             throw this.invalidState(action, state, 'a completed sighting stage');
           }
           await this.deps.commandBus.execute(AdvanceStageToken, { competitionId });
@@ -432,7 +432,7 @@ export class BroadcastCommandHandler {
         }
         if (resumeOnly) break;
 
-        const nextPosition = this.getNextPosition(state, stageIndex, fromSeriesIndex);
+        const nextPosition = state.nextPosition(stageIndex, fromSeriesIndex);
         if (!nextPosition) {
           throw this.invalidState(action, state, `a series after ${stageIndex}:${fromSeriesIndex}`);
         }
@@ -635,26 +635,6 @@ export class BroadcastCommandHandler {
         throw new Error(`Unhandled competition command ${String(unhandled)}`);
       }
     }
-  }
-
-  private isSightingStage(state: CompetitionState): boolean {
-    return state.currentStageIndex < this.firstScoredStageIndex(state);
-  }
-
-  private firstScoredStageIndex(state: CompetitionState): number {
-    return state.config.stages.findIndex((stage) => stage.scored);
-  }
-
-  private getNextPosition(
-    state: CompetitionState,
-    stageIndex: number,
-    seriesIndex: number,
-  ): { stageIndex: number; seriesIndex: number } | null {
-    // advance-series has checked that the source series exists.
-    const stage = state.config.stages[stageIndex]!;
-    if (seriesIndex + 1 < stage.series.length) return { stageIndex, seriesIndex: seriesIndex + 1 };
-    if (stageIndex + 1 < state.config.stages.length) return { stageIndex: stageIndex + 1, seriesIndex: 0 };
-    return null;
   }
 
   private startTimer(command: DirectorTimer, competitionId: string): Promise<void> {
