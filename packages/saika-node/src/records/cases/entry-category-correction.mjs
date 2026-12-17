@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// The two filed editions of an entry category correction, read when the correction is drafted and by the archive's
+// eligibility review.
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { containsScope } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
-import { citedAtFreeze } from '../cases/case-entries.mjs';
-import { filedReceipt } from '../cases/case-receipts.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
+
+import { citedAtFreeze } from './case-entries.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 
 function mismatch() {
   return new ApiError(409, 'ENTRY_CATEGORY_SOURCE_MISMATCH');

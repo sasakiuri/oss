@@ -14,7 +14,7 @@ test('final approval counts current grant generations and different people and a
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   migrateLedger(db);
-  const service = new FinalCertification(db, /** @type {any} */ ({})),
+  const service = new FinalCertification(db, /** @type {any} */ ({ grantDigest: resultGrantDigest })),
     workspaceId = randomUUID(),
     scopeId = randomUUID(),
     meetId = randomUUID();

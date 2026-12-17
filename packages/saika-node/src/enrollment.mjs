@@ -23,8 +23,8 @@ import { runCli } from './app/cli.mjs';
 import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
 import { measureOriginal } from './client/office-upload.mjs';
 import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
+import { utcInstantKey } from './records/cases/utc-instant.mjs';
 import { checkPostponedOfficeWindow } from './records/procedures/postponed-office-window.mjs';
-import { utcInstantKey } from './records/procedures/utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 
 const maxGrantMs = 7 * 24 * 60 * 60 * 1000;

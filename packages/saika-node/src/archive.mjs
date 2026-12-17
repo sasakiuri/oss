@@ -23,6 +23,7 @@ import { protectArchive, readProtectionStatus } from './records/archive/archive-
 import { readPublicRuling } from './records/archive/archive-public-ruling.mjs';
 import { comparePublicationRules } from './records/archive/archive-publication.mjs';
 import { inspectResultCopy, inspectVenueReturn } from './records/archive/archive-result-copy.mjs';
+import { readArchivedSelectionWithdrawal } from './records/archive/archive-selection-withdrawal.mjs';
 import {
   checkArchivedSelection,
   compareArchivedRankingPapers,
@@ -37,7 +38,6 @@ import {
 } from './records/archive/archive-snapshot.mjs';
 import { compareVenueOrigin } from './records/archive/archive-venue-origin.mjs';
 import { exportLegacyRuling } from './records/archive/legacy-protest-ruling.mjs';
-import { readArchivedSelectionWithdrawal } from './records/procedures/filed-selection-withdrawal.mjs';
 import { readArchivedRosterRegister } from './records/procedures/office-roster-ruling.mjs';
 import { validateRecord } from './wire.mjs';
 

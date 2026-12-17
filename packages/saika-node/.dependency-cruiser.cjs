@@ -1,11 +1,6 @@
 // Layers of src/ (README, "Source layout"). Library modules live in directories; the top of src/ holds the
 // command-line tools, worker and browser scripts, the self-hashed files and the modules those files import by
 // relative path. Top-level modules are assigned to a layer by the lists below.
-//
-// .dependency-cruiser-known-violations.json records the dependencies that predate these rules: the result
-// grant digest in app/auth.mjs used by final certification, the receipt coverage page the routes import from
-// records, the remand check in the case store, and four imports between procedures and archive readers
-// outside the named readers. Remove an entry when its dependency goes; never add one for new code.
 
 // The wire contract and digest helpers every layer uses.
 const base = '^src/(wire|procedure-validation)\\.mjs$';
@@ -83,11 +78,11 @@ module.exports = {
     {
       name: 'procedures-read-named-archive-readers',
       comment:
-        'Procedures read archived records only through archive-issued-decision, archive-publication and ' +
-        'archive-selection.',
+        'Procedures read archived records only through archive-issued-decision, archive-publication, ' +
+        'archive-selection and archive-selection-withdrawal.',
       severity: 'error',
       from: { path: procedures },
-      to: { path: archive, pathNot: '/archive-(issued-decision|publication|selection)\\.mjs$' },
+      to: { path: archive, pathNot: '/archive-(issued-decision|publication|selection|selection-withdrawal)\\.mjs$' },
     },
     {
       name: 'archive-below-procedures',

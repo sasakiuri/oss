@@ -20,6 +20,8 @@ import { ResultCandidates } from '../records/results/result-candidates.mjs';
 import { VenueResults } from '../records/results/venue-results.mjs';
 import { VenueStore } from '../venue-sync/store.mjs';
 
+import { resultGrantDigest } from './auth.mjs';
+
 /**
  * Builds the Node's stores on an open ledger. Each store is constructed as `new Store(db, { ...collaborators })`
  * with the stores it uses, which are built before it, and `readOnly` where it refuses writes; the self-hashed
@@ -62,6 +64,7 @@ export function composeStores(db, config, readOnly, { commitDelivery, clock = ()
     coverage,
     blobs,
     entries,
+    grantDigest: resultGrantDigest,
   });
   const fees = new FeeRegister(db, { blobs, readOnly, clock });
   const meetings = new TechnicalMeetings(db, { blobs, clock });

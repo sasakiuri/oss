@@ -6,13 +6,13 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { withdrawalBasisCurrent } from '../archive/archive-selection-withdrawal.mjs';
 import { appliedReceipt, procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { decisionEffect } from './decision-effects.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
-import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
 import { officeCopyInspectionTime, verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
 import { checkOfficeHallRelease } from './office-hall-return.mjs';
 import { recordRosterDisposition } from './office-roster-ruling.mjs';

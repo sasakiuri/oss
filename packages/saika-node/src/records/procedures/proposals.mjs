@@ -5,15 +5,15 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
-import { checkFiledTimeRelief } from '../archive/archive-interval-accounting.mjs';
+import { checkSelectionWithdrawal } from '../archive/archive-selection-withdrawal.mjs';
+import { readEntryCategoryCorrection } from '../cases/entry-category-correction.mjs';
+import { checkFiledTimeRelief } from '../cases/filed-intervals.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { checkCaseWithdrawal } from './case-disposition.mjs';
-import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
 import { externalDecisionAuthority } from './external-decision.mjs';
-import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkPublicExtract, publishDecision } from './issuance.mjs';
 import { checkOfficeCopyDelivery } from './office-copy-delivery.mjs';
 import { checkOfficeHallBookings } from './office-hall-return.mjs';

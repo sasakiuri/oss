@@ -7,9 +7,10 @@ import { authorityPayloadDigest as digest, containsScope } from '../../procedure
 import { resolveIssuedRemedy, resolveManifestPolicy } from '../../rule-manifest.mjs';
 import { ApiError, requireValue } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
+import { releasedRuling } from '../cases/remand-orders.mjs';
 
 import { checkAdmissionReview } from './appeal-admission.mjs';
-import { checkRemandProposal, releasedRuling } from './appeal-remand.mjs';
+import { checkRemandProposal } from './appeal-remand.mjs';
 import { assignedCase, hasDecisionBasis, requireRecord, requiresExternalClassification } from './procedure-case.mjs';
 import { availableOnAppeal } from './procedure-functions.mjs';
 

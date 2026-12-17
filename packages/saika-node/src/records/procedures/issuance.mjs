@@ -4,13 +4,13 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { requireValue, validateRecord } from '../../wire.mjs';
+import { checkSelectionWithdrawal } from '../archive/archive-selection-withdrawal.mjs';
 
 import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { reserveRehearing } from './appeal-remand.mjs';
 import { checkCaseWithdrawal } from './case-disposition.mjs';
 import { decisionEffect } from './decision-effects.mjs';
 import { pinNoticePolicy } from './decision-notices.mjs';
-import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkRosterIssue } from './office-roster-ruling.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
 import { changeCase, meritsReady, requireRecord } from './procedure-case.mjs';

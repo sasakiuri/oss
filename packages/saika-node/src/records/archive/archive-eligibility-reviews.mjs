@@ -5,8 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { readCommand, validateRecord } from '../../wire.mjs';
+import { readEntryCategoryCorrection } from '../cases/entry-category-correction.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
-import { readEntryCategoryCorrection } from '../procedures/entry-category-correction.mjs';
 
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 

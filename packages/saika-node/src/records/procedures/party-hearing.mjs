@@ -3,8 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { ApiError } from '../../wire.mjs';
 import { casePartySources } from '../cases/case-entries.mjs';
-
-import { utcInstantKey } from './utc-instant.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 export function checkPartyHearing(db, workspace, current, proposal, policy, cut, through) {
   const rule = policy.partyHearingRule;

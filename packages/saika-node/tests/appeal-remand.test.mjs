@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { migrateLedger } from '../src/ledger/schema.mjs';
-import { checkRemandReceipt } from '../src/records/procedures/appeal-remand.mjs';
+import { checkRemandReceipt } from '../src/records/cases/remand-orders.mjs';
 
 test('a reserved rehearing requires its noticed order and a current original even after release', () => {
   const db = new DatabaseSync(':memory:');

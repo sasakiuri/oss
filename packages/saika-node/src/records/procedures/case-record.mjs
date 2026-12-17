@@ -7,8 +7,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, requireValue } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { filedRemand } from '../cases/remand-orders.mjs';
 
-import { filedRemand } from './appeal-remand.mjs';
 import { distinct, hashRecord, sameIds, unresolvedConflict } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 

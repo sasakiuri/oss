@@ -7,7 +7,7 @@ import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolvePostingProcedure } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
-import { utcInstantKey } from '../procedures/utc-instant.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 function requireFact(condition, code, status = 409) {
   if (!condition) throw new ApiError(status, code);

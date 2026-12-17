@@ -12,9 +12,8 @@ import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.m
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
+import { fixedFilingTime } from '../cases/utc-instant.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
-
-import { fixedFilingTime } from './utc-instant.mjs';
 
 function sourceMismatch() {
   return new ApiError(409, 'ROSTER_RULING_SOURCE_MISMATCH');

@@ -2355,11 +2355,12 @@ publications from a registered Director database and from this ledger.
 `ledger/private-directory.mjs` publishes private output directories.
 
 `.dependency-cruiser.cjs` enforces the directions: the ledger and the office client
-import no other layer, records import neither `app/` nor `http/`, and HTTP reaches
-records through `app/`. Procedures read archived records only through
-`archive-issued-decision`, `archive-publication` and `archive-selection`, and archive
-readers do not import procedures. `.dependency-cruiser-known-violations.json` lists
-the dependencies that predate these rules; new code does not add to it. When a
+import no other layer, records import neither `app/` nor `http/`, HTTP reaches
+records through `app/`, and library modules import no command-line tool. Case
+records import neither procedures nor archive readers, so the filed paper readers
+that both use are in `records/cases/`. Procedures read archived records only through
+`archive-issued-decision`, `archive-publication`, `archive-selection` and
+`archive-selection-withdrawal`, and archive readers do not import procedures. When a
 module moves, update the imports that name it instead of leaving a re-exporting file.
 
 ### Procedure modules
