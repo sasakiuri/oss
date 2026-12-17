@@ -9,23 +9,9 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readAction, runCli } from './app/cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
 import { attachOriginal } from './client/office-upload.mjs';
-import { authorityPayloadDigest, resultIssueFormats } from './procedure-validation.mjs';
+import { readOfficeCandidate } from './client/publication-checks.mjs';
+import { resultIssueFormats } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
-
-export async function readOfficeCandidate(client, id, published = false) {
-  const value = validateRecord(
-    'ResultCandidate',
-    await client.exchange(published ? 'publications/' + id + '/content' : 'resources/result-candidates/' + id),
-  );
-  const { candidateDigest, ...fields } = value;
-  if (
-    (published ? value.plannedPublicationId : value.candidateId) !== id ||
-    value.workspaceId !== client.workspaceId ||
-    authorityPayloadDigest(fields) !== candidateDigest
-  )
-    throw new Error('The frozen candidate identity or digest differs.');
-  return value;
-}
 
 export async function resultCandidateDesk(action, options) {
   const client = await openOfficeClient(options.enrollment);

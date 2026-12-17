@@ -6,11 +6,11 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable, readSnapshot, writeTransaction } from '../../ledger/ledger-transaction.mjs';
-import { maxOfficialResultBytes, readOfficialResult, registeredExport } from '../../official-result-export.mjs';
 import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { verifyEntryReport } from '../procedures/entry-decision-application.mjs';
 
+import { maxOfficialResultBytes, readOfficialResult, registeredExport } from './official-result-xml.mjs';
 import { readAttemptTimetable } from './venue-attempt-timetable.mjs';
 
 const sheetType = 'application/vnd.saika.venue-results+json';

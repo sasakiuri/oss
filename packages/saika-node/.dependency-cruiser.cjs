@@ -14,9 +14,7 @@ const pinnedRecords =
   '^src/(authority-registry|rule-manifest|qualification-standings|preliminary-standings|venue-bulletin|' +
   'archived-result-inputs|archive-map-reader|archive-map-worker|archive-scope-review|archive-source-index|' +
   'archive-observation-assessment|archive-reading-comparison|archive-ruling-papers)\\.mjs$';
-// Command-line tools that library modules also import, until their library part moves into a layer.
-const recordTools = '^src/official-result-export\\.mjs$';
-const records = ['^src/records/', '^src/venue-sync/(?!status\\.mjs$)', pinnedRecords, recordTools];
+const records = ['^src/records/', '^src/venue-sync/(?!status\\.mjs$)', pinnedRecords];
 const archive = '^src/records/archive/|^src/(archive-[^/]+|archived-result-inputs)\\.mjs$';
 const procedures = '^src/records/procedures/';
 
@@ -47,12 +45,10 @@ module.exports = {
     },
     {
       name: 'records-below-app',
-      comment:
-        'Records, procedures and the venue exchange do not import the application or HTTP layer. Tools that are ' +
-        'also libraries run their main through app/cli.mjs.',
+      comment: 'Records, procedures and the venue exchange do not import the application or HTTP layer.',
       severity: 'error',
       from: { path: records },
-      to: { path: '^src/(app|http)/', pathNot: '^src/app/cli\\.mjs$' },
+      to: { path: '^src/(app|http)/' },
     },
     {
       name: 'app-below-http',
@@ -69,12 +65,12 @@ module.exports = {
     },
     {
       name: 'no-entry-point-imports',
-      comment: 'Library modules do not import command-line tools, workers or scripts, except the listed tools.',
+      comment: 'Library modules do not import command-line tools, workers or scripts.',
       severity: 'error',
       from: { path: '^src/[^/]+/', pathNot: '^src/venue-sync/status\\.mjs$' },
       to: {
         path: ['^src/[^/]+\\.mjs$', '^src/venue-sync/status\\.mjs$'],
-        pathNot: [base, pinnedRecords, recordTools],
+        pathNot: [base, pinnedRecords],
       },
     },
     {
