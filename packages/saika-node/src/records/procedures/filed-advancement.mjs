@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { ApiError, RecordIntegrityError, requireValue } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';
 import { isApplied, isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
@@ -7,6 +8,8 @@ import { readNativePublicationHead } from '../results/native-publication-reader.
 import { recordCommand, requireRecord, saveRecord, unresolvedConflict } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
+
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
 
 /** A selection draft of the ruling's publication; one the archived records cannot support is a source mismatch. */
 function rulingSelection(db, actor, { publicationId, roundId }) {
@@ -20,6 +23,7 @@ function rulingSelection(db, actor, { publicationId, roundId }) {
 
 export function filedAdvancement(db, actor, decision, ruling, payload, appointment, confirmedAt) {
   const { publicationId, roundId, revisedListDigest } = ruling;
+  /** @type {any} The draft is checked as a filed selection below. */
   const draft = rulingSelection(db, actor, ruling);
   if (
     draft.state !== 'FILED_SELECTION' ||
@@ -116,7 +120,10 @@ export function advancementState(db, workspace, record, status) {
   return record;
 }
 
-/** ConfirmAdvancement: an appointed official confirms the advancement filed under a withdrawal ruling. */
+/**
+ * ConfirmAdvancement: an appointed official confirms the advancement filed under a withdrawal ruling.
+ * @param {DeliberationStore} store
+ */
 export function confirmAdvancement(store, w, actor, cmd, bytes) {
   const { operation: op, payload: x, commandId } = cmd;
   requireValue(cmd.targetId === x.advancementId, 'COMMAND_TARGET_MISMATCH', 422);

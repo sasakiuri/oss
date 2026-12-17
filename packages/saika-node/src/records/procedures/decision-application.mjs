@@ -28,6 +28,8 @@ import {
 } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /** Each command runs in the target owner's SQLite transaction, after the case, mandate and conflict checks. */
 export function applyDecisionEffects(context) {
   const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch } = context;
@@ -482,6 +484,7 @@ function manualOutcome(
   return save('application-receipts', cmd.commandId, 1, receipt);
 }
 
+/** @param {DeliberationStore} store */
 export function applyDecision(store, w, actor, cmd, bytes) {
   const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
   const { caseId, value: decision } = requireRecord(store, w, 'decisions', rid);
@@ -529,7 +532,10 @@ export function applyDecision(store, w, actor, cmd, bytes) {
   return (decisionEffect(decision.proposal).apply ?? applyRecordedEffects)(store, application);
 }
 
-/** The application of the effects that this module records itself (all but stays and reconsideration permits). */
+/**
+ * The application of the effects that this module records itself (all but stays and reconsideration permits).
+ * @param {DeliberationStore} store
+ */
 function applyRecordedEffects(
   store,
   { w, actor, cmd, bytes, rid, caseId, owner, decision, current, policy, get, now },

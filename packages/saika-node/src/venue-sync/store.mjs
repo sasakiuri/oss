@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { hasTable } from '../ledger/ledger-transaction.mjs';
@@ -8,6 +9,8 @@ import { validateRecord } from '../wire.mjs';
 
 import { pendingAtPosition } from './ranges.mjs';
 import { streamId, windowLimit } from './wire.mjs';
+
+/** @typedef {{ caseId: string, receiptNumber: string, caseRevision: string, caseDigest: string }} CaseMarker */
 
 const limit = 9223372036854775807n;
 const direction = (sender, receiver) => [sender.id, sender.epoch, receiver.id, receiver.epoch];
@@ -129,7 +132,7 @@ export class VenueStore {
     ) m WHERE NOT EXISTS (SELECT 1 FROM venue_events v WHERE v.sender=? AND v.epoch=? AND v.case_id=m.caseId AND v.revision=m.caseRevision)
     ORDER BY caseId,CAST(caseRevision AS INTEGER)`);
     for (const row of rows.iterate(workspaceId, meetId, workspaceId, meetId, workspaceId, meetId, self.id, self.epoch))
-      this.enqueue(row);
+      this.enqueue(/** @type {CaseMarker} */ (row));
   }
 
   // A filed receipt or case entry changes the case register that venues replicate.
@@ -148,9 +151,10 @@ export class VenueStore {
         ON e.workspace=r.workspace AND e.case_id=r.case_id WHERE e.workspace=? AND e.entry_id=?`,
       )
       .get(this.config.workspaceId, entryId);
-    this.enqueue(row);
+    this.enqueue(/** @type {CaseMarker} */ (row));
   }
 
+  /** @param {CaseMarker} marker */
   enqueue({ caseId, receiptNumber, caseRevision, caseDigest }) {
     const self = this.config.self,
       record = validateRecord('VenueCaseMarker', {
@@ -167,7 +171,8 @@ export class VenueStore {
       return;
     }
     this.insert(self, this.highestStoredSeq(self) + 1n, record, hash);
-    this.onEnqueue?.();
+    // The exchange service sets onEnqueue while it runs.
+    /** @type {VenueStore & { onEnqueue?: () => void }} */ (this).onEnqueue?.();
   }
 
   frontier(sender) {
@@ -185,9 +190,11 @@ export class VenueStore {
   }
   highestStoredSeq(sender) {
     return BigInt(
-      this.db
-        .prepare('SELECT CAST(COALESCE(MAX(seq),0) AS TEXT) AS n FROM venue_events WHERE sender=? AND epoch=?')
-        .get(sender.id, sender.epoch).n,
+      /** @type {string} */ (
+        this.db
+          .prepare('SELECT CAST(COALESCE(MAX(seq),0) AS TEXT) AS n FROM venue_events WHERE sender=? AND epoch=?')
+          .get(sender.id, sender.epoch).n
+      ),
     );
   }
   event(sender, seq) {
@@ -223,7 +230,7 @@ export class VenueStore {
         'SELECT receipt FROM venue_receipts WHERE sender=? AND source_epoch=? AND receiver=? AND receiver_epoch=?',
       )
       .get(...direction(sender, receiver));
-    return row ? JSON.parse(row.receipt) : null;
+    return row ? JSON.parse(/** @type {string} */ (row.receipt)) : null;
   }
   nextSendSequence(sender, receiver) {
     const ack = this.ack(sender, receiver);
@@ -233,7 +240,7 @@ export class VenueStore {
         'SELECT CAST(through_seq AS TEXT) AS n FROM venue_recovery_prefixes WHERE sender=? AND source_epoch=? AND receiver=? AND receiver_epoch=?',
       )
       .get(...direction(sender, receiver));
-    return BigInt(restored?.n ?? '0') + 1n;
+    return BigInt(/** @type {string} */ (restored?.n ?? '0')) + 1n;
   }
 
   saveAck(sender, receiver, receipt, frame) {
@@ -263,6 +270,10 @@ export class VenueStore {
       .prepare('INSERT OR IGNORE INTO venue_holds VALUES(?,?,?,?,?,?)')
       .run(...direction(sender, receiver), reason, new Date().toISOString());
   }
+  /**
+   * @param {bigint} from
+   * @param {bigint} through
+   */
   checkpoint(sender, receiver, from, through) {
     if (through < from || through - from >= BigInt(windowLimit)) throw new Error('Invalid venue checkpoint window');
     const entries = this.db
@@ -300,7 +311,7 @@ export class VenueStore {
       this.hold(sender, this.config.self, 'CONTENT_CONFLICT');
       throw new Error('CONTENT_CONFLICT');
     }
-    if (prior && BigInt(prior.seq) >= seq) return;
+    if (prior && BigInt(/** @type {string} */ (prior.seq)) >= seq) return;
     this.db
       .prepare(
         `INSERT INTO venue_notice_heads VALUES (?,?,?,?,?,?) ON CONFLICT(sender,epoch) DO UPDATE

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
@@ -38,6 +39,7 @@ export function frozenDocuments(db, workspace, current, cut) {
     "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' AND entry_id IN (SELECT value FROM json_each(?))",
   );
   for (const entry of submissions.iterate(workspace, current.caseId, JSON.stringify(cut.partySubmissionIds))) {
+    /** @type {any} The submission is read by its kind below. */
     const paper = parseWireJson(entry.record_bytes);
     if (paper.submissionKind === 'EVIDENCE') collect(paper.evidenceRefs);
   }
@@ -66,6 +68,11 @@ const authorizedEntries = `FROM case_entries e
   WHERE e.workspace=? AND c.meet_id=? AND c.owner=?`;
 
 export class CaseEntries {
+  /**
+   * @param {import('node:sqlite').DatabaseSync} db
+   * @param {{ cases?: import('./case-store.mjs').CaseStore, blobs?: import('../evidence/blob-store.mjs').BlobStore,
+   *   readOnly?: boolean, clock?: () => number }} collaborators
+   */
   constructor(db, { cases, blobs, readOnly = false, clock = () => Date.now() }) {
     this.db = db;
     this.clock = clock;
@@ -90,7 +97,9 @@ export class CaseEntries {
 
   // Callers authorize the immutable receipt first. Private submissions and procedural changes share one revision sequence.
   project(workspace, storedReceipt) {
-    const receipt = readClerkAttribution(storedReceipt, 'enteredBy');
+    const receipt = /** @type {import('@sasakiuri/saika-protocol/v3').ProcedureCase} */ (
+      readClerkAttribution(storedReceipt, 'enteredBy')
+    );
     const { caseId } = receipt;
     if (!this.available) return receipt;
     const head = this.db
@@ -101,7 +110,7 @@ export class CaseEntries {
       .get(workspace, caseId);
     const changes = latestCaseChange(this.db, workspace, caseId);
     const current = changes ? { ...receipt, ...changes } : receipt;
-    return head && BigInt(head.revision) > BigInt(current.caseRevision)
+    return head && BigInt(/** @type {string} */ (head.revision)) > BigInt(current.caseRevision)
       ? { ...current, caseRevision: head.revision, caseDigest: head.case_digest }
       : current;
   }
@@ -189,12 +198,12 @@ export class CaseEntries {
         ORDER BY e.revision LIMIT ?`,
         )
         .all(workspace, principal.meetId, principal.principalId, caseId, afterId ?? null, afterId ?? null, limit)
-        .map((row) => row.entry_id);
+        .map((row) => /** @type {string} */ (row.entry_id));
     }
     return this.db
       .prepare(`SELECT e.entry_id ${authorizedEntries} AND e.entry_id>? ORDER BY e.entry_id LIMIT ?`)
       .all(workspace, principal.meetId, principal.principalId, afterId ?? '', limit)
-      .map((row) => row.entry_id);
+      .map((row) => /** @type {string} */ (row.entry_id));
   }
 
   content(workspace, principal, digest) {
@@ -205,6 +214,6 @@ export class CaseEntries {
         .prepare(`SELECT e.record_bytes ${authorizedEntries} AND e.record_digest=? LIMIT 1`)
         .get(workspace, principal.meetId, principal.principalId, digest);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    return { size: row.record_bytes.byteLength, chunks: [row.record_bytes] };
+    return { size: /** @type {Uint8Array} */ (row.record_bytes).byteLength, chunks: [row.record_bytes] };
   }
 }

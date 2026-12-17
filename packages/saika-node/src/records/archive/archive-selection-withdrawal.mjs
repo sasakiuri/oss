@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The filed papers of a selection withdrawal, checked against the issued standings they withdraw an entry from:
 // when the withdrawal is drafted, issued and applied on the live ledger, and on a verified archive snapshot
 // (archive.mjs selection-withdrawal) together with the register of earlier withdrawals.
@@ -19,6 +20,12 @@ import { readNativePublicationHead } from '../results/native-publication-reader.
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { readWithdrawalStandings } from './archive-publication.mjs';
 import { reviewFiledReplacement } from './archived-selection.mjs';
+
+/**
+ * The effect kind that carries the office changes. Another effect read as one carries none.
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect,
+ *   { kind: 'MANUAL_OUTCOME_ONLY' }>} ManualOutcome
+ */
 
 function requirePaper(ok, code = 'SELECTION_WITHDRAWAL_SOURCE_MISMATCH') {
   if (!ok) throw new ApiError(409, code);
@@ -208,7 +215,10 @@ function readWithdrawal(db, identity, decisionId) {
   const { decision, decisionDigest, current, status } = readArchivedIssuedDecision(db, identity, decisionId);
   const { proposal } = decision;
   const row = procedureRecord(db, identity.workspaceId, 'selection-withdrawals', decisionId);
-  if (row?.caseId !== proposal.caseId || !proposal.effects[0].payload.selectionWithdrawal)
+  if (
+    row?.caseId !== proposal.caseId ||
+    !(/** @type {ManualOutcome} */ (proposal.effects[0]).payload.selectionWithdrawal)
+  )
     throw new RecordIntegrityError('No filed selection withdrawal for this decision');
   const { policy, bundle } = resolveIssuedProcedure(db, identity.workspaceId, identity.meetId, decision);
   const {

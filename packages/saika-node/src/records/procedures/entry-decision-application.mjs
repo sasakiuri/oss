@@ -18,6 +18,8 @@ import {
   unresolvedConflict,
 } from './procedure-case.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 export function entryOrder(decision, outbox, effectId) {
   const input = outbox.entryInputs?.find((i) => i.effectId === effectId);
   const effect = decision.proposal.effects.find((e) => e.effectId === effectId);
@@ -164,6 +166,7 @@ export function confirmEntryApplications({
   return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, ids, {});
 }
 
+/** @param {DeliberationStore} store */
 export function entryContext(store, actor, decisionId, entryId) {
   const w = actor.workspaceId;
   const { caseId, value: decision } = requireRecord(store, w, 'decisions', decisionId);
@@ -210,6 +213,7 @@ export function entryContext(store, actor, decisionId, entryId) {
   return { caseId, decision, outbox, status };
 }
 
+/** @param {DeliberationStore} store */
 export function signedEntryOrder(store, actor, decisionId, entryId) {
   const keys = store.venueResults.config.venueRecordKeys;
   requireValue(
@@ -228,6 +232,7 @@ export function signedEntryOrder(store, actor, decisionId, entryId) {
   return signEntryOrder(store, actor, decision, outbox.value, input.effectId);
 }
 
+/** @param {DeliberationStore} store */
 export function signEntryOrder(store, actor, decision, outbox, effectId) {
   const priorDecisions = [];
   let revision = decision;
@@ -250,6 +255,7 @@ export function signEntryOrder(store, actor, decision, outbox, effectId) {
   });
 }
 
+/** @param {DeliberationStore} store */
 export function recordEntryApplications(store, edition, entries, actor) {
   for (const row of entries.values()) {
     const receipt = row.decisionApplication;

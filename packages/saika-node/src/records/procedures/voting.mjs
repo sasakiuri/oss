@@ -14,7 +14,12 @@ import { hearingEligible } from './procedure-context.mjs';
 import { individualMandates, mandated } from './procedure-mandates.mjs';
 import { requiredAdvice } from './proposals.mjs';
 
-/** OpenDeliberation and IssueDecision under an individual policy. */
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
+/**
+ * OpenDeliberation and IssueDecision under an individual policy.
+ * @param {DeliberationStore} store
+ */
 export function individualDecision(store, c) {
   const { w, actor, cmd, x, op, ctx, save, saveStatus, get } = c;
   const { current, policy, manifest } = ctx;
@@ -61,7 +66,10 @@ export function individualDecision(store, c) {
   return issueDecision(store, w, actor, cmd, ctx, proposal, [app.personId], save, saveStatus);
 }
 
-/** OpenDeliberation of a panel. */
+/**
+ * OpenDeliberation of a panel.
+ * @param {DeliberationStore} store
+ */
 export function openPanelDeliberation(store, c) {
   const { w, x, id, ctx, save, get } = c;
   const { policy } = ctx;
@@ -83,7 +91,10 @@ export function openPanelDeliberation(store, c) {
   return save('deliberations', p.proposalId, 0, record);
 }
 
-/** RecordBallot, CloseBallot, RecordCastingVote and IssueDecision of a panel. */
+/**
+ * RecordBallot, CloseBallot, RecordCastingVote and IssueDecision of a panel.
+ * @param {DeliberationStore} store
+ */
 export function panelVote(store, c) {
   const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;
   const { policy } = ctx;
@@ -248,6 +259,7 @@ export function panelVote(store, c) {
   );
 }
 
+/** @param {DeliberationStore} store */
 export function panelFor(store, w, ctx, deliberation) {
   const p = requireRecord(store, w, 'panels', deliberation.panelId).value;
   requireValue(
@@ -268,21 +280,24 @@ export function panelFor(store, w, ctx, deliberation) {
   return { panel: p, proposal, ...panelMembers(store, w, ctx.current.scope, ctx.policy, p) };
 }
 
+/** @param {DeliberationStore} store */
 export function votingContext(store, w, ctx, deliberation) {
   const { panel, proposal, present, eligible } = panelFor(store, w, ctx, deliberation);
   return { panel, proposal, present, eligible, advice: requiredAdvice(store, w, ctx, proposal) };
 }
 
+/** @param {DeliberationStore} store */
 export function ballotsOf(store, w, meeting) {
   const events = store.db
     .prepare(
       "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='ballots' AND json_extract(record,'$.proposalDigest')=? AND json_extract(record,'$.panelRevision')=? AND json_extract(record,'$.panelId')=? ORDER BY rowid",
     )
     .all(w, meeting.caseId, meeting.proposalDigest, meeting.panelRevision, meeting.panelId)
-    .map((row) => JSON.parse(row.record));
+    .map((row) => JSON.parse(/** @type {string} */ (row.record)));
   return new Map(events.map((v) => [v.personId, v]));
 }
 
+/** @param {DeliberationStore} store */
 export function deliberationViewer(store, w, actor, ctx, meeting) {
   const { policy, current } = ctx;
   const votes = ballotsOf(store, w, meeting);

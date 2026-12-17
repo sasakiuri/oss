@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on a verified archive snapshot (archive.mjs assessment-papers).
 import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -58,6 +59,7 @@ export function readAssessmentPapers(db, { workspaceId, meetId }, { caseId, subj
       "SELECT entry_id,record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' ORDER BY revision",
     );
     for (const row of entries.iterate(workspaceId, caseId)) {
+      /** @type {any} The filing is checked against the archive index below. */
       const entry = parseWireJson(row.record_bytes);
       if (entry.caseId !== caseId || entry.workspaceId !== workspaceId || row.entry_id !== entry.entryId)
         throw new Error('Assessment filing differs from the archive index');

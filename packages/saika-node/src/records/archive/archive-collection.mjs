@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on a verified archive snapshot (archive.mjs inspect-collection) and on the live ledger for a scheduled run's
 // registered plan (scheduled runs, archived capture seals).
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -46,6 +47,7 @@ export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDi
   const blobs = new BlobStore(db, { readOnly: true });
   const bytes = wireDocumentBytes(blobs.content(workspaceId, receipt.owner, planDigest, original.scope, planType));
   if (!bytes) throw new RecordIntegrityError('Filed collection plan exceeds the wire record size limit');
+  /** @type {any} The plan is checked field by field below. */
   const plan = parseWireJson(bytes);
   validateRecord('Id', plan.planId);
   validateRecord('Id', plan.scopeId);

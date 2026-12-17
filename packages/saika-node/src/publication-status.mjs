@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 

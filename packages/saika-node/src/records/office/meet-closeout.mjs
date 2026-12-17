@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { execFile } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,11 @@ import { ApiError, isMalformedWireDocument, RecordIntegrityError, resourceRef, v
 import { archivedOfficeInventory } from '../archive/archive-office-closeout.mjs';
 
 import { verifyOfficeCloseout } from './office-closeout-statement.mjs';
+
+/**
+ * The field resources of a meet closeout, which reads its final field register.
+ * @typedef {Exclude<ReturnType<typeof archivedOfficeInventory>['fieldResources'], string>} FieldRegister
+ */
 
 const run = promisify(execFile);
 const verifier = fileURLToPath(new URL('../../office-closeout.mjs', import.meta.url));
@@ -124,7 +130,7 @@ export class MeetCloseout {
         maxBuffer: 8 * 1024 * 1024,
         windowsHide: true,
       });
-      const signed = parseWireJson(bytes),
+      const signed = /** @type {any} The signed statement is verified below. */ (parseWireJson(bytes)),
         verified = JSON.parse(stdout);
       verifyOfficeCloseout(signed, verified.statement, createPublicKey(await readLocalRecord(custodianPublicKeyFile)));
       if (
@@ -175,8 +181,8 @@ export class MeetCloseout {
     }
     if (!closeoutCutMatches(live, statement)) throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
     if (
-      live.fieldResources.runsNotEnded.length ||
-      live.fieldResources.claimsRequiringReview.length ||
+      /** @type {FieldRegister} */ (live.fieldResources).runsNotEnded.length ||
+      /** @type {FieldRegister} */ (live.fieldResources).claimsRequiringReview.length ||
       !['REGISTERED_CUT_RECONCILED', 'NO_EXCHANGE_RECORDED'].includes(live.exchange.state)
     )
       throw new ApiError(409, 'MEET_CLOSEOUT_RECONCILIATION_REQUIRED');

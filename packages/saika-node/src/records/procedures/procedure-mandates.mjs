@@ -11,6 +11,8 @@ import { appointmentInTerm, effectiveAppointment } from '../authority/delegation
 
 import { readingFunctions } from './procedure-functions.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 const caseReaders = readingFunctions('case');
 const recordReaders = readingFunctions('records');
 
@@ -19,6 +21,7 @@ const recordReaders = readingFunctions('records');
  * appointment (`id`), optionally at a recorded `generation`, which is read as recorded, without delegations.
  * Within one call of the procedure store the meet's list is read once (`store.appointments`, see
  * deliberation.mjs).
+ * @param {DeliberationStore} store
  */
 export function officialAppointments(store, w, scope, id, generation = null) {
   if (id == null && generation === null && store.appointments) {
@@ -29,6 +32,7 @@ export function officialAppointments(store, w, scope, id, generation = null) {
   return readAppointments(store, w, scope, id, generation);
 }
 
+/** @param {DeliberationStore} store */
 function readAppointments(store, w, scope, id = null, generation = null) {
   const rows = store.db
     .prepare(
@@ -39,15 +43,17 @@ function readAppointments(store, w, scope, id = null, generation = null) {
     )
     .all(w, scope.meetId, id ?? null, id ?? null, generation);
   return rows.map(({ record, delegated }) => {
-    const a = JSON.parse(record);
+    const a = JSON.parse(/** @type {string} */ (record));
     return delegated && generation === null ? effectiveAppointment(store.db, w, a, scope, store.clock()) : a;
   });
 }
 
+/** @param {DeliberationStore} store */
 export function activeAppointment(store, record, scope) {
   return record && appointmentInTerm(record, scope, store.clock());
 }
 
+/** @param {DeliberationStore} store */
 export function mandated(store, w, person, scope, policy, operation) {
   const valid = officialAppointments(store, w, scope).filter(
     (a) => a.personId === person && activeAppointment(store, a, scope),
@@ -68,6 +74,7 @@ export function mandated(store, w, person, scope, policy, operation) {
   });
 }
 
+/** @param {DeliberationStore} store */
 export function individualMandates(store, w, actor, { current, policy }) {
   if (
     policy.minimumDistinctMembers !== 1 ||

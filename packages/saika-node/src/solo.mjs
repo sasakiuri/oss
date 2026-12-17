@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -198,6 +199,7 @@ function readOriginal(path) {
 }
 
 function parseOriginal(bytes) {
+  /** @type {any} Each sample format is checked where it is read. */
   let sample;
   try {
     sample = parseWireJson(bytes);
@@ -554,7 +556,9 @@ function inspect(config, base, after, receipt, action, requestedEdition) {
   const db = openLedgerReader(database);
   try {
     db.exec('BEGIN');
-    const profile = JSON.parse(db.prepare('SELECT identity FROM solo_profile WHERE singleton=1').get().identity);
+    const profile = JSON.parse(
+      /** @type {string} */ (db.prepare('SELECT identity FROM solo_profile WHERE singleton=1').get().identity),
+    );
     if (authorityPayloadDigest(profile) !== authorityPayloadDigest(readProfile(config)))
       throw new Error('Personal profile differs from the ledger.');
     if (action === 'sources')
@@ -567,7 +571,7 @@ function inspect(config, base, after, receipt, action, requestedEdition) {
       if (!saved) return { outcome: 'PENDING' };
       if (profile.enrollment) {
         const row = db.prepare('SELECT response FROM simulator_claim_receipts WHERE delivery=?').get(receipt);
-        if (row) return { ...saved, response: JSON.parse(row.response) };
+        if (row) return { ...saved, response: JSON.parse(/** @type {string} */ (row.response)) };
       }
       return saved;
     }
@@ -588,7 +592,7 @@ function inspect(config, base, after, receipt, action, requestedEdition) {
         ? { ...profile, cellId: current?.cellId ?? null, segment: current?.segment ?? null }
         : profile,
       ...(assignments && { current, assignments }),
-      history: rows.map((row) => ({ ...row, record: JSON.parse(row.record) })),
+      history: rows.map((row) => ({ ...row, record: JSON.parse(/** @type {string} */ (row.record)) })),
     };
   } finally {
     db.close();
