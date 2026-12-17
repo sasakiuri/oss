@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // A result candidate or published edition read from the office, and the checks of a publication's current status
 // (publication-status.mjs, book-status-display.mjs).
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';

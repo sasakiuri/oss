@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The official result exports of registered external issuers: the export profile and the issued individual
 // totals read from an ODF result document (official-result-export.mjs, venue results).
 import { createHash } from 'node:crypto';

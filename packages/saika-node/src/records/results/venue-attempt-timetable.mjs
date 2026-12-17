@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -26,6 +27,7 @@ export function readAttemptTimetable(db, blobs, config, register) {
   if (!bytes) throw new Error('The attempt timetable exceeds the wire document limit.');
   if ('sha256:' + createHash('sha256').update(bytes).digest('hex') !== documentDigest)
     throw new Error('The stored attempt timetable differs from the filed document.');
+  /** @type {any} The timetable is reviewed below. */
   const timetable = parseWireJson(bytes);
   reviewFiledTimetable(timetable, receipt.scope);
   const attempts = new Map(),

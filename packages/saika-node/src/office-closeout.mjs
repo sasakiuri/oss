@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
@@ -13,7 +14,9 @@ runCli(import.meta.url, async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
-      ...Object.fromEntries(['archive', 'sha256', 'key', 'statement'].map((k) => [k, { type: 'string' }])),
+      .../** @type {Record<'archive' | 'sha256' | 'key' | 'statement', { type: 'string' }>} */ (
+        Object.fromEntries(['archive', 'sha256', 'key', 'statement'].map((k) => [k, { type: 'string' }]))
+      ),
       original: { type: 'string', multiple: true },
       'field-register': { type: 'string' },
       'for-meet': { type: 'boolean' },
@@ -35,6 +38,7 @@ runCli(import.meta.url, async () => {
     throw new Error(
       'Use sign or verify with --archive DIRECTORY, --sha256 ARCHIVE_DIGEST and --key PEM. Verification also requires --statement FILE.',
     );
+  /** @type {any} The signed statement is verified against the archive below. */
   const signedInput = action === 'verify' ? parseWireJson(await readLocalRecord(values.statement)) : undefined;
   const ids = values['dispositions-file']
     ? parseWireJson(await readLocalRecord(values['dispositions-file']))

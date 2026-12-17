@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Pure selection reviews of issued ranks, used on archive snapshots and in live selection commands.
 
+/**
+ * @typedef {object} SelectionReview A filed selection reviewed against the issued ranks.
+ * @property {string} state
+ * @property {string} [reason] Why the selection requires an official review.
+ * @property {number} places
+ * @property {number} ranked
+ * @property {number} submitted
+ * @property {{ entryId: string, resultRevisionId: string | null }[]} filedResultRevisions
+ */
+
+/** @returns {SelectionReview} */
 export function reviewFiledSelection(rows, places, selected) {
   const entries = new Map();
   let ranked = 0,

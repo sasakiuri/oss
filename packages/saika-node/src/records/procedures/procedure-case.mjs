@@ -20,6 +20,8 @@ import {
   saveProcedureRecord,
 } from '../cases/procedure-records.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 export function distinct(ids) {
   return new Set(ids).size === ids.length;
 }
@@ -49,6 +51,7 @@ export function requiresExternalClassification(current, proposal) {
   );
 }
 
+/** @param {DeliberationStore} store */
 export function requireRecord(store, w, kind, id, revision = null) {
   requireValue(store.available, 'NOT_FOUND', 404);
   const row = procedureRecord(store.db, w, kind, id, revision);
@@ -56,6 +59,7 @@ export function requireRecord(store, w, kind, id, revision = null) {
   return row;
 }
 
+/** @param {DeliberationStore} store */
 export function assignedCase(store, w, actor, id) {
   requireValue(
     actor.permission === 'procedure-official' &&
@@ -70,10 +74,12 @@ export function assignedCase(store, w, actor, id) {
   return { owner: row.owner, current: store.entries.project(w, JSON.parse(row.record)) };
 }
 
+/** @param {DeliberationStore} store */
 export function currentRouting(store, w, caseId) {
   return requireRecord(store, w, 'routing', caseId).value;
 }
 
+/** @param {DeliberationStore} store */
 export function changeCase(store, w, current, patch, event) {
   const record = appendCaseChange(store.db, w, current, patch, event);
   store.onCaseRevision?.({
@@ -84,6 +90,7 @@ export function changeCase(store, w, current, patch, event) {
   });
 }
 
+/** @param {DeliberationStore} store */
 export function saveRecord(store, w, caseId, kind, id, version, body, actor, previousCaseId = caseId) {
   return saveProcedureRecord(store.db, w, {
     caseId,
@@ -97,6 +104,7 @@ export function saveRecord(store, w, caseId, kind, id, version, body, actor, pre
   });
 }
 
+/** @param {DeliberationStore} store */
 export function saveNextRecord(store, w, caseId, kind, id, body, actor) {
   return saveNextProcedureRecord(store.db, w, {
     caseId,
@@ -108,6 +116,7 @@ export function saveNextRecord(store, w, caseId, kind, id, body, actor) {
   });
 }
 
+/** @param {DeliberationStore} store */
 export function saveStatusRecord(store, w, caseId, status, changes, actor) {
   return saveDecisionStatus(store.db, w, {
     caseId,
@@ -118,6 +127,7 @@ export function saveStatusRecord(store, w, caseId, status, changes, actor) {
   });
 }
 
+/** @param {DeliberationStore} store */
 export function unresolvedConflict(store, w, caseId, personId) {
   return !!store.db
     .prepare(
@@ -129,6 +139,7 @@ export function unresolvedConflict(store, w, caseId, personId) {
     .get(w, caseId, personId);
 }
 
+/** @param {DeliberationStore} store */
 export function meritsReady(store, w, current) {
   if (!current.reconsideration) return !current.decisionHeadId;
   const { authorizationDecisionId, previousDecisionId } = current.reconsideration;
@@ -143,6 +154,7 @@ export function meritsReady(store, w, current) {
   );
 }
 
+/** @param {DeliberationStore} store */
 export function recordCommand(store, w, id, actor, commandId, bytes, at = new Date(store.clock()).toISOString()) {
   recordProcedureCommand(store.db, w, id, {
     commandId,
@@ -153,6 +165,7 @@ export function recordCommand(store, w, id, actor, commandId, bytes, at = new Da
   });
 }
 
+/** @param {DeliberationStore} store */
 export function hasOpenAppeal(store, w, meetId, decisionId) {
   return !!store.db
     .prepare(

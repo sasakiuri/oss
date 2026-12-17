@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -50,6 +51,7 @@ function heldUploadReport(headers, receivedSize, receivedDigest) {
 }
 
 export async function openOfficeClient(filename) {
+  /** @type {any} The enrollment is checked field by field below and by its credential reader. */
   const config = parseWireJson(await readLocalRecord(filename));
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw new Error('Expected an HTTPS origin.');
@@ -58,6 +60,14 @@ export async function openOfficeClient(filename) {
   const credentials = await readNodeCredentials(filename, config);
   const requestOptions = nodeRequestOptions(credentials, config.principalId, identity);
 
+  /**
+   * Sends one request to the Node and reads its response as `content` names: `json` (the default),
+   * `conditional-json`, `record`, `digest`, `held` or `document`.
+   * @param {string} path
+   * @param {{ method?: string, body?: string | Uint8Array, headers?: Record<string, string>, content?: string,
+   *   expectedDigest?: string, expectedSize?: string, writeChunk?: (chunk: Buffer) => unknown }} [options]
+   * @returns {Promise<any>} The response, which the caller checks.
+   */
   async function exchange(
     path,
     { method = 'GET', body, headers, content = 'json', expectedDigest, expectedSize, writeChunk } = {},
@@ -103,6 +113,7 @@ export async function openOfficeClient(filename) {
       }
       if (toFile && String(size) !== expectedSize) throw new Error('Incomplete candidate document.');
       if (toFile || (success && content === 'digest')) return;
+      /** @type {any} A refusal is checked as a Problem below; the caller checks a response. */
       const value = parseWireJson(Buffer.concat(chunks, size));
       if (!success) {
         validateRecord('Problem', value);

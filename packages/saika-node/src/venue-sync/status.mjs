@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -54,6 +55,27 @@ function registerDeliveryStatus(db, streams, confirmations) {
   return { deliveryBacklog, connectionIncident };
 }
 
+/**
+ * @typedef {object} VenueStatus The case register of a venue Node's ledger.
+ * @property {string} workspaceId
+ * @property {string} meetId
+ * @property {object[]} streams
+ * @property {object[]} receipts
+ * @property {object[]} [recoveredPrefixes]
+ * @property {object[]} holds
+ * @property {object[]} records The records of `peer` after `after`, at most `limit`.
+ * @property {any[]} [identityConflicts]
+ * @property {any[]} [liveNotices]
+ * @property {any[]} [deliveryBacklog]
+ * @property {any} [connectionIncident]
+ * @property {any} [lastShutdown]
+ */
+
+/**
+ * @param {string} filename The Node configuration.
+ * @param {{ peer?: string, after?: string, limit?: string }} [options]
+ * @returns {VenueStatus}
+ */
 export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) {
   const config = JSON.parse(readFileSync(filename, 'utf8'));
   const database = localLedgerPath(resolve(dirname(resolve(filename)), config.database));
@@ -93,7 +115,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       ON e.sender=i.node AND e.epoch=i.epoch WHERE i.active=1 AND i.is_local=0 AND e.sender=? AND e.seq>? ORDER BY e.seq LIMIT ?`,
           )
           .all(peer, BigInt(after), Number(limit))
-          .map(({ n, record }) => ({ seq: n, ...JSON.parse(record) }))
+          .map(({ n, record }) => ({ seq: n, ...JSON.parse(/** @type {string} */ (record)) }))
       : [];
     const identityConflicts = hasTable(db, 'venue_identity_conflicts')
       ? db
@@ -111,7 +133,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           WHERE i.active=1 ORDER BY h.sender,h.epoch`,
           )
           .all()
-          .map(({ record, ...head }) => ({ ...head, record: JSON.parse(record) }))
+          .map(({ record, ...head }) => ({ ...head, record: JSON.parse(/** @type {string} */ (record)) }))
       : [];
     const delivery = identityConflicts.some((c) => c.active)
       ? {}
@@ -138,7 +160,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       ...(identityConflicts.length && { identityConflicts }),
       ...(notices.length && { liveNotices: notices }),
       ...delivery,
-      ...(shutdown && { lastShutdown: JSON.parse(shutdown) }),
+      ...(shutdown && { lastShutdown: JSON.parse(/** @type {string} */ (shutdown)) }),
     };
   } finally {
     db.close();

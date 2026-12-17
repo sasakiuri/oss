@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -39,6 +40,7 @@ export function checkDomesticAthleteReview(db, blobs, workspace, principal, appo
   });
   if (source.size > 256 * 1024) throw new ApiError(413, 'ENTRY_SNAPSHOT_TOO_LARGE');
   const bytes = Buffer.concat(Array.from(source.chunks));
+  /** @type {any} The snapshot is validated and checked against the appointment below. */
   let snapshot;
   try {
     snapshot = parseWireJson(bytes);

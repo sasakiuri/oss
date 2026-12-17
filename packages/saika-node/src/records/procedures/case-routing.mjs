@@ -20,12 +20,17 @@ import {
 } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /** The routing pin a desk offers for a policy of the current rule edition. */
 export function routingPin(manifest, policy) {
   return { manifestDigest: digest(manifest), policyRevision: policy.policyRevision };
 }
 
-/** ReferToExternalAuthority and CloseProcedureCase. */
+/**
+ * ReferToExternalAuthority and CloseProcedureCase.
+ * @param {DeliberationStore} store
+ */
 export function disposeCase(store, c) {
   const { w, actor, cmd, commandId, id, ctx, get } = c;
   const { current, policy, bundle } = ctx;
@@ -45,7 +50,10 @@ export function disposeCase(store, c) {
   return resourceRef('cases', id);
 }
 
-/** RouteCase. */
+/**
+ * RouteCase.
+ * @param {DeliberationStore} store
+ */
 export function routeCase(store, c) {
   const { w, actor, x, id, ctx, handoff } = c;
   const { current, policy, manifest } = ctx;
@@ -86,6 +94,7 @@ export function routeCase(store, c) {
   return resourceRef('cases', id);
 }
 
+/** @param {DeliberationStore} store */
 export function linkCases(store, w, actor, cmd, bytes) {
   const { caseIds, relation } = cmd.payload;
   requireValue(distinct(caseIds) && caseIds.includes(cmd.targetId), 'INVALID_CASE_LINK', 422);

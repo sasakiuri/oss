@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -31,8 +32,12 @@ export function operateWitness(action, filename, input) {
       );
     }
     const enrollment = db.prepare('SELECT workspace,node,key_pem FROM witness WHERE singleton=1').get();
-    const key = createPrivateKey(enrollment.key_pem);
+    const key = createPrivateKey(/** @type {string} */ (enrollment.key_pem));
     const witnessKey = encodedKey(createPublicKey(key));
+    /**
+     * The enrolled witness key, a signed permit or a released session.
+     * @type {{ venueAuthorityWitnessPublicKey?: string, request?: object, signature?: string, released?: string }}
+     */
     let output = { venueAuthorityWitnessPublicKey: witnessKey };
     if (action !== 'init' && action !== 'public') {
       if (!['permit', 'release'].includes(action)) throw new Error('Unknown witness operation.');
@@ -46,7 +51,7 @@ export function operateWitness(action, filename, input) {
         throw new Error('The request differs from the enrolled venue or witness.');
       const statement = fenceStatement('permit', request);
       const previous = db.prepare('SELECT request,active FROM sessions WHERE key=?').get(request.sessionKey);
-      if (previous && !statement.equals(fenceStatement('permit', JSON.parse(previous.request))))
+      if (previous && !statement.equals(fenceStatement('permit', JSON.parse(/** @type {string} */ (previous.request)))))
         throw new Error('The recorded process enrollment differs.');
       if (action === 'permit') {
         if (previous?.active === 0) throw new Error('This process has already stopped.');

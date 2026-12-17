@@ -12,7 +12,12 @@ import { filedRemand } from '../cases/remand-orders.mjs';
 import { distinct, hashRecord, sameIds, unresolvedConflict } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 
-/** FreezeCaseRecord. */
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
+/**
+ * FreezeCaseRecord.
+ * @param {DeliberationStore} store
+ */
 export function freezeCaseRecord(store, c) {
   const { w, x, commandId, id, ctx, save } = c;
   const { current } = ctx;
@@ -34,7 +39,10 @@ export function freezeCaseRecord(store, c) {
       ),
     'EVIDENCE_LIST_INCOMPLETE',
   );
-  const material = [current, ...entries.map((e) => JSON.parse(Buffer.from(e.record_bytes).toString()))];
+  const material = [
+    current,
+    ...entries.map((e) => JSON.parse(Buffer.from(/** @type {Uint8Array} */ (e.record_bytes)).toString())),
+  ];
   verifyTranslationSources(store, w, ctx.owner, current, entries, material);
   for (const item of material) {
     const refs = [
@@ -61,7 +69,10 @@ export function freezeCaseRecord(store, c) {
   return save('evidence-cuts', commandId, 1, { ...cut, cutDigest: digest(cut) });
 }
 
-/** ConstitutePanel and ReplacePanelMember. */
+/**
+ * ConstitutePanel and ReplacePanelMember.
+ * @param {DeliberationStore} store
+ */
 export function panelCommand(store, c) {
   const { w, actor, x, op, id, ctx, save, get } = c;
   const { current, policy } = ctx;
@@ -112,7 +123,8 @@ export function panelCommand(store, c) {
   // attendance and resuming the hearing require a cut of the current case revision.
   requireValue(
     cut &&
-      (op === 'ReplacePanelMember' || JSON.parse(cut.record).caseRevision === current.caseRevision) &&
+      (op === 'ReplacePanelMember' ||
+        JSON.parse(/** @type {string} */ (cut.record)).caseRevision === current.caseRevision) &&
       p.procedurePolicyId === policy.policyId &&
       p.policyRevision === policy.policyRevision &&
       p.panelDigest === hashRecord(p, 'panelDigest'),
@@ -122,6 +134,7 @@ export function panelCommand(store, c) {
   return save('panels', p.panelId, p.panelRevision, p);
 }
 
+/** @param {DeliberationStore} store */
 export function panelMembers(store, w, scope, policy, panel, requireAttendance = true) {
   const appointments = panel.memberAppointmentIds.map((id) => officialAppointments(store, w, scope, id)[0]);
   requireValue(
@@ -176,6 +189,7 @@ export function panelMembers(store, w, scope, policy, panel, requireAttendance =
   return { eligible, present };
 }
 
+/** @param {DeliberationStore} store */
 export function verifyTranslationSources(store, w, owner, current, entries, material) {
   const originals = new Set(material.flatMap((item) => (item.translation ? [item.translation.originalDigest] : [])));
   if (!originals.size) return;

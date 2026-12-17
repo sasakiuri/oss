@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
 import { hasTable, writeTransaction } from './ledger/ledger-transaction.mjs';
@@ -225,7 +226,7 @@ export class AuthorityRegistry {
   #apply(workspace, principal, command, rawBytes) {
     const { operation, payload } = command;
     if (!Object.hasOwn(operations, operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
-    validateRecord(operation + 'Command', command);
+    validateRecord(/** @type {any} */ (operation + 'Command'), command);
     if (command.workspaceId !== workspace) throw new ApiError(404, 'NOT_FOUND');
     const digest = authorityPayloadDigest(payload);
     const now = this.clock();
@@ -258,12 +259,15 @@ export class AuthorityRegistry {
       if (previous.principal !== principal.principalId) throw new ApiError(409, 'REGISTRATION_ALREADY_RECORDED');
       if (
         operation === 'RegisterOfficialAppointment' &&
-        !isDeepStrictEqual(JSON.parse(previous.approval).domesticAthleteReview, approval.domesticAthleteReview)
+        !isDeepStrictEqual(
+          JSON.parse(/** @type {string} */ (previous.approval)).domesticAthleteReview,
+          approval.domesticAthleteReview,
+        )
       )
         throw new ApiError(409, 'ATHLETE_REVIEW_ALREADY_RECORDED');
       if (
         operation === 'RecordDelegation' &&
-        authorityPayloadDigest(JSON.parse(previous.approval).delegationTerms) !==
+        authorityPayloadDigest(JSON.parse(/** @type {string} */ (previous.approval)).delegationTerms) !==
           authorityPayloadDigest(approval.delegationTerms)
       )
         throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
@@ -286,7 +290,16 @@ export class AuthorityRegistry {
         BigInt(version) !== BigInt(payload.expectedManifestRevision) + 1n
       )
         throw new ApiError(409, 'MANIFEST_VERSION_CONFLICT');
-      verifyManifest(this.db, this.blobs, workspace, principal, record, approval, now, row && JSON.parse(row.record));
+      verifyManifest(
+        this.db,
+        this.blobs,
+        workspace,
+        principal,
+        record,
+        approval,
+        now,
+        row && JSON.parse(/** @type {string} */ (row.record)),
+      );
     } else if (operation === 'RecordDelegation') {
       if (row) throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
       record = delegationRecord(this.db, workspace, principal, command, approval, now);
@@ -320,9 +333,9 @@ export class AuthorityRegistry {
       if (row.operation === 'EndOfficialAppointment') throw new ApiError(409, 'APPOINTMENT_ALREADY_ENDED');
       if (row.current_version !== payload.expectedGeneration) throw new ApiError(409, 'APPOINTMENT_GENERATION_STALE');
       if (!payload.reason.trim()) throw new ApiError(422, 'APPOINTMENT_END_REASON_REQUIRED');
-      version = String(BigInt(row.current_version) + 1n);
+      version = String(BigInt(/** @type {string} */ (row.current_version)) + 1n);
       record = {
-        ...JSON.parse(row.record),
+        ...JSON.parse(/** @type {string} */ (row.record)),
         generation: version,
         endedAt: payload.effectiveAt,
         endReason: payload.reason,
@@ -375,7 +388,7 @@ export class AuthorityRegistry {
         )
         .get(workspace, principal.meetId, kind, id, principal.principalId, version);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    return row;
+    return /** @type {{ record: string, approval: string, recorded_at: string }} */ (row);
   }
 
   get(workspace, principal, kind, id, revision) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -31,12 +32,14 @@ export function checkWriterBuild(database, manifestFile, manifestSha256) {
     db.close();
   }
   if (!observed) throw new Error('No SQLite build was recorded by an active writer of this ledger.');
-  const runtime = JSON.parse(observed.runtime);
+  const runtime = JSON.parse(/** @type {string} */ (observed.runtime));
   const result = { observedAt: observed.observed_at, runtime };
   if (!manifestFile) return { ...result, status: 'MEASURED' };
   if (!runtime.images?.executable || Object.values(runtime.images).some((value) => !value))
     throw new Error('The loaded SQLite writer binaries could not all be identified.');
-  const manifest = JSON.parse(checkedFile(manifestFile, manifestSha256));
+  const manifest = JSON.parse(
+    /** @type {any} JSON.parse reads the buffer as text. */ (checkedFile(manifestFile, manifestSha256)),
+  );
   if (manifest.format !== 'saika-sqlite-builds-v1' || !Array.isArray(manifest.builds))
     throw new Error('Invalid approved SQLite build manifest.');
   const matches = manifest.builds.filter((entry) => {

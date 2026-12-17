@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on verified archive snapshots (archive.mjs compare-case).
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -21,6 +22,7 @@ export function readArchivedCase(db, { workspaceId, meetId }, caseId) {
   const revisions = [];
   const receipt = filedReceipt(db, workspaceId, caseId, { meetId });
   if (receipt) {
+    /** @type {any} The receipt is checked against the archive index below. */
     const original = readClerkAttribution(JSON.parse(receipt.record), 'enteredBy');
     if (original.caseId !== caseId || original.scope.meetId !== meetId || original.caseRevision !== '1')
       throw new Error('Case receipt identity differs from the archive index');

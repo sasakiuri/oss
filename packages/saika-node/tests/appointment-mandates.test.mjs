@@ -141,7 +141,12 @@ test('a pinned appointment gives its own and its delegated functions within thei
 test("a procedure official's appointments carry the same delegated functions and term, except at a recorded generation", (t) => {
   const { db, workspaceId, meet, event, otherEvent, deputy, chief } = registry(t);
   let now = t0;
-  const store = { db, clock: () => now, appointments: null };
+  // The mandate readers use the ledger, the clock and the call's appointment list of the procedure store.
+  const store = /** @type {import('../src/records/procedures/deliberation.mjs').DeliberationStore} */ ({
+    db,
+    clock: () => now,
+    appointments: null,
+  });
   const functions = (scope, generation = null) =>
     officialAppointments(store, workspaceId, scope, deputy.appointmentId, generation)[0].eligibleFunctions;
   const during = (ms, read) => {

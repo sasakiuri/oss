@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -205,7 +206,7 @@ function registryAction(db, dir, action, input) {
   const key = signingKey(dir, source.registryKey);
   if (action === 'inspect') return { source, ...state };
   const incoming = action === 'submit' ? readCommand(input) : null;
-  const receipt = action === 'receive' ? parseWireJson(input).response : null;
+  const receipt = action === 'receive' ? /** @type {any} */ (parseWireJson(input)).response : null;
   if (action === 'receive') verified(receipt, source.captureKey, 'RECEIPT', digest(source));
   const id = validateRecord('Id', incoming?.commandId ?? receipt?.commandId ?? input);
   const prior = db.prepare('SELECT command,result FROM requests WHERE id=?').get(id);

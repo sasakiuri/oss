@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import {
@@ -234,7 +235,13 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
   };
 }
 
-/** Change only the local authorization file. A previously checked certificate grants no rights on its own. */
+/**
+ * Change only the local authorization file. A previously checked certificate grants no rights on its own.
+ * @param {string} action `issue`, `revoke`, `status` or `check-window`.
+ * @param {{ config?: string, request?: string, certificate?: string, tokenFile?: string, plannedEnd?: string,
+ *   postponement?: { decisionId: string, timetableDigest: string } }} files The command-line options. The
+ *   installation configuration and the grant request are required.
+ */
 export function enroll(
   action,
   { config: configFile, request: requestFile, certificate, tokenFile, plannedEnd, postponement },

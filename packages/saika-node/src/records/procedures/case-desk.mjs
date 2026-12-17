@@ -34,6 +34,8 @@ import { activeAppointment, individualMandates, mandated, officialAppointments }
 import { consultations } from './proposals.mjs';
 import { deliberationViewer } from './voting.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 function offerHearing(actions, manifest, policy) {
   actions.routePolicyIds.push(policy.policyId);
   (actions.hearingPolicies ??= []).push({
@@ -47,6 +49,7 @@ function pendingHearing(current) {
   return current.caseKind !== 'APPEAL' && current.lifecycle === 'ROUTED' && current.admissibility === 'UNDECIDED';
 }
 
+/** @param {DeliberationStore} store */
 export function individualReview(store, w, actor, id) {
   const { caseId, value: proposal } = requireRecord(store, w, 'decision-proposals', id);
   const ctx = procedureContext(store, w, actor, caseId, 'IssueDecision');
@@ -92,6 +95,7 @@ export function individualReview(store, w, actor, id) {
   };
 }
 
+/** @param {DeliberationStore} store */
 export function appealDesk(store, w, actor, appeal) {
   let service = null;
   const decisionId = appeal.review.decisionId;
@@ -107,6 +111,7 @@ export function appealDesk(store, w, actor, appeal) {
   return { appealReview: appealInformation(appeal), appealSource: { ...appeal.source, service } };
 }
 
+/** @param {DeliberationStore} store */
 export function procedureResource(store, w, actor, kind, id, revision) {
   const value = readRecord(store, w, actor, kind, id, revision);
   if (kind !== 'cases' || !value.relatedCaseIds.length) return value;
@@ -122,6 +127,7 @@ export function procedureResource(store, w, actor, kind, id, revision) {
   return { ...value, relatedCaseIds };
 }
 
+/** @param {DeliberationStore} store */
 export function routeOptions(store, w, actor, current) {
   const id = current.caseId;
   /** @type {Record<string, any>} */
@@ -180,6 +186,7 @@ export function routeOptions(store, w, actor, current) {
   return actions;
 }
 
+/** @param {DeliberationStore} store */
 export function caseDesk(store, w, actor, id) {
   const current = procedureResource(store, w, actor, 'cases', id);
   const decisionId = current.decisionHeadId;
@@ -319,6 +326,7 @@ export function caseDesk(store, w, actor, id) {
   return { ...current, deskActions: validateRecord('CaseDeskActions', actions) };
 }
 
+/** @param {DeliberationStore} store */
 export function readRecord(store, w, actor, kind, id, revision) {
   requireValue(store.available && publicKinds.includes(kind), 'NOT_FOUND', 404);
   requireValue(revision === undefined || kind === 'panels' || kind === 'advancements', 'INVALID_REVISION', 422);
@@ -440,6 +448,7 @@ export function readRecord(store, w, actor, kind, id, revision) {
   return kind === 'cases' ? current : item.value;
 }
 
+/** @param {DeliberationStore} store */
 export function listProcedureResources(store, w, actor, kind, after, limit) {
   requireValue(
     publicKinds.includes(kind) && actor.permission === 'procedure-official' && actor.workspaceId === w,

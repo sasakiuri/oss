@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { constants } from 'node:fs';
 import { open, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,6 +16,17 @@ import {
 } from './records/results/official-result-xml.mjs';
 import { ApiError } from './wire.mjs';
 
+/**
+ * @typedef {object} ExportState The state of the export file, printed as one line.
+ * @property {string} state READY or WAITING.
+ * @property {string} [version] The edition of a READY file.
+ * @property {string} [documentDigest]
+ * @property {object[]} [rows] The issued individual totals.
+ * @property {string} [code] Why the file is WAITING.
+ * @property {{ version: string, documentDigest: string }} [lastComplete] The last READY edition, while WAITING.
+ */
+
+/** @returns {Promise<ExportState>} */
 async function inspectFile(file, profile) {
   let handle;
   try {

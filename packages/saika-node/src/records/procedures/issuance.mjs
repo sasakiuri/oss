@@ -15,6 +15,8 @@ import { checkRosterIssue } from './office-roster-ruling.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
 import { changeCase, meritsReady, requireRecord } from './procedure-case.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /** A public extract is issued natively under the policy's disclosure clause. */
 export function checkPublicExtract(proposal, policy, native) {
   if (proposal.publicExtract)
@@ -26,6 +28,7 @@ export function checkPublicExtract(proposal, policy, native) {
     );
 }
 
+/** @param {DeliberationStore} store */
 export function issueDecision(store, w, actor, cmd, ctx, proposal, decidedByPersonIds, save, saveStatus) {
   checkRosterIssue(store.db, w, proposal);
   const { commandId, payload: x } = cmd;
@@ -78,6 +81,7 @@ export function issueDecision(store, w, actor, cmd, ctx, proposal, decidedByPers
   return publishDecision(store, w, current, policy, bundle, decision, save, saveStatus);
 }
 
+/** @param {DeliberationStore} store */
 export function publishDecision(store, w, current, policy, bundle, decision, save, saveStatus) {
   const { decisionId, proposal } = decision;
   if (proposal.effects[0].payload.selectionWithdrawal) {

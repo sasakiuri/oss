@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader } from '../../ledger/ledger-format.mjs';
@@ -9,6 +10,12 @@ import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
+
+/**
+ * The effect kind that carries the office changes. Another effect read as one carries none.
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect,
+ *   { kind: 'MANUAL_OUTCOME_ONLY' }>} ManualOutcome
+ */
 
 export function checkPostponedOfficeWindow(config, grant, selection, window, now) {
   const decisionId = validateRecord('Id', selection.decisionId);
@@ -24,7 +31,7 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
     const { decision, current, status } = readArchivedIssuedDecision(db, identity, decisionId);
     const { proposal } = decision;
     const paper = proposal.effects.find((e) => e.kind === 'MANUAL_OUTCOME_ONLY' && e.payload.officePostponement);
-    const change = paper?.payload.officePostponement;
+    const change = /** @type {ManualOutcome} */ (paper)?.payload.officePostponement;
     if (
       !change ||
       (proposal.effects.length !== 1 &&

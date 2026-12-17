@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on the live ledger: archived capture seals filed against a scheduled run's collection plan.
 import { createHash, createPublicKey } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -61,6 +62,7 @@ export class ArchivedCollectionSeals {
     if (!original?.length) throw new ApiError(422, 'INVALID_ARCHIVED_SEAL');
     if ('sha256:' + createHash('sha256').update(original).digest('hex') !== originals[0].digest)
       throw new ApiError(422, 'ARCHIVED_SEAL_DIGEST_MISMATCH');
+    /** @type {any} The seal paper is checked field by field below. */
     let paper;
     try {
       paper = parseWireJson(original);

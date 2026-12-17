@@ -21,6 +21,8 @@ import {
   unresolvedConflict,
 } from './procedure-case.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 export function applyReconsideration({
   cmd,
   actor,
@@ -125,6 +127,7 @@ export function applyReconsideration({
   });
 }
 
+/** @param {DeliberationStore} store */
 export function reconsiderationSource(store, w, actor, current, proposal, { applied = false } = {}) {
   const [effect] = proposal.effects;
   const target = effect.target;
@@ -173,7 +176,10 @@ export function reconsiderationSource(store, w, actor, current, proposal, { appl
   return { source, original, previousStatus };
 }
 
-/** RecordDecisionApplication and ConfirmDecisionApplication of a reconsideration permit, which reopens its source. */
+/**
+ * RecordDecisionApplication and ConfirmDecisionApplication of a reconsideration permit, which reopens its source.
+ * @param {DeliberationStore} store
+ */
 export function applyReconsiderationPermit(store, { w, actor, cmd, bytes, rid, caseId, decision, current, get }) {
   const { source, original, previousStatus } = reconsiderationSource(store, w, actor, current, decision.proposal, {
     applied: true,

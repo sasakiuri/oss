@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash, createPublicKey } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -18,6 +19,7 @@ function signedOriginal(file, ref, type, keyDigest) {
   if (!bytes) return null;
   if (digest(bytes) !== ref.digest) throw new ApiError(409, 'OFFICE_HALL_ORIGINAL_DIGEST_MISMATCH');
   try {
+    /** @type {any} The original is checked field by field below. */
     const { value, publicKey, signature } = parseWireJson(bytes);
     const der = Buffer.from(publicKey, 'base64url'),
       raw = decodeSignature(signature, 'base64url', 'exact');

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { approvedAction, historicalMandate, requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveRecordedProcedure } from '../../rule-manifest.mjs';
@@ -55,7 +56,9 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
       sameMembers(review.reviewedExternalRecordIds, cut.evidenceIds),
     'EXTERNAL_EVIDENCE_NOT_RECONCILED',
   );
-  const source = JSON.parse(Buffer.from(recorded.record_bytes));
+  const source = JSON.parse(
+    /** @type {any} JSON.parse reads the buffer as text. */ (Buffer.from(recorded.record_bytes)),
+  );
   const recorder = source.recordedByPrincipalId ?? owner;
   requireValue(
     recorder !== actor.principalId &&

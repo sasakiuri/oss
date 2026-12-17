@@ -197,6 +197,16 @@ function decodeEnvelope(config, channel, frame) {
   return { peer, kind: frame.kind, body: frame.body };
 }
 
+/**
+ * @typedef {object} VenueDelivery A verified delivery: one envelope, or a case register batch led by its first record.
+ * @property {any} peer
+ * @property {string} kind
+ * @property {any} body
+ * @property {Uint8Array} bytes
+ * @property {VenueDelivery[]} [records] Every record of a batch, the first included.
+ */
+
+/** @returns {VenueDelivery} */
 export function decodeDelivery(config, channel, bytes) {
   const value = parseWireJson(bytes);
   if (!Array.isArray(value)) return { ...decodeEnvelope(config, channel, value), bytes };

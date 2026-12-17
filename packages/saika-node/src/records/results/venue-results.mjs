@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -166,7 +167,9 @@ export class VenueResults {
     const row = this.db
       .prepare('SELECT source_command FROM venue_result_submissions WHERE workspace=? AND id=?')
       .get(workspace, record.submissionId);
-    const { manifest } = parseWireJson(row.source_command).payload;
+    const { manifest } = /** @type {import('@sasakiuri/saika-protocol/v3').SubmitVenueResultCommand} */ (
+      parseWireJson(row.source_command)
+    ).payload;
     return (
       digest(manifest) === record.manifestDigest && manifest.unresolvedCaseIds.every((id) => pendingProtests.has(id))
     );

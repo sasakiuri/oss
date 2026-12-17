@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';

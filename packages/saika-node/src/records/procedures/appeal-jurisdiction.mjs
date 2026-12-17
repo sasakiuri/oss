@@ -14,6 +14,8 @@ import { checkRemandProposal } from './appeal-remand.mjs';
 import { assignedCase, hasDecisionBasis, requireRecord, requiresExternalClassification } from './procedure-case.mjs';
 import { availableOnAppeal } from './procedure-functions.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /** The appeal review as recorded with a decision and shown at the desk. */
 export function appealInformation({ review, correctionAuthority, standing, automaticStay }) {
   return { ...review, correctionAuthority, standing, automaticStay };
@@ -34,6 +36,7 @@ function finalityProposal(proposal, { current, finalityReview, appeal }) {
   );
 }
 
+/** @param {DeliberationStore} store */
 export function checkCaseEffect(store, w, ctx, proposal) {
   if (requiresExternalClassification(ctx.current, proposal))
     throw new ApiError(
@@ -56,6 +59,7 @@ export function checkCaseEffect(store, w, ctx, proposal) {
   } else if (ctx.appeal) requireValue(finalityProposal(proposal, ctx), 'EFFECT_UNAVAILABLE');
 }
 
+/** @param {DeliberationStore} store */
 export function appealBasis(store, w, actor, current) {
   const row =
     current.appealedDecisionId &&
@@ -67,7 +71,7 @@ export function appealBasis(store, w, actor, current) {
       )
       .get(w, actor.meetId, current.appealedDecisionId);
   requireValue(row && actor.caseIds.includes(row.case_id), 'APPEAL_TARGET_REVIEW_REQUIRED');
-  const original = JSON.parse(row.record);
+  const original = JSON.parse(/** @type {string} */ (row.record));
   requireValue(containsScope(original.proposal.scope, current.scope), 'APPEAL_SCOPE_REVIEW_REQUIRED');
   const { manifest, bundle, remedy } = resolveIssuedRemedy(store.db, w, actor.meetId, original);
   const authority =
@@ -114,6 +118,7 @@ export function appealBasis(store, w, actor, current) {
   };
 }
 
+/** @param {DeliberationStore} store */
 export function confirmedAdmission(store, w, current) {
   if (current.caseKind !== 'APPEAL' || current.admissibility !== 'ADMISSIBLE') return null;
   const id = current.appealAdmissionDecisionId ?? current.decisionHeadId;
@@ -134,6 +139,7 @@ export function confirmedAdmission(store, w, current) {
  * The review an appeal case is under for `operation` under the routed `policy`: its basis (`appeal`, null for other
  * cases), whether it is a finality review or an ordinary admission, and whether an admitted appeal is before its
  * merits authority (`appealMerits`, with the released admission in `admissionId`).
+ * @param {DeliberationStore} store
  */
 export function appealReview(store, w, actor, current, operation, route, policy) {
   const appeal = current.caseKind === 'APPEAL' ? appealBasis(store, w, actor, current) : null;

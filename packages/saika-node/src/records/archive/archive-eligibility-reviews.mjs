@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on a verified archive snapshot (archive.mjs eligibility-reviews).
 import { isDeepStrictEqual } from 'node:util';
 
@@ -9,6 +10,12 @@ import { readEntryCategoryCorrection } from '../cases/entry-category-correction.
 import { BlobStore } from '../evidence/blob-store.mjs';
 
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
+
+/**
+ * The effect kind that carries the office changes. Another effect read as one carries none.
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect,
+ *   { kind: 'MANUAL_OUTCOME_ONLY' }>} ManualOutcome
+ */
 
 const recordKinds = ['INDIVIDUAL_STANDINGS', 'TEAM_STANDINGS', 'SELECTION_LIST'];
 
@@ -111,7 +118,8 @@ export function readEligibilityReviews(db, identity, { decisionId, entryId }) {
       AND json_extract(r.record,'$.eligibilityReview.entryId')=? ORDER BY r.case_id`);
   const blobs = new BlobStore(db, { readOnly: true });
   const correction =
-    effect.payload.entryCategoryCorrection && readEntryCategoryCorrection(db, blobs, workspaceId, proposal, policy);
+    /** @type {ManualOutcome} */ (effect).payload.entryCategoryCorrection &&
+    readEntryCategoryCorrection(db, blobs, workspaceId, proposal, policy);
   const filings = [];
   for (const row of rows.iterate(workspaceId, meetId, decisionId, entryId)) {
     const receipt = JSON.parse(row.record);

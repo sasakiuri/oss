@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { randomUUID } from 'node:crypto';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
@@ -156,7 +157,9 @@ export class CaseStore {
     );
     const row = this.#readOwnedReceipt.get(workspace, principal.meetId, principal.principalId, id);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    return readClerkAttribution(JSON.parse(row.record), 'enteredBy');
+    return /** @type {import('@sasakiuri/saika-protocol/v3').ProcedureCase} */ (
+      readClerkAttribution(JSON.parse(row.record), 'enteredBy')
+    );
   }
 
   list(workspace, principal, afterId, limit) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
@@ -64,6 +65,7 @@ function openRegistered(config, peer, work) {
   let db;
   try {
     checkLedgerFile(config);
+    /** @type {VenueStore} */
     let store;
     db = openLedger(config, (conn) => {
       checkEnrolled(conn, config.venueSync.self, true);
@@ -217,7 +219,7 @@ runCli(import.meta.url, async () => {
       'Use restore --config FILE --peer ID --archive DIRECTORY --sha256 DIGEST or confirm --config FILE --peer ID --receipt FILE.',
     );
   const filename = resolve(values.config),
-    cfg = parseWireJson(await readFile(filename));
+    cfg = /** @type {any} The configuration is checked below. */ (parseWireJson(await readFile(filename)));
   if (cfg.mode !== 'ACTIVE' || typeof cfg.venueSync !== 'string')
     throw new Error('Specify the enrolled records Node configuration.');
   const database = localLedgerPath(await realpath(resolve(dirname(filename), cfg.database)));

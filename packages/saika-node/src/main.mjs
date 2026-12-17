@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { parseArgs } from 'node:util';
 
 import { runCli } from './app/cli.mjs';
@@ -47,6 +48,7 @@ runCli(import.meta.url, () => {
     if (process.stderr.isTTY) {
       console.error('Keep this login session open while Saika Node is running. Signing out can stop this process.');
     }
+    /** @type {{ close(): void, closeIdleConnections?: () => void }} The HTTPS server, or the solo Node. */
     const server = startNode(values.config);
     const stop = () => {
       server.close();

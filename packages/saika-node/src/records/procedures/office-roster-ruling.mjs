@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -15,6 +16,12 @@ import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs'
 import { fixedFilingTime } from '../cases/utc-instant.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
+/**
+ * The effect kind that carries the office changes. Another effect read as one carries none.
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect,
+ *   { kind: 'MANUAL_OUTCOME_ONLY' }>} ManualOutcome
+ */
+
 function sourceMismatch() {
   return new ApiError(409, 'ROSTER_RULING_SOURCE_MISMATCH');
 }
@@ -23,6 +30,7 @@ function readRosterDocument(change, content) {
   // Director exports one registration amendment as a local JSON document.
   const bytes = wireDocumentBytes(content);
   if (!bytes) throw new ApiError(409, 'ROSTER_DOCUMENT_REQUIRES_MANUAL_REVIEW');
+  /** @type {any} The document is checked field by field below. */
   let document;
   try {
     document = parseWireJson(bytes);
@@ -214,7 +222,7 @@ export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
   for (const row of rows.iterate(workspaceId, meetId, eventId, teamId)) {
     const edition = JSON.parse(row.record);
     const { decision, decisionDigest, current, status } = readArchivedIssuedDecision(db, identity, edition.decisionId);
-    const change = decision.proposal.effects[0].payload.officeRosterChange;
+    const change = /** @type {ManualOutcome} */ (decision.proposal.effects[0]).payload.officeRosterChange;
     if (
       !change ||
       decision.proposal.caseId !== edition.caseId ||
@@ -275,7 +283,7 @@ export function servedRosterRuling(db, actor, receipt) {
     { workspaceId, meetId },
     filed.decisionId,
   );
-  const change = decision.proposal.effects[0].payload.officeRosterChange;
+  const change = /** @type {ManualOutcome} */ (decision.proposal.effects[0]).payload.officeRosterChange;
   if (
     !change ||
     change.requestId !== receipt.sourceReceiptNumber ||

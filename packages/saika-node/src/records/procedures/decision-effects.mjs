@@ -15,6 +15,8 @@ import { applyStayOrder, paperStaySource } from './paper-effect-stays.mjs';
 import { requireRecord } from './procedure-case.mjs';
 import { applyReconsiderationPermit, reconsiderationSource } from './reconsideration.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /** Whether `check` passes; a refusal with one of `statuses` answers false. */
 function passes(check, statuses = [409]) {
   try {
@@ -26,7 +28,10 @@ function passes(check, statuses = [409]) {
   }
 }
 const firstEffect = (kind) => (proposal) => proposal.effects[0].kind === kind;
-// The local case revision establishes the head of this procedure only.
+/**
+ * The local case revision establishes the head of this procedure only.
+ * @param {DeliberationStore} store
+ */
 function localTargetsCurrent(store, w, proposal, current) {
   return proposal.affectedTargets.every(
     (t) =>
@@ -43,12 +48,12 @@ function localTargetsCurrent(store, w, proposal, current) {
  * @property {string} name The effect kind, or the procedure the entry stands for.
  * @property {(proposal: any) => boolean} selects Whether the entry decides the proposal. The first entry that
  *   selects a proposal decides it.
- * @property {(store: any, w: string, proposal: any, current: any, actor: any, manifest: any) => boolean}
+ * @property {(store: DeliberationStore, w: string, proposal: any, current: any, actor: any, manifest: any) => boolean}
  *   targetsCurrent Whether the targets are still at the revisions the proposal names, at issuance.
- * @property {(store: any, w: string, decision: any) => object} [outbox] What the outbox records for the
+ * @property {(store: DeliberationStore, w: string, decision: any) => object} [outbox] What the outbox records for the
  *   application, besides the effects.
- * @property {(store: any, application: any) => any} [apply] Records or confirms the application. Default: the
- *   shared application of decision-application.mjs.
+ * @property {(store: DeliberationStore, application: any) => any} [apply] Records or confirms the application.
+ *   Default: the shared application of decision-application.mjs.
  * @property {(closure: { current: any, decision: any, outbox: any, venueResults: any }) => boolean} closable
  *   Whether the case may close on the applied and served decision.
  * @property {bigint} [appliedRevisions] The case revisions that applying the decision adds to the decided case.
