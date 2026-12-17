@@ -73,6 +73,13 @@ test('a stay order suspends the named outcome at the source and only the order o
   const apply = (principal) =>
     office.refusal(principal, 'RecordDecisionApplication', { receipt: stayReceipt(office, order) }, caseId);
   assert.deepEqual(apply(official), { status: 403, code: 'TARGET_OWNER_MANDATE_REQUIRED' });
+  // The order's own check reads the target set with the decision, before the owner binding (the shared application
+  // checks the binding first).
+  const elsewhere = { receipt: { ...stayReceipt(office, order), targetSetDigest: 'sha256:' + '0'.repeat(64) } };
+  assert.deepEqual(office.refusal(official, 'RecordDecisionApplication', elsewhere, caseId), {
+    status: 409,
+    code: 'DECISION_NOT_CURRENT',
+  });
   const owner = { ...official, stayOwner: office.owner };
   const receipt = { receipt: stayReceipt(office, order) };
   const applied = office.submit(owner, 'RecordDecisionApplication', receipt, caseId);
