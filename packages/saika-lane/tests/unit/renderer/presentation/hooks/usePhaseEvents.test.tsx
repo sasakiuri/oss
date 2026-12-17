@@ -175,14 +175,19 @@ describe('usePhaseEvents', () => {
   });
 
   describe('seriesCompleted event', () => {
-    it('advances seriesIndex on series completed event', () => {
+    it('shows the completed series as main holds it, also when its last shot completed it', () => {
+      useCompetitionStore.getState().applyPhaseChange('ACTIVE', 0, 2, true, 'ISSF_AIR_RIFLE_10M_2026');
       renderHook(() => usePhaseEvents());
 
       emit('seriesCompleted', { stageIndex: 0, seriesIndex: 2, shotCount: 10 });
 
-      const state = useCompetitionStore.getState();
-      // advanceSeries(data.seriesIndex + 1) so 2+1=3
-      expect(state.seriesIndex).toBe(3);
+      expect(useCompetitionStore.getState()).toMatchObject({
+        phase: 'SERIES_COMPLETE',
+        stageIndex: 0,
+        seriesIndex: 2,
+        scored: true,
+        targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
+      });
     });
   });
 

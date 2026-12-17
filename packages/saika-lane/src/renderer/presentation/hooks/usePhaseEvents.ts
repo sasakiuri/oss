@@ -9,7 +9,6 @@ import { useSessionStore } from '../stores/sessionStore';
 /** Applies stage, series and timer updates together from phaseChanged. */
 export function usePhaseEvents(): void {
   const applyPhaseChange = useCompetitionStore((s) => s.applyPhaseChange);
-  const advanceSeries = useCompetitionStore((s) => s.advanceSeries);
   const resetCompetition = useCompetitionStore((s) => s.resetCompetition);
   const setCompetitionId = useCompetitionStore((s) => s.setCompetitionId);
   const setShotsPerSeries = useCompetitionStore((s) => s.setShotsPerSeries);
@@ -41,12 +40,21 @@ export function usePhaseEvents(): void {
   }, [applyPhaseChange]);
 
   useEffect(() => {
+    // Main is SERIES_COMPLETE at the completed series, also when a shot completed it without a phase change.
     const unsubSeriesCompleted = window.electronAPI.on.seriesCompleted((data) => {
-      advanceSeries(data.seriesIndex + 1);
+      const { scored, targetProfileId, scoringGaugeProfileId } = useCompetitionStore.getState();
+      applyPhaseChange(
+        'SERIES_COMPLETE',
+        data.stageIndex,
+        data.seriesIndex,
+        scored,
+        targetProfileId,
+        scoringGaugeProfileId,
+      );
       setInterruption(null);
     });
     return () => unsubSeriesCompleted();
-  }, [advanceSeries, setInterruption]);
+  }, [applyPhaseChange, setInterruption]);
 
   useEffect(() => {
     const unsubCompetitionStarted = window.electronAPI.on.competitionStarted((data) => {
