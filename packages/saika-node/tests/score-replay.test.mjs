@@ -10,7 +10,7 @@ import test from 'node:test';
 import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
+import { createReplay, replayRequest, readReplay } from '../src/records/replay/score-replay-store.mjs';
 import { encodedKey } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
