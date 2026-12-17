@@ -2,7 +2,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MqttSettingsTab } from '@/renderer/presentation/components/settings/MqttSettingsTab';
+import { MqttSettingsTab as Tab } from '@/renderer/presentation/components/settings/MqttSettingsTab';
+import { useMqttStatusEvents } from '@/renderer/presentation/hooks/useMqttStatusEvents';
 import { useMqttStore } from '@/renderer/presentation/stores/mqttStore';
 import { mqttService } from '@/renderer/services/mqttService';
 import type { MqttStatus } from '@/shared/ipc/contracts';
@@ -18,6 +19,12 @@ vi.mock('@/renderer/services/mqttService', () => ({
     disconnectMqtt: vi.fn(),
   },
 }));
+
+/** The tab as the Lane shows it: the application follows the MQTT status at its root. */
+function MqttSettingsTab() {
+  useMqttStatusEvents();
+  return <Tab />;
+}
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -37,7 +44,7 @@ async function renderLoaded() {
 }
 
 beforeEach(() => {
-  useMqttStore.setState({ status: 'disconnected', error: null, isLoading: false });
+  useMqttStore.setState({ status: 'disconnected', error: null, revision: 0 });
   vi.mocked(mqttService.getMqttSettings).mockResolvedValue({
     enabled: true,
     brokerUrl: 'mqtt://localhost:1883',
