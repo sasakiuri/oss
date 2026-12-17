@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 
 import { runCli } from './app/cli.mjs';
 import { BookStatusView } from './client/book-status-view.mjs';
-import { publicationChecks } from './publication-status.mjs';
+import { publicationChecks } from './client/publication-checks.mjs';
 import { readBookStatusEdition, readCertifiedAttemptRegister } from './records/results/director-publication-source.mjs';
 import { validateRecord } from './wire.mjs';
 

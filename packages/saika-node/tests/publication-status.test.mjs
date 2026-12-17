@@ -11,7 +11,7 @@ import { certificates } from './support/certificates.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 test('the recipient rechecks a withdrawn edition after a disconnection without reusing its previous validator', async (t) => {
-  const { publicationChecks } = await import('../src/publication-status.mjs');
+  const { publicationChecks } = await import('../src/client/publication-checks.mjs');
   const dir = testDirectory(t, 'publication');
   certificates(dir);
   const file = (name) => join(dir, name);
