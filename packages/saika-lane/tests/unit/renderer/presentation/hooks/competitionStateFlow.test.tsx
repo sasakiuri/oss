@@ -469,6 +469,29 @@ describe('competition state on the Lane screen', () => {
     ]);
   });
 
+  it('draws the face main scores shots with before Preparation', async () => {
+    renderHook(() => useEventSubscriptions());
+    const round = {
+      targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+      scoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
+    };
+    await step(state(round), () => {
+      emit('competitionStarted', {
+        competitionId: 'comp-1',
+        competitionTypeId: 'RFPM',
+        sessionId: 'session-1',
+        config: {},
+        shotsPerSeries: 5,
+        acc: 'RING',
+        ...round,
+      });
+    });
+    expect(visible()).toMatchObject({
+      phase: 'IDLE',
+      face: 'ISSF_PISTOL_25M_RAPID_FIRE_2026 / ISSF_SMALLBORE_5_60_2026',
+    });
+  });
+
   it('shows the athlete target controls main reports for the running series', async () => {
     renderHook(() => useEventSubscriptions());
     const control = (matchAllowed: boolean) => ({

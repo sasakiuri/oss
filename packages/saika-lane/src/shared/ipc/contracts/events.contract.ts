@@ -97,6 +97,8 @@ const CompetitionStartedEventSchema = z.object({
   config: z.unknown(),
   shotsPerSeries: z.number(),
   acc: ScoringAccSchema,
+  targetProfileId: z.string().min(1).optional(),
+  scoringGaugeProfileId: z.string().min(1).optional(),
 });
 
 const PhaseChangedEventSchema = z.object({
