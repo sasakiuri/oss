@@ -12,12 +12,18 @@ function buildScoreSheetDto(overrides?: Partial<ScoreSheetDto>): ScoreSheetDto {
     relay: 0,
     playerName: 'Test Player',
     affiliation: 'Test Club',
-    allShots: [
-      { shotNumber: 1, value: 105, integerValue: 10, seriesNumber: 1, x: null, y: null },
-      { shotNumber: 2, value: 98, integerValue: 9, seriesNumber: 1, x: null, y: null },
-      { shotNumber: 3, value: 83, integerValue: 8, seriesNumber: 1, x: null, y: null },
+    series: [
+      {
+        number: 1,
+        total: 286,
+        integerTotal: 27,
+        shots: [
+          { shotNumber: 1, value: 105, integerValue: 10, x: null, y: null },
+          { shotNumber: 2, value: 98, integerValue: 9, x: null, y: null },
+          { shotNumber: 3, value: 83, integerValue: 8, x: null, y: null },
+        ],
+      },
     ],
-    seriesScores: [286],
     totalScore: 286,
     totalIntegerScore: 27,
     disciplineName: '10m Air Rifle',
@@ -75,8 +81,7 @@ describe('ScoreSheet', () => {
 
   it('does not crash when there are no shots', () => {
     const dto = buildScoreSheetDto({
-      allShots: [],
-      seriesScores: [],
+      series: [],
       totalScore: 0,
       totalIntegerScore: 0,
     });
@@ -98,21 +103,22 @@ describe('ScoreSheet', () => {
     ];
 
     function sheetOf(series: typeof PRINTED_SERIES): ScoreSheetDto {
-      const allShots = series.flatMap(({ number, shots }) =>
-        shots.map((value, index) => ({
+      const printed = series.map(({ number, shots }) => ({
+        number,
+        total: shots.reduce((sum, value) => sum + value, 0),
+        integerTotal: shots.reduce((sum, value) => sum + Math.floor(value / 10), 0),
+        shots: shots.map((value, index) => ({
           shotNumber: index + 1,
           value,
           integerValue: Math.floor(value / 10),
-          seriesNumber: number,
           x: index,
           y: -index,
         })),
-      );
+      }));
       return buildScoreSheetDto({
-        allShots,
-        seriesScores: series.map(({ shots }) => shots.reduce((sum, value) => sum + value, 0)),
-        totalScore: allShots.reduce((sum, shot) => sum + shot.value, 0),
-        totalIntegerScore: allShots.reduce((sum, shot) => sum + shot.integerValue, 0),
+        series: printed,
+        totalScore: printed.reduce((sum, { total }) => sum + total, 0),
+        totalIntegerScore: printed.reduce((sum, { integerTotal }) => sum + integerTotal, 0),
       });
     }
 

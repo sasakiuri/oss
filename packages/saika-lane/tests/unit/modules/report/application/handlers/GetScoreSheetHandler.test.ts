@@ -14,6 +14,15 @@ import type { LocalStorageAdapter } from '@/main/modules/settings/infra/LocalSto
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import type { ScoreSheetDto } from '@/shared/ipc/contracts';
 
+/** The shots of every printed series in print order, each with its series number. */
+function allShotsOf(sheet: ScoreSheetDto) {
+  return sheet.series.flatMap((series) => series.shots.map((shot) => ({ ...shot, seriesNumber: series.number })));
+}
+
+function seriesScoresOf(sheet: ScoreSheetDto) {
+  return sheet.series.map((series) => series.total);
+}
+
 describe('createGetScoreSheetHandler', () => {
   let handler: QueryHandler<GetScoreSheetInput, ScoreSheetDto>;
   let mockSessionRepo: ISessionRepository;
@@ -62,10 +71,13 @@ describe('createGetScoreSheetHandler', () => {
       expect(result.relay).toBe(0);
       expect(result.playerName).toBe('');
       expect(result.affiliation).toBe('');
-      expect(result.allShots).toHaveLength(10);
-      expect(result.seriesScores).toHaveLength(1);
+      expect(allShotsOf(result)).toHaveLength(10);
+      expect(seriesScoresOf(result)).toHaveLength(1);
       expect(result.totalScore).toBe(985);
       expect(result.totalIntegerScore).toBe(94);
+      expect(result.series.map(({ number, total, integerTotal }) => ({ number, total, integerTotal }))).toEqual([
+        { number: 2, total: 985, integerTotal: 94 },
+      ]);
       expect(result.disciplineName).toBe('10m Air Rifle');
     });
 
@@ -82,7 +94,7 @@ describe('createGetScoreSheetHandler', () => {
       const result = await handler({ sessionId: session.id });
 
       // Series-internal sequence should be 1-10
-      const shotNumbers = result.allShots.map((s) => s.shotNumber);
+      const shotNumbers = allShotsOf(result).map((s) => s.shotNumber);
       expect(shotNumbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     });
 
@@ -105,11 +117,11 @@ describe('createGetScoreSheetHandler', () => {
       const result = await handler({ sessionId: session.id });
 
       // Series 1 (seriesNumber=2): 1-10
-      const series1Shots = result.allShots.filter((s) => s.seriesNumber === 2);
+      const series1Shots = allShotsOf(result).filter((s) => s.seriesNumber === 2);
       expect(series1Shots.map((s) => s.shotNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
       // Series 2 (seriesNumber=3): 1-5
-      const series2Shots = result.allShots.filter((s) => s.seriesNumber === 3);
+      const series2Shots = allShotsOf(result).filter((s) => s.seriesNumber === 3);
       expect(series2Shots.map((s) => s.shotNumber)).toEqual([1, 2, 3, 4, 5]);
     });
 
@@ -124,10 +136,10 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.allShots).toHaveLength(2);
-      expect(result.allShots.map((s) => s.shotNumber)).toEqual([1, 2]);
-      expect(result.allShots.map((s) => s.seriesNumber)).toEqual([1, 1]);
-      expect(result.seriesScores).toEqual([185]);
+      expect(allShotsOf(result)).toHaveLength(2);
+      expect(allShotsOf(result).map((s) => s.shotNumber)).toEqual([1, 2]);
+      expect(allShotsOf(result).map((s) => s.seriesNumber)).toEqual([1, 1]);
+      expect(seriesScoresOf(result)).toEqual([185]);
       expect(result.totalScore).toBe(185);
       expect(result.totalIntegerScore).toBe(18);
     });
@@ -147,16 +159,18 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.allShots).toHaveLength(21);
-      expect(result.seriesScores).toEqual([1000, 900, 80]);
+      expect(allShotsOf(result)).toHaveLength(21);
+      expect(seriesScoresOf(result)).toEqual([1000, 900, 80]);
       expect(result.totalScore).toBe(1980);
       expect(result.totalIntegerScore).toBe(198);
       for (const seriesNumber of [1, 2]) {
         expect(
-          result.allShots.filter((shot) => shot.seriesNumber === seriesNumber).map((shot) => shot.shotNumber),
+          allShotsOf(result)
+            .filter((shot) => shot.seriesNumber === seriesNumber)
+            .map((shot) => shot.shotNumber),
         ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       }
-      expect(result.allShots[20]).toEqual({
+      expect(allShotsOf(result)[20]).toEqual({
         shotNumber: 1,
         value: 80,
         integerValue: 8,
@@ -180,13 +194,15 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.allShots).toHaveLength(60);
-      expect(result.seriesScores).toEqual([1000, 900, 800, 700, 600, 500]);
+      expect(allShotsOf(result)).toHaveLength(60);
+      expect(seriesScoresOf(result)).toEqual([1000, 900, 800, 700, 600, 500]);
       expect(result.totalScore).toBe(4500);
       expect(result.totalIntegerScore).toBe(450);
       for (const seriesNumber of [2, 3, 4, 5, 6, 7]) {
         expect(
-          result.allShots.filter((shot) => shot.seriesNumber === seriesNumber).map((shot) => shot.shotNumber),
+          allShotsOf(result)
+            .filter((shot) => shot.seriesNumber === seriesNumber)
+            .map((shot) => shot.shotNumber),
         ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       }
     });
@@ -202,10 +218,10 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.seriesScores).toEqual([500, 450, 0]);
-      expect(result.allShots.filter((shot) => shot.seriesNumber === 2)).toHaveLength(5);
-      expect(result.allShots.filter((shot) => shot.seriesNumber === 3)).toHaveLength(5);
-      expect(result.allShots[10]).toEqual({
+      expect(seriesScoresOf(result)).toEqual([500, 450, 0]);
+      expect(allShotsOf(result).filter((shot) => shot.seriesNumber === 2)).toHaveLength(5);
+      expect(allShotsOf(result).filter((shot) => shot.seriesNumber === 3)).toHaveLength(5);
+      expect(allShotsOf(result)[10]).toEqual({
         shotNumber: 1,
         value: 0,
         integerValue: 0,
@@ -240,7 +256,7 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.allShots[0]).toStrictEqual({
+      expect(allShotsOf(result)[0]).toStrictEqual({
         shotNumber: 1,
         value: 90,
         integerValue: 9,
@@ -249,7 +265,7 @@ describe('createGetScoreSheetHandler', () => {
         y: 2,
         targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026',
       });
-      expect(result.allShots[5]).toStrictEqual({
+      expect(allShotsOf(result)[5]).toStrictEqual({
         shotNumber: 1,
         value: 90,
         integerValue: 9,
@@ -259,7 +275,7 @@ describe('createGetScoreSheetHandler', () => {
         targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
         scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026',
       });
-      expect(result.allShots[10]).toStrictEqual({
+      expect(allShotsOf(result)[10]).toStrictEqual({
         shotNumber: 1,
         value: 80,
         integerValue: 8,
@@ -281,10 +297,10 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.allShots).toHaveLength(2);
-      expect(result.allShots.map((s) => s.shotNumber)).toEqual([1, 2]);
-      expect(result.allShots.map((s) => s.seriesNumber)).toEqual([1, 1]);
-      expect(result.seriesScores).toEqual([185]);
+      expect(allShotsOf(result)).toHaveLength(2);
+      expect(allShotsOf(result).map((s) => s.shotNumber)).toEqual([1, 2]);
+      expect(allShotsOf(result).map((s) => s.seriesNumber)).toEqual([1, 1]);
+      expect(seriesScoresOf(result)).toEqual([185]);
       expect(result.totalScore).toBe(185);
       expect(result.totalIntegerScore).toBe(18);
     });
@@ -311,7 +327,7 @@ describe('createGetScoreSheetHandler', () => {
       const result = await handler({ sessionId: session.id });
 
       // Only match shots are included
-      expect(result.allShots).toHaveLength(2);
+      expect(allShotsOf(result)).toHaveLength(2);
       expect(result.totalScore).toBe(200);
     });
 
@@ -323,8 +339,8 @@ describe('createGetScoreSheetHandler', () => {
 
       const result = await handler({ sessionId: session.id });
 
-      expect(result.allShots).toHaveLength(0);
-      expect(result.seriesScores).toHaveLength(0);
+      expect(allShotsOf(result)).toHaveLength(0);
+      expect(seriesScoresOf(result)).toHaveLength(0);
       expect(result.totalScore).toBe(0);
       expect(result.totalIntegerScore).toBe(0);
     });

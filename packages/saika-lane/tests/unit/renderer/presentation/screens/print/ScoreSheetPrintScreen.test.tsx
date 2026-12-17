@@ -42,8 +42,7 @@ const validScoreSheet = {
   relay: 0,
   playerName: 'Test Player',
   affiliation: '',
-  allShots: [{ shotNumber: 1, value: 10.2, integerValue: 10, seriesNumber: 1 }],
-  seriesScores: [10.2],
+  series: [{ number: 1, total: 10.2, integerTotal: 10, shots: [{ shotNumber: 1, value: 10.2, integerValue: 10 }] }],
   totalScore: 10.2,
   totalIntegerScore: 10,
   disciplineName: '10m Air Rifle',
@@ -145,8 +144,8 @@ describe('ScoreSheetPrintScreen', () => {
     vi.mocked(sessionRepo.findById).mockResolvedValue(session);
     const getScoreSheet = createGetScoreSheetHandler(sessionRepo, { laneNumber: () => undefined });
     const data = await getScoreSheet({ sessionId: session.id });
-    expect(data.allShots).toHaveLength(61);
-    expect(data.seriesScores).toEqual([1000, 900, 800, 700, 600, 500, 40]);
+    expect(data.series.flatMap((series) => series.shots)).toHaveLength(61);
+    expect(data.series.map((series) => series.total)).toEqual([1000, 900, 800, 700, 600, 500, 40]);
     mockGetScoreSheet.mockResolvedValue(data);
     setSearchParams({ sessionId: session.id });
 

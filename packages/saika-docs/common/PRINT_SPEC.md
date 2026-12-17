@@ -32,13 +32,13 @@ Lane は「Settings」→「Printing」で、用紙（A4・A5・Letter・Legal�
 
 個票・成績一覧に表示する日付は、印刷する PC のローカル日付です。大会開催日とは区別します。成績冊子は保存済みの版を出力し、個票・一覧とは別に管理します。
 
-| データ                                                                        | 単位・表示                                  |
-| ----------------------------------------------------------------------------- | ------------------------------------------- |
-| Lane の `ScoreSheetDto.totalScore`、`seriesScores`、各射の `value`            | 0.1点を整数1として保持。表示時に10で割る    |
-| Lane の `totalIntegerScore`、各射の `integerValue`                            | 各射の小数部分を切り捨てた整数点            |
-| Director の `ScoreSheetDto`、`RankedResultDto`、`FinalRankedResultDto` の得点 | 点単位の数値。Lane の10倍表現として扱わない |
-| 予選成績一覧                                                                  | 競技種別に応じて整数、または小数1桁         |
-| 未発射・未設定                                                                | 空欄または `—`。記録された0点と区別         |
+| データ                                                                          | 単位・表示                                  |
+| ------------------------------------------------------------------------------- | ------------------------------------------- |
+| Lane の `ScoreSheetDto.totalScore`、各シリーズの `total`、各射の `value`        | 0.1点を整数1として保持。表示時に10で割る    |
+| Lane の `totalIntegerScore`、各シリーズの `integerTotal`、各射の `integerValue` | 各射の小数部分を切り捨てた整数点            |
+| Director の `ScoreSheetDto`、`RankedResultDto`、`FinalRankedResultDto` の得点   | 点単位の数値。Lane の10倍表現として扱わない |
+| 予選成績一覧                                                                    | 競技種別に応じて整数、または小数1桁         |
+| 未発射・未設定                                                                  | 空欄または `—`。記録された0点と区別         |
 
 ## Lane の個票（ScoreSheet）
 
@@ -57,19 +57,27 @@ Lane は「Settings」→「Printing」で、用紙（A4・A5・Letter・Legal�
 
 `ScoreSheetDto`:
 
-| フィールド        | 型                  | 単位・意味                         |
-| ----------------- | ------------------- | ---------------------------------- |
-| sessionId         | string              | セッション ID                      |
-| laneNumber        | number              | 射座番号                           |
-| relay             | number              | 射群番号。`0` は未設定             |
-| playerName        | string              | 選手名。現行 Lane 単体では空文字   |
-| affiliation       | string              | 所属。現行 Lane 単体では空文字     |
-| allShots          | ScoreSheetShotDto[] | 印刷対象ショット                   |
-| seriesScores      | number[]            | シリーズ合計。0.1点を整数1とする   |
-| totalScore        | number              | 全ショット合計。0.1点を整数1とする |
-| totalIntegerScore | number              | 各発を整数化してから合計した値     |
-| disciplineName    | string?             | 種目表示名                         |
-| discipline        | Discipline          | 標的描画に使用する種目 ID          |
+| フィールド        | 型                    | 単位・意味                         |
+| ----------------- | --------------------- | ---------------------------------- |
+| sessionId         | string                | セッション ID                      |
+| laneNumber        | number                | 射座番号                           |
+| relay             | number                | 射群番号。`0` は未設定             |
+| playerName        | string                | 選手名。現行 Lane 単体では空文字   |
+| affiliation       | string                | 所属。現行 Lane 単体では空文字     |
+| series            | ScoreSheetSeriesDto[] | 印刷するシリーズ。印刷順           |
+| totalScore        | number                | 全ショット合計。0.1点を整数1とする |
+| totalIntegerScore | number                | 各発を整数化してから合計した値     |
+| disciplineName    | string                | 種目表示名。省略可                 |
+| discipline        | Discipline            | 標的描画に使用する種目 ID          |
+
+`ScoreSheetSeriesDto`:
+
+| フィールド   | 型                  | 単位・意味                                             |
+| ------------ | ------------------- | ------------------------------------------------------ |
+| number       | number              | シリーズ番号。試射だけの印刷では10発ごとの印刷用の番号 |
+| total        | number              | シリーズ合計。0.1点を整数1とする                       |
+| integerTotal | number              | 各発を整数化してから合計した値                         |
+| shots        | ScoreSheetShotDto[] | シリーズのショット。ショット番号順                     |
 
 `ScoreSheetShotDto`:
 
@@ -78,7 +86,6 @@ Lane は「Settings」→「Printing」で、用紙（A4・A5・Letter・Legal�
 | shotNumber            | number         | シリーズ内の1始まり連番                         |
 | value                 | number         | 0.1点を整数1とする得点                          |
 | integerValue          | number         | `floor(value / 10)`                             |
-| seriesNumber          | number         | 1始まりのシリーズ番号                           |
 | x                     | number \| null | 標的中心基準の X 座標（mm）。ミスは `null`      |
 | y                     | number \| null | 標的中心基準の Y 座標（mm）。ミスは `null`      |
 | targetProfileId       | string         | 採点に使った標的面の ID。記録がなければ省略     |
