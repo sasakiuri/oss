@@ -110,6 +110,7 @@ const expectedEventChannels: Record<string, string> = {
   logMessage: 'log:message',
   competitionStarted: 'event:competitionStarted',
   phaseChanged: 'event:phaseChanged',
+  competitionStateChanged: 'event:competitionStateChanged',
   competitionProgressChanged: 'event:competitionProgressChanged',
   timerTick: 'event:timerTick',
   timerExpired: 'event:timerExpired',

@@ -14,7 +14,7 @@ import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { ShotAcquisitionContext } from '@/main/modules/session/domain/ShotAcquisitionContext';
 import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { TimedTargetState } from '@/main/modules/timed-target';
-import type { LaneSafetyStateDto } from '@/shared/ipc/contracts';
+import type { CompetitionStateDto, LaneSafetyStateDto } from '@/shared/ipc/contracts';
 
 import type { DomainEvent } from './EventBus';
 
@@ -135,6 +135,12 @@ export interface CompetitionFinishedEvent extends DomainEvent {
   readonly sessionId: string;
 }
 
+/** The competition state the Lane screen shows, read after a change of it. */
+export interface CompetitionStateChangedEvent extends DomainEvent {
+  readonly type: 'CompetitionStateChanged';
+  readonly state: CompetitionStateDto;
+}
+
 export interface CompetitionInterruptionChangedEvent extends DomainEvent {
   readonly type: 'CompetitionInterruptionChanged';
   readonly interruptionId: string;
@@ -210,6 +216,7 @@ declare module './EventBus' {
     StageAdvanced: StageAdvancedEvent;
     CompetitionFinished: CompetitionFinishedEvent;
     CompetitionInterruptionChanged: CompetitionInterruptionChangedEvent;
+    CompetitionStateChanged: CompetitionStateChangedEvent;
     SafetyStopChanged: SafetyStopChangedEvent;
     ShotObservationRouted: ShotObservationRoutedEvent;
     TimedTargetSequenceChanged: TimedTargetSequenceChangedEvent;

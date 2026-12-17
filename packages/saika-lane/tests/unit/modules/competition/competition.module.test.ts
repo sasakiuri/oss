@@ -134,8 +134,13 @@ describe('competition.module', () => {
         expect((await handlers.getCompetitionState({ competitionId: 'run' })).timer.running).toBe(running);
       },
     );
-    it('forwards its competition events to the renderer', () => {
-      expect(registerModule()).toEqual({ eventForwarding: competitionEventForwarding });
+    it('forwards its competition events to the renderer and follows the competition state until disposed', () => {
+      const registration = registerModule();
+      expect(registration).toEqual({ eventForwarding: competitionEventForwarding, dispose: expect.any(Function) });
+      expect(eventBus.on).toHaveBeenCalledWith('ShotRecorded', expect.any(Function));
+      (registration as { dispose(): void }).dispose();
+      eventBus.emit({ type: 'PhaseChanged', timestamp: 0, aggregateId: 'run' } as never);
+      expect(competitionRepository.findActive).not.toHaveBeenCalled();
     });
 
     it('should register 7 command handlers', () => {
@@ -271,10 +276,14 @@ describe('competition.module', () => {
       expect(ipcRouter.register).toHaveBeenCalledWith(competitionContract, expect.any(Object));
     });
 
-    it('does not subscribe progress to the unawaited ShotRecorded event', () => {
+    it('does not record shot progress from the unawaited ShotRecorded event', async () => {
       registerModule();
 
-      expect(eventBus.on).not.toHaveBeenCalledWith('ShotRecorded', expect.any(Function));
+      eventBus.emit({ type: 'ShotRecorded', timestamp: 0, aggregateId: 'session-1' } as never);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(competitionRepository.save).not.toHaveBeenCalled();
+      expect(competitionRepository.findActive).toHaveBeenCalledTimes(1);
     });
 
     it('should subscribe to PhaseChanged event', () => {

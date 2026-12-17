@@ -46,7 +46,7 @@ const TimerDtoSchema = z.object({
   running: z.boolean().optional(),
 });
 
-const CompetitionStateDtoSchema = z.object({
+export const CompetitionStateDtoSchema = z.object({
   acc: ScoringAccSchema,
   interruption: z
     .object({

@@ -9,6 +9,7 @@ import {
   createPhaseChangedHandler,
   createTimedTargetSequenceChangedHandler,
 } from './application/CompetitionEventHandlers';
+import { createCompetitionStateReader, followCompetitionState } from './application/competitionStateFeed';
 import { createAdvanceStageHandler } from './application/handlers/AdvanceStageHandler';
 import { createEndStageHandler } from './application/handlers/EndStageHandler';
 import { createFinishCompetitionHandler } from './application/handlers/FinishCompetitionHandler';
@@ -120,6 +121,7 @@ export const competitionModule = defineModule({
         throw new Error('Restore or finish the saved run before starting again');
       }
     };
+    const readCompetitionState = createCompetitionStateReader(queryBus, timerService);
     const competitionHandlers: InferHandlers<typeof competitionContract> = {
       startCompetition: async (input) => {
         await requireLocalProgress(true);
@@ -163,12 +165,7 @@ export const competitionModule = defineModule({
         competitionInterruptionControl.clear(input.competitionId);
       },
       setAthleteTargetMode: async (input) => commandBus.execute(SetAthleteTargetModeToken, input),
-      getCompetitionState: async (input) => {
-        const state = await queryBus.execute(GetCompetitionStateToken, {
-          competitionId: input.competitionId,
-        });
-        return { ...state, timer: { ...state.timer, running: timerService.sample(state.id)?.running === true } };
-      },
+      getCompetitionState: (input) => readCompetitionState(input.competitionId),
       getCompetitionTypes: async () => {
         return await queryBus.execute(GetCompetitionTypesToken, undefined);
       },
@@ -176,6 +173,11 @@ export const competitionModule = defineModule({
 
     ipcRouter.register(competitionContract, competitionHandlers);
 
-    return { eventForwarding: competitionEventForwarding };
+    const stopFollowing = followCompetitionState({
+      eventBus,
+      competitions: competitionRepository,
+      readState: readCompetitionState,
+    });
+    return { eventForwarding: competitionEventForwarding, dispose: stopFollowing };
   },
 });
