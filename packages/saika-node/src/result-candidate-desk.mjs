@@ -312,7 +312,7 @@ function queueText({ progress, requestedByPersonId, predecessor, actions }) {
 }
 
 const usage =
-  'Use --enrollment FILE with input/create/cancel/approve/issue/post/certify --command FILE, review --job ID, queue --job ID [--format text|json], inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, attach-posting --scope FILE --command FILE --file ORIGINAL, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.';
+  'Use --enrollment FILE with input/create/cancel/approve/issue/post/certify --command FILE, review --job ID, queue --job ID [--format text|json], inspect --candidate ID, export --candidate ID --output FILE, published-export --publication ID --output FILE, attach-posting --scope FILE --command FILE --file ORIGINAL, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.';
 
 runCli(import.meta.url, async () => {
   const { action, values } = readAction(
