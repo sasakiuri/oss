@@ -14,14 +14,6 @@ describe('windowContract', () => {
     expect(queries).toHaveLength(1);
   });
 
-  it('has the expected channel names configured', () => {
-    expect(windowContract.channels.toggleFullscreen).toBe('command:toggleFullscreen');
-    expect(windowContract.channels.minimize).toBe('command:minimize');
-    expect(windowContract.channels.maximize).toBe('command:maximize');
-    expect(windowContract.channels.close).toBe('command:close');
-    expect(windowContract.channels.getWindowState).toBe('query:getWindowState');
-  });
-
   it('toggleFullscreen is a command with void input', () => {
     const proc = windowContract.procedures.toggleFullscreen;
     expect(proc.kind).toBe('command');

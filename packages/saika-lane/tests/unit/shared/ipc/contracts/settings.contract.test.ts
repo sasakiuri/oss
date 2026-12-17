@@ -24,15 +24,6 @@ describe('settingsContract', () => {
     expect(queries).toHaveLength(4);
   });
 
-  it('has the expected channel names configured', () => {
-    expect(settingsContract.channels.saveConnectionSettings).toBe('settings:save-connection-settings');
-    expect(settingsContract.channels.saveUserPreferences).toBe('settings:save-user-preferences');
-    expect(settingsContract.channels.getUserPreferences).toBe('settings:get-user-preferences');
-    expect(settingsContract.channels.saveAppSettings).toBe('settings:save-app-settings');
-    expect(settingsContract.channels.getAppSettings).toBe('settings:get-app-settings');
-    expect(settingsContract.channels.getSettingsFileInfo).toBe('settings:get-settings-file-info');
-  });
-
   it('saveConnectionSettings input schema accepts valid data', () => {
     const schema = settingsContract.procedures.saveConnectionSettings.input;
     const result = schema.safeParse({

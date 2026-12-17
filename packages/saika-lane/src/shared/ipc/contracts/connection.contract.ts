@@ -78,19 +78,12 @@ const GetDevicesByManufacturerDtoSchema = z.object({
 // ============================================================
 
 export const connectionContract = defineContract('connection', {
-  connect: command(ConnectInputSchema, ConnectResponseSchema, {
-    channel: 'usb:connect',
-  }),
-  disconnect: command(DisconnectInputSchema, CommandResponseSchema, {
-    channel: 'usb:disconnect',
-  }),
-  listPorts: query(queryResponseSchema(ListPortsDtoSchema), {
-    channel: 'usb:listPorts',
-  }),
+  connect: command(ConnectInputSchema, ConnectResponseSchema),
+  disconnect: command(DisconnectInputSchema, CommandResponseSchema),
+  listPorts: query(queryResponseSchema(ListPortsDtoSchema)),
   getDevicesByManufacturer: query(
     GetDevicesByManufacturerInputSchema,
     queryResponseSchema(GetDevicesByManufacturerDtoSchema),
-    { channel: 'usb:getDevicesByManufacturer' },
   ),
 });
 
