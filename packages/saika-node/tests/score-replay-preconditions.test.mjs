@@ -13,7 +13,12 @@ import test from 'node:test';
 import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { createReplay, readReplay, replayRequest } from '../src/records/replay/score-replay-store.mjs';
+import {
+  createReplay,
+  readReplay,
+  readReplayRequest,
+  replayRequest,
+} from '../src/records/replay/score-replay-store.mjs';
 import { encodedKey } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
@@ -210,6 +215,18 @@ test('each operation is read in one request format, and a request outside both i
   assert.throws(() => w.send({ ...w.request('NextFrame', w.next(0), '1'), schemaVersion: '2.0' }), {
     code: 'REPLAY_COMMAND_REQUIRED',
   });
+});
+
+test('a request line that is not a replay request is read as a wire command, also when it is no JSON object', () => {
+  // A line names no replay operation unless it parses as an object that does: the wire command reader answers it,
+  // as it answers an array or a command of an unknown version.
+  for (const [line, code] of [
+    ['{', 'INVALID_JSON'],
+    ['{"operation":', 'INVALID_JSON'],
+    ['null', 'UNSUPPORTED_VERSION'],
+    ['[]', 'UNSUPPORTED_VERSION'],
+  ])
+    assert.throws(() => readReplayRequest(Buffer.from(line)), { status: 400, code }, line);
 });
 
 test('only a creation names a cell that does not exist yet; other commands need the cell or the venue', (t) => {

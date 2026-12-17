@@ -391,8 +391,13 @@ function apply(db, archive, command, session) {
  */
 export function readReplayRequest(bytes) {
   /** @type {any} A request in the replay's own format is checked field by field below. */
-  const cmd = parseWireJson(bytes);
-  if (!replayFormat.includes(cmd.operation)) {
+  let cmd = null;
+  try {
+    cmd = parseWireJson(bytes);
+  } catch {
+    // Not JSON: no replay request. The wire command reader refuses it.
+  }
+  if (!replayFormat.includes(cmd?.operation)) {
     const request = readCommand(bytes);
     check(wireFormat.includes(request.operation), 'REPLAY_COMMAND_REQUIRED');
     return request;
