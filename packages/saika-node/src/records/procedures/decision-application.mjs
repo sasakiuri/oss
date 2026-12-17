@@ -6,16 +6,14 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
-import { withdrawalBasisCurrent } from '../archive/archive-selection-withdrawal.mjs';
 import { appliedReceipt, procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { decisionEffect } from './decision-effects.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
-import { officeCopyInspectionTime, verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
-import { checkOfficeHallRelease } from './office-hall-return.mjs';
-import { recordRosterDisposition } from './office-roster-ruling.mjs';
+import { verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
+import { checkAppliedPapers, checkPapersBeforeApplication, confirmPapers } from './paper-extensions.mjs';
 import {
   changeCase,
   recordCommand,
@@ -163,7 +161,7 @@ export function applyDecisionEffects(context) {
       ),
     'APPLICATION_STATUS_STALE',
   );
-  recordRosterDisposition(context, receiptIds);
+  confirmPapers(context, receiptIds);
   recordActor();
   return recordConfirmedApplication(context, decisionId, outbox, status, receiptIds, { pendingTargetIds: [] });
 }
@@ -294,70 +292,6 @@ function applyLocalProcedure(
   return [entry.receiptId];
 }
 
-/** Requires a receipt to cite the filed paper `digest` among the given evidence kinds. */
-function citesPaper(receipt, digest, kinds, code) {
-  requireValue(
-    receipt.evidenceRefs.some((ref) => kinds.includes(ref.kind) && ref.digest === digest),
-    code,
-  );
-}
-
-/**
- * The paper extensions of a manual outcome, checked when its owner records an APPLIED reconciliation: what the
- * receipt must show (`applied`) and, for extensions served on the parties, the code refusing an application before
- * every required recipient has received the decision (`noticeCode`). Drafting admits at most one served extension
- * on an effect, since each one's draft check refuses the others; a hall return can accompany it and is checked
- * first.
- * @type {{ key: string, applied?: (paper: any, context: any) => void, noticeCode?: string }[]}
- */
-const manualPapers = [
-  {
-    key: 'officeHallReturn',
-    applied: (paper, { cmd, decision, effect, policy, receipt, verifyEvidence }) =>
-      checkOfficeHallRelease(cmd.workspaceId, decision, effect, policy.officeHallReturnRule, receipt, verifyEvidence),
-  },
-  {
-    key: 'selectionWithdrawal',
-    applied: (paper, { receipt }) =>
-      citesPaper(receipt, paper.revisedListDigest, ['DOCUMENT'], 'SELECTION_WITHDRAWAL_REVISED_LIST_REQUIRED'),
-    noticeCode: 'SELECTION_WITHDRAWAL_NOTICE_REQUIRED',
-  },
-  {
-    key: 'entryCategoryCorrection',
-    applied: (paper, { receipt }) =>
-      citesPaper(receipt, paper.revisedDigest, ['DOCUMENT'], 'ENTRY_CATEGORY_REVISED_PAPER_REQUIRED'),
-    noticeCode: 'ENTRY_CATEGORY_NOTICE_REQUIRED',
-  },
-  {
-    key: 'officeCopyDelivery',
-    applied(change, { cmd, db, decision, observed }) {
-      if (change.correction)
-        requireValue(
-          officeCopyInspectionTime(db, cmd.workspaceId, decision) <= observed,
-          'OFFICE_COPY_CORRECTION_REQUIRED',
-        );
-      requireValue(
-        Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
-        'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
-      );
-    },
-    noticeCode: 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
-  },
-  { key: 'officeRosterChange', noticeCode: 'ROSTER_RULING_NOTICE_REQUIRED' },
-  { key: 'officeTimetableReview', noticeCode: 'OFFICE_TIMETABLE_NOTICE_REQUIRED' },
-  {
-    key: 'officePostponement',
-    applied: (paper, { receipt }) =>
-      citesPaper(
-        receipt,
-        paper.revisedTimetableDigest,
-        ['DOCUMENT', 'SIGNED_MINUTES'],
-        'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
-      ),
-    noticeCode: 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
-  },
-];
-
 function manualOutcome(
   { db, cmd, actor, decision, current, policy, status, outbox, get, save, verifyEvidence, recordActor, now },
   { issuedRevision, issuedDigest },
@@ -373,10 +307,7 @@ function manualOutcome(
   const records = `FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
     AND json_extract(record,'$.decisionId')=?`;
   const keys = [cmd.workspaceId, current.caseId, decisionId];
-  if (effects[0].payload.selectionWithdrawal && (confirming || cmd.payload.receipt.status === 'APPLIED')) {
-    const check = get('selection-withdrawals', decisionId);
-    requireValue(withdrawalBasisCurrent(db, cmd.workspaceId, check), 'SELECTION_WITHDRAWAL_STANDINGS_REVIEW_REQUIRED');
-  }
+  checkPapersBeforeApplication({ cmd, db, decision, confirming, get });
   if (confirming) {
     const applied = db
       .prepare(
@@ -419,22 +350,10 @@ function manualOutcome(
       422,
     );
     const observed = Date.parse(attestation.observedAt);
-    const papers = manualPapers.filter(({ key }) => manualEffect.payload[key]);
-    for (const { key, applied } of papers)
-      applied?.(manualEffect.payload[key], {
-        cmd,
-        db,
-        decision,
-        effect: manualEffect,
-        policy,
-        receipt,
-        observed,
-        verifyEvidence,
-      });
-    const notice = papers.find((paper) => paper.noticeCode);
-    if (notice) {
+    // Whether every required recipient had received the decision when the application was observed.
+    const served = () => {
       const pin = get('decision-notice-policy', decisionId);
-      const served = new Set(
+      const received = new Set(
         status.noticeIds.flatMap((id) => {
           const sent = get('notices', id);
           return sent.service?.event === 'RECEIVED' && Date.parse(sent.fact.occurredAt) <= observed
@@ -442,13 +361,13 @@ function manualOutcome(
             : [];
         }),
       );
-      requireValue(
+      return (
         status.noticeState === 'RECIPIENTS_CONFIRMED' &&
-          pin.recipientsKnown &&
-          pin.requiredRecipients.every((id) => served.has(id)),
-        notice.noticeCode,
+        pin.recipientsKnown &&
+        pin.requiredRecipients.every((id) => received.has(id))
       );
-    }
+    };
+    checkAppliedPapers({ cmd, db, decision, effect: manualEffect, policy, receipt, observed, verifyEvidence }, served);
   } else
     requireValue(receipt.resultingRevision === null && !receipt.manualReconciliation, 'APPLICATION_RECEIPT_MISMATCH');
   const effectRecords = records + " AND json_extract(record,'$.effectId')=?";

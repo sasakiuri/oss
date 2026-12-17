@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { containsScope } from '../../procedure-validation.mjs';
+import { containsScope, soleCaseOutcome } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
@@ -57,22 +57,20 @@ function previousRulings(db, workspace, meet, scope, round, publication, asIssue
   return { withdrawals, previous, previousUnderReview };
 }
 
-export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy, bundle, now, asIssued) {
+/**
+ * Checks the papers of a selection withdrawal on the proposal's single manual outcome and returns the register entry.
+ * `excluded` names the papers that may not accompany it on the effect (drafting and issuance); an issued decision's
+ * papers are read with none. `asIssued` is the decision ID when the papers are read again for an issued decision.
+ */
+export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy, bundle, now, excluded, asIssued) {
   const rule = policy.selectionWithdrawalRule;
   const [effect] = proposal.effects;
   const change = effect.payload.selectionWithdrawal;
   requirePaper(
     rule &&
       change &&
-      proposal.effects.length === 1 &&
-      effect.kind === 'MANUAL_OUTCOME_ONLY' &&
-      effect.target.targetKind === 'PROCEDURE' &&
-      effect.target.targetId === proposal.caseId &&
-      !effect.payload.entryCategoryCorrection &&
-      !effect.payload.officeCopyDelivery &&
-      !effect.payload.officeRosterChange &&
-      !effect.payload.officeTimetableReview &&
-      !effect.payload.officePostponement &&
+      soleCaseOutcome(proposal, proposal.caseId) &&
+      !excluded.some((key) => effect.payload[key]) &&
       proposal.ruleRefs.some((r) => isDeepStrictEqual(r, rule.ruleRef)),
     'SELECTION_WITHDRAWAL_RULE_REQUIRED',
   );
@@ -234,6 +232,7 @@ function readWithdrawal(db, identity, decisionId) {
     policy,
     bundle,
     decision.issuedAt.recordedAt,
+    [],
     decisionId,
   );
   const stored = row.value;

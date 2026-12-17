@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
-import { containsScope } from '../../procedure-validation.mjs';
+import { containsScope, soleCaseOutcome } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
@@ -163,7 +163,8 @@ export function recordRosterDisposition(
   });
 }
 
-export function checkOfficeRosterRuling(db, blobs, actor, current, proposal, policy, bundle, external) {
+/** `excluded` names the papers that may not accompany the roster change on its effect. */
+export function checkOfficeRosterRuling(db, blobs, actor, current, proposal, policy, bundle, external, excluded) {
   const [effect] = proposal.effects;
   const rule = policy.officeRosterRule;
   if (!rule && !proposal.effects.some((e) => e.payload.officeRosterChange)) return;
@@ -173,13 +174,8 @@ export function checkOfficeRosterRuling(db, blobs, actor, current, proposal, pol
     !change ||
     external ||
     current.caseKind !== 'ELIGIBILITY' ||
-    proposal.effects.length !== 1 ||
-    effect.kind !== 'MANUAL_OUTCOME_ONLY' ||
-    effect.target.targetKind !== 'PROCEDURE' ||
-    effect.target.targetId !== current.caseId ||
-    effect.payload.officeTimetableReview ||
-    effect.payload.officePostponement ||
-    effect.payload.officeCopyDelivery ||
+    !soleCaseOutcome(proposal, current.caseId) ||
+    excluded.some((key) => effect.payload[key]) ||
     !proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule.ruleRef))
   )
     throw new ApiError(409, 'ROSTER_RULING_SOURCE_REQUIRED');

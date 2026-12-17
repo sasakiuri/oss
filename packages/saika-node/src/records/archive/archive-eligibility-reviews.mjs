@@ -119,7 +119,7 @@ export function readEligibilityReviews(db, identity, { decisionId, entryId }) {
   const blobs = new BlobStore(db, { readOnly: true });
   const correction =
     /** @type {ManualOutcome} */ (effect).payload.entryCategoryCorrection &&
-    readEntryCategoryCorrection(db, blobs, workspaceId, proposal, policy);
+    readEntryCategoryCorrection(db, blobs, workspaceId, proposal, policy, []);
   const filings = [];
   for (const row of rows.iterate(workspaceId, meetId, decisionId, entryId)) {
     const receipt = JSON.parse(row.record);
