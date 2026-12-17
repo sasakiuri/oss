@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { QualificationRecoveryShotPayload } from '@sasakiuri/saika-protocol/QualificationRecovery';
+import {
+  parseScoringGaugeProfileId,
+  parseTargetScoringProfileId,
+  type ScoringGaugeProfileId,
+} from '@sasakiuri/saika-rules';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
@@ -11,7 +16,6 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { requiredText, validDate } from '@/main/shared-infra/validation';
-import { parseScoringGaugeProfileId, parseTargetScoringProfileId, type ScoringGaugeProfileId } from '@/shared/target';
 
 import type {
   ApplyQualificationRecoveryAdjudicationInput,

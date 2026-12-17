@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 
 import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
@@ -10,7 +11,6 @@ import {
   getPrevZoomMode,
 } from '@/renderer/presentation/utils/zoomModes';
 import type { Discipline } from '@/shared/ipc/contracts';
-import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE } from '@/shared/target';
 
 describe('ZOOM_MODE_SEQUENCE', () => {
   it('contains 5 modes', () => {

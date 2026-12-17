@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { type TargetZoneConfig, getTargetZoneConfig } from './targetColors';
+import { MAX_LABEL_SCORE, TARGET_COLORS } from './targetColors';
 import type { TargetGeometry } from './targetGeometry';
 
 const SCORE_LABEL_FONT = 'bold 16px sans-serif';
@@ -11,9 +11,9 @@ function drawScoreLabels(
   ctx: CanvasRenderingContext2D,
   centerX: number,
   centerY: number,
-  radii: Record<number, number>,
+  radii: Readonly<Record<number, number>>,
   scale: number,
-  config: TargetZoneConfig,
+  aimingBlackFromScore: number,
 ): void {
   ctx.font = SCORE_LABEL_FONT;
   ctx.textAlign = 'center';
@@ -21,7 +21,7 @@ function drawScoreLabels(
 
   const scores = Object.keys(radii)
     .map(Number)
-    .filter((score) => score <= config.maxLabelScore)
+    .filter((score) => score <= MAX_LABEL_SCORE)
     .sort((a, b) => a - b);
   for (const score of scores) {
     const currentRadius = (radii[score] ?? 0) * scale;
@@ -35,7 +35,7 @@ function drawScoreLabels(
 
     // Text color based on zone coloring
     const textColor =
-      score < config.innerZoneStartScore ? config.colors.outerRings.labelText : config.colors.innerRings.labelText;
+      score < aimingBlackFromScore ? TARGET_COLORS.outerRings.labelText : TARGET_COLORS.innerRings.labelText;
     ctx.fillStyle = textColor;
 
     // Draw in 4 directions
@@ -61,7 +61,6 @@ export function drawTarget(
   ctx.fillStyle = '#1E1E1E';
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
-  const config = getTargetZoneConfig(geometry.discipline);
   const radii = geometry.ringRadii;
 
   // Draw rings from outside to inside
@@ -72,16 +71,16 @@ export function drawTarget(
   ringScores.forEach((score) => {
     const radius = (radii[score] ?? 0) * scale;
 
-    // Zone-based coloring (unified across all disciplines)
+    // Zone-based coloring: the aiming black comes from the face
     if (score >= 10) {
-      ctx.fillStyle = config.colors.innerTen.fill;
-      ctx.strokeStyle = config.colors.innerTen.stroke;
-    } else if (score >= config.innerZoneStartScore) {
-      ctx.fillStyle = config.colors.innerRings.fill;
-      ctx.strokeStyle = config.colors.innerRings.stroke;
+      ctx.fillStyle = TARGET_COLORS.innerTen.fill;
+      ctx.strokeStyle = TARGET_COLORS.innerTen.stroke;
+    } else if (score >= geometry.aimingBlackFromScore) {
+      ctx.fillStyle = TARGET_COLORS.innerRings.fill;
+      ctx.strokeStyle = TARGET_COLORS.innerRings.stroke;
     } else {
-      ctx.fillStyle = config.colors.outerRings.fill;
-      ctx.strokeStyle = config.colors.outerRings.stroke;
+      ctx.fillStyle = TARGET_COLORS.outerRings.fill;
+      ctx.strokeStyle = TARGET_COLORS.outerRings.stroke;
     }
 
     // Draw ring
@@ -99,8 +98,8 @@ export function drawTarget(
     ctx.stroke();
   });
 
-  // Draw score labels (unified across all disciplines)
+  // Draw score labels
   if (options?.showLabels !== false) {
-    drawScoreLabels(ctx, centerX, centerY, radii, scale, config);
+    drawScoreLabels(ctx, centerX, centerY, radii, scale, geometry.aimingBlackFromScore);
   }
 }
