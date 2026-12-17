@@ -99,9 +99,9 @@ HTTP tests start their own Node through `tests/support/node-harness.mjs`, and
 appointed official.
 
 Golden tests pin released values: MQTT topics and command actions in Protocol,
-Lane error codes and settings parse results, Director digests and migrated
-schema, Saika Node's ledger schema, self-hashed source digests and per-permission
-access, and Docs HTML. A failing golden test means a released contract changed;
+Lane error codes, settings parse results and migrated schema, Director digests and
+migrated schema, Saika Node's ledger schema, self-hashed source digests and
+per-permission access, and Docs HTML. A failing golden test means a released contract changed;
 update the expected value only when that change is intended.
 
 Vitest and React Testing Library checks use the optional presets from
@@ -343,6 +343,13 @@ Common additions touch a fixed set of places:
   evidence catalog (`operational-archives/infra/evidenceSectionQueries.ts`) or an entry
   with its reason in `tablesOutsideEvidence`; `evidenceSectionQueries.test.ts` fails
   until it has one.
+- **Lane migration**: add the next numbered file under
+  `src/main/shared-infra/sqlite/migrations/` and register it in `index.ts`. It may
+  import only `./Migration`, Node.js built-ins by their `node:` specifier, `zod` and
+  `better-sqlite3`. Append its entry (version, name, file, SHA-256) to the `migrations`
+  list in `tests/unit/shared-infra/sqlite/published-migrations.json` and refresh
+  `migrated-schema.txt` by running `PublishedMigrations.test.ts` with `vitest -u`.
+  Never edit a published migration or `SessionSchema.ts`.
 - **Saika Node ledger migration**: add the next numbered file under
   `packages/saika-node/src/ledger/migrations/` and register it in
   `src/ledger/schema.mjs`. It may import only Node.js built-ins and
@@ -372,8 +379,8 @@ Common additions touch a fixed set of places:
 - **Lane target device**: add the definition to `src/shared/target/targetDevices.ts`
   and to the lists in `tests/unit/shared/target/targetDevices.test.ts`. A device that
   offers a serial connection names its `protocol` (the session that opens the port and
-  delimits whole records) and its `adapter` (which converts one record into a shot); a
-  device with neither is a definition only. A new wire protocol is a `TargetProtocol`
+  delimits whole records) and its `adapter` (which decodes one record into its impact
+  point, device score and mode); a device with neither is a definition only. A new wire protocol is a `TargetProtocol`
   under `src/main/modules/connection/infra/usb/`, added to
   `TargetProtocolRegistry.createDefault`; a new record format is an `ITargetAdapter` in
   `src/main/modules/target/adapters/`, added to the adapter table in `target.module.ts`.
