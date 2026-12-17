@@ -166,6 +166,23 @@ export function recordCommand(store, w, id, actor, commandId, bytes, at = new Da
 }
 
 /** @param {DeliberationStore} store */
+/**
+ * What applying a decision writes in its own case: its status, the case's procedure records and the command as
+ * received. `at` is when the command is recorded (default: when it is) and `evidenceScope` the scope the evidence a
+ * receipt cites is read in.
+ * @param {DeliberationStore} store
+ */
+export function applicationRecords(store, { w, actor, cmd, bytes, rid, caseId, get }, { at, evidenceScope }) {
+  return {
+    status: get('decision-status', rid),
+    save: (kind, id, version, body) => saveRecord(store, w, caseId, kind, id, version, body, actor),
+    saveNext: (kind, id, body) => saveNextRecord(store, w, caseId, kind, id, body, actor),
+    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes, at),
+    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, evidenceScope),
+  };
+}
+
 export function hasOpenAppeal(store, w, meetId, decisionId) {
   return !!store.db
     .prepare(

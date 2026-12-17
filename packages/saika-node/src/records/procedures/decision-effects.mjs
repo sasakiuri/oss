@@ -43,6 +43,15 @@ function localTargetsCurrent(store, w, proposal, current) {
   );
 }
 
+/** A decision of manual outcomes on the decided case alone closes it once applied and served. */
+function manualOutcomesOnCase({ current, decision: { proposal } }) {
+  return (
+    proposal.affectedTargets.length === 1 &&
+    proposal.affectedTargets[0].targetId === current.caseId &&
+    proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY')
+  );
+}
+
 /**
  * @typedef {object} DecisionEffect
  * @property {string} name The effect kind, or the procedure the entry stands for.
@@ -54,10 +63,24 @@ function localTargetsCurrent(store, w, proposal, current) {
  *   application, besides the effects.
  * @property {(store: DeliberationStore, application: any) => any} [apply] Records or confirms the application.
  *   Default: the shared application of decision-application.mjs.
+ * @property {RegisterApplication} [register] The shared application records the effect, the proposal's only one, in
+ *   a register entry of the decided case.
+ * @property {(store: DeliberationStore) => boolean} [available] Whether this Node can apply the effect kind.
+ *   Default: it can.
  * @property {(closure: { current: any, decision: any, outbox: any, venueResults: any }) => boolean} closable
  *   Whether the case may close on the applied and served decision.
  * @property {bigint} [appliedRevisions] The case revisions that applying the decision adds to the decided case.
  *   Closure requires the case at the issued revision plus these. Default: none.
+ *
+ * @typedef {object} RegisterApplication
+ * @property {string} kind The procedure record kind of the register.
+ * @property {(effect: any) => string} entryId The register entry of the effect.
+ * @property {(effect: any, current: any) => object} event The fields of the application event besides the decision,
+ *   proposal, target set and effect, in their stored order.
+ * @property {(effect: any) => object} [patch] What applying the effect sets in the case. Default: nothing.
+ * @property {(effect: any, current: any) => boolean} [open] Whether the case still awaits the application, besides
+ *   its revision. Default: it does.
+ * @property {string} conflictCode Refuses a register entry of the same ID with another event.
  */
 
 /** @type {DecisionEffect[]} */
@@ -65,6 +88,8 @@ const decisionEffects = [
   {
     name: 'AUTHORIZE_TIME_RELIEF',
     selects: firstEffect('AUTHORIZE_TIME_RELIEF'),
+    // Time relief is applied to the attempt clocks of the registered exhibition score sheet.
+    available: (store) => !!store.exhibitionClocks,
     targetsCurrent(store, w, proposal, current) {
       if (!store.exhibitionClocks?.owns(proposal)) return false;
       const filed = procedureRecord(store.db, w, 'exhibition-clock-papers', proposal.proposalId);
@@ -137,6 +162,16 @@ const decisionEffects = [
     name: 'SET_APPEAL_DISPOSITION',
     selects: firstEffect('SET_APPEAL_DISPOSITION'),
     targetsCurrent: localTargetsCurrent,
+    register: {
+      kind: 'remand-register',
+      entryId: (effect) => effect.effectId,
+      event: (effect, current) => ({
+        appealCaseId: current.caseId,
+        targetDecisionId: effect.payload.targetDecisionId,
+        rehearingCaseId: effect.payload.remand.rehearingCaseId,
+      }),
+      conflictCode: 'REFERRAL_ID_CONFLICT',
+    },
     appliedRevisions: 1n,
     closable: ({ current, decision: { proposal } }) =>
       proposal.effects.length === 1 &&
@@ -144,16 +179,52 @@ const decisionEffects = [
       proposal.affectedTargets[0].targetId === current.caseId,
   },
   {
-    // MANUAL_OUTCOME_ONLY, REFERRAL_ONLY and SET_ADMISSIBILITY on the decided case.
+    name: 'REFERRAL_ONLY',
+    selects: firstEffect('REFERRAL_ONLY'),
+    targetsCurrent: localTargetsCurrent,
+    register: {
+      kind: 'referral-register',
+      entryId: (effect) => effect.payload.referralId,
+      event: (effect) => ({
+        referralId: effect.payload.referralId,
+        externalAuthorityName: effect.payload.externalAuthorityName,
+      }),
+      conflictCode: 'REFERRAL_ID_CONFLICT',
+    },
+    closable: manualOutcomesOnCase,
+  },
+  {
+    // The finality of an appeal: whether it is admissible.
+    name: 'SET_ADMISSIBILITY',
+    selects: firstEffect('SET_ADMISSIBILITY'),
+    targetsCurrent: localTargetsCurrent,
+    register: {
+      kind: 'admissibility-register',
+      entryId: (effect) => effect.effectId,
+      event: (effect, current) => ({
+        caseId: current.caseId,
+        appealedDecisionId: current.appealedDecisionId,
+        admissibility: effect.payload.status,
+      }),
+      patch: (effect) => ({ admissibility: effect.payload.status }),
+      open: (effect, current) => current.admissibility === 'UNDECIDED',
+      conflictCode: 'ADMISSIBILITY_RECORD_CONFLICT',
+    },
+    closable: manualOutcomesOnCase,
+  },
+  {
+    // MANUAL_OUTCOME_ONLY on the decided case, and kinds this Node does not apply.
     name: 'LOCAL_PROCEDURE',
     selects: () => true,
     targetsCurrent: localTargetsCurrent,
-    closable: ({ current, decision: { proposal } }) =>
-      proposal.affectedTargets.length === 1 &&
-      proposal.affectedTargets[0].targetId === current.caseId &&
-      proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY'),
+    closable: manualOutcomesOnCase,
   },
 ];
+
+/** Whether this Node can apply decisions of the effect kind. */
+export function appliesEffect(store, kind) {
+  return decisionEffects.find((effect) => effect.name === kind)?.available?.(store) ?? true;
+}
 
 /** The entry that decides a proposal. */
 export function decisionEffect(proposal) {
