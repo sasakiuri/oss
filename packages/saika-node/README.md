@@ -2318,8 +2318,10 @@ Run the package scripts from the repository root, for example
   `SAIKA_TEST_WORKDIR` when it is set.
 - Command-line tools run their `main` through `runCli` (`src/app/cli.mjs`), which
   prints a failure as one line and exits with code 1. A desk whose first argument
-  names an action lists each action's options for `readAction`, which refuses any
-  other command line with the desk's usage line.
+  names an action keeps one action table: each action's options for `readAction`,
+  which refuses any other command line with the desk's usage line, and its handler.
+  A desk reads a reviewed command file with `readReviewedCommand` and checks its
+  operation and workspace with `reviewedFor` (`src/client/office-client.mjs`).
 - Signed statements sign and verify detached Ed25519 signatures with
   `src/records/evidence/signed-statement.mjs`. Each statement keeps its own frame
   and signature encoding, and states whether it reads signature text exactly or as
@@ -2342,7 +2344,8 @@ paths do not change. The library modules are in layers:
   request identity.
 - `http/`: the HTTPS server and its route table.
 - `client/`: the office client used by the desk tools, including the step that
-  attaches a desk's local original (`office-upload.mjs` `attachOriginal`).
+  attaches a desk's local original (`office-upload.mjs` `attachOriginal`) and the
+  publication status checks (`publication-checks.mjs`).
 
 The archive tool `archive.mjs` holds only its command table. Archives themselves
 (create, inspect, verify, restore) are `records/archive/archive-snapshot.mjs`, and each
@@ -2352,7 +2355,9 @@ runs on the live ledger inside a command. `records/results/result-renderers.mjs`
 describes the frozen result renderers and how to read what they produced;
 `director-publication-source.mjs` and `native-publication-reader.mjs` read issued
 publications from a registered Director database and from this ledger.
-`ledger/private-directory.mjs` publishes private output directories.
+`ledger/private-directory.mjs` publishes private output directories. The score replay
+store is `records/replay/score-replay-store.mjs`; `score-replay.mjs` and
+`score-replay-desk.mjs` open it.
 
 `.dependency-cruiser.cjs` enforces the directions: the ledger and the office client
 import no other layer, records import neither `app/` nor `http/`, HTTP reaches
@@ -2378,9 +2383,15 @@ receive the store and use its ledger, collaborators, owner identity and clock:
   official's appointments against it and `procedure-context.mjs` builds the checked
   context of a command or read.
 - `decision-effects.mjs` has one entry per decision effect for issuance (whether the
-  targets are still current), the outbox, application and closure. Drafting checks
-  the kinds in `proposals.mjs` in a fixed order, which decides the refusal a proposal
-  receives.
+  targets are still current), the outbox, application and closure. An entry whose
+  application is a register entry of the decided case states its register. Drafting
+  checks the kinds in `proposals.mjs` in a fixed order, which decides the refusal a
+  proposal receives.
+- `paper-extensions.mjs` lists the papers a manual outcome's effect can carry, in the
+  order their checks run: the refusal of an external decision, the draft check, the
+  checks at issuance and application, and the notice code of a paper served on the
+  parties. An effect carries at most one exclusive paper; each exclusive paper's check
+  refuses the others.
 - `src/records/cases/procedure-records.mjs` owns the procedure tables: record heads and
   versions, the next version, the decision status, procedure commands and the case
   revisions procedures add.
@@ -2389,7 +2400,8 @@ To add a procedure command, add its protocol declaration, an entry in
 `procedure-operations.mjs` and, for a new procedure function, its rules in
 `procedure-functions.mjs`. To apply a new effect kind, add its entry to
 `decision-effects.mjs`, its owner binding to `records/authority/effect-owners.mjs`
-and its draft check to `proposals.mjs`.
+and its draft check to `proposals.mjs`. To add a paper of a manual outcome, add its
+entry to `paper-extensions.mjs` at the position where its draft check runs.
 
 ### Ledger schema
 
