@@ -8,9 +8,16 @@ import { EstComplaintSignalControl } from '@/renderer/presentation/components/Es
 import type { IncidentReportDialogProps } from '@/renderer/presentation/components/IncidentReportDialogProps';
 import { QualificationMalfunctionSignalControl } from '@/renderer/presentation/components/QualificationMalfunctionSignalControl';
 import { RangeOfficerRequestControl } from '@/renderer/presentation/components/RangeOfficerRequestControl';
+import { useEventSubscriptions } from '@/renderer/presentation/hooks/useEventSubscriptions';
+import { useMqttStore } from '@/renderer/presentation/stores/mqttStore';
+
+import { emit, installMockElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { stubShotAudio } from '../../../../helpers/shotAudio';
 
 const mqtt = vi.hoisted(() => ({
   getMqttStatus: vi.fn(),
+  getDirectorMembership: vi.fn(() => new Promise(() => undefined)),
+  getSafetyState: vi.fn(() => new Promise(() => undefined)),
   getRangeOfficerRequest: vi.fn(),
   requestRangeOfficer: vi.fn(),
   clearRangeOfficerRequest: vi.fn(),
@@ -24,6 +31,7 @@ const mqtt = vi.hoisted(() => ({
 }));
 
 vi.mock('@/renderer/services/mqttService', () => ({ mqttService: mqtt }));
+vi.mock('@/assets/sounds/shot.wav', () => ({ default: 'mock-shot-sound.wav' }));
 
 const base = {
   schemaVersion: 1 as const,
@@ -151,6 +159,7 @@ describe.each(cases)('$name dialog', (dialog) => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    useMqttStore.setState({ status: 'connected', error: null });
     mqtt.getMqttStatus.mockResolvedValue({ status: 'connected' });
     mqtt.getEstComplaintContext.mockRejectedValue(new Error('no preview'));
     mqtt[dialog.get].mockResolvedValue(dialog.idle);
@@ -158,11 +167,10 @@ describe.each(cases)('$name dialog', (dialog) => {
     mqtt[dialog.clear].mockResolvedValue(dialog.idle);
   });
 
-  it('reads the signal and the MQTT status on mount and each time it opens', async () => {
+  it('reads the signal on mount and each time it opens', async () => {
     const props = { onClose: vi.fn(), onActiveChange: vi.fn() };
     const { rerender } = render(<Dialog isOpen={false} {...props} />);
     await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledTimes(1));
-    expect(mqtt.getMqttStatus).toHaveBeenCalledTimes(1);
 
     rerender(<Dialog isOpen {...props} />);
     await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledTimes(2));
@@ -170,22 +178,20 @@ describe.each(cases)('$name dialog', (dialog) => {
     rerender(<Dialog isOpen {...props} />);
 
     await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledTimes(3));
-    expect(mqtt.getMqttStatus).toHaveBeenCalledTimes(3);
   });
 
   it('reads once when it mounts already open', async () => {
     render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledOnce());
     await act(async () => {});
 
     expect(mqtt[dialog.get]).toHaveBeenCalledOnce();
-    expect(mqtt.getMqttStatus).toHaveBeenCalledOnce();
   });
 
   it('keeps a declaration that completes while an older read is still pending', async () => {
     const props = { onClose: vi.fn(), onActiveChange: vi.fn() };
     const { rerender } = render(<Dialog isOpen={false} {...props} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledOnce());
     const staleRead = deferred<object>();
     mqtt[dialog.get].mockReturnValueOnce(staleRead.promise);
     rerender(<Dialog isOpen {...props} />);
@@ -211,23 +217,41 @@ describe.each(cases)('$name dialog', (dialog) => {
 
   it('shows the stored-on-Lane notice for an active signal only while MQTT is disconnected', async () => {
     mqtt[dialog.get].mockResolvedValue(dialog.active);
-    mqtt.getMqttStatus.mockResolvedValue({ status: 'disconnected' });
+    useMqttStore.setState({ status: 'disconnected' });
     const { unmount } = render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
 
     expect(await screen.findByText(stored)).toHaveClass('text-sm text-amber-300');
     unmount();
 
-    mqtt.getMqttStatus.mockResolvedValue({ status: 'connected' });
+    useMqttStore.setState({ status: 'connected' });
     render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
     expect(await screen.findByRole('button', { name: dialog.clearButton })).toBeInTheDocument();
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(stored)).not.toBeInTheDocument();
+  });
+
+  it('updates the stored-on-Lane notice when MQTT connects or drops while it is open', async () => {
+    installMockElectronAPI();
+    stubShotAudio();
+    mqtt[dialog.get].mockResolvedValue(dialog.active);
+    mqtt.getMqttStatus.mockResolvedValue({ status: 'disconnected' });
+    function Lane() {
+      useEventSubscriptions();
+      return <Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />;
+    }
+    render(<Lane />);
+    expect(await screen.findByText(stored)).toBeInTheDocument();
+
+    act(() => emit('mqttStatusChanged', { status: 'connected' }));
+    await waitFor(() => expect(screen.queryByText(stored)).not.toBeInTheDocument());
+    act(() => emit('mqttStatusChanged', { status: 'disconnected' }));
+    expect(await screen.findByText(stored)).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('shows a failed read until a later read succeeds', async () => {
     const props = { onClose: vi.fn(), onActiveChange: vi.fn() };
     const { rerender } = render(<Dialog isOpen={false} {...props} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledTimes(1));
     mqtt[dialog.get].mockRejectedValueOnce(new Error('Signal store unavailable'));
 
     rerender(<Dialog isOpen {...props} />);
@@ -238,11 +262,11 @@ describe.each(cases)('$name dialog', (dialog) => {
     await waitFor(() => expect(screen.queryByText('Signal store unavailable')).not.toBeInTheDocument());
   });
 
-  it('shows the busy label while declaring, then the active signal and a fresh MQTT status', async () => {
+  it('shows the busy label while declaring, then the active signal', async () => {
     const pending = deferred<object>();
     mqtt[dialog.declare].mockReturnValue(pending.promise);
     render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledOnce());
 
     fireEvent.click(screen.getByRole('button', { name: dialog.declareButton }));
 
@@ -251,24 +275,22 @@ describe.each(cases)('$name dialog', (dialog) => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     pending.resolve(dialog.active);
     expect(await screen.findByRole('button', { name: dialog.clearButton })).toBeEnabled();
-    expect(mqtt.getMqttStatus).toHaveBeenCalledTimes(2);
   });
 
   it('shows a failed declaration and enables the form again', async () => {
     mqtt[dialog.declare].mockRejectedValue(new Error('Lane is not ready'));
     render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledOnce());
 
     fireEvent.click(screen.getByRole('button', { name: dialog.declareButton }));
 
     await waitFor(() => errorParagraph('Lane is not ready'));
     expect(screen.getByRole('button', { name: dialog.declareButton })).toBeEnabled();
-    expect(mqtt.getMqttStatus).toHaveBeenCalledOnce();
   });
 
   it('sends the observation the way this dialog normalizes it', async () => {
     render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledOnce());
     mqtt[dialog.declare].mockRejectedValue(new Error('Lane is not ready'));
 
     fireEvent.change(screen.getByLabelText(dialog.textarea), { target: { value: '  Jammed slide  ' } });
@@ -283,7 +305,7 @@ describe.each(cases)('$name dialog', (dialog) => {
 
   it('clears by signal identity, shows a failed clear and empties the draft afterwards', async () => {
     render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
-    await waitFor(() => expect(mqtt.getMqttStatus).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mqtt[dialog.get]).toHaveBeenCalledOnce());
     fireEvent.change(screen.getByLabelText(dialog.textarea), { target: { value: 'Draft' } });
     fireEvent.click(screen.getByRole('button', { name: dialog.declareButton }));
     const clearButton = await screen.findByRole('button', { name: dialog.clearButton });

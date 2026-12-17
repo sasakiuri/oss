@@ -4,6 +4,7 @@ import { useConnectionEvents } from './useConnectionEvents';
 import { useDirectorMembershipEvents } from './useDirectorMembershipEvents';
 import { useFinalCueEvents } from './useFinalCueEvents';
 import { useLogEvents } from './useLogEvents';
+import { useMqttStatusEvents } from './useMqttStatusEvents';
 import { useSafetyStopEvents } from './useSafetyStopEvents';
 import { useSessionEvents } from './useSessionEvents';
 import { useShotEvents } from './useShotEvents';
@@ -26,4 +27,5 @@ export function useEventSubscriptions(): void {
   useCompetitionStateEvents();
   useTimerEvents();
   useLogEvents();
+  useMqttStatusEvents();
 }
