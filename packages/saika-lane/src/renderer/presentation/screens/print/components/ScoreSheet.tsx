@@ -2,13 +2,7 @@
 
 import type { ScoreSheetDto } from '@/shared/ipc/contracts';
 
-import {
-  countShotValues,
-  extractSeriesNumbers,
-  formatShotValue,
-  getSeriesIntegerScore,
-  getSeriesShots,
-} from '../scoreSheetUtils';
+import { countShotValues, formatShotValue } from '../scoreSheetUtils';
 
 import { SeriesTargetCanvas } from './SeriesTargetCanvas';
 
@@ -24,9 +18,9 @@ export function ScoreSheet({ data }: ScoreSheetProps) {
   const formattedDate = `${now.getFullYear()}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getDate().toString().padStart(2, '0')}`;
   const laneDisplay = data.relay > 0 ? `${data.relay}-${data.laneNumber}` : `${data.laneNumber}`;
 
-  const shotValueCounts = countShotValues(data.allShots);
-  const seriesNumbers = extractSeriesNumbers(data.allShots);
-  const displaySeriesCount = Math.max(6, seriesNumbers.length);
+  const allShots = data.series.flatMap((series) => series.shots);
+  const shotValueCounts = countShotValues(allShots);
+  const displaySeriesCount = Math.max(6, data.series.length);
 
   return (
     <div className="score-sheet">
@@ -66,22 +60,18 @@ export function ScoreSheet({ data }: ScoreSheetProps) {
           <div className="summary-row series-row">
             <span className="summary-label">Series:</span>
             <span className="summary-value series-values">
-              {data.seriesScores.map((decimalScore, index) => {
-                const sn = seriesNumbers[index];
-                const intScore = sn !== undefined ? getSeriesIntegerScore(data.allShots, sn) : 0;
-                return (
-                  <span key={index} className="series-score">
-                    {decimalScore > 0 ? (
-                      <>
-                        <span className="decimal-main">{(decimalScore / 10).toFixed(1)}</span>
-                        <span className="integer-sub">({intScore})</span>
-                      </>
-                    ) : (
-                      '-'
-                    )}
-                  </span>
-                );
-              })}
+              {data.series.map((series, index) => (
+                <span key={index} className="series-score">
+                  {series.total > 0 ? (
+                    <>
+                      <span className="decimal-main">{(series.total / 10).toFixed(1)}</span>
+                      <span className="integer-sub">({series.integerTotal})</span>
+                    </>
+                  ) : (
+                    '-'
+                  )}
+                </span>
+              ))}
             </span>
           </div>
 
@@ -105,16 +95,16 @@ export function ScoreSheet({ data }: ScoreSheetProps) {
             </div>
           </div>
         </div>
-        <SeriesTargetCanvas shots={data.allShots} discipline={data.discipline} size={120} sequentialShotNumbers />
+        <SeriesTargetCanvas shots={allShots} discipline={data.discipline} size={120} sequentialShotNumbers />
       </div>
 
       {/* Series details */}
       <div className="score-sheet-series-list">
         {Array.from({ length: displaySeriesCount }, (_, seriesIndex) => {
-          const seriesNumber = seriesNumbers[seriesIndex];
-          const seriesShots = seriesNumber !== undefined ? getSeriesShots(data.allShots, seriesNumber) : [];
-          const intScore = seriesNumber !== undefined ? getSeriesIntegerScore(data.allShots, seriesNumber) : 0;
-          const decimalScore = data.seriesScores[seriesIndex];
+          const series = data.series[seriesIndex];
+          const seriesShots = series?.shots ?? [];
+          const intScore = series?.integerTotal ?? 0;
+          const decimalScore = series?.total;
 
           return (
             <div key={seriesIndex} className={`series-block ${seriesIndex === 6 ? 'series-page-break' : ''}`}>

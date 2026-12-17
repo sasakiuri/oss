@@ -38,7 +38,7 @@ export { competitionContract } from './competition.contract';
 export type { CompetitionStateDto, CompetitionTypeDto } from './competition.contract';
 
 export { reportContract } from './report.contract';
-export type { PrinterDto, ScoreSheetDto, ScoreSheetShotDto } from './report.contract';
+export type { PrinterDto, ScoreSheetDto, ScoreSheetSeriesDto, ScoreSheetShotDto } from './report.contract';
 
 export { eventsContract } from './events.contract';
 export type { ConnectionStatus, ConnectionStatusChangedEventPayload } from './events.contract';

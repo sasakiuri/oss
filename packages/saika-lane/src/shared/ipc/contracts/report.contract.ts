@@ -25,15 +25,23 @@ const GetScoreSheetInputSchema = z.object({
 // ============================================================
 
 const ScoreSheetShotDtoSchema = z.object({
+  /** Position in its series, from 1. */
   shotNumber: z.number(),
   value: z.number(),
   integerValue: z.number(),
-  seriesNumber: z.number(),
   x: z.number().nullable(),
   y: z.number().nullable(),
   /** Target face and scoring gauge the shot was scored with; absent when none was recorded. */
   targetProfileId: z.string().min(1).optional(),
   scoringGaugeProfileId: z.string().min(1).optional(),
+});
+
+/** One printed series: its recorded series number, decimal and integer totals and its shots in order. */
+const ScoreSheetSeriesDtoSchema = z.object({
+  number: z.number().int(),
+  total: z.number().int(),
+  integerTotal: z.number().int(),
+  shots: z.array(ScoreSheetShotDtoSchema),
 });
 
 const ScoreSheetDtoSchema = z.object({
@@ -42,8 +50,8 @@ const ScoreSheetDtoSchema = z.object({
   relay: z.number(),
   playerName: z.string(),
   affiliation: z.string(),
-  allShots: z.array(ScoreSheetShotDtoSchema),
-  seriesScores: z.array(z.number().int()),
+  /** The series in print order. */
+  series: z.array(ScoreSheetSeriesDtoSchema),
   totalScore: z.number().int(),
   totalIntegerScore: z.number(),
   disciplineName: z.string().optional(),
@@ -77,5 +85,6 @@ export const reportContract = defineContract('report', {
 export type OpenPrintWindowInput = z.infer<typeof OpenPrintWindowInputSchema>;
 export type GetScoreSheetInput = z.infer<typeof GetScoreSheetInputSchema>;
 export type ScoreSheetShotDto = z.infer<typeof ScoreSheetShotDtoSchema>;
+export type ScoreSheetSeriesDto = z.infer<typeof ScoreSheetSeriesDtoSchema>;
 export type ScoreSheetDto = z.infer<typeof ScoreSheetDtoSchema>;
 export type PrinterDto = z.infer<typeof PrinterDtoSchema>;

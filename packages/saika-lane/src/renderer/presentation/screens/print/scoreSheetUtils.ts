@@ -17,30 +17,9 @@ export function countShotValues(shots: readonly ScoreSheetShotDto[]): number[] {
 }
 
 /**
- * Return shots for the specified series, sorted by shotNumber in ascending order
- */
-export function getSeriesShots(allShots: readonly ScoreSheetShotDto[], seriesNumber: number): ScoreSheetShotDto[] {
-  return allShots.filter((s) => s.seriesNumber === seriesNumber).sort((a, b) => a.shotNumber - b.shotNumber);
-}
-
-/**
- * Return the integer total score for the specified series
- */
-export function getSeriesIntegerScore(allShots: readonly ScoreSheetShotDto[], seriesNumber: number): number {
-  return getSeriesShots(allShots, seriesNumber).reduce((sum, shot) => sum + shot.integerValue, 0);
-}
-
-/**
  * Format the shot score to 1 decimal place. Returns '-' if undefined
  */
 export function formatShotValue(shot: ScoreSheetShotDto | undefined): string {
   if (!shot) return '-';
   return (shot.value / 10).toFixed(1);
-}
-
-/**
- * Return unique series numbers from allShots in ascending order
- */
-export function extractSeriesNumbers(shots: readonly ScoreSheetShotDto[]): number[] {
-  return [...new Set(shots.map((s) => s.seriesNumber))].sort((a, b) => a - b);
 }

@@ -3,7 +3,7 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import type { Discipline, ScoreSheetDto, ScoreSheetShotDto } from '@/shared/ipc/contracts';
+import type { Discipline, ScoreSheetDto, ScoreSheetSeriesDto, ScoreSheetShotDto } from '@/shared/ipc/contracts';
 
 import type { GetScoreSheetInput } from '../tokens';
 
@@ -46,30 +46,25 @@ export function createGetScoreSheetHandler(
       seriesMap.set(seriesNumber, shots);
     }
 
-    const allShots: ScoreSheetShotDto[] = [];
-    const seriesNumbers = [...seriesMap.keys()].sort((a, b) => a - b);
-    for (const seriesNum of seriesNumbers) {
-      const shots = seriesMap.get(seriesNum);
-      if (!shots) continue;
-
-      shots.forEach((shot, idx) => {
-        allShots.push({
+    const series: ScoreSheetSeriesDto[] = [...seriesMap.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([number, shots]) => {
+        const printed: ScoreSheetShotDto[] = shots.map((shot, idx) => ({
           shotNumber: idx + 1,
           value: shot.score.value,
           integerValue: Math.floor(shot.score.value / 10),
-          seriesNumber: seriesNum,
           x: shot.impactPoint?.x ?? null,
           y: shot.impactPoint?.y ?? null,
           ...(shot.targetProfileId ? { targetProfileId: shot.targetProfileId } : {}),
           ...(shot.scoringGaugeProfileId ? { scoringGaugeProfileId: shot.scoringGaugeProfileId } : {}),
-        });
+        }));
+        return {
+          number,
+          total: printed.reduce((sum, shot) => sum + shot.value, 0),
+          integerTotal: printed.reduce((sum, shot) => sum + shot.integerValue, 0),
+          shots: printed,
+        };
       });
-    }
-
-    // Calculate series scores for the shots included in this print.
-    const seriesScores = seriesNumbers.map((seriesNum) =>
-      (seriesMap.get(seriesNum) ?? []).reduce((sum, shot) => sum + shot.score.value, 0),
-    );
 
     // Integer total
     const totalScore = reportShots.reduce((sum, shot) => sum + shot.score.value, 0);
@@ -81,8 +76,7 @@ export function createGetScoreSheetHandler(
       relay: 0,
       playerName: '',
       affiliation: '',
-      allShots,
-      seriesScores,
+      series,
       totalScore,
       totalIntegerScore,
       disciplineName: session.discipline.displayName,
