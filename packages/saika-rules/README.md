@@ -10,6 +10,10 @@ which capabilities to support and implement the controls, clocks, storage and UI
 Officials remain responsible for classifying incidents and authorizing firing and
 score changes.
 
+Target faces and scoring gauges, which Rule Packs name by ID, are in
+`src/TargetScoringProfile.ts` and `src/ScoringGaugeProfile.ts`; `targetFaceGeometry`
+gives a face's ring, aiming black, outer and gauge diameters.
+
 Public types are in `src/RulePack.ts`. `defineRulePack` validates a supplied pack
 and its capability references before freezing it. `identifyRulePack` returns a
 pack's exact identity (ID, schema version and SHA-256 fingerprint);
