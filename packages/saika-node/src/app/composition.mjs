@@ -2,7 +2,6 @@
 // @ts-check
 import { ArchivedResultInputs } from '../archived-result-inputs.mjs';
 import { AuthorityRegistry } from '../authority-registry.mjs';
-import { openExhibitionClocks } from '../exhibition-timing.mjs';
 import { ArchivedCollectionSeals } from '../records/archive/archive-collection-seals.mjs';
 import { CaseEntries } from '../records/cases/case-entries.mjs';
 import { CaseStore } from '../records/cases/case-store.mjs';
@@ -15,6 +14,7 @@ import { ScheduleProposals } from '../records/office/schedule-proposals.mjs';
 import { ScheduledRuns } from '../records/office/scheduled-runs.mjs';
 import { TechnicalMeetings } from '../records/office/technical-meetings.mjs';
 import { DeliberationStore } from '../records/procedures/deliberation.mjs';
+import { openExhibitionClocks } from '../records/procedures/exhibition-clocks.mjs';
 import { FinalCertification } from '../records/results/final-certification.mjs';
 import { ResultCandidates } from '../records/results/result-candidates.mjs';
 import { VenueResults } from '../records/results/venue-results.mjs';

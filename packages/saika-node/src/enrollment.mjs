@@ -16,26 +16,19 @@ import {
 } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { grantTerms, permissions } from './app/auth.mjs';
 import { runCli } from './app/cli.mjs';
+import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
 import { measureOriginal } from './client/office-upload.mjs';
 import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
 import { checkPostponedOfficeWindow } from './records/procedures/postponed-office-window.mjs';
 import { utcInstantKey } from './records/procedures/utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 
-const fingerprint = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;
-const tokenHash = /^[a-f\d]{64}$/;
 const maxGrantMs = 7 * 24 * 60 * 60 * 1000;
 const ownerBindingFields = Object.values(effectOwnerBindings).map(({ field }) => field);
-
-function requiredText(value, field) {
-  if (typeof value !== 'string' || !value.trim()) throw new Error('Missing ' + field);
-  return value;
-}
 
 function syncDirectory(directory) {
   // Windows does not expose directory fsync through Node.
@@ -170,50 +163,6 @@ function checkCertificate(filename, ca, request) {
     if (!trustedAt(certificate, ca, 'sslclient', instant))
       throw new Error('Client certificate failed chain, purpose or time verification');
   }
-}
-
-function readGrants(path) {
-  const grants = JSON.parse(readFileSync(path, 'utf8'));
-  if (!Array.isArray(grants)) throw new Error('Invalid grant file');
-  const ids = new Set();
-  const hashes = new Set();
-  for (const item of grants) {
-    if (
-      !item ||
-      typeof item !== 'object' ||
-      typeof item.certificateFingerprint256 !== 'string' ||
-      !permissions.has(item.permission) ||
-      !fingerprint.test(item.certificateFingerprint256) ||
-      !(Date.parse(item.validFrom) < Date.parse(item.validUntil))
-    ) {
-      throw new Error('Invalid stored grant');
-    }
-    grantTerms(item);
-    for (const key of ['workspaceId', 'meetId']) validateRecord('Id', item[key]);
-    requiredText(item.principalId, 'stored principal');
-    if ('grantId' in item) {
-      validateRecord('Id', item.grantId);
-      if (ids.has(item.grantId)) throw new Error('Duplicate grant ID');
-      ids.add(item.grantId);
-    }
-    const revoked = 'revokedAt' in item;
-    const hash = revoked ? item.revokedTokenSha256 : item.tokenSha256;
-    if (
-      typeof hash !== 'string' ||
-      !tokenHash.test(hash) ||
-      hashes.has(hash) ||
-      (revoked ? 'tokenSha256' in item || !Number.isFinite(Date.parse(item.revokedAt)) : 'revokedTokenSha256' in item)
-    ) {
-      throw new Error('Invalid or ambiguous stored bearer hash');
-    }
-    if (revoked) {
-      validateRecord('Timestamp', item.revokedAt);
-      validateRecord('Id', item.revokedBy);
-      requiredText(item.revocationAuthorizationRef, 'recorded revocation authorization');
-    }
-    hashes.add(hash);
-  }
-  return grants;
 }
 
 function findGrant(grants, request) {
@@ -412,18 +361,6 @@ export function enroll(
     storeGrants(ledger, grants);
     return 'issued';
   });
-}
-
-// Enrollment changes and result certification share this lock through the ledger COMMIT.
-export function withEnrollmentGrants(path, operation) {
-  const ledger = realpathSync(path);
-  const lock = new DatabaseSync(ledger + '.enrollment-lock.sqlite');
-  try {
-    lock.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE');
-    return operation(readGrants(ledger));
-  } finally {
-    lock.close();
-  }
 }
 
 runCli(import.meta.url, async () => {

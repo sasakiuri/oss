@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
-import { signOfficeCloseout, verifyOfficeCloseout } from '../src/office-closeout.mjs';
+import { signOfficeCloseout, verifyOfficeCloseout } from '../src/records/office/office-closeout-statement.mjs';
 
 import { looseBits } from './support/signature-text.mjs';
 

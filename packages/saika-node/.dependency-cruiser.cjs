@@ -15,8 +15,7 @@ const pinnedRecords =
   'archived-result-inputs|archive-map-reader|archive-map-worker|archive-scope-review|archive-source-index|' +
   'archive-observation-assessment|archive-reading-comparison|archive-ruling-papers)\\.mjs$';
 // Command-line tools that library modules also import, until their library part moves into a layer.
-const recordTools = '^src/(exhibition-timing|office-closeout|official-result-export)\\.mjs$';
-const appTools = '^src/enrollment\\.mjs$';
+const recordTools = '^src/official-result-export\\.mjs$';
 const records = ['^src/records/', '^src/venue-sync/(?!status\\.mjs$)', pinnedRecords, recordTools];
 const archive = '^src/records/archive/|^src/(archive-[^/]+|archived-result-inputs)\\.mjs$';
 const procedures = '^src/records/procedures/';
@@ -58,7 +57,7 @@ module.exports = {
     {
       name: 'app-below-http',
       severity: 'error',
-      from: { path: ['^src/app/', appTools] },
+      from: { path: '^src/app/' },
       to: { path: '^src/http/' },
     },
     {
@@ -75,7 +74,7 @@ module.exports = {
       from: { path: '^src/[^/]+/', pathNot: '^src/venue-sync/status\\.mjs$' },
       to: {
         path: ['^src/[^/]+\\.mjs$', '^src/venue-sync/status\\.mjs$'],
-        pathNot: [base, pinnedRecords, recordTools, appTools],
+        pathNot: [base, pinnedRecords, recordTools],
       },
     },
     {

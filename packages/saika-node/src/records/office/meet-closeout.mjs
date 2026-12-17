@@ -9,10 +9,11 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { approvedAction, requireAppointment } from '../../authority-registry.mjs';
 import { readLocalRecord } from '../../client/office-client.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
-import { verifyOfficeCloseout } from '../../office-closeout.mjs';
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { ApiError, isMalformedWireDocument, RecordIntegrityError, resourceRef, validateRecord } from '../../wire.mjs';
 import { archivedOfficeInventory } from '../archive/archive-office-closeout.mjs';
+
+import { verifyOfficeCloseout } from './office-closeout-statement.mjs';
 
 const run = promisify(execFile);
 const verifier = fileURLToPath(new URL('../../office-closeout.mjs', import.meta.url));

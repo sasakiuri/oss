@@ -8,10 +8,10 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { openExhibitionClocks } from '../src/exhibition-timing.mjs';
 import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 import { inspectIntervalAccounting } from '../src/records/archive/archive-interval-accounting.mjs';
+import { openExhibitionClocks } from '../src/records/procedures/exhibition-clocks.mjs';
 
 test('the archived interval check and the exhibition clock credit the same filed papers alike', (t) => {
   const db = new DatabaseSync(':memory:');
