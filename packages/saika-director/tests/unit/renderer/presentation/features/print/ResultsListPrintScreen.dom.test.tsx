@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultsListPrintScreen } from '@/renderer/presentation/features/print/ResultsListPrintScreen';
 import { championshipService, resultPublicationService } from '@/renderer/services';
@@ -111,7 +111,14 @@ function answerReads() {
 describe('ResultsListPrintScreen markup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The sheet prints the local date of the moment it is shown.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 17, 12, 0, 0));
     answerReads();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('prints a relay with its non-competing entries, the precision of its scores and the certification', async () => {
