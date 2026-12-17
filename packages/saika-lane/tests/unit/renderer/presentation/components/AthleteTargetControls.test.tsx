@@ -6,7 +6,7 @@ import { SideMenu } from '@/renderer/presentation/components/SideMenu';
 import { SidePanel } from '@/renderer/presentation/components/SidePanel';
 import { useAppKeyboardShortcuts } from '@/renderer/presentation/hooks/useAppKeyboardShortcuts';
 import { useModeSwitchActions } from '@/renderer/presentation/hooks/useModeSwitchActions';
-import { refreshAthleteTargetControl } from '@/renderer/presentation/stores/athleteTargetControl';
+import { retryAthleteTargetControl } from '@/renderer/presentation/stores/competitionSnapshot';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
@@ -254,22 +254,12 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it.each(
-    ['mouse1', 'mouse2', 'key1', 'key2'].flatMap((input) =>
-      ['error', 'discarded'].map((failure) => ({ input, failure })),
-    ),
-  )(
-    'recovers an unloaded projection through $input after $failure without running a restart or selection',
-    async ({ input, failure }) => {
+  it.each(['mouse1', 'mouse2', 'key1', 'key2'].map((input) => ({ input })))(
+    'recovers an unloaded projection through $input after a failed read without running a restart or selection',
+    async ({ input }) => {
       useCompetitionStore.setState({ athleteTargetControl: null, athleteTargetControlLoaded: false });
-      if (failure === 'error')
-        vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('query unavailable'));
-      else
-        vi.mocked(competitionService.getCompetitionState).mockResolvedValueOnce({
-          ...dto('MATCH'),
-          currentSeriesIndex: 99,
-        });
-      await refreshAthleteTargetControl();
+      vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('query unavailable'));
+      await retryAthleteTargetControl();
       render(<Harness />);
       for (const name of ['Preparation', 'Match']) {
         expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
@@ -310,14 +300,17 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
   );
 
   it('keeps both athlete modes unavailable during official sighting', async () => {
-    useCompetitionStore.getState().setAthleteTargetControl({
-      ...control,
-      officialSighting: true,
-      sightingAllowed: false,
-      matchAllowed: false,
-      matchUnavailableReason: null,
-      selected: 'MATCH',
-      effective: 'SIGHTING',
+    useCompetitionStore.setState({
+      athleteTargetControlLoaded: true,
+      athleteTargetControl: {
+        ...control,
+        officialSighting: true,
+        sightingAllowed: false,
+        matchAllowed: false,
+        matchUnavailableReason: null,
+        selected: 'MATCH',
+        effective: 'SIGHTING',
+      },
     });
     render(<Harness />);
     for (const label of ['Sighting', 'Match']) {
@@ -340,12 +333,15 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
   });
 
   it('does not infer official sighting solely from two disallowed choices', () => {
-    useCompetitionStore.getState().setAthleteTargetControl({
-      ...control,
-      officialSighting: false,
-      sightingAllowed: false,
-      matchAllowed: false,
-      matchUnavailableReason: null,
+    useCompetitionStore.setState({
+      athleteTargetControlLoaded: true,
+      athleteTargetControl: {
+        ...control,
+        officialSighting: false,
+        sightingAllowed: false,
+        matchAllowed: false,
+        matchUnavailableReason: null,
+      },
     });
     render(<Harness />);
     expect(screen.getByRole('note')).not.toHaveTextContent('Official sighting is in progress');

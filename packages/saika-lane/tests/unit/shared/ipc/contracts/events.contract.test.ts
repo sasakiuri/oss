@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { eventsContract } from '@/shared/ipc/contracts/events.contract';
 
 describe('eventsContract', () => {
-  it('has 25 events', () => {
+  it('has 19 events', () => {
     const eventKeys = Object.keys(eventsContract.events);
-    expect(eventKeys).toHaveLength(25);
+    expect(eventKeys).toHaveLength(19);
   });
 
   it('all events have kind=event', () => {
@@ -24,17 +24,12 @@ describe('eventsContract', () => {
     expect(eventsContract.channels.sessionReset).toBe('event:sessionReset');
     expect(eventsContract.channels.error).toBe('error');
     expect(eventsContract.channels.logMessage).toBe('log:message');
-    expect(eventsContract.channels.competitionStarted).toBe('event:competitionStarted');
-    expect(eventsContract.channels.phaseChanged).toBe('event:phaseChanged');
     expect(eventsContract.channels.competitionStateChanged).toBe('event:competitionStateChanged');
     expect(eventsContract.channels.timerTick).toBe('event:timerTick');
     expect(eventsContract.channels.timerExpired).toBe('event:timerExpired');
-    expect(eventsContract.channels.competitionInterruptionChanged).toBe('event:competitionInterruptionChanged');
     expect(eventsContract.channels.safetyStopChanged).toBe('event:safetyStopChanged');
     expect(eventsContract.channels.competitionCueChanged).toBe('event:competitionCueChanged');
     expect(eventsContract.channels.timedTargetSequenceChanged).toBe('event:timedTargetSequenceChanged');
-    expect(eventsContract.channels.seriesCompleted).toBe('event:seriesCompleted');
-    expect(eventsContract.channels.competitionFinished).toBe('event:competitionFinished');
     expect(eventsContract.channels.directorMembershipChanged).toBe('event:directorMembershipChanged');
     expect(eventsContract.channels.mqttStatusChanged).toBe('event:mqttStatusChanged');
     expect(eventsContract.channels.fullscreenChanged).toBe('event:fullscreenChanged');
@@ -91,26 +86,28 @@ describe('eventsContract', () => {
     expect(result.success).toBe(true);
   });
 
-  it('phaseChanged schema accepts valid data', () => {
-    const schema = eventsContract.events.phaseChanged.schema;
-    const result = schema.safeParse({
-      previousPhase: 'IDLE',
-      newPhase: 'ACTIVE',
-      stageIndex: 0,
-      seriesIndex: 0,
-      stageName: 'Preparation',
-      scored: false,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('competitionInterruptionChanged schema accepts durable Lane state', () => {
-    const result = eventsContract.events.competitionInterruptionChanged.schema.safeParse({
-      competitionId: 'competition-1',
-      interruptionId: '11111111-1111-4111-8111-111111111111',
-      status: 'SIGHTING',
-      remainingSeconds: 540,
-      unlimitedSightingShots: true,
+  it('competitionStateChanged schema accepts the state with a durable Lane interruption', () => {
+    const result = eventsContract.events.competitionStateChanged.schema.safeParse({
+      id: 'competition-1',
+      sessionId: 'session-1',
+      phase: 'ACTIVE',
+      currentStageIndex: 1,
+      currentSeriesIndex: 0,
+      seriesShotCount: 0,
+      timer: { remainingSeconds: 540, totalSeconds: 900, formattedRemaining: '09:00', isExpired: false },
+      currentStageName: 'Match',
+      scored: true,
+      shotsPerSeries: 10,
+      acc: 'DECIMAL',
+      interruption: {
+        interruptionId: '11111111-1111-4111-8111-111111111111',
+        status: 'SIGHTING',
+        remainingSeconds: 540,
+        unlimitedSightingShots: true,
+        restartHold: false,
+      },
+      athleteTargetControl: null,
+      effectiveMode: 'SIGHTING',
     });
     expect(result.success).toBe(true);
   });

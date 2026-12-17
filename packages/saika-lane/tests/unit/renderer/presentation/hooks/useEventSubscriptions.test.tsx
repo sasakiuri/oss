@@ -42,7 +42,8 @@ describe('useEventSubscriptions', () => {
       expect(api.on.modeSwitched).toHaveBeenCalledTimes(1);
       expect(api.on.sessionReset).toHaveBeenCalledTimes(1);
       expect(api.on.connectionStatusChanged).toHaveBeenCalledTimes(1);
-      expect(api.on.shotRecorded).toHaveBeenCalledTimes(2);
+      expect(api.on.shotRecorded).toHaveBeenCalledTimes(1);
+      expect(api.on.competitionStateChanged).toHaveBeenCalledTimes(1);
       expect(api.on.competitionCueChanged).toHaveBeenCalledTimes(1);
       // The settings dialog follows the update state itself (useGeneralSettingsTab).
       expect(api.on.updateStateChanged).not.toHaveBeenCalled();
@@ -71,7 +72,7 @@ describe('useEventSubscriptions', () => {
       expect(unsubModeSwitched).toHaveBeenCalledTimes(1);
       expect(unsubSessionReset).toHaveBeenCalledTimes(1);
       expect(unsubConnectionStatusChanged).toHaveBeenCalledTimes(1);
-      expect(unsubShotRecorded).toHaveBeenCalledTimes(2);
+      expect(unsubShotRecorded).toHaveBeenCalledTimes(1);
       expect(unsubCompetitionCueChanged).toHaveBeenCalledTimes(1);
     });
   });
