@@ -24,13 +24,13 @@ export class DeliberationStore {
    * @type {Map<string, any[]> | undefined}
    */
   appointments;
-  /** @type {any} */ db;
-  /** @type {any} */ entries;
-  /** @type {any} */ blobs;
-  /** @type {any} */ resolvePolicy;
-  /** @type {any} */ scheduledRuns;
-  /** @type {any} */ venueResults;
-  /** @type {any} */ exhibitionClocks;
+  /** @type {import('node:sqlite').DatabaseSync} */ db;
+  /** @type {import('../cases/case-entries.mjs').CaseEntries} */ entries;
+  /** @type {import('../evidence/blob-store.mjs').BlobStore} */ blobs;
+  /** @type {(workspace: string, meet: string, policyId: string) => any} */ resolvePolicy;
+  /** @type {import('../office/scheduled-runs.mjs').ScheduledRuns} */ scheduledRuns;
+  /** @type {import('../results/venue-results.mjs').VenueResults | undefined} */ venueResults;
+  /** @type {ReturnType<typeof import('./exhibition-clocks.mjs').openExhibitionClocks>} */ exhibitionClocks;
   /** @type {boolean} */ readOnly;
   /** @type {string | undefined} */ ownerNodeId;
   /** @type {string | undefined} */ ownerEpoch;
@@ -77,6 +77,7 @@ export class DeliberationStore {
       this.appointments = undefined;
     }
   }
+  /** @param {Buffer} [bytes] The command as received. */
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
     return this.#call(() => writeTransaction(this.db, () => executeProcedureCommand(this, w, actor, cmd, bytes)));
