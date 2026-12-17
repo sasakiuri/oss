@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
-import { DatabaseSync } from 'node:sqlite';
 
 import { runCli } from './app/cli.mjs';
-import { localLedgerPath } from './ledger/ledger-location.mjs';
-import { readReplay, replayRequest } from './score-replay.mjs';
+import { openReplay, readReplay, replayRequest } from './records/replay/score-replay-store.mjs';
 
 function context({ venueId, workspaceId, cell }) {
   const { runId, planDigest, stepId, lifecycleEpoch, cellId, revision } = cell;
@@ -104,10 +101,8 @@ function run(directories) {
   }
   try {
     const tabs = directories.flatMap((dir) => {
-      const session = { dir, bootId: randomUUID() };
-      const db = new DatabaseSync(localLedgerPath(join(dir, 'score-replay.sqlite')));
+      const { db, session } = openReplay(dir);
       databases.push(db);
-      db.exec('PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL');
       function snapshot() {
         db.exec('BEGIN');
         try {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -70,6 +71,7 @@ export function checkDayReview(paper, review) {
 
 export function reviewDay(db, archive, paper, cell, command, session) {
   requireDay(cell.status === 'PAUSED' && paper.window);
+  /** @type {any} The signed day review is checked below. */
   let file;
   try {
     const name = join(session.dir, paper.cellId + '.day.json');

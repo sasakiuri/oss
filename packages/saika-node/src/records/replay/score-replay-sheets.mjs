@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,11 +8,21 @@ import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
-import { ApiError, validateRecord } from '../../wire.mjs';
+import { ApiError, requireValue as check, validateRecord } from '../../wire.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
-function check(value, code) {
-  if (!value) throw new ApiError(409, code);
+/** The entries of a plan paper or score sheet by observation ID. */
+export function indexPaper(paper) {
+  const entries = new Map();
+  for (const entry of paper.entries) {
+    validateRecord('Id', entry.participantId);
+    check(
+      !entries.has(validateRecord('Id', entry.observationId)) && ['match', 'sighting'].includes(entry.allowedMode),
+      'REPLAY_INVALID_ENTRY',
+    );
+    entries.set(entry.observationId, entry);
+  }
+  return entries;
 }
 
 export function validateExternalSheet(paper, first) {
@@ -40,6 +51,7 @@ function readSheet(dir, paper) {
   try {
     const file = lstatSync(name);
     if (!file.isFile() || file.size > 262144) return null;
+    /** @type {any} The sheet is checked against the plan below. */
     const sheet = parseWireJson(readFileSync(name));
     if (
       sheet.planId !== paper.planId ||
@@ -129,7 +141,7 @@ export function sheetStatus(db, paper, session, stops, waiting) {
 
 // This receipt opens the first stored score frame in one local review process.
 // It cannot be presented to an office service or sent to a connected system.
-export function openScoreSheet(db, paper, cell, step, command, session, status, indexPaper) {
+export function openScoreSheet(db, paper, cell, step, command, session, status) {
   const { payload, operation } = command;
   const { sheet, change, issues } = status;
   check(

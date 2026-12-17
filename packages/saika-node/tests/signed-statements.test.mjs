@@ -20,7 +20,7 @@ import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { CaseStore } from '../src/records/cases/case-store.mjs';
 import { openSpectatorClock } from '../src/records/personal/spectator-clock.mjs';
-import { createReplay, readReplay, replayRequest } from '../src/score-replay.mjs';
+import { createReplay, readReplay, replayRequest } from '../src/records/replay/score-replay-store.mjs';
 import { operateWitness } from '../src/venue-authority-witness.mjs';
 import { confirmReceivedPrefix } from '../src/venue-recovery.mjs';
 import { encodedKey, openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
