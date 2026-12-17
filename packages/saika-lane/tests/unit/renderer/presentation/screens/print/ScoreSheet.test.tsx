@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ScoreSheet } from '@/renderer/presentation/screens/print/components/ScoreSheet';
 import type { ScoreSheetDto } from '@/shared/ipc/contracts';
@@ -82,5 +82,45 @@ describe('ScoreSheet', () => {
     });
     const { container } = render(<ScoreSheet data={dto} />);
     expect(container.querySelector('.score-sheet')).toBeInTheDocument();
+  });
+
+  describe('printed page', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** The series main groups for one sheet: their numbers and shot values (tenths) in print order. */
+    const PRINTED_SERIES = [
+      { number: 1, shots: [105, 98, 83, 100, 101, 99, 97, 96, 95, 109] },
+      { number: 2, shots: [100, 0, 54] },
+      { number: 4, shots: [107] },
+      { number: 5, shots: [0] },
+    ];
+
+    function sheetOf(series: typeof PRINTED_SERIES): ScoreSheetDto {
+      const allShots = series.flatMap(({ number, shots }) =>
+        shots.map((value, index) => ({
+          shotNumber: index + 1,
+          value,
+          integerValue: Math.floor(value / 10),
+          seriesNumber: number,
+          x: index,
+          y: -index,
+        })),
+      );
+      return buildScoreSheetDto({
+        allShots,
+        seriesScores: series.map(({ shots }) => shots.reduce((sum, value) => sum + value, 0)),
+        totalScore: allShots.reduce((sum, shot) => sum + shot.value, 0),
+        totalIntegerScore: allShots.reduce((sum, shot) => sum + shot.integerValue, 0),
+      });
+    }
+
+    it('prints each series main grouped with its totals and shots in order', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 18, 10, 0, 0));
+      const { container } = render(<ScoreSheet data={sheetOf(PRINTED_SERIES)} />);
+      expect(container.innerHTML).toMatchSnapshot();
+    });
   });
 });
