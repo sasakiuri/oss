@@ -5,7 +5,7 @@ import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypt
 import { once } from 'node:events';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -19,6 +19,7 @@ import { receiptEvidence } from '../src/receipt-evidence.mjs';
 
 import { certificates } from './support/certificates.mjs';
 import { renewDuringUpload } from './support/office-credential-renewal.mjs';
+import { startStubOffice, wireSample } from './support/stub-office.mjs';
 import { fileVenueMedia } from './support/venue-media-reference.mjs';
 import { workDirectory } from './support/work-dir.mjs';
 
@@ -347,6 +348,17 @@ test('preserve and reconcile private paper records against a selected receipt ov
   const otherCase = { ...receipt, caseId: randomUUID() };
   store.submit(grants[0], Buffer.from(JSON.stringify(cmd('RecordCaseReceipt', otherCase))));
   await assert.rejects(receiptEvidence('compare', { ...compare, case: otherCase.caseId }), /for this case/);
+  // The clerk compares the recording clocks of two receipts filed on this Node.
+  const interval = await receiptEvidence('clock-interval', {
+    clerk: common.clerk,
+    'from-case': caseId,
+    'to-case': otherCase.caseId,
+    'max-drift-ms': '1000',
+  });
+  assert.deepEqual(
+    [interval.from.caseId, interval.to.caseId, interval.allowedDriftMs, interval.state],
+    [caseId, otherCase.caseId, '1000', 'SAME_EPOCH'],
+  );
 
   const verifyVenueMedia = await fileVenueMedia({ dir, common, cmd, receipt });
   await t.test('separate editions delivered on media remain private reference documents', verifyVenueMedia);
@@ -378,4 +390,193 @@ test('preserve and reconcile private paper records against a selected receipt ov
   await assert.rejects(submit(), /not granted/);
   json('grants.json', [grants[0]]);
   await assert.rejects(receiptEvidence('compare', compare), /HTTP 403/);
+});
+
+// The two desk actions below run against a stub office (support/stub-office.mjs) that answers what each reads.
+const stub = await startStubOffice();
+after(() => stub.close());
+
+test('clock-interval returns the comparison of two filed receipts at the requested tolerance', async () => {
+  stub.reset();
+  // The comparison is read in any mode, and its state is not judged here.
+  const clerk = stub.enroll('clerk', { mode: 'RECOVERY' }).file;
+  const fromId = randomUUID(),
+    toId = randomUUID();
+  const path = `resources/cases/${fromId}/recording-clock?until=${toId}&maxDriftMs=250`;
+  const clock = (caseId, fields = {}) =>
+    wireSample('ReceiptRecordingClock', { workspaceId: stub.workspaceId, meetId: stub.meetId, caseId, ...fields });
+  const interval = (fields = {}) =>
+    wireSample('ReceiptClockInterval', {
+      from: clock(fromId),
+      to: clock(toId),
+      allowedDriftMs: '250',
+      state: 'CLOCK_EPOCH_CHANGED',
+      elapsedNs: null,
+      ...fields,
+    });
+  const options = { clerk, 'from-case': fromId, 'to-case': toId, 'max-drift-ms': '250' };
+  const report = interval();
+  stub.reply(path, report);
+  assert.deepEqual(await receiptEvidence('clock-interval', options), report);
+  assert.deepEqual(stub.sent(), ['GET capabilities', 'GET ' + path]);
+  for (const reply of [
+    interval({ from: clock(randomUUID()) }),
+    interval({ to: clock(randomUUID()) }),
+    interval({ allowedDriftMs: '251' }),
+    interval({ from: clock(fromId, { meetId: randomUUID() }) }),
+    interval({ to: clock(toId, { workspaceId: randomUUID() }) }),
+  ]) {
+    stub.reply(path, reply);
+    await assert.rejects(receiptEvidence('clock-interval', options), {
+      message: 'The returned comparison belongs to a different filing or tolerance.',
+    });
+  }
+
+  // The options are checked before the enrollment is opened: exactly these four, each with a value.
+  stub.reset();
+  const absent = { ...options, clerk: join(stub.dir, 'absent.json') };
+  const usage = { message: 'Use clock-interval with --clerk, --from-case, --to-case and --max-drift-ms.' };
+  for (const changed of [
+    { 'max-drift-ms': undefined },
+    { 'max-drift-ms': '' },
+    { submitter: clerk },
+    { case: undefined },
+  ])
+    await assert.rejects(receiptEvidence('clock-interval', { ...absent, ...changed }), usage);
+  const { 'to-case': _to, ...three } = absent;
+  await assert.rejects(receiptEvidence('clock-interval', three), usage);
+  for (const [changed, message] of [
+    [{ 'from-case': 'case-1' }, 'Invalid Id.'],
+    [{ 'to-case': 'case-2' }, 'Invalid Id.'],
+    [{ 'max-drift-ms': '-1' }, 'Invalid Counter.'],
+    [{ 'max-drift-ms': '1.5' }, 'Invalid Counter.'],
+  ])
+    await assert.rejects(receiptEvidence('clock-interval', { ...absent, ...changed }), { message });
+  assert.deepEqual(stub.sent(), []);
+});
+
+test('check-schedule reviews the timetable document of the original schedule variation receipt', async () => {
+  stub.reset();
+  // The clerk and the evidence submitter are two grants of one person; neither needs a command or an active Node.
+  const clerk = stub.enroll('clerk', { mode: 'REPLAY' });
+  const submitter = stub.enroll('submitter', { mode: 'REPLAY', principalId: clerk.principalId }).file;
+  const caseId = randomUUID(),
+    person = randomUUID();
+  const events = [randomUUID(), randomUUID()];
+  const slot = (eventId, start, end) => ({
+    personId: person,
+    eventId,
+    startsAt: `2026-12-20T${start}:00Z`,
+    endsAt: `2026-12-20T${end}:00Z`,
+  });
+  const timetable = (meetId = stub.meetId) =>
+    Buffer.from(
+      JSON.stringify({
+        meetId,
+        scheduleRevision: '3',
+        slots: [slot(events[0], '09:00', '10:00'), slot(events[1], '09:30', '11:00')],
+      }),
+    );
+  const filed = timetable();
+  const intake = digest(filed);
+  const receipt = (fields = {}) =>
+    wireSample('ProcedureCase', {
+      caseId,
+      scope: { meetId: stub.meetId, coverage: 'EVENTS', eventIds: events },
+      caseKind: 'SCHEDULE_VARIATION',
+      caseRevision: '1',
+      evidenceRefs: [{ kind: 'DOCUMENT', digest: intake }],
+      enteredByPrincipalId: clerk.principalId,
+      ...fields,
+    });
+  const casePath = `resources/cases/${caseId}?revision=1`;
+  const blobPath = `blobs/${intake}/cases/${caseId}`;
+  const original = receipt();
+  stub.reply(casePath, original);
+  stub.reply(blobPath, filed);
+  const options = { clerk: clerk.file, submitter, case: caseId, 'intake-document': intake };
+  const reviewed = {
+    caseId,
+    receiptNumber: original.receiptNumber,
+    documentDigest: intake,
+    meetId: stub.meetId,
+    scheduleRevision: '3',
+    state: 'OFFICIAL_REVIEW_REQUIRED',
+    conflicts: [{ personId: person, slots: [slot(events[0], '09:00', '10:00'), slot(events[1], '09:30', '11:00')] }],
+  };
+  assert.deepEqual(await receiptEvidence('check-schedule', options), reviewed);
+  assert.deepEqual(stub.sent(), ['GET capabilities', 'GET capabilities', 'GET ' + casePath, 'GET ' + blobPath]);
+  // A receipt from before clerk accounts names the clerk as its entering person.
+  const { enteredByPrincipalId: _principal, ...legacy } = { ...original, enteredByPersonId: clerk.principalId };
+  stub.reply(casePath, legacy);
+  assert.deepEqual(await receiptEvidence('check-schedule', options), reviewed);
+
+  const refuse = async (reply, message) => {
+    stub.reset();
+    stub.reply(casePath, reply);
+    stub.reply(blobPath, filed);
+    await assert.rejects(receiptEvidence('check-schedule', options), { message });
+    return stub.sent();
+  };
+  const outside = 'The receipt is outside this desk.';
+  for (const reply of [
+    receipt({ caseId: randomUUID() }),
+    receipt({ scope: { meetId: randomUUID(), coverage: 'MEET', eventIds: [] } }),
+    receipt({ enteredByPrincipalId: randomUUID() }),
+  ])
+    await refuse(reply, outside);
+  const select = 'Select a timetable document on the original schedule variation receipt.';
+  for (const reply of [
+    receipt({ caseKind: 'GENERAL_PROTEST' }),
+    receipt({ caseRevision: '2' }),
+    receipt({ evidenceRefs: [{ kind: 'DOCUMENT', digest: digest('another document') }] }),
+    receipt({ evidenceRefs: [{ kind: 'SIGNED_MINUTES', digest: intake }] }),
+  ])
+    assert.deepEqual(await refuse(reply, select), ['GET capabilities', 'GET capabilities', 'GET ' + casePath]);
+  // The filed document is read as the submitter and reviewed against the receipt's scope.
+  const elsewhere = timetable(randomUUID());
+  stub.reset();
+  stub.reply(casePath, receipt({ evidenceRefs: [{ kind: 'DOCUMENT', digest: digest(elsewhere) }] }));
+  stub.reply(`blobs/${digest(elsewhere)}/cases/${caseId}`, elsewhere);
+  await assert.rejects(receiptEvidence('check-schedule', { ...options, 'intake-document': digest(elsewhere) }), {
+    message: 'The filed timetable requires its meet or event receipt scope.',
+  });
+  stub.reply(`blobs/${digest(elsewhere)}/cases/${caseId}`, filed);
+  await assert.rejects(receiptEvidence('check-schedule', { ...options, 'intake-document': digest(elsewhere) }), {
+    message: 'Archived bytes failed digest verification.',
+  });
+
+  // The options, the document digest and the pairing of the grants are checked before anything is read.
+  stub.reset();
+  const usage = { message: 'Use check-schedule with --clerk, --submitter, --case and --intake-document.' };
+  for (const changed of [
+    { clerk: undefined },
+    { submitter: undefined },
+    { case: undefined },
+    { 'intake-document': undefined },
+    { entry: randomUUID() },
+    { file: join(stub.dir, 'document') },
+    { command: join(stub.dir, 'command.json') },
+  ])
+    await assert.rejects(receiptEvidence('check-schedule', { ...options, ...changed }), usage);
+  // The digest is checked before the enrollments are opened.
+  await assert.rejects(
+    receiptEvidence('check-schedule', {
+      ...options,
+      clerk: join(stub.dir, 'absent.json'),
+      'intake-document': 'sha256:0',
+    }),
+    { message: 'Invalid Digest.' },
+  );
+  const pairing = { message: 'Both grants must belong to the same Node, workspace, meet and person.' };
+  for (const other of [stub.enroll('submitter'), stub.enroll('submitter', { meetId: randomUUID() })]) {
+    await assert.rejects(receiptEvidence('check-schedule', { ...options, submitter: other.file }), pairing);
+    // The case ID is checked after the grants are paired.
+    await assert.rejects(
+      receiptEvidence('check-schedule', { ...options, submitter: other.file, case: 'case' }),
+      pairing,
+    );
+  }
+  await assert.rejects(receiptEvidence('check-schedule', { ...options, case: 'case' }), { message: 'Invalid Id.' });
+  assert.deepEqual(stub.sent(), []);
 });
