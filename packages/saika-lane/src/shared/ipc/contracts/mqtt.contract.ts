@@ -105,69 +105,41 @@ const ClearEstComplaintSignalInputSchema = z.object({ signalId: z.string().uuid(
 // ============================================================
 
 export const mqttContract = defineContract('mqtt', {
-  connectMqtt: command(ConnectMqttInputSchema, CommandResponseSchema, {
-    channel: 'mqtt:connect',
-  }),
-  disconnectMqtt: command(CommandResponseSchema, {
-    channel: 'mqtt:disconnect',
-  }),
-  getMqttStatus: query(queryResponseSchema(MqttStatusSchema), {
-    channel: 'mqtt:getStatus',
-  }),
-  getDirectorMembership: query(queryResponseSchema(DirectorMembershipDtoSchema), {
-    channel: 'mqtt:getDirectorMembership',
-  }),
-  getSafetyState: query(queryResponseSchema(LaneSafetyStateDtoSchema), {
-    channel: 'mqtt:getSafetyState',
-  }),
-  getRangeOfficerRequest: query(queryResponseSchema(RangeOfficerRequestPayloadSchema), {
-    channel: 'mqtt:getRangeOfficerRequest',
-  }),
+  connectMqtt: command(ConnectMqttInputSchema, CommandResponseSchema),
+  disconnectMqtt: command(CommandResponseSchema),
+  getMqttStatus: query(queryResponseSchema(MqttStatusSchema)),
+  getDirectorMembership: query(queryResponseSchema(DirectorMembershipDtoSchema)),
+  getSafetyState: query(queryResponseSchema(LaneSafetyStateDtoSchema)),
+  getRangeOfficerRequest: query(queryResponseSchema(RangeOfficerRequestPayloadSchema)),
   requestRangeOfficer: command(
     RequestRangeOfficerInputSchema,
     commandDataResponseSchema(RangeOfficerRequestPayloadSchema),
-    { channel: 'mqtt:requestRangeOfficer' },
   ),
   clearRangeOfficerRequest: command(
     ClearRangeOfficerRequestInputSchema,
     commandDataResponseSchema(RangeOfficerRequestPayloadSchema),
-    { channel: 'mqtt:clearRangeOfficerRequest' },
   ),
-  getQualificationMalfunctionSignal: query(queryResponseSchema(QualificationMalfunctionSignalPayloadSchema), {
-    channel: 'mqtt:getQualificationMalfunctionSignal',
-  }),
+  getQualificationMalfunctionSignal: query(queryResponseSchema(QualificationMalfunctionSignalPayloadSchema)),
   declareQualificationMalfunction: command(
     DeclareQualificationMalfunctionInputSchema,
     commandDataResponseSchema(QualificationMalfunctionSignalPayloadSchema),
-    { channel: 'mqtt:declareQualificationMalfunction' },
   ),
   clearQualificationMalfunctionSignal: command(
     ClearQualificationMalfunctionSignalInputSchema,
     commandDataResponseSchema(QualificationMalfunctionSignalPayloadSchema),
-    { channel: 'mqtt:clearQualificationMalfunctionSignal' },
   ),
-  getEstComplaintSignal: query(queryResponseSchema(EstComplaintSignalPayloadSchema), {
-    channel: 'mqtt:getEstComplaintSignal',
-  }),
-  getEstComplaintContext: query(queryResponseSchema(EstComplaintSignalContextSchema), {
-    channel: 'mqtt:getEstComplaintContext',
-  }),
+  getEstComplaintSignal: query(queryResponseSchema(EstComplaintSignalPayloadSchema)),
+  getEstComplaintContext: query(queryResponseSchema(EstComplaintSignalContextSchema)),
   declareEstComplaint: command(
     DeclareEstComplaintInputSchema,
     commandDataResponseSchema(EstComplaintSignalPayloadSchema),
-    { channel: 'mqtt:declareEstComplaint' },
   ),
   clearEstComplaintSignal: command(
     ClearEstComplaintSignalInputSchema,
     commandDataResponseSchema(EstComplaintSignalPayloadSchema),
-    { channel: 'mqtt:clearEstComplaintSignal' },
   ),
-  saveMqttSettings: command(MqttSettingsSchema, CommandResponseSchema, {
-    channel: 'mqtt:saveSettings',
-  }),
-  getMqttSettings: query(queryResponseSchema(MqttSettingsSchema), {
-    channel: 'mqtt:getSettings',
-  }),
+  saveMqttSettings: command(MqttSettingsSchema, CommandResponseSchema),
+  getMqttSettings: query(queryResponseSchema(MqttSettingsSchema)),
 });
 
 // ============================================================

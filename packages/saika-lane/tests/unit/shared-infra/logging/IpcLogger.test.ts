@@ -44,7 +44,7 @@ describe('IpcLogger', () => {
 
       expect(mockWindow.webContents.send).toHaveBeenCalledTimes(1);
       const call = (mockWindow.webContents.send as ReturnType<typeof vi.fn>).mock.calls[0]!;
-      expect(call[0]).toBe('log:message');
+      expect(call[0]).toBe(eventsContract.channels.logMessage);
       expect(call[1].entry.level).toBe('debug');
       expect(call[1].entry.message).toBe('test debug');
     });
@@ -145,7 +145,7 @@ describe('IpcLogger', () => {
       logger.debug('channel test');
 
       expect(mockWindow.webContents.send).toHaveBeenCalledWith(
-        'log:message',
+        eventsContract.channels.logMessage,
         expect.objectContaining({
           entry: expect.objectContaining({ message: 'channel test' }),
         }),

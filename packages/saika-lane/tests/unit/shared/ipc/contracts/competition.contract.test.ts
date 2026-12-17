@@ -13,17 +13,6 @@ describe('competitionContract', () => {
     expect(queries).toHaveLength(2);
   });
 
-  it('has the expected channel names configured', () => {
-    expect(competitionContract.channels.startCompetition).toBe('command:startCompetition');
-    expect(competitionContract.channels.startStage).toBe('command:startStage');
-    expect(competitionContract.channels.startNextSeries).toBe('command:startNextSeries');
-    expect(competitionContract.channels.endStage).toBe('command:endStage');
-    expect(competitionContract.channels.advanceStage).toBe('command:advanceStage');
-    expect(competitionContract.channels.finishCompetition).toBe('command:finishCompetition');
-    expect(competitionContract.channels.getCompetitionState).toBe('query:getCompetitionState');
-    expect(competitionContract.channels.getCompetitionTypes).toBe('query:getCompetitionTypes');
-  });
-
   it('startCompetition input schema accepts valid data', () => {
     const schema = competitionContract.procedures.startCompetition.input;
     const result = schema.safeParse({ competitionTypeId: 'BR60S' });

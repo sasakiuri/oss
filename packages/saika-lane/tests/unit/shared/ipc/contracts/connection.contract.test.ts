@@ -13,13 +13,6 @@ describe('connectionContract', () => {
     expect(queries).toHaveLength(2);
   });
 
-  it('has the expected channel names configured', () => {
-    expect(connectionContract.channels.connect).toBe('usb:connect');
-    expect(connectionContract.channels.disconnect).toBe('usb:disconnect');
-    expect(connectionContract.channels.listPorts).toBe('usb:listPorts');
-    expect(connectionContract.channels.getDevicesByManufacturer).toBe('usb:getDevicesByManufacturer');
-  });
-
   it('connect input schema accepts valid data', () => {
     const schema = connectionContract.procedures.connect.input;
     const result = schema.safeParse({

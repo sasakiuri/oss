@@ -119,66 +119,27 @@ const UpdateStateChangedEventSchema = AppUpdateStateSchema;
 // ============================================================
 
 export const eventsContract = defineEventContract('events', {
-  shotReceived: defineEvent(ShotReceivedSignalSchema, {
-    channel: 'event:shotReceived',
-  }),
-  shotRecorded: defineEvent(ShotRecordedEventSchema, {
-    channel: 'event:shotRecorded',
-  }),
+  shotReceived: defineEvent(ShotReceivedSignalSchema),
+  shotRecorded: defineEvent(ShotRecordedEventSchema),
   positionExtraNullified: defineEvent(
     z.object({ sessionId: z.string(), competitionId: z.string(), resetError: z.string().optional() }),
-    {
-      channel: 'event:positionExtraNullified',
-    },
   ),
-  connectionStatusChanged: defineEvent(ConnectionStatusChangedEventSchema, {
-    channel: 'event:connectionStatusChanged',
-  }),
-  sessionStarted: defineEvent(SessionStartedEventSchema, {
-    channel: 'event:sessionStarted',
-  }),
-  modeSwitched: defineEvent(ModeSwitchedEventSchema, {
-    channel: 'event:modeSwitched',
-  }),
-  sessionReset: defineEvent(SessionResetEventSchema, {
-    channel: 'event:sessionReset',
-  }),
-  error: defineEvent(IpcErrorEventSchema, {
-    channel: 'error',
-  }),
-  logMessage: defineEvent(LogMessageEventSchema, {
-    channel: 'log:message',
-  }),
-  competitionStateChanged: defineEvent(CompetitionStateDtoSchema, {
-    channel: 'event:competitionStateChanged',
-  }),
-  timerTick: defineEvent(TimerTickEventSchema, {
-    channel: 'event:timerTick',
-  }),
-  timerExpired: defineEvent(TimerExpiredEventSchema, {
-    channel: 'event:timerExpired',
-  }),
-  safetyStopChanged: defineEvent(SafetyStopChangedEventSchema, {
-    channel: 'event:safetyStopChanged',
-  }),
-  competitionCueChanged: defineEvent(CompetitionCueChangedEventSchema, {
-    channel: 'event:competitionCueChanged',
-  }),
-  timedTargetSequenceChanged: defineEvent(TimedTargetSequenceChangedEventSchema, {
-    channel: 'event:timedTargetSequenceChanged',
-  }),
-  directorMembershipChanged: defineEvent(DirectorMembershipDtoSchema, {
-    channel: 'event:directorMembershipChanged',
-  }),
-  mqttStatusChanged: defineEvent(MqttStatusChangedEventSchema, {
-    channel: 'event:mqttStatusChanged',
-  }),
-  fullscreenChanged: defineEvent(FullscreenChangedEventSchema, {
-    channel: 'event:fullscreenChanged',
-  }),
-  updateStateChanged: defineEvent(UpdateStateChangedEventSchema, {
-    channel: 'event:updateStateChanged',
-  }),
+  connectionStatusChanged: defineEvent(ConnectionStatusChangedEventSchema),
+  sessionStarted: defineEvent(SessionStartedEventSchema),
+  modeSwitched: defineEvent(ModeSwitchedEventSchema),
+  sessionReset: defineEvent(SessionResetEventSchema),
+  error: defineEvent(IpcErrorEventSchema),
+  logMessage: defineEvent(LogMessageEventSchema),
+  competitionStateChanged: defineEvent(CompetitionStateDtoSchema),
+  timerTick: defineEvent(TimerTickEventSchema),
+  timerExpired: defineEvent(TimerExpiredEventSchema),
+  safetyStopChanged: defineEvent(SafetyStopChangedEventSchema),
+  competitionCueChanged: defineEvent(CompetitionCueChangedEventSchema),
+  timedTargetSequenceChanged: defineEvent(TimedTargetSequenceChangedEventSchema),
+  directorMembershipChanged: defineEvent(DirectorMembershipDtoSchema),
+  mqttStatusChanged: defineEvent(MqttStatusChangedEventSchema),
+  fullscreenChanged: defineEvent(FullscreenChangedEventSchema),
+  updateStateChanged: defineEvent(UpdateStateChangedEventSchema),
 });
 
 // ============================================================

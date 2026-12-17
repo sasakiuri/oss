@@ -13,11 +13,6 @@ describe('reportContract', () => {
     expect(queries).toHaveLength(2);
   });
 
-  it('has the expected channel names configured', () => {
-    expect(reportContract.channels.getScoreSheet).toBe('query:getScoreSheet');
-    expect(reportContract.channels.openPrintWindow).toBe('command:openPrintWindow');
-  });
-
   it('getScoreSheet input schema accepts valid data', () => {
     const schema = reportContract.procedures.getScoreSheet.input;
     const result = schema.safeParse({ sessionId: 'sess-1' });

@@ -70,12 +70,8 @@ const PrinterDtoSchema = z.object({
 export const reportContract = defineContract('report', {
   listPrinters: query(queryResponseSchema(z.array(PrinterDtoSchema))),
   printReady: command(z.object({ error: z.string().max(2000).optional() }), CommandResponseSchema),
-  getScoreSheet: query(GetScoreSheetInputSchema, queryResponseSchema(ScoreSheetDtoSchema), {
-    channel: 'query:getScoreSheet',
-  }),
-  openPrintWindow: command(OpenPrintWindowInputSchema, CommandResponseSchema, {
-    channel: 'command:openPrintWindow',
-  }),
+  getScoreSheet: query(GetScoreSheetInputSchema, queryResponseSchema(ScoreSheetDtoSchema)),
+  openPrintWindow: command(OpenPrintWindowInputSchema, CommandResponseSchema),
 });
 
 // ============================================================

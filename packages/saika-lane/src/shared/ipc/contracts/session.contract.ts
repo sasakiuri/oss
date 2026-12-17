@@ -98,15 +98,9 @@ const ShotHistoryDtoSchema = z.object({
 // ============================================================
 
 export const sessionContract = defineContract('session', {
-  switchMode: command(SwitchModeInputSchema, CommandResponseSchema, {
-    channel: 'command:switchMode',
-  }),
-  getSessionScore: query(GetSessionScoreInputSchema, queryResponseSchema(SessionScoreDtoSchema), {
-    channel: 'query:getSessionScore',
-  }),
-  getShotHistory: query(GetShotHistoryInputSchema, queryResponseSchema(ShotHistoryDtoSchema), {
-    channel: 'query:getShotHistory',
-  }),
+  switchMode: command(SwitchModeInputSchema, CommandResponseSchema),
+  getSessionScore: query(GetSessionScoreInputSchema, queryResponseSchema(SessionScoreDtoSchema)),
+  getShotHistory: query(GetShotHistoryInputSchema, queryResponseSchema(ShotHistoryDtoSchema)),
 });
 
 /**
@@ -114,9 +108,7 @@ export const sessionContract = defineContract('session', {
  * builds (development and E2E); the shot bypasses target shot routing.
  */
 export const shotInjectionContract = defineContract('shotInjection', {
-  recordShot: command(RecordShotInputSchema, CommandResponseSchema, {
-    channel: 'command:recordShot',
-  }),
+  recordShot: command(RecordShotInputSchema, CommandResponseSchema),
 });
 
 /**

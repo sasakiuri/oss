@@ -15,9 +15,9 @@ const StartupStateSchema = z.object({
 });
 
 export const startupContract = defineContract('startup', {
-  getStartupState: query(queryResponseSchema(StartupStateSchema), { channel: 'query:getStartupState' }),
-  setAsideSavedRun: command(commandDataResponseSchema(StartupStateSchema), { channel: 'command:setAsideSavedRun' }),
-  retryStartup: command(commandDataResponseSchema(StartupStateSchema), { channel: 'command:retryStartup' }),
+  getStartupState: query(queryResponseSchema(StartupStateSchema)),
+  setAsideSavedRun: command(commandDataResponseSchema(StartupStateSchema)),
+  retryStartup: command(commandDataResponseSchema(StartupStateSchema)),
 });
 
 export type StartupStateDto = z.infer<typeof StartupStateSchema>;

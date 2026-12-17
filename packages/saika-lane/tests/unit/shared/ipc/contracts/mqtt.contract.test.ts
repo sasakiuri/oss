@@ -7,7 +7,6 @@ import { DirectorMembershipDtoSchema } from '@/shared/ipc/contracts/mqtt.contrac
 describe('Director membership contract', () => {
   it.each([null, 'competition-1'])('accepts membership %s in the query and event', (competitionId) => {
     const membership = { competitionId, revision: 1 };
-    expect(mqttContract.channels.getDirectorMembership).toBe('mqtt:getDirectorMembership');
     expect(
       mqttContract.procedures.getDirectorMembership.output.safeParse({ success: true, data: membership }).success,
     ).toBe(true);

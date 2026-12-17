@@ -148,21 +148,11 @@ const SaveAppSettingsInputSchema = z.object({
 
 export const settingsContract = defineContract('settings', {
   savePrintSettings: command(z.object({ settings: PrintSettingsSchema }), CommandResponseSchema),
-  saveConnectionSettings: command(SaveConnectionSettingsInputSchema, CommandResponseSchema, {
-    channel: 'settings:save-connection-settings',
-  }),
-  saveUserPreferences: command(SaveUserPreferencesInputSchema, CommandResponseSchema, {
-    channel: 'settings:save-user-preferences',
-  }),
-  getUserPreferences: query(queryResponseSchema(UserPreferencesSchema), {
-    channel: 'settings:get-user-preferences',
-  }),
-  saveAppSettings: command(SaveAppSettingsInputSchema, CommandResponseSchema, {
-    channel: 'settings:save-app-settings',
-  }),
-  getAppSettings: query(queryResponseSchema(AppSettingsSchema), {
-    channel: 'settings:get-app-settings',
-  }),
+  saveConnectionSettings: command(SaveConnectionSettingsInputSchema, CommandResponseSchema),
+  saveUserPreferences: command(SaveUserPreferencesInputSchema, CommandResponseSchema),
+  getUserPreferences: query(queryResponseSchema(UserPreferencesSchema)),
+  saveAppSettings: command(SaveAppSettingsInputSchema, CommandResponseSchema),
+  getAppSettings: query(queryResponseSchema(AppSettingsSchema)),
   reviewSoftwareInventory: command(
     SoftwareInventoryRequestSchema.extend({ original: z.string().max(MAX_SOFTWARE_INVENTORY_BYTES) }),
     commandDataResponseSchema(ReviewedSoftwareInventorySchema),
@@ -171,9 +161,7 @@ export const settingsContract = defineContract('settings', {
     SoftwareInventoryRequestSchema,
     queryResponseSchema(ReviewedSoftwareInventorySchema.nullable()),
   ),
-  getSettingsFileInfo: query(queryResponseSchema(SettingsFileInfoSchema), {
-    channel: 'settings:get-settings-file-info',
-  }),
+  getSettingsFileInfo: query(queryResponseSchema(SettingsFileInfoSchema)),
 });
 
 // ============================================================
