@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { containsScope } from '../../procedure-validation.mjs';
+import { containsScope, soleCaseOutcome } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
@@ -17,8 +17,12 @@ function mismatch() {
   return new ApiError(409, 'ENTRY_CATEGORY_SOURCE_MISMATCH');
 }
 
-// The receipt identifies the custodian of the two editions admitted as evidence.
-export function readEntryCategoryCorrection(db, blobs, workspace, proposal, policy) {
+/**
+ * Reads the two editions of an entry category correction on the proposal's single manual outcome. `excluded` names
+ * the papers that may not accompany it on the effect (drafting); an issued decision's papers are read with none. The
+ * receipt identifies the custodian of the two editions admitted as evidence.
+ */
+export function readEntryCategoryCorrection(db, blobs, workspace, proposal, policy, excluded) {
   const [effect] = proposal.effects;
   const change = effect.payload.entryCategoryCorrection;
   const source = filedReceipt(db, workspace, proposal.caseId);
@@ -26,14 +30,8 @@ export function readEntryCategoryCorrection(db, blobs, workspace, proposal, poli
   if (
     !change ||
     current?.caseKind !== 'ELIGIBILITY' ||
-    proposal.effects.length !== 1 ||
-    effect.kind !== 'MANUAL_OUTCOME_ONLY' ||
-    effect.target.targetKind !== 'PROCEDURE' ||
-    effect.target.targetId !== current.caseId ||
-    effect.payload.officeTimetableReview ||
-    effect.payload.officeCopyDelivery ||
-    effect.payload.officeRosterChange ||
-    effect.payload.officePostponement ||
+    !soleCaseOutcome(proposal, current.caseId) ||
+    excluded.some((key) => effect.payload[key]) ||
     !policy.entryCategoryRule ||
     !proposal.ruleRefs.some((r) => isDeepStrictEqual(r, policy.entryCategoryRule))
   )

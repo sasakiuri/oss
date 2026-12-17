@@ -8,13 +8,15 @@ import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 
-export function checkOfficeCopyDelivery(proposal, policy, manifest, now, db, workspace, current) {
+/** `excluded` names the papers that may not accompany the copy delivery change on its effect. */
+export function checkOfficeCopyDelivery(proposal, policy, manifest, now, excluded, db, workspace, current) {
   for (const effect of proposal.effects) {
     const change = effect.payload.officeCopyDelivery;
     if (!change) continue;
     const { changeDigest, ...details } = change;
     if (
       proposal.effects.length !== 1 ||
+      excluded.some((key) => effect.payload[key]) ||
       proposal.affectedTargets.length !== 1 ||
       effect.target.targetKind !== 'PROCEDURE' ||
       effect.target.targetId !== proposal.caseId ||

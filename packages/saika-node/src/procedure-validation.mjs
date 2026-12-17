@@ -67,6 +67,20 @@ export function citesAdoptedRule(manifest, policy, ref) {
   return isAdoptedRuleRef(manifest, ref) && policy.ruleRefs.some((cited) => isDeepStrictEqual(cited, ref));
 }
 
+/**
+ * Whether a proposal has one effect, a manual outcome of the case `caseId` itself: the effect a paper extension of a
+ * manual outcome (records/procedures/paper-extensions.mjs) is carried on.
+ */
+export function soleCaseOutcome(proposal, caseId) {
+  const [effect] = proposal.effects;
+  return (
+    proposal.effects.length === 1 &&
+    effect.kind === 'MANUAL_OUTCOME_ONLY' &&
+    effect.target.targetKind === 'PROCEDURE' &&
+    effect.target.targetId === caseId
+  );
+}
+
 function orderedPolicyPins(pins) {
   return pins.every((pin, index) => index === 0 || pins[index - 1].policyId < pin.policyId);
 }

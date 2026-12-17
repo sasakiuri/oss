@@ -4,14 +4,13 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { requireValue, validateRecord } from '../../wire.mjs';
-import { checkSelectionWithdrawal } from '../archive/archive-selection-withdrawal.mjs';
 
 import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { reserveRehearing } from './appeal-remand.mjs';
 import { checkCaseWithdrawal } from './case-disposition.mjs';
 import { decisionEffect } from './decision-effects.mjs';
 import { pinNoticePolicy } from './decision-notices.mjs';
-import { checkRosterIssue } from './office-roster-ruling.mjs';
+import { checkPapersBeforeIssue, checkPinnedPapers, issuePapers } from './paper-extensions.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
 import { changeCase, meritsReady, requireRecord } from './procedure-case.mjs';
 
@@ -30,7 +29,7 @@ export function checkPublicExtract(proposal, policy, native) {
 
 /** @param {DeliberationStore} store */
 export function issueDecision(store, w, actor, cmd, ctx, proposal, decidedByPersonIds, save, saveStatus) {
-  checkRosterIssue(store.db, w, proposal);
+  checkPapersBeforeIssue(store, w, proposal);
   const { commandId, payload: x } = cmd;
   const { current, policy, bundle } = ctx;
   checkCaseEffect(store, w, ctx, proposal);
@@ -84,18 +83,7 @@ export function issueDecision(store, w, actor, cmd, ctx, proposal, decidedByPers
 /** @param {DeliberationStore} store */
 export function publishDecision(store, w, current, policy, bundle, decision, save, saveStatus) {
   const { decisionId, proposal } = decision;
-  if (proposal.effects[0].payload.selectionWithdrawal) {
-    const checked = checkSelectionWithdrawal(
-      store.db,
-      store.blobs,
-      w,
-      proposal,
-      policy,
-      bundle,
-      new Date(store.clock()).toISOString(),
-    );
-    save('selection-withdrawals', decisionId, 1, { ...checked.record, decisionId, caseId: current.caseId });
-  }
+  issuePapers(store, w, { current, policy, bundle, decision, save });
   checkPublicExtract(proposal, policy, decision.recordOrigin === 'NATIVE_ISSUANCE');
   if (current.reconsideration) {
     const predecessor = decision.supersedesDecisionId;
@@ -115,25 +103,7 @@ export function publishDecision(store, w, current, policy, bundle, decision, sav
     ? 'MANUAL_RECONCILIATION_REQUIRED'
     : 'PENDING';
   const noticePin = pinNoticePolicy(store.db, w, decision, current, policy, bundle);
-  const reviewedTimetable = proposal.effects
-    .map((effect) => effect.payload.officeTimetableReview ?? effect.payload.officePostponement)
-    .find(Boolean);
-  if (reviewedTimetable)
-    requireValue(
-      noticePin.recipientsKnown &&
-        reviewedTimetable.affectedRecipientRefs.every((id) => noticePin.requiredRecipients.includes(id)),
-      'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED',
-    );
-  const variation = proposal.effects[0].payload.officeCopyDelivery;
-  if (variation) {
-    requireValue(store.clock() < Date.parse(variation.validUntil), 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
-    if (variation.correction)
-      requireValue(store.clock() <= Date.parse(variation.correction.dueAt), 'OFFICE_COPY_CORRECTION_OVERDUE');
-    requireValue(
-      noticePin.recipientsKnown && noticePin.policy.purpose === 'DECISION_SERVICE',
-      'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
-    );
-  }
+  checkPinnedPapers(store, proposal, noticePin);
   save('decision-notice-policy', decisionId, 1, noticePin);
   save(
     'decision-status',
