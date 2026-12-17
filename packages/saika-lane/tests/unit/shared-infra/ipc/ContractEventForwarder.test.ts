@@ -27,7 +27,7 @@ import type {
 } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventForwarder';
-import type { ShotDto } from '@/shared/ipc/contracts';
+import type { CompetitionStateDto, ShotDto } from '@/shared/ipc/contracts';
 import { eventsContract } from '@/shared/ipc/contracts';
 
 import { laneEventForwarding } from '../../../helpers/laneEventForwarding';
@@ -314,9 +314,9 @@ describe('ContractEventForwarder', () => {
   // start() — event forwarding verification
   // ============================
   describe('start()', () => {
-    it('subscribes to 22 events', () => {
+    it('subscribes to 23 events', () => {
       forwarder.start();
-      expect(eventBus.on).toHaveBeenCalledTimes(22);
+      expect(eventBus.on).toHaveBeenCalledTimes(23);
     });
 
     it.each([null, 'competition-1'])(
@@ -503,6 +503,38 @@ describe('ContractEventForwarder', () => {
         shotsPerSeries: 10,
         acc: 'DECIMAL',
       });
+    });
+
+    it('forwards CompetitionStateChanged to event:competitionStateChanged as the state it carries', () => {
+      forwarder.start();
+      const state: CompetitionStateDto = {
+        id: 'comp-1',
+        sessionId: 'session-1',
+        phase: 'ACTIVE',
+        currentStageIndex: 1,
+        currentSeriesIndex: 0,
+        seriesShotCount: 3,
+        timer: { remainingSeconds: 60, totalSeconds: 60, formattedRemaining: '01:00', isExpired: false, running: true },
+        currentStageName: 'Match',
+        scored: true,
+        shotsPerSeries: 10,
+        acc: 'DECIMAL',
+        interruption: null,
+        athleteTargetControl: null,
+        effectiveMode: 'MATCH',
+      };
+
+      getFirstHandler(
+        eventBus,
+        'CompetitionStateChanged',
+      )({
+        type: 'CompetitionStateChanged',
+        timestamp: 0,
+        aggregateId: 'comp-1',
+        state,
+      });
+
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.competitionStateChanged, state);
     });
 
     it('forwards PhaseChanged to event:phaseChanged', () => {
@@ -744,7 +776,7 @@ describe('ContractEventForwarder', () => {
       forwarder.start();
 
       // Each start registers all 22 event subscriptions.
-      expect(eventBus.on).toHaveBeenCalledTimes(44);
+      expect(eventBus.on).toHaveBeenCalledTimes(46);
 
       // 2 handlers registered for each event
       expect(handlerCount(eventBus, 'ShotRecorded')).toBe(2);
