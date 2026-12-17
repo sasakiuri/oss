@@ -63,6 +63,8 @@ export function createStartCompetitionHandler(
       competitionTypeId: input.competitionTypeId,
       sessionId: session.id,
       config: definition.config,
+      targetProfileId: state.effectiveTargetProfileId,
+      scoringGaugeProfileId: state.effectiveScoringGaugeProfileId,
     });
 
     return { competitionId, sessionId: session.id };
