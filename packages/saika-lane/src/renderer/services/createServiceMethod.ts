@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { IpcErrorDto } from '@sasakiuri/saika-ipc';
 
+import { laneBridgeContracts, type LaneBridge } from '@/shared/ipc/laneBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
 
 export class ServiceError extends Error {
@@ -60,4 +61,25 @@ export function createServiceMethod<TArgs extends unknown[], R extends IpcRespon
   select: (api: ElectronAPI) => (...args: TArgs) => Promise<R>,
 ): (...args: TArgs) => Promise<ResponseData<R>> {
   return (...args) => unwrap(() => select(window.electronAPI)(...args));
+}
+
+type BridgeNamespace = keyof LaneBridge;
+
+/** One service method per bridge method of a namespace: the bridge's parameters, resolving to the response data. */
+export type LaneService<N extends BridgeNamespace> = {
+  [K in keyof LaneBridge[N]]: LaneBridge[N][K] extends (...args: infer A) => Promise<infer R>
+    ? (...args: A) => Promise<ResponseData<R>>
+    : never;
+};
+
+/** Create the service of a `window.electronAPI` namespace: a createServiceMethod for each procedure of its contract. */
+export function createLaneService<N extends BridgeNamespace>(namespace: N): LaneService<N> {
+  return Object.fromEntries(
+    Object.keys(laneBridgeContracts[namespace].procedures).map((procedure) => [
+      procedure,
+      createServiceMethod(
+        (api) => (api[namespace] as Record<string, (...args: unknown[]) => Promise<IpcResponse>>)[procedure]!,
+      ),
+    ]),
+  ) as LaneService<N>;
 }

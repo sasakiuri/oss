@@ -72,7 +72,7 @@ it('creates only the operator-selected valid type after an unknown saved type', 
   fireEvent.click(screen.getByRole('button', { name: 'Create competition' }));
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
   expect(competitionService.startCompetition).toHaveBeenCalledWith({ competitionTypeId: 'AP60' });
-  expect(settingsService.saveUserPreferences).toHaveBeenCalledWith({ competitionTypeId: 'AP60' });
+  expect(settingsService.saveUserPreferences).toHaveBeenCalledWith({ preferences: { competitionTypeId: 'AP60' } });
   expect(usePreferencesStore.getState().competitionTypeId).toBe('AP60');
 });
 

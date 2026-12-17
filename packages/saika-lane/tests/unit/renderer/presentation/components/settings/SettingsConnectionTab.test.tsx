@@ -447,12 +447,14 @@ describe('SettingsConnectionTab', () => {
 
       await waitFor(() => {
         expect(mockSaveConnectionSettings).toHaveBeenCalledWith({
-          portName: '/dev/ttyUSB0',
-          manufacturer: 'KOHTO',
-          deviceId: 'MT201',
-          serialNumber: 'ABC123',
-          vendorId: '0403',
-          productId: '6001',
+          settings: {
+            portName: '/dev/ttyUSB0',
+            manufacturer: 'KOHTO',
+            deviceId: 'MT201',
+            serialNumber: 'ABC123',
+            vendorId: '0403',
+            productId: '6001',
+          },
         });
       });
     });
@@ -470,7 +472,7 @@ describe('SettingsConnectionTab', () => {
 
       await waitFor(() => {
         expect(mockSaveUserPreferences).toHaveBeenCalledWith({
-          discipline: 'AIR_RIFLE_10M',
+          preferences: { discipline: 'AIR_RIFLE_10M' },
         });
       });
     });

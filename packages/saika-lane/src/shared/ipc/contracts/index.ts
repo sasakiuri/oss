@@ -60,13 +60,10 @@ export type {
   RequestRangeOfficerInput,
 } from './mqtt.contract';
 
-export { timedTargetContract } from './timedTarget.contract';
 export type { TimedTargetStateDto } from './timedTarget.contract';
 
 export { updaterContract } from './updater.contract';
 export type { AppUpdateStateDto } from './updater.contract';
-
-export { vistaContract } from './vista.contract';
 
 export { startupContract } from './startup.contract';
 export type { StartupStateDto } from './startup.contract';

@@ -143,12 +143,14 @@ export function useSettingsConnectionTab() {
     // Save connection settings
     try {
       await settingsService.saveConnectionSettings({
-        portName: selectedPort,
-        manufacturer: selectedManufacturer,
-        deviceId: selectedDevice.id,
-        serialNumber: selectedPortInfo?.serialNumber,
-        vendorId: selectedPortInfo?.vendorId,
-        productId: selectedPortInfo?.productId,
+        settings: {
+          portName: selectedPort,
+          manufacturer: selectedManufacturer,
+          deviceId: selectedDevice.id,
+          serialNumber: selectedPortInfo?.serialNumber,
+          vendorId: selectedPortInfo?.vendorId,
+          productId: selectedPortInfo?.productId,
+        },
       });
     } catch {
       // Settings save failure is non-critical
@@ -158,7 +160,7 @@ export function useSettingsConnectionTab() {
     const { discipline } = useSessionStore.getState();
     if (discipline) {
       try {
-        await settingsService.saveUserPreferences({ discipline });
+        await settingsService.saveUserPreferences({ preferences: { discipline } });
       } catch {
         // Save failure is non-critical
       }

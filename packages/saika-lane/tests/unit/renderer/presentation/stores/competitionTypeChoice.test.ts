@@ -27,7 +27,7 @@ describe('startCompetitionType', () => {
 
     expect(competitionService.startCompetition).toHaveBeenCalledWith({ competitionTypeId: 'BP60' });
     expect(competitionService.startStage).toHaveBeenCalledWith({ competitionId: 'comp-1' });
-    expect(settingsService.saveUserPreferences).toHaveBeenCalledWith({ competitionTypeId: 'BP60' });
+    expect(settingsService.saveUserPreferences).toHaveBeenCalledWith({ preferences: { competitionTypeId: 'BP60' } });
     expect(usePreferencesStore.getState().competitionTypeId).toBe('BP60');
   });
 

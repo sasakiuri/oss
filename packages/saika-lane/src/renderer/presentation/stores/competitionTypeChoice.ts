@@ -21,7 +21,7 @@ export async function startCompetitionType(
     await competitionService.startStage({ competitionId });
   }
   try {
-    await settingsService.saveUserPreferences({ competitionTypeId });
+    await settingsService.saveUserPreferences({ preferences: { competitionTypeId } });
   } catch (error) {
     if (requireSaved) throw error;
     return;
