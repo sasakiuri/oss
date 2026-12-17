@@ -15,7 +15,7 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
 
 /**
  * @typedef {import('./auth.mjs').Principal} Principal
- * @typedef {any} App The composed Node: its stores and configuration (see node-store.mjs).
+ * @typedef {import('./node-store.mjs').App} App
  * @typedef {any} Command A command validated by readCommand.
  * @typedef {ReturnType<typeof resourceRef>} ResourceRef
  *

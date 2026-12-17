@@ -21,10 +21,15 @@ import { ReceiptBatcher } from './receipt-batcher.mjs';
 import { batchedOperations, commandOf, roleOf } from './roles.mjs';
 
 /**
- * The Node on one ledger: the stores built by composeStores, command execution through the roles registry,
- * grouped receipt filing and the background checkpoint.
+ * @typedef {ReturnType<typeof composeStores>} Stores
+ * @typedef {NodeStore} App The composed Node as the roles registry and the routes use it.
  */
-/** @typedef {ReturnType<typeof composeStores>} Stores */
+
+/**
+ * The Node on one ledger: the stores built by composeStores, command execution through the roles registry,
+ * grouped receipt filing and the background checkpoint. Its store fields are those of composeStores, which the
+ * constructor assigns; each field takes its type from Stores.
+ */
 
 export class NodeStore {
   /** @type {Stores['meetCloseout']} */

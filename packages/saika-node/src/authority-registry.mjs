@@ -410,6 +410,6 @@ export class AuthorityRegistry {
         ORDER BY id LIMIT ?`,
       )
       .all(workspace, principal.meetId, principal.principalId, kind, after ?? '', limit)
-      .map((row) => row.id);
+      .map((row) => /** @type {string} */ (row.id));
   }
 }

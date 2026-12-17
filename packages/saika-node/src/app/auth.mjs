@@ -34,7 +34,19 @@ export function resultGrantDigest(grant) {
   });
 }
 
-/** @typedef {ReturnType<typeof identify> & Record<string, any>} Principal An identified request and its grant terms. */
+/**
+ * @typedef {PrincipalFields & Record<string, any>} Principal An identified request and its grant terms.
+ * @typedef {object} PrincipalFields
+ * @property {string} principalId
+ * @property {string} workspaceId
+ * @property {string} meetId
+ * @property {string} permission
+ * @property {any[]} authorityApprovals The local approvals of a permission that reads them, else none.
+ * @property {string} [grantId] A result official's grant.
+ * @property {string} [grantDigest] A result official's grant digest.
+ * @property {string} personId A grant term of the permissions that bind a person (roles.mjs).
+ * @property {string[]} caseIds A grant term of the permissions assigned to cases (roles.mjs).
+ */
 
 // The operator binds the local account, client certificate and workspace during enrollment.
 // Re-read grants on each request so revocation also applies to existing TLS connections.
@@ -69,7 +81,7 @@ export function identify(req, config) {
   )
     throw new ApiError(412, 'PERSON_CHANGED');
   let approvals;
-  return {
+  return /** @type {Principal} */ ({
     ...terms,
     ...(role.resultGrant
       ? { grantId: validateRecord('Id', grant.grantId), grantDigest: resultGrantDigest(grant) }
@@ -84,5 +96,5 @@ export function identify(req, config) {
     workspaceId: grant.workspaceId,
     meetId: grant.meetId,
     permission: grant.permission,
-  };
+  });
 }
