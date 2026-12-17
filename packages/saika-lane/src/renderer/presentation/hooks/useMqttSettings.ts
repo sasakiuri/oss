@@ -2,57 +2,60 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useMqttStore } from '@/renderer/presentation/stores/mqttStore';
-import { subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { mqttService } from '@/renderer/services/mqttService';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { MqttStatus } from '@/shared/ipc/contracts';
 
 /**
- * The broker settings form and the MQTT connection: loads the saved settings and status on mount, follows
- * status events, and saves, connects and disconnects with the shared loading flag and error.
+ * The broker settings form and the MQTT connection: loads the saved settings on mount and saves, connects and
+ * disconnects with one busy flag. It shows the status the Lane follows; its own message (a failed command or read, or
+ * none while a command runs) shows until the status changes again, which brings main's error.
  */
 export function useMqttSettings() {
-  const { status, error, isLoading, setStatus, setError, setLoading } = useMqttStore();
+  const status = useMqttStore((store) => store.status);
+  const statusError = useMqttStore((store) => store.error);
+  const revision = useMqttStore((store) => store.revision);
+  const applyStatus = useMqttStore((store) => store.applyStatus);
 
   const [enabled, setEnabled] = useState(false);
   const [brokerUrl, setBrokerUrl] = useState('');
   const [laneAlias, setLaneAlias] = useState('');
   const [autoConnect, setAutoConnect] = useState(false);
   const [laneId, setLaneId] = useState('');
+  const [isLoading, setLoading] = useState(true);
+  const [message, setMessage] = useState<{ text: string | null; revision: number } | null>(null);
 
-  // Loads the settings and the status; a status event newer than the read wins over the read's status.
+  /** Shows `text` (null shows no error) until the status changes. */
+  const showMessage = useCallback((text: string | null) => {
+    setMessage({ text, revision: useMqttStore.getState().revision });
+  }, []);
+
   useEffect(() => {
-    const applyStatus = (next: Pick<MqttStatus, 'status' | 'error'>) => {
-      setStatus(next.status);
-      setError(next.error ?? null);
+    let cancelled = false;
+    void mqttService
+      .getMqttSettings()
+      .then((loadedSettings) => {
+        if (cancelled) return;
+        setEnabled(loadedSettings.enabled);
+        setBrokerUrl(loadedSettings.brokerUrl);
+        setLaneAlias(loadedSettings.laneAlias);
+        setAutoConnect(loadedSettings.autoConnect);
+        setLaneId(loadedSettings.laneId);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) showMessage(errorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
-    setLoading(true);
-    return subscribeThenQuery(
-      window.electronAPI.on.mqttStatusChanged,
-      () => Promise.all([mqttService.getMqttSettings(), mqttService.getMqttStatus()]),
-      {
-        onEvent: applyStatus,
-        onReply: ([loadedSettings, mqttStatus], superseded) => {
-          setEnabled(loadedSettings.enabled);
-          setBrokerUrl(loadedSettings.brokerUrl);
-          setLaneAlias(loadedSettings.laneAlias);
-          setAutoConnect(loadedSettings.autoConnect);
-          setLaneId(loadedSettings.laneId);
-          if (!superseded) applyStatus(mqttStatus);
-          setLoading(false);
-        },
-        onError: (err) => {
-          setError(errorMessage(err));
-          setLoading(false);
-        },
-      },
-    );
-  }, [setStatus, setError, setLoading]);
+  }, [showMessage]);
 
   const save = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      showMessage(null);
       const newSettings = {
         enabled,
         brokerUrl,
@@ -62,43 +65,42 @@ export function useMqttSettings() {
       };
       await mqttService.saveMqttSettings(newSettings);
     } catch (err) {
-      setError(errorMessage(err));
+      showMessage(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [enabled, brokerUrl, laneAlias, autoConnect, laneId, setError, setLoading]);
+  }, [enabled, brokerUrl, laneAlias, autoConnect, laneId, showMessage]);
 
   const connect = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
-      setStatus('connecting');
+      applyStatus({ status: 'connecting' });
       await mqttService.connectMqtt({
         brokerUrl,
         laneAlias: laneAlias || undefined,
         autoConnect,
       });
-      setStatus('connected');
+      applyStatus({ status: 'connected' });
     } catch (err) {
-      setStatus('disconnected');
-      setError(errorMessage(err));
+      applyStatus({ status: 'disconnected' });
+      showMessage(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [brokerUrl, laneAlias, autoConnect, setStatus, setError, setLoading]);
+  }, [brokerUrl, laneAlias, autoConnect, applyStatus, showMessage]);
 
   const disconnect = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      showMessage(null);
       await mqttService.disconnectMqtt();
-      setStatus('disconnected');
+      applyStatus({ status: 'disconnected' });
     } catch (err) {
-      setError(errorMessage(err));
+      showMessage(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [setStatus, setError, setLoading]);
+  }, [applyStatus, showMessage]);
 
   return {
     enabled,
@@ -111,7 +113,7 @@ export function useMqttSettings() {
     setAutoConnect,
     laneId,
     status,
-    error,
+    error: message?.revision === revision ? message.text : statusError,
     isLoading,
     save,
     connect,
