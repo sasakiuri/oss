@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+
 import { VISTA_EVENT_CODES } from '@sasakiuri/saika-protocol/Vista';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -26,6 +28,18 @@ const RELEASED_FINGERPRINTS: Record<(typeof VISTA_EVENT_CODES)[number], string> 
   BP60_FINAL: '00970efeb28a2e8d57f50cda784389ab8ea5e695527a1aa784fb80deb570da12',
 };
 
+/** SHA-256 of the JSON bytes of each definition as Lane sends it and displays store it. */
+const RELEASED_DEFINITION_BYTES: Record<(typeof VISTA_EVENT_CODES)[number], string> = {
+  AR60: '4bf8c9dab184d9bb7a961b2b877e98f5fd742d3d3cdb2d7afa001908104b8b36',
+  AP60: 'f260c9429afc786b47f333c32505a1e444f10cedfc1b3853d9271fbd06f66745',
+  BR60S: '3cf67ae08c03b37e1860e7cab9a8ce51ea585589872258ae442a76572c558b7a',
+  BP60: '0a605ea702c1184a199c3c5980f1fb95f6f7da1f2918689d0959a0591277c94e',
+  AR60_FINAL: '883bc88a48cfd31ce4985fa61476789fb29f6ee0712d974a24f1608f3376e306',
+  AP60_FINAL: '22cbdb4c5c84f851db5776ca1da6f3dc56b81d5a4af69887ea510a92b212ab79',
+  BR60S_FINAL: '3f4b214d74caac602b80a962102fc411ba6659c8dd0b5b39b0a4a72faf041790',
+  BP60_FINAL: '0c7b4a3d4cc3523a6daf326a0be69050bcfecd85ba67a4f1b85cd55a686b9bcb',
+};
+
 function definitionFor(eventCode: string) {
   const standard = ALL_COMPETITION_TYPES.find((candidate) => candidate.id === eventCode)!;
   const session = Session.create(Discipline.fromValue(standard.discipline));
@@ -35,6 +49,13 @@ function definitionFor(eventCode: string) {
 describe('Lane Vista definition fingerprints', () => {
   it.each(VISTA_EVENT_CODES)('keeps the released fingerprint of %s', (eventCode) => {
     expect(definitionFor(eventCode)?.fingerprint).toBe(RELEASED_FINGERPRINTS[eventCode]);
+  });
+
+  it.each(VISTA_EVENT_CODES)('keeps the released definition bytes of %s', (eventCode) => {
+    const bytes = createHash('sha256')
+      .update(JSON.stringify(definitionFor(eventCode)))
+      .digest('hex');
+    expect(bytes).toBe(RELEASED_DEFINITION_BYTES[eventCode]);
   });
 
   it.each(VISTA_EVENT_CODES)('keeps the released fingerprint of %s under any locale collation', (eventCode) => {
