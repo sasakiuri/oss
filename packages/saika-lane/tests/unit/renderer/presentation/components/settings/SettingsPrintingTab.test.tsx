@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsPrintingTab } from '@/renderer/presentation/components/settings/SettingsPrintingTab';
+import { useSettingsPrintingTab } from '@/renderer/presentation/components/settings/useSettingsPrintingTab';
 import { PrintSettingsSchema } from '@/shared/ipc/contracts';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), list: vi.fn() }));
@@ -77,5 +78,20 @@ describe('SettingsPrintingTab', () => {
     render(<SettingsPrintingTab />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Failed to load printing settings'));
     expect(screen.queryByText('Save Printing Settings')).not.toBeInTheDocument();
+  });
+
+  it('keeps the printers of the newest refresh when an earlier one answers later', async () => {
+    const { result } = renderHook(() => useSettingsPrintingTab());
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    let answerFirst!: (printers: { name: string; displayName: string }[]) => void;
+    mocks.list
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce([{ name: 'queue-new', displayName: 'New printer' }]);
+    act(() => result.current.refresh());
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.printers).toEqual([{ name: 'queue-new', displayName: 'New printer' }]));
+    await act(async () => answerFirst([{ name: 'queue-old', displayName: 'Old printer' }]));
+    expect(result.current.printers).toEqual([{ name: 'queue-new', displayName: 'New printer' }]);
+    expect(result.current.refreshing).toBe(false);
   });
 });
