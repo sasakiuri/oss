@@ -268,6 +268,30 @@ describe('TargetRingRenderer', () => {
       expect(fillStyleHistory[7]).toBe('#02C38D'); // score 7 = inner (boundary)
     });
 
+    it.each([
+      ['AIR_RIFLE_10M', undefined, 4],
+      ['AIR_PISTOL_10M', undefined, 7],
+      ['BEAM_RIFLE_10M', undefined, 4],
+      ['BEAM_PISTOL_10M', undefined, 7],
+      ['RIFLE_50M', undefined, 4],
+      ['RIFLE_300M', undefined, 5],
+      ['PISTOL_50M', undefined, 7],
+      ['PISTOL_25M', undefined, 7],
+      ['PISTOL_25M', 'ISSF_PISTOL_25M_RAPID_FIRE_2026', 7],
+      ['PISTOL_25M', 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026', 7],
+    ] as const)('%s on face %s draws the aiming black from ring %i', (discipline, targetProfileId, firstBlackScore) => {
+      const { ctx, fillStyleHistory } = createTrackedContext();
+      const geometry = resolveTargetGeometry({ discipline, targetProfileId });
+      drawTarget(ctx, 400, 400, 1, geometry);
+      const scores = Object.keys(geometry.ringRadii)
+        .map(Number)
+        .sort((a, b) => a - b);
+      // index 0 = background, then one fill per ring from the outermost
+      const black = scores.filter((score, index) => score < 10 && fillStyleHistory[index + 1] === '#02C38D');
+      expect(black[0]).toBe(firstBlackScore);
+      expect(black).toEqual(scores.filter((score) => score >= firstBlackScore && score < 10));
+    });
+
     it('all 5 disciplines draw 32 fillText labels', () => {
       const disciplines = ['AIR_RIFLE_10M', 'AIR_PISTOL_10M', 'RIFLE_50M', 'PISTOL_25M', 'BEAM_RIFLE_10M'] as const;
 
