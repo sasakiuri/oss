@@ -95,6 +95,10 @@ test('the applied permit reopens the source case, which issues a superseding dec
     status: 403,
     code: 'TARGET_OWNER_MANDATE_REQUIRED',
   });
+  // The permit's own check reads the target set with the decision, before the owner binding (the shared application
+  // checks the binding first).
+  const elsewhere = reopening(office, permit, { targetSetDigest: 'sha256:' + '0'.repeat(64) });
+  assert.deepEqual(apply(manualOwner, elsewhere), { status: 409, code: 'DECISION_NOT_CURRENT' });
   const owner = { ...actor, reconsiderationOwner: office.owner };
   assert.deepEqual(apply(owner, reopening(office, permit, { evidenceRefs: [] })), {
     status: 409,

@@ -191,6 +191,16 @@ test('a selection withdrawal draft checks the adopted rule, the frozen papers an
     status: 409,
     code: 'SELECTION_WITHDRAWAL_RULE_REQUIRED',
   });
+  // The withdrawal check runs first among the paper checks and refuses each other served extension in its first
+  // condition, with its own code, although the same draft without it reaches the standings (above). The extension's
+  // contents are never read. A hall return is not excluded: the draft still reaches the standings.
+  const { officeHallReturn, ...served } = office.unfiledPapers();
+  for (const [key, value] of Object.entries(served))
+    assert.deepEqual(draft({}, { [key]: value }), { status: 409, code: 'SELECTION_WITHDRAWAL_RULE_REQUIRED' }, key);
+  assert.deepEqual(draft({}, { officeHallReturn }), {
+    status: 409,
+    code: 'SELECTION_WITHDRAWAL_STANDINGS_REVIEW_REQUIRED',
+  });
 
   // Each paper is a frozen DOCUMENT exhibit of the case that matches the others.
   const minutes = [papers.original, papers.revised, papers.withdrawal, papers.status].map((ref) => ({
@@ -333,7 +343,7 @@ test('an entry category correction compares the two frozen editions and is appli
   const actor = office.official(judge, [caseId], { manualOutcomeOwner: office.owner });
   office.route(actor, caseId, categories.policyId);
   const cut = office.freeze(actor, caseId);
-  const proposal = (revision = revised, changes = {}) =>
+  const proposal = (revision = revised, changes = {}, papers = {}) =>
     office.proposal(caseId, cut, categories, {
       ruleRefs: [categoryClause],
       effects: [
@@ -345,6 +355,7 @@ test('an entry category correction compares the two frozen editions and is appli
             originalDigest: original.digest,
             revisedDigest: revision.digest,
           },
+          ...papers,
         }),
       ],
       ...changes,
@@ -376,6 +387,21 @@ test('an entry category correction compares the two frozen editions and is appli
   assert.deepEqual(office.refusal(other, 'DraftDecision', { proposal: unruled }, otherId), {
     status: 409,
     code: 'ENTRY_CATEGORY_SOURCE_MISMATCH',
+  });
+
+  // The correction check runs before the roster, timetable and copy delivery checks and refuses each of their papers
+  // in its first condition, with its own code, although the same correction without it is drafted (below). A hall
+  // return is not excluded: it passes the correction check and the hall check after it refuses it under this policy.
+  const { officeHallReturn, ...served } = office.unfiledPapers();
+  for (const [key, value] of Object.entries(served))
+    assert.deepEqual(
+      refuse(proposal(revised, {}, { [key]: value })),
+      { status: 409, code: 'ENTRY_CATEGORY_SOURCE_MISMATCH' },
+      key,
+    );
+  assert.deepEqual(refuse(proposal(revised, {}, { officeHallReturn })), {
+    status: 409,
+    code: 'OFFICE_HALL_RETURN_RULE_REQUIRED',
   });
 
   const accepted = office.draft(actor, proposal());
