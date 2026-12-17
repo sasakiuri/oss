@@ -78,7 +78,7 @@ async function attachEvidence({ client, caps }, options, action) {
   const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
   if (
     caps.mode !== 'ACTIVE' ||
-    !caps.supportedCommands.includes('CompleteBlobUpload') ||
+    !['BeginBlobUpload', 'CompleteBlobUpload'].every((op) => caps.supportedCommands.includes(op)) ||
     cmd.workspaceId !== client.workspaceId ||
     scope.meetId !== client.meetId
   )
