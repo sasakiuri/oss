@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { resultGrantDigest } from '../../app/auth.mjs';
 import { approvedAction, requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import {
@@ -36,29 +35,18 @@ function resourceSelection(kind) {
   throw new ApiError(404, 'NOT_FOUND');
 }
 const official = (actor) => ['result-reviewer', 'result-publisher'].includes(actor.permission);
-function validGrant(grants, pin, permission, now) {
-  const g = grants.find((item) => item.grantId === pin.grantId);
-  return g &&
-    !g.revokedAt &&
-    g.permission === permission &&
-    g.personId === pin.personId &&
-    g.principalId === pin.principalId &&
-    g.scopeId === pin.scopeId &&
-    Date.parse(g.validFrom) <= now &&
-    now < Date.parse(g.validUntil) &&
-    resultGrantDigest(g) === pin.grantDigest
-    ? g
-    : null;
-}
 
 export class FinalCertification {
   #currentPublications;
+  #grantDigest;
   /** The collaborators that certification and postings read. */
   #inputs;
 
-  constructor(db, { config, candidates, venueResults, coverage, blobs, entries }) {
+  // grantDigest is the digest of a grant that a result approval pins (app/auth.mjs resultGrantDigest).
+  constructor(db, { config, candidates, venueResults, coverage, blobs, entries, grantDigest }) {
     this.db = db;
     this.#inputs = { db, config, candidates, venueResults, coverage, blobs, entries };
+    this.#grantDigest = grantDigest;
     this.postingsAvailable = hasTable(db, 'publication_postings');
     this.available = hasTable(db, 'final_certifications');
   }
@@ -68,7 +56,23 @@ export class FinalCertification {
   }
 
   checkGrant(actor, grants) {
-    check(validGrant(grants, actor, actor.permission, Date.now()), 'RESULT_GRANT_CHANGED', 403);
+    check(this.#validGrant(grants, actor, actor.permission, Date.now()), 'RESULT_GRANT_CHANGED', 403);
+  }
+
+  /** The grant `pin` names, if it is still the same, current grant of `permission`. */
+  #validGrant(grants, pin, permission, now) {
+    const g = grants.find((item) => item.grantId === pin.grantId);
+    return g &&
+      !g.revokedAt &&
+      g.permission === permission &&
+      g.personId === pin.personId &&
+      g.principalId === pin.principalId &&
+      g.scopeId === pin.scopeId &&
+      Date.parse(g.validFrom) <= now &&
+      now < Date.parse(g.validUntil) &&
+      this.#grantDigest(g) === pin.grantDigest
+      ? g
+      : null;
   }
 
   assigned(actor) {
@@ -164,7 +168,7 @@ export class FinalCertification {
     const scope = this.#inputs.venueResults.plans.get(scopeId).scope;
     if (cmd.operation === 'ApproveCandidate') {
       const now = Date.now();
-      check(validGrant(grants, actor, 'result-reviewer', now), 'REVIEWER_GRANT_CHANGED', 403);
+      check(this.#validGrant(grants, actor, 'result-reviewer', now), 'REVIEWER_GRANT_CHANGED', 403);
       if (actor.appointmentId)
         requireAppointment(this.db, actor, scope, cmd.operation, now, 'REVIEWER_MANDATE_INACTIVE');
       const approval = validateRecord('CandidateApprovalRecord', {
@@ -205,7 +209,7 @@ export class FinalCertification {
     const evidence = this.authorityEvidence(actor, cmd, pin, scope);
     const now = Date.now();
     check(Date.parse(pin.validFrom) <= now && now < Date.parse(pin.validUntil), 'LOCAL_APPROVAL_REQUIRED', 403);
-    check(validGrant(grants, actor, 'result-publisher', now), 'PUBLISHER_GRANT_CHANGED', 403);
+    check(this.#validGrant(grants, actor, 'result-publisher', now), 'PUBLISHER_GRANT_CHANGED', 403);
     const mandate = requireAppointment(this.db, actor, scope, cmd.operation, now, 'PUBLISHER_MANDATE_INACTIVE');
     const signers = new Map();
     for (const attestation of pin.verifierAttestations) {
@@ -314,7 +318,7 @@ export class FinalCertification {
       .iterate(actor.workspaceId, candidate.candidateId)) {
       const a = JSON.parse(row.record);
       if (a.candidateDigest !== candidate.candidateDigest || a.scopeDigest !== actor.scopeDigest) continue;
-      const g = validGrant(grants, a, 'result-reviewer', now);
+      const g = this.#validGrant(grants, a, 'result-reviewer', now);
       if (!g) continue;
       if (g.appointmentId) {
         try {

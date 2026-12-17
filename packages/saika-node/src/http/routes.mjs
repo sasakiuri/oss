@@ -11,7 +11,6 @@ import { pipeline } from 'node:stream/promises';
 
 import { identify } from '../app/auth.mjs';
 import { resourceOf, roleOf } from '../app/roles.mjs';
-import { coverageReviewPage } from '../records/office/receipt-coverage.mjs';
 import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.mjs';
 
 /**
@@ -235,11 +234,7 @@ export const routes = [
     path: '/resources/case-coverages/{id}/review',
     permissions: ['authority-registrar'],
     handle: ({ res, url, params, principal, store }) =>
-      json(
-        res,
-        200,
-        coverageReviewPage(store.coverage.review(principal, validateRecord('Id', params.id)), url.searchParams),
-      ),
+      json(res, 200, store.coverage.reviewPage(principal, validateRecord('Id', params.id), url.searchParams)),
   },
   {
     method: 'GET',

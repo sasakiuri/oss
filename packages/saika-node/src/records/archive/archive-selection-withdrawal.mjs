@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+// The filed papers of a selection withdrawal, checked against the issued standings they withdraw an entry from:
+// when the withdrawal is drafted, issued and applied on the live ledger, and on a verified archive snapshot
+// (archive.mjs selection-withdrawal) together with the register of earlier withdrawals.
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -6,16 +9,16 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, RecordIntegrityError, validateRecord } from '../../wire.mjs';
-import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
-import { readWithdrawalStandings } from '../archive/archive-publication.mjs';
-import { reviewFiledReplacement } from '../archive/archived-selection.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isApplied, isServed, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
+import { fixedFilingTime, utcInstantKey } from '../cases/utc-instant.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { readNativePublicationHead } from '../results/native-publication-reader.mjs';
 
-import { fixedFilingTime, utcInstantKey } from './utc-instant.mjs';
+import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
+import { readWithdrawalStandings } from './archive-publication.mjs';
+import { reviewFiledReplacement } from './archived-selection.mjs';
 
 function requirePaper(ok, code = 'SELECTION_WITHDRAWAL_SOURCE_MISMATCH') {
   if (!ok) throw new ApiError(409, code);
