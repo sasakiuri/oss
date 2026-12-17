@@ -5,15 +5,8 @@ import { TimedTargetStateSchema } from '@sasakiuri/saika-protocol/TimedTargetSta
 import { z } from 'zod';
 
 import { LOG_LEVELS, LOG_SOURCES } from '@/shared/types/log';
-import { PHASE_VALUES } from '@/shared/types/Phase';
 
-import {
-  DisciplineSchema,
-  InterruptionStatusSchema,
-  MqttConnectionStatusSchema,
-  ScoringAccSchema,
-  TargetManufacturerSchema,
-} from '../schemas/common';
+import { DisciplineSchema, MqttConnectionStatusSchema, TargetManufacturerSchema } from '../schemas/common';
 
 import { CompetitionStateDtoSchema } from './competition.contract';
 import { DirectorMembershipDtoSchema, LaneSafetyStateDtoSchema } from './mqtt.contract';
@@ -91,35 +84,6 @@ const LogMessageEventSchema = z.object({
 // Competition event payload schemas
 // ============================================================
 
-const CompetitionStartedEventSchema = z.object({
-  competitionId: z.string(),
-  competitionTypeId: z.string(),
-  sessionId: z.string(),
-  config: z.unknown(),
-  shotsPerSeries: z.number(),
-  acc: ScoringAccSchema,
-  targetProfileId: z.string().min(1).optional(),
-  scoringGaugeProfileId: z.string().min(1).optional(),
-});
-
-const PhaseChangedEventSchema = z.object({
-  previousPhase: z.enum(PHASE_VALUES),
-  newPhase: z.enum(PHASE_VALUES),
-  stageIndex: z.number(),
-  seriesIndex: z.number(),
-  stageName: z.string(),
-  scored: z.boolean(),
-  targetProfileId: z.string().min(1).optional(),
-  scoringGaugeProfileId: z.string().min(1).optional(),
-});
-
-const CompetitionProgressChangedEventSchema = z.object({
-  competitionId: z.string(),
-  stageIndex: z.number(),
-  seriesIndex: z.number(),
-  shotCount: z.number(),
-});
-
 const TimerTickEventSchema = z.object({
   remainingSeconds: z.number(),
   totalSeconds: z.number(),
@@ -130,15 +94,6 @@ const TimerExpiredEventSchema = z.object({
   stageIndex: z.number(),
 });
 
-const CompetitionInterruptionChangedEventSchema = z.object({
-  competitionId: z.string(),
-  interruptionId: z.string().uuid(),
-  status: InterruptionStatusSchema,
-  remainingSeconds: z.number().int().nonnegative(),
-  unlimitedSightingShots: z.boolean(),
-  remainingTimeVerified: z.boolean().optional(),
-});
-
 const SafetyStopChangedEventSchema = LaneSafetyStateDtoSchema;
 
 const CompetitionCueChangedEventSchema = z.object({
@@ -147,16 +102,6 @@ const CompetitionCueChangedEventSchema = z.object({
 });
 
 const TimedTargetSequenceChangedEventSchema = TimedTargetStateSchema;
-
-const SeriesCompletedEventSchema = z.object({
-  stageIndex: z.number(),
-  seriesIndex: z.number(),
-  shotCount: z.number(),
-});
-
-const CompetitionFinishedEventSchema = z.object({
-  sessionId: z.string(),
-});
 
 const MqttStatusChangedEventSchema = z.object({
   error: z.string().optional(),
@@ -204,26 +149,14 @@ export const eventsContract = defineEventContract('events', {
   logMessage: defineEvent(LogMessageEventSchema, {
     channel: 'log:message',
   }),
-  competitionStarted: defineEvent(CompetitionStartedEventSchema, {
-    channel: 'event:competitionStarted',
-  }),
-  phaseChanged: defineEvent(PhaseChangedEventSchema, {
-    channel: 'event:phaseChanged',
-  }),
   competitionStateChanged: defineEvent(CompetitionStateDtoSchema, {
     channel: 'event:competitionStateChanged',
-  }),
-  competitionProgressChanged: defineEvent(CompetitionProgressChangedEventSchema, {
-    channel: 'event:competitionProgressChanged',
   }),
   timerTick: defineEvent(TimerTickEventSchema, {
     channel: 'event:timerTick',
   }),
   timerExpired: defineEvent(TimerExpiredEventSchema, {
     channel: 'event:timerExpired',
-  }),
-  competitionInterruptionChanged: defineEvent(CompetitionInterruptionChangedEventSchema, {
-    channel: 'event:competitionInterruptionChanged',
   }),
   safetyStopChanged: defineEvent(SafetyStopChangedEventSchema, {
     channel: 'event:safetyStopChanged',
@@ -233,12 +166,6 @@ export const eventsContract = defineEventContract('events', {
   }),
   timedTargetSequenceChanged: defineEvent(TimedTargetSequenceChangedEventSchema, {
     channel: 'event:timedTargetSequenceChanged',
-  }),
-  seriesCompleted: defineEvent(SeriesCompletedEventSchema, {
-    channel: 'event:seriesCompleted',
-  }),
-  competitionFinished: defineEvent(CompetitionFinishedEventSchema, {
-    channel: 'event:competitionFinished',
   }),
   directorMembershipChanged: defineEvent(DirectorMembershipDtoSchema, {
     channel: 'event:directorMembershipChanged',
@@ -268,16 +195,11 @@ export type IpcErrorEventPayload = z.infer<typeof IpcErrorEventSchema>;
 export type LogMessageEventPayload = z.infer<typeof LogMessageEventSchema>;
 export type LogEntryDto = z.infer<typeof LogEntrySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
-export type CompetitionStartedEventPayload = z.infer<typeof CompetitionStartedEventSchema>;
-export type PhaseChangedEventPayload = z.infer<typeof PhaseChangedEventSchema>;
-export type CompetitionProgressChangedEventPayload = z.infer<typeof CompetitionProgressChangedEventSchema>;
 export type TimerTickEventPayload = z.infer<typeof TimerTickEventSchema>;
 export type TimerExpiredEventPayload = z.infer<typeof TimerExpiredEventSchema>;
 export type SafetyStopChangedEventPayload = z.infer<typeof SafetyStopChangedEventSchema>;
 export type CompetitionCueChangedEventPayload = z.infer<typeof CompetitionCueChangedEventSchema>;
 export type TimedTargetSequenceChangedEventPayload = z.infer<typeof TimedTargetSequenceChangedEventSchema>;
-export type SeriesCompletedEventPayload = z.infer<typeof SeriesCompletedEventSchema>;
-export type CompetitionFinishedEventPayload = z.infer<typeof CompetitionFinishedEventSchema>;
 export type MqttStatusChangedEventPayload = z.infer<typeof MqttStatusChangedEventSchema>;
 export type FullscreenChangedEventPayload = z.infer<typeof FullscreenChangedEventSchema>;
 export type UpdateStateChangedEventPayload = z.infer<typeof UpdateStateChangedEventSchema>;

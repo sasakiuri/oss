@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
  * What the Lane screen shows of the competition through a standalone run. Each step names the competition state main
- * holds afterwards and what main sends the renderer for it; the expected values are what the views read.
+ * holds afterwards and the events main sends besides announcing it; the expected values are what the views read.
  */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,11 +100,12 @@ function visible() {
 let api: MockedElectronAPI;
 let main: CompetitionStateDto;
 
-/** Main moves to `next`; `send` delivers what main sends the renderer for that change. */
-async function step(next: CompetitionStateDto, send: () => void): Promise<void> {
+/** Main moves to `next`: it sends the events of `send`, then announces the competition state. */
+async function step(next: CompetitionStateDto, send: () => void = () => undefined): Promise<void> {
   main = next;
   await act(async () => {
     send();
+    emit('competitionStateChanged', next);
   });
 }
 
@@ -120,7 +121,6 @@ beforeEach(() => {
   useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
   api = installMockElectronAPI();
   main = state();
-  api.competition.getCompetitionState.mockImplementation(async () => ({ success: true, data: main }));
   api.session.getShotHistory.mockResolvedValue({ success: true, data: { shots: [], nullifiedExtras: [] } });
 });
 
@@ -136,26 +136,10 @@ describe('competition state on the Lane screen', () => {
 
     await step(state(), () => {
       emit('sessionStarted', { sessionId: 'session-1', discipline: 'AIR_RIFLE_10M' });
-      emit('competitionStarted', {
-        competitionId: 'comp-1',
-        competitionTypeId: 'AR60',
-        sessionId: 'session-1',
-        config: {},
-        shotsPerSeries: 10,
-        acc: 'DECIMAL',
-      });
     });
     shown.push(visible());
 
     await step(state({ phase: 'ACTIVE' }), () => {
-      emit('phaseChanged', {
-        previousPhase: 'IDLE',
-        newPhase: 'ACTIVE',
-        stageIndex: 0,
-        seriesIndex: 0,
-        stageName: 'Preparation',
-        scored: false,
-      });
       tick(900, 900);
     });
     shown.push(visible());
@@ -163,54 +147,25 @@ describe('competition state on the Lane screen', () => {
     for (const count of [1, 2]) {
       await step(state({ phase: 'ACTIVE', seriesShotCount: count }), () => {
         emit('shotRecorded', { sessionId: 'session-1', shot: shot('SIGHTING') });
-        emit('competitionProgressChanged', {
-          competitionId: 'comp-1',
-          stageIndex: 0,
-          seriesIndex: 0,
-          shotCount: count,
-        });
         tick(880, 900);
       });
     }
     shown.push(visible());
 
     const preparationEnded = { remainingSeconds: 0, totalSeconds: 900, formattedRemaining: '00:00', isExpired: true };
-    await step(state({ phase: 'SERIES_COMPLETE', seriesShotCount: 2, timer: preparationEnded }), () => {
-      emit('phaseChanged', {
-        previousPhase: 'ACTIVE',
-        newPhase: 'SERIES_COMPLETE',
-        stageIndex: 0,
-        seriesIndex: 0,
-        stageName: 'Preparation',
-        scored: false,
-      });
-    });
+    await step(state({ phase: 'SERIES_COMPLETE', seriesShotCount: 2, timer: preparationEnded }));
     shown.push(visible());
 
-    const phaseOfMatch = (previousPhase: CompetitionStateDto['phase'], newPhase: CompetitionStateDto['phase']) => ({
-      previousPhase,
-      newPhase,
-      stageIndex: 1,
-      seriesIndex: 0,
-      stageName: 'Match',
-      scored: true,
-      targetProfileId: MATCH.targetProfileId,
-      scoringGaugeProfileId: MATCH.scoringGaugeProfileId,
-    });
-    await step(state({ ...MATCH, phase: 'STAGE_ENTERED' }), () => {
-      emit('phaseChanged', phaseOfMatch('SERIES_COMPLETE', 'STAGE_ENTERED'));
-    });
+    await step(state({ ...MATCH, phase: 'STAGE_ENTERED' }));
     shown.push(visible());
 
     await step(state({ ...MATCH, phase: 'ACTIVE' }), () => {
-      emit('phaseChanged', phaseOfMatch('STAGE_ENTERED', 'ACTIVE'));
       tick(4500, 4500);
     });
     shown.push(visible());
 
     await step(state({ ...MATCH, phase: 'ACTIVE', seriesShotCount: 1 }), () => {
       emit('shotRecorded', { sessionId: 'session-1', shot: shot('MATCH') });
-      emit('competitionProgressChanged', { competitionId: 'comp-1', stageIndex: 1, seriesIndex: 0, shotCount: 1 });
       tick(4400, 4500);
     });
     shown.push(visible());
@@ -222,14 +177,12 @@ describe('competition state on the Lane screen', () => {
 
     await step(state({ ...MATCH, phase: 'ACTIVE', seriesShotCount: 2 }), () => {
       emit('shotRecorded', { sessionId: 'session-1', shot: shot('MATCH') });
-      emit('competitionProgressChanged', { competitionId: 'comp-1', stageIndex: 1, seriesIndex: 0, shotCount: 2 });
     });
     shown.push(visible());
 
     // The tenth shot moves the stage on to its next series (automatic transition).
     await step(state({ ...MATCH, phase: 'ACTIVE', currentSeriesIndex: 1 }), () => {
       emit('shotRecorded', { sessionId: 'session-1', shot: shot('MATCH') });
-      emit('competitionProgressChanged', { competitionId: 'comp-1', stageIndex: 1, seriesIndex: 1, shotCount: 0 });
     });
     shown.push(visible());
 
@@ -248,7 +201,6 @@ describe('competition state on the Lane screen', () => {
           interruption: { ...interruption(status), restartHold: false },
         }),
         () => {
-          emit('competitionInterruptionChanged', { competitionId: 'comp-1', ...interruption(status) });
           if (status === 'PAUSED') tick(3000, 4500);
         },
       );
@@ -258,7 +210,6 @@ describe('competition state on the Lane screen', () => {
     // The last shot completes the stage's last series; main drops the running interruption and the stage clock runs on.
     await step(state({ ...MATCH, phase: 'SERIES_COMPLETE', currentSeriesIndex: 1, seriesShotCount: 10 }), () => {
       emit('shotRecorded', { sessionId: 'session-1', shot: shot('MATCH') });
-      emit('seriesCompleted', { stageIndex: 1, seriesIndex: 1, shotCount: 10 });
       tick(2900, 4500);
     });
     shown.push(visible());
@@ -270,30 +221,15 @@ describe('competition state on the Lane screen', () => {
       () => {
         tick(0, 4500);
         emit('timerExpired', { stageIndex: 1 });
-        emit('phaseChanged', { ...phaseOfMatch('SERIES_COMPLETE', 'SERIES_COMPLETE'), seriesIndex: 1 });
       },
     );
     shown.push(visible());
 
-    await step(
-      state({ ...MATCH, phase: 'FINISHED', currentSeriesIndex: 1, seriesShotCount: 10, timer: expired }),
-      () => {
-        emit('competitionFinished', { sessionId: 'session-1' });
-        emit('phaseChanged', { ...phaseOfMatch('SERIES_COMPLETE', 'FINISHED'), seriesIndex: 1 });
-      },
-    );
+    await step(state({ ...MATCH, phase: 'FINISHED', currentSeriesIndex: 1, seriesShotCount: 10, timer: expired }));
     shown.push(visible());
 
     await step(state({ id: 'comp-2', sessionId: 'session-2', acc: 'RING', shotsPerSeries: 5 }), () => {
       emit('sessionStarted', { sessionId: 'session-2', discipline: 'AIR_RIFLE_10M' });
-      emit('competitionStarted', {
-        competitionId: 'comp-2',
-        competitionTypeId: 'AR60',
-        sessionId: 'session-2',
-        config: {},
-        shotsPerSeries: 5,
-        acc: 'RING',
-      });
     });
     shown.push(visible());
 
@@ -475,17 +411,7 @@ describe('competition state on the Lane screen', () => {
       targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
       scoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
     };
-    await step(state(round), () => {
-      emit('competitionStarted', {
-        competitionId: 'comp-1',
-        competitionTypeId: 'RFPM',
-        sessionId: 'session-1',
-        config: {},
-        shotsPerSeries: 5,
-        acc: 'RING',
-        ...round,
-      });
-    });
+    await step(state(round));
     expect(visible()).toMatchObject({
       phase: 'IDLE',
       face: 'ISSF_PISTOL_25M_RAPID_FIRE_2026 / ISSF_SMALLBORE_5_60_2026',
@@ -503,26 +429,7 @@ describe('competition state on the Lane screen', () => {
       effective: 'SIGHTING' as const,
     });
     const running = state({ ...MATCH, phase: 'ACTIVE', currentSeriesIndex: 2, athleteTargetControl: control(false) });
-    await step(running, () => {
-      emit('competitionStarted', {
-        competitionId: 'comp-1',
-        competitionTypeId: 'R3P60',
-        sessionId: 'session-1',
-        config: {},
-        shotsPerSeries: 10,
-        acc: 'DECIMAL',
-      });
-      emit('phaseChanged', {
-        previousPhase: 'IDLE',
-        newPhase: 'ACTIVE',
-        stageIndex: 1,
-        seriesIndex: 2,
-        stageName: 'Match',
-        scored: true,
-        targetProfileId: MATCH.targetProfileId,
-        scoringGaugeProfileId: MATCH.scoringGaugeProfileId,
-      });
-    });
+    await step(running);
     const before = visible().buttons;
     // A sighting shot in a scored stage is not counted; main reports the series' controls after it.
     await step({ ...running, athleteTargetControl: control(true) }, () => {
@@ -536,36 +443,13 @@ describe('competition state on the Lane screen', () => {
 
   it('shows zero after a commanded expiry that sends no final tick', async () => {
     renderHook(() => useEventSubscriptions());
+    await step(state());
     await step(state({ ...MATCH, phase: 'ACTIVE' }), () => {
-      emit('competitionStarted', {
-        competitionId: 'comp-1',
-        competitionTypeId: 'AR60',
-        sessionId: 'session-1',
-        config: {},
-        shotsPerSeries: 10,
-        acc: 'DECIMAL',
-      });
-      emit('phaseChanged', {
-        previousPhase: 'IDLE',
-        newPhase: 'ACTIVE',
-        stageIndex: 1,
-        seriesIndex: 0,
-        stageName: 'Match',
-        scored: true,
-      });
       tick(37, 4500);
     });
     const expired = { remainingSeconds: 0, totalSeconds: 4500, formattedRemaining: '00:00', isExpired: true };
     await step(state({ ...MATCH, phase: 'SERIES_COMPLETE', timer: expired }), () => {
       emit('timerExpired', { stageIndex: 1 });
-      emit('phaseChanged', {
-        previousPhase: 'ACTIVE',
-        newPhase: 'SERIES_COMPLETE',
-        stageIndex: 1,
-        seriesIndex: 0,
-        stageName: 'Match',
-        scored: true,
-      });
     });
     expect(visible()).toMatchObject({ phase: 'SERIES_COMPLETE', clock: 0, totalSeconds: 4500 });
   });

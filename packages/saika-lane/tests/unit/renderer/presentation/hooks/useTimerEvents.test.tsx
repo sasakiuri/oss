@@ -21,17 +21,14 @@ describe('useTimerEvents', () => {
 
       expect(api.on.timerTick).toHaveBeenCalledTimes(1);
       expect(api.on.timerExpired).toHaveBeenCalledTimes(1);
-      expect(api.on.competitionInterruptionChanged).toHaveBeenCalledTimes(1);
     });
 
     it('unregisters timer event listeners on unmount', () => {
       const unsubTimerTick = vi.fn();
       const unsubTimerExpired = vi.fn();
-      const unsubInterruptionChanged = vi.fn();
 
       api.on.timerTick.mockReturnValue(unsubTimerTick);
       api.on.timerExpired.mockReturnValue(unsubTimerExpired);
-      api.on.competitionInterruptionChanged.mockReturnValue(unsubInterruptionChanged);
 
       const { unmount } = renderHook(() => useTimerEvents());
 
@@ -39,7 +36,6 @@ describe('useTimerEvents', () => {
 
       expect(unsubTimerTick).toHaveBeenCalledTimes(1);
       expect(unsubTimerExpired).toHaveBeenCalledTimes(1);
-      expect(unsubInterruptionChanged).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -70,39 +66,12 @@ describe('useTimerEvents', () => {
   });
 
   describe('timerExpired event', () => {
-    it('sets the expired flag and clears the interruption on timer expired event', () => {
-      useCompetitionStore.getState().setInterruption({
-        interruptionId: '22222222-2222-4222-8222-222222222222',
-        status: 'RUNNING_MATCH',
-        remainingSeconds: 10,
-        unlimitedSightingShots: false,
-      });
-
+    it('marks the clock as run out; the competition state brings the interruption main keeps', () => {
       renderHook(() => useTimerEvents());
 
       emit('timerExpired', { stageIndex: 0 });
 
-      const state = useCompetitionStore.getState();
-      expect(state.isTimerExpired).toBe(true);
-      expect(state.interruption).toBeNull();
-    });
-  });
-
-  describe('competitionInterruptionChanged event', () => {
-    it('records the STOP state', () => {
-      renderHook(() => useTimerEvents());
-
-      emit('competitionInterruptionChanged', {
-        competitionId: 'competition-1',
-        interruptionId: '22222222-2222-4222-8222-222222222222',
-        status: 'PAUSED',
-        remainingSeconds: 240,
-        unlimitedSightingShots: false,
-      });
-
-      expect(useCompetitionStore.getState()).toMatchObject({
-        interruption: { status: 'PAUSED', remainingSeconds: 240 },
-      });
+      expect(useCompetitionStore.getState().isTimerExpired).toBe(true);
     });
   });
 });

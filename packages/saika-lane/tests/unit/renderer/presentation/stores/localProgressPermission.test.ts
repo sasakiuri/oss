@@ -8,7 +8,7 @@ import { isProgressAllowed } from '@/renderer/presentation/stores/localProgressP
 describe('isProgressAllowed', () => {
   afterEach(() => {
     useDirectorMembershipStore.setState({ membership: null, hydrated: false, hydrationFailed: false });
-    useCompetitionStore.getState().setInterruption(null);
+    useCompetitionStore.setState({ interruption: null });
   });
 
   it('reads the current membership and competition stores', () => {
@@ -17,7 +17,7 @@ describe('isProgressAllowed', () => {
     useDirectorMembershipStore.getState().completeHydration({ competitionId: null, revision: 1 });
     expect(isProgressAllowed()).toBe(true);
 
-    useCompetitionStore.getState().setInterruption({ status: 'PAUSED' } as never);
+    useCompetitionStore.setState({ interruption: { status: 'PAUSED' } as never });
     expect(isProgressAllowed()).toBe(false);
   });
 });

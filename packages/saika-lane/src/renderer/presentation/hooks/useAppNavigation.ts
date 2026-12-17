@@ -29,11 +29,7 @@ export function useAppNavigation() {
     // Subscribe before any invoke, including readiness: live transitions may race the replies.
     const on = window.electronAPI.on;
     const unsubscribe = [
-      on.competitionStarted,
-      on.competitionFinished,
-      on.phaseChanged,
-      on.seriesCompleted,
-      on.competitionInterruptionChanged,
+      on.competitionStateChanged,
       on.timerExpired,
       on.sessionStarted,
       on.modeSwitched,
@@ -61,7 +57,7 @@ export function useAppNavigation() {
         nullifiedExtras: history.nullifiedExtras,
         currentSeriesStartIndex: state.currentSeriesStartIndex,
       });
-      useCompetitionStore.getState().applySnapshot(competition);
+      useCompetitionStore.getState().restore(competition);
     };
     void (async () => {
       let state: StartupStateDto;

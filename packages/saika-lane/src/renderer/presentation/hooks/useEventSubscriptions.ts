@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useAthleteTargetEvents } from './useAthleteTargetEvents';
+import { useCompetitionStateEvents } from './useCompetitionStateEvents';
 import { useConnectionEvents } from './useConnectionEvents';
 import { useDirectorMembershipEvents } from './useDirectorMembershipEvents';
 import { useFinalCueEvents } from './useFinalCueEvents';
 import { useLogEvents } from './useLogEvents';
-import { usePhaseEvents } from './usePhaseEvents';
 import { useSafetyStopEvents } from './useSafetyStopEvents';
 import { useSessionEvents } from './useSessionEvents';
 import { useShotEvents } from './useShotEvents';
@@ -24,8 +23,7 @@ export function useEventSubscriptions(): void {
   useConnectionEvents();
   useShotEvents();
   useShotHistoryEvents();
-  usePhaseEvents();
-  useAthleteTargetEvents();
+  useCompetitionStateEvents();
   useTimerEvents();
   useLogEvents();
 }

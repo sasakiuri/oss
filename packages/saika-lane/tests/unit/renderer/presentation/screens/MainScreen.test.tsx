@@ -134,6 +134,7 @@ describe('MainScreen', () => {
         status: 'PAUSED',
         remainingSeconds: 4000,
         unlimitedSightingShots: false,
+        restartHold: false,
         remainingTimeVerified: false,
       },
     });

@@ -72,9 +72,6 @@ export interface CompetitionStartedEvent extends DomainEvent {
   readonly competitionTypeId: string;
   readonly sessionId: string;
   readonly config: RoundConfig;
-  /** The target face and scoring gauge main scores the first stage's shots with. */
-  readonly targetProfileId?: string;
-  readonly scoringGaugeProfileId?: string;
 }
 
 export interface PhaseChangedEvent extends DomainEvent {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect } from 'react';
 
-import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { useAudioPlayback } from './useAudioPlayback';
@@ -31,17 +30,12 @@ export function useShotEvents(): void {
     const unsubError = window.electronAPI.on.error((event) => {
       if (event.code === 'SHOT_PROGRESS_FAILED') useSessionStore.getState().setRecordingError(event.userMessage);
     });
-    const unsubProgress = window.electronAPI.on.competitionProgressChanged((event) => {
-      if (event.competitionId === useCompetitionStore.getState().competitionId)
-        useSessionStore.getState().clearNullificationMessage();
-    });
 
     return () => {
       unsubSound();
       unsubShot();
       unsubExtra();
       unsubError();
-      unsubProgress();
     };
   }, [addShot, playShotSound]);
 }

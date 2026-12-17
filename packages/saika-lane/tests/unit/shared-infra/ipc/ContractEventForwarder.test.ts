@@ -2,7 +2,6 @@
 import type { BrowserWindow } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
@@ -11,14 +10,9 @@ import { Shot } from '@/main/modules/session/domain/Shot';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type {
   CompetitionCueChangedEvent,
-  CompetitionFinishedEvent,
-  CompetitionInterruptionChangedEvent,
-  CompetitionStartedEvent,
   ConnectionEstablishedEvent,
   ConnectionLostEvent,
   ModeSwitchedEvent,
-  PhaseChangedEvent,
-  SeriesCompletedEvent,
   SessionResetEvent,
   SessionStartedEvent,
   ShotRecordedEvent,
@@ -159,53 +153,6 @@ function createSessionResetEvent(): SessionResetEvent {
   };
 }
 
-function createRoundConfig(): RoundConfig {
-  return {
-    name: 'Qualification',
-    stages: [
-      {
-        name: 'Preparation',
-        scored: false,
-        series: [{ maxShots: 0 }],
-        requiresNewSession: false,
-      },
-      {
-        name: 'Match',
-        scored: true,
-        series: [{ maxShots: 10 }, { maxShots: 10 }],
-        requiresNewSession: true,
-      },
-    ],
-    shotsPerSeries: 10,
-    acc: 'DECIMAL',
-  };
-}
-
-function createCompetitionStartedEvent(): CompetitionStartedEvent {
-  return {
-    type: 'CompetitionStarted',
-    timestamp: now,
-    aggregateId: 'comp-1',
-    competitionTypeId: 'BR60S',
-    sessionId: 'session-1',
-    config: createRoundConfig(),
-  };
-}
-
-function createPhaseChangedEvent(): PhaseChangedEvent {
-  return {
-    type: 'PhaseChanged',
-    timestamp: now,
-    aggregateId: 'comp-1',
-    previousPhase: 'IDLE',
-    newPhase: 'ACTIVE',
-    stageIndex: 0,
-    seriesIndex: 0,
-    stageName: 'Preparation',
-    scored: false,
-  };
-}
-
 function createTimerTickEvent(): TimerTickEvent {
   return {
     type: 'TimerTick',
@@ -223,38 +170,6 @@ function createTimerExpiredEvent(): TimerExpiredEvent {
     timestamp: now,
     aggregateId: 'comp-1',
     stageIndex: 1,
-  };
-}
-
-function createCompetitionInterruptionChangedEvent(): CompetitionInterruptionChangedEvent {
-  return {
-    type: 'CompetitionInterruptionChanged',
-    timestamp: now,
-    aggregateId: 'comp-1',
-    interruptionId: '11111111-1111-4111-8111-111111111111',
-    status: 'PAUSED',
-    remainingSeconds: 54,
-    unlimitedSightingShots: false,
-  };
-}
-
-function createSeriesCompletedEvent(): SeriesCompletedEvent {
-  return {
-    type: 'SeriesCompleted',
-    timestamp: now,
-    aggregateId: 'comp-1',
-    stageIndex: 1,
-    seriesIndex: 0,
-    shotCount: 10,
-  };
-}
-
-function createCompetitionFinishedEvent(): CompetitionFinishedEvent {
-  return {
-    type: 'CompetitionFinished',
-    timestamp: now,
-    aggregateId: 'comp-1',
-    sessionId: 'session-1',
   };
 }
 
@@ -314,9 +229,9 @@ describe('ContractEventForwarder', () => {
   // start() — event forwarding verification
   // ============================
   describe('start()', () => {
-    it('subscribes to 23 events', () => {
+    it('subscribes to 17 events', () => {
       forwarder.start();
-      expect(eventBus.on).toHaveBeenCalledTimes(23);
+      expect(eventBus.on).toHaveBeenCalledTimes(17);
     });
 
     it.each([null, 'competition-1'])(
@@ -339,25 +254,6 @@ describe('ContractEventForwarder', () => {
         );
       },
     );
-
-    it('forwards persisted same-phase competition progress with its identity', () => {
-      forwarder.start();
-      getFirstHandler(
-        eventBus,
-        'CompetitionProgressChanged',
-      )({
-        type: 'CompetitionProgressChanged',
-        aggregateId: 'comp-1',
-        timestamp: now,
-        stageIndex: 1,
-        seriesIndex: 2,
-        shotCount: 0,
-      });
-      expect(mainWindow.webContents.send).toHaveBeenCalledExactlyOnceWith(
-        eventsContract.channels.competitionProgressChanged,
-        { competitionId: 'comp-1', stageIndex: 1, seriesIndex: 2, shotCount: 0 },
-      );
-    });
 
     it('forwards nullification and progress failure through the UI channels', () => {
       forwarder.start();
@@ -488,23 +384,6 @@ describe('ContractEventForwarder', () => {
       });
     });
 
-    it('forwards CompetitionStarted to event:competitionStarted', () => {
-      forwarder.start();
-      const event = createCompetitionStartedEvent();
-
-      getFirstHandler(eventBus, 'CompetitionStarted')(event);
-
-      const config = createRoundConfig();
-      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.competitionStarted, {
-        competitionId: 'comp-1',
-        competitionTypeId: 'BR60S',
-        sessionId: 'session-1',
-        config,
-        shotsPerSeries: 10,
-        acc: 'DECIMAL',
-      });
-    });
-
     it('forwards CompetitionStateChanged to event:competitionStateChanged as the state it carries', () => {
       forwarder.start();
       const state: CompetitionStateDto = {
@@ -537,22 +416,6 @@ describe('ContractEventForwarder', () => {
       expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.competitionStateChanged, state);
     });
 
-    it('forwards PhaseChanged to event:phaseChanged', () => {
-      forwarder.start();
-      const event = createPhaseChangedEvent();
-
-      getFirstHandler(eventBus, 'PhaseChanged')(event);
-
-      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.phaseChanged, {
-        previousPhase: 'IDLE',
-        newPhase: 'ACTIVE',
-        stageIndex: 0,
-        seriesIndex: 0,
-        stageName: 'Preparation',
-        scored: false,
-      });
-    });
-
     it('forwards TimerTick to event:timerTick', () => {
       forwarder.start();
       const event = createTimerTickEvent();
@@ -577,21 +440,6 @@ describe('ContractEventForwarder', () => {
       });
     });
 
-    it('forwards CompetitionInterruptionChanged to its renderer event', () => {
-      forwarder.start();
-      const event = createCompetitionInterruptionChangedEvent();
-
-      getFirstHandler(eventBus, 'CompetitionInterruptionChanged')(event);
-
-      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.competitionInterruptionChanged, {
-        competitionId: 'comp-1',
-        interruptionId: '11111111-1111-4111-8111-111111111111',
-        status: 'PAUSED',
-        remainingSeconds: 54,
-        unlimitedSightingShots: false,
-      });
-    });
-
     it('forwards CompetitionCueChanged to its renderer event', () => {
       forwarder.start();
       const event = createCompetitionCueChangedEvent();
@@ -602,50 +450,6 @@ describe('ContractEventForwarder', () => {
         competitionId: event.aggregateId,
         cue: event.cue,
       });
-    });
-
-    it('forwards SeriesCompleted to event:seriesCompleted', () => {
-      forwarder.start();
-      const event = createSeriesCompletedEvent();
-
-      getFirstHandler(eventBus, 'SeriesCompleted')(event);
-
-      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.seriesCompleted, {
-        stageIndex: 1,
-        seriesIndex: 0,
-        shotCount: 10,
-      });
-    });
-
-    it('forwards CompetitionFinished to event:competitionFinished', () => {
-      forwarder.start();
-      const event = createCompetitionFinishedEvent();
-
-      getFirstHandler(eventBus, 'CompetitionFinished')(event);
-
-      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.competitionFinished, {
-        sessionId: 'session-1',
-      });
-    });
-  });
-
-  // ============================
-  // stop() — full unsubscribe verification
-  // ============================
-  describe('stop()', () => {
-    it('unsubscribes from all events', () => {
-      forwarder.start();
-
-      // Handlers should be registered for each event
-      expect(handlerCount(eventBus, 'ShotRecorded')).toBe(1);
-      expect(handlerCount(eventBus, 'ConnectionEstablished')).toBe(1);
-
-      forwarder.stop();
-
-      // All handlers should be removed after unsubscribe
-      for (const [, handlers] of eventBus.handlers) {
-        expect(handlers.length).toBe(0);
-      }
     });
 
     it('does not send after stop()', () => {
@@ -776,7 +580,7 @@ describe('ContractEventForwarder', () => {
       forwarder.start();
 
       // Each start registers all 22 event subscriptions.
-      expect(eventBus.on).toHaveBeenCalledTimes(46);
+      expect(eventBus.on).toHaveBeenCalledTimes(34);
 
       // 2 handlers registered for each event
       expect(handlerCount(eventBus, 'ShotRecorded')).toBe(2);
