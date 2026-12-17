@@ -102,33 +102,15 @@ const StartCompetitionResponseSchema = commandDataResponseSchema(
 // ============================================================
 
 export const competitionContract = defineContract('competition', {
-  startCompetition: command(StartCompetitionInputSchema, StartCompetitionResponseSchema, {
-    channel: 'command:startCompetition',
-  }),
-  startStage: command(CompetitionIdInputSchema, commandDataResponseSchema(z.object({ sessionId: z.string() })), {
-    channel: 'command:startStage',
-  }),
-  startNextSeries: command(CompetitionIdInputSchema, CommandResponseSchema, {
-    channel: 'command:startNextSeries',
-  }),
-  advanceStage: command(CompetitionIdInputSchema, CommandResponseSchema, {
-    channel: 'command:advanceStage',
-  }),
-  endStage: command(CompetitionIdInputSchema, CommandResponseSchema, {
-    channel: 'command:endStage',
-  }),
-  finishCompetition: command(CompetitionIdInputSchema, CommandResponseSchema, {
-    channel: 'command:finishCompetition',
-  }),
-  setAthleteTargetMode: command(SetAthleteTargetModeInputSchema, commandDataResponseSchema(CompetitionStateDtoSchema), {
-    channel: 'command:setAthleteTargetMode',
-  }),
-  getCompetitionState: query(CompetitionIdInputSchema, queryResponseSchema(CompetitionStateDtoSchema), {
-    channel: 'query:getCompetitionState',
-  }),
-  getCompetitionTypes: query(queryResponseSchema(z.array(CompetitionTypeDtoSchema)), {
-    channel: 'query:getCompetitionTypes',
-  }),
+  startCompetition: command(StartCompetitionInputSchema, StartCompetitionResponseSchema),
+  startStage: command(CompetitionIdInputSchema, commandDataResponseSchema(z.object({ sessionId: z.string() }))),
+  startNextSeries: command(CompetitionIdInputSchema, CommandResponseSchema),
+  advanceStage: command(CompetitionIdInputSchema, CommandResponseSchema),
+  endStage: command(CompetitionIdInputSchema, CommandResponseSchema),
+  finishCompetition: command(CompetitionIdInputSchema, CommandResponseSchema),
+  setAthleteTargetMode: command(SetAthleteTargetModeInputSchema, commandDataResponseSchema(CompetitionStateDtoSchema)),
+  getCompetitionState: query(CompetitionIdInputSchema, queryResponseSchema(CompetitionStateDtoSchema)),
+  getCompetitionTypes: query(queryResponseSchema(z.array(CompetitionTypeDtoSchema))),
 });
 
 // ============================================================

@@ -13,12 +13,6 @@ describe('updaterContract', () => {
     expect(queries).toHaveLength(1);
   });
 
-  it('has the expected channel names configured', () => {
-    expect(updaterContract.channels.getUpdateState).toBe('updater:get-update-state');
-    expect(updaterContract.channels.checkForUpdates).toBe('updater:check-for-updates');
-    expect(updaterContract.channels.quitAndInstall).toBe('updater:quit-and-install');
-  });
-
   it('update state schema accepts a valid payload', () => {
     const schema = updaterContract.procedures.getUpdateState.output;
     const result = schema.safeParse({

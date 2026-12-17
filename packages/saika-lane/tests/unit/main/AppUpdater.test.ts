@@ -118,7 +118,7 @@ describe('AppUpdater', () => {
     expect(state.status).toBe('unsupported');
     expect(state.canCheckForUpdates).toBe(false);
     expect(mainWindow.webContents.send).toHaveBeenCalledWith(
-      'event:updateStateChanged',
+      eventsContract.channels.updateStateChanged,
       expect.objectContaining({
         status: 'unsupported',
       }),
@@ -165,7 +165,7 @@ describe('AppUpdater', () => {
     expect(fakeAutoUpdater.autoDownload).toBe(true);
     expect(fakeAutoUpdater.autoInstallOnAppQuit).toBe(false);
     expect(mainWindow.webContents.send).toHaveBeenCalledWith(
-      'event:updateStateChanged',
+      eventsContract.channels.updateStateChanged,
       expect.objectContaining({
         status: 'downloaded',
         targetVersion: '0.2.2',
@@ -525,7 +525,7 @@ describe('AppUpdater', () => {
     updater.emitCurrentState();
 
     expect(mainWindow.webContents.send).toHaveBeenCalledWith(
-      'event:updateStateChanged',
+      eventsContract.channels.updateStateChanged,
       expect.objectContaining({
         currentVersion: '0.2.1',
         status: 'idle',

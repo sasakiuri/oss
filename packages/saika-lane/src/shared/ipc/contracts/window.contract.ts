@@ -35,14 +35,12 @@ const GetWindowStateResponseSchema = queryResponseSchema(WindowStateDtoSchema);
 // ============================================================
 
 export const windowContract = defineContract('window', {
-  toggleFullscreen: command(ToggleFullscreenResponseSchema, {
-    channel: 'command:toggleFullscreen',
-  }),
-  minimize: command(CommandResponseSchema, { channel: 'command:minimize' }),
+  toggleFullscreen: command(ToggleFullscreenResponseSchema),
+  minimize: command(CommandResponseSchema),
   /** Maximize or restore the window; answers with the new window state. */
-  maximize: command(MaximizeResponseSchema, { channel: 'command:maximize' }),
-  close: command(CommandResponseSchema, { channel: 'command:close' }),
-  getWindowState: query(GetWindowStateResponseSchema, { channel: 'query:getWindowState' }),
+  maximize: command(MaximizeResponseSchema),
+  close: command(CommandResponseSchema),
+  getWindowState: query(GetWindowStateResponseSchema),
 });
 
 // ============================================================

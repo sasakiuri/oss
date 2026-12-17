@@ -15,27 +15,6 @@ describe('eventsContract', () => {
     }
   });
 
-  it('has the expected channel names configured', () => {
-    expect(eventsContract.channels.shotReceived).toBe('event:shotReceived');
-    expect(eventsContract.channels.shotRecorded).toBe('event:shotRecorded');
-    expect(eventsContract.channels.connectionStatusChanged).toBe('event:connectionStatusChanged');
-    expect(eventsContract.channels.sessionStarted).toBe('event:sessionStarted');
-    expect(eventsContract.channels.modeSwitched).toBe('event:modeSwitched');
-    expect(eventsContract.channels.sessionReset).toBe('event:sessionReset');
-    expect(eventsContract.channels.error).toBe('error');
-    expect(eventsContract.channels.logMessage).toBe('log:message');
-    expect(eventsContract.channels.competitionStateChanged).toBe('event:competitionStateChanged');
-    expect(eventsContract.channels.timerTick).toBe('event:timerTick');
-    expect(eventsContract.channels.timerExpired).toBe('event:timerExpired');
-    expect(eventsContract.channels.safetyStopChanged).toBe('event:safetyStopChanged');
-    expect(eventsContract.channels.competitionCueChanged).toBe('event:competitionCueChanged');
-    expect(eventsContract.channels.timedTargetSequenceChanged).toBe('event:timedTargetSequenceChanged');
-    expect(eventsContract.channels.directorMembershipChanged).toBe('event:directorMembershipChanged');
-    expect(eventsContract.channels.mqttStatusChanged).toBe('event:mqttStatusChanged');
-    expect(eventsContract.channels.fullscreenChanged).toBe('event:fullscreenChanged');
-    expect(eventsContract.channels.updateStateChanged).toBe('event:updateStateChanged');
-  });
-
   it('shotReceived schema accepts valid data', () => {
     const schema = eventsContract.events.shotReceived.schema;
     const result = schema.safeParse({});

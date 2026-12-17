@@ -9,6 +9,7 @@ import type { ILaneSafetyStopRepository } from '@/main/modules/safety-stop/domai
 import type { LaneSafetyStopState } from '@/main/modules/safety-stop/domain/LaneSafetyStopState';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventForwarder';
+import { eventsContract } from '@/shared/ipc/contracts';
 
 import { flushPromises } from '../../../helpers/flushPromises';
 import { laneEventForwarding } from '../../../helpers/laneEventForwarding';
@@ -56,7 +57,7 @@ function lane(options: { failFirstStop?: boolean } = {}) {
     isDestroyed: () => false,
     webContents: {
       send: (channel: string, payload: unknown) => {
-        if (channel === 'event:safetyStopChanged') sent.push(payload);
+        if (channel === eventsContract.channels.safetyStopChanged) sent.push(payload);
       },
     },
   } as unknown as BrowserWindow;

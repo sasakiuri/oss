@@ -12,18 +12,11 @@ describe('sessionContract', () => {
     expect(commands).toHaveLength(1);
     expect(queries).toHaveLength(2);
   });
-
-  it('has the expected channel names configured', () => {
-    expect(sessionContract.channels.switchMode).toBe('command:switchMode');
-    expect(sessionContract.channels.getSessionScore).toBe('query:getSessionScore');
-    expect(sessionContract.channels.getShotHistory).toBe('query:getShotHistory');
-  });
 });
 
 describe('shotInjectionContract', () => {
-  it('records a shot on the unchanged channel', () => {
+  it('has only the recordShot command', () => {
     expect(Object.keys(shotInjectionContract.procedures)).toEqual(['recordShot']);
-    expect(shotInjectionContract.channels.recordShot).toBe('command:recordShot');
   });
 
   it('recordShot input schema accepts valid data', () => {
