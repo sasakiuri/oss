@@ -1,41 +1,19 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import type { SelectOption } from '@/renderer/presentation/components/common/Select';
+import { useLoadedValue } from '@/renderer/presentation/hooks/useLoadedValue';
 import { connectionService } from '@/renderer/services/connectionService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { PortInfo } from '@/shared/ipc/contracts';
 
-/** Lists USB ports. Cancels updates from the initial request on unmount. */
+const NO_PORTS: PortInfo[] = [];
+
+/** Lists USB ports on mount and on refresh; only the newest list is kept, and a failed one lists no port. */
 export function usePortList() {
-  const [ports, setPorts] = useState<PortInfo[]>([]);
-  const [isLoadingPorts, setIsLoadingPorts] = useState(true);
-  const [portError, setPortError] = useState<string | null>(null);
-
-  const fetchPorts = useCallback(async (signal?: AbortSignal) => {
-    setIsLoadingPorts(true);
-    setPortError(null);
-
-    try {
-      const { ports: nextPorts } = await connectionService.listPorts();
-      if (signal?.aborted) return;
-
-      setPorts(nextPorts);
-    } catch (err) {
-      if (signal?.aborted) return;
-      setPorts([]);
-      setPortError(errorMessage(err, 'Failed to fetch port list'));
-    } finally {
-      if (signal?.aborted) return;
-      setIsLoadingPorts(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchPorts(controller.signal);
-    return () => controller.abort();
-  }, [fetchPorts]);
+  const list = useLoadedValue(async () => (await connectionService.listPorts()).ports, []);
+  const ports = list.error ? NO_PORTS : (list.value ?? NO_PORTS);
+  const portError = list.error ? errorMessage(list.error, 'Failed to fetch port list') : null;
 
   const portOptions = useMemo<SelectOption[]>(
     () =>
@@ -46,9 +24,5 @@ export function usePortList() {
     [ports],
   );
 
-  const refreshPorts = useCallback(() => {
-    fetchPorts();
-  }, [fetchPorts]);
-
-  return { ports, portOptions, isLoadingPorts, portError, refreshPorts };
+  return { ports, portOptions, isLoadingPorts: list.loading, portError, refreshPorts: list.reload };
 }
