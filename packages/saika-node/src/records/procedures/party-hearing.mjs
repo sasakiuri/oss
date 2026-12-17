@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
 import { ApiError } from '../../wire.mjs';
@@ -23,7 +24,9 @@ export function checkPartyHearing(db, workspace, current, proposal, policy, cut,
   );
   // A correction under the same clause supersedes that party's earlier account for this review.
   for (const { record_bytes } of responses.iterate(workspace, current.caseId, JSON.stringify(cut.partySubmissionIds))) {
-    const { partyId, hearing, evidenceRefs } = JSON.parse(Buffer.from(record_bytes));
+    const { partyId, hearing, evidenceRefs } = JSON.parse(
+      /** @type {any} JSON.parse reads the buffer as text. */ (Buffer.from(record_bytes)),
+    );
     if (!parties.has(partyId) || !isDeepStrictEqual(hearing?.ruleRef, rule.ruleRef)) continue;
     if (
       utcInstantKey(hearing.heldAt) > utcInstantKey(through) ||

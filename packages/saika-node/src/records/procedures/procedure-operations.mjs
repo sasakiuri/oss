@@ -21,6 +21,8 @@ import { hearingEligible, procedureContext } from './procedure-context.mjs';
 import { draftDecision, recordConsultation } from './proposals.mjs';
 import { individualDecision, openPanelDeliberation, panelVote } from './voting.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /**
  * @typedef {object} CaseCommand A command on one case after the shared checks, as its handler receives it.
  * @property {string} w The workspace.
@@ -43,16 +45,23 @@ import { individualDecision, openPanelDeliberation, panelVote } from './voting.m
  *   receive `(store, w, actor, cmd, bytes)`. The others receive a CaseCommand after the shared checks:
  *   `disposition` on an open or decided case, `routing` also once the case is not referred and is ready for a
  *   ruling, `hearing` also once the case is admitted for a hearing.
- * @property {(store: any, w: string, x: any) => { id: string, deliberation?: any }} [caseOf] The case of a payload
- *   without a case ID. Default: the deliberation named by its ballot or proposal.
+ * @property {(store: DeliberationStore, w: string, x: any) => { id: string, deliberation?: any }} [caseOf] The case
+ *   of a payload without a case ID. Default: the deliberation named by its ballot or proposal.
  * @property {boolean} [declaresConflict] The command may be filed by an official with an unresolved conflict.
  * @property {boolean} [pinnedByReconsideration] Unavailable while the case is reopened for reconsideration.
  * @property {(ctx: any) => boolean} [handoff] Whether the command hands an admitted appeal to its merits authority.
  * @property {Function} handle
  */
 
+/**
+ * The case of the `kind` record that the payload's `field` names.
+ * @param {string} kind
+ * @param {string} field
+ * @returns {ProcedureOperation['caseOf']}
+ */
 const recordCase = (kind, field) => (store, w, x) => ({ id: requireRecord(store, w, kind, x[field]).caseId });
 
+/** @param {DeliberationStore} store */
 function deliberationCase(store, w, x) {
   let deliberation;
   const packet = x.ballot ?? x.castingVote;
@@ -71,8 +80,8 @@ function deliberationCase(store, w, x) {
 
 /**
  * A handler that decides an individual policy's command itself and passes a panel's command to `panel`.
- * @param {(store: any, c: CaseCommand) => any} panel
- * @returns {(store: any, c: CaseCommand) => any}
+ * @param {(store: DeliberationStore, c: CaseCommand) => any} panel
+ * @returns {(store: DeliberationStore, c: CaseCommand) => any}
  */
 const individualOrPanel = (panel) => (store, c) =>
   c.ctx.policy.method === 'INDIVIDUAL' ? individualDecision(store, c) : panel(store, c);
@@ -122,7 +131,10 @@ export const procedureOperations = Object.freeze({
   VerifyExternalDecision: { stage: 'hearing', pinnedByReconsideration: true, handle: draftDecision },
 });
 
-/** Executes a procedure official's command in the caller's transaction and returns its result reference. */
+/**
+ * Executes a procedure official's command in the caller's transaction and returns its result reference.
+ * @param {DeliberationStore} store
+ */
 export function executeProcedureCommand(store, w, actor, cmd, bytes) {
   validateRecord(/** @type {any} */ (cmd.operation + 'Command'), cmd);
   requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);

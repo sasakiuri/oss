@@ -18,6 +18,8 @@ import {
   unresolvedConflict,
 } from './procedure-case.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 export function stayedEffects(orders) {
   return [...new Set(orders.flatMap((order) => order.effectIds))].sort();
 }
@@ -131,6 +133,7 @@ export function reconcilePaperStay({
   });
 }
 
+/** @param {DeliberationStore} store */
 export function paperStaySource(store, w, actor, current, proposal, recorded = false) {
   const [effect] = proposal.effects,
     { target, payload } = effect;
@@ -205,7 +208,10 @@ export function paperStaySource(store, w, actor, current, proposal, recorded = f
   return { source, original, sourceStatus, sourceOutbox, orders };
 }
 
-/** RecordDecisionApplication and ConfirmDecisionApplication of a stay order, recorded at the original decision. */
+/**
+ * RecordDecisionApplication and ConfirmDecisionApplication of a stay order, recorded at the original decision.
+ * @param {DeliberationStore} store
+ */
 export function applyStayOrder(store, { w, actor, cmd, bytes, rid, caseId, decision, current, get }) {
   const outbox = requireRecord(store, w, 'decision-outbox', rid);
   const { source, original, sourceStatus, sourceOutbox, orders } = paperStaySource(

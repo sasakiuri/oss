@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -82,7 +83,7 @@ export function retireOfficeWriter(database, { workspaceId, meetId, profileId },
     }
     if (lockTable(lock)) {
       const previous = JSON.parse(
-        lock.prepare('SELECT record FROM retired_office_writer WHERE singleton=1').get().record,
+        /** @type {string} */ (lock.prepare('SELECT record FROM retired_office_writer WHERE singleton=1').get().record),
       );
       if (
         previous.workspaceId !== workspaceId ||

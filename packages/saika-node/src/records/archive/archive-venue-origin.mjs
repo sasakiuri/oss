@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on verified archive snapshots (archive.mjs compare-origin) and on a ledger opened read-only for venue
 // recovery.
 import { createHash } from 'node:crypto';
@@ -62,6 +63,7 @@ function readOriginMarkers(db, { workspaceId, meetId }, { nodeId, epoch, sender,
       throw new Error('The retained case marker differs from its recorded digest or identity.');
     if (verifyFrames) {
       if (!row.source_frame) throw new Error('Missing signed source frame at marker ' + row.n);
+      /** @type {any} Its receiver epoch is checked below, and decodeFrame verifies the frame. */
       const frame = parseWireJson(row.source_frame);
       if (!localEpochs.has(frame?.receiverStoreEpoch))
         throw new Error('Unregistered receiver epoch at marker ' + row.n);
@@ -92,7 +94,11 @@ function readOriginMarkers(db, { workspaceId, meetId }, { nodeId, epoch, sender,
   };
 }
 
-// Compare retained case markers. Each hash entry has fixed-length content and a delimited sequence number.
+/**
+ * Compare retained case markers. Each hash entry has fixed-length content and a delimited sequence number.
+ * @param {ReturnType<typeof readOriginMarkers>} retained
+ * @param {string} [through]
+ */
 function originRegister({ seed, lines, ...markers }, through) {
   const hash = createHash('sha256').update(seed);
   const compared = through === undefined ? lines.length : Math.min(lines.length, Number(BigInt(through)));
@@ -103,6 +109,10 @@ function originRegister({ seed, lines, ...markers }, through) {
 /**
  * The retained case markers of the origin `nodeId`/`epoch` with the hash of their contiguous prefix up to
  * `through` (all contiguous markers when omitted).
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {{ workspaceId: string, meetId: string }} identity
+ * @param {{ nodeId: string, epoch: string, sender: boolean, through?: string,
+ *   publicKey?: import('node:crypto').KeyObject }} origin
  */
 export function readArchivedOrigin(db, identity, { nodeId, epoch, sender, through, publicKey }) {
   return originRegister(readOriginMarkers(db, identity, { nodeId, epoch, sender, publicKey }), through);

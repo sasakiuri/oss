@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
 import { requireValue, validateRecord } from '../../wire.mjs';
@@ -38,7 +39,8 @@ export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cu
       "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND entry_id=? AND operation='RecordPartySubmission'",
     )
     .get(workspace, current.caseId, withdrawal.requestId);
-  const request = entry && JSON.parse(Buffer.from(entry.record_bytes));
+  const request =
+    entry && JSON.parse(/** @type {any} JSON.parse reads the buffer as text. */ (Buffer.from(entry.record_bytes)));
   requireValue(
     request?.submissionKind === 'WITHDRAWAL_REQUEST' && request.partyId === withdrawal.partyId,
     'WITHDRAWAL_REQUEST_REQUIRED',

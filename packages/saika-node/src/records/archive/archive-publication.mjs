@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Reads an issued publication on a verified archive snapshot (archive.mjs verify and compare-rules) or on the live
 // ledger (selection withdrawal and advancement).
 import { createHash, createPublicKey } from 'node:crypto';
@@ -89,6 +90,7 @@ function readSources(db, r, cut) {
     const row = read.get(r.workspace, r.meet, r.scope, source.submissionId);
     check(row, 'missing venue submission ' + source.submissionId);
     const edition = validateRecord('VenueSubmissionRecord', JSON.parse(row.record));
+    /** @type {any} The filed command is checked against the reserved edition below. */
     const command = parseWireJson(row.source_command);
     check(
       command.targetId === source.submissionId &&
@@ -137,6 +139,7 @@ export function readIssuedPublication(db, identity, publicationId) {
     )
     .get(identity.workspaceId, publicationId, identity.meetId);
   check(r, 'no issued results for ' + publicationId);
+  /** @type {any} The issue command is checked below. */
   const command = parseWireJson(r.command);
   const schema = resultIssueFormats[command.operation]?.schema;
   check(schema && command.targetId === publicationId, 'invalid issue command');

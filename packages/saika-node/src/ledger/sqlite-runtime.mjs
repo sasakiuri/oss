@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 import { openSync, readSync, closeSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -23,14 +24,15 @@ function imageDigest(file) {
 let writerImages;
 function runtimeImages() {
   if (writerImages) return writerImages;
-  const variables = process.config.variables;
+  const variables = /** @type {Record<string, unknown>} */ (process.config.variables);
   const images = { executable: imageDigest(process.platform === 'linux' ? '/proc/self/exe' : process.execPath) };
+  /** @type {[string, RegExp][]} */
   const required = [];
   if (variables.node_shared !== false) required.push(['nodeLibrary', /^(?:libnode(?:\.|-)|node\.dll$)/i]);
   if (variables.node_shared_sqlite !== false)
     required.push(['sqliteLibrary', /^(?:libsqlite3(?:\.|-)|sqlite3\.dll$)/i]);
   if (required.length) {
-    const libraries = process.report.getReport().sharedObjects;
+    const libraries = /** @type {{ sharedObjects: string[] }} */ (process.report.getReport()).sharedObjects;
     for (const [key, pattern] of required) {
       const matches = libraries.filter((path) => pattern.test(basename(path)));
       images[key] = matches.length === 1 ? imageDigest(matches[0]) : null;

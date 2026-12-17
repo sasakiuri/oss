@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The office inventory runs on a verified archive snapshot (office-closeout.mjs) and on the live ledger when a meet
 // closure is recorded.
 import { createHash } from 'node:crypto';
@@ -112,6 +113,7 @@ function readFieldRegister(db, workspaceId, meetId, registerDigest) {
     if (!bytes) throw new RecordIntegrityError('The filed field record exceeds the wire record size limit.');
     return parseWireJson(bytes);
   }
+  /** @type {any} The index is checked field by field below. */
   const index = readJson(registerDigest, true);
   if (
     index?.format !== 'saika-field-closeout-v1' ||
@@ -120,6 +122,7 @@ function readFieldRegister(db, workspaceId, meetId, registerDigest) {
     Object.keys(index).some((key) => !['format', 'workspaceId', 'meetId', 'runs', 'claims', 'evidence'].includes(key))
   )
     throw new RecordIntegrityError('The field register does not identify this workspace and meet.');
+  /** @returns {[string, string][]} */
   function entries(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       throw new RecordIntegrityError('Expected a field register index by identifier.');

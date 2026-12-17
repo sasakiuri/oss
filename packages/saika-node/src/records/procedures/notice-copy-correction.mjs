@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -32,6 +33,7 @@ export function verifyCorrectedCopy(notice, decision, previous, readBlob) {
     );
   const bytes = wireDocumentBytes(readBlob(original.servedContentDigest));
   if (!bytes) throw new ApiError(409, 'CORRECTED_COPY_UNREADABLE');
+  /** @type {any} The copy is compared with the issued decision below. */
   let copy;
   try {
     copy = parseWireJson(bytes);

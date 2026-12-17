@@ -7,7 +7,12 @@ import { requireValue, resourceRef } from '../../wire.mjs';
 import { changeCase } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 
-/** RecordConflictDeclaration and ResolveConflictDeclaration. */
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
+/**
+ * RecordConflictDeclaration and ResolveConflictDeclaration.
+ * @param {DeliberationStore} store
+ */
 export function conflictDeclaration(store, c) {
   const { w, actor, x, op, commandId, id, ctx, save, get } = c;
   const { current, policy } = ctx;

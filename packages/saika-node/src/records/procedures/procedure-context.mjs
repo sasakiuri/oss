@@ -13,6 +13,8 @@ import { assignedCase, currentRouting } from './procedure-case.mjs';
 import { availableUnder } from './procedure-functions.mjs';
 import { mandated } from './procedure-mandates.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 /** Whether the case is admitted for a hearing, or is under an appeal review that decides its admission. */
 export function hearingEligible({ current, finalityReview, ordinaryAdmission }) {
   return (
@@ -40,6 +42,7 @@ export function hearingEligible({ current, finalityReview, ordinaryAdmission }) 
  * Checks an official's mandate for `operation` on a case and returns its procedure context. `operation` is a
  * procedure function, ReadCase, or null for reading procedure records; `recordedRead` reads a filed disposition
  * under the edition its routing recorded.
+ * @param {DeliberationStore} store
  * @returns {ProcedureContext}
  */
 export function procedureContext(store, w, actor, id, operation, policyId, recordedRead = false) {

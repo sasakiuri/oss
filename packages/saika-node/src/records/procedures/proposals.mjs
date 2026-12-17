@@ -25,7 +25,12 @@ import { changeCase, hasDecisionBasis, hashRecord, requireRecord } from './proce
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 import { reconsiderationSource } from './reconsideration.mjs';
 
-/** DraftDecision and VerifyExternalDecision. */
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
+/**
+ * DraftDecision and VerifyExternalDecision.
+ * @param {DeliberationStore} store
+ */
 export function draftDecision(store, c) {
   const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;
   const { current } = ctx;
@@ -196,7 +201,10 @@ export function draftDecision(store, c) {
   return save('decision-proposals', p.proposalId, 1, p);
 }
 
-/** RecordConsultation. */
+/**
+ * RecordConsultation.
+ * @param {DeliberationStore} store
+ */
 export function recordConsultation(store, c) {
   const { w, actor, x, op, commandId, id, ctx, save, get } = c;
   const { current, policy, manifest } = ctx;
@@ -227,7 +235,7 @@ export function recordConsultation(store, c) {
     )
     .all(w, id, x.proposalId);
   for (const row of prior) {
-    const { consultationId, ...original } = JSON.parse(row.record);
+    const { consultationId, ...original } = JSON.parse(/** @type {string} */ (row.record));
     if (isDeepStrictEqual(original, facts)) return resourceRef('consultations', consultationId);
   }
   const ref = save('consultations', commandId, 1, { consultationId: commandId, ...facts });
@@ -237,6 +245,7 @@ export function recordConsultation(store, c) {
   return ref;
 }
 
+/** @param {DeliberationStore} store */
 export function consultations(store, w, ctx, proposal) {
   const advice = store.db
     .prepare(
@@ -244,10 +253,11 @@ export function consultations(store, w, ctx, proposal) {
     AND json_extract(record,'$.proposalDigest')=? ORDER BY id`,
     )
     .all(w, ctx.current.caseId, proposal.proposalDigest);
-  const advisedRoles = new Set(advice.map((row) => JSON.parse(row.record).consultedRole));
+  const advisedRoles = new Set(advice.map((row) => JSON.parse(/** @type {string} */ (row.record)).consultedRole));
   return { advice, missing: ctx.policy.requiredConsultationRoles.filter((role) => !advisedRoles.has(role)) };
 }
 
+/** @param {DeliberationStore} store */
 export function requiredAdvice(store, w, ctx, proposal) {
   const { advice, missing } = consultations(store, w, ctx, proposal);
   requireValue(!missing.length, 'CONSULTATION_MISSING');

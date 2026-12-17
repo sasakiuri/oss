@@ -21,6 +21,8 @@ import {
 } from './procedure-case.mjs';
 import { activeAppointment, individualMandates, officialAppointments } from './procedure-mandates.mjs';
 
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
 export function pinNoticePolicy(db, workspace, decision, receipt, authority, bundle) {
   const policy = bundle.noticePolicies.find((p) => p.policyId === decision.proposal.noticePolicyId);
   requireValue(policy, 'NOTICE_POLICY_UNAVAILABLE');
@@ -182,6 +184,7 @@ export function recordDecisionNotice({
   return ref;
 }
 
+/** @param {DeliberationStore} store */
 export function noticeContext(store, w, actor, caseId, decisionId) {
   const { current } = assignedCase(store, w, actor, caseId);
   const item = requireRecord(store, w, 'decisions', decisionId);
@@ -203,6 +206,7 @@ export function noticeContext(store, w, actor, caseId, decisionId) {
   return { decision, pin, current, recorders, canReview };
 }
 
+/** @param {DeliberationStore} store */
 export function copyCorrectionAuthority(store, w, actor, current, decision) {
   const unavailable = { policy: null, mandates: [] };
   if (decision.recordOrigin !== 'NATIVE_ISSUANCE' || current.decisionHeadId !== decision.decisionId) return unavailable;
@@ -229,6 +233,7 @@ export function copyCorrectionAuthority(store, w, actor, current, decision) {
   return { policy, mandates };
 }
 
+/** @param {DeliberationStore} store */
 export function recordNotice(store, w, actor, cmd, bytes) {
   const notice = cmd.payload.notice,
     { caseId, decisionId, service } = notice;
@@ -267,7 +272,7 @@ export function recordNotice(store, w, actor, cmd, bytes) {
       "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='notices' AND json_extract(record,'$.decisionId')=? ORDER BY rowid",
     )
     .all(w, caseId, decisionId)
-    .map((row) => JSON.parse(row.record));
+    .map((row) => JSON.parse(/** @type {string} */ (row.record)));
   if (service.copyCorrection) {
     requireValue(isCurrentDecision(status, decisionId) && isUnstayed(status), 'DECISION_NOT_CURRENT');
     verifyCorrectedCopy(notice, decision, previous, (hash) =>

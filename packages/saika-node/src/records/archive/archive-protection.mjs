@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Runs on archive directories and custody receipts (archive.mjs protect and protection-status), not on a live ledger.
 import { createHash, randomUUID } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
@@ -18,7 +19,7 @@ const receiptName = /^\d{13}-[0-9a-f-]{36}$/;
 
 export async function verifyBackupMedia(database, archiveRoot, evidenceFile) {
   const bytes = await readLocalRecord(evidenceFile);
-  const record = JSON.parse(bytes);
+  const record = JSON.parse(/** @type {any} JSON.parse reads the buffer as text. */ (bytes));
   if (
     !record ||
     !['sourcePath', 'archiveRoot', 'sourceMedium', 'archiveMedium', 'verifiedBy', 'basis'].every(

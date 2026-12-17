@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 
 import { requireAppointment } from '../../authority-registry.mjs';
@@ -17,6 +18,11 @@ function linked(condition) {
 }
 
 export class OfficialsReports {
+  /** @type {import('node:sqlite').DatabaseSync} */ db;
+  /** @type {import('../cases/case-entries.mjs').CaseEntries} */ entries;
+  /** @type {import('../evidence/blob-store.mjs').BlobStore} */ blobs;
+  /** @type {() => number} */ clock;
+
   constructor(db, { entries, blobs, clock = () => Date.now() }) {
     Object.assign(this, { db, entries, blobs, clock });
     this.available = hasTable(db, 'officials_reports');
@@ -38,7 +44,7 @@ export class OfficialsReports {
       notices = new Map(),
       issued = [];
     for (const { kind, id, record } of records) {
-      const value = JSON.parse(record);
+      const value = JSON.parse(/** @type {string} */ (record));
       if (kind === 'decisions') issued.push(value);
       if (kind === 'decision-status') statuses.set(id, value);
       if (kind === 'notices') notices.set(id, value);
@@ -76,7 +82,7 @@ export class OfficialsReports {
         "SELECT json_extract(record,'$.referral') AS referral FROM procedure_case_changes WHERE workspace=? AND case_id=? AND json_extract(record,'$.referral.caseRevision')=CAST(revision AS TEXT) ORDER BY revision",
       )
       .all(workspace, caseId)
-      .map((row) => JSON.parse(row.referral));
+      .map((row) => JSON.parse(/** @type {string} */ (row.referral)));
     linked(!filing.decisionHeadId || decisions.some((d) => d.decisionId === filing.decisionHeadId));
     linked(!filing.referral || referrals.some((r) => r.referralId === filing.referral.referralId));
     linked(!closure?.handover || referrals.some((r) => r.referralId === closure.handover.referralId));
@@ -282,15 +288,20 @@ export class OfficialsReports {
   }
 
   list(actor, kind, after, limit) {
-    return this.rows(actor, kind, null, after, limit).map((row) => row.id);
+    return this.rows(actor, kind, null, after, limit).map((row) => /** @type {string} */ (row.id));
   }
 
   get(actor, kind, id) {
     const [row] = this.rows(actor, kind, id);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    if (kind === 'jobs') return JSON.parse(row.job);
-    if (kind === 'report-dispatches') return JSON.parse(row.record);
-    const document = Buffer.from(row.document);
-    return kind === 'document' ? document : { artifactDigest: row.artifact_digest, artifact: JSON.parse(document) };
+    if (kind === 'jobs') return JSON.parse(/** @type {string} */ (row.job));
+    if (kind === 'report-dispatches') return JSON.parse(/** @type {string} */ (row.record));
+    const document = Buffer.from(/** @type {Uint8Array} */ (row.document));
+    return kind === 'document'
+      ? document
+      : {
+          artifactDigest: row.artifact_digest,
+          artifact: JSON.parse(/** @type {any} JSON.parse reads the buffer as text. */ (document)),
+        };
   }
 }

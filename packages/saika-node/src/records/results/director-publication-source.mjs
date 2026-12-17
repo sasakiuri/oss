@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // A registered Director database as a publication source: its registration, the status of its certified Results
 // Book editions and the certified attempt registers filed from it. Node reads it in a query-only snapshot and
 // checks that the registered file was not replaced.
@@ -97,6 +98,7 @@ export function readCertifiedAttemptRegister(source, publicationId, filing) {
     const file = db.prepare(directorQueries.attemptRegister).get(filing.fileId, filing.sha256);
     if (!file || createHash('sha256').update(file.content).digest('hex') !== filing.sha256)
       throw new Error('The filed attempt register cannot be verified.');
+    /** @type {any} The sheet is checked field by field below. */
     const sheet = parseWireJson(file.content);
     if (
       sheet?.format !== 'saika-certified-attempts-v1' ||
