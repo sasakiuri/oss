@@ -4,6 +4,11 @@ import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardin
 /** Competition progress, timer and interruption changes the renderer shows. */
 export const competitionEventForwarding: readonly EventForwardingRule[] = [
   {
+    eventType: 'CompetitionStateChanged',
+    event: 'competitionStateChanged',
+    extractPayload: (event) => event.state,
+  },
+  {
     eventType: 'CompetitionStarted',
     event: 'competitionStarted',
     extractPayload: (event) => ({

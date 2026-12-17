@@ -15,6 +15,7 @@ import {
   TargetManufacturerSchema,
 } from '../schemas/common';
 
+import { CompetitionStateDtoSchema } from './competition.contract';
 import { DirectorMembershipDtoSchema, LaneSafetyStateDtoSchema } from './mqtt.contract';
 import { SessionModeSchema, ShotDtoSchema } from './session.contract';
 import { AppUpdateStateSchema } from './updater.contract';
@@ -208,6 +209,9 @@ export const eventsContract = defineEventContract('events', {
   }),
   phaseChanged: defineEvent(PhaseChangedEventSchema, {
     channel: 'event:phaseChanged',
+  }),
+  competitionStateChanged: defineEvent(CompetitionStateDtoSchema, {
+    channel: 'event:competitionStateChanged',
   }),
   competitionProgressChanged: defineEvent(CompetitionProgressChangedEventSchema, {
     channel: 'event:competitionProgressChanged',

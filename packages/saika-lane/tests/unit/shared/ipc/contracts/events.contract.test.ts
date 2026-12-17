@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { eventsContract } from '@/shared/ipc/contracts/events.contract';
 
 describe('eventsContract', () => {
-  it('has 24 events', () => {
+  it('has 25 events', () => {
     const eventKeys = Object.keys(eventsContract.events);
-    expect(eventKeys).toHaveLength(24);
+    expect(eventKeys).toHaveLength(25);
   });
 
   it('all events have kind=event', () => {
@@ -26,6 +26,7 @@ describe('eventsContract', () => {
     expect(eventsContract.channels.logMessage).toBe('log:message');
     expect(eventsContract.channels.competitionStarted).toBe('event:competitionStarted');
     expect(eventsContract.channels.phaseChanged).toBe('event:phaseChanged');
+    expect(eventsContract.channels.competitionStateChanged).toBe('event:competitionStateChanged');
     expect(eventsContract.channels.timerTick).toBe('event:timerTick');
     expect(eventsContract.channels.timerExpired).toBe('event:timerExpired');
     expect(eventsContract.channels.competitionInterruptionChanged).toBe('event:competitionInterruptionChanged');
