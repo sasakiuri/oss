@@ -636,11 +636,9 @@ test('attach checks the enrollment before the statement and the statement before
   // The original is opened only after the statement is accepted.
   await assert.rejects(attach(evidence, { file: options.file }), enoent(options.file));
   office.reset();
-  // The desk checks only CompleteBlobUpload: without BeginBlobUpload the upload reaches the Node, which refuses it.
-  await assert.rejects(attach({ supportedCommands: ['CompleteBlobUpload'] }, { file: statement }), {
-    message: 'Node declined the request (HTTP 503, CAPABILITY_UNAVAILABLE).',
-  });
-  assert.deepEqual(office.sent(), ['GET capabilities', 'POST commands BeginBlobUpload']);
+  // An upload begins and completes: an enrollment without BeginBlobUpload is refused before anything is sent.
+  await assert.rejects(attach({ supportedCommands: ['CompleteBlobUpload'] }, { file: statement }), enrollmentRefusal);
+  assert.deepEqual(office.sent(), ['GET capabilities']);
 });
 
 test('attach-posting uploads an original listed in the posting evidence', async () => {
@@ -673,10 +671,8 @@ test('attach-posting uploads an original listed in the posting evidence', async 
     attach(evidence, { scope: write(wireSample('Scope')), command: certification }),
     enrollmentRefusal,
   );
-  // As for attach, an enrollment without BeginBlobUpload passes the desk and the Node refuses the upload.
+  // As for attach, an enrollment without BeginBlobUpload is refused before anything is sent.
   office.reset();
-  await assert.rejects(attach({ supportedCommands: ['CompleteBlobUpload'] }), {
-    message: 'Node declined the request (HTTP 503, CAPABILITY_UNAVAILABLE).',
-  });
-  assert.deepEqual(office.sent(), ['GET capabilities', 'POST commands BeginBlobUpload']);
+  await assert.rejects(attach({ supportedCommands: ['CompleteBlobUpload'] }), enrollmentRefusal);
+  assert.deepEqual(office.sent(), ['GET capabilities']);
 });
