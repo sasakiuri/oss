@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
-import { mqttService } from '@/renderer/services/mqttService';
+import { useMqttStore } from '@/renderer/presentation/stores/mqttStore';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 /**
  * State of one retained Lane incident signal (Range Officer request, possible malfunction, EST complaint):
  * read on mount and on each open, declared and cleared with a shared busy flag and error, and whether MQTT is
- * connected to publish it now. Reports whether the signal is active to the caller.
+ * connected to publish it now, as the Lane follows it. Reports whether the signal is active to the caller.
  */
 export function useIncidentSignal<S extends { status: 'ACTIVE' | 'CLEARED' }>({
   isOpen,
@@ -26,7 +26,7 @@ export function useIncidentSignal<S extends { status: 'ACTIVE' | 'CLEARED' }>({
 }) {
   const [state, setState] = useState<S | null>(null);
   const [message, setMessage] = useState('');
-  const [mqttConnected, setMqttConnected] = useState(false);
+  const mqttConnected = useMqttStore((store) => store.status === 'connected');
   const { busy, error, setError, run } = useBusyAction();
   /** Bumped by every read and every applied command result, so an older read cannot overwrite a newer state. */
   const generation = useRef(0);
@@ -35,10 +35,9 @@ export function useIncidentSignal<S extends { status: 'ACTIVE' | 'CLEARED' }>({
   const refresh = async () => {
     const request = ++generation.current;
     try {
-      const [nextState, mqtt] = await Promise.all([get(), mqttService.getMqttStatus()]);
+      const nextState = await get();
       if (request !== generation.current) return;
       setState(nextState);
-      setMqttConnected(mqtt.status === 'connected');
       setError(null);
     } catch (caught) {
       if (request === generation.current) setError(errorMessage(caught));
@@ -56,12 +55,10 @@ export function useIncidentSignal<S extends { status: 'ACTIVE' | 'CLEARED' }>({
     setState(next);
   };
 
-  /** Sends the declaration built by `send`, then re-reads the MQTT status. */
+  /** Sends the declaration built by `send`. */
   const declare = (send: () => Promise<S>) =>
     run(async () => {
       applyResult(await send());
-      const mqtt = await mqttService.getMqttStatus();
-      setMqttConnected(mqtt.status === 'connected');
     });
 
   /** Clears the signal by its identity and empties the draft message. */
