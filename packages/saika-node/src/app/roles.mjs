@@ -32,7 +32,10 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
  * @property {(app: App, principal: Principal, cmd: Command) => any} [measure] Runs before the transaction on each
  *   execution; its value is passed to `handle`.
  * @property {Preparation} [prepare]
- * @property {boolean} [enrollmentGrants] Recheck the result grant under the enrollment lock and pass the grants.
+ * @property {(app: App, principal: Principal, grants: any[]) => void} [enrollmentGrants] Runs under the enrollment
+ *   lock on the stored grants and throws to refuse the command; `handle` receives the grants.
+ * @property {PublicationDependency} [reviewsPublications] The dependency of current result publications that the
+ *   command may change; they are reviewed after it commits. Default: the role's.
  * @property {readonly string[]} [batch] Requests are filed together in grouped transactions; these principal fields
  *   must be unchanged when each is filed.
  * @property {(venue: any, cmd: Command, ref: ResourceRef) => void} [replicate] Sends the filing to the venues.
@@ -56,6 +59,10 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
  * @property {Readonly<Record<string, CommandSpec>>} commands
  * @property {(app: App, principal: Principal, operations: string[]) => string[]} [available]
  * @property {Readonly<Record<string, ResourceSpec>>} resources
+ * @property {PublicationDependency} [reviewsPublications] The default of its commands.
+ *
+ * @typedef {'cases' | 'rules' | 'coverage'} PublicationDependency What a current result publication depends on:
+ *   the cases of its scope, an adopted rule edition or the receipt coverage of its scope.
  */
 
 function assignedCases(caseIds) {
@@ -154,10 +161,13 @@ const resultCertificationResources = Object.fromEntries(
   ]),
 );
 
+/** The result official's grant must be unchanged when a certification command executes. */
+const recheckResultGrant = (app, principal, grants) => app.certification.checkGrant(principal, grants);
+
 /** @type {CommandSpec} */
 const certify = {
   handle: (app, actor, cmd, bytes, grants) => app.certification.apply(actor, cmd, bytes, grants),
-  enrollmentGrants: true,
+  enrollmentGrants: recheckResultGrant,
   resultAccess: (app, principal, result) =>
     app.certification.get(principal, result.resultRef.kind, result.resultRef.id),
 };
@@ -258,7 +268,7 @@ export const roles = Object.freeze({
       CertifyFinalResults: certify,
       RecordOfficialPosting: {
         handle: (app, actor, cmd) => app.certification.recordPosting(actor, cmd),
-        enrollmentGrants: true,
+        enrollmentGrants: recheckResultGrant,
         resultAccess: certify.resultAccess,
       },
     },
@@ -397,6 +407,7 @@ export const roles = Object.freeze({
   'case-clerk': {
     terms: clerkTerms,
     localFiling: true,
+    reviewsPublications: 'cases',
     commands: {
       RecordCaseReceipt: {
         handle(app, actor, cmd, bytes) {
@@ -447,8 +458,9 @@ export const roles = Object.freeze({
       ConfirmReceiptCoverage: {
         handle: (app, actor, cmd, bytes) => app.coverage.record(actor, cmd, bytes),
         resultAccess: (app, principal, result) => app.coverage.get(principal, result.targetId),
+        reviewsPublications: 'coverage',
       },
-      ConfirmRuleManifest: registerAuthority,
+      ConfirmRuleManifest: { ...registerAuthority, reviewsPublications: 'rules' },
       RegisterAuthorityPolicy: registerAuthority,
       RegisterProcedureBundle: registerAuthority,
       RegisterOfficialAppointment: registerAuthority,
@@ -489,6 +501,7 @@ export const roles = Object.freeze({
     terms: officialGrantTerms,
     personBound: true,
     localApprovals: true,
+    reviewsPublications: 'cases',
     commands: Object.fromEntries(Object.keys(procedureOperations).map((operation) => [operation, deliberate])),
     // Issuing and applying decisions needs this Node's owner identity. Recording an application also needs a
     // binding to this Node and epoch for at least one owned effect kind.

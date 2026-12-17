@@ -349,9 +349,12 @@ export class FinalCertification {
       .run(workspace, scope, BigInt(revision) + 1n, head, state, cause);
   }
 
-  reviewAfterCommand(actor, cmd) {
-    const caseChanged = ['case-clerk', 'procedure-official'].includes(actor.permission);
-    if (!caseChanged && !['ConfirmRuleManifest', 'ConfirmReceiptCoverage'].includes(cmd.operation)) return;
+  /**
+   * Marks the current publications for review whose `dependency` the committed command changed: the case review of
+   * their scope, the rule edition the command confirmed or their scope's receipt coverage.
+   * @param {'cases' | 'rules' | 'coverage'} dependency
+   */
+  reviewPublications(actor, cmd, dependency) {
     this.#currentPublications ??= this.db.prepare(
       `SELECT e.scope,e.head,CAST(e.revision AS TEXT) AS revision,r.cut,r.dependencies,r.scope_digest
       FROM result_publication_series s JOIN result_publication_outbox e ON e.workspace=s.workspace AND e.scope=s.scope AND e.revision=s.publication_revision
@@ -362,10 +365,10 @@ export class FinalCertification {
     for (const r of current) {
       const cut = JSON.parse(r.cut);
       let changed;
-      if (caseChanged) {
+      if (dependency === 'cases') {
         const plan = this.#inputs.venueResults.plans.get(r.scope);
         changed = !plan || reviewCases(this.#inputs, actor.workspaceId, plan.scope).digest !== cut.caseReview.digest;
-      } else if (cmd.operation === 'ConfirmRuleManifest') {
+      } else if (dependency === 'rules') {
         const ruleId = cmd.payload.manifest.manifestId;
         const dep = JSON.parse(r.dependencies).find((dep) => dep.kind === 'RULE' && dep.id === ruleId);
         if (dep) {

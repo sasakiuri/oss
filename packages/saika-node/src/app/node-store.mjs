@@ -200,7 +200,7 @@ export class NodeStore {
     }
     if (command.enrollmentGrants)
       return withEnrollmentGrants(this.config.grants, (grants) => {
-        this.certification.checkGrant(principal, grants);
+        command.enrollmentGrants(this, principal, grants);
         return this.#commitCommand(principal, cmd, bytes, { prepared: grants });
       });
     return this.#commitCommand(principal, cmd, bytes);
@@ -257,7 +257,8 @@ export class NodeStore {
         resultRef: ref,
         replayed: false,
       };
-      this.certification.reviewAfterCommand(principal, cmd);
+      const dependency = command.reviewsPublications ?? role.reviewsPublications;
+      if (dependency) this.certification.reviewPublications(principal, cmd, dependency);
       if (this.venue) command.replicate?.(this.venue, cmd, ref);
       save(200, result);
       finish();
