@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
+import { knownScoringGaugeProfileId, knownTargetProfileId } from '@sasakiuri/saika-rules';
 import { useLayoutEffect, useRef } from 'react';
 
 import { drawShotMarker, EARLIER_SHOT_FILL } from '@/renderer/presentation/components/target/ShotRenderer';
 import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { drawTarget } from '@/renderer/presentation/components/target/TargetRingRenderer';
 import type { Discipline, ScoreSheetShotDto } from '@/shared/ipc/contracts';
-import { knownScoringGaugeProfileId, knownTargetProfileId } from '@/shared/target';
 
 interface SeriesTargetCanvasProps {
   /** Shots drawn on one target; the face and gauge they were all scored with select its geometry. */

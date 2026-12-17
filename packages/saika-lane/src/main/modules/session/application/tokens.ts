@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 /** Session command and query tokens carry their input and output types for dispatch. */
 
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@sasakiuri/saika-rules';
+
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
 import type { SessionScoreDto, ShotHistoryDto } from '@/shared/ipc/contracts';
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import type { ImpactPoint } from '../domain/ImpactPoint';
 import type { Mode } from '../domain/Mode';

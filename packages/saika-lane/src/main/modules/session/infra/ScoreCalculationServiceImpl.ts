@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { Discipline } from '@/main/modules/session/domain/Discipline';
-import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
-import { Score } from '@/main/modules/session/domain/Score';
-import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';
-import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 import {
   DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE,
   getTargetScoringProfile,
   type ScoringGaugeProfileId,
   type TargetScoringProfileId,
-} from '@/shared/target';
+} from '@sasakiuri/saika-rules';
+
+import { Discipline } from '@/main/modules/session/domain/Discipline';
+import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
+import { Score } from '@/main/modules/session/domain/Score';
+import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';
+import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 
 /** Caches target designs for coordinate scoring. */
 export class ScoreCalculationServiceImpl implements ScoreCalculationService {

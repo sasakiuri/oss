@@ -1,8 +1,24 @@
 // SPDX-License-Identifier: MIT
 
-import type { Discipline } from '@/shared/ipc/schemas/common';
+import { getScoringGaugeProfile, type ScoringGaugeProfileId } from './ScoringGaugeProfile';
 
-import type { ScoringGaugeProfileId } from './ScoringGaugeProfile';
+/** The disciplines a target face belongs to; saved settings and Director messages carry these names. */
+export const TARGET_DISCIPLINES = [
+  'AIR_RIFLE_10M',
+  'AIR_PISTOL_10M',
+  'RIFLE_50M',
+  'RIFLE_300M',
+  'PISTOL_50M',
+  'PISTOL_25M',
+  'BEAM_RIFLE_10M',
+  'BEAM_PISTOL_10M',
+] as const;
+
+export type TargetDiscipline = (typeof TARGET_DISCIPLINES)[number];
+
+export function isTargetDiscipline(value: string): value is TargetDiscipline {
+  return (TARGET_DISCIPLINES as readonly string[]).includes(value);
+}
 
 export const TARGET_SCORING_PROFILE_IDS = [
   'JRSF_BEAM_RIFLE_10M',
@@ -69,12 +85,14 @@ export type TargetInnerTenRule =
  */
 export interface TargetScoringProfile {
   readonly id: TargetScoringProfileId;
-  readonly discipline: Discipline;
+  readonly discipline: TargetDiscipline;
   readonly displayName: string;
   readonly granularity: TargetScoringGranularity;
   /** Backward-compatible gauge when no competition Rule Pack selects one. */
   readonly defaultScoringGaugeProfileId: ScoringGaugeProfileId;
   readonly ringLines: readonly TargetRingLine[];
+  /** Score of the outermost ring inside the aiming black; it and every higher ring line lie in the black. */
+  readonly aimingBlackFromScore: number;
   readonly innerTenRule: TargetInnerTenRule;
   readonly authority: TargetScoringAuthority;
 }
@@ -114,6 +132,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     granularity: 'DECIMAL',
     defaultScoringGaugeProfileId: 'JRSF_BEAM_RIFLE_VIRTUAL_6_00',
     ringLines: rings([10, 0.5], [9, 3], [8, 5.5], [7, 8], [6, 10.5], [5, 13], [4, 15.5], [3, 18], [2, 20.5], [1, 23]),
+    aimingBlackFromScore: 4,
     innerTenRule: { type: 'FIXED_CENTER_RADIUS', radiusMm: 2.25 },
     authority: { organization: 'JRSF', edition: 'Saika documented profile', ruleRefs: ['TARGET_SPEC.md'] },
   }),
@@ -135,6 +154,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
       [2, 69.75],
       [1, 77.75],
     ),
+    aimingBlackFromScore: 7,
     innerTenRule: { type: 'FIXED_CENTER_RADIUS', radiusMm: 5 },
     authority: { organization: 'JRSF', edition: 'Saika documented profile', ruleRefs: ['TARGET_SPEC.md'] },
   }),
@@ -156,6 +176,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
       [2, 20.25],
       [1, 22.75],
     ),
+    aimingBlackFromScore: 4,
     innerTenRule: { type: 'FIXED_CENTER_RADIUS', radiusMm: 2 },
     authority: { organization: 'ISSF', edition: ISSF_2026_EDITION, ruleRefs: ['6.3.4.3'] },
   }),
@@ -179,6 +200,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     ),
     // 18.0 mm outward gauge must remain inside the 27.5 mm 9-ring:
     // 27.5 / 2 - 18.0 / 2 = 4.75 mm.
+    aimingBlackFromScore: 7,
     innerTenRule: { type: 'FIXED_CENTER_RADIUS', radiusMm: 4.75 },
     authority: {
       organization: 'ISSF',
@@ -204,6 +226,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
       [2, 69.2],
       [1, 77.2],
     ),
+    aimingBlackFromScore: 4,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 2.5 },
     authority: { organization: 'ISSF', edition: ISSF_2026_EDITION, ruleRefs: ['6.3.4.2', '7.7.5'] },
   }),
@@ -225,6 +248,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
       [2, 450],
       [1, 500],
     ),
+    aimingBlackFromScore: 5,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 25 },
     authority: { organization: 'ISSF', edition: ISSF_2026_EDITION, ruleRefs: ['6.3.4.1'] },
   }),
@@ -235,6 +259,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     granularity: 'DECIMAL',
     defaultScoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
     ringLines: pistolPrecisionRings,
+    aimingBlackFromScore: 7,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 12.5 },
     authority: { organization: 'ISSF', edition: ISSF_2026_EDITION, ruleRefs: ['6.3.4.5'] },
   }),
@@ -245,6 +270,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     granularity: 'INTEGER',
     defaultScoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
     ringLines: pistolPrecisionRings,
+    aimingBlackFromScore: 7,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 12.5 },
     authority: { organization: 'ISSF', edition: ISSF_2026_EDITION, ruleRefs: ['6.3.4.5'] },
   }),
@@ -255,6 +281,8 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     granularity: 'INTEGER',
     defaultScoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
     ringLines: rings([10, 50], [9, 90], [8, 130], [7, 170], [6, 210], [5, 250]),
+    // The precision face's aiming black until the rapid-fire one is confirmed from the rules.
+    aimingBlackFromScore: 7,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 25 },
     authority: { organization: 'ISSF', edition: ISSF_2026_EDITION, ruleRefs: ['6.3.4.4'] },
   }),
@@ -265,6 +293,8 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     granularity: 'DECIMAL',
     defaultScoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
     ringLines: rings([10, 50], [9, 90], [8, 130], [7, 170], [6, 210], [5, 250]),
+    // The precision face's aiming black until the rapid-fire one is confirmed from the rules.
+    aimingBlackFromScore: 7,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 25 },
     authority: {
       organization: 'ISSF',
@@ -274,7 +304,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
   }),
 });
 
-export const DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE: Readonly<Record<Discipline, TargetScoringProfileId>> =
+export const DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE: Readonly<Record<TargetDiscipline, TargetScoringProfileId>> =
   Object.freeze({
     BEAM_RIFLE_10M: 'JRSF_BEAM_RIFLE_10M',
     BEAM_PISTOL_10M: 'JRSF_BEAM_PISTOL_10M',
@@ -292,10 +322,42 @@ export function getTargetScoringProfile(id: TargetScoringProfileId): TargetScori
   return TARGET_SCORING_PROFILES[id];
 }
 
-export function getDefaultTargetScoringProfile(discipline: Discipline): TargetScoringProfile {
+export function getDefaultTargetScoringProfile(discipline: TargetDiscipline): TargetScoringProfile {
   return getTargetScoringProfile(DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE[discipline]);
 }
 
 export function getTargetRingRadii(profile: TargetScoringProfile): Readonly<Record<number, number>> {
   return Object.freeze(Object.fromEntries(profile.ringLines.map((ring) => [ring.score, ring.radiusMm])));
+}
+
+/**
+ * A target face in the shot coordinate frame (millimetres from the centre, x right, y up): its ring line, aiming
+ * black and outer diameters and the diameter of its default scoring gauge. Each call returns a new object.
+ */
+export interface TargetFaceGeometry {
+  profileId: TargetScoringProfileId;
+  unit: 'mm';
+  origin: 'center';
+  xDirection: 'right';
+  yDirection: 'up';
+  rings: { score: number; diameter: number }[];
+  blackDiameter: number;
+  outerDiameter: number;
+  shotDiameter: number;
+}
+
+export function targetFaceGeometry(id: TargetScoringProfileId): TargetFaceGeometry {
+  const profile = getTargetScoringProfile(id);
+  const radiusOf = (score: number): number => profile.ringLines.find((ring) => ring.score === score)?.radiusMm ?? 0;
+  return {
+    profileId: profile.id,
+    unit: 'mm',
+    origin: 'center',
+    xDirection: 'right',
+    yDirection: 'up',
+    rings: profile.ringLines.map((ring) => ({ score: ring.score, diameter: ring.radiusMm * 2 })),
+    blackDiameter: radiusOf(profile.aimingBlackFromScore) * 2,
+    outerDiameter: Math.max(...profile.ringLines.map((ring) => ring.radiusMm)) * 2,
+    shotDiameter: getScoringGaugeProfile(profile.defaultScoringGaugeProfileId).diameterMm,
+  };
 }

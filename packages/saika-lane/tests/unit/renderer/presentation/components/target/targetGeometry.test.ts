@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 
 import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import type { Discipline } from '@/shared/ipc/contracts';
-import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE } from '@/shared/target';
 
 const DISCIPLINES = Object.keys(DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE) as Discipline[];
 

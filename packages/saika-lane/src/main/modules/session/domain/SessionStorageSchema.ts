@@ -4,11 +4,11 @@
  * `parseSessionStorageData` validates it and `SessionFactory.fromStorageData` rebuilds the session from it.
  */
 
+import { SCORING_GAUGE_PROFILE_IDS, TARGET_SCORING_PROFILE_IDS } from '@sasakiuri/saika-rules';
 import { z } from 'zod';
 
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { DisciplineSchema } from '@/shared/ipc/schemas/common';
-import { SCORING_GAUGE_PROFILE_IDS, TARGET_SCORING_PROFILE_IDS } from '@/shared/target';
 
 const ImpactPointSchema = z.object({
   x: z.number(),

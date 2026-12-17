@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
+import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 
 import type { ISessionShotStore } from '@/main/modules/session/domain/ISessionShotStore';
 import type { SessionStorageData } from '@/main/modules/session/domain/SessionStorageSchema';
 import type { Shot } from '@/main/modules/session/domain/Shot';
 import { parseShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
-import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
 
 /** One row of the `shots` table. Lane writes only the stored form's mode values; SessionFactory checks them again. */
 interface ShotRow {

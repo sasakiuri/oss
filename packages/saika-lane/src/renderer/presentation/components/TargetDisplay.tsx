@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@sasakiuri/saika-rules';
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import { withDisplayShotNumbers } from '../utils/displayShotNumbers';
 import { calculateAutoZoom, calculateFixedZoom, type ZoomMode } from '../utils/zoomCalculator';

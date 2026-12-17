@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { Discipline } from '@/shared/ipc/contracts';
 import {
   DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE,
   getScoringGaugeRadiusMm,
@@ -7,7 +6,9 @@ import {
   getTargetScoringProfile,
   type ScoringGaugeProfileId,
   type TargetScoringProfileId,
-} from '@/shared/target';
+} from '@sasakiuri/saika-rules';
+
+import type { Discipline } from '@/shared/ipc/contracts';
 
 /** Zoom used when there is too little shot data, or no ring radius, to calculate a level. */
 const INITIAL_ZOOM: Readonly<Record<Discipline, number>> = Object.freeze({
@@ -21,12 +22,12 @@ const INITIAL_ZOOM: Readonly<Record<Discipline, number>> = Object.freeze({
   BEAM_PISTOL_10M: 3.0,
 });
 
-/** What the target drawing and the zoom need: the face's rings, the shot footprint and the fallback zoom. */
+/** What the target drawing and the zoom need: the face's rings and aiming black, the shot footprint and the fallback zoom. */
 export interface TargetGeometry {
-  /** Selects the zone colours. */
-  readonly discipline: Discipline;
   /** Physical scoring-ring radii (mm) by score, from the shared target-profile registry. */
   readonly ringRadii: Readonly<Record<number, number>>;
+  /** Score of the outermost ring drawn inside the aiming black. */
+  readonly aimingBlackFromScore: number;
   /** Scoring-gauge radius (mm), drawn as the shot marker. */
   readonly gaugeRadiusMm: number;
   /** Zoom used when there is too little shot data, or no ring radius, to calculate a level. */
@@ -52,9 +53,10 @@ export function resolveTargetGeometry({
     throw new Error(`Unknown discipline: ${discipline}`);
   }
   const defaultProfile = getTargetScoringProfile(defaultProfileId);
+  const face = targetProfileId ? getTargetScoringProfile(targetProfileId) : defaultProfile;
   return {
-    discipline,
-    ringRadii: getTargetRingRadii(targetProfileId ? getTargetScoringProfile(targetProfileId) : defaultProfile),
+    ringRadii: getTargetRingRadii(face),
+    aimingBlackFromScore: face.aimingBlackFromScore,
     gaugeRadiusMm: getScoringGaugeRadiusMm(scoringGaugeProfileId ?? defaultProfile.defaultScoringGaugeProfileId),
     initialZoom: INITIAL_ZOOM[discipline],
   };

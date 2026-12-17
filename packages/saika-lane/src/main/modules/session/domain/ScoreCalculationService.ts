@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@sasakiuri/saika-rules';
+
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Score } from '@/main/modules/session/domain/Score';
 import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 /** Calculates coordinate scores using the selected target face and scoring gauge. */
 export interface ScoreCalculationService {
