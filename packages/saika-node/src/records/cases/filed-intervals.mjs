@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 // The rules for filed interval accounting papers (FiledIntervalAccounting) that both the issued time relief check
-// (records/archive/archive-interval-accounting.mjs) and the exhibition clock (exhibition-timing.mjs) apply.
+// (records/archive/archive-interval-accounting.mjs) and the exhibition clock
+// (records/procedures/exhibition-clocks.mjs) apply.
 
 /**
  * Merges spans [start, end) into sorted, disjoint spans; touching spans merge. The spans hold either numbers or
