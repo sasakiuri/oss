@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@sasakiuri/saika-rules';
+
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import { parseShotCompetitionContext, type ShotCompetitionContext } from './ShotCompetitionContext';
 

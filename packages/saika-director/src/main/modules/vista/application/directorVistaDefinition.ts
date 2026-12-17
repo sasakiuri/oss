@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@sasakiuri/saika-rules';
+import {
+  DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE,
+  canonicalJson,
+  isTargetDiscipline,
+  isTargetScoringProfileId,
+  targetFaceGeometry,
+} from '@sasakiuri/saika-rules';
 import { VISTA_EVENT_CODES, VistaDefinitionSchema, type VistaDefinition } from '@sasakiuri/saika-protocol/Vista';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import type { CompetitionTypeDefinition, CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -36,7 +42,18 @@ export function vistaResultScope(competitionTypeId: string): ResultScope {
   return competitionTypeId.endsWith('_FINAL') ? 'FINAL' : 'QUALIFICATION';
 }
 
-/** Frozen source geometry follows Lane's documented TargetScoringProfile values. */
+/** The face a standard definition's Lane protocol names, else the default face of its discipline. */
+function standardTargetProfileId(definition: CompetitionTypeDefinition) {
+  const discipline = definition.laneProtocol?.discipline ?? '';
+  const profileId =
+    definition.laneProtocol?.targetProfileId ??
+    (isTargetDiscipline(discipline) ? DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE[discipline] : '');
+  if (!isTargetScoringProfileId(profileId))
+    throw new Error(`Standard definition ${definition.id} names no target face`);
+  return profileId;
+}
+
+/** The target is the face the definition scores on, from the shared target face table Lane draws and scores with. */
 export function directorVistaDefinition(
   competition: CompetitionStatePayload,
   registry: CompetitionTypeRegistry,
@@ -54,28 +71,9 @@ export function directorVistaDefinition(
   ) {
     throw new Error('Exact competition Rule Pack identity is missing or differs from the selected definition');
   }
-  const rifle = ['AR60', 'AR60_FINAL', 'BR60S', 'BR60S_FINAL'].includes(definition.id);
-  const beam = definition.id.startsWith('B');
-  const profileId = beam
-    ? `JRSF_BEAM_${rifle ? 'RIFLE' : 'PISTOL'}_10M`
-    : `ISSF_AIR_${rifle ? 'RIFLE' : 'PISTOL'}_10M_2026`;
   const scoring = definition.laneProtocol?.acc ?? 'DECIMAL';
   if (competition.acc !== scoring) throw new Error('Source scoring mode does not match the standard definition');
-  const rings = Array.from({ length: 10 }, (_, index) => ({
-    score: 10 - index,
-    diameter: rifle ? (beam ? 1 : 0.5) + index * 5 : 11.5 + index * 16,
-  }));
-  const target: VistaDefinition['target'] = {
-    profileId,
-    unit: 'mm',
-    origin: 'center',
-    xDirection: 'right',
-    yDirection: 'up',
-    rings,
-    blackDiameter: rifle ? (beam ? 31 : 30.5) : 59.5,
-    outerDiameter: rifle ? (beam ? 46 : 45.5) : 155.5,
-    shotDiameter: beam && rifle ? 6 : 4.5,
-  };
+  const target: VistaDefinition['target'] = targetFaceGeometry(standardTargetProfileId(standard));
   return VistaDefinitionSchema.parse({
     id: definition.rulePackId ?? `saika-standard:${definition.id}`,
     fingerprint: vistaDigest({ definition, target }),

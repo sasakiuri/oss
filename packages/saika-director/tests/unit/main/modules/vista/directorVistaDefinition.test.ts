@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { directorVistaDefinition } from '@/main/modules/vista/application/directorVistaDefinition';
 import { VISTA_EVENT_CODES } from '@sasakiuri/saika-protocol/Vista';
+import { targetFaceGeometry } from '@sasakiuri/saika-rules';
 
 import { control, useDirectorVistaFixture } from '../../../../helpers/vista/directorVistaFixture';
 
@@ -55,5 +56,20 @@ describe('Director Vista definitions', () => {
       bytes: createHash('sha256').update(JSON.stringify(definition)).digest('hex'),
     };
     expect(pinned).toEqual(RELEASED_DEFINITIONS[eventCode]);
+  });
+
+  // The same face table gives Lane's drawing, Lane's scoring and both Vista sources their geometry.
+  it.each([
+    ['AR60', 'ISSF_AIR_RIFLE_10M_2026'],
+    ['AR60_FINAL', 'ISSF_AIR_RIFLE_10M_2026'],
+    ['AP60', 'ISSF_AIR_PISTOL_10M_2026'],
+    ['AP60_FINAL', 'ISSF_AIR_PISTOL_10M_2026'],
+    ['BR60S', 'JRSF_BEAM_RIFLE_10M'],
+    ['BR60S_FINAL', 'JRSF_BEAM_RIFLE_10M'],
+    ['BP60', 'JRSF_BEAM_PISTOL_10M'],
+    ['BP60_FINAL', 'JRSF_BEAM_PISTOL_10M'],
+  ] as const)('takes the target of %s from the shared face %s', (eventCode, profileId) => {
+    const definition = directorVistaDefinition(control(vista.registry, eventCode).competitions[0]!, vista.registry);
+    expect(definition.target).toEqual(targetFaceGeometry(profileId));
   });
 });

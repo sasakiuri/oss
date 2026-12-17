@@ -2,7 +2,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  TARGET_DISCIPLINES,
   getDefaultTargetScoringProfile,
+  getScoringGaugeRadiusMm,
+  getTargetRingRadii,
+  isTargetDiscipline,
+  targetFaceGeometry,
   getScoringGaugeProfile,
   getTargetScoringProfile,
   knownScoringGaugeProfileId,
@@ -11,7 +16,7 @@ import {
   parseTargetScoringProfileId,
   SCORING_GAUGE_PROFILES,
   TARGET_SCORING_PROFILES,
-} from '@/shared/target';
+} from '../src';
 
 describe('TargetScoringProfile registry', () => {
   it('keeps ISSF authority metadata with each rules-derived profile', () => {
@@ -90,5 +95,60 @@ describe('known profile IDs', () => {
     expect(() => parseTargetScoringProfileId('UNKNOWN')).toThrow('Unknown target scoring profile: UNKNOWN');
     expect(parseScoringGaugeProfileId('ISSF_AIR_4_50_2026')).toBe('ISSF_AIR_4_50_2026');
     expect(() => parseScoringGaugeProfileId('')).toThrow('Unknown scoring gauge profile: ');
+  });
+});
+
+describe('target face geometry', () => {
+  it.each([
+    ['JRSF_BEAM_RIFLE_10M', 4],
+    ['JRSF_BEAM_PISTOL_10M', 7],
+    ['ISSF_AIR_RIFLE_10M_2026', 4],
+    ['ISSF_AIR_PISTOL_10M_2026', 7],
+    ['ISSF_RIFLE_50M_2026', 4],
+    ['ISSF_RIFLE_300M_2026', 5],
+    ['ISSF_PISTOL_50M_2026', 7],
+    ['ISSF_PISTOL_25M_PRECISION_2026', 7],
+    // Kept equal to the precision face until the rapid-fire aiming black is confirmed.
+    ['ISSF_PISTOL_25M_RAPID_FIRE_2026', 7],
+    ['ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026', 7],
+  ] as const)('starts the aiming black of %s at ring %i', (id, score) => {
+    expect(getTargetScoringProfile(id).aimingBlackFromScore).toBe(score);
+  });
+
+  it('gives a face its ring, aiming black, outer and default gauge diameters in the shot frame', () => {
+    expect(targetFaceGeometry('ISSF_AIR_PISTOL_10M_2026')).toEqual({
+      profileId: 'ISSF_AIR_PISTOL_10M_2026',
+      unit: 'mm',
+      origin: 'center',
+      xDirection: 'right',
+      yDirection: 'up',
+      rings: [11.5, 27.5, 43.5, 59.5, 75.5, 91.5, 107.5, 123.5, 139.5, 155.5].map((diameter, index) => ({
+        score: 10 - index,
+        diameter,
+      })),
+      blackDiameter: 59.5,
+      outerDiameter: 155.5,
+      shotDiameter: 4.5,
+    });
+    expect(targetFaceGeometry('JRSF_BEAM_RIFLE_10M')).toMatchObject({
+      blackDiameter: 31,
+      outerDiameter: 46,
+      shotDiameter: 6,
+    });
+    expect(targetFaceGeometry('ISSF_AIR_RIFLE_10M_2026')).not.toBe(targetFaceGeometry('ISSF_AIR_RIFLE_10M_2026'));
+  });
+
+  it('names the disciplines faces belong to and their ring radii and gauge radii', () => {
+    expect(TARGET_DISCIPLINES.every(isTargetDiscipline)).toBe(true);
+    expect(isTargetDiscipline('SHOTGUN')).toBe(false);
+    expect(getTargetRingRadii(getTargetScoringProfile('ISSF_PISTOL_25M_RAPID_FIRE_2026'))).toEqual({
+      5: 250,
+      6: 210,
+      7: 170,
+      8: 130,
+      9: 90,
+      10: 50,
+    });
+    expect(getScoringGaugeRadiusMm('ISSF_CENTER_FIRE_9_65_2026')).toBe(4.825);
   });
 });

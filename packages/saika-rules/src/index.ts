@@ -97,6 +97,41 @@ export { assertSupportedFinalCommandScript } from './validation/finalCommandScri
 export * from './issf-2026';
 export { JRSF_2026_BR60S_FINAL, JRSF_2026_BP60_FINAL, JRSF_2026_RULE_PACKS } from './jrsf-2026/beam10m';
 export { recommendQualificationTargetFailure } from './QualificationTargetFailure';
+export {
+  SCORING_GAUGE_PROFILE_IDS,
+  SCORING_GAUGE_PROFILES,
+  getScoringGaugeProfile,
+  getScoringGaugeRadiusMm,
+  isScoringGaugeProfileId,
+  knownScoringGaugeProfileId,
+  parseScoringGaugeProfileId,
+  type ScoringGaugeAuthority,
+  type ScoringGaugeGeometryKind,
+  type ScoringGaugeProfile,
+  type ScoringGaugeProfileId,
+} from './ScoringGaugeProfile';
+export {
+  DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE,
+  TARGET_DISCIPLINES,
+  TARGET_SCORING_PROFILE_IDS,
+  TARGET_SCORING_PROFILES,
+  getDefaultTargetScoringProfile,
+  getTargetRingRadii,
+  getTargetScoringProfile,
+  isTargetDiscipline,
+  isTargetScoringProfileId,
+  knownTargetProfileId,
+  parseTargetScoringProfileId,
+  targetFaceGeometry,
+  type TargetDiscipline,
+  type TargetFaceGeometry,
+  type TargetRingLine,
+  type TargetScoringAuthority,
+  type TargetScoringGranularity,
+  type TargetInnerTenRule,
+  type TargetScoringProfile,
+  type TargetScoringProfileId,
+} from './TargetScoringProfile';
 
 export * from './RecoveryFiringPlan';
 export * from './FinalRecoveryFiring';

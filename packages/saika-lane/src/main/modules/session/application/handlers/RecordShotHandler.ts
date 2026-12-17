@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE, getTargetScoringProfile } from '@sasakiuri/saika-rules';
+
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Score } from '@/main/modules/session/domain/Score';
 import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';
@@ -7,7 +9,6 @@ import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE, getTargetScoringProfile } from '@/shared/target';
 
 import type { RecordShotInput } from '../tokens';
 

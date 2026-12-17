@@ -1,0 +1,129 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista definitions > keeps the released definition bytes of AP60 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of AP60_FINAL 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of AR60 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of AR60_FINAL 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of BP60 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of BP60_FINAL 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of BR60S 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > keeps the released definition bytes of BR60S_FINAL 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of AP60 from the shared face ISSF_AIR_PISTOL_10M_2026 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of AP60_FINAL from the shared face ISSF_AIR_PISTOL_10M_2026 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of AR60 from the shared face ISSF_AIR_RIFLE_10M_2026 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of AR60_FINAL from the shared face ISSF_AIR_RIFLE_10M_2026 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of BP60 from the shared face JRSF_BEAM_PISTOL_10M 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of BP60_FINAL from the shared face JRSF_BEAM_PISTOL_10M 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of BR60S from the shared face JRSF_BEAM_RIFLE_10M 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista definitions > takes the target of BR60S_FINAL from the shared face JRSF_BEAM_RIFLE_10M 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;

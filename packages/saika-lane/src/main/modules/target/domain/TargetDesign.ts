@@ -1,9 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { Discipline } from '@/main/modules/session/domain/Discipline';
-import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
-import { Score } from '@/main/modules/session/domain/Score';
-import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import type { Discipline as DisciplineCode } from '@/shared/ipc/schemas/common';
 import {
   DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE,
   getDefaultTargetScoringProfile,
@@ -13,7 +8,13 @@ import {
   type ScoringGaugeProfileId,
   type TargetScoringProfile,
   type TargetScoringProfileId,
-} from '@/shared/target';
+} from '@sasakiuri/saika-rules';
+
+import { Discipline } from '@/main/modules/session/domain/Discipline';
+import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
+import { Score } from '@/main/modules/session/domain/Score';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import type { Discipline as DisciplineCode } from '@/shared/ipc/schemas/common';
 
 export interface RingDefinition {
   /**

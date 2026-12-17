@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { Discipline } from '@/shared/ipc/schemas/common';
+import type { TargetDiscipline } from './TargetScoringProfile';
 
 export const SCORING_GAUGE_PROFILE_IDS = [
   'JRSF_BEAM_RIFLE_VIRTUAL_6_00',
@@ -50,7 +50,7 @@ export interface ScoringGaugeProfile {
   readonly displayName: string;
   readonly diameterMm: number;
   readonly geometryKind: ScoringGaugeGeometryKind;
-  readonly compatibleDisciplines: readonly Discipline[];
+  readonly compatibleDisciplines: readonly TargetDiscipline[];
   readonly authority: ScoringGaugeAuthority;
 }
 

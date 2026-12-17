@@ -9,7 +9,7 @@ import {
   type VistaDefinition,
   type VistaSnapshot,
 } from '@sasakiuri/saika-protocol/Vista';
-import { canonicalJson } from '@sasakiuri/saika-rules';
+import { canonicalJson, getDefaultTargetScoringProfile, targetFaceGeometry } from '@sasakiuri/saika-rules';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { resolveCompetitionTargetMode } from '@/main/modules/competition/domain/CompetitionTargetModePolicy';
@@ -17,7 +17,6 @@ import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competi
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { Session } from '@/main/modules/session/domain/Session';
 import { competitionSeriesTotals } from '@/shared/scoring/competitionSeriesTotals';
-import { getDefaultTargetScoringProfile, getScoringGaugeProfile } from '@/shared/target';
 
 /** Exact standard configuration matching prevents custom rules from masquerading as a supported event. */
 export function laneVistaDefinition(competition: CompetitionState, session: Session): VistaDefinition | null {
@@ -27,19 +26,7 @@ export function laneVistaDefinition(competition: CompetitionState, session: Sess
       canonicalJson(candidate.config) === canonicalJson(competition.config),
   );
   if (!standard || !(VISTA_EVENT_CODES as readonly string[]).includes(standard.id)) return null;
-  const profile = getDefaultTargetScoringProfile(session.discipline.value);
-  const rifle = session.discipline.value.includes('RIFLE');
-  const target = {
-    profileId: profile.id,
-    unit: 'mm' as const,
-    origin: 'center' as const,
-    xDirection: 'right' as const,
-    yDirection: 'up' as const,
-    rings: profile.ringLines.map((ring) => ({ score: ring.score, diameter: ring.radiusMm * 2 })),
-    blackDiameter: (profile.ringLines.find((ring) => ring.score === (rifle ? 4 : 7))?.radiusMm ?? 0) * 2,
-    outerDiameter: Math.max(...profile.ringLines.map((ring) => ring.radiusMm)) * 2,
-    shotDiameter: getScoringGaugeProfile(profile.defaultScoringGaugeProfileId).diameterMm,
-  };
+  const target = targetFaceGeometry(getDefaultTargetScoringProfile(session.discipline.value).id);
   const fingerprint = createHash('sha256').update(canonicalJson({ standard, target })).digest('hex');
   return VistaDefinitionSchema.parse({
     id: standard.rulePackId ?? `JRSF-2026:${standard.id}`,

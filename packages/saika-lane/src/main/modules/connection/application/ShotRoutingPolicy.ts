@@ -5,6 +5,13 @@
  */
 
 import {
+  isScoringGaugeProfileId,
+  isTargetScoringProfileId,
+  type ScoringGaugeProfileId,
+  type TargetScoringProfileId,
+} from '@sasakiuri/saika-rules';
+
+import {
   isAthleteTargetSwitchSeries,
   previousPositionLabel,
   resolveCompetitionShotMode,
@@ -17,12 +24,6 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { ITimedTargetControl, TimedTargetShotDecision } from '@/main/modules/timed-target';
 import type { ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
-import {
-  isScoringGaugeProfileId,
-  isTargetScoringProfileId,
-  type ScoringGaugeProfileId,
-  type TargetScoringProfileId,
-} from '@/shared/target';
 
 /** The independent Final shoot-off acquisition window as read for one shot. */
 export interface ShootOffWindow {

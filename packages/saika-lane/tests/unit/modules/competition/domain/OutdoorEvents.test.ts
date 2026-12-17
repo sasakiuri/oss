@@ -2,6 +2,7 @@
 import {
   ISSF_2026_300M_RIFLE_RULE_PACKS,
   ISSF_2026_50M_PISTOL_RULE_PACKS,
+  getDefaultTargetScoringProfile,
   identifyRulePack,
 } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +13,6 @@ import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { SessionStorageSchema } from '@/main/modules/session/domain/SessionStorageSchema';
 import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 import { TargetDevice } from '@/main/modules/target/domain/TargetDevice';
-import { getTargetZoneConfig } from '@/renderer/presentation/components/target/targetColors';
 import { settingsContract } from '@/shared/ipc/contracts/settings.contract';
 
 describe('outdoor event integration', () => {
@@ -58,6 +58,6 @@ describe('outdoor event integration', () => {
     expect(design.isInnerTen(new ImpactPoint(inner + 0.001, 0))).toBe(false);
     expect(design.calculateScore(new ImpactPoint(one, 0)).value).toBe(10);
     expect(design.calculateScore(new ImpactPoint(one + 0.001, 0)).value).toBe(0);
-    expect(getTargetZoneConfig(discipline.value).innerZoneStartScore).toBe(black);
+    expect(getDefaultTargetScoringProfile(discipline.value).aimingBlackFromScore).toBe(black);
   });
 });

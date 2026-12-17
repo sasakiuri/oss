@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 
-import { create } from 'zustand';
-
-import type { CompetitionStateDto } from '@/shared/ipc/contracts';
-import type { ScoringAcc } from '@/shared/ipc/schemas/common';
 import {
   knownScoringGaugeProfileId,
   knownTargetProfileId,
   type ScoringGaugeProfileId,
   type TargetScoringProfileId,
-} from '@/shared/target';
+} from '@sasakiuri/saika-rules';
+import { create } from 'zustand';
+
+import type { CompetitionStateDto } from '@/shared/ipc/contracts';
+import type { ScoringAcc } from '@/shared/ipc/schemas/common';
 import type { Phase } from '@/shared/types/Phase';
 
 interface CompetitionState {

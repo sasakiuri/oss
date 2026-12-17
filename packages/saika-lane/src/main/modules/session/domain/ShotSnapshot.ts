@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
+import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@sasakiuri/saika-rules';
 
 import { ImpactPoint } from './ImpactPoint';
 import { Mode } from './Mode';
