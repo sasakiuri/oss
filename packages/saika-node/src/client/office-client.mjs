@@ -13,7 +13,7 @@ import {
   serverIdentityOptions,
 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 
-import { validateRecord, wireRecordLimit } from '../wire.mjs';
+import { readCommand, validateRecord, wireRecordLimit } from '../wire.mjs';
 
 export const officeBlobLimit = 512 * 1024 * 1024;
 
@@ -180,4 +180,27 @@ export async function checkEnrollment(reader) {
   )
     throw new Error('The enrollment does not match the current Node.');
   return caps;
+}
+
+/** @typedef {import('@sasakiuri/saika-protocol/v3').Command} Command */
+
+/**
+ * Reads a command file an operator reviewed: a v3 command a desk sends or checks its files against.
+ * @param {string} filename
+ */
+export async function readReviewedCommand(filename) {
+  return readCommand(await readLocalRecord(filename));
+}
+
+/**
+ * Whether a reviewed command is one of `operations` and addresses the enrolled workspace. Desks refuse a command
+ * that is not, each with its own message and together with its own conditions.
+ * @template {Command['operation']} O
+ * @param {{ workspaceId: string }} client
+ * @param {Command} cmd
+ * @param {readonly O[]} operations
+ * @returns {cmd is Extract<Command, { operation: O }>}
+ */
+export function reviewedFor(client, cmd, operations) {
+  return operations.includes(/** @type {O} */ (cmd.operation)) && cmd.workspaceId === client.workspaceId;
 }
