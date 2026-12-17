@@ -6,10 +6,10 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 
 import { runCli } from './app/cli.mjs';
-import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
+import { checkEnrollment, openOfficeClient, readReviewedCommand, reviewedFor } from './client/office-client.mjs';
 import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
 import { reviewFiledTimetable } from './records/procedures/filed-timetable.mjs';
-import { readCommand, resourceRef, validateRecord } from './wire.mjs';
+import { resourceRef, validateRecord } from './wire.mjs';
 
 function verifyDocument(submitter, caseId, digest) {
   return submitter.exchange('blobs/' + digest + '/cases/' + caseId, { content: 'digest', expectedDigest: digest });
@@ -126,12 +126,11 @@ export async function receiptEvidence(action, options) {
     if (clerk[field] !== submitter[field])
       throw new Error('Both grants must belong to the same Node, workspace, meet and person.');
   }
-  const submission = action === 'submit' ? readCommand(await readLocalRecord(options.command)) : null;
+  const submission = action === 'submit' ? await readReviewedCommand(options.command) : null;
   const caseId = validateRecord('Id', submission?.payload.caseId ?? options.case);
   if (
     submission &&
-    (!['RecordPartySubmission', 'RecordExternalDecisionEvidence'].includes(submission.operation) ||
-      submission.workspaceId !== clerk.workspaceId ||
+    (!reviewedFor(clerk, submission, ['RecordPartySubmission', 'RecordExternalDecisionEvidence']) ||
       submission.targetId !== caseId)
   )
     throw new Error('The submission must address the enrolled case and workspace.');
