@@ -31,22 +31,23 @@ export function useMqttSettings() {
 
   useEffect(() => {
     let cancelled = false;
-    void mqttService
-      .getMqttSettings()
-      .then((loadedSettings) => {
+    void mqttService.getMqttSettings().then(
+      (loadedSettings) => {
         if (cancelled) return;
         setEnabled(loadedSettings.enabled);
         setBrokerUrl(loadedSettings.brokerUrl);
         setLaneAlias(loadedSettings.laneAlias);
         setAutoConnect(loadedSettings.autoConnect);
         setLaneId(loadedSettings.laneId);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) showMessage(errorMessage(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        setLoading(false);
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        // Shown together with the enabled form, as one update.
+        showMessage(errorMessage(err));
+        setLoading(false);
+      },
+    );
     return () => {
       cancelled = true;
     };

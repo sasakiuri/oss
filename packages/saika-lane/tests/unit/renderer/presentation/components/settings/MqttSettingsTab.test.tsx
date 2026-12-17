@@ -20,10 +20,20 @@ vi.mock('@/renderer/services/mqttService', () => ({
   },
 }));
 
-/** The tab as the Lane shows it: the application follows the MQTT status at its root. */
-function MqttSettingsTab() {
+/** The application follows the MQTT status at its root from its start. */
+function StatusFollower() {
   useMqttStatusEvents();
-  return <Tab />;
+  return null;
+}
+
+/** The tab as the Lane shows it, with the root status follower. */
+function MqttSettingsTab() {
+  return (
+    <>
+      <StatusFollower />
+      <Tab />
+    </>
+  );
 }
 
 function deferred<T = void>() {
@@ -84,7 +94,9 @@ it('keeps a status pushed while the initial query is still pending', async () =>
 
 it('shows why the saved settings could not be read and leaves the form empty', async () => {
   vi.mocked(mqttService.getMqttSettings).mockRejectedValue(new Error('Settings file is unreadable'));
-  render(<MqttSettingsTab />);
+  render(<StatusFollower />);
+  await waitFor(() => expect(useMqttStore.getState().revision).toBe(1));
+  render(<Tab />);
 
   expect(await screen.findByText('Settings file is unreadable')).toBeVisible();
   expect(screen.getByLabelText('Enable MQTT')).not.toBeChecked();
