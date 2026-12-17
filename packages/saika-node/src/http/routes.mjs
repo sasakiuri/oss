@@ -17,7 +17,7 @@ import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.
  * @typedef {import('node:http').IncomingMessage} Request
  * @typedef {import('node:http').ServerResponse} Response
  * @typedef {import('../app/auth.mjs').Principal} Principal
- * @typedef {import('../app/roles.mjs').App} App
+ * @typedef {import('../app/node-store.mjs').App} App
  *
  * @typedef {object} RouteContext
  * @property {Request} req
