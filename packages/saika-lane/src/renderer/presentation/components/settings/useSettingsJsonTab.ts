@@ -31,9 +31,13 @@ export function useSettingsJsonTab() {
   const [error, setError] = useState<string | null>(null);
   const [settingsFilePath, setSettingsFilePath] = useState('');
   const draftDirtyRef = useRef(false);
+  /** Numbers the loads; only the newest one, while the tab is shown, applies its answer. */
+  const latestLoadRef = useRef(0);
 
   /** Reloads the document; a draft edited while loading is kept. */
-  const load = async (isCancelled: () => boolean = () => false) => {
+  const load = async () => {
+    const request = ++latestLoadRef.current;
+    const isCancelled = () => request !== latestLoadRef.current;
     try {
       setError(null);
       setDraft('');
@@ -56,10 +60,9 @@ export function useSettingsJsonTab() {
   };
 
   useEffect(() => {
-    let cancelled = false;
-    void load(() => cancelled);
+    void load();
     return () => {
-      cancelled = true;
+      latestLoadRef.current += 1;
     };
   }, []);
 
