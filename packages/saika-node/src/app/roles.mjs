@@ -10,6 +10,7 @@
 // - available: which of these operations its current assignment offers;
 // - resources: the resource kinds it can list and read.
 import { effectOwnerBindings } from '../records/authority/effect-owners.mjs';
+import { appliesEffect } from '../records/procedures/decision-effects.mjs';
 import { procedureOperations } from '../records/procedures/procedure-operations.mjs';
 import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
 
@@ -512,9 +513,7 @@ export const roles = Object.freeze({
         return (
           operation !== 'RecordDecisionApplication' ||
           Object.entries(effectOwnerBindings).some(
-            ([kind, { field }]) =>
-              (kind !== 'AUTHORIZE_TIME_RELIEF' || app.deliberations.exhibitionClocks) &&
-              ownedBy(principal[field], app.config),
+            ([kind, { field }]) => appliesEffect(app.deliberations, kind) && ownedBy(principal[field], app.config),
           )
         );
       });

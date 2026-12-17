@@ -9,6 +9,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { effectOwnerBindings } from '../authority/effect-owners.mjs';
 import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
 import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
@@ -280,10 +281,9 @@ class ExhibitionClocks {
     }
     const receipt = cmd.payload.receipt,
       effect = proposal.effects.find((e) => e.effectId === receipt.effectId);
+    const owner = actor[effectOwnerBindings.AUTHORIZE_TIME_RELIEF.field];
     check(
-      effect &&
-        actor.exhibitionClockOwner?.nodeId === this.registration.owner &&
-        actor.exhibitionClockOwner?.epoch === this.registration.epoch,
+      effect && owner?.nodeId === this.registration.owner && owner?.epoch === this.registration.epoch,
       'EXHIBITION_CLOCK_OWNER_REQUIRED',
     );
     const t = effect.target,
