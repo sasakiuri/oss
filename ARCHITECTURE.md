@@ -117,6 +117,12 @@ It has no application, UI, transport, or persistence dependencies. Lane and
 Director adapt supported capabilities into their own competition models;
 local definitions can supply fallback policies.
 
+The target faces and scoring gauges a Rule Pack names by ID are also defined
+there (`TargetScoringProfile.ts`, `ScoringGaugeProfile.ts`): ring lines, the
+ring the aiming black starts at, inner ten and gauge diameters. Lane scores and
+draws with them, and both Vista sources take a definition's target from
+`targetFaceGeometry`, so a face is written once.
+
 `defineRulePack` validates references between capabilities before freezing a
 definition. Rejected inputs remain unchanged. Stored and exchanged fingerprints
 identify rule content and must remain stable across refactoring.
