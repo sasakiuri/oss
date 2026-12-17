@@ -35,7 +35,7 @@ function recordingContext(canvas?: HTMLCanvasElement): { ctx: CanvasRenderingCon
 }
 
 function sheetShot(shotNumber: number, x: number | null, y: number | null): ScoreSheetShotDto {
-  return { shotNumber, seriesNumber: 1, value: 100, integerValue: 10, x, y };
+  return { shotNumber, value: 100, integerValue: 10, x, y };
 }
 
 function screenShot(id: string, shotNumber: number, score: number, x: number | null, y: number | null): ShotDto {

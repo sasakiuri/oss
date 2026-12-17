@@ -21,10 +21,9 @@ function createCanvasContext(): CanvasRenderingContext2D {
   } as unknown as CanvasRenderingContext2D;
 }
 
-function createShot(shotNumber: number, seriesNumber: number): ScoreSheetShotDto {
+function createShot(shotNumber: number): ScoreSheetShotDto {
   return {
     shotNumber,
-    seriesNumber,
     value: 100,
     integerValue: 10,
     x: 0,
@@ -40,7 +39,7 @@ describe('SeriesTargetCanvas', () => {
   it('numbers all supplied shots sequentially when requested', () => {
     const context = createCanvasContext();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
-    const shots = [createShot(1, 1), createShot(2, 1), createShot(1, 2)];
+    const shots = [createShot(1), createShot(2), createShot(1)];
 
     render(<SeriesTargetCanvas shots={shots} discipline="AIR_RIFLE_10M" sequentialShotNumbers />);
 
@@ -51,7 +50,7 @@ describe('SeriesTargetCanvas', () => {
   it('uses each shot number by default', () => {
     const context = createCanvasContext();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
-    const shots = [createShot(1, 1), createShot(2, 1), createShot(1, 2)];
+    const shots = [createShot(1), createShot(2), createShot(1)];
 
     render(<SeriesTargetCanvas shots={shots} discipline="AIR_RIFLE_10M" />);
 
@@ -65,10 +64,9 @@ describe('SeriesTargetCanvas', () => {
 
     function scoredShot(
       shotNumber: number,
-      seriesNumber: number,
       profiles: Pick<ScoreSheetShotDto, 'targetProfileId' | 'scoringGaugeProfileId'>,
     ): ScoreSheetShotDto {
-      return { ...createShot(shotNumber, seriesNumber), ...profiles };
+      return { ...createShot(shotNumber), ...profiles };
     }
 
     function draw(shots: ScoreSheetShotDto[], sequentialShotNumbers = false) {
@@ -97,7 +95,7 @@ describe('SeriesTargetCanvas', () => {
     };
 
     it('draws a rapid-fire series on the rapid-fire face with the gauge its shots were scored with', () => {
-      const series = [1, 2, 3, 4, 5].map((shotNumber) => scoredShot(shotNumber, 3, rapidFire));
+      const series = [1, 2, 3, 4, 5].map((shotNumber) => scoredShot(shotNumber, rapidFire));
 
       const { geometry, markerRadius } = draw(series);
 
@@ -107,20 +105,20 @@ describe('SeriesTargetCanvas', () => {
     });
 
     it('draws the whole match on the face and gauge all its shots share', () => {
-      const shots = [scoredShot(1, 2, rapidFire), scoredShot(1, 3, rapidFire)];
+      const shots = [scoredShot(1, rapidFire), scoredShot(1, rapidFire)];
 
       expect(draw(shots, true).geometry).toEqual({ ringRadii: RAPID_FIRE_RINGS, gaugeRadiusMm: 4.825 });
     });
 
     it('draws shots of different faces on the discipline default face with the gauge they share', () => {
-      const shots = [scoredShot(1, 2, precision), scoredShot(1, 4, rapidFire)];
+      const shots = [scoredShot(1, precision), scoredShot(1, rapidFire)];
 
       expect(draw(shots, true).geometry).toEqual({ ringRadii: PRECISION_RINGS, gaugeRadiusMm: 4.825 });
     });
 
     it('draws shots with unknown profiles on the discipline default face and gauge', () => {
       const unknown = { targetProfileId: 'RETIRED_FACE', scoringGaugeProfileId: 'RETIRED_GAUGE' };
-      const shots = [scoredShot(1, 2, unknown), scoredShot(2, 2, unknown)];
+      const shots = [scoredShot(1, unknown), scoredShot(2, unknown)];
 
       expect(draw(shots).geometry).toEqual({ ringRadii: PRECISION_RINGS, gaugeRadiusMm: 2.8 });
     });
