@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { withEnrollmentGrants } from '../enrollment.mjs';
 import { CheckpointWorker } from '../ledger/checkpoint-worker.mjs';
 import { CommandLedger } from '../ledger/command-ledger.mjs';
 import { bindServiceIdentity, checkLedgerFile, openLedger } from '../ledger/ledger-format.mjs';
@@ -17,6 +16,7 @@ import { openVenueAuthorityFence } from '../venue-sync/venue-authority-fence.mjs
 import { ApiError, problem, readCommand } from '../wire.mjs';
 
 import { composeStores } from './composition.mjs';
+import { withEnrollmentGrants } from './grant-file.mjs';
 import { ReceiptBatcher } from './receipt-batcher.mjs';
 import { batchedOperations, commandOf, roleOf } from './roles.mjs';
 
