@@ -456,4 +456,22 @@ describe('SettingsJsonTab', () => {
       expect(textarea.value).toContain('"laneNumber": 9');
     });
   });
+
+  it('shows the document of the newest reload when an earlier reload answers later', async () => {
+    const settings = await mockGetAppSettings();
+    render(<SettingsJsonTab />);
+    const textarea = (await screen.findByLabelText('Settings Document')) as HTMLTextAreaElement;
+    await waitFor(() => expect(textarea.value).toContain('"laneNumber": 1'));
+    let answerFirst!: (value: typeof settings) => void;
+    mockGetAppSettings
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ ...settings, userPreferences: { ...settings.userPreferences, laneNumber: 7 } });
+    fireEvent.click(screen.getByText('Reload'));
+    fireEvent.click(screen.getByText('Reload'));
+    await waitFor(() => expect(textarea.value).toContain('"laneNumber": 7'));
+    await act(async () =>
+      answerFirst({ ...settings, userPreferences: { ...settings.userPreferences, laneNumber: 3 } }),
+    );
+    expect(textarea.value).toContain('"laneNumber": 7');
+  });
 });
