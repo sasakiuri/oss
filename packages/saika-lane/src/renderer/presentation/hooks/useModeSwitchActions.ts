@@ -6,10 +6,7 @@ import {
   type ProgressAction,
   type ProgressStep,
 } from '@/renderer/presentation/policies/localProgressControls';
-import {
-  retryAthleteTargetControl,
-  selectAthleteTargetMode,
-} from '@/renderer/presentation/stores/athleteTargetControl';
+import { retryAthleteTargetControl, selectAthleteTargetMode } from '@/renderer/presentation/stores/competitionSnapshot';
 import { isSameCompetitionPosition, useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { isProgressAllowed } from '@/renderer/presentation/stores/localProgressPermission';

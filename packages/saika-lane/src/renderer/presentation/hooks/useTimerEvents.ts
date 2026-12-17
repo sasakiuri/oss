@@ -4,15 +4,14 @@ import { useEffect } from 'react';
 import { useCompetitionStore } from '../stores/competitionStore';
 
 /**
- * Subscription to timer-related IPC events
+ * Subscription to the competition clock, which runs apart from the competition state
  *
  * - timerTick: Timer remaining time update
- * - timerExpired: Timer expired
+ * - timerExpired: The clock ran out
  */
 export function useTimerEvents(): void {
   const updateTimer = useCompetitionStore((s) => s.updateTimer);
   const setTimerExpired = useCompetitionStore((s) => s.setTimerExpired);
-  const setInterruption = useCompetitionStore((s) => s.setInterruption);
 
   useEffect(() => {
     const unsubTimerTick = window.electronAPI.on.timerTick((data) => {
@@ -24,21 +23,7 @@ export function useTimerEvents(): void {
   useEffect(() => {
     const unsubTimerExpired = window.electronAPI.on.timerExpired(() => {
       setTimerExpired(true);
-      setInterruption(null);
     });
     return () => unsubTimerExpired();
-  }, [setTimerExpired, setInterruption]);
-
-  useEffect(() => {
-    const unsubscribe = window.electronAPI.on.competitionInterruptionChanged((data) => {
-      setInterruption({
-        interruptionId: data.interruptionId,
-        status: data.status,
-        remainingSeconds: data.remainingSeconds,
-        unlimitedSightingShots: data.unlimitedSightingShots,
-        remainingTimeVerified: data.remainingTimeVerified,
-      });
-    });
-    return () => unsubscribe();
-  }, [setInterruption]);
+  }, [setTimerExpired]);
 }

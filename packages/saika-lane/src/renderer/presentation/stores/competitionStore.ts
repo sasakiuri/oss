@@ -19,6 +19,7 @@ interface CompetitionState {
   phase: Phase;
   stageIndex: number;
   seriesIndex: number;
+  seriesShotCount: number;
   scored: boolean;
   remainingSeconds: number;
   totalSeconds: number;
@@ -27,36 +28,20 @@ interface CompetitionState {
   shotsPerSeries: number;
   acc: ScoringAcc;
   competitionId: string | null;
-  /** The running interruption as the competition reports it, without the restart hold its events omit. */
-  interruption: Omit<NonNullable<CompetitionStateDto['interruption']>, 'restartHold'> | null;
+  /** The running interruption as the competition reports it. */
+  interruption: CompetitionStateDto['interruption'];
   targetProfileId?: TargetScoringProfileId;
   scoringGaugeProfileId?: ScoringGaugeProfileId;
 }
 
 interface CompetitionActions {
-  setAthleteTargetControl: (control: CompetitionStateDto['athleteTargetControl']) => void;
   setAthleteTargetControlPending: (pending: boolean) => void;
-  /** Drops the athlete target control of a previous position; the next query loads the new one. */
-  clearAthleteTargetControl: () => void;
-  /** Restores the competition main runs after startup. */
+  /** Restores the competition main runs after startup, with its stored clock. */
+  restore: (competition: CompetitionStateDto) => void;
+  /** Applies the competition state main announced or answered; the clock follows its own events. */
   applySnapshot: (competition: CompetitionStateDto) => void;
   updateTimer: (remaining: number, total: number) => void;
   setTimerExpired: (expired: boolean) => void;
-  advanceSeries: (seriesIndex: number) => void;
-  setShotsPerSeries: (shots: number) => void;
-  setAcc: (acc: ScoringAcc) => void;
-  setCompetitionId: (id: string | null) => void;
-  /** Set the stage-authoritative target scoring profile. */
-  setTargetProfileId: (id?: TargetScoringProfileId) => void;
-  setInterruption: (interruption: CompetitionState['interruption']) => void;
-  applyPhaseChange: (
-    phase: Phase,
-    stageIndex: number,
-    seriesIndex: number,
-    scored: boolean,
-    targetProfileId?: TargetScoringProfileId,
-    scoringGaugeProfileId?: ScoringGaugeProfileId,
-  ) => void;
   resetCompetition: () => void;
 }
 
@@ -77,8 +62,6 @@ export function isSameCompetitionPosition(a: CompetitionPosition, b: Competition
   );
 }
 
-const clearedAthleteTargetControl = { athleteTargetControl: null, athleteTargetControlLoaded: false } as const;
-
 const initialState: CompetitionState = {
   athleteTargetControl: null,
   athleteTargetControlPending: false,
@@ -86,6 +69,7 @@ const initialState: CompetitionState = {
   phase: 'IDLE',
   stageIndex: 0,
   seriesIndex: 0,
+  seriesShotCount: 0,
   scored: false,
   remainingSeconds: 0,
   totalSeconds: 0,
@@ -99,25 +83,34 @@ const initialState: CompetitionState = {
   scoringGaugeProfileId: undefined,
 };
 
+/** The store fields a competition state sets, apart from the clock and the Director wait. */
+function competitionFields(competition: CompetitionStateDto) {
+  return {
+    competitionId: competition.id,
+    phase: competition.phase,
+    stageIndex: competition.currentStageIndex,
+    seriesIndex: competition.currentSeriesIndex,
+    seriesShotCount: competition.seriesShotCount,
+    scored: competition.scored,
+    shotsPerSeries: competition.shotsPerSeries,
+    acc: competition.acc,
+    interruption: competition.interruption,
+    athleteTargetControl: competition.athleteTargetControl,
+    athleteTargetControlLoaded: true,
+    athleteTargetControlPending: false,
+    targetProfileId: knownTargetProfileId(competition.targetProfileId),
+    scoringGaugeProfileId: knownScoringGaugeProfileId(competition.scoringGaugeProfileId),
+  };
+}
+
 export const useCompetitionStore = create<CompetitionState & CompetitionActions>((set) => ({
   ...initialState,
 
-  setAthleteTargetControl: (athleteTargetControl) =>
-    set({ athleteTargetControl, athleteTargetControlPending: false, athleteTargetControlLoaded: true }),
-
   setAthleteTargetControlPending: (athleteTargetControlPending) => set({ athleteTargetControlPending }),
 
-  clearAthleteTargetControl: () => set(clearedAthleteTargetControl),
-
-  applySnapshot: (competition) =>
+  restore: (competition) =>
     set({
-      competitionId: competition.id,
-      phase: competition.phase,
-      stageIndex: competition.currentStageIndex,
-      seriesIndex: competition.currentSeriesIndex,
-      scored: competition.scored,
-      shotsPerSeries: competition.shotsPerSeries,
-      acc: competition.acc,
+      ...competitionFields(competition),
       remainingSeconds: competition.timer.remainingSeconds,
       totalSeconds: competition.timer.totalSeconds,
       isTimerExpired: competition.timer.isExpired,
@@ -127,12 +120,28 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
         competition.timer.running === false &&
         !competition.timer.isExpired &&
         !competition.interruption,
-      interruption: competition.interruption,
-      athleteTargetControl: competition.athleteTargetControl,
-      athleteTargetControlLoaded: true,
-      athleteTargetControlPending: false,
-      targetProfileId: knownTargetProfileId(competition.targetProfileId),
-      scoringGaugeProfileId: knownScoringGaugeProfileId(competition.scoringGaugeProfileId),
+    }),
+
+  applySnapshot: (competition) =>
+    set((state) => {
+      const newCompetition = state.competitionId !== competition.id;
+      const samePosition =
+        !newCompetition &&
+        isSameCompetitionPosition(state, {
+          competitionId: competition.id,
+          phase: competition.phase,
+          stageIndex: competition.currentStageIndex,
+          seriesIndex: competition.currentSeriesIndex,
+        });
+      return {
+        ...competitionFields(competition),
+        // A new competition starts with a cleared clock; its ticks set it.
+        ...(newCompetition ? { remainingSeconds: 0, totalSeconds: 0 } : {}),
+        // Stored timers also read expired after a commanded end, so only the clock's own expiry shows zero, until
+        // a series runs again.
+        isTimerExpired: !newCompetition && !(competition.phase === 'ACTIVE' && !samePosition) && state.isTimerExpired,
+        waitingForDirector: samePosition && state.waitingForDirector,
+      };
     }),
 
   updateTimer: (remaining, total) => {
@@ -141,52 +150,6 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
 
   setTimerExpired: (expired) => {
     set({ isTimerExpired: expired });
-  },
-
-  advanceSeries: (seriesIndex) => {
-    set((state) => ({
-      seriesIndex,
-      ...(state.seriesIndex !== seriesIndex ? clearedAthleteTargetControl : {}),
-    }));
-  },
-
-  setShotsPerSeries: (shots) => {
-    set({ shotsPerSeries: shots });
-  },
-
-  setAcc: (acc) => {
-    set({ acc });
-  },
-
-  setCompetitionId: (id) => {
-    set((state) => ({
-      competitionId: id,
-      ...(state.competitionId !== id ? clearedAthleteTargetControl : {}),
-    }));
-  },
-
-  setTargetProfileId: (id) => {
-    set({ targetProfileId: id });
-  },
-
-  setInterruption: (interruption) => {
-    set({ interruption });
-  },
-
-  applyPhaseChange: (phase, stageIndex, seriesIndex, scored, targetProfileId, scoringGaugeProfileId) => {
-    set((state) => ({
-      waitingForDirector: false,
-      ...(state.phase !== phase || state.stageIndex !== stageIndex || state.seriesIndex !== seriesIndex
-        ? clearedAthleteTargetControl
-        : {}),
-      phase,
-      stageIndex,
-      seriesIndex,
-      scored,
-      targetProfileId,
-      scoringGaugeProfileId,
-      ...(phase === 'ACTIVE' ? { isTimerExpired: false } : {}),
-    }));
   },
 
   resetCompetition: () => {

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsTargetTab } from '@/renderer/presentation/components/settings/SettingsTargetTab';
-import { usePhaseEvents } from '@/renderer/presentation/hooks/usePhaseEvents';
+import { useCompetitionStateEvents } from '@/renderer/presentation/hooks/useCompetitionStateEvents';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
@@ -156,7 +156,7 @@ describe('SettingsTargetTab', () => {
 
   describe('saved competition type', () => {
     function TabWithCompetitionEvents() {
-      usePhaseEvents();
+      useCompetitionStateEvents();
       return <SettingsTargetTab />;
     }
 
@@ -164,13 +164,21 @@ describe('SettingsTargetTab', () => {
       useCompetitionStore.getState().resetCompetition();
       usePreferencesStore.getState().applyUserPreferences({ competitionTypeId: 'AR60' });
       mockStartCompetition.mockImplementation(async ({ competitionTypeId }: { competitionTypeId: string }) => {
-        emit('competitionStarted', {
-          competitionId: 'comp-1',
-          competitionTypeId,
+        emit('competitionStateChanged', {
+          id: 'comp-1',
           sessionId: 'session-1',
-          config: {},
+          phase: 'IDLE',
+          currentStageIndex: 0,
+          currentSeriesIndex: 0,
+          seriesShotCount: 0,
+          timer: { remainingSeconds: 900, totalSeconds: 900, formattedRemaining: '15:00', isExpired: false },
+          currentStageName: competitionTypeId,
+          scored: false,
           shotsPerSeries: 10,
           acc: 'DECIMAL',
+          interruption: null,
+          athleteTargetControl: null,
+          effectiveMode: 'SIGHTING',
         });
         return { competitionId: 'comp-1', sessionId: 'session-1' };
       });

@@ -213,6 +213,10 @@ A hook that loads a value when its view mounts uses `useLoadedValue`, which keep
 only the newest load's reply or failure and drops a reply that arrives after a
 newer load or after unmount. State that main pushes follows `subscribeThenQuery`:
 subscribe to the event, then query, and let an event win over an older reply.
+Main announces the competition state the screen shows as one `competitionStateChanged`
+carrying the `CompetitionStateDto` that `getCompetitionState` answers, read after each
+change of it; the store applies it whole, startup restores the first one, and only the
+clock (`timerTick`, `timerExpired`) travels as its own events.
 Event and startup changes go through named store actions. Saved user
 preferences (lane number, volume, competition type) live in their own store, so
 competition and session resets never touch them. The progress policy decides

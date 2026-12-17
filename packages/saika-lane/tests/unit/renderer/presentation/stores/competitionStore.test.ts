@@ -2,6 +2,27 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { isSameCompetitionPosition, useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
+import type { CompetitionStateDto } from '@/shared/ipc/contracts';
+
+function snapshot(overrides: Partial<CompetitionStateDto> = {}): CompetitionStateDto {
+  return {
+    id: 'comp-1',
+    sessionId: 'session-1',
+    phase: 'ACTIVE',
+    currentStageIndex: 1,
+    currentSeriesIndex: 0,
+    seriesShotCount: 0,
+    timer: { remainingSeconds: 600, totalSeconds: 900, formattedRemaining: '10:00', isExpired: false },
+    currentStageName: 'Match',
+    scored: true,
+    shotsPerSeries: 10,
+    acc: 'DECIMAL',
+    interruption: null,
+    athleteTargetControl: null,
+    effectiveMode: 'MATCH',
+    ...overrides,
+  };
+}
 
 describe('competitionStore', () => {
   beforeEach(() => {
@@ -76,9 +97,9 @@ describe('competitionStore', () => {
     });
 
     it('phase is not changed when timer is updated', () => {
-      const { applyPhaseChange, updateTimer } = useCompetitionStore.getState();
+      const { applySnapshot, updateTimer } = useCompetitionStore.getState();
 
-      applyPhaseChange('ACTIVE', 1, 2, true);
+      applySnapshot(snapshot({ currentSeriesIndex: 2 }));
       updateTimer(60, 300);
 
       const state = useCompetitionStore.getState();
@@ -109,57 +130,89 @@ describe('competitionStore', () => {
     });
   });
 
-  describe('advanceSeries', () => {
-    it('updates seriesIndex', () => {
-      const { advanceSeries } = useCompetitionStore.getState();
+  describe('applySnapshot', () => {
+    it('takes the competition fields from the state and leaves the clock of the same competition to its ticks', () => {
+      const { applySnapshot, updateTimer } = useCompetitionStore.getState();
+      applySnapshot(snapshot());
+      updateTimer(120, 300);
 
-      advanceSeries(3);
+      applySnapshot(
+        snapshot({
+          phase: 'SERIES_COMPLETE',
+          currentSeriesIndex: 4,
+          seriesShotCount: 10,
+          targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
+          scoringGaugeProfileId: 'unknown-gauge',
+        }),
+      );
 
-      const { seriesIndex } = useCompetitionStore.getState();
-      expect(seriesIndex).toBe(3);
+      expect(useCompetitionStore.getState()).toMatchObject({
+        competitionId: 'comp-1',
+        phase: 'SERIES_COMPLETE',
+        stageIndex: 1,
+        seriesIndex: 4,
+        seriesShotCount: 10,
+        scored: true,
+        remainingSeconds: 120,
+        totalSeconds: 300,
+        athleteTargetControlLoaded: true,
+        targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
+        scoringGaugeProfileId: undefined,
+      });
     });
 
-    it('can reset seriesIndex to 0', () => {
-      const { advanceSeries } = useCompetitionStore.getState();
+    it('keeps the clock expiry until a series runs again and clears the clock for a new competition', () => {
+      const { applySnapshot, setTimerExpired, updateTimer } = useCompetitionStore.getState();
+      applySnapshot(snapshot());
+      updateTimer(0, 900);
+      setTimerExpired(true);
+      applySnapshot(snapshot({ phase: 'SERIES_COMPLETE' }));
+      expect(useCompetitionStore.getState().isTimerExpired).toBe(true);
+      applySnapshot(snapshot({ phase: 'ACTIVE', currentSeriesIndex: 1 }));
+      expect(useCompetitionStore.getState().isTimerExpired).toBe(false);
 
-      advanceSeries(5);
-      advanceSeries(0);
+      // A stored timer also reads expired after a commanded stage end; only the clock's expiry shows zero.
+      applySnapshot(snapshot({ phase: 'SERIES_COMPLETE', timer: { ...snapshot().timer, isExpired: true } }));
+      expect(useCompetitionStore.getState().isTimerExpired).toBe(false);
 
-      const { seriesIndex } = useCompetitionStore.getState();
-      expect(seriesIndex).toBe(0);
+      setTimerExpired(true);
+      applySnapshot(snapshot({ id: 'comp-2', phase: 'IDLE' }));
+      expect(useCompetitionStore.getState()).toMatchObject({
+        competitionId: 'comp-2',
+        isTimerExpired: false,
+        remainingSeconds: 0,
+        totalSeconds: 0,
+      });
     });
   });
 
-  describe('setShotsPerSeries', () => {
-    it('updates shotsPerSeries', () => {
-      const { setShotsPerSeries } = useCompetitionStore.getState();
-
-      setShotsPerSeries(5);
-
-      const { shotsPerSeries } = useCompetitionStore.getState();
-      expect(shotsPerSeries).toBe(5);
-    });
-
-    it('can change from default value (10) and revert', () => {
-      const { setShotsPerSeries } = useCompetitionStore.getState();
-
-      setShotsPerSeries(5);
-      setShotsPerSeries(10);
-
-      const { shotsPerSeries } = useCompetitionStore.getState();
-      expect(shotsPerSeries).toBe(10);
-    });
+  describe('restore', () => {
+    it.each([
+      [false, true],
+      [true, false],
+    ])(
+      'takes the stored clock and waits for Director between series when the clock is stopped (running=%s)',
+      (running, waiting) => {
+        useCompetitionStore
+          .getState()
+          .restore(snapshot({ phase: 'SERIES_COMPLETE', timer: { ...snapshot().timer, running } }));
+        expect(useCompetitionStore.getState()).toMatchObject({
+          remainingSeconds: 600,
+          totalSeconds: 900,
+          isTimerExpired: false,
+          waitingForDirector: waiting,
+        });
+      },
+    );
   });
 
   describe('resetCompetition', () => {
     it('resets all fields to initial values', () => {
-      const { applyPhaseChange, updateTimer, setTimerExpired, setShotsPerSeries, resetCompetition } =
-        useCompetitionStore.getState();
+      const { applySnapshot, updateTimer, setTimerExpired, resetCompetition } = useCompetitionStore.getState();
 
-      applyPhaseChange('ACTIVE', 2, 3, true);
+      applySnapshot(snapshot({ currentStageIndex: 2, currentSeriesIndex: 3, shotsPerSeries: 5 }));
       updateTimer(120, 300);
       setTimerExpired(true);
-      setShotsPerSeries(5);
 
       resetCompetition();
 
@@ -184,98 +237,6 @@ describe('competitionStore', () => {
       const state = useCompetitionStore.getState();
       expect(state.phase).toBe('IDLE');
       expect(state.shotsPerSeries).toBe(10);
-    });
-  });
-
-  describe('applyPhaseChange', () => {
-    it('updates the position and clears isTimerExpired for ACTIVE phase', () => {
-      const { applyPhaseChange, setTimerExpired } = useCompetitionStore.getState();
-
-      // Set expired to true beforehand
-      setTimerExpired(true);
-
-      applyPhaseChange('ACTIVE', 1, 2, true);
-
-      const state = useCompetitionStore.getState();
-      expect(state.phase).toBe('ACTIVE');
-      expect(state.stageIndex).toBe(1);
-      expect(state.seriesIndex).toBe(2);
-      expect(state.scored).toBe(true);
-      expect(state.isTimerExpired).toBe(false);
-    });
-
-    it('keeps isTimerExpired for non-ACTIVE phase', () => {
-      const { applyPhaseChange, setTimerExpired } = useCompetitionStore.getState();
-
-      // Set expired to true beforehand
-      setTimerExpired(true);
-
-      applyPhaseChange('SERIES_COMPLETE', 0, 3, true);
-
-      const state = useCompetitionStore.getState();
-      expect(state.phase).toBe('SERIES_COMPLETE');
-      expect(state.stageIndex).toBe(0);
-      expect(state.seriesIndex).toBe(3);
-      expect(state.scored).toBe(true);
-      // isTimerExpired is not changed during non-ACTIVE phase
-      expect(state.isTimerExpired).toBe(true);
-    });
-
-    it('can set FINISHED phase', () => {
-      const { applyPhaseChange } = useCompetitionStore.getState();
-
-      applyPhaseChange('FINISHED', 0, 0, false);
-
-      const state = useCompetitionStore.getState();
-      expect(state.phase).toBe('FINISHED');
-      expect(state.scored).toBe(false);
-    });
-
-    it('keeps the timer values', () => {
-      const { applyPhaseChange, updateTimer } = useCompetitionStore.getState();
-
-      updateTimer(120, 300);
-      applyPhaseChange('ACTIVE', 0, 0, true);
-
-      const state = useCompetitionStore.getState();
-      expect(state.remainingSeconds).toBe(120);
-      expect(state.totalSeconds).toBe(300);
-    });
-  });
-
-  describe('integration scenarios', () => {
-    it('competition start -> stage advance -> series advance -> reset flow works correctly', () => {
-      const { applyPhaseChange, advanceSeries, updateTimer, resetCompetition } = useCompetitionStore.getState();
-
-      applyPhaseChange('ACTIVE', 0, 0, false);
-      updateTimer(600, 600);
-
-      let state = useCompetitionStore.getState();
-      expect(state.phase).toBe('ACTIVE');
-
-      applyPhaseChange('STAGE_ENTERED', 1, 0, true);
-      updateTimer(900, 900);
-
-      state = useCompetitionStore.getState();
-      expect(state.stageIndex).toBe(1);
-      expect(state.scored).toBe(true);
-      expect(state.seriesIndex).toBe(0);
-
-      advanceSeries(1);
-      state = useCompetitionStore.getState();
-      expect(state.seriesIndex).toBe(1);
-
-      advanceSeries(2);
-      state = useCompetitionStore.getState();
-      expect(state.seriesIndex).toBe(2);
-
-      resetCompetition();
-
-      state = useCompetitionStore.getState();
-      expect(state.phase).toBe('IDLE');
-      expect(state.stageIndex).toBe(0);
-      expect(state.seriesIndex).toBe(0);
-      expect(state.remainingSeconds).toBe(0);
     });
   });
 });

@@ -31,13 +31,20 @@ vi.mock('@/renderer/services/competitionService', () => ({
 
 function setCompetitionState(overrides: Partial<{ competitionId: string | null; phase: string; scored: boolean }>) {
   const state = useCompetitionStore.getState();
-  if (overrides.competitionId !== undefined) {
-    state.setCompetitionId(overrides.competitionId);
-  }
-  if (overrides.phase !== undefined || overrides.scored !== undefined) {
-    state.applyPhaseChange((overrides.phase ?? state.phase) as 'IDLE', 0, 0, overrides.scored ?? false);
-  }
-  useCompetitionStore.getState().setAthleteTargetControl(null);
+  useCompetitionStore.setState({
+    competitionId: overrides.competitionId === undefined ? state.competitionId : overrides.competitionId,
+    ...(overrides.phase !== undefined || overrides.scored !== undefined
+      ? {
+          phase: (overrides.phase ?? state.phase) as 'IDLE',
+          stageIndex: 0,
+          seriesIndex: 0,
+          scored: overrides.scored ?? false,
+        }
+      : {}),
+    athleteTargetControl: null,
+    athleteTargetControlLoaded: true,
+    athleteTargetControlPending: false,
+  });
 }
 
 describe('useModeSwitchActions (3-button model)', () => {
@@ -651,17 +658,19 @@ describe('confirmation context for athlete series changes', () => {
       });
       expect(result.current.confirmation).not.toBeNull();
       await act(async () => {
-        if (change === 'series') useCompetitionStore.getState().advanceSeries(2);
+        if (change === 'series') useCompetitionStore.setState({ seriesIndex: 2 });
         else if (change === 'unloaded')
           useCompetitionStore.setState({ athleteTargetControl: null, athleteTargetControlLoaded: false });
         else
-          useCompetitionStore.getState().setAthleteTargetControl({
-            officialSighting: false,
-            sightingAllowed: true,
-            matchAllowed: true,
-            matchUnavailableReason: null,
-            selected: null,
-            effective: 'MATCH',
+          useCompetitionStore.setState({
+            athleteTargetControl: {
+              officialSighting: false,
+              sightingAllowed: true,
+              matchAllowed: true,
+              matchUnavailableReason: null,
+              selected: null,
+              effective: 'MATCH',
+            },
           });
         await result.current.confirm();
       });

@@ -41,11 +41,7 @@ export { reportContract } from './report.contract';
 export type { PrinterDto, ScoreSheetDto, ScoreSheetShotDto } from './report.contract';
 
 export { eventsContract } from './events.contract';
-export type {
-  ConnectionStatus,
-  ConnectionStatusChangedEventPayload,
-  PhaseChangedEventPayload,
-} from './events.contract';
+export type { ConnectionStatus, ConnectionStatusChangedEventPayload } from './events.contract';
 
 export { windowContract } from './window.contract';
 

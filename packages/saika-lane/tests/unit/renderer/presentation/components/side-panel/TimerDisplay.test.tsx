@@ -183,6 +183,7 @@ describe('TimerDisplay', () => {
         status: 'PAUSED',
         remainingSeconds: 240,
         unlimitedSightingShots: false,
+        restartHold: false,
       },
     });
 
@@ -200,6 +201,7 @@ describe('TimerDisplay', () => {
         status: 'SIGHTING',
         remainingSeconds: 540,
         unlimitedSightingShots: true,
+        restartHold: false,
       },
     });
 

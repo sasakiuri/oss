@@ -131,15 +131,15 @@ it.each([false, true])(
   },
 );
 
-it('subscribes before queries and re-queries once when a phase event races hydration', async () => {
-  let phaseChanged!: () => void;
-  api.on.phaseChanged.mockImplementation((listener) => {
-    phaseChanged = listener;
+it('subscribes before queries and re-queries once when a competition state races hydration', async () => {
+  let competitionStateChanged!: () => void;
+  api.on.competitionStateChanged.mockImplementation((listener: () => void) => {
+    competitionStateChanged = listener;
     return vi.fn();
   });
   api.competition.getCompetitionState
     .mockImplementationOnce(async () => {
-      phaseChanged();
+      competitionStateChanged();
       return data(competition);
     })
     .mockResolvedValue(data({ ...competition, phase: 'STAGE_COMPLETE' }));
@@ -150,7 +150,7 @@ it('subscribes before queries and re-queries once when a phase event races hydra
   expect(result.current.screen).toBe('main');
   expect(api.competition.getCompetitionState).toHaveBeenCalledTimes(2);
   expect(useCompetitionStore.getState().phase).toBe('STAGE_COMPLETE');
-  expect(api.on.phaseChanged.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(api.on.competitionStateChanged.mock.invocationCallOrder[0]).toBeLessThan(
     api.startup.getStartupState.mock.invocationCallOrder[0]!,
   );
 });
