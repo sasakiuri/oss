@@ -69,9 +69,17 @@ when the main window closes, the modules are disposed, the last registered first
 before the application's own teardown. `bindMainWindow` registers window controls, and
 `bindCompetitionEvents` returns subscriptions to release at shutdown. A Lane feature
 reaches another feature through its public interfaces or a service built in
-`composition/`, never through the other feature's `infra/`. Director-assigned Lane
-state, the athlete assignment and the Director membership, belongs to the
-`lane-assignment` module; the MQTT module only publishes it. A module defines the
+`composition/`, never through the other feature's `infra/`, and it reads or writes
+another feature's tables only through that feature's port. The session module owns
+the `shots` table and its row format (`SqliteShotTable`): qualification recovery stores
+credited shots and realigns preserved originals through `ISessionShotStore`, and the
+session leaves out annulled originals by asking `IAnnulledShotReader`, which the
+recovery adjudications implement. The module that owns a stored form also maps it:
+`SessionFactory.toStorageData`/`fromStorageData` for a session, `ShotSnapshot` for
+adjudication evidence and `CompetitionRecord` for a competition, which the reserve
+transfer bundle reuses. Director-assigned Lane state, the athlete assignment and the
+Director membership, belongs to the `lane-assignment` module; the MQTT module only
+publishes it. A module defines the
 command and query tokens of the handlers it registers, with their input and output
 types, in `application/tokens.ts` and exports them from its `index.ts`; other modules,
 composition and startup import them from there. Module `index.ts` files export no
@@ -296,7 +304,7 @@ each competition command to an application service of the competition module:
 services accept retried commands and check the safety stop again after each wait or
 lookup.
 `MqttConnectionController` connects and disconnects the broker and publishes the
-retained states on connect. Lane's `mqtt.module` lists its retained topics once, in
+retained states on connect. `laneRetainedTopics` lists Lane's retained topics once, in
 publication order, each with a scope: `lane` (published before startup is READY),
 `ready`, `competition` or `assignment`. The connect sequence and `RetainPublisher`'s
 republish both publish from that list, and leaving a competition clears its
@@ -306,8 +314,13 @@ captured is published only on that workflow's topic, live and on the reconnect
 replay. The Lane-owned signals (Range Officer request,
 qualification malfunction, EST complaint) share `LaneSignalService`, which allows
 one active signal at a time, and `laneSignalIpcHandlers`, which serves each signal
-over IPC and publishes every change retained. Publishers and other ordered work use
-`SerialQueue`, which runs operations one at a time in call order. Transport
+over IPC and publishes every change retained. The qualification malfunction and EST
+complaint capture, check and store their shared context with
+`captureLaneSignalContext`, `copyLaneSignalContext` and the context column mappers of
+the `lane-signal` module. A Lane answers a query on `laneQueryRequest` with the result
+schema of its method from the protocol's `LaneQuery`, which keeps only the keys it
+lists, in its order, so an IPC DTO change does not reach MQTT. Publishers and other
+ordered work use `SerialQueue`, which runs operations one at a time in call order. Transport
 listeners, timers, and pending work belong to the active connection or competition
 lifetime.
 
@@ -337,7 +350,9 @@ MT201 splits its text stream into lines; it drops a partial line after one secon
 without data and discards unread data beyond 1 MiB. BPT-216 keeps only shot records,
 and RedDot also handles initialization, polling, and replies. A Kohto profile saved
 without a device ID reads the MT201 line stream. `DataConversionService` passes each
-record to the adapter the definition names for coordinate and score conversion.
+record to the adapter the definition names, which decodes its impact point, device
+score and mode (the session mode for devices that report none); the pipeline adds the
+record's arrival time and bytes.
 `ShotIngestionHandler` passes shots to `ShotRoutingService` in receipt order. The
 service journals each shot, then records it in the session or finalizes it as
 quarantined, rejected or nullified evidence; the decisions are pure functions in
@@ -375,10 +390,11 @@ rejected. The write lock lasts for the whole upgrade.
 
 Migrations have consecutive versions and do not manage transactions themselves.
 Published SQL stays unchanged and independent of current feature code; repairs
-use a new migration. Director has its own `schema_meta` migration runner. A
-manifest lists every published Director migration with its file hash, and a
-snapshot pins the schema that the full catalog creates; tests reject an edited
-migration, an unlisted one, and imports of application or protocol code.
+use a new migration. Director has its own `schema_meta` migration runner. In
+Director and Lane, a manifest lists every published migration with its file hash
+(Lane's also lists its unversioned base schema, `SessionSchema.ts`), and a snapshot
+pins the schema that the full catalog creates; tests reject an edited migration, an
+unlisted one, and imports of application or protocol code.
 
 Lane keeps reviewed software inventory originals in `saika-lane.db` by their
 SHA-256; electron-store, which rewrites its whole file on every change, holds only

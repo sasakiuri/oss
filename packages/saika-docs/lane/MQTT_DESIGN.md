@@ -241,7 +241,7 @@ ERROR の手動接続ではハードウェア・安全状態を発行します�
 
 `get-shot-list` の入力形式には絞り込み項目もありますが、現行処理はその項目を適用しません。必要な絞り込みは取得結果に対して行います。
 
-成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。取得結果の形式は [照会契約と処理](../../saika-lane/src/main/modules/mqtt/application/RpcRequestHandler.ts) を参照してください。
+成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。取得結果の形式は [LaneQuery.ts](../../saika-protocol/src/LaneQuery.ts) を参照してください。
 
 ## 接続の認証とアクセス範囲
 
