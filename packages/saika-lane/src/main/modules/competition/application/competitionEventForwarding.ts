@@ -13,6 +13,8 @@ export const competitionEventForwarding: readonly EventForwardingRule[] = [
       config: event.config,
       shotsPerSeries: event.config.shotsPerSeries,
       acc: event.config.acc,
+      targetProfileId: event.targetProfileId,
+      scoringGaugeProfileId: event.scoringGaugeProfileId,
     }),
   },
   {

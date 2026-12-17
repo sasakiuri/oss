@@ -64,9 +64,18 @@ export function usePhaseEvents(): void {
         setShotsPerSeries(data.shotsPerSeries);
       }
       setAcc(data.acc);
+      // Shots before Preparation are scored on the first stage's face, so draw that face.
+      applyPhaseChange(
+        'IDLE',
+        0,
+        0,
+        false,
+        knownTargetProfileId(data.targetProfileId),
+        knownScoringGaugeProfileId(data.scoringGaugeProfileId),
+      );
     });
     return () => unsubCompetitionStarted();
-  }, [resetCompetition, setCompetitionId, setShotsPerSeries, setAcc]);
+  }, [resetCompetition, setCompetitionId, setShotsPerSeries, setAcc, applyPhaseChange]);
 
   useEffect(() => {
     const unsubCompetitionFinished = window.electronAPI.on.competitionFinished(() => {

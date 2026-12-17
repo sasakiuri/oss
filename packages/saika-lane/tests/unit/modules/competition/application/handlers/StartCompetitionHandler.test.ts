@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStartCompetitionHandler } from '@/main/modules/competition/application/handlers/StartCompetitionHandler';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
-import { AP60, AR60, BP60, BR60S } from '@/main/modules/competition/domain/competitionTypes';
+import { AP60, AR60, BP60, BR60S, RFPM } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -21,6 +21,7 @@ describe('createStartCompetitionHandler', () => {
     registry.register(AP60);
     registry.register(BR60S);
     registry.register(BP60);
+    registry.register(RFPM);
 
     mockCompetitionRepo = {
       save: vi.fn(),
@@ -67,6 +68,21 @@ describe('createStartCompetitionHandler', () => {
       expect.objectContaining({
         type: 'CompetitionStarted',
         competitionTypeId: 'BR60S',
+      }),
+    );
+  });
+
+  it('names the target face and gauge the first stage scores shots with', async () => {
+    const handler = createStartCompetitionHandler(registry, mockCompetitionRepo, mockSessionRepo, mockEventBus);
+    await handler({ competitionTypeId: 'RFPM' });
+
+    const saved = vi.mocked(mockCompetitionRepo.save).mock.calls[0]![0];
+    expect(saved.effectiveTargetProfileId).toBe('ISSF_PISTOL_25M_RAPID_FIRE_2026');
+    expect(mockEventBus.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'CompetitionStarted',
+        targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+        scoringGaugeProfileId: saved.effectiveScoringGaugeProfileId,
       }),
     );
   });
