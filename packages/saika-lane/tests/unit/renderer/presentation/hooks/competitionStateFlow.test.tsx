@@ -255,19 +255,33 @@ describe('competition state on the Lane screen', () => {
       shown.push(visible());
     }
 
-    // The stage clock runs out; main ends the series and drops the running interruption.
-    const expired = { remainingSeconds: 0, totalSeconds: 4500, formattedRemaining: '00:00', isExpired: true };
-    await step(state({ ...MATCH, phase: 'SERIES_COMPLETE', currentSeriesIndex: 1, timer: expired }), () => {
-      tick(0, 4500);
-      emit('timerExpired', { stageIndex: 1 });
-      emit('phaseChanged', { ...phaseOfMatch('ACTIVE', 'SERIES_COMPLETE'), seriesIndex: 1 });
+    // The last shot completes the stage's last series; main drops the running interruption and the stage clock runs on.
+    await step(state({ ...MATCH, phase: 'SERIES_COMPLETE', currentSeriesIndex: 1, seriesShotCount: 10 }), () => {
+      emit('shotRecorded', { sessionId: 'session-1', shot: shot('MATCH') });
+      emit('seriesCompleted', { stageIndex: 1, seriesIndex: 1, shotCount: 10 });
+      tick(2900, 4500);
     });
     shown.push(visible());
 
-    await step(state({ ...MATCH, phase: 'FINISHED', currentSeriesIndex: 1, timer: expired }), () => {
-      emit('competitionFinished', { sessionId: 'session-1' });
-      emit('phaseChanged', { ...phaseOfMatch('SERIES_COMPLETE', 'FINISHED'), seriesIndex: 1 });
-    });
+    // The stage clock runs out.
+    const expired = { remainingSeconds: 0, totalSeconds: 4500, formattedRemaining: '00:00', isExpired: true };
+    await step(
+      state({ ...MATCH, phase: 'SERIES_COMPLETE', currentSeriesIndex: 1, seriesShotCount: 10, timer: expired }),
+      () => {
+        tick(0, 4500);
+        emit('timerExpired', { stageIndex: 1 });
+        emit('phaseChanged', { ...phaseOfMatch('SERIES_COMPLETE', 'SERIES_COMPLETE'), seriesIndex: 1 });
+      },
+    );
+    shown.push(visible());
+
+    await step(
+      state({ ...MATCH, phase: 'FINISHED', currentSeriesIndex: 1, seriesShotCount: 10, timer: expired }),
+      () => {
+        emit('competitionFinished', { sessionId: 'session-1' });
+        emit('phaseChanged', { ...phaseOfMatch('SERIES_COMPLETE', 'FINISHED'), seriesIndex: 1 });
+      },
+    );
     shown.push(visible());
 
     await step(state({ id: 'comp-2', sessionId: 'session-2', acc: 'RING', shotsPerSeries: 5 }), () => {
@@ -411,6 +425,15 @@ describe('competition state on the Lane screen', () => {
         totalSeconds: 4500,
         interruption: 'RUNNING_MATCH',
         buttons: 'Preparation | Match (disabled) * | Next Stage (disabled)',
+        seriesStartIndex: 0,
+      },
+      {
+        ...common,
+        ...match,
+        phase: 'SERIES_COMPLETE',
+        clock: 2900,
+        totalSeconds: 4500,
+        buttons: 'Preparation | Match | Advance',
         seriesStartIndex: 0,
       },
       {
