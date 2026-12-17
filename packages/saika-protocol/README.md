@@ -21,6 +21,9 @@ returns a received topic's builder name as `kind` with its identifiers exactly a
 the schemas of one scope from a schema set. Topic strings and action names are a released contract, pinned by
 golden tests.
 
+`LaneQuery` defines the Lane query requests and the result of each method. Lane parses a result with its schema, so
+the response carries only the keys the schema lists, in that order, whatever the Lane's own IPC data holds.
+
 `createCommandSchemas()` requires non-empty issuer labels by default. Lane calls it with `z.string()` to preserve
 legacy empty-label acceptance. This only selects label validation; command authorization remains application-owned.
 The package version is independent from the protocol versions contained in messages.
