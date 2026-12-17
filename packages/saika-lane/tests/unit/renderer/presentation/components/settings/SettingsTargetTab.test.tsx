@@ -129,7 +129,7 @@ describe('SettingsTargetTab', () => {
 
       await waitFor(() => {
         expect(mockSaveUserPreferences).toHaveBeenCalledWith({
-          competitionTypeId: 'BP60',
+          preferences: { competitionTypeId: 'BP60' },
         });
       });
     });

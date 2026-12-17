@@ -250,7 +250,7 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ laneNumber: 3, audioVolume: 50 });
+        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ preferences: { laneNumber: 3, audioVolume: 50 } });
       });
     });
 
@@ -273,7 +273,7 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ audioVolume: 50 });
+        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ preferences: { audioVolume: 50 } });
         expect(mockOnClose).toHaveBeenCalledTimes(1);
       });
     });
@@ -287,7 +287,7 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ audioVolume: 50 });
+        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ preferences: { audioVolume: 50 } });
         expect(mockOnClose).toHaveBeenCalledTimes(1);
       });
     });

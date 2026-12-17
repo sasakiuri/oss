@@ -39,6 +39,7 @@ export const windowContract = defineContract('window', {
     channel: 'command:toggleFullscreen',
   }),
   minimize: command(CommandResponseSchema, { channel: 'command:minimize' }),
+  /** Maximize or restore the window; answers with the new window state. */
   maximize: command(MaximizeResponseSchema, { channel: 'command:maximize' }),
   close: command(CommandResponseSchema, { channel: 'command:close' }),
   getWindowState: query(GetWindowStateResponseSchema, { channel: 'query:getWindowState' }),

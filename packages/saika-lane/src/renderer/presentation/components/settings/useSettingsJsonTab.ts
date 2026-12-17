@@ -102,7 +102,7 @@ export function useSettingsJsonTab() {
             }
           : parsed;
 
-      await settingsService.saveAppSettings(normalizedSettings as AppSettingsInputDto);
+      await settingsService.saveAppSettings({ settings: normalizedSettings as AppSettingsInputDto });
       const normalized = await settingsService.getAppSettings();
       draftDirtyRef.current = false;
       setDraft(JSON.stringify(normalized, null, 2));
