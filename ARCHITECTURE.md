@@ -160,8 +160,8 @@ signed out. A contract without an entry, or a misspelled procedure name, fails
 type checking. The operator access middleware applies the rule before the
 handler runs; queries are open by default so displays keep reading while signed
 out. All three applications build their update procedures
-with `createUpdaterContract` from `saika-updater/ipc`. Lane and Vista supply their
-existing channel names and Director uses the namespace defaults. Their update
+with `createUpdaterContract` from `saika-updater/ipc`. Vista supplies its
+existing channel names and Lane and Director use the namespace defaults. Their update
 panels follow the update state with `useAppUpdate` from `saika-updater/renderer`,
 which subscribes before reading, lets a sent state win over an older read or
 check result, and keeps the busy flag and the failure to show.
