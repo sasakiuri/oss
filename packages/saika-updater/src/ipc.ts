@@ -10,7 +10,7 @@ import {
 
 import { AppUpdateStateSchema } from './state';
 
-/** Both apps expose the same operations. Lane supplies its existing wire channel names. */
+/** Every app exposes the same operations. Vista supplies its existing wire channel names. */
 export function createUpdaterContract(
   channels: { getUpdateState?: string; checkForUpdates?: string; quitAndInstall?: string } = {},
 ) {

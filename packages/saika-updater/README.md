@@ -5,7 +5,7 @@ Electron update service for Lane, Director, and Vista.
 
 - Import update schemas, DTO types, and error summaries from `@sasakiuri/saika-updater`.
 - Lane, Director and Vista define their update IPC procedures with `createUpdaterContract` from
-  `@sasakiuri/saika-updater/ipc`; Lane and Vista pass their existing channel names.
+  `@sasakiuri/saika-updater/ipc`; Vista passes its existing channel names.
 - Their update panels use `useAppUpdate` from `@sasakiuri/saika-updater/renderer` with an `AppUpdateSource` (the
   update event and the read, check and install calls). The hook subscribes before reading, drops a read or check
   result older than a sent state, and returns the busy flag and the failure to show: the last failed request, else
