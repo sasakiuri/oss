@@ -149,8 +149,8 @@ RedDot の採点・描画では直径 4.50 mm の仮想弾を使います。こ�
 
 ## 実装の参照先
 
-- [標的面・リング線・インナー 10](../../saika-lane/src/shared/target/TargetScoringProfile.ts)
-- [採点ゲージ](../../saika-lane/src/shared/target/ScoringGaugeProfile.ts)
+- [標的面・リング線・インナー 10](../../saika-rules/src/TargetScoringProfile.ts)
+- [採点ゲージ](../../saika-rules/src/ScoringGaugeProfile.ts)
 - [座標採点と境界判定](../../saika-lane/src/main/modules/target/domain/TargetDesign.ts)
 - [記録時の得点選択](../../saika-lane/src/main/modules/session/application/handlers/RecordShotHandler.ts)
 - [採点の境界テスト](../../saika-lane/tests/unit/modules/target/domain/TargetDesign.test.ts)
