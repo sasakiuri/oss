@@ -37,7 +37,7 @@ export function useSettingsPrintingTab() {
     setSaveError(null);
     setSaved(false);
     try {
-      await settingsService.savePrintSettings(PrintSettingsSchema.parse(settings));
+      await settingsService.savePrintSettings({ settings: PrintSettingsSchema.parse(settings) });
       setSaved(true);
     } catch (err) {
       setSaveError(errorMessage(err, 'Failed to save printing settings'));

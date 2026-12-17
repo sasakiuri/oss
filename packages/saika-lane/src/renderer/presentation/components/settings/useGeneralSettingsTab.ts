@@ -55,7 +55,7 @@ export function useGeneralSettingsTab(isOpen: boolean) {
     const preferences = { ...(isValidLaneNumber ? { laneNumber: parsedValue } : {}), audioVolume: volume };
     try {
       setSaveError(null);
-      await settingsService.saveUserPreferences(preferences);
+      await settingsService.saveUserPreferences({ preferences });
     } catch (err) {
       setSaveError(errorMessage(err));
       return false;

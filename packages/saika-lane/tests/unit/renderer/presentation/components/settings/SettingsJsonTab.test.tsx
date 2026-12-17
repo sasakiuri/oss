@@ -249,7 +249,7 @@ describe('SettingsJsonTab', () => {
     fireEvent.click(screen.getByText('Save JSON'));
 
     await waitFor(() => {
-      expect(mockSaveAppSettings).toHaveBeenCalledWith(editableSettings);
+      expect(mockSaveAppSettings).toHaveBeenCalledWith({ settings: editableSettings });
       expect(usePreferencesStore.getState().laneNumber).toBe(9);
     });
   });
@@ -287,8 +287,8 @@ describe('SettingsJsonTab', () => {
       },
     };
     mockGetAppSettings.mockResolvedValueOnce(normalizedSettings).mockResolvedValueOnce(normalizedSettings);
-    mockSaveAppSettings.mockImplementationOnce(async (settings) => {
-      const result = settingsContract.procedures.saveAppSettings.input.safeParse({ settings });
+    mockSaveAppSettings.mockImplementationOnce(async (input) => {
+      const result = settingsContract.procedures.saveAppSettings.input.safeParse(input);
       if (!result.success) {
         throw new Error(result.error.issues[0]?.message ?? 'Validation failed');
       }
@@ -307,12 +307,14 @@ describe('SettingsJsonTab', () => {
 
     await waitFor(() => {
       expect(mockSaveAppSettings).toHaveBeenCalledWith({
-        ...editableSettings,
-        mqtt: {
-          enabled: false,
-          brokerUrl: '',
-          laneAlias: '',
-          autoConnect: false,
+        settings: {
+          ...editableSettings,
+          mqtt: {
+            enabled: false,
+            brokerUrl: '',
+            laneAlias: '',
+            autoConnect: false,
+          },
         },
       });
       expect(usePreferencesStore.getState().laneNumber).toBe(9);
@@ -320,8 +322,8 @@ describe('SettingsJsonTab', () => {
   });
 
   it('routes parseable but incomplete JSON documents through settings validation instead of crashing in the editor', async () => {
-    mockSaveAppSettings.mockImplementationOnce(async (settings) => {
-      const result = settingsContract.procedures.saveAppSettings.input.safeParse({ settings });
+    mockSaveAppSettings.mockImplementationOnce(async (input) => {
+      const result = settingsContract.procedures.saveAppSettings.input.safeParse(input);
       if (!result.success) {
         throw new Error(result.error.issues[0]?.message ?? 'Validation failed');
       }

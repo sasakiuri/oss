@@ -39,7 +39,7 @@ describe('SettingsPrintingTab', () => {
       color: true,
       duplexMode: 'shortEdge',
     };
-    expect(mocks.save).toHaveBeenCalledWith(saved);
+    expect(mocks.save).toHaveBeenCalledWith({ settings: saved });
     expect(await screen.findByRole('status')).toHaveTextContent('Printing settings saved.');
     unmount();
     mocks.get.mockResolvedValue({ printing: saved });
@@ -55,7 +55,7 @@ describe('SettingsPrintingTab', () => {
     expect(screen.getByText('Save Printing Settings')).toBeDisabled();
     await userEvent.selectOptions(screen.getByLabelText('Printer'), '');
     await userEvent.click(screen.getByText('Save Printing Settings'));
-    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ deviceName: '' }));
+    expect(mocks.save).toHaveBeenCalledWith({ settings: expect.objectContaining({ deviceName: '' }) });
   });
 
   it('refreshes printers without discarding unsaved options and displays save failures', async () => {
