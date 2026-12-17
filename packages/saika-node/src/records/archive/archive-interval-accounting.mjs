@@ -1,57 +1,9 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-// The time relief check runs on the live ledger when a proposal is drafted; readArchivedIntervalAccounting runs on a
-// verified archive snapshot (archive.mjs check-filed-interval).
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-
+// The archived interval check: readArchivedIntervalAccounting runs on a verified archive snapshot (archive.mjs
+// check-filed-interval).
 import { readRulingPapers } from '../../archive-ruling-papers.mjs';
-import { ApiError, validateRecord } from '../../wire.mjs';
-import { frozenDocuments } from '../cases/case-entries.mjs';
-import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
-import { verifiedOriginals, wireDocumentBytes } from '../evidence/blob-store.mjs';
-
-/** @param {Array<{ start: bigint, end: bigint }>} intervals */
-function coveredDuration(intervals) {
-  return mergeSpans(intervals.map(({ start, end }) => [start, end])).reduce(
-    (sum, [start, end]) => sum + end - start,
-    0n,
-  );
-}
-
-function creditBalance(elapsedOrFrozen) {
-  const frozen = elapsedOrFrozen.filter(({ paper }) => paper.kind === 'DOCUMENTED_FREEZE');
-  const elapsed = elapsedOrFrozen.filter(({ paper }) => paper.kind === 'ELAPSED_CREDIT');
-  const documentedFreeze = coveredDuration(frozen);
-  const filedElapsedCredit = elapsed.reduce((sum, { start, end }) => sum + end - start, 0n);
-  const uniqueElapsedOutsideFreeze = coveredDuration(elapsedOrFrozen) - documentedFreeze;
-  return {
-    documentedFreezeMs: String(documentedFreeze),
-    filedElapsedCreditMs: String(filedElapsedCredit),
-    uniqueElapsedOutsideFreezeMs: String(uniqueElapsedOutsideFreeze),
-    duplicateElapsedCreditMs: String(filedElapsedCredit - uniqueElapsedOutsideFreeze),
-  };
-}
-
-function intervalBounds(papers) {
-  return papers.map((paper) => {
-    const start = BigInt(paper.fromMs);
-    const end = BigInt(paper.untilMs);
-    if (start >= end) throw new Error('Invalid filed interval bounds');
-    return { paper, start, end };
-  });
-}
-
-function separateAllowances(papers) {
-  const independent = independentAllowance(papers);
-  const supported = [];
-  const unsupported = [];
-  for (const paper of papers) {
-    if (paper.kind !== 'SEPARATE_ALLOWANCE') continue;
-    if (independent(paper.basisDigest, paper.intervalDigest)) supported.push(paper);
-    else unsupported.push(paper);
-  }
-  return { supported, unsupported };
-}
+import { creditBalance, intervalBounds, separateAllowances } from '../cases/filed-intervals.mjs';
 
 export function inspectIntervalAccounting(papers) {
   const intervals = intervalBounds(papers);
@@ -83,66 +35,6 @@ export function inspectIntervalAccounting(papers) {
     return result('NO_ELAPSED_CREDIT_REPORTED');
   if (!elapsedOrFrozen.some(({ paper }) => paper.kind === 'DOCUMENTED_FREEZE')) return result('NO_FREEZE_REPORTED');
   return result('NO_OVERLAP_IN_FILED_PAPERS');
-}
-
-// Compare only the receipt and submissions included in this proposal's frozen case record.
-export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, effect, selectedPapers) {
-  const { basisMode, compensationMs, additionalAllowanceMs, attemptIds, intervalRefs } = effect.payload;
-  const requested = BigInt(compensationMs);
-  const allowance = BigInt(additionalAllowanceMs);
-  if (requested > 0n && basisMode === 'FROZEN_ALREADY') throw new ApiError(409, 'FROZEN_INTERVAL_ALREADY_PRESERVED');
-  if (!intervalRefs.length || (!requested && !allowance)) return false;
-  if (basisMode === 'COMPENSATE_ELAPSED' && allowance) return false;
-  if (basisMode === 'ADDITIONAL_ONLY' && requested) return false;
-
-  // The proposal's own cut, already checked by its caller.
-  const documents = frozenDocuments(db, workspace, current, cut);
-  const type = 'application/vnd.saika.filed-interval-accounting+json';
-  const verified = verifiedOriginals(db);
-  const selectedIntervals = new Set(intervalRefs);
-  const selectedAttempts = new Set(attemptIds);
-  const byAttempt = new Map();
-  for (const digest of documents) {
-    if (!verified(workspace, owner, digest, type)) continue;
-    const bytes = wireDocumentBytes(blobs.content(workspace, owner, digest, current.scope, type));
-    if (!bytes) throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
-    const paper = validateRecord('FiledIntervalAccounting', parseWireJson(bytes));
-    if (!selectedAttempts.has(paper.attemptId) || !selectedIntervals.has(paper.intervalId)) continue;
-    if (
-      BigInt(paper.fromMs) >= BigInt(paper.untilMs) ||
-      !documents.has(paper.intervalDigest) ||
-      !documents.has(paper.basisDigest)
-    )
-      throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
-    if (!byAttempt.has(paper.attemptId)) byAttempt.set(paper.attemptId, new Map());
-    const intervals = byAttempt.get(paper.attemptId);
-    if (!intervals.has(paper.intervalId)) intervals.set(paper.intervalId, []);
-    intervals.get(paper.intervalId).push({ ...paper, documentDigest: digest });
-  }
-  let documented = byAttempt.size === selectedAttempts.size;
-  for (const intervals of byAttempt.values()) {
-    if (intervals.size !== selectedIntervals.size) {
-      documented = false;
-      continue;
-    }
-    let filed = 0n;
-    let unique = 0n;
-    let separate = 0n;
-    for (const papers of intervals.values()) {
-      if (new Set(papers.map((paper) => paper.intervalDigest)).size !== 1)
-        throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
-      const balance = creditBalance(intervalBounds(papers.filter((paper) => paper.kind !== 'SEPARATE_ALLOWANCE')));
-      separate += coveredDuration(intervalBounds(separateAllowances(papers).supported));
-      filed += BigInt(balance.filedElapsedCreditMs);
-      unique += BigInt(balance.uniqueElapsedOutsideFreezeMs);
-    }
-    if (requested <= filed && requested > unique) throw new ApiError(409, 'DUPLICATE_FILED_TIME_CREDIT');
-    if (requested > unique || allowance > separate) documented = false;
-  }
-  if (documented && selectedPapers) {
-    for (const intervals of byAttempt.values()) for (const papers of intervals.values()) selectedPapers.push(...papers);
-  }
-  return documented;
 }
 
 export function readArchivedIntervalAccounting(db, identity, { decisionId, attemptId, intervalId }) {

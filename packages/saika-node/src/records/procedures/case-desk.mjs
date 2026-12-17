@@ -11,9 +11,9 @@ import {
   procedureRecord,
   publicProcedureKinds as publicKinds,
 } from '../cases/procedure-records.mjs';
+import { filedRemand } from '../cases/remand-orders.mjs';
 
 import { appealBasis, appealInformation, confirmedAdmission } from './appeal-jurisdiction.mjs';
-import { filedRemand } from './appeal-remand.mjs';
 import { applicationConfirmed, canCloseDecidedCase, decisionClosure, hasPendingReview } from './case-disposition.mjs';
 import { routingPin } from './case-routing.mjs';
 import { decisionEffect } from './decision-effects.mjs';

@@ -315,6 +315,11 @@ export class ReceiptCoverage {
     return this.#reviewRecord(actor.workspaceId, row);
   }
 
+  /** One page of a coverage review, continued from the page before it while the review is unchanged. */
+  reviewPage(actor, id, params) {
+    return coverageReviewPage(this.review(actor, id), params);
+  }
+
   #reviewRecord(workspace, row, history) {
     const coverage = JSON.parse(row.record),
       registration = JSON.parse(row.registration),

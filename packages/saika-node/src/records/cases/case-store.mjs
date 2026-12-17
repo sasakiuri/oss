@@ -6,10 +6,10 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
-import { checkRemandReceipt } from '../procedures/appeal-remand.mjs';
 
 import { filedReceipt } from './case-receipts.mjs';
 import { assessReceiptInterval } from './receipt-clock.mjs';
+import { checkRemandReceipt } from './remand-orders.mjs';
 
 export function authorizeClerk(workspace, principal) {
   if (!principal || principal.permission !== 'case-clerk' || principal.workspaceId !== workspace) {
