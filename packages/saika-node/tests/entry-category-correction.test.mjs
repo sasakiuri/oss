@@ -76,6 +76,7 @@ test('a registration correction compares the two admitted editions of the same e
       workspace,
       { caseId, scope, ruleRefs: [entryCategoryRule], effects: [effect] },
       { entryCategoryRule },
+      [],
     );
   }
   const result = review(after);

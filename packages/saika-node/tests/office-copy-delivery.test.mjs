@@ -48,7 +48,7 @@ test('copy delivery needs the exact adopted grant, scoped digest and an unexpire
   const start = Date.parse(change.validFrom),
     end = Date.parse(change.validUntil);
   const check = (p = proposed, authority = policy, adoption = manifest, now = start) =>
-    checkOfficeCopyDelivery(p, authority, adoption, now);
+    checkOfficeCopyDelivery(p, authority, adoption, now, []);
   check();
   assert.throws(() => check(proposed, { ...policy, officeCopyDeliveryRule: undefined }));
   assert.throws(() => check(proposed, policy, { documents: [] }));

@@ -27,7 +27,11 @@ export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt)
   return 'UNRESOLVED';
 }
 
-export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external) {
+/**
+ * Checks an ordinary timetable review or a postponement, with the run change a postponement may carry as a second
+ * effect. `excluded` names the papers that may not accompany either on its effect.
+ */
+export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external, excluded) {
   const effect =
     proposal.effects.find((item) => item.payload.officeTimetableReview || item.payload.officePostponement) ??
     proposal.effects[0];
@@ -54,7 +58,7 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
         scheduledChanges(proposal)?.[0].payload.action === 'POSTPONE'
       )) ||
     effect.kind !== 'MANUAL_OUTCOME_ONLY' ||
-    effect.payload.officeCopyDelivery ||
+    excluded.some((key) => effect.payload[key]) ||
     effect.target.targetKind !== 'PROCEDURE' ||
     effect.target.targetId !== current.caseId ||
     !proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, clause))

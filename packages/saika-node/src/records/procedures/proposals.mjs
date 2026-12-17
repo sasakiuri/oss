@@ -5,8 +5,6 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
-import { checkSelectionWithdrawal } from '../archive/archive-selection-withdrawal.mjs';
-import { readEntryCategoryCorrection } from '../cases/entry-category-correction.mjs';
 import { checkFiledTimeRelief } from '../cases/filed-intervals.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
@@ -15,11 +13,8 @@ import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { checkCaseWithdrawal } from './case-disposition.mjs';
 import { externalDecisionAuthority } from './external-decision.mjs';
 import { checkPublicExtract, publishDecision } from './issuance.mjs';
-import { checkOfficeCopyDelivery } from './office-copy-delivery.mjs';
-import { checkOfficeHallBookings } from './office-hall-return.mjs';
-import { checkOfficeRosterRuling } from './office-roster-ruling.mjs';
-import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { paperStaySource } from './paper-effect-stays.mjs';
+import { checkDraftPapers } from './paper-extensions.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
 import { changeCase, hasDecisionBasis, hashRecord, requireRecord } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
@@ -158,20 +153,7 @@ export function draftDecision(store, c) {
     save('exhibition-clock-papers', p.proposalId, 1, clockPapers);
   if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
   checkCaseEffect(store, w, ctx, p);
-  if (ctx.policy.selectionWithdrawalRule || p.effects.some((e) => e.payload.selectionWithdrawal)) {
-    requireValue(!external, 'SELECTION_WITHDRAWAL_RULE_REQUIRED');
-    checkSelectionWithdrawal(store.db, store.blobs, w, p, ctx.policy, bundle, new Date(store.clock()).toISOString());
-  }
-  if (ctx.policy.entryCategoryRule || p.effects.some((e) => e.payload.entryCategoryCorrection)) {
-    requireValue(!external, 'ENTRY_CATEGORY_AUTHORITY_REQUIRED');
-    readEntryCategoryCorrection(store.db, store.blobs, w, p, ctx.policy);
-  }
-  if (external && ctx.policy.officePostponementRule) throw new ApiError(409, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
-  if (external && ctx.policy.officeTimetableRule) throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
-  checkOfficeRosterRuling(store.db, store.blobs, actor, current, p, ctx.policy, bundle, external);
-  checkOfficeHallBookings(store.blobs, actor, current, p, ctx.policy, external);
-  checkOfficeTimetableReview(store.db, store.blobs, actor, current, p, policy, external);
-  checkOfficeCopyDelivery(p, policy, manifest, store.clock(), store.db, w, current);
+  checkDraftPapers({ store, w, actor, current, proposal: p, ctx, policy, bundle, manifest, external });
   requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
   for (const effect of p.effects) {
     if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
