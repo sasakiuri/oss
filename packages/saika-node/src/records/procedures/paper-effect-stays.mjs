@@ -5,15 +5,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { effectOwnerBindings } from '../authority/effect-owners.mjs';
 import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
 import {
+  applicationRecords,
   assignedCase,
-  recordCommand,
   recordConfirmedApplication,
   requireRecord,
   saveNextRecord,
-  saveRecord,
   saveStatusRecord,
   unresolvedConflict,
 } from './procedure-case.mjs';
@@ -87,8 +87,9 @@ export function reconcilePaperStay({
     'DECISION_NOT_CURRENT',
   );
   if (receipt) {
+    const owner = actor[effectOwnerBindings.SET_STAY.field];
     requireValue(
-      actor.stayOwner?.nodeId === target.ownerNodeId && actor.stayOwner.epoch === target.ownerEpoch,
+      owner?.nodeId === target.ownerNodeId && owner.epoch === target.ownerEpoch,
       'TARGET_OWNER_MANDATE_REQUIRED',
       403,
     );
@@ -212,7 +213,8 @@ export function paperStaySource(store, w, actor, current, proposal, recorded = f
  * RecordDecisionApplication and ConfirmDecisionApplication of a stay order, recorded at the original decision.
  * @param {DeliberationStore} store
  */
-export function applyStayOrder(store, { w, actor, cmd, bytes, rid, caseId, decision, current, get }) {
+export function applyStayOrder(store, application) {
+  const { w, actor, cmd, rid, decision, current, get } = application;
   const outbox = requireRecord(store, w, 'decision-outbox', rid);
   const { source, original, sourceStatus, sourceOutbox, orders } = paperStaySource(
     store,
@@ -229,14 +231,9 @@ export function applyStayOrder(store, { w, actor, cmd, bytes, rid, caseId, decis
     current,
     sourceStatus,
     orders,
-    status: get('decision-status', rid),
+    ...applicationRecords(store, application, { at: undefined, evidenceScope: current.scope }),
     outbox: outbox.value,
     get,
-    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
-    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
-    save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
-    saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
-    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
     changeSource: (active) => {
       saveNextRecord(
         store,

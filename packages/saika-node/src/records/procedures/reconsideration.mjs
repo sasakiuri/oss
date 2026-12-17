@@ -5,18 +5,17 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { effectOwnerBindings } from '../authority/effect-owners.mjs';
 import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
 import {
+  applicationRecords,
   assignedCase,
   changeCase,
   hasDecisionClosure,
   hasOpenAppeal,
-  recordCommand,
   recordConfirmedApplication,
   requireRecord,
-  saveNextRecord,
-  saveRecord,
   saveStatusRecord,
   unresolvedConflict,
 } from './procedure-case.mjs';
@@ -70,9 +69,9 @@ export function applyReconsideration({
     'DECISION_NOT_CURRENT',
   );
   if (receipt) {
+    const owner = actor[effectOwnerBindings.AUTHORIZE_RECONSIDERATION.field];
     requireValue(
-      actor.reconsiderationOwner?.nodeId === target.ownerNodeId &&
-        actor.reconsiderationOwner.epoch === target.ownerEpoch,
+      owner?.nodeId === target.ownerNodeId && owner.epoch === target.ownerEpoch,
       'TARGET_OWNER_MANDATE_REQUIRED',
       403,
     );
@@ -180,7 +179,8 @@ export function reconsiderationSource(store, w, actor, current, proposal, { appl
  * RecordDecisionApplication and ConfirmDecisionApplication of a reconsideration permit, which reopens its source.
  * @param {DeliberationStore} store
  */
-export function applyReconsiderationPermit(store, { w, actor, cmd, bytes, rid, caseId, decision, current, get }) {
+export function applyReconsiderationPermit(store, application) {
+  const { w, actor, cmd, rid, decision, current, get } = application;
   const { source, original, previousStatus } = reconsiderationSource(store, w, actor, current, decision.proposal, {
     applied: true,
   });
@@ -193,14 +193,9 @@ export function applyReconsiderationPermit(store, { w, actor, cmd, bytes, rid, c
     current,
     source,
     original,
-    status: get('decision-status', rid),
+    ...applicationRecords(store, application, { at: undefined, evidenceScope: current.scope }),
     outbox: outbox.value,
     get,
-    save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
-    saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
-    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
-    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
-    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
     reopen: (basis) => {
       saveStatusRecord(store, w, source.caseId, previousStatus, { reviewStatus: 'REVIEW_REQUIRED' }, actor);
       changeCase(

@@ -6,6 +6,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { effectOwnerBindings } from '../authority/effect-owners.mjs';
 import { appliedReceipt, procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
@@ -15,21 +16,21 @@ import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
 import { checkAppliedPapers, checkPapersBeforeApplication, confirmPapers } from './paper-extensions.mjs';
 import {
+  applicationRecords,
   changeCase,
-  recordCommand,
   recordConfirmedApplication,
   requireRecord,
-  saveNextRecord,
-  saveRecord,
-  saveStatusRecord,
   unresolvedConflict,
 } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
 
-/** Each command runs in the target owner's SQLite transaction, after the case, mandate and conflict checks. */
-export function applyDecisionEffects(context) {
+/**
+ * The application of the effects that this module records itself. Each command runs in the target owner's SQLite
+ * transaction, after the case, mandate and conflict checks.
+ */
+function applyDecisionEffects(context) {
   const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch } = context;
   const { recordActor } = context;
   const { operation, payload } = cmd;
@@ -116,19 +117,10 @@ export function applyDecisionEffects(context) {
     'TARGET_OWNER_STALE',
   );
   const manual = proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY');
-  requireValue(
-    manual ||
-      runChanges ||
-      (proposal.effects.length === 1 &&
-        ['REFERRAL_ONLY', 'SET_ADMISSIBILITY', 'SET_APPEAL_DISPOSITION'].includes(effect.kind)),
-    'EFFECT_UNAVAILABLE',
-  );
-  const binding = {
-    MANUAL_OUTCOME_ONLY: actor.manualOutcomeOwner,
-    REFERRAL_ONLY: actor.referralOwner,
-    SET_ADMISSIBILITY: actor.admissibilityOwner,
-    SET_APPEAL_DISPOSITION: actor.appealDispositionOwner,
-  }[effect.kind];
+  const { register } = decisionEffect(proposal);
+  requireValue(manual || runChanges || (proposal.effects.length === 1 && register), 'EFFECT_UNAVAILABLE');
+  const bindingField = effectOwnerBindings[effect.kind]?.field;
+  const binding = bindingField && actor[bindingField];
   if (!confirming)
     requireValue(binding?.nodeId === ownerNodeId && binding.epoch === ownerEpoch, 'TARGET_OWNER_MANDATE_REQUIRED', 403);
   const targetSetDigest = digest(proposal.affectedTargets);
@@ -139,7 +131,7 @@ export function applyDecisionEffects(context) {
     event: { decisionId, cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest, proposalDigest },
   });
   const state = { issuedRevision, issuedDigest, targetSetDigest };
-  const result = manual || runChanges ? manualOutcome(context, state) : applyLocalProcedure(context, state);
+  const result = manual || runChanges ? manualOutcome(context, state) : applyRegisterEntry(context, state, register);
   if (!confirming) return result;
   const receiptIds = result;
   const pending = proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY')
@@ -166,7 +158,8 @@ export function applyDecisionEffects(context) {
   return recordConfirmedApplication(context, decisionId, outbox, status, receiptIds, { pendingTargetIds: [] });
 }
 
-function applyLocalProcedure(
+/** The application of an effect recorded in a register entry of the decided case (see decision-effects.mjs). */
+function applyRegisterEntry(
   {
     db,
     cmd,
@@ -185,6 +178,7 @@ function applyLocalProcedure(
     now,
   },
   { issuedRevision, issuedDigest, targetSetDigest },
+  register,
 ) {
   const { operation, payload, commandId } = cmd;
   const confirming = operation === 'ConfirmDecisionApplication';
@@ -194,39 +188,24 @@ function applyLocalProcedure(
   const target = proposal.affectedTargets[0],
     effect = proposal.effects[0];
   const resultingRevision = String(issuedRevision + 1n);
-  const finality = effect.kind === 'SET_ADMISSIBILITY';
-  const remit = effect.kind === 'SET_APPEAL_DISPOSITION';
-  const kind = {
-    SET_ADMISSIBILITY: 'admissibility-register',
-    SET_APPEAL_DISPOSITION: 'remand-register',
-    REFERRAL_ONLY: 'referral-register',
-  }[effect.kind];
-  const entryId = effect.kind === 'REFERRAL_ONLY' ? effect.payload.referralId : effect.effectId;
-  const patch = finality ? { admissibility: effect.payload.status } : {};
+  const { kind } = register;
+  const entryId = register.entryId(effect);
+  const patch = register.patch?.(effect) ?? {};
+  // The case shows the application when it holds what the application sets.
+  const caseApplied = Object.entries(patch).every(([field, value]) => current[field] === value);
   const event = {
     decisionId,
     decisionRevision,
     proposalDigest,
     targetSetDigest,
     effectId: effect.effectId,
-    ...(finality
-      ? { caseId: current.caseId, appealedDecisionId: current.appealedDecisionId, ...patch }
-      : remit
-        ? {
-            appealCaseId: current.caseId,
-            targetDecisionId: effect.payload.targetDecisionId,
-            rehearingCaseId: effect.payload.remand.rehearingCaseId,
-          }
-        : { referralId: effect.payload.referralId, externalAuthorityName: effect.payload.externalAuthorityName }),
+    ...register.event(effect, current),
   };
   const appliedDigest = digest({ previous: issuedDigest, event });
   const existing = procedureRecord(db, cmd.workspaceId, kind, entryId);
   const entry = existing?.value;
   if (entry)
-    requireValue(
-      existing.caseId === current.caseId && isDeepStrictEqual(entry.event, event),
-      finality ? 'ADMISSIBILITY_RECORD_CONFLICT' : 'REFERRAL_ID_CONFLICT',
-    );
+    requireValue(existing.caseId === current.caseId && isDeepStrictEqual(entry.event, event), register.conflictCode);
   if (!confirming) {
     requireValue(request.status === 'APPLIED', 'APPLICATION_STATUS_UNAVAILABLE', 422);
     const receipt = validateRecord(
@@ -242,11 +221,11 @@ function applyLocalProcedure(
     );
     requireValue(isDeepStrictEqual(request, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (entry) {
-      requireValue(!finality || current.admissibility === effect.payload.status, 'APPLICATION_HEAD_STALE');
+      requireValue(caseApplied, 'APPLICATION_HEAD_STALE');
       return recordedReceipt(get, entry.receiptId, receipt);
     }
     requireValue(
-      (!finality || current.admissibility === 'UNDECIDED') &&
+      (register.open?.(effect, current) ?? true) &&
         outbox.applicationState === 'PENDING' &&
         status.effectStatus === 'PENDING' &&
         isDeepStrictEqual(status.pendingTargetIds, [current.caseId]) &&
@@ -272,7 +251,7 @@ function applyLocalProcedure(
   requireValue(entry && isDeepStrictEqual(payload.receiptIds, [entry.receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
   const receipt = get('application-receipts', entry.receiptId);
   requireValue(
-    (!finality || current.admissibility === effect.payload.status) &&
+    caseApplied &&
       receipt.status === 'APPLIED' &&
       receipt.decisionId === decisionId &&
       receipt.decisionRevision === decisionRevision &&
@@ -455,10 +434,8 @@ export function applyDecision(store, w, actor, cmd, bytes) {
  * The application of the effects that this module records itself (all but stays and reconsideration permits).
  * @param {DeliberationStore} store
  */
-function applyRecordedEffects(
-  store,
-  { w, actor, cmd, bytes, rid, caseId, owner, decision, current, policy, get, now },
-) {
+function applyRecordedEffects(store, application) {
+  const { w, actor, cmd, rid, owner, decision, current, policy, get, now } = application;
   return applyDecisionEffects({
     exhibitionClocks: store.exhibitionClocks,
     venueResults: store.venueResults,
@@ -468,18 +445,13 @@ function applyRecordedEffects(
     decision,
     current,
     policy,
-    status: get('decision-status', rid),
+    ...applicationRecords(store, application, { at: now, evidenceScope: decision.proposal.scope }),
     outbox: get('decision-outbox', rid),
     ownerNodeId: store.ownerNodeId,
     ownerEpoch: store.ownerEpoch,
     get,
     now,
-    save: (kind, id, version, body) => saveRecord(store, w, caseId, kind, id, version, body, actor),
-    saveNext: (kind, id, body) => saveNextRecord(store, w, caseId, kind, id, body, actor),
-    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
     change: (event, patch = {}) => changeCase(store, w, current, patch, event),
-    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, decision.proposal.scope),
     filedPaper: (hash) => store.blobs.content(w, owner, hash, current.scope),
-    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes, now),
   });
 }
