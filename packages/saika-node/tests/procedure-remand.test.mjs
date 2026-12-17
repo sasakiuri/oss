@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { example, procedureOffice, seal } from './support/procedure-office.mjs';
+import { alterRecord, example, procedureOffice, seal } from './support/procedure-office.mjs';
 
 /**
  * A meet whose ordinary appeal from an individual ruling is admitted by an examiner and decided on the merits by
@@ -310,6 +310,25 @@ test('an admitted appeal reaches the merits panel only after its admission is ap
   const applied = office.submit(owner, 'RecordDecisionApplication', receipt, appealId);
   assert.deepEqual(office.read(owner, 'application-receipts', applied.id), receipt.receipt);
   assert.equal(office.caseOf(appealId).admissibility, 'ADMISSIBLE');
+  // A register entry that no longer matches the decision (changed here as a later version to reach the check) is
+  // refused as a conflict before the report and the receipt set are checked.
+  const restoreEntry = alterRecord(
+    office.store.db,
+    office.config.workspaceId,
+    'admissibility-register',
+    admitted.proposal.effects[0].effectId,
+    (entry) => ({ ...entry, event: { ...entry.event, decisionRevision: '2' } }),
+  );
+  const stored = { receipt: { ...receipt.receipt, status: 'STORED' } };
+  assert.deepEqual(office.refusal(owner, 'RecordDecisionApplication', stored, appealId), {
+    status: 409,
+    code: 'ADMISSIBILITY_RECORD_CONFLICT',
+  });
+  assert.deepEqual(office.refusal(owner, 'ConfirmDecisionApplication', office.confirmPayload(admitted, []), appealId), {
+    status: 409,
+    code: 'ADMISSIBILITY_RECORD_CONFLICT',
+  });
+  restoreEntry();
   office.confirm(owner, admitted, [applied.id]);
 
   // An applied but unserved admission is not released: the merits route is refused and the desk offers none.
@@ -466,6 +485,21 @@ test('the remand owner applies the order, the served appeal closes and the rehea
   );
   const applied = office.submit(owner, 'RecordDecisionApplication', receipt, appealId);
   assert.deepEqual(office.submit(owner, 'RecordDecisionApplication', receipt, appealId), applied);
+  // A remand register entry that no longer matches the decision (changed here as a later version to reach the check)
+  // is refused with the referral register's conflict code, before the report is checked.
+  const restoreEntry = alterRecord(
+    office.store.db,
+    office.config.workspaceId,
+    'remand-register',
+    decision.proposal.effects[0].effectId,
+    (entry) => ({ ...entry, event: { ...entry.event, decisionRevision: '2' } }),
+  );
+  const stored = { receipt: { ...receipt.receipt, status: 'STORED' } };
+  assert.deepEqual(office.refusal(owner, 'RecordDecisionApplication', stored, appealId), {
+    status: 409,
+    code: 'REFERRAL_ID_CONFLICT',
+  });
+  restoreEntry();
   // Applying the remand advances the appeal case by one revision.
   const remitted = office.caseOf(appealId);
   assert.equal(remitted.caseRevision, String(BigInt(issued.caseRevision) + 1n));

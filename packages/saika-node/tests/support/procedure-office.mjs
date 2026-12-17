@@ -38,6 +38,40 @@ export function seal(record, field) {
   return record;
 }
 
+/**
+ * Stores `change(value)` of the latest version of a procedure record as its next version, as an altered ledger would
+ * hold it: readers take the latest version, and a decision status keeps its revision in step with the version. The
+ * rest of the row is copied. Returns a function that stores the content read here again, as the version after.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function alterRecord(db, workspace, kind, id, change) {
+  const latest = () =>
+    /** @type {any} */ (
+      db
+        .prepare(
+          'SELECT case_id,version,actor,entered_at,record FROM procedure_records WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1',
+        )
+        .get(workspace, kind, id)
+    );
+  const original = latest();
+  const store = (value) => {
+    const version = BigInt(latest().version) + 1n;
+    const record = value.statusRevision ? { ...value, statusRevision: String(version) } : value;
+    db.prepare('INSERT INTO procedure_records VALUES (?,?,?,?,?,?,?,?)').run(
+      workspace,
+      original.case_id,
+      kind,
+      id,
+      version,
+      original.actor,
+      original.entered_at,
+      JSON.stringify(record),
+    );
+  };
+  store(change(JSON.parse(original.record)));
+  return () => store(JSON.parse(original.record));
+}
+
 /** Every procedure-official function, as eligible functions of an appointment. */
 export const officialFunctions = [
   'RouteCase',
@@ -450,6 +484,56 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
     };
   }
   /**
+   * Schema-valid paper extensions of a manual outcome that name nothing filed with any case, for drafts refused
+   * before the papers are read: a roster change, a timetable review, a postponement, a copy delivery change and a
+   * hall return.
+   */
+  function unfiledPapers() {
+    const unfiled = () => 'sha256:' + createHash('sha256').update(randomUUID()).digest('hex');
+    const schedule = { scheduleProposalId: randomUUID(), requestDocumentDigest: unfiled() };
+    return {
+      officeRosterChange: {
+        requestId: randomUUID(),
+        documentDigest: unfiled(),
+        eventId: randomUUID(),
+        teamId: 'Team North',
+        baseRevision: '1',
+        resultingRevision: '2',
+        disposition: 'APPROVE_PROSPECTIVE_CHANGE',
+      },
+      officeTimetableReview: {
+        ...schedule,
+        minutesDigest: unfiled(),
+        expectedScheduleRevision: '0',
+        subject: 'DOCUMENT_INTAKE',
+        requestKind: 'ORDINARY',
+        disposition: 'APPROVE_PAPER_REVISION',
+        affectedRecipientRefs: [randomUUID()],
+      },
+      officePostponement: {
+        ...schedule,
+        expectedScheduleRevision: '0',
+        revisedScheduleRevision: '1',
+        previousTimetableDigest: unfiled(),
+        disruptionEvidenceDigest: unfiled(),
+        revisedTimetableDigest: unfiled(),
+        postponedUntil: null,
+        affectedRecipientRefs: [randomUUID()],
+      },
+      officeCopyDelivery: {
+        fromDesk: 'Main records office',
+        toDesk: 'Archive counter',
+        ruleRef: doc,
+        validFrom,
+        validUntil,
+        impact: 'The reporting party collects the duplicate at the archive counter.',
+        recheckCondition: 'Recheck if the archive counter closes early.',
+        changeDigest: unfiled(),
+      },
+      officeHallReturn: { bookingDigest: unfiled(), resourceId: randomUUID() },
+    };
+  }
+  /**
    * A sealed proposal on a frozen case. `effects` defaults to one manual outcome on the case; `changes` replaces
    * proposal fields (applied before sealing).
    */
@@ -653,6 +737,7 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
     freeze,
     caseTarget,
     manualEffect,
+    unfiledPapers,
     proposal,
     draft,
     issuePayload,

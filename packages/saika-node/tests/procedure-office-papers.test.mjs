@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
-// Office papers on manual outcomes: team roster rulings, ordinary timetable reviews and postponements.
+// Office papers on manual outcomes: team roster rulings, ordinary timetable reviews and postponements, the paper
+// rules an external decision meets, and the shared application checks on a run change.
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import test from 'node:test';
 
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 import { hallReleaseOrder } from '../src/records/procedures/office-hall-return.mjs';
 import { problem } from '../src/wire.mjs';
 
-import { example, procedureOffice } from './support/procedure-office.mjs';
+import { alterRecord, example, procedureOffice } from './support/procedure-office.mjs';
 
 const later = (ms) => new Date(Date.now() + ms).toISOString();
 const documentRef = (digest) => ({ kind: 'DOCUMENT', digest });
@@ -131,6 +133,30 @@ test('a roster ruling approves one filed team amendment and records it after the
       status: 409,
       code: 'ROSTER_RULING_SOURCE_MISMATCH',
     });
+  // The roster check runs before the timetable and copy delivery checks and refuses each of their papers in its first
+  // condition, with its own code, although the same ruling without it is drafted. A hall return is not excluded: it
+  // passes the roster check and the hall check after it refuses it under this policy.
+  const withPaper = (paper) =>
+    paperProposal(
+      office,
+      first.caseId,
+      cut,
+      roster,
+      { officeRosterChange: first.change, ...paper },
+      { ruleRefs: [ruleRef] },
+    );
+  const { officeTimetableReview, officePostponement, officeCopyDelivery, officeHallReturn } = office.unfiledPapers();
+  for (const [key, value] of Object.entries({ officeTimetableReview, officePostponement, officeCopyDelivery }))
+    assert.deepEqual(
+      draftRefusal(office, actor, withPaper({ [key]: value })),
+      { status: 409, code: 'ROSTER_RULING_SOURCE_REQUIRED' },
+      key,
+    );
+  assert.deepEqual(draftRefusal(office, actor, withPaper({ officeHallReturn })), {
+    status: 409,
+    code: 'OFFICE_HALL_RETURN_RULE_REQUIRED',
+  });
+  office.draft(actor, withPaper({}));
   // An official with a separate account reads the request filed with the case and cites evidence of their own.
   const elsewhereAccount = randomUUID();
   const elsewhere = office.as(
@@ -448,6 +474,13 @@ test('an ordinary timetable review follows the technical meeting and is applied 
   );
   const ownProof = [documentRef(office.upload(undefined, elsewhereAccount))];
   office.draft(elsewhere, draft({ ...review(early), evidenceRefs: ownProof }));
+  // The timetable check runs before the copy delivery check and refuses its paper in its first condition, with its
+  // own code, although the same review without it is drafted (above and below).
+  const { officeCopyDelivery } = office.unfiledPapers();
+  assert.deepEqual(draftRefusal(office, actor, draft({ ...review(early), officeCopyDelivery })), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_RULE_REQUIRED',
+  });
 
   const { decision } = office.decide(actor, judge, earlyCase, timetable, {
     ruleRefs,
@@ -504,12 +537,12 @@ test('a postponement is confirmed after the organizer postpones the run and the 
     ownerEpoch: office.config.ownerEpoch,
     expectedRevision: '0',
   };
-  const postpone = (onCase) => {
+  const postpone = (onCase, extension = {}) => {
     const target = office.caseTarget(onCase);
     return {
       affectedTargets: [target, runTarget],
       effects: [
-        office.manualEffect(target, paper),
+        office.manualEffect(target, { ...paper, ...extension }),
         {
           effectId: randomUUID(),
           kind: 'CHANGE_LIFECYCLE',
@@ -531,6 +564,20 @@ test('a postponement is confirmed after the organizer postpones the run and the 
   );
 
   const cut = hear(office, actor, caseId, postponement);
+  // The postponement check runs before the copy delivery check and refuses its paper in its first condition, with
+  // its own code, although the same postponement without it is drafted (below).
+  const { officeCopyDelivery } = office.unfiledPapers();
+  assert.deepEqual(
+    draftRefusal(
+      office,
+      actor,
+      office.proposal(caseId, cut, postponement, {
+        ruleRefs: [world.postponementRule],
+        ...postpone(caseId, { officeCopyDelivery }),
+      }),
+    ),
+    { status: 409, code: 'OFFICE_POSTPONEMENT_RULE_REQUIRED' },
+  );
   const proposal = office.draft(
     actor,
     office.proposal(caseId, cut, postponement, { ruleRefs: [world.postponementRule], ...postpone(caseId) }),
@@ -709,4 +756,249 @@ test('one manual outcome may carry a hall return together with a timetable revie
   const applied = office.submit(actor, 'RecordDecisionApplication', report([documentRef(released)]), caseId);
   office.confirm(actor, decision, [applied.id]);
   assert.equal(office.read(actor, 'decision-status', decision.decisionId).effectStatus, 'APPLIED');
+});
+
+test('a run change with a manual outcome meets the shared application checks in order', (t) => {
+  const world = scheduleOffice(t);
+  const { office, judge, run, plain } = world;
+  const caseId = office.file({ caseKind: 'SCHEDULE_VARIATION', reportedByRef: world.reporter });
+  const actor = office.official(judge, [caseId], { manualOutcomeOwner: office.owner });
+  // Bound to this Node for referrals only: without any binding, RecordDecisionApplication is not offered at all.
+  const unbound = office.official(judge, [caseId], { referralOwner: office.owner });
+  const cut = hear(office, actor, caseId, plain);
+  const target = office.caseTarget(caseId);
+  const runTarget = { ...target, targetKind: 'RUN', targetId: run.runId, expectedRevision: '0' };
+  const cancel = {
+    effectId: randomUUID(),
+    kind: 'CHANGE_LIFECYCLE',
+    target: runTarget,
+    payload: { runId: run.runId, action: 'CANCEL', expectedLifecycleEpoch: '0' },
+  };
+  const proposal = office.draft(
+    actor,
+    office.proposal(caseId, cut, plain, {
+      affectedTargets: [target, runTarget],
+      effects: [office.manualEffect(target), cancel],
+    }),
+  );
+  const decision = office.issue(actor, proposal, plain, judge);
+  const { decisionId } = decision;
+  const [manual] = decision.proposal.effects;
+  const { db } = office.store,
+    workspace = office.config.workspaceId;
+  const record = (principal, receipt) => office.refusal(principal, 'RecordDecisionApplication', { receipt }, caseId);
+  const confirm = (principal, targetSetDigest) =>
+    office.refusal(
+      principal,
+      'ConfirmDecisionApplication',
+      { ...office.confirmPayload(decision, []), targetSetDigest },
+      caseId,
+    );
+  const ownerEpoch = (epoch) => db.prepare('UPDATE procedure_owner SET epoch=?').run(epoch);
+  // A request that fails every check at once is refused by the first; each step removes the fault of the check that
+  // refused it. The stored proposal and outbox are changed (as later versions) to reach the checks on them; the
+  // procedure owner changes epoch, the official has no owner binding and the receipt names another target set.
+  const restoreDecision = alterRecord(db, workspace, 'decisions', decisionId, (value) => ({
+    ...value,
+    proposal: { ...value.proposal, findings: 'A finding added after issuance.' },
+  }));
+  const restoreOutbox = alterRecord(db, workspace, 'decision-outbox', decisionId, (value) => ({
+    ...value,
+    effects: [manual.effectId],
+  }));
+  ownerEpoch(randomUUID());
+  const faulty = office.manualReceipt(actor, decision, manual, { targetSetDigest: digest('other targets') });
+  assert.deepEqual(record(unbound, faulty), { status: 409, code: 'EFFECT_UNAVAILABLE' });
+  // On a run change, the proposal check accepts the run target besides the case and checks the effect kinds only
+  // against the policy.
+  restoreDecision();
+  assert.deepEqual(record(unbound, faulty), { status: 409, code: 'APPLICATION_OUTBOX_MISMATCH' });
+  restoreOutbox();
+  assert.deepEqual(record(unbound, faulty), { status: 409, code: 'TARGET_OWNER_STALE' });
+  ownerEpoch(office.config.ownerEpoch);
+  assert.deepEqual(record(unbound, faulty), { status: 403, code: 'TARGET_OWNER_MANDATE_REQUIRED' });
+  // A confirmation is not checked against the owner binding.
+  assert.deepEqual(confirm(unbound, faulty.targetSetDigest), { status: 409, code: 'TARGET_SET_MISMATCH' });
+  assert.deepEqual(record(actor, faulty), { status: 409, code: 'TARGET_SET_MISMATCH' });
+  // The manual outcome's own checks follow. Until the organizer applies the run change, the run is still pending, so
+  // the manual receipt is refused at the status check and the confirmation lacks the run's receipt.
+  assert.deepEqual(record(actor, office.manualReceipt(actor, decision, manual)), {
+    status: 409,
+    code: 'APPLICATION_STATUS_STALE',
+  });
+  assert.deepEqual(confirm(actor, digest(decision.proposal.affectedTargets)), {
+    status: 409,
+    code: 'APPLICATION_RECEIPT_SET_MISMATCH',
+  });
+});
+
+/**
+ * An office whose policies carry the paper rules in the combinations an edition admits: the eligibility rules
+ * (selection withdrawal, entry category, roster) on ELIGIBILITY policies and the schedule rules (postponement,
+ * timetable, hall return) on SCHEDULE_VARIATION policies. An edition cannot pin a policy with both a roster rule
+ * and a schedule rule, since each rule requires its own decision kind.
+ */
+function paperRuleOffice(t) {
+  const office = procedureOffice(t);
+  const judge = office.appoint();
+  const verifier = office.appoint();
+  const adviser = office.appoint({ role: 'TECHNICAL_DELEGATE', eligibleFunctions: ['RecordConsultation'] });
+  const clauses = Object.fromEntries(
+    ['Withdrawal', 'Selection', 'Category', 'Roster', 'Postponement', 'Timetable', 'Halls'].map((name) => [
+      name,
+      office.clause(name),
+    ]),
+  );
+  const deadline = fixedDeadline(office, later(3600000));
+  const finals = {
+    policyId: randomUUID(),
+    purpose: 'FINAL_RESULTS',
+    requiredOfficialRoles: ['RTS_JURY'],
+    allowAnnotatedUnresolvedProtests: false,
+    requireNoUninterpretedInput: true,
+    requireReceiptCoverage: true,
+    requireAllRelatedDecisionEffectsApplied: true,
+    ruleRefs: [clauses.Selection],
+    archivedSelection: { method: 'FIXED_PLACES_BY_ISSUED_RANK', places: 2, ruleRef: clauses.Selection },
+  };
+  const rules = {
+    selectionWithdrawalRule: {
+      scopeId: randomUUID(),
+      roundId: randomUUID(),
+      eventId: randomUUID(),
+      ruleRef: clauses.Withdrawal,
+      deadlinePolicyId: deadline.policyId,
+      replacement: 'NEXT_ISSUED_RANK',
+      filingClock: 'CENTRAL_RECEIPT_ENTRY',
+    },
+    entryCategoryRule: clauses.Category,
+    officeRosterRule: {
+      ruleRef: clauses.Roster,
+      deadlinePolicyId: deadline.policyId,
+      filingClock: 'CENTRAL_RECEIPT_ENTRY',
+      amendments: 'PROSPECTIVE_ONLY',
+    },
+    officePostponementRule: clauses.Postponement,
+    officeTimetableRule: {
+      meetingId: randomUUID(),
+      ruleRef: clauses.Timetable,
+      ordinaryChanges: 'REVIEW_EARLY_RETURN_LATE',
+    },
+    officeHallReturnRule: { ruleRef: clauses.Halls, custodianKeyDigest: 'sha256:' + '1'.repeat(64) },
+  };
+  /** A policy of `decisionKind` with the named rules, citing their clauses. */
+  const ruled = (decisionKind, names, changes = {}) =>
+    office.policy({
+      decisionKind,
+      ruleRefs: [office.doc, ...Object.values(clauses)],
+      ...Object.fromEntries(names.map((name) => [name, rules[name]])),
+      ...changes,
+    });
+  const policies = {
+    eligibility: ruled('ELIGIBILITY', []),
+    withdrawals: ruled('ELIGIBILITY', ['selectionWithdrawalRule', 'entryCategoryRule', 'officeRosterRule']),
+    categories: ruled('ELIGIBILITY', ['entryCategoryRule', 'officeRosterRule']),
+    rosters: ruled('ELIGIBILITY', ['officeRosterRule']),
+    postponements: ruled(
+      'SCHEDULE_VARIATION',
+      ['officePostponementRule', 'officeTimetableRule', 'officeHallReturnRule'],
+      { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] },
+    ),
+    timetables: ruled('SCHEDULE_VARIATION', ['officeTimetableRule', 'officeHallReturnRule']),
+    halls: ruled('SCHEDULE_VARIATION', ['officeHallReturnRule']),
+  };
+  office.adopt(Object.values(policies), { deadlinePolicies: [deadline], publicationPolicies: [finals] });
+  return { office, judge, verifier, adviser, policies };
+}
+
+/**
+ * VerifyExternalDecision of a plain manual outcome on a new case routed under `policy`: the judge's ruling, filed by
+ * the clerk, verified by an independent official with an account of their own. Returns the command's principal,
+ * payload and case.
+ */
+function externalVerification({ office, judge, verifier, adviser }, policy) {
+  const caseId = office.file({ caseKind: policy.decisionKind });
+  const recordedAt = new Date().toISOString();
+  const externalRecordId = office.submit(
+    office.clerk,
+    'RecordExternalDecisionEvidence',
+    {
+      caseId,
+      claimedDeciders: [judge.personId],
+      claimedDecisionTime: { occurredAt: null, recordedAt, uncertaintyMs: null, basis: 'DOCUMENT', evidenceRefs: [] },
+      documentDigest: office.upload(),
+      summary: 'The signed ruling of the jury member.',
+    },
+    caseId,
+  ).id;
+  const router = office.official(judge, [caseId]);
+  office.route(router, caseId, policy.policyId);
+  const cut = office.freeze(router, caseId, { evidenceIds: [externalRecordId] });
+  const account = randomUUID();
+  const evidence = [documentRef(office.upload(undefined, account))];
+  const payload = {
+    externalRecordId,
+    proposedDecisionId: randomUUID(),
+    proposal: office.proposal(caseId, cut, policy, {
+      effects: [office.manualEffect(office.caseTarget(caseId), { evidenceRefs: evidence })],
+    }),
+    authorityPolicyId: policy.policyId,
+    historicalAppointmentEvidence: evidence,
+    authenticityEvidence: evidence,
+  };
+  const pin = ({ appointmentId, generation }) => ({ appointmentId, generation });
+  const approval = {
+    workspaceId: office.config.workspaceId,
+    meetId: office.config.meetId,
+    principalId: account,
+    authorityId: verifier.appointingAuthorityId,
+    operation: 'VerifyExternalDecision',
+    payloadDigest: digest(payload),
+    validFrom: later(-60000),
+    validUntil: later(3600000),
+    verifiedByPersonId: verifier.personId,
+    verificationMethod: 'Compared the signed ruling with the appointment register.',
+    evidenceRefs: evidence,
+    externalDecisionReview: {
+      sourceRecorderPersonId: randomUUID(),
+      verifierAppointment: pin(verifier),
+      policyRevision: policy.policyRevision,
+      decisionFrom: recordedAt,
+      decisionThrough: recordedAt,
+      decidingAppointments: [pin(judge)],
+      consultedAppointments: policy.requiredConsultationRoles.length ? [pin(adviser)] : [],
+      reviewedExternalRecordIds: [externalRecordId],
+      noticeStatus: 'NOT_DOCUMENTED',
+      noticeEvidenceRefs: [],
+      applicableRuleEvidenceRefs: evidence,
+    },
+  };
+  const principal = {
+    ...office.as('procedure-official', { personId: verifier.personId, caseIds: [caseId] }, account),
+    authorityApprovals: [approval],
+  };
+  return { principal, payload, caseId };
+}
+
+test('an external decision under a paper rule is refused by the first rule checked', (t) => {
+  const world = paperRuleOffice(t);
+  const { office, policies } = world;
+  const verify = (policy) => {
+    const { principal, payload, caseId } = externalVerification(world, policy);
+    return office.refusal(principal, 'VerifyExternalDecision', payload, caseId);
+  };
+  // Without a paper rule, the same verification records the decision.
+  const plain = externalVerification(world, policies.eligibility);
+  const verified = office.submit(plain.principal, 'VerifyExternalDecision', plain.payload, plain.caseId);
+  assert.equal(office.read(plain.principal, 'decisions', verified.id).recordOrigin, 'VERIFIED_EXTERNAL_FACT');
+
+  // The eligibility rules, in the order drafting checks them: selection withdrawal, entry category, roster.
+  assert.deepEqual(verify(policies.withdrawals), { status: 409, code: 'SELECTION_WITHDRAWAL_RULE_REQUIRED' });
+  assert.deepEqual(verify(policies.categories), { status: 409, code: 'ENTRY_CATEGORY_AUTHORITY_REQUIRED' });
+  assert.deepEqual(verify(policies.rosters), { status: 409, code: 'ROSTER_RULING_SOURCE_REQUIRED' });
+  // The schedule rules: the postponement and timetable rules refuse every external decision before the hall
+  // booking check, which refuses one under a hall return rule with its own code.
+  assert.deepEqual(verify(policies.postponements), { status: 409, code: 'OFFICE_POSTPONEMENT_RULE_REQUIRED' });
+  assert.deepEqual(verify(policies.timetables), { status: 409, code: 'OFFICE_TIMETABLE_RULE_REQUIRED' });
+  assert.deepEqual(verify(policies.halls), { status: 409, code: 'OFFICE_HALL_RETURN_RULE_REQUIRED' });
 });

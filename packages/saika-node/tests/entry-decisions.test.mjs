@@ -8,6 +8,7 @@ import { checkResultCases, reviewCases } from '../src/records/results/result-cas
 import { VenueResults } from '../src/records/results/venue-results.mjs';
 
 import { setup } from './support/deliberation.mjs';
+import { alterRecord } from './support/procedure-office.mjs';
 
 for (const missing of [false, true])
   test(`each venue must file the adjudicated version for a shared ruling (${missing ? 'absent entry' : 'filed entry'})`, (t) => {
@@ -168,13 +169,13 @@ for (const missing of [false, true])
     f.register({
       ...f.appointments[0],
       generation: String(BigInt(f.appointments[0].generation) + 1n),
-      eligibleFunctions: ['ConfirmDecisionApplication'],
+      eligibleFunctions: ['RecordDecisionApplication', 'ConfirmDecisionApplication'],
     });
-    const confirm = (receiptIds) =>
+    const confirm = (receiptIds, targetSetDigest = digest(targets)) =>
       f.apply('ConfirmDecisionApplication', {
         decisionId: decision.decisionId,
         decisionRevision: '1',
-        targetSetDigest: digest(targets),
+        targetSetDigest,
         receiptIds,
       });
     const reports = () => f.store.list(workspaceId, f.officials[0], 'application-receipts', null, 32);
@@ -218,4 +219,22 @@ for (const missing of [false, true])
     // Repeating an old result version in a later return cannot reinstate the earlier confirmation.
     edition(0, resultA, 'DNF')();
     assert.equal(cut().applicationPending, '1');
+
+    // A decision whose outbox holds entry inputs is applied by the entry application. It refuses a reported
+    // application (venues report them with their submissions) before the target set, and checks neither the procedure
+    // owner (this ledger records none) nor an owner binding (the official has none). A confirmation checks the target
+    // set before the case head (above).
+    const report = (changes = {}) =>
+      f.apply('RecordDecisionApplication', { receipt: { ...receipt(0, 'APPLIED', '9', '9'), ...changes } });
+    assert.throws(() => report({ targetSetDigest: digest('other targets') }), { code: 'VENUE_SUBMISSION_REQUIRED' });
+    assert.throws(() => confirm(applied, digest('other targets')), { code: 'TARGET_SET_MISMATCH' });
+    // An outbox that names only one effect (stored as a later version to reach the check) fails the entry check,
+    // after the decision revision.
+    alterRecord(f.db, workspaceId, 'decision-outbox', decision.decisionId, (outbox) => ({
+      ...outbox,
+      effects: outbox.effects.slice(1),
+    }));
+    assert.throws(() => report({ decisionRevision: '2' }), { code: 'DECISION_NOT_CURRENT' });
+    assert.throws(() => report(), { code: 'EFFECT_UNAVAILABLE' });
+    assert.throws(() => confirm(applied, digest('other targets')), { code: 'EFFECT_UNAVAILABLE' });
   });
