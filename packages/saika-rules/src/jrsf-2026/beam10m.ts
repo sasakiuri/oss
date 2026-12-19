@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { defineBuiltInRulePack } from '../BuiltInRulePack';
-import { buildIssf10mFinalCommandScript } from '../issf-2026/finalCommandScript';
+import { build10mFinalCommands } from '../issf-2026/finalCommandScript';
 import { type RulePack } from '../RulePack';
 
 /**
@@ -52,7 +52,7 @@ function beamFinal(eventCode: 'BR60S_FINAL' | 'BP60_FINAL'): RulePack {
       },
     ],
   } as const;
-  const script = buildIssf10mFinalCommandScript({
+  const commands = build10mFinalCommands({
     idPrefix: `jrsf.2026.${eventCode.toLowerCase()}`,
     callToLineLeadSeconds: 600,
     takePositionsLeadSeconds: rifle ? 395 : 375,
@@ -96,12 +96,9 @@ function beamFinal(eventCode: 'BR60S_FINAL' | 'BP60_FINAL'): RulePack {
         finalRuleReference: domesticReference,
       },
       commands: {
-        preparationAndSightingSeconds: 300,
-        preparationWarningsAtRemainingSeconds: [30],
-        matchWarningsAtRemainingSeconds: [],
-        resetPauseSeconds: 60,
+        ...commands,
         finalScript: {
-          ...script,
+          ...commands.finalScript,
           version: 'JRSF-2026-beam-final-1',
           source: {
             organization: 'JRSF',
