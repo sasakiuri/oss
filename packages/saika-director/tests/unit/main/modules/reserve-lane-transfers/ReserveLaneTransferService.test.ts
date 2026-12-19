@@ -80,10 +80,12 @@ describe('ReserveLaneTransferService', () => {
       detail: { id: waiting.id, officialName: 'Jury', statement: 'Cancel' },
     });
     await f.service.prepare(request);
+    const load = vi.spyOn(f.repository, 'entriesByTransfer');
     expect(f.service.workspace(request.competitionId)).toMatchObject([
       { request, bundle: { digest: bundle.digest, summary: bundle.summary } },
       { request: waiting, bundle: null },
     ]);
+    expect(load).toHaveBeenCalledExactlyOnceWith([request.id, waiting.id]);
     expect(f.repository.entries(request.id).map((entry) => entry.operation)).toEqual([
       'ATTEMPTED',
       'FAILED',
