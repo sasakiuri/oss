@@ -18,7 +18,6 @@ export interface CompetitionEvidenceSection {
 }
 
 export interface ICompetitionEvidenceSource {
-  getChampionship(championshipId: string): CompetitionEvidenceSummary | null;
   collect(championshipId: string): readonly CompetitionEvidenceSection[];
 }
 

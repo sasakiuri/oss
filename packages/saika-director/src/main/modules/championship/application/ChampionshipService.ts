@@ -32,10 +32,7 @@ import type { Participant } from '../domain/Participant';
 import { planParticipantSave } from './planParticipantSave';
 import type { GetEventByIdResponse, RelayFiringPointAssignment } from './championshipQueries';
 
-/** Tells whether any qualification, Final or Mixed Team Final result is stored for an event. */
-export interface IEventResultPresence {
-  hasStoredResults(eventId: string): boolean;
-}
+import type { IEventResultRows } from '@/main/modules/results';
 
 export interface ChampionshipServiceDependencies {
   readonly championships: IChampionshipRepository;
@@ -43,7 +40,7 @@ export interface ChampionshipServiceDependencies {
   readonly participants: IParticipantRepository;
   readonly assignments: IFiringPointAssignmentRepository;
   readonly competitionTypes: CompetitionTypeRegistry;
-  readonly results: IEventResultPresence;
+  readonly results: Pick<IEventResultRows, 'scopes'>;
 }
 
 /** Championship, event, participant and firing-point assignment use cases behind the championship IPC API. */
@@ -53,7 +50,7 @@ export class ChampionshipService {
   private readonly participants: IParticipantRepository;
   private readonly assignments: IFiringPointAssignmentRepository;
   private readonly competitionTypes: CompetitionTypeRegistry;
-  private readonly results: IEventResultPresence;
+  private readonly results: Pick<IEventResultRows, 'scopes'>;
 
   constructor(dependencies: ChampionshipServiceDependencies) {
     this.championships = dependencies.championships;
@@ -119,7 +116,7 @@ export class ChampionshipService {
       throw new Error(`Event not found: ${input.id}`);
     }
     const eventType = EventType.create(input.eventType, this.competitionTypes);
-    if (!event.eventType.equals(eventType) && this.results.hasStoredResults(input.id)) {
+    if (!event.eventType.equals(eventType) && this.results.scopes(input.id).length > 0) {
       throw new Error('Cannot change the type of an event with saved results; only its name can be changed');
     }
     const def = this.competitionTypes.get(input.eventType);
