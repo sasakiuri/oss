@@ -44,7 +44,7 @@ describe('Database backups retain evidence originals', { timeout: 30_000 }, () =
 
   async function evidence(db: Database.Database, bytes: Buffer) {
     const store = new SqliteEvidenceFileStore(db);
-    const content = await store.put(bytes);
+    const content = await store.put(bytes, (original) => original);
     const file = {
       id: 'file',
       caseId: 'case',
