@@ -1,3 +1,4 @@
+import { sanctionRules } from '@/shared/sanctionRules';
 import type {
   DecisionApplicationTrace,
   ScoreDecisionProjection,
@@ -48,11 +49,5 @@ function strongerClassification(
   incoming: ScoringClassificationCode,
 ): ScoringClassificationCode {
   if (current === null) return incoming;
-  return classificationPriority(incoming) > classificationPriority(current) ? incoming : current;
-}
-
-function classificationPriority(code: ScoringClassificationCode): number {
-  if (code === 'AD_DSQ') return 3;
-  if (code === 'DQB') return 2;
-  return 1;
+  return sanctionRules[incoming].priority > sanctionRules[current].priority ? incoming : current;
 }

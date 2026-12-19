@@ -1,3 +1,4 @@
+import { sanctionRules, sanctionAuthorities } from '@/shared/sanctionRules';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
   CLASSIFICATION_CODES,
@@ -164,7 +165,7 @@ export function selectEffectiveSanction(decisions: readonly SanctionDecision[]):
   return (
     [...decisions].sort((left, right) => {
       const priority =
-        classificationPriority(right.classificationCode) - classificationPriority(left.classificationCode);
+        sanctionRules[right.classificationCode].priority - sanctionRules[left.classificationCode].priority;
       return priority || compareDecisions(right, left);
     })[0] ?? null
   );
@@ -177,28 +178,14 @@ function assertSanctionShape(
 ): void {
   if (!CLASSIFICATION_CODES.includes(code)) throw new Error('classificationCode is invalid');
   if (!SANCTION_SCOPES.includes(scope)) throw new Error('scope is invalid');
-  if (code === 'DSQ' && scope !== 'EVENT') throw new Error('DSQ must apply to every phase of one event');
-  if (code !== 'DSQ' && scope !== 'CHAMPIONSHIP') {
+  const rule = sanctionRules[code];
+  if (rule.scope === 'EVENT' && scope !== rule.scope) throw new Error('DSQ must apply to every phase of one event');
+  if (scope !== rule.scope) {
     throw new Error(`${code} must apply to every event in the Championship`);
   }
-  if (code === 'DQB' && authorization.basis !== 'JURY_MAJORITY') {
-    throw new Error('DQB requires a Jury-majority authority basis');
-  }
-  if (code === 'AD_DSQ' && authorization.basis !== 'ANTI_DOPING_DECISION') {
-    throw new Error('AD-DSQ requires an anti-doping decision authority basis');
-  }
-  if (code === 'DSQ' && !['JURY_MAJORITY', 'POST_COMPETITION_CHECK'].includes(authorization.basis)) {
-    throw new Error('DSQ requires a Jury-majority or post-competition-check authority basis');
-  }
-  if (authorization.basis === 'JURY_MAJORITY' && authorization.officialRole !== 'JURY_MEMBER') {
-    throw new Error('A Jury-majority decision must be recorded by a Jury Member');
-  }
-  if (authorization.basis === 'POST_COMPETITION_CHECK' && authorization.officialRole !== 'EQUIPMENT_CONTROL_JURY') {
-    throw new Error('A post-competition check must be recorded by Equipment Control Jury');
-  }
-  if (authorization.basis === 'ANTI_DOPING_DECISION' && authorization.officialRole !== 'ANTI_DOPING_AUTHORITY') {
-    throw new Error('An anti-doping decision must be recorded by the anti-doping authority');
-  }
+  if (!rule.bases.some((basis) => basis === authorization.basis)) throw new Error(rule.basisError);
+  const authority = sanctionAuthorities[authorization.basis];
+  if (authorization.officialRole !== authority.role) throw new Error(authority.roleError);
 }
 
 function normalizeAuthorization(value: SanctionAuthorization): SanctionAuthorization {
@@ -219,12 +206,6 @@ function normalizeAuthorization(value: SanctionAuthorization): SanctionAuthoriza
     officialActorId: optionalText(value.officialActorId),
     mode: value.mode,
   };
-}
-
-function classificationPriority(code: SanctionClassificationCode): number {
-  if (code === 'AD_DSQ') return 3;
-  if (code === 'DQB') return 2;
-  return 1;
 }
 
 function compareDecisions(left: SanctionDecision, right: SanctionDecision): number {
