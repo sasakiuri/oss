@@ -206,7 +206,7 @@ node packages/saika-node/src/enrollment.mjs status --config node.json --request 
 issue request with the same ID and a new token-file path if the first path was
 created. For `ACTIVE` or `SCHEDULED`, confirm the returned account, permission
 and validity period. Repeat the original issue command with the original token
-file to verify it against the saved grant. Include the original role assignment,
+file to verify it against the saved grant. Keep the original role assignment,
 including candidate preparation or an appointment when granted. Omitting either
 changes the terms and the Node refuses the request. `REVOKED` and `EXPIRED` identify
 credentials that require a new approved grant for future access.
@@ -2322,6 +2322,9 @@ Run the package scripts from the repository root, for example
   prints a failure as one line and exits with code 1. A desk whose first argument
   names an action keeps one action table: each action's options for `readAction`,
   which refuses any other command line with the desk's usage line, and its handler.
+  `receipt-evidence.mjs` also derives its parser options from its action table.
+  It keeps its own argument checks because only `clock-interval` rejects every
+  extra known option.
   A desk reads a reviewed command file with `readReviewedCommand` and checks its
   operation and workspace with `reviewedFor` (`src/client/office-client.mjs`).
 - Signed statements sign and verify detached Ed25519 signatures with
@@ -2350,7 +2353,8 @@ paths do not change. The library modules are in layers:
   attaches a desk's local original (`office-upload.mjs` `attachOriginal`) and the
   publication status checks (`publication-checks.mjs`).
 
-The archive tool `archive.mjs` holds only its command table. Archives themselves
+The archive tool `archive.mjs` defines its commands, shared options and ordered
+checks for command-specific options. Archives themselves
 (create, inspect, verify, restore) are `records/archive/archive-snapshot.mjs`, and each
 check of a verified archive is a reader module in `records/archive/` that runs on the
 snapshot `inspectArchive` opened. The header of each archive reader says whether it also
@@ -2397,7 +2401,11 @@ receive the store and use its ledger, collaborators, owner identity and clock:
   refuses the others.
 - `src/records/cases/procedure-records.mjs` owns the procedure tables: record heads and
   versions, the next version, the decision status, procedure commands and the case
-  revisions procedures add.
+  revisions procedures add. Its `publicProcedureKinds` table specifies which versions
+  can be read and how stored records are checked. It also defines which case closures
+  have a decision, for appeals, result reviews and archive closeout.
+- `entry-decision-application.mjs` applies local signed entry orders and checks
+  reported applications. The venue submission and its receipt share a transaction.
 
 To add a procedure command, add its protocol declaration, an entry in
 `procedure-operations.mjs` and, for a new procedure function, its rules in

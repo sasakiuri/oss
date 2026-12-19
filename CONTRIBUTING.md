@@ -373,13 +373,16 @@ Common additions touch a fixed set of places:
   check both tables against the protocol; refresh the capability snapshot for the
   intended change. A procedure-official command is an entry in
   `src/records/procedures/procedure-operations.mjs` instead; the roles registry lists
-  those entries (see the Node README, "Procedure modules").
+  those entries (see the Node README, "Procedure modules"). For a public procedure
+  resource, declare the kind, revision support and any storage schema override in
+  `publicProcedureKinds` in `src/records/cases/procedure-records.mjs`.
 - **Saika Node archive check**: write the reader in
   `packages/saika-node/src/records/archive/` as a function `(db, identity, input)` of
   the verified snapshot, and add one `report` row to the `commands` table in
   `src/archive.mjs`: its usage, positional arguments, `input` (argument checks and local
-  files), `read`, envelope and the states that need review (exit code 2). An option
-  that only this command takes also needs an entry in `optionOwners`. Pin the command's
+  files), `read`, envelope and the states that need review (exit code 2). For an option
+  specific to one or more commands, add the parser setting, owning commands and
+  refusal message to `optionOwners` in validation order. Pin the command's
   output with a test that runs it through `runArchive`
   (`tests/support/archive-cli.mjs`).
 - **Lane target device**: add the definition to `src/shared/target/targetDevices.ts`
