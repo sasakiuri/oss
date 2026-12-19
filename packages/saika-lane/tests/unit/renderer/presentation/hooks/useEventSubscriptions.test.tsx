@@ -137,9 +137,9 @@ describe('useEventSubscriptions', () => {
 
   describe('sessionReset event', () => {
     it('clears shooting data while preserving session context on sessionReset', () => {
-      useSessionStore.getState().setSessionId('session-abc');
+      useSessionStore.setState({ currentSessionId: 'session-abc' });
       useSessionStore.getState().setMode('MATCH');
-      useSessionStore.getState().setShots([rendererShot({ timestamp: '2026-01-15T10:00:00Z' })]);
+      useSessionStore.setState({ shots: [rendererShot({ timestamp: '2026-01-15T10:00:00Z' })] });
 
       renderHook(() => useEventSubscriptions());
 

@@ -11,14 +11,14 @@ describe('printStore', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     usePrintStore.setState({ isPrinting: false, error: null });
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
   });
   it('prints the current session', async () => {
     await usePrintStore.getState().printCurrentSession();
     expect(reportService.openPrintWindow).toHaveBeenCalledExactlyOnceWith({ sessionId: 'session-1' });
   });
   it('does nothing without a session', async () => {
-    useSessionStore.getState().setSessionId(null);
+    useSessionStore.setState({ currentSessionId: null });
     await usePrintStore.getState().printCurrentSession();
     expect(reportService.openPrintWindow).not.toHaveBeenCalled();
   });

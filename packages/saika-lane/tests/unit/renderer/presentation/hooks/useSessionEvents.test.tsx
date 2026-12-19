@@ -79,22 +79,24 @@ describe('useSessionEvents', () => {
 
   describe('sessionReset', () => {
     it('clears shooting data while preserving session context', () => {
-      useSessionStore.getState().setSessionId('sess-123');
+      useSessionStore.setState({ currentSessionId: 'sess-123' });
       useSessionStore.getState().setMode('MATCH');
-      useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
-      useSessionStore.getState().setShots([
-        {
-          id: 'shot-1',
-          shotNumber: 1,
-          x: 0,
-          y: 0,
-          score: 105,
-          innerTen: false,
-          timestamp: '2026-01-15T10:00:00Z',
-          mode: 'MATCH',
-          isRecorded: true,
-        },
-      ]);
+      useSessionStore.setState({ discipline: 'AIR_RIFLE_10M' });
+      useSessionStore.setState({
+        shots: [
+          {
+            id: 'shot-1',
+            shotNumber: 1,
+            x: 0,
+            y: 0,
+            score: 105,
+            innerTen: false,
+            timestamp: '2026-01-15T10:00:00Z',
+            mode: 'MATCH',
+            isRecorded: true,
+          },
+        ],
+      });
 
       renderHook(() => useSessionEvents());
 

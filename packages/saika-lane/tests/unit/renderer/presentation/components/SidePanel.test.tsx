@@ -80,19 +80,19 @@ describe('SidePanel', () => {
 
   describe('discipline display (P1)', () => {
     it('AIR_RIFLE_10M is displayed with the correct label', () => {
-      useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
+      useSessionStore.setState({ discipline: 'AIR_RIFLE_10M' });
       render(<SidePanel />);
       expect(screen.getByText('10m Air Rifle')).toBeInTheDocument();
     });
 
     it('BEAM_RIFLE_10M is displayed with the correct label', () => {
-      useSessionStore.getState().setDiscipline('BEAM_RIFLE_10M');
+      useSessionStore.setState({ discipline: 'BEAM_RIFLE_10M' });
       render(<SidePanel />);
       expect(screen.getByText('10m Beam Rifle')).toBeInTheDocument();
     });
 
     it('PISTOL_25M is displayed with the correct label', () => {
-      useSessionStore.getState().setDiscipline('PISTOL_25M');
+      useSessionStore.setState({ discipline: 'PISTOL_25M' });
       render(<SidePanel />);
       expect(screen.getByText('25m Pistol')).toBeInTheDocument();
     });
@@ -125,16 +125,16 @@ describe('SidePanel', () => {
     ] as const)('shows 105 tenths and a miss in %s mode', (acc, expected) => {
       useCompetitionStore.setState({ acc, phase: 'ACTIVE', scored: true });
       useSessionStore.getState().setMode('MATCH');
-      useSessionStore
-        .getState()
-        .setShots([rendererShot(), rendererShot({ shotNumber: 2, score: 0, x: null, y: null })]);
+      useSessionStore.setState({
+        shots: [rendererShot(), rendererShot({ shotNumber: 2, score: 0, x: null, y: null })],
+      });
       render(<SidePanel />);
       expect(seriesTotals()).toEqual([expected]);
     });
 
     it('displays the sum of shots in SIGHTING mode', () => {
       useSessionStore.getState().setMode('SIGHTING');
-      useSessionStore.getState().setShots([createShotDto(1, 105), createShotDto(2, 93)]);
+      useSessionStore.setState({ shots: [createShotDto(1, 105), createShotDto(2, 93)] });
       render(<SidePanel />);
       // SIGHTING: scoringShots = all shots, sum = 198 (x10), display = 19.8
       // series score = 19.8 is also displayed so use getAllByText
@@ -144,11 +144,13 @@ describe('SidePanel', () => {
 
     it('displays the sum of recorded shots when seriesScores is empty in MATCH mode', () => {
       useSessionStore.getState().setMode('MATCH');
-      useSessionStore.getState().setShots([
-        createShotDto(1, 105, 0, 0, true),
-        createShotDto(2, 90, 0, 0, false), // isRecorded=false
-        createShotDto(3, 100, 0, 0, true),
-      ]);
+      useSessionStore.setState({
+        shots: [
+          createShotDto(1, 105, 0, 0, true),
+          createShotDto(2, 90, 0, 0, false), // isRecorded=false
+          createShotDto(3, 100, 0, 0, true),
+        ],
+      });
       render(<SidePanel />);
       // recorded only: 105 + 100 = 205 (x10), display = 20.5
       // series score may also have the same value
@@ -167,7 +169,7 @@ describe('SidePanel', () => {
 
     it('displays the latest 10 shots in reverse order', () => {
       const shots = Array.from({ length: 12 }, (_, i) => createShotDto(i + 1, 100 - i));
-      useSessionStore.getState().setShots(shots);
+      useSessionStore.setState({ shots: shots });
       render(<SidePanel />);
       // slice(-10) gives shots 3-12, reversed gives 12,11,...,3
       expect(screen.getByText('12')).toBeInTheDocument();
@@ -181,7 +183,7 @@ describe('SidePanel', () => {
     it('keeps all seven series totals after 61 sighting shots during preparation', () => {
       useCompetitionStore.setState({ phase: 'ACTIVE', scored: false, shotsPerSeries: 10 });
       useSessionStore.getState().setMode('SIGHTING');
-      useSessionStore.getState().setShots(Array.from({ length: 61 }, (_, i) => createShotDto(i + 1, 100, 0, 0, false)));
+      useSessionStore.setState({ shots: Array.from({ length: 61 }, (_, i) => createShotDto(i + 1, 100, 0, 0, false)) });
       render(<SidePanel />);
 
       const totals = within(screen.getByRole('region', { name: 'Series scores' }));
@@ -201,14 +203,14 @@ describe('SidePanel', () => {
 
     it('totals each 5-shot Final series and each single-shot elimination series', () => {
       useCompetitionStore.setState({ phase: 'ACTIVE', scored: true, shotsPerSeries: 5 });
-      useSessionStore
-        .getState()
-        .setShots([
+      useSessionStore.setState({
+        shots: [
           ...Array.from({ length: 5 }, (_, i) => placedShot(i + 1, 100, 1, 0)),
           ...Array.from({ length: 5 }, (_, i) => placedShot(i + 6, 101, 1, 1)),
           placedShot(11, 104, 2, 0),
           placedShot(12, 98, 2, 1),
-        ]);
+        ],
+      });
       render(<MatchScreen />);
       expect(seriesTotals()).toEqual(['50.0', '50.5', '10.4', '9.8']);
       expect(screen.getByText('120.7')).toBeInTheDocument();
@@ -216,13 +218,13 @@ describe('SidePanel', () => {
 
     it('totals each 10-shot Qualification series, including the series in progress', () => {
       useCompetitionStore.setState({ phase: 'ACTIVE', scored: true, shotsPerSeries: 10 });
-      useSessionStore
-        .getState()
-        .setShots([
+      useSessionStore.setState({
+        shots: [
           ...Array.from({ length: 10 }, (_, i) => placedShot(i + 1, 100, 1, 0)),
           placedShot(11, 105, 1, 1),
           placedShot(12, 105, 1, 1),
-        ]);
+        ],
+      });
       render(<MatchScreen />);
       expect(seriesTotals()).toEqual(['100.0', '21.0']);
       expect(screen.getByText('121.0')).toBeInTheDocument();
@@ -231,7 +233,7 @@ describe('SidePanel', () => {
     it('displays values calculated by calculateSeriesScores in SIGHTING mode', () => {
       useSessionStore.getState().setMode('SIGHTING');
       const shots = Array.from({ length: 10 }, (_, i) => createShotDto(i + 1, 100));
-      useSessionStore.getState().setShots(shots);
+      useSessionStore.setState({ shots: shots });
       render(<SidePanel />);
       // total=1000 (x10) -> display 100.0, series=1000 -> display 100.0
       const elements = screen.getAllByText('100.0');
@@ -247,7 +249,7 @@ describe('SidePanel', () => {
 
     it('displays the correct average when there are shots', () => {
       useSessionStore.getState().setMode('SIGHTING');
-      useSessionStore.getState().setShots([createShotDto(1, 100), createShotDto(2, 90), createShotDto(3, 80)]);
+      useSessionStore.setState({ shots: [createShotDto(1, 100), createShotDto(2, 90), createShotDto(3, 80)] });
       render(<SidePanel />);
       // average = 270 / 3 = 90 (x10), display = 90/10 = 9.00
       expect(screen.getByText('~ 9.00')).toBeInTheDocument();
@@ -255,11 +257,13 @@ describe('SidePanel', () => {
 
     it('calculates average from recorded shots only in MATCH mode', () => {
       useSessionStore.getState().setMode('MATCH');
-      useSessionStore.getState().setShots([
-        createShotDto(1, 100, 0, 0, true),
-        createShotDto(2, 50, 0, 0, false), // excluded
-        createShotDto(3, 90, 0, 0, true),
-      ]);
+      useSessionStore.setState({
+        shots: [
+          createShotDto(1, 100, 0, 0, true),
+          createShotDto(2, 50, 0, 0, false), // excluded
+          createShotDto(3, 90, 0, 0, true),
+        ],
+      });
       render(<SidePanel />);
       // recorded: 100 + 90 = 190, count=2, avg=95 (x10), display = 95/10 = 9.50
       expect(screen.getByText('~ 9.50')).toBeInTheDocument();

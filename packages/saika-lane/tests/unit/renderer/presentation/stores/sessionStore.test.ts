@@ -36,31 +36,31 @@ describe('sessionStore', () => {
     });
   });
 
-  describe('setSessionId', () => {
+  describe('startSession', () => {
     it('can set session ID', () => {
-      const { setSessionId } = useSessionStore.getState();
+      const { startSession } = useSessionStore.getState();
       const sessionId = 'test-session-123';
 
-      setSessionId(sessionId);
+      startSession({ sessionId: sessionId, discipline: 'AIR_RIFLE_10M' });
 
       const { currentSessionId } = useSessionStore.getState();
       expect(currentSessionId).toBe(sessionId);
     });
 
-    it('can set session ID to null', () => {
-      const { setSessionId } = useSessionStore.getState();
+    it('clears the active id on reset', () => {
+      const { startSession } = useSessionStore.getState();
 
-      setSessionId('test-session-123');
-      setSessionId(null);
+      startSession({ sessionId: 'test-session-123', discipline: 'AIR_RIFLE_10M' });
+      useSessionStore.getState().resetSession();
 
       const { currentSessionId } = useSessionStore.getState();
       expect(currentSessionId).toBeNull();
     });
 
-    it('changing session ID does not affect other state', () => {
-      const { setSessionId, mode, shots } = useSessionStore.getState();
+    it('starts with the initial mode and empty shot list', () => {
+      const { startSession, mode, shots } = useSessionStore.getState();
 
-      setSessionId('test-session-123');
+      startSession({ sessionId: 'test-session-123', discipline: 'AIR_RIFLE_10M' });
 
       const stateAfter = useSessionStore.getState();
       expect(stateAfter.mode).toBe(mode);
@@ -166,10 +166,9 @@ describe('sessionStore', () => {
 
   describe('clearSessionData', () => {
     it('clears shots while preserving the active session context', () => {
-      const { setSessionId, setMode, setDiscipline, addShot, clearSessionData } = useSessionStore.getState();
-      setSessionId('test-session-123');
+      const { startSession, setMode, addShot, clearSessionData } = useSessionStore.getState();
+      startSession({ sessionId: 'test-session-123', discipline: 'AIR_RIFLE_10M' });
       setMode('MATCH');
-      setDiscipline('AIR_RIFLE_10M');
       addShot(rendererShot({ x: 1.5, y: 2.0 }));
       useSessionStore.getState().setCurrentSeriesStartIndex(1);
 
@@ -186,10 +185,10 @@ describe('sessionStore', () => {
 
   describe('resetSession', () => {
     it('can reset session state to initial state', () => {
-      const { setSessionId, setMode, addShot, resetSession } = useSessionStore.getState();
+      const { startSession, setMode, addShot, resetSession } = useSessionStore.getState();
 
       // Change state
-      setSessionId('test-session-123');
+      startSession({ sessionId: 'test-session-123', discipline: 'AIR_RIFLE_10M' });
       setMode('MATCH');
       addShot(rendererShot({ x: 1.5, y: 2.0 }));
 
@@ -207,11 +206,11 @@ describe('sessionStore', () => {
     });
 
     it('leaves the connected device in the connection store on reset', () => {
-      const { setSessionId, setMode, addShot, resetSession } = useSessionStore.getState();
+      const { startSession, setMode, addShot, resetSession } = useSessionStore.getState();
 
       // Set device info and session state
       useConnectionStore.getState().setConnection('conn-1', 'MT201');
-      setSessionId('test-session-123');
+      startSession({ sessionId: 'test-session-123', discipline: 'AIR_RIFLE_10M' });
       setMode('MATCH');
       addShot(rendererShot({ x: 1.5, y: 2.0 }));
 
@@ -242,10 +241,10 @@ describe('sessionStore', () => {
 
   describe('integration scenarios', () => {
     it('session start -> add shots -> reset flow works correctly', () => {
-      const { setSessionId, setMode, addShot, resetSession } = useSessionStore.getState();
+      const { startSession, setMode, addShot, resetSession } = useSessionStore.getState();
 
       // Start session
-      setSessionId('session-123');
+      startSession({ sessionId: 'session-123', discipline: 'AIR_RIFLE_10M' });
       setMode('MATCH');
 
       // Add shots
@@ -277,10 +276,10 @@ describe('sessionStore', () => {
     });
 
     it('scenario of switching from sighting mode to match mode', () => {
-      const { setSessionId, setMode, addShot } = useSessionStore.getState();
+      const { startSession, setMode, addShot } = useSessionStore.getState();
 
       // Start session (sighting mode)
-      setSessionId('session-456');
+      startSession({ sessionId: 'session-456', discipline: 'AIR_RIFLE_10M' });
       setMode('SIGHTING');
 
       // Add sighting shot

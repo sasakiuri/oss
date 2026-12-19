@@ -418,7 +418,7 @@ describe('SettingsConnectionTab', () => {
     });
 
     it('discipline is saved to userPreferences after successful connection', async () => {
-      useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
+      useSessionStore.setState({ discipline: 'AIR_RIFLE_10M' });
 
       await renderTab();
 
@@ -451,7 +451,7 @@ describe('SettingsConnectionTab', () => {
 
     it('keeps the saved connection settings and discipline when the connection fails', async () => {
       mockConnect.mockResolvedValueOnce(false);
-      useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
+      useSessionStore.setState({ discipline: 'AIR_RIFLE_10M' });
 
       await renderTab();
 

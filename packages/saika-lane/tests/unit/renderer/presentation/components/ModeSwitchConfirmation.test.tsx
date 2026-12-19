@@ -101,7 +101,7 @@ describe('Preparation and Match confirmation through App', () => {
     vi.clearAllMocks();
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
     useSessionStore.getState().addShot(shot);
     spyOnProgress('session-2');
   });
@@ -183,7 +183,7 @@ describe('Preparation and Match confirmation through App', () => {
       startCompetition();
       vi.mocked(competitionService.startStage).mockImplementation(async () => {
         useSessionStore.getState().clearSessionData();
-        useSessionStore.getState().setSessionId('session-2');
+        useSessionStore.setState({ currentSessionId: 'session-2' });
         useCompetitionStore.setState({ phase: 'IDLE', stageIndex: 0, seriesIndex: 0, scored: false });
         return { sessionId: 'session-2' };
       });
@@ -358,7 +358,7 @@ describe('Preparation and Match confirmation through App', () => {
       await press('Numpad1');
       act(() => {
         if (field === 'competition ID') useCompetitionStore.setState({ competitionId: 'comp-2' });
-        else if (field === 'session ID') useSessionStore.getState().setSessionId('session-2');
+        else if (field === 'session ID') useSessionStore.setState({ currentSessionId: 'session-2' });
         else useCompetitionStore.setState({ phase: 'SERIES_COMPLETE' });
       });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

@@ -32,7 +32,7 @@ describe('useShotEvents', () => {
   });
 
   it('shows a commanded reset only for the current session and persists progress errors', () => {
-    useSessionStore.getState().setSessionId('session');
+    useSessionStore.setState({ currentSessionId: 'session' });
     renderHook(() => useShotEvents());
     act(() => emit('positionExtraNullified', { sessionId: 'other', competitionId: 'comp' }));
     expect(useSessionStore.getState().nullificationMessage).toBeNull();
@@ -50,7 +50,7 @@ describe('useShotEvents', () => {
   });
 
   it('shows a reset failure without claiming Sighting success, then clears it after a successful reset', () => {
-    useSessionStore.getState().setSessionId('session');
+    useSessionStore.setState({ currentSessionId: 'session' });
     renderHook(() => useShotEvents());
     act(() =>
       emit('positionExtraNullified', {
