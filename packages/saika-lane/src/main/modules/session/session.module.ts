@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { sessionContract, shotInjectionContract } from '@/shared/ipc/contracts';
 
@@ -75,7 +75,7 @@ export const sessionModule = defineModule({
 
     // Register IPC handlers via IpcRouter
     // E2E records shots without a target; the command skips shot routing, so installers never serve it.
-    const shotInjectionHandlers: InferHandlers<typeof shotInjectionContract> = {
+    const shotInjectionHandlers: LaneHandlers<typeof shotInjectionContract> = {
       recordShot: async (input) => {
         const impactPoint =
           input.impactPoint !== null ? new ImpactPoint(input.impactPoint.x, input.impactPoint.y) : null;
@@ -100,7 +100,7 @@ export const sessionModule = defineModule({
     };
     if (shotInjection) ipcRouter.register(shotInjectionContract, shotInjectionHandlers);
 
-    const sessionHandlers: InferHandlers<typeof sessionContract> = {
+    const sessionHandlers: LaneHandlers<typeof sessionContract> = {
       switchMode: async (input) => {
         const mode = Mode.fromValue(input.mode);
 
