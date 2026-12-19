@@ -11,7 +11,7 @@ import { QualificationResultVerificationSource } from '@/main/modules/result-ver
 import type { IResultVerificationRepository } from '@/main/modules/result-verification/domain/IResultVerificationRepository';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';
-import type { IQualificationResultsReader } from '@/main/modules/results';
+
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 import { manualSigning } from '../../../../helpers/officialSigning';
@@ -93,9 +93,21 @@ function harness(
     findApprovalEntryById: vi.fn((id) => approvals.find((entry) => entry.id === id) ?? null),
     findApprovalEntriesByEvent: vi.fn(() => [...approvals]),
   };
-  const reader: IQualificationResultsReader = {
-    getByEvent: vi.fn(() => results),
-    getByRelay: vi.fn(() => results),
+  const reader = {
+    getProjectionsByEvent: vi.fn(() =>
+      results.map((result) => ({
+        result,
+        display: {
+          resultId: result.id,
+          participantId: result.participantId,
+          familyName: null,
+          seriesScores: [],
+          status: result.status,
+          rankingShots: [],
+          shots: [],
+        },
+      })),
+    ),
   };
   const events = eventsOf({
     config: { name: 'Qualification' },

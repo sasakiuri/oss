@@ -3,9 +3,8 @@ import type { PrintableResultListDto, RankedResultDto } from '@/shared/ipc/contr
 import type { IResultBoardPublication } from './ResultBoardSnapshotService';
 import type { IResultListStateReader } from './ResultPublicationPorts';
 
-/** The ranked Qualification results of an event or of one of its relays. */
+/** Qualification results ranked within a relay. */
 export interface IPrintableResultRows {
-  getByEvent(eventId: string): RankedResultDto[];
   getByRelay(eventId: string, relayNumber: number): RankedResultDto[];
 }
 
@@ -27,10 +26,12 @@ export class PrintableResultLists {
 
   read(eventId: string, relayNumber?: number): PrintableResultListDto {
     return this.readTransaction(() => {
-      const { verification, readiness } = this.states.read(eventId, 'QUALIFICATION');
+      const { verification, readiness, projections } = this.states.read(eventId, 'QUALIFICATION');
       const publication = this.publication.statusWith(eventId, 'QUALIFICATION', readiness);
       const results =
-        relayNumber === undefined ? this.rows.getByEvent(eventId) : this.rows.getByRelay(eventId, relayNumber);
+        relayNumber === undefined
+          ? projections.qualification.map((item) => item.result)
+          : this.rows.getByRelay(eventId, relayNumber);
       return {
         results,
         certification: {

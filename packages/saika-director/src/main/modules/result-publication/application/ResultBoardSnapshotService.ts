@@ -1,3 +1,4 @@
+import type { ResultListProjections } from '@/main/modules/results';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
 import type { ResultPublicationReadiness } from './ResultPublicationPorts';
@@ -30,6 +31,7 @@ export interface IResultBoardSource {
       results: readonly BoardRow[];
     };
     readiness: ResultPublicationReadiness;
+    projections: Pick<ResultListProjections, 'display'>;
   };
 }
 export interface IResultBoardPublication {
@@ -73,7 +75,10 @@ export class ResultBoardSnapshotService {
   ) {}
 
   getSnapshot(eventId: string, scope: Scope): ResultBoardSnapshotDto {
-    const { verification: current, readiness } = this.source.read(eventId, scope);
+    return this.read(eventId, scope).board;
+  }
+  read(eventId: string, scope: Scope) {
+    const { verification: current, readiness, projections } = this.source.read(eventId, scope);
     if (current.eventId !== eventId || current.resultScope !== scope) {
       throw new Error('The board source returned another event or result scope');
     }
@@ -99,7 +104,7 @@ export class ResultBoardSnapshotService {
       state = final.declarationCurrent ? 'FINAL' : 'REVIEW_REQUIRED';
       if (state === 'FINAL') postedAt = final.declaration.declaredAt;
     }
-    return {
+    const board: ResultBoardSnapshotDto = {
       eventId,
       resultScope: scope,
       snapshotRevision: current.snapshotRevision,
@@ -113,5 +118,6 @@ export class ResultBoardSnapshotService {
       protestEndsAt,
       results: current.results.map(toPublicationRow),
     };
+    return { board, display: projections.display };
   }
 }

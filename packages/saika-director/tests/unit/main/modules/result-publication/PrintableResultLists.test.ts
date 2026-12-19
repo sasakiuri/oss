@@ -13,7 +13,12 @@ function lists(publication: Record<string, unknown>, approval: { officialName: s
   const states = {
     read: vi.fn(() => {
       steps.push('state');
-      return { verification: { currentApproval: approval }, readiness, official: {} } as never;
+      return {
+        verification: { currentApproval: approval },
+        readiness,
+        official: {},
+        projections: { qualification: eventRows.map((result) => ({ result })) },
+      } as never;
     }),
   };
   const statusWith = vi.fn(() => {
@@ -77,9 +82,10 @@ describe('PrintableResultLists', () => {
         protestPending: true,
       },
     });
-    expect(steps).toEqual(['begin', 'state', 'publication', 'event rows', 'end']);
+    expect(steps).toEqual(['begin', 'state', 'publication', 'end']);
     expect(states.read).toHaveBeenCalledWith(EVENT_ID, 'QUALIFICATION');
     expect(statusWith).toHaveBeenCalledWith(EVENT_ID, 'QUALIFICATION', readiness);
+    expect(rows.getByEvent).not.toHaveBeenCalled();
     expect(rows.getByRelay).not.toHaveBeenCalled();
   });
 

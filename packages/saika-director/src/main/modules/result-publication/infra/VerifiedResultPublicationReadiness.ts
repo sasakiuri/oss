@@ -9,7 +9,7 @@ import type {
 } from '../application/ResultPublicationPorts';
 
 export interface ResultVerificationStatusReader {
-  getStatus(eventId: string, resultScope: ResultScope): ResultVerificationStatusDto;
+  read(eventId: string, resultScope: ResultScope): Pick<VerifiedResultList, 'verification' | 'projections'>;
 }
 
 /** Scope-neutral adapter from RTS verification to the publication port. */
@@ -21,9 +21,9 @@ export class VerifiedResultPublicationReadiness implements IVerifiedResultListRe
 
   /** Reads the verification once and derives the readiness, before operational holds, from it. */
   read(eventId: string, resultScope: ResultScope): VerifiedResultList {
-    const status = this.verification.getStatus(eventId, resultScope);
+    const { verification: status, projections } = this.verification.read(eventId, resultScope);
     if (status.resultScope !== resultScope) throw new Error('Verification status returned another result scope');
-    return { verification: status, readiness: this.fromStatus(eventId, resultScope, status) };
+    return { verification: status, projections, readiness: this.fromStatus(eventId, resultScope, status) };
   }
 
   private fromStatus(

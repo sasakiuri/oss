@@ -8,13 +8,13 @@ import {
 
 import type { ICompetitionShotJournal } from '@/main/modules/mqtt';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
-import type { MqttControlSnapshotDto, ResultScope } from '@/shared/ipc/contracts';
+import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import { vistaDigest } from './directorVistaDefinition';
 import { VistaSnapshotAssembler, type DirectorVistaBoards } from './VistaSnapshotAssembler';
 import { VistaSnapshotProjector } from './VistaSnapshotProjector';
 import { VistaSourceHistory, type VistaRecordSources } from './VistaSourceHistory';
-import { missingResetOperations, type DirectorVistaResultProjection } from './VistaSourceModel';
+import { missingResetOperations } from './VistaSourceModel';
 import { VistaSourceRecorder } from './VistaSourceRecorder';
 import type { IVistaSourceStore } from './VistaSourceStore';
 
@@ -41,20 +41,11 @@ export class DirectorVistaSource {
     boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
     now: () => number,
-    projectResults: (eventId: string, scope: ResultScope) => DirectorVistaResultProjection[],
   ) {
     const history = new VistaSourceHistory(recordSources, registry, journal, now);
     this.projector = new VistaSnapshotProjector(history);
     this.recorder = new VistaSourceRecorder(store, history);
-    this.assembler = new VistaSnapshotAssembler(
-      store,
-      history,
-      this.projector,
-      this.recorder,
-      boards,
-      identity,
-      projectResults,
-    );
+    this.assembler = new VistaSnapshotAssembler(store, history, this.projector, this.recorder, boards, identity);
   }
 
   /** Synchronous event capture also retains prior competitions when physical Lanes are reused. */

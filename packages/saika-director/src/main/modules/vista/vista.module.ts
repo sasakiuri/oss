@@ -26,8 +26,7 @@ export const vistaModule = defineModule({
     'competitionTypeRegistry',
     'competitionShotJournal',
     'resultBoardSnapshotService',
-    'qualificationResultsReader',
-    'finalResultsReader',
+
     'finalOperationRepository',
     'finalControlRepository',
     'reserveTransferRepository',
@@ -81,10 +80,6 @@ export const vistaModule = defineModule({
       ctx.resultBoardSnapshotService,
       identity,
       Date.now,
-      (eventId, scope) =>
-        scope === 'FINAL'
-          ? ctx.finalResultsReader.getDisplayByEvent(eventId)
-          : ctx.qualificationResultsReader.getDisplayByEvent(eventId),
     );
     let projectionError: string | null = null;
     const unsubscribe = ctx.eventBus.on('MqttControlStateChanged', (event) => {

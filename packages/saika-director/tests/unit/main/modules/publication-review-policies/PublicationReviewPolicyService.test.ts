@@ -178,6 +178,7 @@ describe('Event publication review policies', () => {
         checkedTeamResults: 0,
         teamVerificationRunId: null,
         teamSnapshotRevision: null,
+        projections: { qualification: [], display: [] },
         sourceRevision: null,
         issues: [],
         results: [

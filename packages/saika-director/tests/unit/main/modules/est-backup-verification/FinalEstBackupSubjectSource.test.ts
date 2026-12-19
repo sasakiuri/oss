@@ -40,6 +40,7 @@ function harness(mixed = false) {
     checkedTeamResults: 0,
     teamVerificationRunId: null,
     teamSnapshotRevision: null,
+    projections: { qualification: [], display: [] },
     sourceRevision: 'b'.repeat(64),
     issues: [],
   };

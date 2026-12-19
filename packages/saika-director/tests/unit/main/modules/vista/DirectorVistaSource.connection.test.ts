@@ -66,10 +66,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       { ...identity, bootId: 'restarted' },
       () => vista.checkedAt,
-      () => [],
     );
     const restored = await vista.source.snapshot(`${competitionId}:relay`);
     expect(restored.generation).toBe(first.generation);
@@ -89,10 +88,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       { ...identity, bootId: 'restarted' },
       () => vista.checkedAt,
-      () => [],
     );
 
     const unconfirmed = await restarted.snapshot(`${competitionId}:relay`);
@@ -137,10 +135,9 @@ describe('Director Vista source', () => {
           vistaRecordSources(vista.db),
           vista.registry,
           vista.journal,
-          { getSnapshot: vista.board },
+          vista.boardsForVista,
           { ...identity, bootId: 'restarted' },
           () => vista.checkedAt,
-          () => [],
         );
       else vista.source.observe({ ...snapshot, connected: false });
 
@@ -205,10 +202,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       { ...identity, bootId: 'restarted' },
       () => vista.checkedAt,
-      () => [],
     );
     expect(await restarted.snapshot(`${competitionId}:relay`)).toEqual(saved);
   });
