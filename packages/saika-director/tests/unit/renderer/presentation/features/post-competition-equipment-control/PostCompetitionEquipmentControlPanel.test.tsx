@@ -1,3 +1,4 @@
+import { postCompetitionEquipmentControlService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,18 +8,13 @@ import type { PostCompetitionEquipmentCheckDto } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { list, select, issueNotice, recordTest, confirmFailure, voidCheck } = vi.hoisted(() => ({
-  list: vi.fn(),
-  select: vi.fn(),
-  issueNotice: vi.fn(),
-  recordTest: vi.fn(),
-  confirmFailure: vi.fn(),
-  voidCheck: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  postCompetitionEquipmentControlService: { list, select, issueNotice, recordTest, confirmFailure, voidCheck },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { list, select, issueNotice, recordTest, confirmFailure, voidCheck } = vi.mocked(
+  postCompetitionEquipmentControlService,
+  true,
+);
 
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';

@@ -1,15 +1,8 @@
+import { championshipService } from '@/renderer/services';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const {
-  mockStoreState,
-  mockGetChampionships,
-  mockGetChampionshipDetail,
-  mockGetParticipants,
-  mockGetFiringPointAssignments,
-  mockSaveParticipants,
-  mockSaveFiringPointAssignments,
-} = vi.hoisted(() => {
+const mockStoreState = vi.hoisted(() => {
   const state = {
     setChampionships: vi.fn(),
     setSelectedChampionship: vi.fn(),
@@ -25,15 +18,7 @@ const {
       return state.requests[slice]!;
     },
   };
-  return {
-    mockStoreState: state,
-    mockGetChampionships: vi.fn(),
-    mockGetChampionshipDetail: vi.fn(),
-    mockGetParticipants: vi.fn(),
-    mockGetFiringPointAssignments: vi.fn(),
-    mockSaveParticipants: vi.fn(),
-    mockSaveFiringPointAssignments: vi.fn(),
-  };
+  return state;
 });
 
 // --- Mock: Logger ---
@@ -61,19 +46,27 @@ vi.mock('@/renderer/presentation/stores/domain/championship.store', () => {
 });
 
 // --- Mock: Service ---
-vi.mock('@/renderer/services', () => ({
-  championshipService: {
-    getAll: mockGetChampionships,
-    getDetail: mockGetChampionshipDetail,
-    getParticipants: mockGetParticipants,
-    getFiringPointAssignments: mockGetFiringPointAssignments,
-    saveParticipants: mockSaveParticipants,
-    saveFiringPointAssignments: mockSaveFiringPointAssignments,
-  },
-}));
+vi.mock('@/renderer/services', async () => (await import('../../../../helpers/renderer/mockServices')).mockServices());
+const {
+  getAll: mockGetChampionships,
+  getDetail: mockGetChampionshipDetail,
+  getParticipants: mockGetParticipants,
+  getFiringPointAssignments: mockGetFiringPointAssignments,
+  saveParticipants: mockSaveParticipants,
+  saveFiringPointAssignments: mockSaveFiringPointAssignments,
+} = vi.mocked(championshipService, true);
 
 import { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
 import { ok } from '../../../../helpers/renderer/serviceResponses';
+
+const championship = {
+  id: 'c-1',
+  name: 'National Championship',
+  date: '2026-08-28',
+  venue: 'Range',
+  createdAt: '2026-08-10T10:00:00Z',
+};
+const participant = { id: 'p-1', playerName: 'Alex Smith', affiliation: 'East', logoPath: null, sortOrder: 0 };
 
 describe('useChampionshipActions', () => {
   beforeEach(() => {
@@ -84,7 +77,7 @@ describe('useChampionshipActions', () => {
 
   describe('loadChampionships', () => {
     it('calls the service and updates the store', async () => {
-      const championships = [{ id: 'c-1', name: 'National Championship' }];
+      const championships = [championship];
       mockGetChampionships.mockResolvedValue(ok({ championships }));
 
       const { result } = renderHook(() => useChampionshipActions());
@@ -100,7 +93,7 @@ describe('useChampionshipActions', () => {
 
   describe('loadChampionshipDetail', () => {
     it('calls the service by ID and updates the store', async () => {
-      const detail = { id: 'c-1', name: 'National Championship', events: [] };
+      const detail = { ...championship, events: [] };
       mockGetChampionshipDetail.mockResolvedValue(ok(detail));
 
       const { result } = renderHook(() => useChampionshipActions());
@@ -114,7 +107,7 @@ describe('useChampionshipActions', () => {
     });
 
     it('discards a stale response received after clearing the selection', async () => {
-      let resolveRequest!: (value: unknown) => void;
+      let resolveRequest!: (value: Awaited<ReturnType<typeof mockGetChampionshipDetail>>) => void;
       mockGetChampionshipDetail.mockReturnValue(
         new Promise((resolve) => {
           resolveRequest = resolve;
@@ -125,7 +118,7 @@ describe('useChampionshipActions', () => {
 
       act(() => result.current.setSelectedChampionship(null));
       await act(async () => {
-        resolveRequest(ok({ id: 'c-1', name: 'Stale Championship', events: [] }));
+        resolveRequest(ok({ ...championship, name: 'Stale Championship', events: [] }));
         await request;
       });
 
@@ -133,7 +126,7 @@ describe('useChampionshipActions', () => {
     });
 
     it('does not apply a response received after unmounting', async () => {
-      let resolveRequest!: (value: unknown) => void;
+      let resolveRequest!: (value: Awaited<ReturnType<typeof mockGetChampionshipDetail>>) => void;
       mockGetChampionshipDetail.mockReturnValue(
         new Promise((resolve) => {
           resolveRequest = resolve;
@@ -144,7 +137,7 @@ describe('useChampionshipActions', () => {
 
       unmount();
       await act(async () => {
-        resolveRequest(ok({ id: 'c-1', name: 'Stale Championship', events: [] }));
+        resolveRequest(ok({ ...championship, name: 'Stale Championship', events: [] }));
         await request;
       });
 
@@ -154,7 +147,7 @@ describe('useChampionshipActions', () => {
 
   describe('loadParticipants', () => {
     it('calls the service by eventId and updates the store', async () => {
-      const participants = [{ id: 'p-1', name: 'Alex Smith' }];
+      const participants = [participant];
       mockGetParticipants.mockResolvedValue(ok({ participants }));
       mockStoreState.selectedEventId = 'event-1';
 
@@ -169,7 +162,7 @@ describe('useChampionshipActions', () => {
     });
 
     it('discards a stale participant response after the selected event changes', async () => {
-      let resolveRequest!: (value: unknown) => void;
+      let resolveRequest!: (value: Awaited<ReturnType<typeof mockGetParticipants>>) => void;
       mockStoreState.selectedEventId = 'event-1';
       mockGetParticipants.mockReturnValue(
         new Promise((resolve) => {
@@ -181,7 +174,7 @@ describe('useChampionshipActions', () => {
 
       mockStoreState.selectedEventId = 'event-2';
       await act(async () => {
-        resolveRequest(ok({ participants: [{ id: 'old' }] }));
+        resolveRequest(ok({ participants: [{ ...participant, id: 'old' }] }));
         await request;
       });
 
@@ -191,7 +184,7 @@ describe('useChampionshipActions', () => {
 
   describe('loadFiringPointAssignments', () => {
     it('discards a stale assignment response after the selected event changes', async () => {
-      let resolveRequest!: (value: unknown) => void;
+      let resolveRequest!: (value: Awaited<ReturnType<typeof mockGetFiringPointAssignments>>) => void;
       mockStoreState.selectedEventId = 'event-1';
       mockGetFiringPointAssignments.mockReturnValue(
         new Promise((resolve) => {
@@ -203,7 +196,9 @@ describe('useChampionshipActions', () => {
 
       mockStoreState.selectedEventId = 'event-2';
       await act(async () => {
-        resolveRequest(ok({ assignments: [{ id: 'old' }] }));
+        resolveRequest(
+          ok({ assignments: [{ id: 'old', relayNumber: 1, firingPointNumber: 1, participantId: participant.id }] }),
+        );
         await request;
       });
 
@@ -213,15 +208,15 @@ describe('useChampionshipActions', () => {
 
   describe('saveParticipants', () => {
     it('stores participants returned by a successful command', async () => {
-      const participants = [{ id: 'p-1', playerName: 'Alex Smith' }];
+      const participants = [participant];
       mockStoreState.selectedEventId = 'event-1';
       mockSaveParticipants.mockResolvedValue(ok({ participants }));
 
-      const payload = { eventId: 'event-1', participants: [{ name: 'Alex Smith' }] };
+      const payload = { eventId: 'event-1', participants: [{ playerName: 'Alex Smith', affiliation: 'East' }] };
       const { result } = renderHook(() => useChampionshipActions());
 
       await act(async () => {
-        await result.current.saveParticipants(payload as any);
+        await result.current.saveParticipants(payload);
       });
 
       expect(mockSaveParticipants).toHaveBeenCalledWith(payload);
@@ -236,11 +231,14 @@ describe('useChampionshipActions', () => {
       mockStoreState.selectedEventId = 'event-1';
       mockSaveFiringPointAssignments.mockResolvedValue(ok({ assignments }));
 
-      const payload = { eventId: 'event-1', assignments: [{ channel: 1, participantId: 'p-1' }] };
+      const payload = {
+        eventId: 'event-1',
+        assignments: [{ relayNumber: 1, firingPointNumber: 1, participantId: 'p-1' }],
+      };
       const { result } = renderHook(() => useChampionshipActions());
 
       await act(async () => {
-        await result.current.saveFiringPointAssignments(payload as any);
+        await result.current.saveFiringPointAssignments(payload);
       });
 
       expect(mockSaveFiringPointAssignments).toHaveBeenCalledWith(payload);

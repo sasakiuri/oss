@@ -1,11 +1,14 @@
+import { evidenceFilesService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EvidenceFilesPanel } from '@/renderer/presentation/features/target-examinations/EvidenceFilesPanel';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const api = vi.hoisted(() => ({ list: vi.fn(), importFile: vi.fn(), exportFile: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ evidenceFilesService: api }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const api = vi.mocked(evidenceFilesService, true);
 
 describe('Evidence file operations', () => {
   beforeEach(() => {
@@ -41,6 +44,8 @@ describe('Evidence file operations', () => {
       ok([
         {
           id: 'file',
+          caseId: 'case',
+          evidenceId: 'evidence',
           fileName: 'log.pdf',
           sizeBytes: 12,
           importedAt: '2026-09-07T00:00:00.000Z',
@@ -74,6 +79,8 @@ describe('Evidence file operations', () => {
       ok([
         {
           id: 'file',
+          caseId: 'case',
+          evidenceId: 'evidence',
           fileName: 'log.pdf',
           sizeBytes: 12,
           importedAt: '2026-09-07T00:00:00.000Z',

@@ -1,36 +1,21 @@
 // SPDX-License-Identifier: MIT
+import { competitionAnnouncementsService, mqttService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const {
-  addNotification,
-  getAnnouncementSettings,
-  getBrokerConfig,
-  getBrokerStatus,
-  setAnnouncementSettings,
-  setBrokerConfig,
-  writeClipboardText,
-} = vi.hoisted(() => ({
+const { addNotification, writeClipboardText } = vi.hoisted(() => ({
   addNotification: vi.fn(),
-  getAnnouncementSettings: vi.fn(),
-  getBrokerConfig: vi.fn(),
-  getBrokerStatus: vi.fn(),
-  setAnnouncementSettings: vi.fn(),
-  setBrokerConfig: vi.fn(),
   writeClipboardText: vi.fn(),
 }));
 
-vi.mock('@/renderer/services', () => ({
-  competitionAnnouncementsService: {
-    getSettings: getAnnouncementSettings,
-    setSettings: setAnnouncementSettings,
-  },
-  mqttService: {
-    getBrokerConfig,
-    getBrokerStatus,
-    setBrokerConfig,
-  },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getSettings: getAnnouncementSettings, setSettings: setAnnouncementSettings } = vi.mocked(
+  competitionAnnouncementsService,
+  true,
+);
+const { getBrokerConfig, getBrokerStatus, setBrokerConfig } = vi.mocked(mqttService, true);
 
 vi.mock('@/renderer/presentation/stores/ui/notifications.store', () => ({
   useNotificationStore: (selector: (state: { addNotification: typeof addNotification }) => unknown) =>
@@ -154,7 +139,7 @@ describe('SettingsScreen', () => {
   });
 
   it('shows the MQTT state in the header and reports each failed initial query in order', async () => {
-    const config = deferred<unknown>();
+    const config = deferred<Awaited<ReturnType<typeof getBrokerConfig>>>();
     getBrokerConfig.mockReturnValueOnce(config.promise);
     getBrokerStatus.mockResolvedValueOnce(fail('Status unavailable'));
     getAnnouncementSettings.mockResolvedValueOnce(fail('Settings missing'));
@@ -200,7 +185,7 @@ describe('SettingsScreen', () => {
     expect(screen.getByText('Running')).toBeVisible();
     expect(screen.getByText('Connected')).toBeVisible();
 
-    const refresh = deferred<unknown>();
+    const refresh = deferred<Awaited<ReturnType<typeof getBrokerStatus>>>();
     getBrokerStatus.mockReturnValueOnce(refresh.promise);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
@@ -262,7 +247,7 @@ describe('SettingsScreen', () => {
     expect(getBrokerStatus).toHaveBeenCalledTimes(3);
     expectLogged('Failed to save broker mode:');
 
-    const save = deferred<unknown>();
+    const save = deferred<Awaited<ReturnType<typeof setBrokerConfig>>>();
     setBrokerConfig.mockReturnValueOnce(save.promise);
     fireEvent.click(embedded);
     expect(screen.getByRole('button', { name: 'Copy mqtt://192.0.2.10:1883' })).toBeVisible();
@@ -284,7 +269,7 @@ describe('SettingsScreen', () => {
     expect(screen.getByRole('button', { name: 'Save and connect' })).toBeDisabled();
     fireEvent.change(url, { target: { value: ' mqtts://broker.example:8883 ' } });
 
-    const save = deferred<unknown>();
+    const save = deferred<Awaited<ReturnType<typeof setBrokerConfig>>>();
     setBrokerConfig.mockReturnValueOnce(save.promise);
     fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
     expect(screen.getByRole('button', { name: 'Connecting…' })).toBeDisabled();
@@ -329,7 +314,7 @@ describe('SettingsScreen', () => {
   });
 
   it('disables the rule reminder switch while it loads or saves and reports a failed save', async () => {
-    const settings = deferred<unknown>();
+    const settings = deferred<Awaited<ReturnType<typeof getAnnouncementSettings>>>();
     getAnnouncementSettings.mockReturnValueOnce(settings.promise);
     render(<SettingsScreen />);
     fireEvent.click(screen.getByRole('tab', { name: 'Competition' }));
@@ -340,7 +325,7 @@ describe('SettingsScreen', () => {
     expect(reminderSwitch).toHaveAttribute('aria-checked', 'false');
     expect(reminderSwitch).toHaveTextContent('Disabled');
 
-    const save = deferred<unknown>();
+    const save = deferred<Awaited<ReturnType<typeof setAnnouncementSettings>>>();
     setAnnouncementSettings.mockReturnValueOnce(save.promise);
     fireEvent.click(reminderSwitch);
     expect(reminderSwitch).toBeDisabled();

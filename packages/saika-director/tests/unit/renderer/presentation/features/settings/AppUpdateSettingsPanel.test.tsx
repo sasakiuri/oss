@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { updaterService } from '@/renderer/services';
 import type { AppUpdateStateDto } from '@sasakiuri/saika-updater';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,14 +8,12 @@ import { EventBusProvider } from '@/renderer/events/EventBusProvider';
 import { AppUpdateSettingsPanel } from '@/renderer/presentation/features/settings/AppUpdateSettingsPanel';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const mocks = vi.hoisted(() => ({
-  getUpdateState: vi.fn(),
-  checkForUpdates: vi.fn(),
-  quitAndInstall: vi.fn(),
-  unsubscribe: vi.fn(),
-  listener: null as null | ((state: AppUpdateStateDto) => void),
-}));
-vi.mock('@/renderer/services', () => ({ updaterService: mocks }));
+const subscription = { unsubscribe: vi.fn(), listener: null as null | ((state: AppUpdateStateDto) => void) };
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const mocks = vi.mocked(updaterService, true);
 
 const state: AppUpdateStateDto = {
   status: 'idle',
@@ -32,7 +31,7 @@ const state: AppUpdateStateDto = {
   canCheckForUpdates: true,
   canInstallUpdate: false,
 };
-const emit = (change: Partial<AppUpdateStateDto>) => act(() => mocks.listener!({ ...state, ...change }));
+const emit = (change: Partial<AppUpdateStateDto>) => act(() => subscription.listener!({ ...state, ...change }));
 const renderPanel = () =>
   render(
     <EventBusProvider bus={new ElectronEventBus()}>
@@ -49,8 +48,8 @@ describe('application update settings', () => {
         appVersion: '0.3.0',
         on: {
           appUpdateStateChanged: (listener: (next: AppUpdateStateDto) => void) => {
-            mocks.listener = listener;
-            return mocks.unsubscribe;
+            subscription.listener = listener;
+            return subscription.unsubscribe;
           },
         },
       },
@@ -75,7 +74,7 @@ describe('application update settings', () => {
     expect(screen.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Restart and install' })).not.toBeInTheDocument();
     unmount();
-    expect(mocks.unsubscribe).toHaveBeenCalledOnce();
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce();
   });
 
   it('shows check, download progress and readiness without installing automatically', async () => {
@@ -116,7 +115,7 @@ describe('application update settings', () => {
   });
 
   it('keeps a newer pushed state when an initial query finishes late', async () => {
-    let resolveQuery!: (response: unknown) => void;
+    let resolveQuery!: (response: Awaited<ReturnType<typeof mocks.getUpdateState>>) => void;
     mocks.getUpdateState.mockReturnValue(
       new Promise((resolve) => {
         resolveQuery = resolve;
@@ -155,7 +154,7 @@ describe('application update settings', () => {
   });
 
   it('drops a check result when a newer state was pushed meanwhile', async () => {
-    let resolveCheck!: (response: unknown) => void;
+    let resolveCheck!: (response: Awaited<ReturnType<typeof mocks.checkForUpdates>>) => void;
     mocks.checkForUpdates.mockReturnValue(
       new Promise((resolve) => {
         resolveCheck = resolve;
