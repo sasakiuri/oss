@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ProcedureDef } from '@sasakiuri/saika-ipc';
+import type { InferHandlers, ProcedureDef } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
@@ -9,6 +9,14 @@ import { updaterContract, vistaContract } from '../shared/ipc';
 
 import type { OutputWindows } from './OutputWindows';
 import type { VistaApplication } from './VistaApplication';
+
+// Vista returns the procedure value directly. Only updater handlers use response envelopes.
+type Procedures = typeof vistaContract.procedures;
+export type VistaHandlers = {
+  [K in keyof Procedures]: (
+    ...args: Parameters<InferHandlers<typeof vistaContract>[K]>
+  ) => Promise<z.input<Procedures[K]['output']>>;
+};
 
 /** Registers the operator and audience handlers. */
 export function registerIpcHandlers({
@@ -58,7 +66,7 @@ export function registerIpcHandlers({
         if (application().state.document.screens.find((config) => config.id === id)?.revision !== revision) return;
         outputs.rendered(id, revision);
       },
-    },
+    } satisfies VistaHandlers,
     (binding) => (event, payload) => invoke(binding, event, payload),
   );
   // The update procedures answer with the response envelope of their contract, as in Lane and Director.

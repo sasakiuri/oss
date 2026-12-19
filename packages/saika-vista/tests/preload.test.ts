@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: MIT
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
+import type { VistaHandlers } from '../src/main/ipcHandlers';
 import type { VistaBridge } from '../src/shared/ipc';
 import type { AppState, AudienceState } from '../src/shared/model';
 
 import { screenConfig, snapshot } from './fixtures';
 import { updateState } from './updateFixtures';
+
+it('keeps the operator, audience and void responses distinct at registration', () => {
+  expectTypeOf<ReturnType<VistaHandlers['getAudience']>>().toEqualTypeOf<Promise<AudienceState>>();
+  expectTypeOf<ReturnType<VistaHandlers['getState']>>().toEqualTypeOf<Promise<AppState>>();
+  expectTypeOf<ReturnType<VistaHandlers['rendered']>>().toEqualTypeOf<Promise<void>>();
+  expectTypeOf<ReturnType<VistaHandlers['command']>>().toEqualTypeOf<Promise<void>>();
+});
 
 type Listener = (event: unknown, input?: unknown) => void;
 const electron = vi.hoisted(() => ({
