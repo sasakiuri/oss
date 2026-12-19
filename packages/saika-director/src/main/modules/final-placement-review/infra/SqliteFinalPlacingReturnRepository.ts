@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
-import type { FinalPlacingReturnPaper } from '@/shared/ipc/contracts/finalPlacementReview.contract';
-
 import type { PlacingReturnBranch } from '../domain/FinalPlacingReturn';
 import type { IFinalPlacingReturnRepository } from '../domain/IFinalPlacingReturnRepository';
 
@@ -49,25 +47,5 @@ export class SqliteFinalPlacingReturnRepository implements IFinalPlacingReturnRe
         recordedBy: branch.recordedBy,
         recordedAt: branch.recordedAt,
       });
-  }
-
-  ruleEditionMatches(eventId: string, rulePack: FinalPlacingReturnPaper['rulePack']): boolean {
-    return Boolean(
-      this.db
-        .prepare(
-          `SELECT 1 FROM events WHERE id = ? AND rule_pack_id = ? AND rule_pack_schema_version = ? AND rule_pack_fingerprint_sha256 = ?`,
-        )
-        .get(eventId, rulePack.id, rulePack.schemaVersion, rulePack.fingerprint.value),
-    );
-  }
-
-  filedResult(resultId: string, eventId: string, participantId: string, sourceCompetitionId: string): boolean {
-    return Boolean(
-      this.db
-        .prepare(
-          'SELECT 1 FROM final_results WHERE id = ? AND event_id = ? AND participant_id = ? AND source_competition_id = ?',
-        )
-        .get(resultId, eventId, participantId, sourceCompetitionId),
-    );
   }
 }

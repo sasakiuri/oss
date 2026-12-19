@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createResultStorage } from '@/main/composition/createResultStorage';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FinalPlacingReturnService } from '@/main/modules/final-placement-review/application/FinalPlacingReturnService';
 import { SqliteFinalPlacingReturnRepository } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacingReturnRepository';
@@ -25,7 +26,11 @@ describe('Final placing returns', () => {
   let db: Database.Database;
   let caseId: string;
   const returns = () =>
-    new FinalPlacingReturnService(new SqliteFinalPlacingReturnRepository(db), new SqliteEventEvidenceOriginals(db));
+    new FinalPlacingReturnService(
+      new SqliteFinalPlacingReturnRepository(db),
+      new SqliteEventEvidenceOriginals(db),
+      createResultStorage(db),
+    );
 
   beforeEach(() => {
     db = migratedDatabase();
@@ -156,6 +161,23 @@ describe('Final placing returns', () => {
       recordedBy: 'RTS Chair',
       paper: { receiptId: RECEIPT_ID, rows: [{ rank: 2 }, { rank: 1 }] },
     });
+  });
+
+  it('reads the filed Final records only once per check and never on a receipt retry', () => {
+    const storage = createResultStorage(db);
+    const links = vi.spyOn(storage.eventResultRows, 'links');
+    const service = new FinalPlacingReturnService(
+      new SqliteFinalPlacingReturnRepository(db),
+      new SqliteEventEvidenceOriginals(db),
+      storage,
+    );
+    const { fileId } = attach(json(paper()), 'return.json');
+    const branch = service.file(input(fileId), snapshot());
+    expect(links).toHaveBeenCalledExactlyOnceWith(EVENT_ID, 'FINAL');
+    expect(service.file(input(fileId), snapshot())).toEqual(branch);
+    expect(links).toHaveBeenCalledTimes(1);
+    expect(service.forReview(branch.id, snapshot())).toEqual(branch.paper);
+    expect(links).toHaveBeenCalledTimes(2);
   });
 
   it('files a receipt once and refuses the same receipt from another original or scoring revision', () => {

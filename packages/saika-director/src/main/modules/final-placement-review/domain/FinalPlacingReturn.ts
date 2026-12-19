@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { FinalResultsSnapshot } from '@/main/modules/results';
+import type { EventResultLink, FinalResultsSnapshot } from '@/main/modules/results';
 import type { FiledPlacingReturn, FinalPlacingReturnPaper } from '@/shared/ipc/contracts/finalPlacementReview.contract';
 
 /** A filed supplementary return: the original it was filed from and the scoring revision it answers. */
@@ -12,8 +12,7 @@ export type PlacingReturnBranch = Pick<
 export interface PlacingReturnRecords {
   /** Whether the event is filed under the Rule Pack edition the return names. */
   ruleEditionMatches(): boolean;
-  /** Whether a Final result with this ID, participant and source competition is filed for the event. */
-  filedResult(row: FinalPlacingReturnPaper['rows'][number]): boolean;
+  filedResults(): readonly EventResultLink[];
 }
 
 /** A receipt is filed once: a retry must name the same original and scoring revision. */
@@ -38,14 +37,17 @@ export function assertPlacingReturn(
   if (paper.eventId !== snapshot.eventId) throw new Error('Supplementary return event does not match');
   if (!records.ruleEditionMatches())
     throw new Error('Supplementary return rule edition does not match the filed event');
+  const filed = new Map(records.filedResults().map((link) => [link.id, link]));
   const results = new Map(snapshot.results.map((result) => [result.id, result]));
   const originalRanks = new Set<number>();
   const returnedRanks = new Set(paper.rows.map((row) => row.rank));
   for (const row of paper.rows) {
     const result = results.get(row.resultId);
+    const link = filed.get(row.resultId);
     if (
       !result ||
-      !records.filedResult(row) ||
+      link?.participantId !== row.participantId ||
+      link.sourceCompetitionId !== paper.sourceCompetitionId ||
       result.participantId !== row.participantId ||
       result.classificationCode !== null ||
       result.status === 'in_progress' ||
