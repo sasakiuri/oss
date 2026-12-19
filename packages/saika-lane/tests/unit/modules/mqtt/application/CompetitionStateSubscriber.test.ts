@@ -36,11 +36,12 @@ function validState(overrides: Record<string, unknown> = {}): Record<string, unk
   };
 }
 
-function matchingCompetition(): CompetitionState {
+function matchingCompetition(rulePackIdentity?: CompetitionState['config']['rulePackIdentity']): CompetitionState {
   return {
     id: COMPETITION_ID,
     phase: 'IDLE',
     config: {
+      rulePackIdentity,
       name: 'Qualification',
       acc: 'DECIMAL',
       shotsPerSeries: 10,
@@ -185,6 +186,44 @@ describe('CompetitionStateSubscriber', () => {
       code: 'MQTT_COMPETITION_STATE_MISMATCH',
     });
   });
+
+  it.each([
+    ['REQUIRED', 'different', false],
+    ['REQUIRED', 'missing', false],
+    ['REQUIRED', 'current', true],
+    ['ADVISORY', 'different', true],
+    ['DISABLED', 'missing', true],
+  ] as const)(
+    'checks the saved competition in %s mode with a %s fingerprint',
+    async (compatibilityMode, saved, allowed) => {
+      const identity = {
+        id: 'ISSF:2026:AR60:QUALIFICATION',
+        schemaVersion: 1 as const,
+        fingerprint: { algorithm: 'SHA-256' as const, value: 'a'.repeat(64) },
+      };
+      retainedPayload = JSON.stringify(
+        validState({
+          competitionTypeId: 'AR60',
+          definitionBinding: { protocolVersion: 1, compatibilityMode, rulePack: identity },
+        }),
+      );
+      subscriber = new CompetitionStateSubscriber(mqttClient, commandBus, competitionRepository, 10, () => ({
+        id: 'AR60',
+        rulePackIdentity: identity,
+      }));
+      const previous = { ...identity, fingerprint: { ...identity.fingerprint, value: 'b'.repeat(64) } };
+      vi.mocked(competitionRepository.findById).mockResolvedValue(
+        matchingCompetition(saved === 'missing' ? undefined : saved === 'different' ? previous : identity),
+      );
+      const rejoin = subscriber.subscribe(COMPETITION_ID);
+      expect(await Promise.allSettled([rejoin])).toMatchObject([
+        allowed
+          ? { status: 'fulfilled', value: { competitionId: COMPETITION_ID } }
+          : { status: 'rejected', reason: { code: 'MQTT_COMPETITION_STATE_MISMATCH' } },
+      ]);
+      expect(commandBus.execute).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects a required Rule Pack fingerprint mismatch before bootstrapping', async () => {
     const requiredIdentity = {

@@ -164,7 +164,9 @@ export class CompetitionStateSubscriber {
         existing.config.acc === state.acc &&
         existing.config.shotsPerSeries === state.shotsPerSeries &&
         totalSeries === state.totalSeries &&
-        totalShots === state.totalShots;
+        totalShots === state.totalShots &&
+        // Rejoining restores the saved definition, which can predate the installed catalog.
+        this.compatibilityPolicy.assess(state, existing.config).joinAllowed;
       if (!matches) {
         throw ErrorCatalog.createError('MQTT_COMPETITION_STATE_MISMATCH', {
           detail: state.competitionId,

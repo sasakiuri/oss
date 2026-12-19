@@ -17,7 +17,7 @@ export interface CompetitionDefinitionCompatibilityAssessment {
 export class CompetitionDefinitionCompatibilityPolicy {
   assess(
     state: Pick<CompetitionStatePayload, 'competitionTypeId' | 'definitionBinding'>,
-    localDefinition: LocalCompetitionDefinitionIdentity | undefined,
+    localDefinition: Partial<LocalCompetitionDefinitionIdentity> | undefined,
   ): CompetitionDefinitionCompatibilityAssessment {
     const binding = state.definitionBinding;
     if (!binding) {
