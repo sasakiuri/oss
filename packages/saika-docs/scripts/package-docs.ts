@@ -16,7 +16,7 @@ await mkdir(`${root}/licenses`, { recursive: true });
 await copyFile('LICENSE', `${root}/licenses/MIT.txt`);
 await copyFile('assets/fonts/OFL.txt', `${root}/licenses/NotoSansJP-OFL.txt`);
 await copyFile('THIRD-PARTY-LICENSES.txt', `${root}/licenses/THIRD-PARTY-LICENSES.txt`);
-for (const [suite, source] of Object.entries(qualityReports as Record<string, string>)) {
+for (const [suite, source] of Object.entries(qualityReports)) {
   const provenance = JSON.parse(await readFile(`reports/provenance/${suite}.json`, 'utf8')) as {
     sourceHash: string;
     sha256: string;
