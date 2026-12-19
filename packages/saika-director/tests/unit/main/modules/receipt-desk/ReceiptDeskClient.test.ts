@@ -81,6 +81,18 @@ describe('ReceiptDeskClient reads', () => {
     ]);
   });
 
+  it.each([
+    ['too many references', { items: Array.from({ length: 9 }, () => caseRef()), next: null }],
+    ['another resource', { items: [{ ...caseRef(), kind: 'deliberations' }], next: null }],
+    ['another schema', { items: [{ ...caseRef(), schemaId: 'Deliberation' }], next: null }],
+    ['an inconsistent reference', { items: [caseRef(), { ...caseRef(), href: caseRef(otherId).href }], next: null }],
+    ['an invalid cursor', { items: [caseRef()], next: '' }],
+  ] as const)('rejects %s before following any reference', async (_, json) => {
+    desk.node.serve(() => ({ json }));
+    await expect((await open()).list(null)).rejects.toMatchObject({ name: 'ZodError' });
+    expect(desk.calls()).toEqual(['GET /api/v3/resources/cases?limit=8']);
+  });
+
   it('reads a receipt and its original revision', async () => {
     const original = { ...caseRecord(), caseDigest: digestOf('c') };
     desk.node.serve(({ path }) => ({ json: path.endsWith('?revision=1') ? original : caseRecord() }));
@@ -213,10 +225,10 @@ describe('ReceiptDeskClient history', () => {
     blockingConditionIds: [],
     ...extra,
   });
-  const serveHistory = (record: unknown, extra: Record<string, unknown> = {}) => {
+  const serveHistory = (record: unknown, extra: Record<string, unknown> = {}, next: string | null = null) => {
     const bytes = Buffer.from(JSON.stringify(record));
     desk.node.serve(({ path }) => {
-      if (path.startsWith('/api/v3/resources/ledger-outcomes?')) return { json: { items: [entryRef], next: null } };
+      if (path.startsWith('/api/v3/resources/ledger-outcomes?')) return { json: { items: [entryRef], next } };
       if (path === '/api/v3/resources/ledger-outcomes/' + entryId) return { json: outcome(bytes, extra) };
       if (path.startsWith('/api/v3/blobs/')) return { bytes, type: 'application/octet-stream' };
       return undefined;
@@ -234,6 +246,15 @@ describe('ReceiptDeskClient history', () => {
       'GET /api/v3/resources/ledger-outcomes?caseId=' + caseId + '&limit=8&after=' + otherId,
       'GET /api/v3/resources/ledger-outcomes/' + entryId,
       'GET /api/v3/blobs/' + recordDigest,
+    ]);
+  });
+
+  it('keeps the next cursor when every entry was filtered out', async () => {
+    serveHistory(partyRecord(), { resourceKind: 'DECISION', state: 'ISSUED' }, otherId);
+    await expect((await open()).history(caseId, null)).resolves.toEqual({ items: [], next: otherId });
+    expect(desk.calls()).toEqual([
+      'GET /api/v3/resources/ledger-outcomes?caseId=' + caseId + '&limit=8',
+      'GET /api/v3/resources/ledger-outcomes/' + entryId,
     ]);
   });
 
