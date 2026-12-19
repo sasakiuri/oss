@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -34,6 +35,7 @@ import { competitionContract } from '@/shared/ipc/contracts';
 
 import {
   createMockStartup,
+  createSafetyLatch,
   createMockStorage,
   createMockCommandBus,
   createMockCompetitionRepository,
@@ -66,11 +68,12 @@ describe('competition.module', () => {
   function registerModule(
     startup = createMockStartup(),
     membership = new DirectorMembership(createMockStorage(), eventBus),
+    safety = createSafetyLatch(),
   ) {
     return competitionModule.register({
       startup,
       membership,
-      safetyStopControl: { isStopped: () => false } as import('@/main/modules/safety-stop').ILaneSafetyStopControl,
+      safetyStopControl: safety.control as import('@/main/modules/safety-stop').ILaneSafetyStopControl,
       commandBus,
       queryBus,
       eventBus,
@@ -218,14 +221,33 @@ describe('competition.module', () => {
         ['endStage', { competitionId: 'comp-1' }],
       ];
 
-      function registerJoined(competitionId: string | null): ProgressHandlers {
+      function registerJoined(competitionId: string | null, safety = createSafetyLatch()): ProgressHandlers {
         const membership = new DirectorMembership(createMockStorage(), eventBus);
         membership.setCompetitionId(competitionId);
-        registerModule(createMockStartup(), membership);
+        registerModule(createMockStartup(), membership, safety);
         vi.mocked(commandBus.execute).mockResolvedValue({ competitionId: 'comp-1', sessionId: 'session-1' });
         return vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as ProgressHandlers;
       }
 
+      it.each(progress.filter(([name]) => name.startsWith('start')))(
+        'blocks local %s while a safety stop is active',
+        async (name, input) => {
+          const safety = createSafetyLatch();
+          const handlers = registerJoined(null, safety);
+          safety.raise();
+          await expect(handlers[name](input)).rejects.toThrow('Safety stop stop-1 is active');
+          expect(commandBus.execute).not.toHaveBeenCalled();
+        },
+      );
+      it('keeps the Director refusal first when a joined Lane has a safety stop', async () => {
+        const safety = createSafetyLatch();
+        const handlers = registerJoined('director-competition', safety);
+        safety.raise();
+        await expect(handlers.startStage({ competitionId: 'director-competition' })).rejects.toThrow(
+          'Competition progress is controlled by Director',
+        );
+        expect(commandBus.execute).not.toHaveBeenCalled();
+      });
       it.each(progress)('rejects %s with the reason the Lane screen shows', async (name, input) => {
         const handlers = registerJoined('director-competition');
 
