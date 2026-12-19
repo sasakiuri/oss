@@ -1,24 +1,15 @@
-import { SCORING_APPLICATION_POLICIES, deductionTargetIssue } from '@/shared/scoringDecisionTargets';
+import {
+  SCORING_DECISION_TYPES,
+  scoringDecisionEffect,
+  SCORING_APPLICATION_POLICIES,
+  deductionTargetIssue,
+} from '@/shared/scoringDecisionTargets';
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
 import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
 import { uuidSchema } from './primitives.schema';
-
-export const SCORING_DECISION_TYPES = [
-  'DEDUCTION',
-  'ANNUL_SHOT',
-  'MARK_MISS',
-  'WARNING',
-  'DISQUALIFICATION',
-  'REMARK',
-  'MALFUNCTION',
-  'EXTRA_TIME',
-  'REPEAT_SHOT',
-  'REPEAT_SERIES',
-  'REVOCATION',
-] as const;
 
 export const ScoringDecisionTypeSchema = z.enum(SCORING_DECISION_TYPES);
 
@@ -68,14 +59,15 @@ const AddScoringDecisionInputSchema = z
     officialName: z.string().trim().min(1).max(200),
   })
   .superRefine((input, context) => {
-    if (input.type === 'DEDUCTION') {
+    const effect = scoringDecisionEffect(input.type);
+    if (effect === 'DEDUCTION') {
       if (input.pointsX10 === undefined) {
         context.addIssue({ code: 'custom', path: ['pointsX10'], message: 'Deduction points are required' });
       }
       const issue = deductionTargetIssue(input);
       if (issue) context.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
     }
-    if (input.type === 'ANNUL_SHOT' || input.type === 'MARK_MISS') {
+    if (effect === 'ZERO_SHOT') {
       if (input.applicationPolicy !== 'SPECIFIC_SHOT') {
         context.addIssue({ code: 'custom', path: ['applicationPolicy'], message: 'A specific shot is required' });
       }
@@ -83,7 +75,7 @@ const AddScoringDecisionInputSchema = z
         context.addIssue({ code: 'custom', path: ['shotIndex'], message: 'A target series and shot are required' });
       }
     }
-    if (input.type === 'DISQUALIFICATION' && input.classificationCode === undefined) {
+    if (effect === 'DISQUALIFICATION' && input.classificationCode === undefined) {
       context.addIssue({ code: 'custom', path: ['classificationCode'], message: 'A classification code is required' });
     }
   });

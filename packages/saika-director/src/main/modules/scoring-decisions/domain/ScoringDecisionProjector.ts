@@ -1,3 +1,4 @@
+import { scoringDecisionEffect } from '@/shared/scoringDecisionTargets';
 import {
   compareDecisionOrder,
   getActiveScoringDecisions,
@@ -52,13 +53,14 @@ export class ScoringDecisionProjector {
     let classificationCode: ScoringClassificationCode | null = null;
 
     for (const decision of active) {
-      if (decision.type === 'DISQUALIFICATION') {
+      const effect = scoringDecisionEffect(decision.type);
+      if (effect === 'DISQUALIFICATION') {
         classificationCode = decision.classificationCode;
         applications.push({ decisionId: decision.id, seriesIndex: null, shotIndex: null });
         continue;
       }
 
-      if (decision.type === 'DEDUCTION') {
+      if (effect === 'DEDUCTION') {
         if (decision.applicationPolicy === 'RESULT_TOTAL' && decision.pointsX10 !== null) {
           totalOnlyDeduction += decision.pointsX10;
           applications.push({ decisionId: decision.id, seriesIndex: null, shotIndex: null });
@@ -82,7 +84,7 @@ export class ScoringDecisionProjector {
         continue;
       }
 
-      if (decision.type === 'ANNUL_SHOT' || decision.type === 'MARK_MISS') {
+      if (effect === 'ZERO_SHOT') {
         const seriesIndex = decision.seriesIndex;
         const shotIndex = decision.shotIndex;
         if (
