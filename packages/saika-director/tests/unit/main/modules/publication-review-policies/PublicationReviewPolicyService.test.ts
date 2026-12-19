@@ -94,11 +94,15 @@ describe('Event publication review policies', () => {
     expect(h.service.get(otherEventId, resultScope).effectiveSettings.requireIncidentReports).toBe(false);
     const blocker = new OptionalResultPublicationBlocker(
       { getIssues: () => ['Incident report missing'] },
-      (id, scope) => h.service.get(id, scope).effectiveSettings.requireIncidentReports,
+      'requireIncidentReports',
     );
-    expect(await blocker.getIssues(eventId, resultScope)).toEqual(['Incident report missing']);
-    expect(await blocker.getIssues(eventId, 'FINAL')).toEqual([]);
-    expect(await blocker.getIssues(otherEventId, resultScope)).toEqual([]);
+    expect(
+      await blocker.getIssues(eventId, resultScope, h.service.get(eventId, resultScope).effectiveSettings),
+    ).toEqual(['Incident report missing']);
+    expect(await blocker.getIssues(eventId, 'FINAL', h.service.get(eventId, 'FINAL').effectiveSettings)).toEqual([]);
+    expect(
+      await blocker.getIssues(otherEventId, resultScope, h.service.get(otherEventId, resultScope).effectiveSettings),
+    ).toEqual([]);
 
     h.service.save({ ...h.request(), mode: 'INHERIT' });
     const inheritedApproval = h.service.approvalRevision(eventId, resultScope);

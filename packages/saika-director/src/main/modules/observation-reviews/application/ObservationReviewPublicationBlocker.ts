@@ -1,14 +1,17 @@
-import type { ResultScope } from '@/shared/ipc/contracts';
+import type { ResultPublicationReviewSettingsDto, ResultScope } from '@/shared/ipc/contracts';
 import type { IResultPublicationBlocker } from '@/main/modules/result-publication';
 import type { ObservationReviewService } from './ObservationReviewService';
 
 export class ObservationReviewPublicationBlocker implements IResultPublicationBlocker {
-  constructor(
-    private readonly reviews: Pick<ObservationReviewService, 'listEvent'>,
-    private readonly requireAll: (eventId: string, scope: ResultScope) => boolean = () => true,
-  ) {}
-  getIssues(eventId: string, scope: ResultScope) {
-    const all = this.requireAll(eventId, scope);
+  constructor(private readonly reviews: Pick<ObservationReviewService, 'listEvent'>) {}
+  getIssues(
+    eventId: string,
+    scope: ResultScope,
+    settings: Pick<ResultPublicationReviewSettingsDto, 'requireObservationReviews'> = {
+      requireObservationReviews: true,
+    },
+  ) {
+    const all = settings.requireObservationReviews;
     return this.reviews
       .listEvent(eventId, scope)
       .filter(
