@@ -12,7 +12,9 @@ import {
 import {
   isTransferSettled,
   type IReserveTransferRepository,
-  type ReserveTransferOperation,
+  type TransferRecord,
+  type BundleOperation,
+  type ResumeOperation,
 } from '../domain/IReserveTransferRepository';
 import type { IReserveTransferTransport, ReserveTransferGrant } from '../domain/IReserveTransferTransport';
 
@@ -103,7 +105,7 @@ export class ReserveLaneTransferService {
       const saved = this.repository.entries(grant.transferId).find((entry) => entry.operation === 'RESUME_AUTHORIZED');
       if (saved && canonicalJson(saved.detail) !== canonicalJson(grant))
         throw new Error('Retry the recorded resume grant without changing it');
-      if (!saved) this.append(grant.transferId, 'RESUME_AUTHORIZED', grant);
+      if (!saved) this.append(grant.transferId, { operation: 'RESUME_AUTHORIZED', detail: grant });
       await this.step(grant.transferId, 'RESUMED', () =>
         this.transport.resume({
           competitionId: bundle.request.competitionId,
@@ -148,7 +150,10 @@ export class ReserveLaneTransferService {
           (entry) =>
             entry.operation === 'TARGET_STAGED' ||
             (entry.operation === 'ATTEMPTED' &&
-              (entry.detail as { operation?: string })?.operation === 'TARGET_STAGED'),
+              entry.detail !== null &&
+              typeof entry.detail === 'object' &&
+              'operation' in entry.detail &&
+              entry.detail.operation === 'TARGET_STAGED'),
         );
         if (targetContacted)
           await this.step(input.id, 'TARGET_CANCELLED', () =>
@@ -159,7 +164,8 @@ export class ReserveLaneTransferService {
             }),
           );
       }
-      if (!entries.some((entry) => entry.operation === 'CANCELLED')) this.append(input.id, 'CANCELLED', input);
+      if (!entries.some((entry) => entry.operation === 'CANCELLED'))
+        this.append(input.id, { operation: 'CANCELLED', detail: input });
     });
   }
   private bundle(id: string): ReserveLaneTransferBundle | null {
@@ -180,25 +186,38 @@ export class ReserveLaneTransferService {
     if (!this.repository.entries(id).some((entry) => entry.operation === 'TARGET_ACTIVE'))
       throw new Error('Complete the state transfer before resume');
   }
-  private append(id: string, operation: ReserveTransferOperation, detail: unknown) {
+  private append(id: string, record: TransferRecord) {
     this.repository.append({
       id: crypto.randomUUID(),
       transferId: id,
-      operation,
-      detail: detail ?? null,
+      ...record,
       recordedAt: new Date().toISOString(),
     });
   }
-  private async step<T>(id: string, operation: ReserveTransferOperation, action: () => Promise<T>): Promise<T> {
+
+  private async step(
+    id: string,
+    ...[operation, action]:
+      | [BundleOperation, () => Promise<ReserveLaneTransferBundle>]
+      | { [O in ResumeOperation]: [O, () => Promise<void>] }[ResumeOperation]
+  ): Promise<unknown> {
     const saved = this.repository.entries(id).find((entry) => entry.operation === operation);
-    if (saved) return saved.detail as T;
-    this.append(id, 'ATTEMPTED', { operation });
+    if (saved) return saved.detail;
+    this.append(id, { operation: 'ATTEMPTED', detail: { operation } });
     try {
-      const result = await action();
-      this.append(id, operation, result);
-      return result;
+      if (operation === 'RESUMED' || operation === 'MATCH_RESUMED') {
+        await action();
+        this.append(id, { operation, detail: null });
+        return;
+      }
+      const detail = await action();
+      this.append(id, { operation, detail });
+      return detail;
     } catch (error) {
-      this.append(id, 'FAILED', { operation, reason: error instanceof Error ? error.message : String(error) });
+      this.append(id, {
+        operation: 'FAILED',
+        detail: { operation, reason: error instanceof Error ? error.message : String(error) },
+      });
       throw error;
     }
   }

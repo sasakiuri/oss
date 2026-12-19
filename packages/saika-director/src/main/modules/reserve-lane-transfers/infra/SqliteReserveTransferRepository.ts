@@ -3,7 +3,11 @@ import type Database from 'better-sqlite3';
 
 import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 
-import type { IReserveTransferRepository, ReserveTransferEntry } from '../domain/IReserveTransferRepository';
+import type {
+  IReserveTransferRepository,
+  ReserveTransferEntry,
+  TransferRecord,
+} from '../domain/IReserveTransferRepository';
 
 export class SqliteReserveTransferRepository implements IReserveTransferRepository {
   constructor(private readonly db: Database.Database) {}
@@ -29,7 +33,7 @@ export class SqliteReserveTransferRepository implements IReserveTransferReposito
       .all(id)
       .map((row) => JSON.parse((row as { entry_json: string }).entry_json) as ReserveTransferEntry);
   }
-  append(entry: ReserveTransferEntry) {
+  append(entry: ReserveTransferEntry & TransferRecord) {
     this.db
       .prepare('INSERT INTO reserve_lane_transfer_events (id, transfer_id, operation, entry_json) VALUES (?, ?, ?, ?)')
       .run(entry.id, entry.transferId, entry.operation, JSON.stringify(entry));
