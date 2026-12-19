@@ -254,7 +254,7 @@ export class DirectorMqttService {
     if (!this.state.getLane(laneId)) throw new Error(`Lane not found: ${laneId}`);
     const directorSentAt = new Date();
     const command = this.commands.command('probe-clock', { directorSentAt: directorSentAt.toISOString() });
-    const result = await this.commands.publishLaneCommand(laneId, 'probe-clock', command);
+    const result = await this.commands.publishLaneCommand(laneId, command);
     return this.readiness.recordClockProbe(laneId, directorSentAt, result);
   }
 

@@ -178,14 +178,14 @@ export class CompetitionMembershipCommands {
     this.requireAthleteAssignmentAllowed(competitionId);
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const command = this.commands.command('assign-athlete', { athlete });
-    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'assign-athlete', command);
+    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, command);
   }
 
   async resetSession({ competitionId, laneId, reason }: ResetSessionInput): Promise<CommandExecutionResult> {
     this.competitions.requireCompetitionPhase(competitionId, 'NOT_STARTED', 'reset a session');
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const command = this.commands.command('reset-session', { ...(reason ? { reason } : {}) });
-    const result = await this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'reset-session', command);
+    const result = await this.commands.publishCompetitionLaneCommand(competitionId, laneId, command);
     const scopedResult: CommandExecutionResult = { ...result, competitionId };
     this.context.onResult(scopedResult);
     if (result.success) this.context.clearCompetitionShotHistory(competitionId, laneId);
@@ -203,8 +203,8 @@ export class CompetitionMembershipCommands {
       laneIds,
       async (laneId) => {
         const command = this.commands.command(action, { competitionId });
-        commandIds.set(laneId, command.commandId);
-        return this.commands.publishLaneCommand(laneId, action, command);
+        commandIds.set(laneId, command.payload.commandId);
+        return this.commands.publishLaneCommand(laneId, command);
       },
       (laneId, error) => {
         const result = createLaneCommandFailure({
