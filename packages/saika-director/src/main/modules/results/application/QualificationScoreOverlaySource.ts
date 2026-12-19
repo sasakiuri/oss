@@ -36,6 +36,23 @@ export function qualificationScoreSourceDigest(result: Result): string {
   });
 }
 
+// Preserve a missing shot's score and series without borrowing another shot's identity or inner ten.
+export function missingQualificationEvidence(
+  layout: QualificationSeriesLayout,
+  index: number,
+  scoreX10: number,
+): RankingShotEvidence {
+  return {
+    shotId: null,
+    ringScore: Math.floor(scoreX10 / 10),
+    decimalScore: null,
+    innerTen: null,
+    seriesIndex: layout.irregular
+      ? Math.floor(index / layout.evenShare)
+      : seriesIndexOfShot(layout.seriesShotCounts, index),
+  };
+}
+
 /** The filed scores with the active score overlays applied, and the source digest the overlays are bound to. */
 export function applyQualificationScoreOverlays(
   result: Result,
@@ -44,7 +61,12 @@ export function applyQualificationScoreOverlays(
 ) {
   const shotsX10 = result.shots.map((shot) => Math.round(shot * 10));
   const seriesScoresX10 = result.seriesScores.map((score) => Math.round(score * 10));
-  const rankingShots = [...result.rankingShots];
+  const filedRankingShots = result.rankingShots.flatMap((shot, index) => {
+    if (shot !== null) return [shot];
+    const score = shotsX10[index];
+    return score === undefined ? [] : [missingQualificationEvidence(layout, index, score)];
+  });
+  const rankingShots = [...filedRankingShots];
   const issues: string[] = [];
   const ids: string[] = [];
   const remarks: string[] = [];
@@ -79,17 +101,21 @@ export function applyQualificationScoreOverlays(
     // Preserve slots even when source evidence was incomplete.
     while (rankingShots.length < shotsX10.length) {
       const index = rankingShots.length;
-      rankingShots.push({
-        shotId: null,
-        ringScore: Math.floor(shotsX10[index]! / 10),
-        decimalScore: null,
-        innerTen: null,
-        seriesIndex: seriesIndexOfShot(seriesShotCounts, index),
-      });
+      rankingShots.push(missingQualificationEvidence(layout, index, shotsX10[index]!));
     }
     rankingShots.splice(start, seriesSize, ...overlay.rankingShots);
     ids.push(overlay.id);
     remarks.push(overlay.publicRemark);
   }
-  return { sourceDigest, totalScoreX10, seriesScoresX10, shotsX10, rankingShots, issues, ids, remarks };
+  return {
+    sourceDigest,
+    totalScoreX10,
+    seriesScoresX10,
+    shotsX10,
+    filedRankingShots,
+    rankingShots,
+    issues,
+    ids,
+    remarks,
+  };
 }

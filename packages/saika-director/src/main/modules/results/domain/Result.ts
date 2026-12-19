@@ -20,7 +20,8 @@ export interface ResultFields {
   readonly sourceCompetitionId: string | null;
   readonly familyName: string;
   readonly sourceLaneId: string | null;
-  readonly rankingShots: readonly RankingShotEvidence[];
+  /** A null slot preserves the position of unreadable filed evidence. */
+  readonly rankingShots: readonly (RankingShotEvidence | null)[];
 }
 
 /** The fields a caller may leave out: the source, the family name (the player name) and the shot evidence. */
@@ -38,7 +39,9 @@ export class Result extends frozenRecord<ResultFields>() {
       ...fields,
       seriesScores: Object.freeze([...fields.seriesScores]),
       shots: Object.freeze([...fields.shots]),
-      rankingShots: Object.freeze(fields.rankingShots.map((shot) => Object.freeze({ ...shot }))),
+      rankingShots: Object.freeze(
+        fields.rankingShots.map((shot) => (shot === null ? null : Object.freeze({ ...shot }))),
+      ),
     });
   }
 

@@ -310,6 +310,80 @@ describe('SqliteResultRepository', () => {
     expect(() => repository.findById(original.id.value)).toThrow('invalid stored series');
   });
 
+  it.each([
+    { damaged: null, held: false },
+    { damaged: { shotId: 'original', innerTen: 'unknown' }, held: false },
+    { damaged: { original: 'retained' }, held: true },
+  ])('keeps the position and original evidence of a damaged ranking shot (%j)', ({ damaged, held }) => {
+    const db = database!;
+    const definition = competitionTypeFromRulePack(ISSF_2026_RFPM);
+    const registry = new CompetitionTypeRegistry();
+    registry.registerStrategy(new IssfStandardStrategy());
+    registry.register(definition);
+    const repository = createResultStorage(db).resultRepository;
+    const shots = Array<number>(60).fill(10);
+    shots[4] = 8;
+    shots[5] = 9;
+    if (held) shots[59] = 10.5;
+    const original = Result.create({
+      id: ResultId.generate(),
+      eventId: EventId.create(EVENT_ID),
+      participantId: ParticipantId.create(FIRST_PARTICIPANT_ID),
+      playerName: 'Athlete',
+      affiliation: 'Team',
+      totalScore: 597,
+      seriesScores: [48, 49, ...Array<number>(10).fill(50)],
+      shots,
+      relayNumber: 2,
+      status: 'confirmed',
+      format: definition.resultFormat,
+      sourceCompetitionId: FIRST_COMPETITION_ID,
+    });
+    repository.save(original);
+    const evidence = shots.map((score, index) => ({
+      shotId: 'shot-' + index,
+      ringScore: score,
+      decimalScore: score,
+      innerTen: score === 10,
+      seriesIndex: Math.floor(index / 5),
+      ...(index === 6 ? { scoreConflict: true } : {}),
+    }));
+    const stored = JSON.stringify([...evidence.slice(0, 5), damaged, ...evidence.slice(6)], null, 2);
+    db.prepare('UPDATE results SET ranking_shots_detail=? WHERE id=?').run(stored, original.id.value);
+    const reader = new QualificationResultsReader(
+      eventsOf(definition),
+      repository,
+      { findByEventId: () => [] },
+      registry,
+      {
+        findByEventId: () => [
+          Participant.create(original.participantId, original.eventId, original.playerName, original.affiliation),
+        ],
+      },
+      noResultClassificationOverlays,
+      noQualificationScoreOverlays,
+      noResultScoreCorrections,
+    );
+    const { result, display } = reader.getProjectionsByEvent(EVENT_ID)[0]!;
+    expect(display.shots.slice(4, 7).map((shot) => [shot.score, shot.sourceShotId])).toEqual([
+      [8, 'shot-4'],
+      [9, null],
+      [10, 'shot-6'],
+    ]);
+    expect(display.rankingShots.slice(4, 7)).toEqual([
+      evidence[4],
+      { shotId: null, ringScore: 9, decimalScore: null, innerTen: null, seriesIndex: 1 },
+      evidence[6],
+    ]);
+    expect(result.projectionIssues).toContainEqual(expect.stringContaining('conflicting EST'));
+    const loaded = repository.findById(original.id.value)!;
+    repository.replaceByCompetitionId(EVENT_ID, 2, FIRST_COMPETITION_ID, [loaded]);
+    expect(db.prepare('SELECT ranking_shots_detail FROM results WHERE id=?').pluck().get(original.id.value)).toBe(
+      stored,
+    );
+    expect(reader.getByEvent(EVENT_ID)[0]!.revision).toBe(result.revision);
+  });
+
   it('projects a last-series RFPM decision after DB reload and flags truncated legacy evidence', async () => {
     const definition = competitionTypeFromRulePack(ISSF_2026_RFPM);
     const registry = new CompetitionTypeRegistry();

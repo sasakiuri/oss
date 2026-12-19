@@ -17,7 +17,7 @@ export class ProjectedQualificationResult {
     private readonly strategy: CompetitionTypeStrategy,
     private readonly format: ResultFormat,
     readonly entryStatus: ParticipantEntryStatus,
-    private readonly sourceRankingShots: readonly RankingShotEvidence[] = source.rankingShots,
+    private readonly sourceRankingShots: readonly RankingShotEvidence[],
     private readonly sourceShots: readonly number[] = source.shots,
   ) {}
 
