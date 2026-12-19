@@ -290,7 +290,7 @@ export function enroll(
           now,
         );
   }
-  let terms;
+  let terms, assignment;
   if (action === 'issue') {
     for (const key of ['grantId', 'principalId']) validateRecord('Id', request[key]);
     for (const key of ['validFrom', 'validUntil']) validateRecord('Timestamp', request[key]);
@@ -313,7 +313,8 @@ export function enroll(
         'authorizationRef',
       ].map((key) => [key, request[key]]),
     );
-    Object.assign(terms, grantTerms(request));
+    assignment = grantTerms(request);
+    Object.assign(terms, assignment);
     if (
       ownerBindingFields.some(
         (field) => terms[field] && (terms[field].nodeId !== config.nodeId || terms[field].epoch !== config.ownerEpoch),
@@ -346,9 +347,11 @@ export function enroll(
       return 'revoked';
     }
     if (entry) {
-      const storedTerms = { ...entry, ...grantTerms(entry) };
+      const storedAssignment = grantTerms(entry);
+      const storedTerms = { ...entry, ...storedAssignment };
       if (
         entry.revokedAt ||
+        !isDeepStrictEqual(storedAssignment, assignment) ||
         ['resultOwner', ...ownerBindingFields].some((field) => !isDeepStrictEqual(entry[field], terms[field])) ||
         Object.entries(terms).some(([key, value]) => !isDeepStrictEqual(storedTerms[key], value))
       ) {
