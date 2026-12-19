@@ -66,6 +66,8 @@ import type { MqttSettings } from '@/shared/ipc/contracts';
 
 import { buildSession } from '../../../helpers/factories';
 import {
+  createMockCompetitionRepository,
+  createMockSessionRepository,
   createMockSettingsStore,
   createMockStartup,
   createMockStorage,
@@ -134,29 +136,6 @@ function createMockQueryBus(): QueryBus {
   } as unknown as QueryBus;
 }
 
-function createMockCompetitionRepository(): ICompetitionRepository {
-  return {
-    save: vi.fn(),
-    findById: vi.fn(),
-    findBySessionId: vi.fn(),
-    findActive: vi.fn().mockResolvedValue(null),
-    delete: vi.fn(),
-  };
-}
-
-function createMockSessionRepository(): ISessionRepository {
-  return {
-    save: vi.fn(),
-    saveShot: vi.fn(),
-    saveReset: vi.fn(),
-    readResetEpoch: vi.fn().mockResolvedValue(null),
-    findById: vi.fn().mockResolvedValue(null),
-    findAll: vi.fn().mockResolvedValue([]),
-    delete: vi.fn(),
-    findActive: vi.fn().mockResolvedValue(null),
-  };
-}
-
 function createMockInterruptionControl(): ICompetitionInterruptionControl {
   return {
     pause: vi.fn(),
@@ -217,7 +196,8 @@ describe('mqtt.module', () => {
     };
     commandBus = createMockCommandBus();
     queryBus = createMockQueryBus();
-    competitionRepository = createMockCompetitionRepository();
+    competitionRepository = createMockCompetitionRepository('unconfigured');
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(null);
     timerService = createMockTimerService();
     competitionInterruptionControl = createMockInterruptionControl();
     competitionShootOffControl = {

@@ -7,6 +7,7 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { buildCompetitionState } from '../../../../../helpers/factories';
+import { createMockCompetitionRepository, createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createFinishCompetitionHandler', () => {
   let mockCompetitionRepo: ICompetitionRepository;
@@ -14,24 +15,9 @@ describe('createFinishCompetitionHandler', () => {
   let mockEventBus: IEventBus;
 
   beforeEach(() => {
-    mockCompetitionRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockCompetitionRepo = createMockCompetitionRepository('unconfigured');
 
-    mockSessionRepo = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepo = createMockSessionRepository('unconfigured');
 
     mockEventBus = {
       emit: vi.fn(),

@@ -82,16 +82,16 @@ export function createMockMqttClient(): IMqttClientService {
   };
 }
 
-export function createMockSessionRepository(): ISessionRepository {
+export function createMockSessionRepository(reads: 'empty' | 'unconfigured' = 'empty'): ISessionRepository {
   return {
     save: vi.fn(),
     saveShot: vi.fn(),
     saveReset: vi.fn(),
     readResetEpoch: vi.fn().mockResolvedValue(null),
-    findById: vi.fn().mockResolvedValue(null),
-    findAll: vi.fn().mockResolvedValue([]),
+    findById: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
+    findAll: reads === 'empty' ? vi.fn().mockResolvedValue([]) : vi.fn(),
     delete: vi.fn(),
-    findActive: vi.fn().mockResolvedValue(null),
+    findActive: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
   };
 }
 
@@ -151,12 +151,12 @@ export function createMockConnectionRepository(): IConnectionRepository {
   };
 }
 
-export function createMockCompetitionRepository(): ICompetitionRepository {
+export function createMockCompetitionRepository(reads: 'empty' | 'unconfigured' = 'empty'): ICompetitionRepository {
   return {
     save: vi.fn(),
-    findById: vi.fn().mockResolvedValue(null),
-    findBySessionId: vi.fn().mockResolvedValue(null),
-    findActive: vi.fn().mockResolvedValue(null),
+    findById: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
+    findBySessionId: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
+    findActive: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
     delete: vi.fn(),
   };
 }

@@ -14,6 +14,8 @@ import type { LocalStorageAdapter } from '@/main/modules/settings/infra/LocalSto
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import type { ScoreSheetDto } from '@/shared/ipc/contracts';
 
+import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+
 /** The shots of every printed series in print order, each with its series number. */
 function allShotsOf(sheet: ScoreSheetDto) {
   return sheet.series.flatMap((series) => series.shots.map((shot) => ({ ...shot, seriesNumber: series.number })));
@@ -29,16 +31,7 @@ describe('createGetScoreSheetHandler', () => {
   let mockStorage: LocalStorageAdapter;
 
   beforeEach(() => {
-    mockSessionRepo = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepo = createMockSessionRepository('unconfigured');
 
     mockStorage = {
       get: vi.fn().mockReturnValue({ laneNumber: 5 }),

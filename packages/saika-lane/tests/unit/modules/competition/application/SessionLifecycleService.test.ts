@@ -7,22 +7,15 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import { Session } from '@/main/modules/session/domain/Session';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import { createMockSessionRepository } from '../../../../helpers/mockDependencies';
+
 describe('SessionLifecycleService', () => {
   let mockSessionRepo: ISessionRepository;
   let mockEventBus: IEventBus;
   let service: SessionLifecycleService;
 
   beforeEach(() => {
-    mockSessionRepo = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepo = createMockSessionRepository('unconfigured');
     mockEventBus = {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),

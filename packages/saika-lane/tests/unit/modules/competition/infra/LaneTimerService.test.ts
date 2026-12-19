@@ -8,7 +8,7 @@ import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerServ
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { buildCompetitionState } from '../../../../helpers/factories';
-import { createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockCompetitionRepository, createMockStorage } from '../../../../helpers/mockDependencies';
 
 // createLogger mock
 const logger = vi.hoisted(() => ({
@@ -29,13 +29,7 @@ describe('LaneTimerService', () => {
   beforeEach(() => {
     vi.useFakeTimers();
 
-    mockCompetitionRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockCompetitionRepo = createMockCompetitionRepository('unconfigured');
     mockEventBus = {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),

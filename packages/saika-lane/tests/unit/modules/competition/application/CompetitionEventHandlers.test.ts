@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockLogger = {
@@ -28,6 +29,7 @@ import type { PhaseChangedEvent, ShotRecordedEvent } from '@/main/shared-infra/e
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { buildCompetitionState } from '../../../../helpers/factories';
+import { createMockCompetitionRepository } from '../../../../helpers/mockDependencies';
 
 describe('createShotRecordedHandler', () => {
   const matchShotEvent = {
@@ -41,13 +43,7 @@ describe('createShotRecordedHandler', () => {
   let mockEventBus: IEventBus;
 
   beforeEach(() => {
-    mockRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockRepo = createMockCompetitionRepository('unconfigured');
     mockEventBus = {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),
@@ -217,13 +213,7 @@ describe('createPhaseChangedHandler', () => {
       stop: vi.fn(),
       isStageTimerRunning: vi.fn(() => false),
     };
-    mockRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockRepo = createMockCompetitionRepository('unconfigured');
   });
 
   function makePhaseChangedEvent(newPhase: string, aggregateId = 'comp-1'): PhaseChangedEvent {
@@ -360,13 +350,8 @@ describe('createTimedTargetSequenceChangedHandler', () => {
       .advanceToNextStage()
       .startNextSeries()
       .recordShotInSeries();
-    const mockRepo = {
-      save: vi.fn(),
-      findById: vi.fn().mockResolvedValue(active),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    } satisfies ICompetitionRepository;
+    const mockRepo = createMockCompetitionRepository('unconfigured');
+    vi.mocked(mockRepo.findById).mockResolvedValue(active);
     const mockEventBus = {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),
@@ -420,13 +405,8 @@ describe('createTimedTargetSequenceChangedHandler', () => {
       .expireTimer()
       .advanceToNextStage()
       .startNextSeries();
-    const mockRepo = {
-      save: vi.fn(),
-      findById: vi.fn().mockResolvedValue(active),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    } satisfies ICompetitionRepository;
+    const mockRepo = createMockCompetitionRepository('unconfigured');
+    vi.mocked(mockRepo.findById).mockResolvedValue(active);
     const mockEventBus = {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),
@@ -445,13 +425,7 @@ describe('createTimedTargetSequenceChangedHandler', () => {
   });
 
   it('ignores an isolated MATCH acquisition owned by another workflow', async () => {
-    const mockRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    } satisfies ICompetitionRepository;
+    const mockRepo = createMockCompetitionRepository('unconfigured');
     const mockEventBus = {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),

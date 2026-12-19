@@ -12,7 +12,11 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
+import {
+  createMockCompetitionRepository,
+  createMockEventBus,
+  createMockMqttClient,
+} from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -64,13 +68,9 @@ describe('LaneCompetitionStatePublisher', () => {
     mqttClient = createMockMqttClient();
     eventBus = createMockEventBus();
     laneIdentity = { laneId: () => 'lane-uuid-123' };
-    competitionRepository = {
-      save: vi.fn(),
-      findById: vi.fn().mockResolvedValue(mockCompetition),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(mockCompetition),
-      delete: vi.fn(),
-    };
+    competitionRepository = createMockCompetitionRepository('unconfigured');
+    vi.mocked(competitionRepository.findById).mockResolvedValue(mockCompetition);
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(mockCompetition);
     publisher = new LaneCompetitionStatePublisher(mqttClient, eventBus, laneIdentity, competitionRepository);
   });
 

@@ -14,7 +14,12 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
+import {
+  createMockCompetitionRepository,
+  createMockSessionRepository,
+  createMockEventBus,
+  createMockMqttClient,
+} from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -85,24 +90,13 @@ describe('CompetitionShotPublisher', () => {
     mqttClient = createMockMqttClient();
     eventBus = createMockEventBus();
     laneIdentity = { laneId: () => 'lane-uuid' };
-    competitionRepository = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(mockCompetition),
-      delete: vi.fn(),
-    };
+    competitionRepository = createMockCompetitionRepository('unconfigured');
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(mockCompetition);
     sessionRepository = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
+      ...createMockSessionRepository(),
       findById: vi.fn(
         async () => ({ allShots: [(vi.mocked(eventBus.emit).mock.lastCall![0] as ShotRecordedEvent).shot] }) as never,
       ),
-      findAll: vi.fn().mockResolvedValue([]),
-      delete: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(null),
     };
     ownedElsewhere = new Set();
     new CompetitionShotPublisher(

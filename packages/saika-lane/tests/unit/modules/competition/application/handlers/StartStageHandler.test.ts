@@ -7,6 +7,7 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { buildCompetitionState } from '../../../../../helpers/factories';
+import { createMockCompetitionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createStartStageHandler', () => {
   let mockCompetitionRepo: ICompetitionRepository;
@@ -14,13 +15,7 @@ describe('createStartStageHandler', () => {
   let mockEventBus: IEventBus;
 
   beforeEach(() => {
-    mockCompetitionRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockCompetitionRepo = createMockCompetitionRepository('unconfigured');
     mockSessionLifecycle = {
       rotateSession: vi.fn().mockResolvedValue('new-session-id'),
     } as unknown as SessionLifecycleService;
