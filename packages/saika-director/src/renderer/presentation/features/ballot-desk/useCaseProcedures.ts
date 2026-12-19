@@ -103,7 +103,7 @@ export function useCaseProcedures(session: BallotSession) {
         setRecord(null);
         setReview(null);
         setOperation(null);
-        cases.update(() => []);
+        cases.clear();
         await list(null);
       }),
     moreCases: () => run(() => list(cases.next)),
