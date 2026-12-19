@@ -31,34 +31,34 @@ export function useAthleteSanctionsWorkspace(championshipId: string) {
     synchronize: (input) =>
       perform(async () => {
         const result = unwrap(await athleteSanctionsService.synchronizeIssfIdentities(input));
-        workspace.set(result.workspace);
+        workspace.setNewest(result.workspace);
         return `${result.identitiesCreated} identity record(s) created; ${result.participantsLinked} event entry link(s) added.`;
       }),
     createIdentity: (input) =>
       perform(async () => {
-        workspace.set(unwrap(await athleteSanctionsService.createIdentity(input)));
+        workspace.setNewest(unwrap(await athleteSanctionsService.createIdentity(input)));
         return 'Manual championship identity created.';
       }),
     linkParticipant: (input) =>
       perform(async () => {
-        workspace.set(unwrap(await athleteSanctionsService.linkParticipant(input)));
+        workspace.setNewest(unwrap(await athleteSanctionsService.linkParticipant(input)));
         return input.correctsLinkId
           ? 'Identity link correction recorded.'
           : 'Event entry linked to the championship identity.';
       }),
     unlinkParticipant: (input) =>
       perform(async () => {
-        workspace.set(unwrap(await athleteSanctionsService.unlinkParticipant(input)));
+        workspace.setNewest(unwrap(await athleteSanctionsService.unlinkParticipant(input)));
         return 'Event entry link reversed. The audit history was retained.';
       }),
     imposeSanction: (input) =>
       perform(async () => {
-        workspace.set(unwrap(await athleteSanctionsService.imposeSanction(input)));
+        workspace.setNewest(unwrap(await athleteSanctionsService.imposeSanction(input)));
         return `${input.classificationCode} recorded. Review the affected results again.`;
       }),
     revokeSanction: (input) =>
       perform(async () => {
-        workspace.set(unwrap(await athleteSanctionsService.revokeSanction(input)));
+        workspace.setNewest(unwrap(await athleteSanctionsService.revokeSanction(input)));
         return 'Sanction revoked. The revocation and original decision remain in the audit history.';
       }),
   };
