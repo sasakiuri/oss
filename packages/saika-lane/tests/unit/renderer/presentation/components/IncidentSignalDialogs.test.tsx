@@ -65,6 +65,7 @@ interface DialogCase {
   clear: keyof typeof mqtt;
   idle: object;
   active: object;
+  options: [string, string][];
   textarea: string;
   declareButton: string;
   declaring: string;
@@ -80,6 +81,14 @@ const cases: DialogCase[] = [
     Dialog: RangeOfficerRequestControl,
     get: 'getRangeOfficerRequest',
     declare: 'requestRangeOfficer',
+    options: [
+      ['ASSISTANCE', 'General assistance'],
+      ['EQUIPMENT', 'Equipment'],
+      ['TARGET', 'Target'],
+      ['SCORING', 'Scoring'],
+      ['SAFETY', 'Safety concern'],
+      ['OTHER', 'Other'],
+    ],
     clear: 'clearRangeOfficerRequest',
     idle: { ...base, status: 'CLEARED', requestId: null, category: null, requestedAt: null },
     active: {
@@ -101,6 +110,7 @@ const cases: DialogCase[] = [
     Dialog: QualificationMalfunctionSignalControl,
     get: 'getQualificationMalfunctionSignal',
     declare: 'declareQualificationMalfunction',
+    options: [],
     clear: 'clearQualificationMalfunctionSignal',
     idle: { ...base, status: 'CLEARED', signalId: null, context: null, signalledAt: null },
     active: { ...base, status: 'ACTIVE', signalId, context, signalledAt: '2026-09-04T00:00:00.000Z' },
@@ -116,6 +126,13 @@ const cases: DialogCase[] = [
     Dialog: EstComplaintSignalControl,
     get: 'getEstComplaintSignal',
     declare: 'declareEstComplaint',
+    options: [
+      ['SHOT_VALUE', 'Displayed shot value'],
+      ['SHOT_NOT_REGISTERED', 'Shot missing or unexpected zero'],
+      ['TARGET_FAILURE', 'Target failure'],
+      ['TARGET_MEDIA_ADVANCE', 'Paper or rubber strip advance'],
+      ['OTHER', 'Other EST issue'],
+    ],
     clear: 'clearEstComplaintSignal',
     idle: { ...base, status: 'CLEARED', signalId: null, issue: null, context: null, signalledAt: null },
     active: {
@@ -166,6 +183,25 @@ describe.each(cases)('$name dialog', (dialog) => {
     mqtt[dialog.declare].mockResolvedValue(dialog.active);
     mqtt[dialog.clear].mockResolvedValue(dialog.idle);
   });
+
+  it('preserves the message limit, choices and initial selection', async () => {
+    render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
+    expect(await screen.findByLabelText(dialog.textarea)).toHaveAttribute('maxlength', '500');
+    const options = screen.queryAllByRole('option').map((option) => [option.getAttribute('value'), option.textContent]);
+    expect(options).toEqual(dialog.options);
+    expect(screen.queryByRole<HTMLSelectElement>('combobox')?.value).toBe(dialog.options[0]?.[0]);
+  });
+
+  if (dialog.declare === 'requestRangeOfficer') {
+    it('shows the warning only while Safety concern is selected', async () => {
+      render(<Dialog isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
+      const select = await screen.findByRole('combobox');
+      fireEvent.change(select, { target: { value: 'SAFETY' } });
+      expect(screen.getByText(/does not issue a STOP/)).toBeVisible();
+      fireEvent.change(select, { target: { value: 'OTHER' } });
+      expect(screen.queryByText(/does not issue a STOP/)).toBeNull();
+    });
+  }
 
   it('reads the signal on mount and each time it opens', async () => {
     const props = { onClose: vi.fn(), onActiveChange: vi.fn() };
