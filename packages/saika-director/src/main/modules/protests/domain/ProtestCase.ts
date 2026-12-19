@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import { PROTEST_KINDS } from '@/shared/ipc/contracts/protests.contract';
 import { CASE_SCOPE_TYPES } from '@/shared/ipc/contracts/caseScope.schema';
@@ -23,25 +24,27 @@ export interface ProtestCaseProps {
   createdAt?: Date;
 }
 
-export class ProtestCase {
-  private constructor(
-    readonly id: string,
-    readonly scopeType: ProtestScopeType,
-    readonly scopeId: string,
-    readonly kind: ProtestKind,
-    readonly parentProtestId: string | null,
-    readonly subject: string,
-    readonly statement: string,
-    readonly lodgedBy: string,
-    readonly lodgedAt: Date,
-    readonly triggeringDecisionAt: Date | null,
-    readonly formReference: string | null,
-    readonly feePaidEuro: number | null,
-    readonly lateAcceptanceReason: string | null,
-    readonly openedBy: string,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this);
+interface ProtestCaseFields {
+  readonly id: string;
+  readonly scopeType: ProtestScopeType;
+  readonly scopeId: string;
+  readonly kind: ProtestKind;
+  readonly parentProtestId: string | null;
+  readonly subject: string;
+  readonly statement: string;
+  readonly lodgedBy: string;
+  readonly lodgedAt: Date;
+  readonly triggeringDecisionAt: Date | null;
+  readonly formReference: string | null;
+  readonly feePaidEuro: number | null;
+  readonly lateAcceptanceReason: string | null;
+  readonly openedBy: string;
+  readonly createdAt: Date;
+}
+
+export class ProtestCase extends frozenRecord<ProtestCaseFields>() {
+  private constructor(fields: ProtestCaseFields) {
+    super(fields);
   }
 
   static create(props: ProtestCaseProps): ProtestCase {
@@ -58,23 +61,25 @@ export class ProtestCase {
     ) {
       throw new Error('feePaidEuro must be a non-negative integer');
     }
-    return new ProtestCase(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      props.scopeType,
-      requiredText(props.scopeId, 'scopeId'),
-      props.kind,
+    return new ProtestCase({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      scopeType: props.scopeType,
+      scopeId: requiredText(props.scopeId, 'scopeId'),
+      kind: props.kind,
       parentProtestId,
-      requiredText(props.subject, 'subject'),
-      requiredText(props.statement, 'statement'),
-      requiredText(props.lodgedBy, 'lodgedBy'),
-      validDate(props.lodgedAt, 'lodgedAt'),
-      props.triggeringDecisionAt ? validDate(props.triggeringDecisionAt, 'triggeringDecisionAt') : null,
-      optionalText(props.formReference),
-      props.feePaidEuro ?? null,
-      optionalText(props.lateAcceptanceReason),
-      requiredText(props.openedBy, 'openedBy'),
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-    );
+      subject: requiredText(props.subject, 'subject'),
+      statement: requiredText(props.statement, 'statement'),
+      lodgedBy: requiredText(props.lodgedBy, 'lodgedBy'),
+      lodgedAt: validDate(props.lodgedAt, 'lodgedAt'),
+      triggeringDecisionAt: props.triggeringDecisionAt
+        ? validDate(props.triggeringDecisionAt, 'triggeringDecisionAt')
+        : null,
+      formReference: optionalText(props.formReference),
+      feePaidEuro: props.feePaidEuro ?? null,
+      lateAcceptanceReason: optionalText(props.lateAcceptanceReason),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+    });
   }
 
   static reconstruct(props: ProtestCaseProps & { id: string; createdAt: Date }): ProtestCase {

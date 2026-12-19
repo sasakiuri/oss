@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
   ATHLETE_IDENTITY_LINK_ENTRY_TYPES,
@@ -8,24 +9,26 @@ import { withoutReversed } from '@/main/domain/withoutReversed';
 export type AthleteIdentityLinkEntryType = (typeof ATHLETE_IDENTITY_LINK_ENTRY_TYPES)[number];
 export type AthleteIdentityLinkBasis = (typeof ATHLETE_IDENTITY_LINK_BASES)[number];
 
-export class AthleteIdentityLinkEntry {
-  private constructor(
-    readonly id: string,
-    readonly athleteIdentityId: string,
-    readonly participantId: string,
-    readonly eventIdSnapshot: string,
-    readonly eventNameSnapshot: string,
-    readonly playerNameSnapshot: string,
-    readonly issfIdSnapshot: string | null,
-    readonly entryType: AthleteIdentityLinkEntryType,
-    readonly linkBasis: AthleteIdentityLinkBasis,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-    readonly reversesLinkId: string | null,
-    readonly correctsLinkId: string | null,
-  ) {
-    Object.freeze(this);
+interface AthleteIdentityLinkEntryFields {
+  readonly id: string;
+  readonly athleteIdentityId: string;
+  readonly participantId: string;
+  readonly eventIdSnapshot: string;
+  readonly eventNameSnapshot: string;
+  readonly playerNameSnapshot: string;
+  readonly issfIdSnapshot: string | null;
+  readonly entryType: AthleteIdentityLinkEntryType;
+  readonly linkBasis: AthleteIdentityLinkBasis;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly recordedAt: Date;
+  readonly reversesLinkId: string | null;
+  readonly correctsLinkId: string | null;
+}
+
+export class AthleteIdentityLinkEntry extends frozenRecord<AthleteIdentityLinkEntryFields>() {
+  private constructor(fields: AthleteIdentityLinkEntryFields) {
+    super(fields);
   }
 
   static link(props: {
@@ -104,22 +107,22 @@ export class AthleteIdentityLinkEntry {
     if ((props.entryType === 'LINKED') !== (props.reversesLinkId === null)) {
       throw new Error('Only UNLINKED entries may reverse an athlete identity link');
     }
-    return new AthleteIdentityLinkEntry(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      requiredText(props.athleteIdentityId, 'athleteIdentityId'),
-      requiredText(props.participantId, 'participantId'),
-      requiredText(props.eventIdSnapshot, 'eventIdSnapshot'),
-      requiredText(props.eventNameSnapshot, 'eventNameSnapshot'),
-      requiredText(props.playerNameSnapshot, 'playerNameSnapshot'),
-      optionalText(props.issfIdSnapshot),
-      props.entryType,
-      props.linkBasis,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-      props.reversesLinkId ? requiredText(props.reversesLinkId, 'reversesLinkId') : null,
-      props.correctsLinkId ?? null,
-    );
+    return new AthleteIdentityLinkEntry({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      athleteIdentityId: requiredText(props.athleteIdentityId, 'athleteIdentityId'),
+      participantId: requiredText(props.participantId, 'participantId'),
+      eventIdSnapshot: requiredText(props.eventIdSnapshot, 'eventIdSnapshot'),
+      eventNameSnapshot: requiredText(props.eventNameSnapshot, 'eventNameSnapshot'),
+      playerNameSnapshot: requiredText(props.playerNameSnapshot, 'playerNameSnapshot'),
+      issfIdSnapshot: optionalText(props.issfIdSnapshot),
+      entryType: props.entryType,
+      linkBasis: props.linkBasis,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+      reversesLinkId: props.reversesLinkId ? requiredText(props.reversesLinkId, 'reversesLinkId') : null,
+      correctsLinkId: props.correctsLinkId ?? null,
+    });
   }
 }
 
