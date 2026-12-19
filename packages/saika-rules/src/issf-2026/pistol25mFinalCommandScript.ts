@@ -1,5 +1,7 @@
 import type {
   FinalCommandScriptCapability,
+  RuleStage,
+  FinalRankingCheckpoint,
   RuleCommandParticipantSelection,
   RuleCommandScriptStep,
   RuleCommandSeriesTarget,
@@ -7,11 +9,34 @@ import type {
 
 import { checkpoint, step, withEffect } from './commandScriptSteps';
 
-const FINAL_STAGE_ID = 'FINAL_SERIES';
-const FINAL_STAGE_INDEX = 1;
+function timedCourse(stages: readonly RuleStage[], checkpoints: readonly FinalRankingCheckpoint[]) {
+  const stageIndex = stages.findIndex((stage) => stage.phase === 'MATCH');
+  const stage = stages[stageIndex]!;
+  let shots = 0;
+  const matches = stage.series.map((series, seriesIndex) => {
+    shots += series.shots;
+    return {
+      target: { stageId: stage.id, stageIndex, seriesIndex },
+      programId: series.timedTargetProgramId!,
+      shotsPerParticipant: series.shots,
+      checkpoint: checkpoints.find((point) => point.afterMatchShot === shots),
+    };
+  });
+  // The sighting command addresses the first match series with the separate sighting program.
+  const sighting = {
+    target: matches[0]!.target,
+    programId: stage.sightingTimedTargetProgramId!,
+    shotsPerParticipant: matches[0]!.shotsPerParticipant,
+  };
+  return { sighting, matches, firstElimination: matches.findIndex((series) => series.checkpoint !== undefined) };
+}
 
 /** Official February 2026 command order for the 25m Pistol Women Final. */
-export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptCapability {
+export function buildIssf25mPistolWomenFinalCommandScript(
+  stages: readonly RuleStage[],
+  checkpoints: readonly FinalRankingCheckpoint[],
+): FinalCommandScriptCapability {
+  const { sighting, matches, firstElimination } = timedCourse(stages, checkpoints);
   const prefix = 'issf.2026.p25-final';
   const reference = '6.17.5';
   const main: RuleCommandScriptStep[] = [
@@ -58,8 +83,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
       ruleReference: reference,
       timing: { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -130 },
       purpose: 'SIGHTING',
-      programId: 'P25_FINAL_SIGHTING_RAPID_3_7',
-      target: target(0),
+      ...sighting,
       participantSelection: 'ALL_ACTIVE',
     }),
     step(prefix, 'sighting-attention', 'CRO', 'COMMAND', 'ATTENTION', reference, {
@@ -69,7 +93,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
     step(prefix, 'sighting-stop', 'CRO', 'COMMAND', 'STOP', reference, {
       mode: 'TIME_OR_ALL_SHOTS',
       durationSeconds: 58,
-      shotsPerParticipant: 5,
+      shotsPerParticipant: sighting.shotsPerParticipant,
     }),
     step(
       prefix,
@@ -82,9 +106,9 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
     ),
   ];
 
-  for (let seriesIndex = 0; seriesIndex < 10; seriesIndex += 1) {
+  for (const [seriesIndex, series] of matches.entries()) {
     const seriesNumber = seriesIndex + 1;
-    const last = seriesNumber === 10;
+    const last = seriesNumber === matches.length;
     main.push(
       timedStep({
         prefix,
@@ -96,8 +120,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
             ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -20 }
             : { mode: 'AFTER_PREVIOUS', delaySeconds: 15 },
         purpose: 'MATCH',
-        programId: 'P25_FINAL_MATCH_RAPID_3_7',
-        target: target(seriesIndex),
+        ...series,
         participantSelection: 'ALL_ACTIVE',
       }),
       step(prefix, `series-${seriesNumber}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
@@ -108,16 +131,16 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
         step(prefix, `series-${seriesNumber}-stop`, 'CRO', 'COMMAND', last ? 'STOP ... UNLOAD' : 'STOP', reference, {
           mode: 'TIME_OR_ALL_SHOTS',
           durationSeconds: 58,
-          shotsPerParticipant: 5,
+          shotsPerParticipant: series.shotsPerParticipant,
         }),
-        { type: 'CLOSE_FIRING', purpose: 'MATCH', target: target(seriesIndex) },
+        { type: 'CLOSE_FIRING', purpose: 'MATCH', target: series.target },
       ),
       step(
         prefix,
         `series-${seriesNumber}-commentary`,
         'ANNOUNCER',
         'ANNOUNCEMENT',
-        seriesNumber === 3
+        seriesNumber === firstElimination
           ? 'Comment for 15-20 seconds on the ranking and explain that elimination begins after the next series.'
           : 'Comment for 15-20 seconds on the current ranking and notable scores; do not announce individual shot scores.',
         reference,
@@ -125,13 +148,13 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
       ),
     );
 
-    if (seriesNumber >= 4) {
-      const rank = 12 - seriesNumber;
+    if (series.checkpoint) {
+      const { rank, afterMatchShot } = series.checkpoint;
       main.push(
         checkpoint(
           prefix,
           `checkpoint-${seriesNumber}`,
-          seriesNumber * 5,
+          afterMatchShot,
           last
             ? 'Confirm the gold and silver medal positions and resolve any tie before Final completion.'
             : `Confirm rank ${rank}, resolve any tie by a five-shot shoot-off, and retire only the confirmed lowest finalist.`,
@@ -162,7 +185,11 @@ export function buildIssf25mPistolWomenFinalCommandScript(): FinalCommandScriptC
 }
 
 /** Official February 2026 command order for the 25m Rapid Fire Pistol Men Final. */
-export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommandScriptCapability {
+export function buildIssf25mRapidFirePistolMenFinalCommandScript(
+  stages: readonly RuleStage[],
+  checkpoints: readonly FinalRankingCheckpoint[],
+): FinalCommandScriptCapability {
+  const { sighting, matches, firstElimination } = timedCourse(stages, checkpoints);
   const prefix = 'issf.2026.rfpm-final';
   const reference = '6.17.4';
   const main: RuleCommandScriptStep[] = [
@@ -247,8 +274,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
         ruleReference: reference,
         timing: { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: group.offsetSeconds },
         purpose: 'SIGHTING',
-        programId: 'RFPM_FINAL_SIGHTING_4',
-        target: target(0),
+        ...sighting,
         participantCount: 2,
       }),
       step(prefix, `sighting-${group.suffix}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
@@ -258,7 +284,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
       step(prefix, `sighting-${group.suffix}-stop`, 'CRO', 'COMMAND', 'STOP', reference, {
         mode: 'TIME_OR_ALL_SHOTS',
         durationSeconds: 12,
-        shotsPerParticipant: 5,
+        shotsPerParticipant: sighting.shotsPerParticipant,
       }),
     );
   }
@@ -281,7 +307,8 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
     'Start Numbers 5 and 7',
     'Start Numbers 6 and 8',
   ];
-  for (let seriesIndex = 0; seriesIndex < 3; seriesIndex += 1) {
+  for (let seriesIndex = 0; seriesIndex <= firstElimination; seriesIndex += 1) {
+    const series = matches[seriesIndex]!;
     for (let pairIndex = 0; pairIndex < pairLabels.length; pairIndex += 1) {
       const seriesNumber = seriesIndex + 1;
       const pairNumber = pairIndex + 1;
@@ -296,8 +323,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
               ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -20 }
               : { mode: 'MANUAL' },
           purpose: 'MATCH',
-          programId: 'RFPM_FINAL_MATCH_4',
-          target: target(seriesIndex),
+          ...series,
           participantCount: 2,
         }),
         step(prefix, `series-${seriesNumber}-pair-${pairNumber}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
@@ -311,7 +337,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
           'ANNOUNCEMENT',
           `Report the hits for ${pairLabels[pairIndex]}.`,
           reference,
-          { mode: 'TIME_OR_ALL_SHOTS', durationSeconds: 12, shotsPerParticipant: 5 },
+          { mode: 'TIME_OR_ALL_SHOTS', durationSeconds: 12, shotsPerParticipant: series.shotsPerParticipant },
         ),
       );
     }
@@ -321,7 +347,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
         `series-${seriesIndex + 1}-commentary`,
         'ANNOUNCER',
         'ANNOUNCEMENT',
-        seriesIndex === 1
+        seriesIndex === firstElimination - 1
           ? 'Comment for 15-20 seconds on the ranking and explain that two finalists will be eliminated after the next series.'
           : 'Comment for 15-20 seconds on the current ranking and notable scores.',
         reference,
@@ -330,24 +356,26 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
     );
   }
 
+  const eighth = checkpoints[0]!;
+  const seventh = checkpoints[1]!;
   main.push(
     checkpoint(
       prefix,
-      'checkpoint-15-rank-8',
-      15,
-      'Confirm rank 8; a tie is resolved by the lower Finals Start Number.',
+      `checkpoint-${eighth.afterMatchShot}-rank-${eighth.rank}`,
+      eighth.afterMatchShot,
+      `Confirm rank ${eighth.rank}; a tie is resolved by the lower Finals Start Number.`,
       reference,
     ),
     checkpoint(
       prefix,
-      'checkpoint-15-rank-7',
-      15,
-      'Confirm rank 7 after rank 8 is recorded; a tie is resolved by the lower Finals Start Number.',
+      `checkpoint-${seventh.afterMatchShot}-rank-${seventh.rank}`,
+      seventh.afterMatchShot,
+      `Confirm rank ${seventh.rank} after rank ${eighth.rank} is recorded; a tie is resolved by the lower Finals Start Number.`,
       reference,
     ),
     step(
       prefix,
-      'safety-15',
+      `safety-${seventh.afterMatchShot}`,
       'OFFICIAL',
       'CHECK',
       'Confirm both eliminated finalists have unloaded, removed magazines, inserted safety flags, and stepped back.',
@@ -356,9 +384,12 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
     ),
   );
 
-  for (let seriesIndex = 3; seriesIndex < 8; seriesIndex += 1) {
+  for (let seriesIndex = firstElimination + 1; seriesIndex < matches.length; seriesIndex += 1) {
     const seriesNumber = seriesIndex + 1;
-    const activeCount = 10 - seriesNumber;
+    const series = matches[seriesIndex]!;
+    const { rank, afterMatchShot } = series.checkpoint!;
+    const activeCount = rank;
+    const last = seriesNumber === matches.length;
     for (let firingOrder = 1; firingOrder <= activeCount; firingOrder += 1) {
       main.push(
         selectedTimedStep({
@@ -368,8 +399,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
           ruleReference: reference,
           timing: { mode: 'MANUAL' },
           purpose: 'MATCH',
-          programId: 'RFPM_FINAL_MATCH_4',
-          target: target(seriesIndex),
+          ...series,
           participantCount: 1,
         }),
         step(
@@ -391,17 +421,16 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
           'ANNOUNCEMENT',
           'Report the finalist’s hits after the target system is ready.',
           reference,
-          { mode: 'TIME_OR_ALL_SHOTS', durationSeconds: 12, shotsPerParticipant: 5 },
+          { mode: 'TIME_OR_ALL_SHOTS', durationSeconds: 12, shotsPerParticipant: series.shotsPerParticipant },
         ),
       );
     }
-    const rank = 10 - seriesNumber;
     main.push(
       checkpoint(
         prefix,
         `checkpoint-${seriesNumber}`,
-        seriesNumber * 5,
-        seriesNumber === 8
+        afterMatchShot,
+        last
           ? 'Confirm the gold and silver medal positions and resolve any tie before Final completion.'
           : `Confirm rank ${rank}, apply the prescribed tie rule, and retire only the confirmed lowest finalist.`,
         reference,
@@ -411,7 +440,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(): FinalCommand
         `safety-${seriesNumber}`,
         'OFFICIAL',
         'CHECK',
-        seriesNumber === 8
+        last
           ? 'Command UNLOAD and confirm every pistol is safe.'
           : 'Confirm the eliminated finalist has unloaded, removed the magazine, inserted a safety flag, and stepped back.',
         reference,
@@ -566,6 +595,7 @@ function selectedTimedStep(
 }
 
 function timedStep(input: {
+  shotsPerParticipant: number;
   prefix: string;
   suffix: string;
   text: string;
@@ -582,7 +612,7 @@ function timedStep(input: {
     purpose: input.purpose,
     participantSelection: input.participantSelection,
     programId: input.programId,
-    shotsPerParticipant: 5,
+    shotsPerParticipant: input.shotsPerParticipant,
     target: input.target,
     ...(input.requiredParticipantCount !== undefined
       ? { requiredParticipantCount: input.requiredParticipantCount }
@@ -611,10 +641,6 @@ function shootOffTimedStep(input: {
       ...(input.participantOrder ? { participantOrder: input.participantOrder } : {}),
     },
   );
-}
-
-function target(seriesIndex: number): RuleCommandSeriesTarget {
-  return { stageId: FINAL_STAGE_ID, stageIndex: FINAL_STAGE_INDEX, seriesIndex };
 }
 
 function script(
