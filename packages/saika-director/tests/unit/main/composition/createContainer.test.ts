@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -88,10 +89,14 @@ describe('Director application composition', () => {
     await rm(directory, { recursive: true, force: true });
   });
 
+  function windowSender(id: number) {
+    return Object.assign(new EventEmitter(), { id, isDestroyed: () => false });
+  }
+
   async function invoke<T>(channel: string, payload?: unknown, senderId = 1): Promise<T> {
     const handler = desktop.handlers.get(channel);
     expect(handler, `Missing IPC registration: ${channel}`).toBeTypeOf('function');
-    return handler!({ sender: { id: senderId } }, payload) as Promise<T>;
+    return handler!({ sender: windowSender(senderId) }, payload) as Promise<T>;
   }
 
   async function createEvent(eventType = 'BP60') {
@@ -203,6 +208,23 @@ describe('Director application composition', () => {
     expect(declaration.declaration).toBeNull();
     expect(finalBoard.state).toBe('DRAFT');
     expect(finalBoard.snapshotRevision).toBe(declaration.currentSnapshotRevision);
+  });
+
+  it('stops checking the same signed-out status when a window is destroyed', async () => {
+    const sender = windowSender(41);
+    const readStatus = desktop.handlers.get(operatorAccessContract.channels.status)!;
+    const status = vi.spyOn(registry.operatorAccessService, 'status');
+    await readStatus({ sender });
+    await readStatus({ sender });
+    status.mockClear();
+    registry.operatorAccessService.signOut(42);
+    expect(status).toHaveBeenCalledWith(41);
+    status.mockClear();
+    expect(sender.listenerCount('destroyed')).toBe(1);
+    sender.emit('destroyed');
+    registry.operatorAccessService.signOut(42);
+    expect(status).not.toHaveBeenCalledWith(41);
+    expect(status).toHaveBeenCalledWith(42);
   });
 
   it('uses current operator identity for publication signatures and denies unauthenticated writes', async () => {
