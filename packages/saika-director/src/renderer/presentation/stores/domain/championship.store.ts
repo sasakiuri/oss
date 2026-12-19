@@ -6,8 +6,8 @@ import type {
   FiringPointAssignmentDto,
 } from '@/shared/ipc/contracts';
 
-/** The slices that reads fill: the selected championship's details and the selected event's entries. */
-export type ChampionshipReadSlice = 'detail' | 'participants' | 'firingPointAssignments';
+/** The slices that reads fill: the list, the selected championship's details and the selected event's entries. */
+export type ChampionshipReadSlice = 'list' | 'detail' | 'participants' | 'firingPointAssignments';
 
 interface ChampionshipState {
   championships: ChampionshipDto[];
@@ -39,7 +39,12 @@ const initialState = {
   firingPointAssignments: [] as FiringPointAssignmentDto[],
 };
 
-const noRequests: Record<ChampionshipReadSlice, number> = { detail: 0, participants: 0, firingPointAssignments: 0 };
+const noRequests: Record<ChampionshipReadSlice, number> = {
+  list: 0,
+  detail: 0,
+  participants: 0,
+  firingPointAssignments: 0,
+};
 
 export const useChampionshipStore = create<ChampionshipState>((set, get) => ({
   ...initialState,
@@ -85,6 +90,7 @@ export const useChampionshipStore = create<ChampionshipState>((set, get) => ({
     set((state) => ({
       ...initialState,
       requests: {
+        list: state.requests.list + 1,
         detail: state.requests.detail + 1,
         participants: state.requests.participants + 1,
         firingPointAssignments: state.requests.firingPointAssignments + 1,
