@@ -63,7 +63,7 @@ export class RangeInterruptionCommandBatch extends frozenRecord<RangeInterruptio
     if (laneIds.some((laneId) => !targetLaneIds.includes(laneId))) {
       throw new Error('Every command outcome must belong to the intended range Lane set');
     }
-    const expectedAction = actionFor(props.operation);
+    const expectedAction = RANGE_OPERATIONS[props.operation].action;
     const outcomes = props.outcomes.map((outcome) => {
       if (outcome.action !== expectedAction) throw new Error(`${props.operation} requires ${expectedAction} outcomes`);
       if (!LANE_COMMAND_STATUSES.includes(outcome.status)) throw new Error('outcome status is invalid');
@@ -96,8 +96,15 @@ export class RangeInterruptionCommandBatch extends frozenRecord<RangeInterruptio
   }
 }
 
-function actionFor(operation: RangeCommandOperation): RangeCommandLaneOutcome['action'] {
-  if (operation === 'PAUSE') return 'pause-timer';
-  if (operation === 'RESUME') return 'resume-timer';
-  return 'resume-match';
-}
+export const RANGE_OPERATIONS = {
+  PAUSE: { action: 'pause-timer', entry: 'PAUSE_APPLIED', label: 'STOP' },
+  RESUME: { action: 'resume-timer', entry: 'RESUME_APPLIED', label: 'timer resume' },
+  MATCH_RESUME: { action: 'resume-match', entry: 'MATCH_RESUMED', label: 'MATCH resume' },
+} as const satisfies Record<
+  RangeCommandOperation,
+  {
+    action: RangeCommandLaneOutcome['action'];
+    entry: 'PAUSE_APPLIED' | 'RESUME_APPLIED' | 'MATCH_RESUMED';
+    label: string;
+  }
+>;
