@@ -59,7 +59,6 @@ const audienceState: AudienceState = {
   config: screenConfig(),
   entries: appState.snapshots,
   identifyUntil: 0,
-  saved: false,
 };
 const discovered = {
   identity: { protocolVersion: 1, sourceId: 'lane-one', bootId: 'boot', kind: 'lane', name: 'Lane one' },
@@ -107,7 +106,7 @@ describe('Vista preload bridge', () => {
   it('rejects a response that does not match its contract', async () => {
     electron.invoke
       .mockResolvedValueOnce({ screens: [] })
-      .mockResolvedValueOnce({ ...audienceState, saved: 'yes' })
+      .mockResolvedValueOnce({ ...audienceState, identifyUntil: 'yes' })
       .mockResolvedValueOnce([{ endpoint: 'http://192.0.2.4:45900' }])
       .mockResolvedValueOnce({ unexpected: true });
 
