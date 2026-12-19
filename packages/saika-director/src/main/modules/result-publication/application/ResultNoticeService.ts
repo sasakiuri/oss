@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { IChampionshipRecordReader } from '@/main/modules/championship';
 import { sha256Hex } from '@/main/domain/sha256Json';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import type {
@@ -16,6 +17,7 @@ import { boardNotice, noticeEdition, noticeRecordEntry, noticeText, type NoticeR
 export class ResultNoticeService {
   constructor(
     private readonly notices: IResultNoticeRepository,
+    private readonly events: Pick<IChampionshipRecordReader, 'event'>,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -35,7 +37,10 @@ export class ResultNoticeService {
   /** The latest edition, as a notice for the requested channel would describe it. */
   notice(input: ResultNoticeRequest) {
     return this.notices.read(() =>
-      noticeEdition(input, this.notices.editions(input), () => this.notices.eventName(input.eventId)),
+      noticeEdition(input, this.notices.editions(input), () => {
+        const { name } = this.events.event(input.eventId)!;
+        return name;
+      }),
     );
   }
 

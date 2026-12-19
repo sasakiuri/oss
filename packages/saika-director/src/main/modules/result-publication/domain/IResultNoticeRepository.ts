@@ -15,7 +15,6 @@ export interface IResultNoticeRepository {
   write<T>(work: () => T): T;
   editions(scope: ResultNoticeScope): NoticeEdition[];
   records(scope: ResultNoticeScope): StoredNoticeRecord[];
-  eventName(eventId: string): string;
   /** An event's delivery record, which a follow-up refers to. */
   delivery(input: Extract<RecordResultNotice, { kind: 'FOLLOW_UP' }>): StoredNoticeRecord | undefined;
   /** The prepared notice file for this edition, channel and posting designation. */

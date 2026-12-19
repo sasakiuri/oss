@@ -43,11 +43,6 @@ export class SqliteResultNoticeRepository implements IResultNoticeRepository {
       .all(scope) as StoredNoticeRecord[];
   }
 
-  eventName(eventId: string): string {
-    const { name } = this.db.prepare('SELECT name FROM events WHERE id=?').get(eventId) as { name: string };
-    return name;
-  }
-
   delivery(input: Extract<RecordResultNotice, { kind: 'FOLLOW_UP' }>): StoredNoticeRecord | undefined {
     return this.db
       .prepare(
