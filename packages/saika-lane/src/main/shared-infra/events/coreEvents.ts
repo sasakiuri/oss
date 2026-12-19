@@ -49,6 +49,11 @@ export interface ModeSwitchedEvent extends DomainEvent {
   readonly newMode: Mode;
 }
 
+export interface ShotHistoryRevisedEvent extends DomainEvent {
+  readonly type: 'ShotHistoryRevised';
+  readonly shotIds: readonly string[];
+}
+
 export interface SessionResetEvent extends DomainEvent {
   readonly type: 'SessionReset';
 }
@@ -208,6 +213,7 @@ declare module './EventBus' {
     ModeSwitched: ModeSwitchedEvent;
     AthleteTargetModeChanged: AthleteTargetModeChangedEvent;
     SessionReset: SessionResetEvent;
+    ShotHistoryRevised: ShotHistoryRevisedEvent;
     ConnectionEstablished: ConnectionEstablishedEvent;
     ConnectionLost: ConnectionLostEvent;
     CompetitionStarted: CompetitionStartedEvent;

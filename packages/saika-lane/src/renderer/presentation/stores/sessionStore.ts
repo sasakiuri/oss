@@ -53,8 +53,12 @@ interface SessionActions {
   /** Shows why main could not apply a recorded shot to the competition progress. */
   setRecordingError: (message: string) => void;
 
-  /** Applies a history reply of `sessionId` while it is current; shots that arrived live are kept. */
-  applyShotHistory: (sessionId: string, history: { shots: ShotDto[]; nullifiedExtras: NullifiedExtraDto[] }) => void;
+  /** Applies a history reply of `sessionId` while it is current; revised shots come from storage and other live shots are kept. */
+  applyShotHistory: (
+    sessionId: string,
+    history: { shots: ShotDto[]; nullifiedExtras: NullifiedExtraDto[] },
+    revised?: ReadonlySet<string>,
+  ) => void;
 
   /**
    * Restores the session main runs after startup; shots of the same session that arrived live are kept.
@@ -152,7 +156,7 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
 
   setRecordingError: (recordingError) => set({ recordingError }),
 
-  applyShotHistory: (sessionId, history) =>
+  applyShotHistory: (sessionId, history, revised) =>
     set((state) =>
       state.currentSessionId === sessionId
         ? {
@@ -161,7 +165,10 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
                 [...state.nullifiedExtras, ...history.nullifiedExtras].map((extra) => [extra.id, extra]),
               ).values(),
             ],
-            shots: mergeShots(history.shots, state.shots),
+            shots: mergeShots(
+              history.shots,
+              revised?.size ? state.shots.filter((shot) => !revised.has(shot.id)) : state.shots,
+            ),
           }
         : {},
     ),

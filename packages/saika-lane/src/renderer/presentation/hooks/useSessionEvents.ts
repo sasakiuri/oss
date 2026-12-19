@@ -8,12 +8,15 @@ import { sessionService } from '@/renderer/services/sessionService';
 export function useSessionEvents(): void {
   useEffect(() => {
     let generation = 0;
+    const revised = new Set<string>();
     const { getState } = useSessionStore;
     async function refresh(sessionId: string) {
       const started = generation;
       try {
         const history = await sessionService.getShotHistory({ sessionId });
-        if (generation === started) getState().applyShotHistory(sessionId, history);
+        if (generation !== started) return;
+        getState().applyShotHistory(sessionId, history, revised);
+        revised.clear();
       } catch {
         // A subsequent event can retry the history query. Live shots remain available.
       }
@@ -23,6 +26,7 @@ export function useSessionEvents(): void {
     const unsubscribe = [
       on.sessionStarted((event) => {
         generation++;
+        revised.clear();
         const session = getState();
         session.resetSession();
         session.setSessionId(event.sessionId);
@@ -32,7 +36,15 @@ export function useSessionEvents(): void {
       on.modeSwitched((event) => getState().setMode(event.mode)),
       on.sessionReset(() => {
         generation++;
+        revised.clear();
         getState().clearSessionData();
+      }),
+      on.shotHistoryRevised((event) => {
+        if (event.sessionId !== getState().currentSessionId) return;
+        // Older reads can still contain the annulled originals. Keep revisions until the read succeeds.
+        generation++;
+        for (const id of event.shotIds) revised.add(id);
+        void refresh(event.sessionId);
       }),
       on.positionExtraNullified((event) => {
         if (event.sessionId === getState().currentSessionId) void refresh(event.sessionId);
@@ -43,6 +55,7 @@ export function useSessionEvents(): void {
     if (current) void refresh(current);
     return () => {
       generation++;
+      revised.clear();
       unsubscribe.forEach((stop) => stop());
     };
   }, []);
