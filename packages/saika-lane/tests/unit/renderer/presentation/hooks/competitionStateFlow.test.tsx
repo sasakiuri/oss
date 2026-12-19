@@ -180,13 +180,13 @@ describe('competition state on the Lane screen', () => {
     });
     shown.push(visible());
 
-    const interruption = (status: 'PAUSED' | 'SIGHTING' | 'RUNNING_MATCH') => ({
+    const interruption = (status: 'PAUSED' | 'RESUME_PENDING' | 'SIGHTING' | 'RUNNING_MATCH') => ({
       interruptionId: INTERRUPTION_ID,
       status,
       remainingSeconds: 3000,
       unlimitedSightingShots: false,
     });
-    for (const status of ['PAUSED', 'SIGHTING', 'RUNNING_MATCH'] as const) {
+    for (const status of ['PAUSED', 'RESUME_PENDING', 'SIGHTING', 'RUNNING_MATCH'] as const) {
       await step(
         state({
           ...MATCH,
@@ -334,7 +334,17 @@ describe('competition state on the Lane screen', () => {
         clock: 3000,
         totalSeconds: 4500,
         interruption: 'PAUSED',
-        buttons: 'Preparation | Match (disabled) * | Next Stage (disabled)',
+        buttons: 'Preparation (disabled) | Match (disabled) * | Next Stage (disabled)',
+        seriesStartIndex: 0,
+      },
+      {
+        ...common,
+        ...match,
+        phase: 'ACTIVE',
+        clock: 3000,
+        totalSeconds: 4500,
+        interruption: 'RESUME_PENDING',
+        buttons: 'Preparation (disabled) | Match (disabled) * | Next Stage (disabled)',
         seriesStartIndex: 0,
       },
       {
