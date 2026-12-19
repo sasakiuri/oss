@@ -1,4 +1,4 @@
-import { defineRulePack, type RulePack } from '../RulePack';
+import { defineRulePack, type RuleStage, type FinalRankingCheckpoint, type RulePack } from '../RulePack';
 
 import {
   FINAL_VERIFICATION,
@@ -132,6 +132,91 @@ export const ISSF_2026_RPR60_ELIMINATION: RulePack = defineRulePack({
   },
 });
 
+const threePositionFinalStages = [
+  {
+    id: 'PREPARATION_AND_SIGHTING',
+    name: 'Kneeling Preparation and Sighting',
+    phase: 'PREPARATION',
+    series: [{ shots: 0, label: 'Kneeling sighting', position: 'KNEELING' }],
+    timer: { mode: 'series', durationSeconds: 300 },
+    requiresNewSession: false,
+  },
+  {
+    id: 'KNEELING_PRONE_CHANGEOVER',
+    name: 'Kneeling, Prone and Standing Changeover',
+    phase: 'MATCH',
+    series: [
+      { shots: 10, label: 'Kneeling', position: 'KNEELING' },
+      { shots: 10, label: 'Prone', position: 'PRONE', targetModeControl: 'ATHLETE' },
+      {
+        shots: 0,
+        label: 'Standing changeover and sighting',
+        position: 'STANDING',
+        purpose: 'POSITION_CHANGE_AND_SIGHTING',
+        targetModeControl: 'ATHLETE',
+      },
+    ],
+    timer: { mode: 'stage', durationSeconds: 1320 },
+    requiresNewSession: true,
+    seriesTransition: 'AUTOMATIC',
+  },
+  {
+    id: 'STANDING_SERIES',
+    name: 'Standing Five-Shot Series',
+    phase: 'MATCH',
+    series: [
+      { shots: 5, label: 'Standing series 1', position: 'STANDING' },
+      { shots: 5, label: 'Standing series 2', position: 'STANDING' },
+    ],
+    timer: { mode: 'series', durationSeconds: 250 },
+    requiresNewSession: false,
+    seriesTransition: 'OFFICIAL_COMMAND',
+  },
+  {
+    id: 'STANDING_SINGLE_SHOTS',
+    name: 'Standing Single-Shot Eliminations',
+    phase: 'MATCH',
+    series: Array.from({ length: 5 }, (_, index) => ({
+      shots: 1,
+      label: `Standing shot ${31 + index}`,
+      position: 'STANDING' as const,
+    })),
+    timer: { mode: 'shot', durationSeconds: 50 },
+    requiresNewSession: false,
+    seriesTransition: 'OFFICIAL_COMMAND',
+    elimination: {
+      athletesPerCheckpoint: 1,
+      checkpointUnit: 'series',
+      checkpointEverySeries: 1,
+      tieResolution: 'shoot-off',
+    },
+  },
+] as const satisfies readonly RuleStage[];
+
+const threePositionFinalCheckpoints = [
+  {
+    afterMatchShot: 30,
+    rank: 8,
+    tieResolution: {
+      type: 'COUNTBACK_FOR_EXACT_TIE',
+      athleteCount: 2,
+      criteria: [
+        { type: 'SERIES_TOTAL', stageId: 'STANDING_SERIES', seriesIndex: 1 },
+        { type: 'SERIES_TOTAL', stageId: 'STANDING_SERIES', seriesIndex: 0 },
+        { type: 'REVERSE_SHOTS', stageId: 'KNEELING_PRONE_CHANGEOVER', seriesIndex: 1 },
+        { type: 'REVERSE_SHOTS', stageId: 'KNEELING_PRONE_CHANGEOVER', seriesIndex: 0 },
+      ],
+      otherwise: 'SHOOT_OFF',
+    },
+  },
+  { afterMatchShot: 30, rank: 7 },
+  { afterMatchShot: 31, rank: 6 },
+  { afterMatchShot: 32, rank: 5 },
+  { afterMatchShot: 33, rank: 4 },
+  { afterMatchShot: 34, rank: 3 },
+  { afterMatchShot: 35, rank: 2 },
+] as const satisfies readonly FinalRankingCheckpoint[];
+
 export const ISSF_2026_R3P_FINAL: RulePack = defineRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:R3P35:FINAL',
@@ -151,66 +236,7 @@ export const ISSF_2026_R3P_FINAL: RulePack = defineRulePack({
       hasRelays: false,
       minimumParticipants: 2,
       maximumParticipants: 8,
-      stages: [
-        {
-          id: 'PREPARATION_AND_SIGHTING',
-          name: 'Kneeling Preparation and Sighting',
-          phase: 'PREPARATION',
-          series: [{ shots: 0, label: 'Kneeling sighting', position: 'KNEELING' }],
-          timer: { mode: 'series', durationSeconds: 300 },
-          requiresNewSession: false,
-        },
-        {
-          id: 'KNEELING_PRONE_CHANGEOVER',
-          name: 'Kneeling, Prone and Standing Changeover',
-          phase: 'MATCH',
-          series: [
-            { shots: 10, label: 'Kneeling', position: 'KNEELING' },
-            { shots: 10, label: 'Prone', position: 'PRONE', targetModeControl: 'ATHLETE' },
-            {
-              shots: 0,
-              label: 'Standing changeover and sighting',
-              position: 'STANDING',
-              purpose: 'POSITION_CHANGE_AND_SIGHTING',
-              targetModeControl: 'ATHLETE',
-            },
-          ],
-          timer: { mode: 'stage', durationSeconds: 1320 },
-          requiresNewSession: true,
-          seriesTransition: 'AUTOMATIC',
-        },
-        {
-          id: 'STANDING_SERIES',
-          name: 'Standing Five-Shot Series',
-          phase: 'MATCH',
-          series: [
-            { shots: 5, label: 'Standing series 1', position: 'STANDING' },
-            { shots: 5, label: 'Standing series 2', position: 'STANDING' },
-          ],
-          timer: { mode: 'series', durationSeconds: 250 },
-          requiresNewSession: false,
-          seriesTransition: 'OFFICIAL_COMMAND',
-        },
-        {
-          id: 'STANDING_SINGLE_SHOTS',
-          name: 'Standing Single-Shot Eliminations',
-          phase: 'MATCH',
-          series: Array.from({ length: 5 }, (_, index) => ({
-            shots: 1,
-            label: `Standing shot ${31 + index}`,
-            position: 'STANDING' as const,
-          })),
-          timer: { mode: 'shot', durationSeconds: 50 },
-          requiresNewSession: false,
-          seriesTransition: 'OFFICIAL_COMMAND',
-          elimination: {
-            athletesPerCheckpoint: 1,
-            checkpointUnit: 'series',
-            checkpointEverySeries: 1,
-            tieResolution: 'shoot-off',
-          },
-        },
-      ],
+      stages: threePositionFinalStages,
     },
     ranking: {
       strategy: 'FINAL_SCORE',
@@ -218,29 +244,7 @@ export const ISSF_2026_R3P_FINAL: RulePack = defineRulePack({
       totalSeries: 9,
       stage1Shots: 30,
       finalRuleReference: '6.17.3',
-      finalCheckpoints: [
-        {
-          afterMatchShot: 30,
-          rank: 8,
-          tieResolution: {
-            type: 'COUNTBACK_FOR_EXACT_TIE',
-            athleteCount: 2,
-            criteria: [
-              { type: 'SERIES_TOTAL', stageId: 'STANDING_SERIES', seriesIndex: 1 },
-              { type: 'SERIES_TOTAL', stageId: 'STANDING_SERIES', seriesIndex: 0 },
-              { type: 'REVERSE_SHOTS', stageId: 'KNEELING_PRONE_CHANGEOVER', seriesIndex: 1 },
-              { type: 'REVERSE_SHOTS', stageId: 'KNEELING_PRONE_CHANGEOVER', seriesIndex: 0 },
-            ],
-            otherwise: 'SHOOT_OFF',
-          },
-        },
-        { afterMatchShot: 30, rank: 7 },
-        { afterMatchShot: 31, rank: 6 },
-        { afterMatchShot: 32, rank: 5 },
-        { afterMatchShot: 33, rank: 4 },
-        { afterMatchShot: 34, rank: 3 },
-        { afterMatchShot: 35, rank: 2 },
-      ],
+      finalCheckpoints: threePositionFinalCheckpoints,
     },
     verification: FINAL_VERIFICATION,
     commands: {
@@ -250,7 +254,10 @@ export const ISSF_2026_R3P_FINAL: RulePack = defineRulePack({
       preparationWarningsAtRemainingSeconds: [30],
       matchWarningsAtRemainingSeconds: [],
       resetPauseSeconds: 60,
-      finalScript: buildIssf50mThreePositionsFinalCommandScript(),
+      finalScript: buildIssf50mThreePositionsFinalCommandScript(
+        threePositionFinalStages,
+        threePositionFinalCheckpoints,
+      ),
     },
   },
 });
