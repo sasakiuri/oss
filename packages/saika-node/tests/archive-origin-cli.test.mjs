@@ -11,6 +11,7 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { NodeStore } from '../src/app/node-store.mjs';
+import { archivedCoverage } from '../src/records/archive/archive-protection.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 
 import { archiveLedger, runArchive } from './support/archive-cli.mjs';
@@ -92,6 +93,25 @@ async function originArchives(t) {
   writeFileSync(originKey, A.publicKey.export({ type: 'spki', format: 'pem' }));
   return { A, B, sender, receiver, early, originKey };
 }
+
+test('the protection receipt covers retained cases and the received prefix of each stream', async (t) => {
+  const { sender, early, receiver, A } = await originArchives(t);
+  const coverage = (archive) => archivedCoverage(join(archive.path, 'snapshot', 'ledger.sqlite3'));
+  const filed = coverage(sender);
+  assert.equal(filed.cases.count, 1);
+  assert.ok(filed.cases.firstReceipt);
+  assert.equal(filed.cases.lastReceipt, filed.cases.firstReceipt);
+  for (const [archive, through] of [
+    [early, '0'],
+    [receiver, '1'],
+  ]) {
+    const { cases, streams } = coverage(archive);
+    assert.deepEqual({ ...cases }, { count: 0, firstReceipt: null, lastReceipt: null });
+    const origin = streams.find((stream) => stream.node === A.id && stream.epoch === A.epoch);
+    assert.equal(origin.persistedThrough, through);
+    assert.equal(origin.highestStoredSeq, through);
+  }
+});
 
 test('compare-origin exits 0 on matching markers and 2 when the receiver is behind', async (t) => {
   const world = await originArchives(t);
