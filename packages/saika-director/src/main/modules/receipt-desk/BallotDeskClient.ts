@@ -17,22 +17,26 @@ import {
   type BallotCloseRequest,
   type BallotContext,
 } from '@/shared/ipc/contracts/ballotDesk.contract';
-import { receiptDeskId as id } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { appealNotice, procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure.schema';
 import { readsWire } from '@/shared/ipc/contracts/wire.schema';
-import { DeskConnection, NodeProblem, resourcePath, resourceRef } from './DeskConnection';
+import {
+  DeskConnection,
+  NodeProblem,
+  resourcePath,
+  resourceRef,
+  resourceCollection,
+  caseCollection,
+} from './DeskConnection';
 
-const deliberation = resourceRef('deliberations', 'Deliberation');
+const hearings = resourceCollection('deliberations', 'Deliberation');
 const cut = resourceRef('ballot-cuts', 'BallotCut');
-const page = z.object({ items: z.array(deliberation).max(8), next: id.nullable() });
-const caseRef = resourceRef('cases', 'ProcedureCase');
+const reviews = resourceCollection('individual-reviews', 'IndividualReview');
 const decisionRef = resourceRef('decisions', 'DecisionRecord');
 /** A case read with `deskActions=1` carries the desk actions. */
 const caseDeskView = readsWire<v3.ProcedureCase & { deskActions: v3.CaseDeskActions }>()(
   procedureView.omit({ selectedAppealNotice: true }),
 );
-const casePage = page.extend({ items: z.array(caseRef).max(8) });
-const ballotResult = z.union([deliberation, cut]);
+const ballotResult = z.union([hearings.ref, cut]);
 
 function verifyDigest(value: unknown, field: 'proposalDigest' | 'cutDigest') {
   const record = z.record(z.string(), z.unknown()).parse(value);
@@ -58,10 +62,7 @@ export class BallotDeskClient {
     };
   }
   async cases(after: string | null) {
-    const data = casePage.parse(
-      await this.connection.exchange(resourcePath('cases', undefined, { limit: '8', after })),
-    );
-    return { items: data.items.map((ref) => ref.id), next: data.next };
+    return caseCollection.page(this.connection, after);
   }
   async procedure(caseId: string, noticeId?: string) {
     const record = caseDeskView.parse(
@@ -98,7 +99,7 @@ export class BallotDeskClient {
     const mismatch = 'The acknowledgement belongs to another case.';
     let result;
     try {
-      result = await this.connection.submit(command, caseRef, mismatch);
+      result = await this.connection.submit(command, caseCollection.ref, mismatch);
     } catch (error) {
       if (error instanceof NodeProblem && !error.instructed)
         throw new Error('The Node declined the case operation (' + error.code + ').');
@@ -114,12 +115,10 @@ export class BallotDeskClient {
     return value;
   }
   async list(after: string | null) {
-    const refs = page.parse(
-      await this.connection.exchange(resourcePath('deliberations', undefined, { limit: '8', after })),
-    );
+    const refs = await hearings.page(this.connection, after);
     const items = await Promise.all(
-      refs.items.map(async (ref) => {
-        const { proposalId, caseId, closedCutId } = await this.state(ref.id);
+      refs.items.map(async (id) => {
+        const { proposalId, caseId, closedCutId } = await this.state(id);
         return { proposalId, caseId, closedCutId };
       }),
     );
@@ -174,10 +173,7 @@ export class BallotDeskClient {
     return { hearing, ...(await this.materials(hearing, proposal)) };
   }
   async individualProposals(after: string | null) {
-    const refs = page
-      .extend({ items: z.array(resourceRef('individual-reviews', 'IndividualReview')).max(8) })
-      .parse(await this.connection.exchange(resourcePath('individual-reviews', undefined, { limit: '8', after })));
-    return { items: refs.items.map((ref) => ref.id), next: refs.next };
+    return reviews.page(this.connection, after);
   }
   async individualReview(proposalId: string) {
     const [review, proposal] = await Promise.all([

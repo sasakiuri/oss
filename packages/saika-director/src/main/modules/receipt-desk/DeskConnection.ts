@@ -15,7 +15,12 @@ import {
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
-import { receiptDeskContext, receiptDeskId, type DeskContext } from '@/shared/ipc/contracts/receiptDesk.contract';
+import {
+  DESK_PAGE_SIZE,
+  receiptDeskContext,
+  receiptDeskId,
+  type DeskContext,
+} from '@/shared/ipc/contracts/receiptDesk.contract';
 import { readsWire } from '@/shared/ipc/contracts/wire.schema';
 const enrollment = receiptDeskContext.extend({
   personId: receiptDeskId.optional(),
@@ -51,6 +56,23 @@ export function resourceRef<K extends string, S extends string>(kind: K, schema:
       .refine((ref) => ref.href === resourcePath(kind, ref.id)),
   );
 }
+
+/** Fetch and validate a page of references before following any of its links. */
+export function resourceCollection<K extends string, S extends string>(kind: K, schema: S) {
+  const ref = resourceRef(kind, schema);
+  const page = z.object({ items: z.array(ref).max(DESK_PAGE_SIZE), next: receiptDeskId.nullable() });
+  return {
+    ref,
+    async page(connection: DeskConnection, after: string | null, caseId: string | null = null) {
+      const path = resourcePath(kind, undefined, { caseId, limit: String(DESK_PAGE_SIZE), after });
+      const data = page.parse(await connection.exchange(path));
+      return { items: data.items.map((item) => item.id), next: data.next };
+    },
+  };
+}
+
+export const caseCollection = resourceCollection('cases', 'ProcedureCase');
+
 type ResultRef = z.ZodType<v3.ResourceRef>;
 
 /** The acknowledgement of a committed command; the desk reads only committed results with their resource. */
