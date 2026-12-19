@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mocked, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RangeInterruptionCommandService } from '@/main/modules/range-interruptions/application/RangeInterruptionCommandService';
 import { RangeInterruptionService } from '@/main/modules/range-interruptions/application/RangeInterruptionService';
@@ -32,7 +32,7 @@ function laneResult(
 describe('RangeInterruptionCommandService', () => {
   let database: Database.Database;
   let ledger: RangeInterruptionService;
-  let transport: { lane: ReturnType<typeof vi.fn>; range: ReturnType<typeof vi.fn> };
+  let transport: Mocked<IRangeInterruptionCommandTransport>;
   let service: RangeInterruptionCommandService;
 
   beforeEach(() => {
@@ -45,12 +45,7 @@ describe('RangeInterruptionCommandService', () => {
       new SqliteQualificationRecoverySettlementRepository(database),
     );
     transport = { lane: vi.fn(), range: vi.fn() };
-    service = new RangeInterruptionCommandService(
-      repository,
-      ledger,
-      transport as unknown as IRangeInterruptionCommandTransport,
-      () => NOW,
-    );
+    service = new RangeInterruptionCommandService(ledger, transport, () => NOW);
   });
 
   afterEach(() => database.close());

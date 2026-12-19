@@ -11,6 +11,12 @@ import type {
 
 import type { IQualificationRecoveryExecutionRepository } from '../domain/IQualificationRecoveryExecutionRepository';
 import type { IQualificationRecoverySettlementRepository } from '../domain/IQualificationRecoverySettlementRepository';
+import type {
+  InterruptionCommand,
+  InterruptionCommandResult,
+  LaneInterruptionCommandInput,
+  RangeInterruptionCommandInput,
+} from '../domain/IRangeInterruptionCommandTransport';
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
 import type { QualificationRecoveryExecutionRecord } from '../domain/QualificationRecoveryExecution';
 import type { QualificationRecoverySettlementRecord } from '../domain/QualificationRecoverySettlement';
@@ -59,24 +65,21 @@ export interface AppliedLaneCommandEntryInput {
   readonly commandId: string;
 }
 
-/** Every Lane outcome of one range command fan-out. */
-export interface RangeCommandBatchInput {
+export interface ApplyLaneInterruptionCommandInput {
   readonly caseId: string;
   readonly competitionId: string;
   readonly operation: RangeCommandOperation;
-  readonly targetLaneIds: readonly string[];
   readonly officialName: string;
+}
+
+export interface ApplyRangeInterruptionCommandInput extends ApplyLaneInterruptionCommandInput {
+  readonly targetLaneIds: readonly string[];
+}
+
+/** Every Lane outcome of one range command fan-out. */
+export interface RangeCommandBatchInput extends ApplyRangeInterruptionCommandInput {
   readonly occurredAt: string;
-  readonly commands: readonly {
-    readonly commandId: string;
-    readonly action: RangeCommandLaneOutcome['action'];
-    readonly lanes: readonly {
-      readonly laneId: string;
-      readonly status: RangeCommandLaneOutcome['status'];
-      readonly error?: { readonly code: string; readonly message: string };
-      readonly acknowledgedAt?: string;
-    }[];
-  }[];
+  readonly commands: readonly Pick<InterruptionCommandResult, 'commandId' | 'action' | 'lanes'>[];
 }
 
 /** Coordinates the independent, append-only interruption ledger and recommendation policy. */
@@ -190,22 +193,52 @@ export class RangeInterruptionService {
     return this.getById(input.caseId);
   }
 
-  /**
-   * Throws unless the ledger would record the applied entry of this Lane or range command now: the interruption is
-   * linked to the competition, open to changes and in the status the operation follows. A Lane command also obeys
-   * the entry rules of the Qualification timed-target workflow.
-   */
-  assertCommandAllowed(input: {
-    readonly caseId: string;
-    readonly competitionId: string;
-    readonly operation: RangeCommandOperation;
-    readonly scope: 'LANE' | 'RANGE';
-  }): void {
-    const { interruption, state } = this.requireChangeableCase(input.caseId);
+  prepareLaneCommand(input: ApplyLaneInterruptionCommandInput): LaneInterruptionCommandInput {
+    const interruption = this.requireCase(input.caseId);
+    const laneId = interruption.laneId;
+    if (!laneId) throw new Error('This range interruption has no affected Lane');
+    return {
+      ...this.commandFor(interruption, input, 'LANE'),
+      competitionId: input.competitionId,
+      laneId,
+      interruptionId: interruption.id,
+    };
+  }
+
+  prepareRangeCommand(input: ApplyRangeInterruptionCommandInput): RangeInterruptionCommandInput {
+    const interruption = this.requireCase(input.caseId);
+    const command = this.commandFor(interruption, input, 'RANGE');
+    const batches = this.repository.findCommandBatchesByCaseIds([interruption.id]).get(interruption.id) ?? [];
+    return {
+      ...command,
+      competitionId: input.competitionId,
+      laneIds: pendingRangeCommandLaneIds(batches, input),
+      interruptionId: interruption.id,
+    };
+  }
+
+  /** Validate the operation and use the grant from that same ledger state. Recheck on recording the reply. */
+  private commandFor(
+    interruption: RangeInterruptionCase,
+    input: ApplyLaneInterruptionCommandInput,
+    scope: 'LANE' | 'RANGE',
+  ): InterruptionCommand {
+    const { state } = this.changeableState(interruption.id, false);
     assertCompetitionLinked(this.repository, input.caseId, input.competitionId);
-    const type = RANGE_OPERATIONS[input.operation].entry;
-    if (input.scope === 'LANE') assertLaneCommandEntryAllowed(interruption, type);
+    const { operation } = input;
+    const type = RANGE_OPERATIONS[operation].entry;
+    if (scope === 'LANE') assertLaneCommandEntryAllowed(interruption, type);
     refuse(rangeInterruptionTransitionRefusal(state, type));
+    if (operation !== 'RESUME') return { operation };
+    const grant = state.grantEntry;
+    if (!grant || grant.authorizedRemainingSeconds === null) {
+      throw new Error('Record the authorized time grant before applying a resume');
+    }
+    return {
+      operation,
+      authorizedRemainingSeconds: grant.authorizedRemainingSeconds,
+      unlimitedSightingShots: grant.unlimitedSightingShots === true,
+    };
   }
 
   async recordTargetRecovery(input: RecordTargetRecoveryAssessmentPayload): Promise<RangeInterruptionCaseDto> {
@@ -315,7 +348,7 @@ export class RangeInterruptionService {
         status: lane.status,
         errorCode: lane.error?.code ?? null,
         errorMessage: lane.error?.message ?? null,
-        acknowledgedAt: lane.acknowledgedAt ?? null,
+        acknowledgedAt: lane.acknowledgedAt || null,
       })),
     );
     const batch = RangeInterruptionCommandBatch.create({
@@ -364,10 +397,14 @@ export class RangeInterruptionService {
     options: { allowClosed?: boolean } = {},
   ): { interruption: RangeInterruptionCase; entries: RangeInterruptionEntry[]; state: RangeInterruptionState } {
     const interruption = this.requireCase(caseId);
+    return { interruption, ...this.changeableState(caseId, options.allowClosed ?? false) };
+  }
+
+  private changeableState(caseId: string, allowClosed: boolean) {
     const entries = this.repository.findEntriesByCaseIds([caseId]).get(caseId) ?? [];
     const state = getRangeInterruptionState(entries);
-    refuse(rangeInterruptionChangeRefusal(state.status, options.allowClosed ?? false));
-    return { interruption, entries, state };
+    refuse(rangeInterruptionChangeRefusal(state.status, allowClosed));
+    return { entries, state };
   }
 
   private projectCases(interruptions: readonly RangeInterruptionCase[]): RangeInterruptionCaseDto[] {
