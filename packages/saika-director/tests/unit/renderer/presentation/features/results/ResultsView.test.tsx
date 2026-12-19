@@ -8,84 +8,27 @@ import type { FinalRankedResultDto, RankedResultDto } from '@/shared/ipc/contrac
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const {
-  getByEvent,
-  getByRelay,
-  getFinalByEvent,
-  getMixedFinal,
-  confirm,
-  openResultsListPrint,
-  listByResult,
-  add,
-  revoke,
-  getVerificationStatus,
-  addVerificationCheck,
-  approveResultList,
-  revokeResultListApproval,
-  getPublicationStatus,
-  publishPreliminary,
-  registerResultProtest,
-  resolveResultProtest,
-  publishOfficial,
-  getPlacementReviewStatus,
-  recordPlacementReview,
-  revokePlacementReview,
-  listBackupRuns,
-  listBackupSources,
-  openEstBackupSourcePrint,
-} = vi.hoisted(() => ({
-  getByEvent: vi.fn(),
-  getByRelay: vi.fn(),
-  getFinalByEvent: vi.fn(),
-  getMixedFinal: vi.fn(),
-  confirm: vi.fn(),
-  openResultsListPrint: vi.fn(),
-  listByResult: vi.fn(),
-  add: vi.fn(),
-  revoke: vi.fn(),
-  getVerificationStatus: vi.fn(),
-  addVerificationCheck: vi.fn(),
-  approveResultList: vi.fn(),
-  revokeResultListApproval: vi.fn(),
-  getPublicationStatus: vi.fn(),
-  publishPreliminary: vi.fn(),
-  registerResultProtest: vi.fn(),
-  resolveResultProtest: vi.fn(),
-  publishOfficial: vi.fn(),
-  getPlacementReviewStatus: vi.fn(),
-  recordPlacementReview: vi.fn(),
-  revokePlacementReview: vi.fn(),
-  listBackupRuns: vi.fn(),
-  listBackupSources: vi.fn(),
-  openEstBackupSourcePrint: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  resultsService: { getByEvent, getByRelay, getFinalByEvent, confirm },
-  teamResultsService: { getMixedFinal },
-  boardService: { openResultsListPrint, openEstBackupSourcePrint },
-  estBackupVerificationService: { list: listBackupRuns, listSources: listBackupSources },
-  scoringDecisionsService: { listByResult, add, revoke },
-  resultVerificationService: {
-    getStatus: getVerificationStatus,
-    addCheck: addVerificationCheck,
-    approve: approveResultList,
-    revokeApproval: revokeResultListApproval,
-  },
-  resultPublicationService: {
-    getStatus: getPublicationStatus,
-    publishPreliminary,
-    registerProtest: registerResultProtest,
-    resolveProtest: resolveResultProtest,
-    publishOfficial,
-  },
-  finalPlacementReviewService: {
-    getStatus: getPlacementReviewStatus,
-    record: recordPlacementReview,
-    revoke: revokePlacementReview,
-  },
-}));
-
+import {
+  resultsService,
+  teamResultsService,
+  boardService,
+  estBackupVerificationService,
+  scoringDecisionsService,
+  resultVerificationService,
+  resultPublicationService,
+  finalPlacementReviewService,
+} from '@/renderer/services';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getByEvent, getByRelay, getFinalByEvent, confirm } = vi.mocked(resultsService);
+const { getMixedFinal } = vi.mocked(teamResultsService);
+const { openResultsListPrint, openEstBackupSourcePrint } = vi.mocked(boardService);
+const { list: listBackupRuns, listSources: listBackupSources } = vi.mocked(estBackupVerificationService);
+const { listByResult, add } = vi.mocked(scoringDecisionsService);
+const { getStatus: getVerificationStatus } = vi.mocked(resultVerificationService);
+const { getStatus: getPublicationStatus } = vi.mocked(resultPublicationService);
+const { getStatus: getPlacementReviewStatus, record: recordPlacementReview } = vi.mocked(finalPlacementReviewService);
 function selectRelay(value: string) {
   fireEvent.change(screen.getByLabelText('Relay:'), { target: { value } });
 }
@@ -165,17 +108,43 @@ describe('ResultsView', () => {
           id: 'source-1',
           eventId: 'event-1',
           fileName: 'backup.csv',
+          sourceName: 'EST',
+          sourceReference: 'Backup',
+          sizeBytes: 50,
+          sha256: 'a'.repeat(64),
+          recordsSha256: 'b'.repeat(64),
+          format: 'CSV',
           recordCount: 2,
           importedAt: '2026-09-09T00:00:00.000Z',
         },
       ]),
     );
-    openEstBackupSourcePrint.mockResolvedValue({ success: true });
+    openEstBackupSourcePrint.mockResolvedValue(ok('source-window'));
     listByResult.mockResolvedValue(ok({ decisions: [] }));
-    add.mockResolvedValue(ok({}));
+    add.mockImplementation(async (input) =>
+      ok({
+        ...input,
+        id: 'decision',
+        eventId: input.resultScope === 'FINAL' ? 'event-final' : 'event-1',
+        participantId: input.resultScope === 'FINAL' ? finalResult.participantId : eventOneResults[0]!.participantId,
+        relayNumber: 1,
+        resultIdAtDecision: input.resultId,
+        sourceCompetitionId: null,
+        pointsX10: input.pointsX10 ?? null,
+        seriesIndex: input.seriesIndex ?? null,
+        shotIndex: input.shotIndex ?? null,
+        classificationCode: input.classificationCode ?? null,
+        incidentReportNumber: input.incidentReportNumber ?? null,
+        internalNote: input.internalNote ?? null,
+        decidedAt: '2026-09-09T00:00:00.000Z',
+        reversesDecisionId: null,
+        active: true,
+      }),
+    );
     getVerificationStatus.mockResolvedValue(
       ok({
         eventId: 'event-1',
+        resultScope: 'QUALIFICATION' as const,
         snapshotRevision: 'b'.repeat(64),
         configuredIndividualChecks: 10,
         configuredTeamChecks: 0,
@@ -189,6 +158,9 @@ describe('ResultsView', () => {
         readyForApproval: false,
         issues: ['All qualification results must be confirmed'],
         results: eventOneResults.map((result) => ({
+          entryStatus: result.entryStatus,
+          subjectKind: 'INDIVIDUAL' as const,
+          subjectId: result.participantId,
           resultId: result.id,
           participantId: result.participantId,
           revision: result.revision,
@@ -242,13 +214,25 @@ describe('ResultsView', () => {
         reviewHistory: [],
       }),
     );
-    recordPlacementReview.mockResolvedValue(ok({}));
-    revokePlacementReview.mockResolvedValue(ok({}));
+    recordPlacementReview.mockImplementation(async (input) =>
+      ok({
+        ...input,
+        id: 'review',
+        type: 'REVIEW' as const,
+        recordedAt: '2026-09-09T00:00:00.000Z',
+        reversesReviewId: null,
+        active: true,
+        current: true,
+      }),
+    );
     getPublicationStatus.mockResolvedValue(
       ok({
         eventId: 'event-1',
-        resultScope: 'QUALIFICATION',
-        status: 'DRAFT',
+        resultScope: 'QUALIFICATION' as const,
+        status: 'DRAFT' as const,
+        publicationRevision: '0',
+        currentRows: [],
+        publishedRows: null,
         preliminaryId: null,
         publicationSnapshotRevision: null,
         currentSnapshotRevision: 'b'.repeat(64),
@@ -267,7 +251,9 @@ describe('ResultsView', () => {
   });
 
   it.each(['empty', 'failed'] as const)('prints retained sources when result loading is %s', async (state) => {
-    getByEvent.mockResolvedValueOnce(state === 'empty' ? ok({ results: [] }) : fail('Results unavailable'));
+    getByEvent.mockResolvedValueOnce(
+      state === 'empty' ? ok({ eventId: 'event-1', results: [] }) : fail('Results unavailable'),
+    );
     const { rerender } = render(<ResultsView eventId="event-1" />);
     await screen.findByText(state === 'empty' ? 'No results' : 'Results unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'EST backup verification' }));
@@ -330,19 +316,19 @@ describe('ResultsView', () => {
     ['a failed response', () => fail('Results unavailable'), 'Results unavailable', 'Results unavailable'],
     [
       'a failed response without an error',
-      () => ({ success: false }),
+      () => ({ success: false as const }),
       'Failed to load results',
       'Failed to load relay results',
     ],
   ])(
     'shows %s of the event or a relay as its message or fallback text',
     async (_case, response, eventText, relayText) => {
-      getByEvent.mockResolvedValueOnce(response());
+      vi.mocked(resultsService.getByEvent, { partial: true }).mockResolvedValueOnce(response());
       const { unmount } = render(<ResultsView eventId="event-1" />);
       expect(await screen.findByText(eventText)).toBeInTheDocument();
       unmount();
 
-      getByRelay.mockResolvedValueOnce(response());
+      vi.mocked(resultsService.getByRelay, { partial: true }).mockResolvedValueOnce(response());
       render(<ResultsView eventId="event-1" />);
       await screen.findByText('Relay Two Athlete');
       selectRelay('2');
@@ -470,8 +456,8 @@ describe('ResultsView', () => {
   });
 
   it('does not reload an old event when its confirmation finishes after switching events', async () => {
-    let resolveConfirm!: (value: { success: true }) => void;
-    const confirmation = new Promise<{ success: true }>((resolve) => {
+    let resolveConfirm!: (value: Awaited<ReturnType<typeof confirm>>) => void;
+    const confirmation = new Promise<Awaited<ReturnType<typeof confirm>>>((resolve) => {
       resolveConfirm = resolve;
     });
     confirm.mockReturnValue(confirmation);
@@ -487,7 +473,7 @@ describe('ResultsView', () => {
     expect(await screen.findByText('New Event Athlete')).toBeInTheDocument();
 
     await act(async () => {
-      resolveConfirm({ success: true });
+      resolveConfirm(ok({ confirmedCount: 2 }));
       await confirmation;
     });
 
@@ -550,7 +536,8 @@ describe('ResultsView', () => {
       ],
       [
         'a failed Final response without an error',
-        () => getFinalByEvent.mockResolvedValue({ success: false }),
+        () =>
+          vi.mocked(resultsService.getFinalByEvent, { partial: true }).mockResolvedValue({ success: false as const }),
         'Failed to load results',
       ],
       [
@@ -560,7 +547,8 @@ describe('ResultsView', () => {
       ],
       [
         'a failed Mixed Team response without an error',
-        () => getMixedFinal.mockResolvedValue({ success: false }),
+        () =>
+          vi.mocked(teamResultsService.getMixedFinal, { partial: true }).mockResolvedValue({ success: false as const }),
         'Failed to load Mixed Team results',
       ],
       [
@@ -594,7 +582,7 @@ describe('ResultsView', () => {
     );
 
     it('shows Final loading and ignores the response of an earlier event', async () => {
-      let finishEarlierLoad!: (response: unknown) => void;
+      let finishEarlierLoad!: (response: Awaited<ReturnType<typeof getFinalByEvent>>) => void;
       getFinalByEvent.mockImplementationOnce(() => new Promise((resolve) => (finishEarlierLoad = resolve)));
       const { rerender } = render(<ResultsView eventId="event-final" eventName="Final" round="Final" />);
 
@@ -684,7 +672,7 @@ describe('ResultsView', () => {
     });
 
     it('shows the loading state while confirming and then reloads the selected relay', async () => {
-      let finishConfirm!: (response: unknown) => void;
+      let finishConfirm!: (response: Awaited<ReturnType<typeof confirm>>) => void;
       confirm.mockReturnValue(new Promise((resolve) => (finishConfirm = resolve)));
       render(<ResultsView eventId="event-1" />);
       await screen.findByText('Relay Two Athlete');
@@ -696,7 +684,7 @@ describe('ResultsView', () => {
       expect(confirm).toHaveBeenCalledWith({ eventId: 'event-1', resultIds: ['result-2'] });
       expect(await screen.findByText('Loading results…')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Confirm/ })).not.toBeInTheDocument();
-      await act(async () => finishConfirm({ success: true }));
+      await act(async () => finishConfirm(ok({ confirmedCount: 1 })));
       await waitFor(() => expect(getByRelay).toHaveBeenCalledTimes(2));
       expect(getByRelay).toHaveBeenLastCalledWith({ eventId: 'event-1', relayNumber: 2 });
       expect(getByEvent).toHaveBeenCalledTimes(1);
@@ -705,9 +693,9 @@ describe('ResultsView', () => {
 
     it.each([
       ['a failed confirmation', fail('Confirmation refused'), 'Confirmation refused'],
-      ['a failed confirmation without an error', { success: false }, 'Failed to confirm results'],
+      ['a failed confirmation without an error', { success: false as const }, 'Failed to confirm results'],
     ])('reports %s above the results, which stay with their filter', async (_case, response, message) => {
-      confirm.mockResolvedValue(response);
+      vi.mocked(resultsService.confirm, { partial: true }).mockResolvedValue(response);
       render(<ResultsView eventId="event-1" />);
 
       fireEvent.click(await screen.findByRole('button', { name: 'Confirm (2)' }));
@@ -735,8 +723,8 @@ describe('ResultsView', () => {
     });
 
     it('opens the print window for the selected relay and disables printing while it opens', async () => {
-      let finishOpening!: (response: unknown) => void;
-      openResultsListPrint.mockResolvedValueOnce({ success: true });
+      let finishOpening!: (response: Awaited<ReturnType<typeof openResultsListPrint>>) => void;
+      openResultsListPrint.mockResolvedValueOnce(ok('window'));
       render(<ResultsView eventId="event-1" eventName="Qualification" />);
 
       fireEvent.click(await screen.findByRole('button', { name: 'Print' }));
@@ -758,7 +746,7 @@ describe('ResultsView', () => {
         eventName: 'Qualification',
         relayNumber: 2,
       });
-      await act(async () => finishOpening({ success: true }));
+      await act(async () => finishOpening(ok('window')));
       expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled();
       expect(notifications()).toEqual([]);
     });
