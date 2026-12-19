@@ -465,6 +465,30 @@ describe('RedDotProtocolSession', () => {
     expect(onWarning).not.toHaveBeenCalled();
   });
 
+  it('timestamps each complete frame when structural validation begins, before its own ACK drains', async () => {
+    const port = new FakeRedDotPort();
+    const times: Date[] = [];
+    const session = createSession(port, { onFrame: (_, receivedAt) => times.push(receivedAt) });
+    await startFormally(port, session);
+    port.deferDrains = true;
+    const first = new Date();
+    port.emitData(validRedDotFrame());
+    await flushPromises();
+    vi.advanceTimersByTime(10);
+    port.emitData(validRedDotFrame());
+    await flushPromises();
+    expect(times).toEqual([]);
+    vi.advanceTimersByTime(40);
+    const second = new Date();
+    port.completeNextDrain();
+    await flushPromises();
+    expect(times).toEqual([first]);
+    vi.advanceTimersByTime(20);
+    port.completeNextDrain();
+    await flushPromises();
+    expect(times).toEqual([first, second]);
+  });
+
   it('emits a valid frame only after ACK drain completes', async () => {
     const port = new FakeRedDotPort();
     const onFrame = vi.fn();
