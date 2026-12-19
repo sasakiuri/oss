@@ -6,7 +6,6 @@ import type {
   RangeInterruptionCaseDto,
   RangeInterruptionCommandBatchDto,
   RangeInterruptionEntryDto,
-  CaseScopeDto,
   TargetRecoveryAssessmentDto,
 } from '@/shared/ipc/contracts';
 
@@ -20,7 +19,7 @@ import type { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
 import type { RangeInterruptionCommandBatch } from '../domain/RangeInterruptionCommandBatch';
 import { getRangeInterruptionState, type RangeInterruptionEntry } from '../domain/RangeInterruptionEntry';
 import { recommendRangeInterruption } from '../domain/RangeInterruptionRecommendationPolicy';
-import type { CaseScopeLink } from '@/main/domain/caseScope';
+import { serializeCaseScopeLink, type CaseScopeLink } from '@/main/domain/caseScope';
 import type { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
 
 // Maps the interruption ledger records to the IPC DTOs the renderer shows.
@@ -73,7 +72,7 @@ export function toRangeInterruptionCaseDto({
     details: interruption.details,
     openedBy: interruption.openedBy,
     createdAt: interruption.createdAt.toISOString(),
-    scopes: scopes.map(toScopeDto),
+    scopes: scopes.map(serializeCaseScopeLink),
     entries: entries.map(toEntryDto),
     targetRecoveryAssessments: targetRecoveryAssessments.map(toTargetRecoveryAssessmentDto),
     commandBatches: commandBatches.map(toCommandBatchDto),
@@ -217,18 +216,6 @@ function toTargetRecoveryAssessmentDto(assessment: TargetRecoveryAssessment): Ta
     statement: assessment.statement,
     officialName: assessment.officialName,
     assessedAt: assessment.assessedAt.toISOString(),
-  };
-}
-
-function toScopeDto(scope: CaseScopeLink): CaseScopeDto {
-  return {
-    id: scope.id,
-    caseId: scope.caseId,
-    scopeType: scope.scopeType,
-    scopeId: scope.scopeId,
-    linkedBy: scope.linkedBy,
-    note: scope.note,
-    linkedAt: scope.linkedAt.toISOString(),
   };
 }
 

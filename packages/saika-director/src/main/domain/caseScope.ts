@@ -61,6 +61,18 @@ export class CaseScopeLink extends frozenRecord<CaseScopeLinkFields>() {
   }
 }
 
+export function serializeCaseScopeLink(scope: CaseScopeLink) {
+  return {
+    id: scope.id,
+    caseId: scope.caseId,
+    scopeType: scope.scopeType,
+    scopeId: scope.scopeId,
+    linkedBy: scope.linkedBy,
+    note: scope.note,
+    linkedAt: scope.linkedAt.toISOString(),
+  };
+}
+
 /** Throws `message` when two of the scopes name the same scope. */
 export function assertUniqueCaseScopes(
   scopes: readonly { readonly scopeType: CaseScopeType; readonly scopeId: string }[],
