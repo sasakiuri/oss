@@ -25,10 +25,14 @@ export function useTimedTargetSequence() {
   const [now, setNow] = useState(Date.now());
   const [cancelError, setCancelError] = useState<string | null>(null);
   useEffect(() => {
-    const { onReply, onError } = latestOf(setState, () => undefined);
+    const receive = (next: TimedTargetStateDto | null) => {
+      setState(next);
+      setNow(Date.now());
+    };
+    const { onReply, onError } = latestOf(receive, () => undefined);
     return subscribeThenQuery(window.electronAPI.on.timedTargetSequenceChanged, timedTargetService.getState, {
       onEvent: (next) => {
-        setState(next);
+        receive(next);
         setCancelError(null);
       },
       onReply,
