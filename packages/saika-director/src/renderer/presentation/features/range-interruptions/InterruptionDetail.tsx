@@ -411,7 +411,7 @@ export function InterruptionDetail({
           }
         />
       )}
-      {action === 'entry' && (
+      {interruption.status !== 'VOID' && action === 'entry' && (
         <GenericEntryForm
           interruption={interruption}
           allowFinalization={
