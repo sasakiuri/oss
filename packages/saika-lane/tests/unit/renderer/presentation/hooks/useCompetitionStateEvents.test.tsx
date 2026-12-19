@@ -11,6 +11,7 @@ import { competitionService } from '@/renderer/services/competitionService';
 import type { CompetitionStateDto, ShotDto } from '@/shared/ipc/contracts';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererCompetition } from '../../../../helpers/rendererCompetition';
 import { rendererShot } from '../../../../helpers/rendererShot';
 
 vi.mock('@/renderer/services/competitionService', () => ({
@@ -21,19 +22,8 @@ const STANDALONE = { membership: { competitionId: null, revision: 0 }, hydrated:
 const NOTICE = 'Extra shot nullified. Target reset to Sighting.';
 
 function dto(overrides: Partial<CompetitionStateDto> = {}): CompetitionStateDto {
-  return {
-    id: 'comp-1',
-    sessionId: 'session-1',
-    phase: 'ACTIVE',
-    currentStageIndex: 1,
+  return rendererCompetition({
     currentSeriesIndex: 2,
-    seriesShotCount: 0,
-    timer: { remainingSeconds: 600, totalSeconds: 1000, formattedRemaining: '10:00', isExpired: false },
-    currentStageName: 'Match',
-    scored: true,
-    shotsPerSeries: 10,
-    acc: 'DECIMAL',
-    interruption: null,
     athleteTargetControl: {
       officialSighting: false,
       sightingAllowed: true,
@@ -42,9 +32,8 @@ function dto(overrides: Partial<CompetitionStateDto> = {}): CompetitionStateDto 
       selected: null,
       effective: 'MATCH',
     },
-    effectiveMode: 'MATCH',
     ...overrides,
-  };
+  });
 }
 
 function shot(id: number): ShotDto {
@@ -261,6 +250,7 @@ describe('competition state reads', () => {
     renderHook(() => useCompetitionStateEvents());
     act(() => emit('competitionStateChanged', dto()));
     const sighting = dto({
+      effectiveMode: 'SIGHTING',
       athleteTargetControl: { ...dto().athleteTargetControl!, selected: 'SIGHTING', effective: 'SIGHTING' },
     });
     vi.mocked(competitionService.setAthleteTargetMode).mockResolvedValueOnce(sighting);

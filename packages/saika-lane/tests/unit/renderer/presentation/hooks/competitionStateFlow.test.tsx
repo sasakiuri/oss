@@ -15,6 +15,7 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { CompetitionStateDto, ShotDto } from '@/shared/ipc/contracts';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererCompetition } from '../../../../helpers/rendererCompetition';
 import { rendererShot } from '../../../../helpers/rendererShot';
 import { stubShotAudio } from '../../../../helpers/shotAudio';
 
@@ -25,23 +26,15 @@ const INTERRUPTION_ID = '22222222-2222-4222-8222-222222222222';
 
 /** Main's competition state: a Preparation stage (900 s) and a scored Match stage on a 4500 s stage clock. */
 function state(overrides: Partial<CompetitionStateDto> = {}): CompetitionStateDto {
-  return {
-    id: 'comp-1',
-    sessionId: 'session-1',
+  return rendererCompetition({
     phase: 'IDLE',
     currentStageIndex: 0,
-    currentSeriesIndex: 0,
-    seriesShotCount: 0,
     timer: { remainingSeconds: 900, totalSeconds: 900, formattedRemaining: '15:00', isExpired: false },
     currentStageName: 'Preparation',
     scored: false,
-    shotsPerSeries: 10,
-    acc: 'DECIMAL',
-    interruption: null,
-    athleteTargetControl: null,
     effectiveMode: 'SIGHTING',
     ...overrides,
-  };
+  });
 }
 
 const MATCH = {
@@ -432,7 +425,13 @@ describe('competition state on the Lane screen', () => {
       selected: null,
       effective: 'SIGHTING' as const,
     });
-    const running = state({ ...MATCH, phase: 'ACTIVE', currentSeriesIndex: 2, athleteTargetControl: control(false) });
+    const running = state({
+      ...MATCH,
+      phase: 'ACTIVE',
+      currentSeriesIndex: 2,
+      effectiveMode: 'SIGHTING',
+      athleteTargetControl: control(false),
+    });
     await step(running);
     const before = visible().buttons;
     // A sighting shot in a scored stage is not counted; main reports the series' controls after it.

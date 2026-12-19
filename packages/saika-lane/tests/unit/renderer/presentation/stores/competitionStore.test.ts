@@ -4,24 +4,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isSameCompetitionPosition, useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
+import { rendererCompetition } from '../../../../helpers/rendererCompetition';
+
 function snapshot(overrides: Partial<CompetitionStateDto> = {}): CompetitionStateDto {
-  return {
-    id: 'comp-1',
-    sessionId: 'session-1',
-    phase: 'ACTIVE',
-    currentStageIndex: 1,
-    currentSeriesIndex: 0,
-    seriesShotCount: 0,
+  return rendererCompetition({
     timer: { remainingSeconds: 600, totalSeconds: 900, formattedRemaining: '10:00', isExpired: false },
-    currentStageName: 'Match',
-    scored: true,
-    shotsPerSeries: 10,
-    acc: 'DECIMAL',
-    interruption: null,
-    athleteTargetControl: null,
-    effectiveMode: 'MATCH',
     ...overrides,
-  };
+  });
 }
 
 describe('competitionStore', () => {
