@@ -4,6 +4,8 @@ import { competitionService } from '@/renderer/services/competitionService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
+import { canRetryTargetControl } from '../policies/localProgressControls';
+
 import { useCompetitionStore } from './competitionStore';
 import { logRendererError } from './logStore';
 import { useSessionStore } from './sessionStore';
@@ -62,16 +64,12 @@ export function applyCompetitionStateFailure({
 }): void {
   const current = useCompetitionStore.getState();
   const activeHere = activeSessionId !== null && activeSessionId === useSessionStore.getState().currentSessionId;
-  const running = current.retryCompetitionId ?? (current.phase === 'ACTIVE' ? current.competitionId : null);
+  const running =
+    current.targetControl.retryCompetitionId ?? (current.phase === 'ACTIVE' ? current.competitionId : null);
   const id = competitionId ?? running;
   if (!id || (!activeHere && id !== running)) return;
   revision += 1;
-  useCompetitionStore.setState({
-    athleteTargetControl: null,
-    athleteTargetControlPending: false,
-    athleteTargetControlLoaded: false,
-    retryCompetitionId: id,
-  });
+  current.targetControlFailed(id);
 }
 
 /** Drops the replies of reads still running, as when the subscription ends. */
@@ -87,18 +85,17 @@ function reportFailure(error: unknown): void {
 /** Reads the running competition again; target controls not loaded yet show as loading until the reply. */
 async function reload(): Promise<void> {
   const current = useCompetitionStore.getState();
-  const competitionId = current.retryCompetitionId ?? current.competitionId;
-  const { athleteTargetControlLoaded } = current;
+  const competitionId = current.targetControl.retryCompetitionId ?? current.competitionId;
   if (!competitionId) return;
   const started = ++revision;
-  if (!athleteTargetControlLoaded) useCompetitionStore.getState().setAthleteTargetControlPending(true);
+  current.setAthleteTargetControlPending(true);
   try {
     const state = await competitionService.getCompetitionState({ competitionId });
     const latest = useCompetitionStore.getState();
     if (
       started === revision &&
       competitionId === state.id &&
-      (latest.retryCompetitionId ?? latest.competitionId) === state.id
+      (latest.targetControl.retryCompetitionId ?? latest.competitionId) === state.id
     )
       apply(state);
   } catch (error) {
@@ -111,12 +108,7 @@ async function reload(): Promise<void> {
 /** Reads the competition again while the running series has no target controls and no read is pending. */
 export async function retryAthleteTargetControl(): Promise<void> {
   const current = useCompetitionStore.getState();
-  if (
-    (current.phase === 'ACTIVE' || current.retryCompetitionId !== null) &&
-    !current.athleteTargetControlLoaded &&
-    !current.athleteTargetControlPending
-  )
-    await reload();
+  if (canRetryTargetControl(current)) await reload();
 }
 
 /**

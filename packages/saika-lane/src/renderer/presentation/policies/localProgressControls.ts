@@ -16,28 +16,31 @@ function loadedMembership({ membership, hydrated, hydrationFailed }: MembershipS
   return membership;
 }
 
-export function targetControlUnavailable(competition: {
+// A loaded null means the series has no athlete controls. A failed first read can
+// name a newer competition than the last full snapshot shown on screen.
+export type TargetControlRead =
+  | { status: 'loaded'; value: CompetitionStateDto['athleteTargetControl']; retryCompetitionId?: never }
+  | { status: 'unavailable' | 'loading'; retryCompetitionId: string | null; value?: never };
+
+interface TargetContext {
   phase: Phase;
-  athleteTargetControlLoaded?: boolean;
-  retryCompetitionId?: string | null;
-}): boolean {
-  return (
-    (competition.phase === 'ACTIVE' || competition.retryCompetitionId != null) &&
-    !competition.athleteTargetControlLoaded
-  );
+  targetControl: TargetControlRead;
+}
+
+export function targetControlUnavailable({ phase, targetControl }: TargetContext): boolean {
+  return targetControl.status !== 'loaded' && (phase === 'ACTIVE' || targetControl.retryCompetitionId !== null);
+}
+
+export function canRetryTargetControl(competition: TargetContext): boolean {
+  return competition.targetControl.status === 'unavailable' && targetControlUnavailable(competition);
 }
 
 /** Renderer permission shared by local progress actions and competition-type choices. */
 export function localProgressControls(
   membershipState: MembershipState,
   action: 'progress' | 'sighting' | 'match' = 'progress',
-  competition?: {
-    phase: Phase;
+  competition?: TargetContext & {
     interruption?: { status: InterruptionStatus } | null;
-    athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
-    retryCompetitionId?: string | null;
-    athleteTargetControlPending?: boolean;
-    athleteTargetControlLoaded?: boolean;
   },
 ): { allowed: boolean; reason: string | undefined } {
   if (
@@ -56,12 +59,13 @@ export function localProgressControls(
   if (competition && targetControlUnavailable(competition) && action !== 'progress') {
     return {
       allowed: false,
-      reason: competition.athleteTargetControlPending
-        ? 'Target controls are loading'
-        : 'Target controls are unavailable. Press either mode button to retry.',
+      reason:
+        competition.targetControl.status === 'loading'
+          ? 'Target controls are loading'
+          : 'Target controls are unavailable. Press either mode button to retry.',
     };
   }
-  const control = competition?.phase === 'ACTIVE' ? competition.athleteTargetControl : null;
+  const control = competition?.phase === 'ACTIVE' ? (competition.targetControl.value ?? null) : null;
   if (control && action !== 'progress') {
     const allowed = action === 'sighting' ? control.sightingAllowed : control.matchAllowed;
     return {
@@ -91,10 +95,7 @@ export interface ProgressCompetition {
   phase: Phase;
   scored: boolean;
   interruption?: { status: InterruptionStatus } | null;
-  athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
-  retryCompetitionId?: string | null;
-  athleteTargetControlPending: boolean;
-  athleteTargetControlLoaded: boolean;
+  targetControl: TargetControlRead;
 }
 
 /** The shots of the current session the confirmations depend on. */
@@ -173,7 +174,7 @@ function permissionOf(action: ProgressAction, membershipState: MembershipState, 
 
 /** The athlete target control of the running series, when the athlete chooses the mode. */
 function athleteControl(competition: ProgressCompetition) {
-  return competition.phase === 'ACTIVE' ? competition.athleteTargetControl : null;
+  return competition.phase === 'ACTIVE' ? (competition.targetControl.value ?? null) : null;
 }
 
 /** Labels, enabled and active states of the three progress buttons. */
@@ -243,8 +244,7 @@ export function localProgressCommand(
   session: ProgressSession,
 ): ProgressCommand {
   if (!permissionOf(action, membershipState, competition).allowed) {
-    const retry =
-      action !== 'nextStage' && targetControlUnavailable(competition) && !competition.athleteTargetControlPending;
+    const retry = action !== 'nextStage' && canRetryTargetControl(competition);
     return retry ? { kind: 'retryTargetControl' } : NONE;
   }
   const steps = standaloneSteps(action, competition);

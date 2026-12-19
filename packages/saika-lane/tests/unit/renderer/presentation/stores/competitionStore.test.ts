@@ -155,7 +155,7 @@ describe('competitionStore', () => {
         scored: true,
         remainingSeconds: 120,
         totalSeconds: 300,
-        athleteTargetControlLoaded: true,
+        targetControl: { status: 'loaded' },
         targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
         scoringGaugeProfileId: undefined,
       });

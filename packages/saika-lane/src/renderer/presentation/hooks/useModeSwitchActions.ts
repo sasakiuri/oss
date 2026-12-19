@@ -43,8 +43,8 @@ function isCurrentConfirmation(pending: PendingConfirmation): boolean {
     isProgressAllowed() &&
     useDirectorMembershipStore.getState().membership?.revision === pending.membershipRevision &&
     isSameCompetitionPosition(competition, pending) &&
-    Boolean(competition.athleteTargetControl) === pending.athleteControlled &&
-    competition.athleteTargetControlLoaded === pending.targetControlLoaded &&
+    Boolean(competition.targetControl.value) === pending.athleteControlled &&
+    (competition.targetControl.status === 'loaded') === pending.targetControlLoaded &&
     useSessionStore.getState().currentSessionId === pending.sessionId
   );
 }
@@ -82,8 +82,8 @@ export function useModeSwitchActions() {
       membershipRevision: useDirectorMembershipStore.getState().membership?.revision,
       stageIndex: useCompetitionStore.getState().stageIndex,
       seriesIndex: useCompetitionStore.getState().seriesIndex,
-      athleteControlled: Boolean(useCompetitionStore.getState().athleteTargetControl),
-      targetControlLoaded: useCompetitionStore.getState().athleteTargetControlLoaded,
+      athleteControlled: Boolean(useCompetitionStore.getState().targetControl.value),
+      targetControlLoaded: useCompetitionStore.getState().targetControl.status === 'loaded',
       competitionId,
       phase,
       sessionId: useSessionStore.getState().currentSessionId,
