@@ -140,6 +140,12 @@ describe('BallotDeskClient status and lists', () => {
     });
   });
 
+  it('accepts a full page of eight case references and keeps its cursor', async () => {
+    const items = Array.from({ length: 8 }, () => caseRef());
+    resources({ '/api/v3/resources/cases?limit=8': { items, next: otherId } });
+    await expect((await open()).cases(null)).resolves.toEqual({ items: items.map((item) => item.id), next: otherId });
+  });
+
   it('pages the visible cases, hearings and individual reviews', async () => {
     resources({
       ['/api/v3/resources/cases?limit=8&after=' + otherId]: { items: [caseRef()], next: null },
