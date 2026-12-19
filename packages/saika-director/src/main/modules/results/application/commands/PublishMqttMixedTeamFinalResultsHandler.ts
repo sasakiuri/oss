@@ -36,7 +36,7 @@ export class PublishMqttMixedTeamFinalResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
     private readonly repository: IMixedTeamFinalResultRepository,
-    private readonly finalControl: IMixedTeamFinalControlRepository,
+    private readonly finalControl: Pick<IMixedTeamFinalControlRepository, 'findByCompetition'>,
   ) {}
 
   async execute(

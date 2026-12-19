@@ -18,8 +18,8 @@ import {
 export class PublishMqttFinalResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
-    private readonly repository: IFinalResultRepository,
-    private readonly finalControl: IFinalControlRepository,
+    private readonly repository: Pick<IFinalResultRepository, 'transaction' | 'deleteByEventId' | 'save'>,
+    private readonly finalControl: Pick<IFinalControlRepository, 'findByCompetition'>,
   ) {}
 
   async execute(

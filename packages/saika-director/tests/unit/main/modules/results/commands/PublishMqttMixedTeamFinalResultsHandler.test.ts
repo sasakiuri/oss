@@ -1,5 +1,6 @@
+import { relayQueries } from './relayQueries';
 import { ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { PublishMqttMixedTeamFinalResultsHandler } from '@/main/modules/results/application/commands/PublishMqttMixedTeamFinalResultsHandler';
 import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from '@/main/modules/team-results';
@@ -112,26 +113,30 @@ function decision(rank: 2 | 3 | 4, teamIndex: number, afterShot: number): MixedT
   };
 }
 
-async function publishFourTeams(): Promise<MemoryRepository> {
+function teams() {
   const shotCounts = new Map([
     [1, 24],
     [2, 24],
     [3, 21],
     [4, 18],
   ]);
-  const lanes = [1, 2, 3, 4].flatMap((teamIndex) =>
+  return [1, 2, 3, 4].flatMap((teamIndex) =>
     [1, 2].map((memberIndex) => lane(teamIndex, memberIndex, shotCounts.get(teamIndex)!)),
   );
-  const assignments = lanes.map((item, index) => ({
+}
+
+function teamAssignments(lanes: PublishMqttResultLane[]) {
+  return lanes.map((item, index) => ({
     firingPointNumber: index + 1,
     participantId: item.assignment!.athlete!.id,
     playerName: item.assignment!.athlete!.name,
     familyName: item.assignment!.athlete!.name,
     affiliation: item.assignment!.athlete!.nationCode!,
   }));
-  const queryBus = {
-    execute: vi.fn().mockResolvedValueOnce(assignments),
-  };
+}
+
+async function publishFourTeams(): Promise<MemoryRepository> {
+  const lanes = teams();
   const repository = new MemoryRepository();
   const registry = new CompetitionTypeRegistry();
   registry.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL));
@@ -141,7 +146,7 @@ async function publishFourTeams(): Promise<MemoryRepository> {
   const handler = filingFor(
     eventsOf(registry.get('ARMIX_FINAL')),
     'mixedTeamFinal',
-    new PublishMqttMixedTeamFinalResultsHandler(queryBus as never, repository, control as never),
+    new PublishMqttMixedTeamFinalResultsHandler(relayQueries(teamAssignments(lanes)), repository, control),
   );
 
   await expect(
@@ -189,36 +194,16 @@ describe('PublishMqttMixedTeamFinalResultsHandler', () => {
 });
 
 describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
-  const shotCounts = new Map([
-    [1, 24],
-    [2, 24],
-    [3, 21],
-    [4, 18],
-  ]);
-  const teams = () =>
-    [1, 2, 3, 4].flatMap((teamIndex) =>
-      [1, 2].map((memberIndex) => lane(teamIndex, memberIndex, shotCounts.get(teamIndex)!)),
-    );
-
   async function file(lanes: PublishMqttResultLane[], decisions: MixedTeamFinalDecisionDto[]) {
     const registry = new CompetitionTypeRegistry();
     registry.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL));
-    const assignments = teams().map((item, index) => ({
-      firingPointNumber: index + 1,
-      participantId: item.assignment!.athlete!.id,
-      playerName: item.assignment!.athlete!.name,
-      familyName: item.assignment!.athlete!.name,
-      affiliation: item.assignment!.athlete!.nationCode!,
-    }));
     const repository = new MemoryRepository();
     const handler = filingFor(
       eventsOf(registry.get('ARMIX_FINAL')),
       'mixedTeamFinal',
-      new PublishMqttMixedTeamFinalResultsHandler(
-        { execute: vi.fn().mockResolvedValue(assignments) } as never,
-        repository,
-        { findByCompetition: () => decisions } as never,
-      ),
+      new PublishMqttMixedTeamFinalResultsHandler(relayQueries(teamAssignments(teams())), repository, {
+        findByCompetition: () => decisions,
+      }),
     );
     const response = await handler.execute({
       competitionId,
