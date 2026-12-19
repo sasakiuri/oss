@@ -3,13 +3,14 @@ import type {
   StartListDistributionChannelDto,
   StartListDistributionModeDto,
   StartListFinalReleaseBasisDto,
+  StartListEntryDto,
   StartListFindingDto,
   StartListKindDto,
   StartListOfficialRoleDto,
   StartListRowDto,
 } from '@/shared/ipc/contracts';
 
-export type StartListEntryType = 'CONTENT_APPROVED' | 'PAPERLESS_APPROVED' | 'DISTRIBUTED' | 'VOID' | 'WITHDRAWN';
+export type StartListEntryType = StartListEntryDto['type'];
 
 export interface StartListEntryRecord {
   id: string;

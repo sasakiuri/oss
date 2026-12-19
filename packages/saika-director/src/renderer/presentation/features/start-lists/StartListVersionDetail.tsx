@@ -3,6 +3,7 @@ import {
   START_LIST_DISTRIBUTION_CHANNELS,
   START_LIST_FINAL_RELEASE_BASES,
 } from '@/shared/ipc/contracts/startLists.contract';
+import { startListRefusal } from '@/shared/startListLifecycle';
 import { Download } from 'lucide-react';
 
 import { sentenceCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
@@ -61,6 +62,7 @@ export function StartListVersionDetail({
     officialRole,
     statement: statement.trim(),
   });
+  const distributionStage = version.status === 'APPROVED' || version.status === 'DISTRIBUTED';
   const ready = Boolean(officialName.trim() && statement.trim());
 
   return (
@@ -171,7 +173,7 @@ export function StartListVersionDetail({
         </div>
       )}
 
-      {(version.status === 'APPROVED' || version.status === 'DISTRIBUTED') && (
+      {distributionStage && (
         <div className="space-y-2 rounded border border-vscode-border p-2">
           <div className="flex flex-wrap gap-3">
             {START_LIST_DISTRIBUTION_CHANNELS.map((value) => (
@@ -205,7 +207,7 @@ export function StartListVersionDetail({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {!version.contentApproval && version.status === 'DRAFT' && (
+        {version.status === 'DRAFT' && !startListRefusal(version, 'CONTENT_APPROVED') && (
           <Button
             size="sm"
             variant="secondary"
@@ -215,39 +217,32 @@ export function StartListVersionDetail({
             Approve content
           </Button>
         )}
-        {version.distributionMode === 'PAPERLESS' &&
-          version.contentApproval &&
-          !version.paperlessApproval &&
-          version.status === 'APPROVED' && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy || sourceDirty || !ready || officialRole !== 'TECHNICAL_DELEGATE' || version.stale}
-              onClick={() => void commands.approvePaperless(commonApproval())}
-            >
-              TD approve paperless
-            </Button>
-          )}
-        {version.contentApproval &&
-          (version.distributionMode === 'PRINTED' || version.paperlessApproval) &&
-          (version.status === 'APPROVED' || version.status === 'DISTRIBUTED') && (
-            <Button
-              size="sm"
-              disabled={
-                busy || sourceDirty || !ready || channels.size === 0 || version.stale || !version.integrityValid
-              }
-              onClick={() =>
-                void commands.distribute({
-                  ...commonApproval(),
-                  channels: [...channels],
-                  ...(version.listKind === 'FINAL' ? { finalReleaseBasis } : {}),
-                })
-              }
-            >
-              {version.status === 'DISTRIBUTED' ? 'Record redistribution' : 'Record publication & distribution'}
-            </Button>
-          )}
-        {(version.status === 'DRAFT' || version.status === 'APPROVED') && (
+        {version.status === 'APPROVED' && !startListRefusal(version, 'PAPERLESS_APPROVED') && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy || sourceDirty || !ready || officialRole !== 'TECHNICAL_DELEGATE' || version.stale}
+            onClick={() => void commands.approvePaperless(commonApproval())}
+          >
+            TD approve paperless
+          </Button>
+        )}
+        {distributionStage && !startListRefusal(version, 'DISTRIBUTED') && (
+          <Button
+            size="sm"
+            disabled={busy || sourceDirty || !ready || channels.size === 0 || version.stale || !version.integrityValid}
+            onClick={() =>
+              void commands.distribute({
+                ...commonApproval(),
+                channels: [...channels],
+                ...(version.listKind === 'FINAL' ? { finalReleaseBasis } : {}),
+              })
+            }
+          >
+            {version.status === 'DISTRIBUTED' ? 'Record redistribution' : 'Record publication & distribution'}
+          </Button>
+        )}
+        {!startListRefusal(version, 'VOID') && (
           <Button
             size="sm"
             variant="danger"
@@ -257,7 +252,7 @@ export function StartListVersionDetail({
             Void version
           </Button>
         )}
-        {version.status === 'DISTRIBUTED' && (
+        {!startListRefusal(version, 'WITHDRAWN') && (
           <Button
             size="sm"
             variant="danger"
