@@ -87,6 +87,36 @@ describe('migration038FinalRecoveries', () => {
       'append-only',
     );
   });
+  it('does not bind a new allowance identity after the case has been voided', () => {
+    migration038FinalRecoveries.up(database);
+    migration065FinalRecoveryAllowanceSubjects.up(database);
+    const service = new FinalRecoveryService(new SqliteFinalRecoveryRepository(database));
+    const recovery = service.create({
+      competitionId,
+      procedureProfile: 'PISTOL_25M_RAPID_FIRE',
+      incidentType: 'MALFUNCTION',
+      phase: 'MATCH_SERIES',
+      affectedLaneIds: [laneId],
+      summary: 'Fault',
+      openedBy: 'RO',
+    });
+    const voided = service.appendEntry({
+      caseId: recovery.id,
+      type: 'VOID',
+      officialName: 'Jury',
+      statement: 'Duplicate',
+    });
+    expect(() =>
+      service.bindAllowanceSubject({
+        caseId: recovery.id,
+        subject: { kind: 'ATHLETE', key: 'athlete-1', description: 'Original finalist' },
+        officialName: 'Jury',
+        statement: 'Matched original start list',
+      }),
+    ).toThrow('A void Final recovery case cannot be changed');
+    expect(service.listByCompetition(competitionId)).toEqual([voided]);
+  });
+
   it('binds legacy identities without rewriting facts, survives restart and rejects rebinding', () => {
     migration038FinalRecoveries.up(database);
     database
