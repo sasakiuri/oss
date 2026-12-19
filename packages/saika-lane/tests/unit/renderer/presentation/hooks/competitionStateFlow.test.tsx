@@ -121,7 +121,10 @@ beforeEach(() => {
   useDirectorMembershipStore.setState({ membership: { competitionId: null, revision: 0 }, hydrated: true });
   api = installMockElectronAPI();
   main = state();
-  api.session.getShotHistory.mockResolvedValue({ success: true, data: { shots: [], nullifiedExtras: [] } });
+  api.session.getShotHistory.mockResolvedValue({
+    success: true,
+    data: { sessionId: 'session-1', shots: [], nullifiedExtras: [] },
+  });
 });
 
 afterEach(() => {

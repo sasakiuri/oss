@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { vi, type Mock } from 'vitest';
+import { vi, type Mock, type Mocked } from 'vitest';
 
-import { eventsContract } from '@/shared/ipc/contracts';
+import { eventsContract, AppSettingsSchema } from '@/shared/ipc/contracts';
 import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
 
@@ -12,9 +12,7 @@ type EventPayload<E extends keyof Events> = Parameters<Parameters<Events[E]>[0]>
 
 /** The preload API with a mock for every bridge method and event subscription. */
 export type MockedElectronAPI = {
-  -readonly [N in keyof ElectronAPI]: ElectronAPI[N] extends object
-    ? { [M in keyof ElectronAPI[N]]: Mock }
-    : ElectronAPI[N];
+  -readonly [N in keyof ElectronAPI]: ElectronAPI[N] extends object ? Mocked<ElectronAPI[N]> : ElectronAPI[N];
 };
 
 /** Listeners currently subscribed through each mock API's `on`, by event name. */
@@ -45,7 +43,7 @@ function mockEvents(): Record<string, Mock> {
 }
 
 const IDLE_UPDATE_STATE = {
-  status: 'idle',
+  status: 'idle' as const,
   currentVersion: '0.1.0',
   targetVersion: null,
   releaseName: null,
@@ -77,7 +75,7 @@ export function createMockElectronAPI(): MockedElectronAPI {
     hasNativeWindowFrame: false,
     appVersion: '0.1.0',
     on: mockEvents(),
-  } as MockedElectronAPI;
+  } as unknown as MockedElectronAPI;
 
   api.usb.listPorts.mockResolvedValue({
     success: true,
@@ -94,7 +92,7 @@ export function createMockElectronAPI(): MockedElectronAPI {
   api.settings.getUserPreferences.mockResolvedValue({ success: true, data: {} });
   api.settings.getAppSettings.mockResolvedValue({
     success: true,
-    data: {
+    data: AppSettingsSchema.parse({
       connection: { portName: '', manufacturer: 'KOHTO', deviceId: '' },
       userPreferences: { laneNumber: 1, discipline: null, competitionTypeId: '', audioVolume: 50 },
       mqtt: {
@@ -104,7 +102,7 @@ export function createMockElectronAPI(): MockedElectronAPI {
         autoConnect: false,
         laneId: '550e8400-e29b-41d4-a716-446655440000',
       },
-    },
+    }),
   });
   api.settings.getSettingsFileInfo.mockResolvedValue({ success: true, data: { path: '/tmp/settings.json' } });
   api.report.listPrinters.mockResolvedValue({ success: true, data: [] });
@@ -131,12 +129,13 @@ export function createMockElectronAPI(): MockedElectronAPI {
 /** Replaces `window.electronAPI` with a new mock and returns it. */
 export function installMockElectronAPI(): MockedElectronAPI {
   const api = createMockElectronAPI();
-  window.electronAPI = api as unknown as ElectronAPI;
+  window.electronAPI = api;
   return api;
 }
 
 /** Delivers `payload` to the listeners subscribed to `event` on the installed mock API. */
 export function emit<E extends keyof Events>(event: E, payload: EventPayload<E>): void {
+  eventsContract.events[event].schema.parse(payload);
   const listeners = subscribedListeners.get(window.electronAPI.on)?.get(event);
   if (!listeners) throw new Error('window.electronAPI is not a mock from createMockElectronAPI');
   for (const listener of [...listeners]) listener(payload);
