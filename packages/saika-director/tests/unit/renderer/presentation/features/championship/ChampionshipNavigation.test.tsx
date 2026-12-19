@@ -6,7 +6,7 @@ import { ChampionshipScreen } from '@/renderer/presentation/features/championshi
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
 import { championshipService } from '@/renderer/services';
 import type { ChampionshipDetailDto } from '@/shared/ipc/contracts';
-import { ok } from '../../../../../helpers/renderer/serviceResponses';
+import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
@@ -79,6 +79,23 @@ describe('championship navigation', () => {
       eventType: second.eventType,
     });
   });
+  it('keeps the list open when an earlier load succeeds after the selected championship fails', async () => {
+    let finish!: (result: ReturnType<typeof ok<ChampionshipDetailDto>>) => void;
+    championship.getDetail
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(fail('No detail'));
+    render(<ChampionshipScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Spring open/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Autumn open/ }));
+    await act(async () => finish(ok(meet)));
+    expect(screen.getByRole('button', { name: /^Autumn open/ })).toBeInTheDocument();
+    expect(useChampionshipStore.getState().selectedChampionship).toBeNull();
+  });
+
   it('leaves an event draft behind when switching championships', async () => {
     await openMeet();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rifle' }));

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import type { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
@@ -111,17 +111,22 @@ export function useChampionshipScreenCommands({
   const notifyError = useCallback((message: string) => addNotification('error', message), [addNotification]);
   const { showList, showDetail, closeChampionshipEdit, hideEventForm, closeEventForm } = navigation;
 
+  const latestOpen = useRef(0);
   const openChampionship = useCallback(
     async (championship: ChampionshipDto) => {
+      const request = ++latestOpen.current;
       try {
-        const detail = unwrap(await loadChampionshipDetail(championship.id));
+        const response = await loadChampionshipDetail(championship.id);
+        if (request !== latestOpen.current) return;
+        const detail = unwrap(response);
         if (detail === null) {
           addNotification('error', 'The selected championship was not found');
           return;
         }
         showDetail();
       } catch (error) {
-        addNotification('error', failureMessage(error, 'Failed to load the championship'));
+        if (request === latestOpen.current)
+          addNotification('error', failureMessage(error, 'Failed to load the championship'));
       }
     },
     [addNotification, loadChampionshipDetail, showDetail],
