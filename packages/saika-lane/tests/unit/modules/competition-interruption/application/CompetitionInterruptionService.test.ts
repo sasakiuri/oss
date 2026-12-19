@@ -7,7 +7,7 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
 import type { ICompetitionInterruptionRepository } from '@/main/modules/competition-interruption/domain/ICompetitionInterruptionRepository';
-import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
+import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import type { SwitchModeInput } from '@/main/modules/session';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
@@ -107,6 +107,38 @@ describe('CompetitionInterruptionService', () => {
       capturedTotalSeconds: 600,
     });
     expect(eventBus.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'CompetitionInterruptionChanged' }));
+  });
+
+  it('keeps the captured time evidence through resume without carrying the restart flags or stale grant', async () => {
+    const identity = { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID };
+    const capture = {
+      ...identity,
+      pausedAt: new Date(100),
+      capturedAt: new Date(900),
+      capturedRemainingSeconds: 210,
+      capturedTotalSeconds: 604,
+      remainingTimeVerified: false,
+    };
+    stored = LaneInterruptionRecord.reconstruct({
+      ...capture,
+      status: 'RESUME_PENDING',
+      clockContinuityLost: true,
+      updatedAt: new Date(1000),
+      resumeAt: new Date(1200),
+      authorizedRemainingSeconds: 310,
+      unlimitedSightingShots: false,
+    });
+    const timerStartAt = new Date('2026-08-31T01:10:00Z');
+    const grant = { authorizedRemainingSeconds: 320, unlimitedSightingShots: true };
+    const expected = { ...capture, ...grant, resumeAt: timerStartAt, restartHold: false, clockContinuityLost: false };
+    const resumed = await service.resume({ ...identity, ...grant, timerStartAt });
+    const pending = vi.mocked(repository.save).mock.calls[0]![0];
+    expect(pending).toMatchObject({ ...expected, status: 'RESUME_PENDING' });
+    expect(pending.updatedAt.getTime()).toBeGreaterThan(1000);
+    expect(resumed).toMatchObject({ ...expected, status: 'SIGHTING' });
+    const matched = await service.resumeMatch(identity);
+    expect(matched).toMatchObject({ ...expected, status: 'RUNNING_MATCH' });
+    expect(Object.isFrozen(matched)).toBe(true);
   });
 
   it('uses a recoverable pending state while applying an authorized sighting resume', async () => {
