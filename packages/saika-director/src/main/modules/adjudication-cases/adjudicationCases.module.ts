@@ -3,13 +3,12 @@ import { adjudicationCasesContract } from '@/shared/ipc/contracts';
 
 import { AdjudicationCaseService } from './application/AdjudicationCaseService';
 import { ElectronRosterRequestFiles } from './infra/ElectronRosterRequestFiles';
-import { SqliteAdjudicationCaseRepository } from './infra/SqliteAdjudicationCaseRepository';
 
 export const adjudicationCasesModule = defineModule({
   name: 'adjudicationCases',
-  deps: ['database', 'ipcRouter', 'teamRosterRequests'],
-  register({ database, ipcRouter, teamRosterRequests: requests }) {
-    const service = new AdjudicationCaseService(new SqliteAdjudicationCaseRepository(database), requests);
+  deps: ['adjudicationCases', 'ipcRouter', 'teamRosterRequests'],
+  register({ adjudicationCases, ipcRouter, teamRosterRequests: requests }) {
+    const service = new AdjudicationCaseService(adjudicationCases, requests);
     const files = new ElectronRosterRequestFiles();
     ipcRouter.register(adjudicationCasesContract, {
       exportRosterRequest: async ({ caseId }) => {

@@ -31,9 +31,10 @@ it('files the reviewed version in one case, retaining its evidence when the rost
       seedParticipant(db, { id, event_id: eventId, player_name: id, team_id: id === 'replacement' ? null : teamId });
     const registry = new CompetitionTypeRegistry();
     registerBuiltinCompetitionTypes(registry);
+    const cases = new SqliteAdjudicationCaseRepository(db);
     const repo = new TeamRosterRequestService(
       new SqliteTeamRosterRequestRepository(db),
-      new SqliteAdjudicationCaseRepository(db),
+      cases,
       new SqliteParticipantRepository(db),
       new SqliteFiledTeamEntries(db),
       new SqliteEventRepository(db, registry),
@@ -74,7 +75,7 @@ it('files the reviewed version in one case, retaining its evidence when the rost
     });
     expect(original.digest).toBe('sha256:' + createHash('sha256').update(original.content).digest('hex'));
     expect(() => repo.filedDocument(randomUUID())).toThrow('No filed roster request');
-    const service = new AdjudicationCaseService(new SqliteAdjudicationCaseRepository(db), repo);
+    const service = new AdjudicationCaseService(cases, repo);
     const note = { caseId: request.id, officialName: 'Clerk', statement: 'Filed for review' };
     for (const type of ['RESOLVED', 'CLOSED', 'VOID'] as const) {
       expect(() => service.appendEntry({ ...note, type, ruleReference: 'Submitted reference' })).toThrow(

@@ -9,14 +9,13 @@ import type { IEstChampionshipInspectionRepository } from '../domain/IEstChampio
 import {
   EstInspectionEntry,
   EstInspectionPlan,
-  IssfEstChampionshipInspectionPolicy,
   type IEstChampionshipInspectionPolicy,
 } from '../domain/EstChampionshipInspection';
 
 export class EstChampionshipInspectionService {
   constructor(
     private readonly repository: IEstChampionshipInspectionRepository,
-    private readonly policy: IEstChampionshipInspectionPolicy = new IssfEstChampionshipInspectionPolicy(),
+    private readonly policy: IEstChampionshipInspectionPolicy,
   ) {}
 
   async get(championshipId: string): Promise<EstChampionshipInspectionAssessmentDto> {
