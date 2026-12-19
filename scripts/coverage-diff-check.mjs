@@ -330,7 +330,12 @@ export async function main(argv) {
       continue;
     }
     // Changed lines are read from Vitest's Istanbul report. Node test runner coverage only enforces totals.
-    if (!/\bvitest\b/u.test(pkg.scripts["test:coverage"])) {
+    const command = pkg.scripts["test:coverage"];
+    const usesVitest =
+      /\bvitest\b/u.test(command) ||
+      (/\bnpm run test:coverage:raw(?:\s|$)/u.test(command) &&
+        /\bvitest\b/u.test(pkg.scripts["test:coverage:raw"]));
+    if (!usesVitest) {
       console.log(
         `${name}: coverage is measured without Vitest; its test:coverage thresholds apply instead of changed lines.`,
       );
