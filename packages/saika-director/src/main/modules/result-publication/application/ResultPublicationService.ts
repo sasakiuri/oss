@@ -1,3 +1,4 @@
+import { directRead, type ReadTransaction } from './ResultPublicationPorts';
 import { sha256Json } from '@/main/domain/sha256Json';
 import { toPublicationSummary } from './ResultPublicationDto';
 import { DomainError, ErrorCatalog } from '@/shared/errors';
@@ -55,13 +56,16 @@ export class ResultPublicationService {
     private readonly policies: IResultPublicationPolicyResolver,
     private readonly signing: IOfficialSigningPolicy,
     private readonly clock: PublicationClock = { now: () => new Date() },
+    private readonly readTransaction: ReadTransaction = directRead,
   ) {}
 
   getStatus(eventId: string, resultScope: ResultScope): ResultPublicationView {
-    const now = this.clock.now();
-    const publication = this.load(eventId, resultScope);
-    const readiness = this.readiness.getCurrent(eventId, resultScope);
-    return this.describe(publication, readiness, now);
+    return this.readTransaction(() => {
+      const now = this.clock.now();
+      const publication = this.load(eventId, resultScope);
+      const readiness = this.readiness.getCurrent(eventId, resultScope);
+      return this.describe(publication, readiness, now);
+    });
   }
 
   /** The publication status against a readiness the caller has read, for one consistent view of the list. */

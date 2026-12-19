@@ -6,6 +6,10 @@ import type {
   ResultVerificationStatusDto,
 } from '@/shared/ipc/contracts';
 
+/** Executes a synchronous projection against one database snapshot. */
+export type ReadTransaction = <T>(read: () => T) => T;
+export const directRead: ReadTransaction = (read) => read();
+
 export interface ResultPublicationReadiness {
   readonly supported: boolean;
   readonly resultCount: number;
