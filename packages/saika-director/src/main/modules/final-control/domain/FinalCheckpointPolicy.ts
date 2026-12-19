@@ -235,5 +235,6 @@ function inconsistent(
 }
 
 function formatRuleReference(reference: string | undefined): string {
-  return reference ? `ISSF ${reference}` : 'Competition definition';
+  if (!reference) return 'Competition definition';
+  return reference.startsWith('JRSF ') ? reference : `ISSF ${reference}`;
 }

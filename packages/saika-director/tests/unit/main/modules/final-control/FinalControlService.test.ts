@@ -1,4 +1,4 @@
-import { ISSF_2026_AR60_FINAL } from '@sasakiuri/saika-rules';
+import { ISSF_2026_AR60_FINAL, JRSF_2026_BP60_FINAL, JRSF_2026_BR60S_FINAL } from '@sasakiuri/saika-rules';
 import { describe, expect, it, vi } from 'vitest';
 import {
   FinalControlService,
@@ -53,13 +53,31 @@ const lanes: FinalControlLaneSnapshotDto[] = Array.from({ length: 8 }, (_, index
   finished: false,
 }));
 
-function createService(repository = new MemoryRepository()) {
+function createService(repository = new MemoryRepository(), pack = ISSF_2026_AR60_FINAL) {
   const registry = new CompetitionTypeRegistry();
-  registry.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
+  registry.register(competitionTypeFromRulePack(pack));
   return { service: new FinalControlService(repository, registry, { retire: vi.fn() }), repository };
 }
 
 describe('FinalControlService', () => {
+  it.each([
+    { pack: JRSF_2026_BR60S_FINAL, expected: 'JRSF 2026 6.17.5-2' },
+    { pack: JRSF_2026_BP60_FINAL, expected: 'JRSF 2026 6.17.5-3' },
+    { pack: ISSF_2026_AR60_FINAL, expected: 'ISSF 6.17.2' },
+  ])('files the applicable reference $expected', ({ pack, expected }) => {
+    const { service, repository } = createService(new MemoryRepository(), pack);
+    service.recordDecision({
+      competitionId,
+      competitionTypeId: pack.eventCode,
+      participantCount: 8,
+      lanes,
+      selectedLaneId: lanes[0]!.laneId,
+      resolution: 'CLEAR_LOWEST',
+      officialName: 'Jury A',
+    });
+    expect(repository.decisions[0]?.ruleReference).toBe(expected);
+  });
+
   it('separates the placing decision from the Lane command result', () => {
     const { service } = createService();
     const decision = service.recordDecision({
