@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useState } from 'react';
 import { adjudicationCasesService } from '@/renderer/services';
-import { unwrap, errorMessage } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type {
   FiledRosterRequest,
   TeamRosterBasis,
@@ -16,29 +17,20 @@ import type {
 export function useTeamRosterRequestForm({ eventId, teamId }: TeamRosterTarget) {
   const [preview, setPreview] = useState<{ basis: TeamRosterBasis; digest: string } | null>(null);
   const [id, setId] = useState(() => crypto.randomUUID());
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy: pending, error, setError, run: perform } = useAsyncAction();
   const [saved, setSaved] = useState<FiledRosterRequest | null>(null);
 
   async function review() {
-    setPending(true);
-    setError(null);
-    try {
+    await perform(async () => {
       const next = unwrap(await adjudicationCasesService.previewRosterRequest({ eventId, teamId }));
       setPreview(next);
-    } catch (e) {
-      setError(errorMessage(e, 'Could not review the team roster'));
-    } finally {
-      setPending(false);
-    }
+    }, 'Could not review the team roster');
   }
   /** Files the request with the values entered in `data` against the reviewed roster. */
   async function file(data: FormData) {
     if (!preview || pending) return;
     const value = (name: string) => String(data.get(name) ?? '').trim();
-    setPending(true);
-    setError(null);
-    try {
+    await perform(async () => {
       const result = unwrap(
         await adjudicationCasesService.fileRosterRequest({
           id,
@@ -56,11 +48,7 @@ export function useTeamRosterRequestForm({ eventId, teamId }: TeamRosterTarget) 
       );
       setSaved(result);
       setPreview(null);
-    } catch (e) {
-      setError(errorMessage(e, 'Could not file the team roster request'));
-    } finally {
-      setPending(false);
-    }
+    }, 'Could not file the team roster request');
   }
   /** Reviews the roster for a request; after a filed request, for a new one. */
   function startReview() {
