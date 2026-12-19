@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { ISSF_2026_AP60, ISSF_2026_AR60, ISSF_2026_P25 } from '@sasakiuri/saika-rules';
+import { EMPTY_COMPETITION_LANE_DATA } from '@/main/modules/mqtt/application/DirectorMqttTypes';
 import type { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';
 import type {
   CommandExecutionResult,
@@ -25,9 +26,9 @@ const {
   directorCallbacks,
 } = vi.hoisted(() => ({
   connectDirector: vi.fn<DirectorMqttService['connect']>().mockResolvedValue(undefined),
-  createDirectorCompetition: vi.fn(),
+  createDirectorCompetition: vi.fn<DirectorMqttService['createCompetition']>(),
   disconnectDirector: vi.fn<DirectorMqttService['connect']>().mockResolvedValue(undefined),
-  getSnapshot: vi.fn(),
+  getSnapshot: vi.fn<DirectorMqttService['getSnapshot']>(),
   getClockStartIssues: vi.fn<DirectorMqttService['getClockStartIssues']>(() => []),
   getTimedTargetStartIssues: vi.fn<DirectorMqttService['getTimedTargetStartIssues']>(() => []),
   getTimingEvidenceStartIssues: vi.fn<DirectorMqttService['getTimingEvidenceStartIssues']>(() => []),
@@ -70,10 +71,8 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
     disconnect = disconnectDirector;
     getSnapshot = getSnapshot;
     getCompetition = (competitionId: string) =>
-      getSnapshot()?.competitions?.find(
-        (competition: { competitionId: string }) => competition.competitionId === competitionId,
-      );
-    getLane = (laneId: string) => getSnapshot()?.lanes?.find((lane: { laneId: string }) => lane.laneId === laneId);
+      getSnapshot()?.competitions?.find((competition) => competition.competitionId === competitionId);
+    getLane = (laneId: string) => getSnapshot()?.lanes?.find((lane) => lane.laneId === laneId);
     getClockStartIssues = getClockStartIssues;
     getTimedTargetStartIssues = getTimedTargetStartIssues;
     setTimedTargetReadinessPolicy = vi.fn();
@@ -443,6 +442,40 @@ function completed<A extends CommandExecutionResult['action']>(
 }
 const finished = completed('finish-competition', '33333333-3333-4333-8333-333333333333');
 
+type Competition = MqttControlSnapshot['competitions'][number];
+const publishedAt = '2026-08-30T00:00:00.000Z';
+
+function competition(fields: Partial<Competition>): Competition {
+  return {
+    competitionId: COMPETITION_ID,
+    competitionTypeId: 'AR60',
+    phase: 'NOT_STARTED',
+    competitionTypeName: 'Air Rifle',
+    discipline: 'Rifle',
+    roundName: 'Qualification',
+    acc: 'DECIMAL',
+    shotsPerSeries: 10,
+    totalSeries: 6,
+    totalShots: 60,
+    laneIds: [],
+    startedAt: null,
+    finishedAt: null,
+    publishedAt,
+    ...fields,
+  };
+}
+
+function controlSnapshot(entries: Partial<Competition>[]): MqttControlSnapshot {
+  return {
+    connected: true,
+    brokerUrl: 'mqtt://localhost:1883',
+    activeCompetitionId: entries.length ? COMPETITION_ID : null,
+    lanes: [],
+    lastCommand: null,
+    competitions: entries.map(competition),
+  };
+}
+
 function successfulCommands() {
   transportCommands.finishCompetition.mockResolvedValue(finished);
   transportCommands.startMatch.mockResolvedValue(completed('start-match', '66666666-6666-4666-8666-666666666666'));
@@ -480,12 +513,9 @@ describe('mqttModule broker transitions', () => {
     const { profiles } = registerModule('BR60S', [
       booleanOperationalSetting({ id: 'access', label: 'Authentication', read: () => required, write }),
     ]);
-    getSnapshot.mockReturnValue({
-      competitions: [
-        { competitionId: COMPETITION_ID, phase: 'NOT_STARTED' },
-        { competitionId: 'other', phase: 'MATCH' },
-      ],
-    });
+    getSnapshot.mockReturnValue(
+      controlSnapshot([{ phase: 'NOT_STARTED' }, { competitionId: 'other', phase: 'MATCH' }]),
+    );
     const selection = { competitionId: COMPETITION_ID, modes: { access: 'REQUIRED' as const } };
     const result = await profiles.apply({ ...selection, fingerprint: (await profiles.preview(selection)).fingerprint });
     expect(result.results[0]).toMatchObject({
@@ -494,7 +524,7 @@ describe('mqttModule broker transitions', () => {
       message: expect.stringContaining('active competitions'),
     });
     expect(write).not.toHaveBeenCalled();
-    getSnapshot.mockReturnValue({ competitions: [{ competitionId: COMPETITION_ID, phase: 'NOT_STARTED' }] });
+    getSnapshot.mockReturnValue(controlSnapshot([{ phase: 'NOT_STARTED' }]));
     expect(
       (await profiles.apply({ ...selection, fingerprint: (await profiles.preview(selection)).fingerprint })).complete,
     ).toBe(true);
@@ -504,23 +534,14 @@ describe('mqttModule broker transitions', () => {
     vi.clearAllMocks();
     successfulCommands();
     connectDirector.mockResolvedValue(undefined);
-    createDirectorCompetition.mockResolvedValue({ competitionId: COMPETITION_ID });
+    createDirectorCompetition.mockImplementation(async (input) => competition(input));
     disconnectDirector.mockResolvedValue(undefined);
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', phase: 'MATCH' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'BR60S', phase: 'MATCH' }]));
   });
 
   it('assesses saved policies against server-side membership without starting fire', async () => {
     const { handlers } = registerModule('BR60S');
-    getSnapshot.mockReturnValue({
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', laneIds: ['joined-lane'] }],
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'BR60S', laneIds: ['joined-lane'] }]));
     const scope = { competitionId: COMPETITION_ID, phase: 'MATCH' as const };
     expect(await handlers.getStartReadiness(scope)).toMatchObject({ ...scope, laneIds: ['joined-lane'], issues: [] });
     expect(getOperationalStartIssues).toHaveBeenCalledWith({ ...scope, laneIds: ['joined-lane'] });
@@ -529,17 +550,15 @@ describe('mqttModule broker transitions', () => {
     expect(getTimedTargetStartIssues).not.toHaveBeenCalled();
     expect(transportCommands.startMatch).not.toHaveBeenCalled();
     expect(transportCommands.startSighting).not.toHaveBeenCalled();
-    getSnapshot.mockReturnValue({ competitions: [] });
+    getSnapshot.mockReturnValue(controlSnapshot([]));
     await expect(handlers.getStartReadiness(scope)).rejects.toThrow('Competition not found');
   });
 
   it('exposes independent timed target policies and includes their checks only for target programs', async () => {
     const { profiles, handlers, config } = registerModule('P25');
-    getSnapshot.mockReturnValue({
-      competitions: [
-        { competitionId: COMPETITION_ID, competitionTypeId: 'P25', phase: 'NOT_STARTED', laneIds: ['joined-lane'] },
-      ],
-    });
+    getSnapshot.mockReturnValue(
+      controlSnapshot([{ competitionTypeId: 'P25', phase: 'NOT_STARTED', laneIds: ['joined-lane'] }]),
+    );
     const modes = {
       'timed-target-windowEnforcement': 'REQUIRED' as const,
       'timing-evidence': 'REQUIRED' as const,
@@ -555,12 +574,9 @@ describe('mqttModule broker transitions', () => {
     expect(config.get('timedTargetReadiness.boundedShotTiming')).toBe('ADVISORY');
     await handlers.getStartReadiness({ competitionId: COMPETITION_ID, phase: 'MATCH' });
     expect(getTimedTargetStartIssues).toHaveBeenCalledWith(['joined-lane']);
-    getSnapshot.mockReturnValue({
-      competitions: [
-        { competitionId: COMPETITION_ID, phase: 'NOT_STARTED' },
-        { competitionId: 'another-event', phase: 'MATCH' },
-      ],
-    });
+    getSnapshot.mockReturnValue(
+      controlSnapshot([{ phase: 'NOT_STARTED' }, { competitionId: 'another-event', phase: 'MATCH' }]),
+    );
     const changed = { ...selection, modes: { 'timed-target-windowEnforcement': 'DISABLED' as const } };
     const result = await profiles.apply({ ...changed, fingerprint: (await profiles.preview(changed)).fingerprint });
     expect(result.complete).toBe(false);
@@ -733,13 +749,26 @@ describe('mqttModule broker transitions', () => {
 });
 
 describe('mqttModule wiring', () => {
-  const connectedSnapshot = (laneAlias = 'Lane 3') => ({
+  const connectedSnapshot = (laneAlias = 'Lane 3'): MqttControlSnapshot => ({
     connected: true,
     brokerUrl: 'mqtt://localhost:1883',
     activeCompetitionId: null,
     competitions: [],
     lastCommand: null,
-    lanes: [{ laneId: LANE_ID, laneAlias, hardware: { connection: { status: 'connected' } } }],
+    lanes: [
+      {
+        ...EMPTY_COMPETITION_LANE_DATA,
+        laneId: LANE_ID,
+        laneAlias,
+        lastSeenAt: publishedAt,
+        safetyState: null,
+        rangeOfficerRequest: null,
+        qualificationMalfunctionSignal: null,
+        estComplaintSignal: null,
+        lastRawShot: null,
+        hardware: { laneId: LANE_ID, laneAlias, appVersion: '0.5.0', publishedAt, connection: { status: 'connected' } },
+      },
+    ],
   });
   const emitted = (emitEvent: ReturnType<typeof vi.fn>, type: string) =>
     emitEvent.mock.calls.map(([event]) => event as { type: string }).filter((event) => event.type === type);
@@ -817,10 +846,7 @@ describe('mqttModule wiring', () => {
       competitionId: COMPETITION_ID,
       laneId: LANE_ID,
     });
-    getSnapshot.mockReturnValue({
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60_FINAL' }],
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60_FINAL' }]));
     await expect(executeQuery(FinalCompetitionTypeToken, { competitionId: COMPETITION_ID })).resolves.toBe(
       'AR60_FINAL',
     );
@@ -982,7 +1008,7 @@ describe('mqttModule operational setting targets', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    getSnapshot.mockReturnValue({ competitions: [{ competitionId: COMPETITION_ID, phase: 'NOT_STARTED' }] });
+    getSnapshot.mockReturnValue(controlSnapshot([{ phase: 'NOT_STARTED' }]));
   });
 
   it('lists the injected targets first, then the timing, clock and timed target policies', async () => {
@@ -1052,13 +1078,13 @@ describe('mqttModule operational setting targets', () => {
 
   it('refuses every shared policy with its own message while another competition is active', async () => {
     const { profiles, config } = registerModule('BR60S', injectedTargets());
-    getSnapshot.mockReturnValue({
-      competitions: [
-        { competitionId: COMPETITION_ID, phase: 'NOT_STARTED' },
+    getSnapshot.mockReturnValue(
+      controlSnapshot([
+        { phase: 'NOT_STARTED' },
         { competitionId: 'finished', phase: 'MATCH_COMPLETE' },
         { competitionId: 'running', phase: 'SIGHTING' },
-      ],
-    });
+      ]),
+    );
     const selection = {
       competitionId: COMPETITION_ID,
       modes: {
@@ -1159,7 +1185,8 @@ describe('mqttModule competition definition adapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     successfulCommands();
-    createDirectorCompetition.mockResolvedValue({ competitionId: COMPETITION_ID });
+    getSnapshot.mockReturnValue(controlSnapshot([]));
+    createDirectorCompetition.mockImplementation(async (input) => competition(input));
   });
 
   it('creates an AR60 competition with Rule Pack-derived Lane metadata', async () => {
@@ -1194,31 +1221,7 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('persists and emits a review-only event for an ISSF shot before SIGHTING START', async () => {
-    const snapshot: MqttControlSnapshot = {
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      lastCommand: null,
-      competitions: [
-        {
-          competitionId: COMPETITION_ID,
-          competitionTypeId: 'AR60',
-          phase: 'NOT_STARTED',
-          competitionTypeName: 'Air Rifle',
-          discipline: 'Rifle',
-          roundName: 'Qualification',
-          acc: 'DECIMAL',
-          shotsPerSeries: 10,
-          totalSeries: 6,
-          totalShots: 60,
-          laneIds: [LANE_ID],
-          startedAt: null,
-          finishedAt: null,
-          publishedAt: '2026-08-30T00:00:00.000Z',
-        },
-      ],
-    };
+    const snapshot = controlSnapshot([{ laneIds: [LANE_ID] }]);
     getSnapshot.mockReturnValue(snapshot);
     const { handlers, emitEvent, firingWindowViolations } = registerModule('AR60');
     const callbacks = directorCallbacks.mock.lastCall![0];
@@ -1290,14 +1293,7 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('requires setup readiness for an initial Rule Pack-backed sighting start', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'NOT_STARTED' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60', phase: 'NOT_STARTED' }]));
     const { handlers } = registerModule('AR60');
 
     await expect(handlers.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 })).rejects.toThrow(
@@ -1325,14 +1321,7 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('does not repeat initial setup acknowledgement for a pending-Lane sighting retry', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'SIGHTING' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60', phase: 'SIGHTING' }]));
     const { handlers } = registerModule('AR60');
 
     await handlers.startSighting({
@@ -1349,14 +1338,7 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('does not queue an unconfirmed MATCH start while the sighting end is pending', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'SIGHTING' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60', phase: 'SIGHTING' }]));
     const { handlers } = registerModule('AR60');
     await expect(handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 4500 })).rejects.toThrow(
       new RegExp(RULE_PACK_TARGET_RESET_REQUIREMENT_ID),
@@ -1365,14 +1347,7 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('requires target-reset confirmation for a Rule Pack-backed MATCH start', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'SIGHTING_COMPLETE' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60', phase: 'SIGHTING_COMPLETE' }]));
     const { handlers } = registerModule('AR60');
 
     await expect(handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 4_500 })).rejects.toThrow(
@@ -1400,14 +1375,7 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('keeps local competition MATCH starts independent of ISSF target-reset policy', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', phase: 'SIGHTING_COMPLETE' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'BR60S', phase: 'SIGHTING_COMPLETE' }]));
     const { handlers } = registerModule('BR60S');
 
     await handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
@@ -1419,27 +1387,13 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('separates conventional MATCH timers from independently timed 25m programs', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'MATCH' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60', phase: 'MATCH' }]));
     const conventional = registerModule('AR60');
     await expect(conventional.handlers.startMatch({ competitionId: COMPETITION_ID })).rejects.toThrow(
       'requires a generic MATCH timer duration',
     );
 
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'P25', phase: 'SIGHTING_COMPLETE' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'P25', phase: 'SIGHTING_COMPLETE' }]));
     const timed = registerModule('P25');
     await timed.handlers.startMatch({ competitionId: COMPETITION_ID });
 
@@ -1447,21 +1401,15 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('accepts only the Rule Pack program bound to the current 25m stage and series', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [
+    getSnapshot.mockReturnValue(
+      controlSnapshot([
         {
-          competitionId: COMPETITION_ID,
           competitionTypeId: 'P25',
           roundName: 'Qualification',
           phase: 'MATCH',
         },
-      ],
-      lastCommand: null,
-    });
+      ]),
+    );
     const { handlers } = registerModule('P25');
     const validInput = {
       competitionId: COMPETITION_ID,
@@ -1481,21 +1429,15 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('passes an explicit Qualification recovery authorization only when its Rule Pack facts match', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [
+    getSnapshot.mockReturnValue(
+      controlSnapshot([
         {
-          competitionId: COMPETITION_ID,
           competitionTypeId: 'P25',
           roundName: 'Qualification',
           phase: 'MATCH',
         },
-      ],
-      lastCommand: null,
-    });
+      ]),
+    );
     const { executeCommand } = registerModule('P25');
     const validInput = {
       competitionId: COMPETITION_ID,
@@ -1534,15 +1476,8 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('names the failed competition-definition precondition of each control', async () => {
-    const competitionOf = (competitionTypeId: string, phase: string, roundName = 'Qualification') =>
-      getSnapshot.mockReturnValue({
-        connected: true,
-        brokerUrl: 'mqtt://localhost:1883',
-        activeCompetitionId: COMPETITION_ID,
-        lanes: [],
-        competitions: [{ competitionId: COMPETITION_ID, competitionTypeId, roundName, phase }],
-        lastCommand: null,
-      });
+    const competitionOf = (competitionTypeId: string, phase: Competition['phase'], roundName = 'Qualification') =>
+      getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId, roundName, phase }]));
     const target = {
       competitionId: COMPETITION_ID,
       programId: 'P25_MATCH_PRECISION_240',
@@ -1637,7 +1572,7 @@ describe('mqttModule competition definition adapter', () => {
     await expect(
       registerModule('AR60').executeCommand(StartQualificationRecoveryTransportToken, recovery),
     ).rejects.toThrow(new Error('Competition type AR60 has no Qualification recovery capability'));
-    getSnapshot.mockReturnValue({ competitions: [] });
+    getSnapshot.mockReturnValue(controlSnapshot([]));
     await expect(timed.handlers.startMatch({ competitionId: COMPETITION_ID })).rejects.toThrow(
       new Error(`Competition not found: ${COMPETITION_ID}`),
     );
@@ -1667,21 +1602,15 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('registers no-fire settlement as a separate recovery transport command', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [
+    getSnapshot.mockReturnValue(
+      controlSnapshot([
         {
-          competitionId: COMPETITION_ID,
           competitionTypeId: 'P25',
           roundName: 'Qualification',
           phase: 'MATCH',
         },
-      ],
-      lastCommand: null,
-    });
+      ]),
+    );
     const { executeCommand } = registerModule('P25');
     const input = {
       competitionId: COMPETITION_ID,
@@ -1712,14 +1641,7 @@ describe('mqttModule finishCompetition', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     successfulCommands();
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', phase: 'MATCH' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'BR60S', phase: 'MATCH' }]));
   });
 
   it('rejects a mismatched result event before sending the finish command', async () => {
@@ -1752,14 +1674,7 @@ describe('mqttModule finishCompetition', () => {
   });
 
   it('rejects result publication before the match starts', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', phase: 'SIGHTING' }],
-      lastCommand: null,
-    });
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'BR60S', phase: 'SIGHTING' }]));
     const { handlers, publishResults, queryEvent } = registerModule('BR60S');
 
     await expect(
@@ -1822,20 +1737,14 @@ describe('mqttModule finishCompetition', () => {
   });
 
   it('does not repeat result validation after cleanup preparation was persisted', async () => {
-    getSnapshot.mockReturnValue({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: COMPETITION_ID,
-      lanes: [],
-      competitions: [
+    getSnapshot.mockReturnValue(
+      controlSnapshot([
         {
-          competitionId: COMPETITION_ID,
           competitionTypeId: 'BR60S',
           cleanupPreparedAt: '2026-08-27T00:00:00.000Z',
         },
-      ],
-      lastCommand: null,
-    });
+      ]),
+    );
     const { handlers, queryEvent } = registerModule('BP60');
 
     await handlers.finishCompetition({
