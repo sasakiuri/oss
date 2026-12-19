@@ -77,10 +77,11 @@ export function ChampionshipScreen() {
   }, []);
 
   const handleBack = useCallback(() => {
+    navigation.closeEventForm();
     setView('list');
     setSelectedEventId(null);
     setEventTab('participants');
-  }, [setSelectedEventId]);
+  }, [navigation, setSelectedEventId]);
 
   const selectedEvent = selectedChampionship?.events.find((event) => event.id === selectedEventId);
   const eventWorkspace: EventWorkspaceContext | null =
@@ -220,6 +221,7 @@ export function ChampionshipScreen() {
             {showEventForm ? (
               <section className="max-w-xl overflow-hidden rounded-sm border border-vscode-border bg-vscode-bg-light">
                 <EventForm
+                  key={editEventTarget?.id ?? 'new'}
                   event={editEventTarget ?? undefined}
                   onSubmit={editEventTarget ? commands.submitEventEdit : commands.submitNewEvent}
                   onCancel={navigation.closeEventForm}
