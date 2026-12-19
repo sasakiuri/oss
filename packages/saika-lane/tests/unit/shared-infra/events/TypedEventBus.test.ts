@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 // ---------- Logger mock ----------
 
@@ -191,6 +191,12 @@ describe('TypedEventBus', () => {
   // on()
   // ============================
   describe('on()', () => {
+    it('accepts only registered event names even for listeners that ignore the payload', () => {
+      expectTypeOf<'TestEvent'>().toMatchTypeOf<Parameters<IEventBus['on']>[0]>();
+      expectTypeOf<'TestEvnet'>().not.toMatchTypeOf<Parameters<IEventBus['on']>[0]>();
+      expectTypeOf<'TestEvnet'>().not.toMatchTypeOf<Parameters<TypedEventBus['on']>[0]>();
+    });
+
     it('returns an unsubscribe function', () => {
       const unsubscribe = bus.on('TestEvent', vi.fn());
 

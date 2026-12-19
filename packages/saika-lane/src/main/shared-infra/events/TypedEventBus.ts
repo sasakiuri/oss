@@ -10,7 +10,6 @@ import './coreEvents';
 export interface IEventBus {
   emit(event: AnyDomainEvent): void;
   on<N extends EventName>(eventType: N, handler: (event: EventMap[N]) => void): () => void;
-  on(eventType: string, handler: (event: AnyDomainEvent) => void): () => void;
 }
 
 export class TypedEventBus implements IEventBus {
@@ -35,7 +34,6 @@ export class TypedEventBus implements IEventBus {
   }
 
   on<N extends EventName>(eventType: N, handler: (event: EventMap[N]) => void): () => void;
-  on(eventType: string, handler: (event: AnyDomainEvent) => void): () => void;
   on(eventType: string, handler: (event: AnyDomainEvent) => void): () => void {
     if (!this.listeners.has(eventType)) {
       this.listeners.set(eventType, new Set());
