@@ -5,38 +5,62 @@ import type { MqttCommandActionOf, MqttCommandScope } from './commands';
 type CommandActionOrWildcard<Scope extends MqttCommandScope> =
   MqttCommandActionOf<Scope> | typeof MQTT_SINGLE_LEVEL_WILDCARD;
 
+const LANE_TOPIC_KINDS = {
+  'hardware/state': 'laneHardwareState',
+  'hardware/shot': 'laneHardwareShot',
+  'hardware/observation': 'laneHardwareObservation',
+  'safety/state': 'laneSafetyState',
+  'range-officer/request': 'laneRangeOfficerRequest',
+  'qualification-malfunction/signal': 'laneQualificationMalfunctionSignal',
+  'est-complaint/signal': 'laneEstComplaintSignal',
+} as const;
+
+const COMPETITION_TOPIC_KINDS = {
+  state: 'competitionState',
+  cue: 'competitionCue',
+} as const;
+
+const COMPETITION_LANE_TOPIC_KINDS = {
+  state: 'laneCompetitionState',
+  assignment: 'laneAssignment',
+  score: 'laneScore',
+  shot: 'competitionShot',
+  observation: 'competitionShotObservation',
+  'timed-target/state': 'timedTargetState',
+  'shoot-off/shot': 'competitionShootOffShot',
+  'qualification-recovery/state': 'qualificationRecoveryState',
+  'qualification-recovery/shot': 'qualificationRecoveryShot',
+} as const;
+
+type LaneTopicKind = (typeof LANE_TOPIC_KINDS)[keyof typeof LANE_TOPIC_KINDS];
+type CompetitionTopicKind = (typeof COMPETITION_TOPIC_KINDS)[keyof typeof COMPETITION_TOPIC_KINDS];
+type CompetitionLaneTopicKind = (typeof COMPETITION_LANE_TOPIC_KINDS)[keyof typeof COMPETITION_LANE_TOPIC_KINDS];
+
+function fixedTopics<Kind extends string, Builder>(
+  kinds: Readonly<Record<string, Kind>>,
+  builder: (suffix: string) => Builder,
+): Record<Kind, Builder> {
+  return Object.fromEntries(Object.entries(kinds).map(([suffix, kind]) => [kind, builder(suffix)])) as Record<
+    Kind,
+    Builder
+  >;
+}
+
 /** Topics that carry exactly one message family; each builder name is also its parsed `kind`. */
 export const mqttTopics = {
-  laneHardwareState: (laneId: string) => `saika/lane/${laneId}/hardware/state`,
-  laneHardwareShot: (laneId: string) => `saika/lane/${laneId}/hardware/shot`,
-  /** Shot observation evidence recorded while the Lane is not in a competition. */
-  laneHardwareObservation: (laneId: string) => `saika/lane/${laneId}/hardware/observation`,
-  laneSafetyState: (laneId: string) => `saika/lane/${laneId}/safety/state`,
-  laneRangeOfficerRequest: (laneId: string) => `saika/lane/${laneId}/range-officer/request`,
-  laneQualificationMalfunctionSignal: (laneId: string) => `saika/lane/${laneId}/qualification-malfunction/signal`,
-  laneEstComplaintSignal: (laneId: string) => `saika/lane/${laneId}/est-complaint/signal`,
+  ...fixedTopics(LANE_TOPIC_KINDS, (suffix) => (laneId: string) => `saika/lane/${laneId}/${suffix}`),
   laneCommand: (laneId: string, action: CommandActionOrWildcard<'lane'>) => `saika/lane/${laneId}/command/${action}`,
   laneCommandAcknowledgement: (laneId: string, action: string) =>
     `saika/lane/${laneId}/command/${action}/acknowledgement`,
-  competitionState: (competitionId: string) => `saika/competition/${competitionId}/state`,
-  competitionCue: (competitionId: string) => `saika/competition/${competitionId}/cue`,
-  laneCompetitionState: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/state`,
-  laneAssignment: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/assignment`,
-  laneScore: (competitionId: string, laneId: string) => `saika/competition/${competitionId}/lane/${laneId}/score`,
-  competitionShot: (competitionId: string, laneId: string) => `saika/competition/${competitionId}/lane/${laneId}/shot`,
-  /** Shot observation evidence recorded while the Lane is in a competition. */
-  competitionShotObservation: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/observation`,
-  timedTargetState: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/timed-target/state`,
-  competitionShootOffShot: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/shoot-off/shot`,
-  qualificationRecoveryState: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/qualification-recovery/state`,
-  qualificationRecoveryShot: (competitionId: string, laneId: string) =>
-    `saika/competition/${competitionId}/lane/${laneId}/qualification-recovery/shot`,
+  ...fixedTopics(
+    COMPETITION_TOPIC_KINDS,
+    (suffix) => (competitionId: string) => `saika/competition/${competitionId}/${suffix}`,
+  ),
+  ...fixedTopics(
+    COMPETITION_LANE_TOPIC_KINDS,
+    (suffix) => (competitionId: string, laneId: string) =>
+      `saika/competition/${competitionId}/lane/${laneId}/${suffix}`,
+  ),
   competitionCommand: (competitionId: string, action: CommandActionOrWildcard<'competition'>) =>
     `saika/competition/${competitionId}/command/${action}`,
   competitionCommandAcknowledgement: (competitionId: string, action: string, laneId: string) =>
@@ -84,26 +108,6 @@ export function laneRetainedCompetitionTopics(competitionId: string, laneId: str
   ];
 }
 
-type LaneTopicKind =
-  | 'laneHardwareState'
-  | 'laneHardwareShot'
-  | 'laneHardwareObservation'
-  | 'laneSafetyState'
-  | 'laneRangeOfficerRequest'
-  | 'laneQualificationMalfunctionSignal'
-  | 'laneEstComplaintSignal';
-type CompetitionTopicKind = 'competitionState' | 'competitionCue';
-type CompetitionLaneTopicKind =
-  | 'laneCompetitionState'
-  | 'laneAssignment'
-  | 'laneScore'
-  | 'competitionShot'
-  | 'competitionShotObservation'
-  | 'timedTargetState'
-  | 'competitionShootOffShot'
-  | 'qualificationRecoveryState'
-  | 'qualificationRecoveryShot';
-
 /** One member per kind, so `Extract` and narrowing on `kind` see each kind separately. */
 type TopicOfKind<Kind extends string, Identifiers> = Kind extends string
   ? Readonly<{ kind: Kind } & Identifiers>
@@ -127,33 +131,6 @@ export type ParsedMqttTopic =
   | TopicOfKind<'laneQueryRequest' | 'laneQueryResponse', { competitionId: string; laneId: string; requestId: string }>;
 
 export type ParsedMqttTopicOf<Kind extends ParsedMqttTopic['kind']> = Extract<ParsedMqttTopic, { kind: Kind }>;
-
-const LANE_TOPIC_KINDS: Readonly<Record<string, LaneTopicKind>> = {
-  'hardware/state': 'laneHardwareState',
-  'hardware/shot': 'laneHardwareShot',
-  'hardware/observation': 'laneHardwareObservation',
-  'safety/state': 'laneSafetyState',
-  'range-officer/request': 'laneRangeOfficerRequest',
-  'qualification-malfunction/signal': 'laneQualificationMalfunctionSignal',
-  'est-complaint/signal': 'laneEstComplaintSignal',
-};
-
-const COMPETITION_TOPIC_KINDS: Readonly<Record<string, CompetitionTopicKind>> = {
-  state: 'competitionState',
-  cue: 'competitionCue',
-};
-
-const COMPETITION_LANE_TOPIC_KINDS: Readonly<Record<string, CompetitionLaneTopicKind>> = {
-  state: 'laneCompetitionState',
-  assignment: 'laneAssignment',
-  score: 'laneScore',
-  shot: 'competitionShot',
-  observation: 'competitionShotObservation',
-  'timed-target/state': 'timedTargetState',
-  'shoot-off/shot': 'competitionShootOffShot',
-  'qualification-recovery/state': 'qualificationRecoveryState',
-  'qualification-recovery/shot': 'qualificationRecoveryShot',
-};
 
 /** Returns the kind and identifiers of a topic built by `mqttTopics`, or null for any other topic. */
 export function parseMqttTopic(topic: string): ParsedMqttTopic | null {
