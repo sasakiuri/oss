@@ -85,7 +85,8 @@ selected edition, its publication status and the current book ID when available.
 After an interruption the page labels retained values as last known. It resumes
 from its last cursor or requests a new snapshot if the generation changed,
 the requested history expired, or the viewer fell behind. Changes to the viewer
-list start a new generation. Shared viewers receive the public booklet status.
+list start a new generation. A subscription must name the view assigned to the viewer certificate.
+Shared viewers receive the public booklet status.
 
 For individual results from a certified Director edition, file a JSON register as
 evidence in a case covering the championship or the applicable events. Set its
@@ -2103,7 +2104,7 @@ To review incoming offline originals while the office is running, file that plan
 
 For a signed offline export, include the source's Ed25519 public key (PEM SubjectPublicKeyInfo) in the filed plan's `sealPublicKeys` object, keyed by segment ID. The source signs the UTF-8 string `saika.archived-collection-seal.v1`, a newline, and the `sha256:` digest of the canonical wire JSON statement `{ workspaceId, meetId, planId, sourceInstanceId, seal }`. The seal includes its supporting references. The appointed venue submitter files `{ statement, signature }` (base64 signature) as an original blob of type `application/vnd.saika.capture-seal+json`, then submits `SubmitCaptureSeal` for that seal ID with the blob digest added as its single `SOURCE_SNAPSHOT` reference. Revisions must name the prior seal and preserve or extend its end.
 
-The submitter can read `GET /api/v3/resources/ledger-outcomes/{sealId}/recovery-request`. Each entry in `missingRanges` gives the inclusive `firstSeq` and `finalSeq` to resubmit through the usual offline import. The organizer's collection report shows the same request for that segment. Conflicting originals or records beyond the signed end require review. A pinned archive reports exit status 2 while a required segment has a pending request or requires review. If the registered plan no longer reads as it was filed, for example in a damaged ledger copy, the collection report, seal submissions and recovery requests answer `409 COLLECTION_PLAN_REVIEW_REQUIRED`. Compare the ledger with its archive.
+The submitter can read `GET /api/v3/resources/ledger-outcomes/{sealId}/recovery-request`. Each entry in `missingRanges` gives the inclusive `firstSeq` and `finalSeq` to resubmit through the usual offline import. The organizer's collection report shows the same request for that segment. Conflicting originals or records beyond the signed end require review. A pinned archive reports exit status 2 while a required segment has a pending request or requires review. If the registered plan fails the filing integrity check, for example because its receipt no longer cites it, the collection report, seal submissions and recovery requests answer `409 COLLECTION_PLAN_REVIEW_REQUIRED`. A missing document gives `404 NOT_FOUND`. Missing chunks give `503 STORAGE_FAULT`. Invalid JSON gives `500 INTERNAL_ERROR` and invalid plan IDs give `422 INVALID_RECORD`. Compare the ledger with its archive.
 
 Run `archive.mjs check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID --sha256 LEDGER_SHA256`.
 Attach the frozen interval and compensation records to the historical case as
