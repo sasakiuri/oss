@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp, resetAppInitialization, type AppServices } from '@/main/composition/createContainer';
 import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-capture/infra/SqliteEstBackupCapturePlanRepository';
+import { PublicationHolds } from '@/main/modules/result-publication';
+import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
 import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication/infra/SqliteFinalResultDeclarationRepository';
 import { MqttTransport } from '@/main/modules/mqtt/infra/MqttTransport';
@@ -183,6 +185,65 @@ describe('Director application composition', () => {
       data: [{ eventId, label: 'Qualification · Independent CSV' }],
     });
     await expect(registry.estBackupCaptureService.start(randomUUID(), 1000)).rejects.toThrow('existing event');
+  });
+
+  it('reads each list and its publication record once in the same transaction and in the required order', async () => {
+    const { eventId } = await createEvent();
+    const final = await createEvent('BR60S_FINAL');
+    const steps: string[] = [];
+    const record = (step: string) => {
+      expect(registry.database.inTransaction).toBe(true);
+      steps.push(step);
+    };
+    const verify = VerifiedResultPublicationReadiness.prototype.read;
+    vi.spyOn(VerifiedResultPublicationReadiness.prototype, 'read').mockImplementation(function (
+      this: VerifiedResultPublicationReadiness,
+      ...args
+    ) {
+      record('verify');
+      return verify.apply(this, args);
+    });
+    const guard = PublicationHolds.prototype.guard;
+    vi.spyOn(PublicationHolds.prototype, 'guard').mockImplementation(function (this: PublicationHolds, ...args) {
+      record('holds');
+      return guard.apply(this, args);
+    });
+    const history = SqliteResultPublicationRepository.prototype.findByEvent;
+    vi.spyOn(SqliteResultPublicationRepository.prototype, 'findByEvent').mockImplementation(function (
+      this: SqliteResultPublicationRepository,
+      ...args
+    ) {
+      record('journal');
+      return history.apply(this, args);
+    });
+    const declaration = SqliteFinalResultDeclarationRepository.prototype.findByEvent;
+    vi.spyOn(SqliteFinalResultDeclarationRepository.prototype, 'findByEvent').mockImplementation(function (
+      this: SqliteFinalResultDeclarationRepository,
+      ...args
+    ) {
+      record('declaration');
+      return declaration.apply(this, args);
+    });
+    const check = (expected: string[]) => {
+      expect(steps.splice(0)).toEqual(expected);
+      expect(registry.database.inTransaction).toBe(false);
+    };
+    registry.resultPublicationService.getStatus(eventId, 'QUALIFICATION');
+    check(['journal', 'verify', 'holds']);
+    registry.finalResultDeclarationService.getStatus(final.eventId);
+    check(['verify', 'holds', 'declaration']);
+    registry.resultBoardSnapshotService.getSnapshot(eventId, 'QUALIFICATION');
+    check(['verify', 'holds', 'journal']);
+    registry.resultBoardSnapshotService.getSnapshot(final.eventId, 'FINAL');
+    check(['verify', 'holds', 'declaration']);
+    registry.printableResultLists.read(eventId, 1);
+    check(['verify', 'holds', 'journal']);
+    vi.mocked(VerifiedResultPublicationReadiness.prototype.read).mockImplementationOnce(() => {
+      record('error');
+      throw new Error('Verification failed');
+    });
+    expect(() => registry.resultPublicationService.getStatus(eventId, 'QUALIFICATION')).toThrow('Verification failed');
+    check(['journal', 'error']);
   });
 
   it('keeps the displayed, printed and queried status consistent with each result list', async () => {
