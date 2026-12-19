@@ -414,10 +414,6 @@ export class InMemoryVistaReaders implements VistaProjectionReaders {
     return this.registrations.get(id) ?? null;
   }
 
-  resultLinks(source: SavedSource): EventResultLink[] {
-    return source.eventId ? this.links : [];
-  }
-
   /** Registers athlete `athlete-<lane>` as `Athlete <lane>` of `Club <lane>`, competing unless overridden. */
   register(lane: number, registration: Partial<ParticipantRecord> = {}): void {
     this.registrations.set(athleteId(lane), {
