@@ -97,6 +97,9 @@ ballot desk tests, use the feature's `fixtures.ts` to check successful responses
 against the IPC schemas. The main process tests for those desks
 run against a local HTTPS Node from `tests/helpers/fakeDeskNode.ts`, which creates
 its certificates with OpenSSL.
+Test Director observation callbacks through `MqttObservationRecorder` with typed
+journal and event dependencies. Use the MQTT module test for callback registration
+and delivery through a query handler.
 Saika Node uses `node:test`; run its tests from the root
 (`npm test --workspace=@sasakiuri/saika-node`) so the pinned Node.js is used. Its
 HTTP tests start their own Node through `tests/support/node-harness.mjs`, and
