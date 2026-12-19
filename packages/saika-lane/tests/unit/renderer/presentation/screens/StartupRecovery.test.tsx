@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { StartupRecovery } from '@/renderer/presentation/screens/StartupRecovery';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
+import { CLEAR_SAFETY_STATE, useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
 import { competitionService } from '@/renderer/services/competitionService';
 import { ServiceError } from '@/renderer/services/createServiceMethod';
 import { settingsService } from '@/renderer/services/settingsService';
@@ -25,6 +26,7 @@ const state = {
   canFinish: false,
 };
 beforeEach(() => {
+  useSafetyStopStore.getState().setState(CLEAR_SAFETY_STATE);
   const api = createMockElectronAPI();
   api.startup.setAsideSavedRun.mockResolvedValue({ success: true, data: state });
   window.electronAPI = api as unknown as typeof window.electronAPI;
@@ -136,3 +138,26 @@ it('keeps a failed set-aside visible while the retry runs, then shows a newer fa
   expect(screen.queryByText('Disk busy')).not.toBeInTheDocument();
   expect(retry).not.toHaveBeenCalled();
 });
+
+it.each(['STOPPED', 'STOP_REQUEST_UNRECORDED'] as const)(
+  'announces %s in recovery and keeps MQTT settings reachable until clearance',
+  (status) => {
+    render(<StartupRecovery state={state} onRetry={vi.fn()} />);
+    act(() =>
+      useSafetyStopStore
+        .getState()
+        .setState({ ...CLEAR_SAFETY_STATE, status, safetyStopId: 'request-1', reason: 'Emergency' }),
+    );
+    expect(screen.getByText('STOP')).toBeVisible();
+    expect(screen.getByText('UNLOAD')).toBeVisible();
+    expect(
+      screen.getByText(status === 'STOP_REQUEST_UNRECORDED' ? /Stop request unrecorded/ : /Safety stop request-/),
+    ).toBeVisible();
+    const settings = screen.getByRole('button', { name: 'MQTT settings' });
+    expect(settings).toBeEnabled();
+    fireEvent.click(settings);
+    expect(screen.getByText('STOP')).toBeVisible();
+    act(() => useSafetyStopStore.getState().setState(CLEAR_SAFETY_STATE));
+    expect(screen.queryByText('STOP')).not.toBeInTheDocument();
+  },
+);
