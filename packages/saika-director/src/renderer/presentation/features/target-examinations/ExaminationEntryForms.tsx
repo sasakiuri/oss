@@ -10,6 +10,7 @@ import type {
 import { Button } from '../shared/common/Button';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 
+import { useEntryTypeSelection } from '../shared/cases/useEntryTypeSelection';
 import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 import { defaultEntryRule, entryOptions, EVIDENCE_OPTIONS } from './examinationPresentation';
 import type { TargetExaminationCommands } from './examinationTypes';
@@ -127,11 +128,18 @@ export function EntryForm({
   onSubmitCommand: TargetExaminationCommands['appendEntry'];
 }) {
   const options = entryOptions(examination);
-  const [type, setType] = useState<TargetExaminationEntryTypeDto>(options[0]!.value);
   const [statement, setStatement] = useState('');
   const [ruleReference, setRuleReference] = useState(defaultEntryRule(options[0]!.value, examination));
   const [officialName, setOfficialName] = useState('');
 
+  const [type, setType] = useEntryTypeSelection<TargetExaminationEntryTypeDto>(
+    options.map(({ value }) => value),
+    'NOTE',
+    (next) => {
+      setStatement('');
+      setRuleReference(defaultEntryRule(next, examination));
+    },
+  );
   return (
     <form
       className={spacedPanelClass}

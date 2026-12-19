@@ -742,6 +742,32 @@ describe('RangeInterruptionsPanel', () => {
     expect(applyLaneCommand).toHaveBeenCalledTimes(2);
   });
 
+  it('submits the displayed action when a lost reply removes CLOSED', async () => {
+    listByScope.mockResolvedValue(ok([fixture({ status: 'ENDED' })]));
+    appendEntry.mockResolvedValueOnce(fail('Reply lost'));
+    render(<RangeInterruptionsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+    listByScope.mockResolvedValue(ok([fixture({ status: 'CLOSED' })]));
+    fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'CLOSED' } });
+    expect(screen.getByLabelText('Action')).toHaveValue('CLOSED');
+    fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Official' } });
+    fireEvent.change(screen.getByLabelText('Statement'), { target: { value: 'Original statement' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Append action' }));
+    await screen.findByText('Reply lost');
+    await waitFor(() => expect(screen.getByLabelText('Action')).toHaveValue('REOPENED'));
+    const statement = screen.getByLabelText<HTMLTextAreaElement>('Statement').value;
+    const rule = screen.getByLabelText<HTMLInputElement>('Rule reference').value;
+
+    fireEvent.change(screen.getByLabelText('Statement'), { target: { value: 'New statement' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Append action' }));
+    await waitFor(() => expect(appendEntry).toHaveBeenCalledTimes(2));
+    expect(appendEntry).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'REOPENED', statement: 'New statement' }),
+    );
+    expect(statement).toBe('');
+    expect(rule).toBe('');
+  });
+
   it('closes the entry form when a lost reply reloads a void record', async () => {
     appendEntry.mockResolvedValueOnce(fail('Reply lost'));
     render(<RangeInterruptionsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);

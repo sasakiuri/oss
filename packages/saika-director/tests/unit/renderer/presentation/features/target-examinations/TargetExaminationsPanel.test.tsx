@@ -208,6 +208,30 @@ describe('TargetExaminationsPanel', () => {
     expect(screen.getByLabelText('Statement / authorization')).toHaveValue('');
   });
 
+  it('submits the displayed action when a lost reply removes HOLD_RELEASED', async () => {
+    appendEntry.mockResolvedValueOnce(fail('Reply lost'));
+    render(<TargetExaminationsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+    listByScope.mockResolvedValue(ok([caseFixture({ evidenceHoldActive: false })]));
+    fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'HOLD_RELEASED' } });
+    expect(screen.getByLabelText('Action')).toHaveValue('HOLD_RELEASED');
+    fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Official' } });
+    fireEvent.change(screen.getByLabelText('Statement / authorization'), { target: { value: 'Original statement' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Append action' }));
+    await screen.findByText('Reply lost');
+    await waitFor(() => expect(screen.getByLabelText('Action')).toHaveValue('NOTE'));
+    const statement = screen.getByLabelText<HTMLTextAreaElement>('Statement / authorization').value;
+    const rule = screen.getByLabelText<HTMLInputElement>('Rule reference').value;
+    const warning = screen.queryByText(/This authorizes Lane removal/);
+    fireEvent.change(screen.getByLabelText('Statement / authorization'), { target: { value: 'New statement' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Append action' }));
+    await waitFor(() => expect(appendEntry).toHaveBeenCalledTimes(2));
+    expect(appendEntry).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'NOTE', statement: 'New statement' }));
+    expect(statement).toBe('');
+    expect(rule).toBe('');
+    expect(warning).toBeNull();
+  });
+
   it('closes the entry form when a lost reply reloads a void record', async () => {
     appendEntry.mockResolvedValueOnce(fail('Reply lost'));
     render(<TargetExaminationsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
