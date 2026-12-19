@@ -9,6 +9,53 @@ import { authorityPayloadDigest as digest } from '../src/procedure-validation.mj
 import { postingDeadline } from '../src/records/results/publication-posting.mjs';
 import { resolvePostingProcedure } from '../src/rule-manifest.mjs';
 
+import { resultOffice } from './support/issued-meet.mjs';
+import { example } from './support/procedure-fixtures.mjs';
+
+test('certifying an issued bulletin requires its inclusive posting window to have elapsed', async (t) => {
+  const meet = resultOffice(t, { posting: true });
+  const { office, publisher, certifier, edition } = meet;
+  meet.submitVenueEdition({});
+  const bulletin = meet.prepareIssue(await meet.approveCandidate('PRELIMINARY_RESULTS')).issue();
+
+  const { notice } = example('RecordOfficialPosting');
+  const proof = office.upload(Buffer.from('Signed posting record'), publisher.principalId);
+  const postedAt = new Date().toISOString();
+  const policy = edition.bundle.noticePolicies.find((item) => item.purpose === 'OFFICIAL_POSTING');
+  Object.assign(notice, {
+    noticeId: randomUUID(),
+    caseId: null,
+    decisionId: null,
+    publicationId: bulletin.publicationId,
+    servedContentDigest: bulletin.artifact.digest,
+    legalTriggerPolicyId: policy.deadlinePolicyId,
+    fact: {
+      ...notice.fact,
+      occurredAt: postedAt,
+      recordedAt: postedAt,
+      evidenceRefs: [{ kind: 'NOTICE_PROOF', digest: proof }],
+    },
+  });
+  office.submit(
+    publisher,
+    'RecordOfficialPosting',
+    { notice, postingAuthorityAppointmentId: certifier.appointmentId },
+    notice.noticeId,
+  );
+  const posted = office.read(publisher, 'notices', notice.noticeId);
+  const end = Date.parse(posted.postingEntry.deadlineAt);
+  assert.equal(end, Date.parse(postedAt) + 60000);
+
+  const final = meet.prepareIssue(await meet.approveCandidate('FINAL_RESULTS'));
+  t.mock.timers.enable({ apis: ['Date'], now: end - 1 });
+  const open = { status: 409, code: 'POSTING_WINDOW_OPEN' };
+  assert.deepEqual(final.refusal(), open);
+  t.mock.timers.setTime(end);
+  assert.deepEqual(final.refusal(), open);
+  t.mock.timers.setTime(end + 1);
+  assert.equal(final.issue().receipt.postingNoticeId, notice.noticeId);
+});
+
 test('the posting clock preserves fractional UTC seconds and leaves uncertain deadlines for review', () => {
   const fact = { occurredAt: '2024-02-29T23:59:59.000000123Z', uncertaintyMs: '0' };
   const deadline = { durationSeconds: '2', boundary: 'INCLUSIVE' };
