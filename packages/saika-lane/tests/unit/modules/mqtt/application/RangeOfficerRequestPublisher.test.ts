@@ -2,18 +2,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { RangeOfficerRequestPublisher } from '@/main/modules/mqtt/application/RangeOfficerRequestPublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { RangeOfficerRequestService } from '@/main/modules/range-officer-request';
 import { RangeOfficerRequestState } from '@/main/modules/range-officer-request';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 
 describe('RangeOfficerRequestPublisher', () => {
   it('publishes active state retained on the Lane-owned topic', async () => {
-    const mqtt = {
-      isConnected: vi.fn().mockReturnValue(true),
-      publish: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
     const laneIdentity = { laneId: () => laneId };
     const state = RangeOfficerRequestState.request({
       requestId: '22222222-2222-4222-8222-222222222222',
@@ -33,10 +31,8 @@ describe('RangeOfficerRequestPublisher', () => {
   });
 
   it('does not publish while disconnected so reconnect can replay durable state', async () => {
-    const mqtt = {
-      isConnected: vi.fn().mockReturnValue(false),
-      publish: vi.fn(),
-    } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
+    mqtt.isConnected.mockReturnValue(false);
     const publisher = new RangeOfficerRequestPublisher(mqtt, { laneId: () => laneId }, {
       getState: vi.fn().mockReturnValue(null),
     } as unknown as RangeOfficerRequestService);

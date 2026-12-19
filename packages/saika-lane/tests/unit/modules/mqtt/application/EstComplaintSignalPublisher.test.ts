@@ -4,16 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EstComplaintSignalState, type EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
 import { EstComplaintSignalPublisher } from '@/main/modules/mqtt/application/EstComplaintSignalPublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 
 describe('EstComplaintSignalPublisher', () => {
   it('publishes an active complaint on a dedicated retained Lane topic', async () => {
-    const mqtt = {
-      isConnected: vi.fn().mockReturnValue(true),
-      publish: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
     const state = EstComplaintSignalState.signal({
       signalId: '22222222-2222-4222-8222-222222222222',
       issue: 'SHOT_VALUE',

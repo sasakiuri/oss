@@ -14,7 +14,6 @@ import { QualificationRecoveryStatePublisher } from '@/main/modules/mqtt/applica
 import { laneRetainedTopics, type RetainedTopic } from '@/main/modules/mqtt/application/RetainedTopic';
 import { RetainPublisher, type RetainPublisherDeps } from '@/main/modules/mqtt/application/RetainPublisher';
 import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/TimedTargetStatePublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { IQualificationRecoveryControl } from '@/main/modules/qualification-recovery';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -28,6 +27,7 @@ import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { flushPromises } from '../../../../helpers/flushPromises';
 import {
+  createMockMqttClient,
   createMockCompetitionRepository,
   createMockSessionRepository,
   createMockStorage,
@@ -38,30 +38,6 @@ const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn(
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => mockLogger,
 }));
-
-function createMockMqttClient(): IMqttClientService {
-  const connectHandlers: Function[] = [];
-  const disconnectHandlers: Function[] = [];
-  return {
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    publish: vi.fn().mockResolvedValue(undefined),
-    subscribe: vi.fn(),
-    unsubscribe: vi.fn(),
-    setWill: vi.fn(),
-    onMessage: vi.fn().mockReturnValue(() => {}),
-    onConnect: vi.fn((handler: Function) => {
-      connectHandlers.push(handler);
-    }),
-    onDisconnect: vi.fn((handler: Function) => {
-      disconnectHandlers.push(handler);
-    }),
-    isConnected: vi.fn().mockReturnValue(true),
-    // Test helpers
-    _triggerConnect: () => connectHandlers.forEach((h) => h()),
-    _triggerDisconnect: () => disconnectHandlers.forEach((h) => h()),
-  } as unknown as IMqttClientService & { _triggerConnect: () => void; _triggerDisconnect: () => void };
-}
 
 const mockCompetition = {
   id: 'comp-uuid',
@@ -133,7 +109,7 @@ type RetainPublisherOverrides = Partial<
 >;
 
 describe('RetainPublisher', () => {
-  let mqttClient: IMqttClientService & { _triggerConnect: () => void; _triggerDisconnect: () => void };
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let storage: ILocalStorage;
   let laneIdentity: Pick<LaneIdentity, 'laneId'>;
   let competitionRepository: ICompetitionRepository;
@@ -172,10 +148,7 @@ describe('RetainPublisher', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mqttClient = createMockMqttClient() as IMqttClientService & {
-      _triggerConnect: () => void;
-      _triggerDisconnect: () => void;
-    };
+    mqttClient = createMockMqttClient();
     storage = createMockStorage();
     laneIdentity = { laneId: () => 'lane-uuid' };
     competitionRepository = createMockCompetitionRepository('unconfigured');
@@ -208,7 +181,7 @@ describe('RetainPublisher', () => {
     vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([shot]) as never);
     vi.mocked(competitionRepository.findById).mockResolvedValue(mockCompetition);
     await retainPublisher.replayTransferredSession(mockCompetition.id);
-    const payload = JSON.parse(vi.mocked(mqttClient.publish).mock.lastCall![1] as string);
+    const payload = JSON.parse(mqttClient.publish.mock.calls[0]![1]);
     expect(payload).toMatchObject({ x: null, y: null, isReplay: true, stageIndex: 1, seriesIndex: 0 });
   });
 
@@ -247,13 +220,15 @@ describe('RetainPublisher', () => {
     expect(competitionStatePublisher.publishCurrentState).toHaveBeenCalled();
     expect(scorePublisher.publishCurrentScore).toHaveBeenCalled();
     expect(assignmentPublisher.publishCurrentAssignment).toHaveBeenCalled();
-    expect((retainPublisher as unknown as { disconnectedAt: Date | null }).disconnectedAt).toBeNull();
-    const payload = JSON.parse(vi.mocked(mqttClient.publish).mock.lastCall![1] as string);
+    const shotCount = mqttClient.publish.mock.calls.length;
+    await retainPublisher.republish();
+    expect(mqttClient.publish).toHaveBeenCalledTimes(shotCount);
+    const payload = JSON.parse(mqttClient.publish.mock.calls[0]![1]);
     expect(payload).toMatchObject({ shotId: shot.id, timestamp: shot.timestamp.toISOString(), isReplay: true });
   });
 
   it('should NOT republish on initial connect', () => {
-    mqttClient._triggerConnect();
+    mqttClient.emitConnect();
 
     expect(hardwarePublisher.publishState).not.toHaveBeenCalled();
     expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
@@ -261,13 +236,13 @@ describe('RetainPublisher', () => {
 
   it('should republish all retain topics on reconnect', async () => {
     // Initial connect
-    mqttClient._triggerConnect();
+    mqttClient.emitConnect();
 
     // Disconnect
-    mqttClient._triggerDisconnect();
+    mqttClient.emitDisconnect();
 
     // Reconnect
-    mqttClient._triggerConnect();
+    mqttClient.emitConnect();
 
     await vi.waitFor(() => {
       expect(hardwarePublisher.publishState).toHaveBeenCalled();
@@ -306,8 +281,22 @@ describe('RetainPublisher', () => {
     expect(assignmentPublisher.publishCurrentAssignment).not.toHaveBeenCalled();
   });
 
+  async function disconnectAt(at: Date, publisher = retainPublisher) {
+    if (publisher !== retainPublisher) publisher.registerCallbacks();
+    mqttClient.emitConnect();
+    await publisher.republish();
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(at);
+      mqttClient.emitDisconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
   it('should replay backlog shots with isReplay=true on reconnect', async () => {
-    const disconnectTime = new Date('2026-02-24T12:00:00Z');
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
     const shot1 = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
     const shot2 = createTestShot(new Date('2026-02-24T12:02:00Z'), 2);
     const oldShot = createTestShot(new Date('2026-02-24T11:50:00Z'), 3);
@@ -315,14 +304,10 @@ describe('RetainPublisher', () => {
 
     (sessionRepository.findById as ReturnType<typeof vi.fn>).mockResolvedValue(session);
 
-    // Set state for reconnect scenario
-    (retainPublisher as unknown as { disconnectedAt: Date }).disconnectedAt = disconnectTime;
-    (retainPublisher as unknown as { isInitialConnect: boolean }).isInitialConnect = false;
-
     await retainPublisher.republish();
 
     // Should publish 2 shots (after disconnectTime), not the old one
-    const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
+    const publishCalls = mqttClient.publish.mock.calls;
     const shotPublishes = publishCalls.filter((call: unknown[]) => (call[0] as string).includes('/shot'));
 
     expect(shotPublishes).toHaveLength(2);
@@ -352,7 +337,7 @@ describe('RetainPublisher', () => {
     const publisher = createRetainPublisher({
       shotOwnedElsewhere: (shotId) => shotId === recoveryShot.id,
     });
-    (publisher as unknown as { disconnectedAt: Date }).disconnectedAt = disconnectTime;
+    await disconnectAt(disconnectTime, publisher);
 
     await publisher.republish();
 
@@ -365,19 +350,17 @@ describe('RetainPublisher', () => {
   });
 
   it('should send shots in timestamp ascending order', async () => {
-    const disconnectTime = new Date('2026-02-24T12:00:00Z');
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
     const laterShot = createTestShot(new Date('2026-02-24T12:05:00Z'), 1);
     const earlierShot = createTestShot(new Date('2026-02-24T12:01:00Z'), 2);
     // Shots added in reverse order
     const session = createMockSession([laterShot, earlierShot]);
 
     (sessionRepository.findById as ReturnType<typeof vi.fn>).mockResolvedValue(session);
-    (retainPublisher as unknown as { disconnectedAt: Date }).disconnectedAt = disconnectTime;
-    (retainPublisher as unknown as { isInitialConnect: boolean }).isInitialConnect = false;
 
     await retainPublisher.republish();
 
-    const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
+    const publishCalls = mqttClient.publish.mock.calls;
     const shotPublishes = publishCalls.filter((call: unknown[]) => (call[0] as string).includes('/shot'));
 
     expect(shotPublishes).toHaveLength(2);
@@ -389,13 +372,11 @@ describe('RetainPublisher', () => {
   });
 
   it('should publish competition state twice (before and after replay) as completion signal', async () => {
-    const disconnectTime = new Date('2026-02-24T12:00:00Z');
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
     const shot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
     const session = createMockSession([shot]);
 
     (sessionRepository.findById as ReturnType<typeof vi.fn>).mockResolvedValue(session);
-    (retainPublisher as unknown as { disconnectedAt: Date }).disconnectedAt = disconnectTime;
-    (retainPublisher as unknown as { isInitialConnect: boolean }).isInitialConnect = false;
 
     await retainPublisher.republish();
 
@@ -404,9 +385,8 @@ describe('RetainPublisher', () => {
   });
 
   it('should not replay when no active competition', async () => {
+    await disconnectAt(new Date());
     (competitionRepository.findActive as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-    (retainPublisher as unknown as { disconnectedAt: Date }).disconnectedAt = new Date();
-    (retainPublisher as unknown as { isInitialConnect: boolean }).isInitialConnect = false;
 
     await retainPublisher.republish();
 
@@ -416,28 +396,42 @@ describe('RetainPublisher', () => {
   });
 
   it('should not replay when no session found', async () => {
+    await disconnectAt(new Date());
     (sessionRepository.findById as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-    (retainPublisher as unknown as { disconnectedAt: Date }).disconnectedAt = new Date();
-    (retainPublisher as unknown as { isInitialConnect: boolean }).isInitialConnect = false;
 
     await retainPublisher.republish();
 
     // State publishers called but no shot publish
     expect(hardwarePublisher.publishState).toHaveBeenCalled();
     expect(competitionStatePublisher.publishCurrentState).toHaveBeenCalled();
-    const shotPublishes = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls.filter((call: unknown[]) =>
+    const shotPublishes = mqttClient.publish.mock.calls.filter((call: unknown[]) =>
       (call[0] as string).includes('/shot'),
     );
     expect(shotPublishes).toHaveLength(0);
   });
 
-  it('should clear disconnectedAt after republish', async () => {
-    (retainPublisher as unknown as { disconnectedAt: Date }).disconnectedAt = new Date();
-    (retainPublisher as unknown as { isInitialConnect: boolean }).isInitialConnect = false;
-
+  it('retries a failed backlog from the original disconnect and clears it only on success', async () => {
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
+    const shot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
+    vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([shot]) as never);
+    mqttClient.publish.mockRejectedValueOnce(new Error('replay failed'));
+    await expect(retainPublisher.republish()).rejects.toThrow('replay failed');
+    mqttClient.emitDisconnect();
+    mqttClient.emitConnect();
+    await flushPromises();
+    expect(mqttClient.publish).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(mqttClient.publish.mock.lastCall![1])).toMatchObject({ shotId: shot.id, isReplay: true });
     await retainPublisher.republish();
+    expect(mqttClient.publish).toHaveBeenCalledTimes(2);
+  });
 
-    expect((retainPublisher as unknown as { disconnectedAt: Date | null }).disconnectedAt).toBeNull();
+  it('republishes on the first observed reconnect if already connected at registration', async () => {
+    const publisher = createRetainPublisher();
+    publisher.registerCallbacks(true);
+    mqttClient.emitConnect();
+    await flushPromises();
+    expect(hardwarePublisher.publishState).toHaveBeenCalledOnce();
+    expect(assignmentPublisher.publishCurrentAssignment).toHaveBeenCalledWith(mockCompetition.id);
   });
 
   it('republishes the retained topics by scope and clears only the competition topics, in list order', async () => {

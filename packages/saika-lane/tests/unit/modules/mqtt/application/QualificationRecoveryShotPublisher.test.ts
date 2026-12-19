@@ -12,6 +12,8 @@ import { Shot } from '@/main/modules/session/domain/Shot';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
+
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
 const RUN_ID = '33333333-3333-4333-8333-333333333333';
@@ -26,11 +28,8 @@ describe('QualificationRecoveryShotPublisher', () => {
   beforeEach(() => {
     db = createSqliteDb(':memory:');
     connected = false;
-    mqttClient = {
-      publish: vi.fn().mockResolvedValue(undefined),
-      isConnected: vi.fn(() => connected),
-      onConnect: vi.fn().mockReturnValue(() => undefined),
-    } as unknown as IMqttClientService;
+    mqttClient = createMockMqttClient();
+    vi.mocked(mqttClient.isConnected).mockImplementation(() => connected);
     eventBus = new TypedEventBus();
     publisher = new QualificationRecoveryShotPublisher(
       mqttClient,

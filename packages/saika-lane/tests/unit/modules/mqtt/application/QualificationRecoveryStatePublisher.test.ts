@@ -9,6 +9,8 @@ import type {
 } from '@/main/modules/qualification-recovery';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
+
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
 const RUN_ID = '33333333-3333-4333-8333-333333333333';
@@ -54,10 +56,7 @@ describe('QualificationRecoveryStatePublisher', () => {
   let publisher: QualificationRecoveryStatePublisher;
 
   beforeEach(() => {
-    mqttClient = {
-      publish: vi.fn().mockResolvedValue(undefined),
-      isConnected: vi.fn().mockReturnValue(true),
-    } as unknown as IMqttClientService;
+    mqttClient = createMockMqttClient();
     eventBus = new TypedEventBus();
     control = { getLatest: vi.fn().mockReturnValue(run()) } as unknown as IQualificationRecoveryControl;
     const laneIdentity = { laneId: () => LANE_ID };

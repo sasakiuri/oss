@@ -11,7 +11,6 @@ import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/Store
 import { CompetitionShotPublisher } from '@/main/modules/mqtt/application/CompetitionShotPublisher';
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
@@ -20,7 +19,11 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { athleteCompetition } from '../../../../helpers/athleteCompetition';
-import { createMockCompetitionRepository, createMockSessionRepository } from '../../../../helpers/mockDependencies';
+import {
+  createMockMqttClient,
+  createMockCompetitionRepository,
+  createMockSessionRepository,
+} from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
@@ -38,8 +41,8 @@ it('keeps all MQTT publishers silent on selection and retains only Match scores 
   });
   vi.mocked(sessions.findById).mockImplementation(async () => session);
   const events = new TypedEventBus();
-  const publish = vi.fn().mockResolvedValue(undefined);
-  const mqtt = { isConnected: () => true, publish } as unknown as IMqttClientService;
+  const mqtt = createMockMqttClient();
+  const { publish } = mqtt;
   const laneId = randomUUID();
   const laneIdentity = { laneId: () => laneId };
   const storage = { get: () => laneId } as unknown as ILocalStorage;

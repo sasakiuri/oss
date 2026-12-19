@@ -5,8 +5,10 @@ import {
   MqttConnectionController,
   type MqttConnectionControllerDeps,
 } from '@/main/modules/mqtt/application/MqttConnectionController';
-import { MqttConnectCancelled, type IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import { MqttConnectCancelled } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
@@ -25,6 +27,7 @@ function setup(ready = true) {
     };
   const recordAsync = (name: string) => vi.fn(async () => void calls.push(name));
   const mqttClient = {
+    ...createMockMqttClient(),
     isConnected: () => connected,
     setWill: vi.fn(record('setWill')),
     clearWill: vi.fn(record('clearWill')),
@@ -36,7 +39,7 @@ function setup(ready = true) {
       calls.push('disconnect');
       connected = false;
     }),
-  } as unknown as IMqttClientService;
+  } satisfies MqttConnectionControllerDeps['mqttClient'];
   const eventBus = { emit: vi.fn((event: { type: string }) => calls.push(`event ${event.type}`)) };
   const settings = {
     enabled: true,

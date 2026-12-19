@@ -7,7 +7,6 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHandler';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { GetSessionScoreToken, GetShotHistoryToken } from '@/main/modules/session';
 import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
 import { createGetShotHistoryHandler } from '@/main/modules/session/application/handlers/GetShotHistoryHandler';
@@ -23,6 +22,7 @@ import { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 
 import { athleteCompetition, selectAthlete } from '../../../../helpers/athleteCompetition';
 import { flushPromises } from '../../../../helpers/flushPromises';
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 import {
   shotWithEveryField,
   shotWithoutOptionalFields,
@@ -111,18 +111,11 @@ describe('MQTT lane query results', () => {
         } as unknown as ICompetitionInterruptionControl,
       ),
     );
-    const mqttClient = {
-      publish: vi.fn(async (_topic: string, payload: string) => {
-        published.push(payload);
-      }),
-      subscribe: vi.fn(async () => undefined),
-      unsubscribe: vi.fn(async () => undefined),
-      onMessage: vi.fn((listener: (topic: string, payload: Buffer) => void) => {
-        deliver = listener;
-        return () => undefined;
-      }),
-      isConnected: vi.fn(() => true),
-    } as unknown as IMqttClientService;
+    const mqttClient = createMockMqttClient();
+    mqttClient.publish.mockImplementation(async (_topic, payload) => {
+      published.push(payload);
+    });
+    deliver = mqttClient.emitMessage;
     handler = new RpcRequestHandler(mqttClient, { laneId: () => LANE_ID }, queryBus);
   });
 
