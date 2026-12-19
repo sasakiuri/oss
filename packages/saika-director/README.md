@@ -65,7 +65,10 @@ ordering; the [contribution guide](../../CONTRIBUTING.md#changing-application-co
 covers changes and checks. Renderer tests can build Lane snapshots with
 `tests/helpers/renderer/laneSnapshot.ts` and override the fields relevant to the
 scenario. The receipt and ballot desk tests share typed service mocks and check
-the session and case data against their IPC contracts.
+the session and case data against their IPC contracts. For backup verification,
+`tests/helpers/renderer/estBackupSource.ts` builds a source and its list summary
+from the same records. Use `tests/helpers/renderer/qualificationMalfunction.ts`
+for a malfunction case with its policy snapshot.
 
 From the repository root:
 

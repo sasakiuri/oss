@@ -36,7 +36,11 @@ desk schemas for v3 records are linked to the types `saika-protocol` generates f
 wire schema (`wire.schema.ts`), so a wire change that a desk schema no longer matches
 fails Director's typecheck. Director's desk and the Node's office client read the enrollment's credentials and
 build their TLS and authentication options with protocol `v3-node/node-credentials`;
-Director's `DeskConnection` builds every request path and checks each command acknowledgement. Inside the
+Director's `DeskConnection` builds every request path and checks each command acknowledgement.
+Both desks fetch up to eight resource references at a time. Each collection checks the
+kind, schema and path of every reference before fetching details. The receipt desk
+keeps the server cursor even if no entry on the page belongs in the case history.
+Inside the
 Node, `app/roles.mjs` describes each permission once (grant terms, commands and readable
 resources), `http/routes.mjs` lists the HTTP API in matching order, and `app/composition.mjs`
 builds the stores on the ledger, each with the stores it uses. Procedure-official commands are
