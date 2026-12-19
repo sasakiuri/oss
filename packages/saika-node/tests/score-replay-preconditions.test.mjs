@@ -4,23 +4,17 @@
 // checks fail at once the earlier one decides what the reviewer is told. These cases fix that order for the
 // checks shared by several operations and for the paths where one operation ends in another's checks.
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import {
-  createReplay,
-  readReplay,
-  readReplayRequest,
-  replayRequest,
-} from '../src/records/replay/score-replay-store.mjs';
-import { encodedKey } from '../src/venue-sync/venue-authority-fence.mjs';
+import { readReplay, readReplayRequest, replayRequest } from '../src/records/replay/score-replay-store.mjs';
 
+import { dayWindow, externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const later = () => new Date(Date.now() + 60000).toISOString();
@@ -36,63 +30,13 @@ const earlier = () => new Date(Date.now() - 60000).toISOString();
 function replay(t, { sheet = false, window = false, cases = false } = {}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  const reviewer = generateKeyPairSync('ed25519');
-  const workspaceId = randomUUID(),
-    venueId = randomUUID(),
-    cellId = randomUUID(),
-    participantId = randomUUID();
-  const shot = { id: randomUUID(), sequence: 1, mode: 'sighting', score: 9, recorded: false };
-  const frame = {
-    sourceId: randomUUID(),
-    subjectId: randomUUID() + ':relay',
-    generation: 'a'.repeat(64),
-    revision: 1,
-    phase: 'MATCH',
-    participants: [{ id: participantId, mode: 'match', shots: [shot] }],
-  };
-  const frames = [1, 2, 3].map((revision) => ({ ...frame, revision }));
-  /** @type {Record<string, any>} */
-  const paper = {
-    planId: randomUUID(),
-    policyId: randomUUID(),
-    cellId,
-    workspaceId,
-    venueId,
-    runId: randomUUID(),
-    lifecycleEpoch: '0',
-    steps: [
-      { stepId: randomUUID(), first: 0 },
-      { stepId: randomUUID(), first: 2 },
-    ],
-    frames: frames.map(digest),
-    entries: [{ participantId, observationId: shot.id, allowedMode: 'sighting' }],
-  };
-  const document = { planId: paper.planId, sourceId: frame.sourceId, entries: paper.entries };
-  if (sheet) {
-    paper.sheet = { sourceId: frame.sourceId, digest: digest(document), meetId: randomUUID() };
-    delete paper.entries;
-  }
-  if (window)
-    paper.window = {
-      interruptedAt: '2026-01-01T15:00:00Z',
-      decisionId: randomUUID(),
-      grantId: randomUUID(),
-      appointmentId: randomUUID(),
-      appointmentGeneration: '1',
-      manifestDigest: digest(['rules']),
-      manifestId: randomUUID(),
-      principalId: randomUUID(),
-    };
+  const { paper, frames, frame, participantId, document } = replayPlan([1, 2, 3], [0, 2]);
+  const { workspaceId, venueId, cellId } = paper;
+  if (sheet) externalSheet(paper, document);
+  if (window) paper.window = dayWindow();
   if (cases) paper.cases = [{ caseId: randomUUID(), participantId, attemptId: randomUUID() }];
-  /** @param {unknown} value */
-  const signed = (value) => sign(null, canonical(value), reviewer.privateKey).toString('base64');
-  createReplay(db, {
-    format: 'saika.score-replay.v1',
-    workspaceId,
-    venueId,
-    reviewerKey: encodedKey(reviewer.publicKey),
-    plans: [{ frames, paper, signature: signed(paper) }],
-  });
+  const { signed, register } = signReplay(db, paper, frames);
+  register();
   const session = { dir: testDirectory(t, 'replay-order'), bootId: randomUUID() };
   const sheetFile = join(session.dir, frame.sourceId + '.json');
   /**
