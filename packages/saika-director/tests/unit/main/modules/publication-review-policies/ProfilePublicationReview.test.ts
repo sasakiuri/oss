@@ -111,7 +111,7 @@ describe('ProfilePublicationReview', () => {
 
   const review = () =>
     new ProfilePublicationReview(
-      new SqliteEventEvidenceOriginals(db),
+      new SqliteEventEvidenceOriginals(db, new SqliteTargetExaminationRepository(db)),
       new SqliteTargetExaminationRepository(db),
       VERSION,
     );
@@ -124,7 +124,7 @@ describe('ProfilePublicationReview', () => {
     const mismatch = attach(original, { contentHash: 'e'.repeat(64) });
     attach(original, { snapshotCaseId: randomUUID() });
     attach(original, { snapshotEvidenceId: randomUUID() });
-    const originals = new SqliteEventEvidenceOriginals(db);
+    const originals = new SqliteEventEvidenceOriginals(db, new SqliteTargetExaminationRepository(db));
     const listed = originals.list(EVENT_ID);
     expect(listed.map((file) => file.fileId)).toEqual([...[later, sameName].sort(), first]);
     expect(originals.find(EVENT_ID, first)).toEqual(listed[2]);

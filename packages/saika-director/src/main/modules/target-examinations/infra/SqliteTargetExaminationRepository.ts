@@ -1,7 +1,12 @@
 import type Database from 'better-sqlite3';
 
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
-import type { ITargetExaminationRepository, TargetExaminationScope } from '../domain/ITargetExaminationRepository';
+import type {
+  ITargetEvidenceReferences,
+  TargetEvidenceReference,
+  ITargetExaminationRepository,
+  TargetExaminationScope,
+} from '../domain/ITargetExaminationRepository';
 import { TargetExaminationCase, type TargetExaminationIssueKind } from '../domain/TargetExaminationCase';
 import { TargetExaminationEntry, type TargetExaminationEntryType } from '../domain/TargetExaminationEntry';
 import { TargetExaminationEvidence, type TargetExaminationEvidenceType } from '../domain/TargetExaminationEvidence';
@@ -55,7 +60,9 @@ interface EntryRow {
   recorded_at: string;
 }
 
-export class SqliteTargetExaminationRepository implements ITargetExaminationRepository {
+const referenceFields = 'e.id AS evidenceId,e.case_id AS caseId,e.content_hash_sha256 AS sha256';
+
+export class SqliteTargetExaminationRepository implements ITargetExaminationRepository, ITargetEvidenceReferences {
   constructor(private readonly db: Database.Database) {}
 
   appendCase(examination: TargetExaminationCase, scopes: readonly CaseScopeLink[]): void {
@@ -136,6 +143,25 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
       (row: ScopeRow) => row.case_id,
       toScope,
     );
+  }
+
+  forEvent(eventId: string): TargetEvidenceReference[] {
+    return this.db
+      .prepare(
+        `SELECT ${referenceFields} FROM target_examination_evidence e
+     JOIN target_examination_scope_links s ON s.case_id=e.case_id
+     WHERE s.scope_type='EVENT' AND s.scope_id=?`,
+      )
+      .all(eventId) as TargetEvidenceReference[];
+  }
+
+  forCase(caseId: string): TargetEvidenceReference[] {
+    return this.db
+      .prepare(
+        `SELECT ${referenceFields} FROM target_examination_evidence e
+     WHERE e.case_id=? ORDER BY e.recorded_at,e.id`,
+      )
+      .all(caseId) as TargetEvidenceReference[];
   }
 
   appendEvidence(evidence: TargetExaminationEvidence): void {

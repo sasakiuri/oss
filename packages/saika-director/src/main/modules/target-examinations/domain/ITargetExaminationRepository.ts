@@ -20,3 +20,15 @@ export interface ITargetExaminationRepository {
   appendEntry(entry: TargetExaminationEntry): void;
   findEntriesByCaseIds(caseIds: readonly string[]): Map<string, TargetExaminationEntry[]>;
 }
+
+/** The immutable custody links of an event or case, independent of the current examination state. */
+export interface TargetEvidenceReference {
+  readonly evidenceId: string;
+  readonly caseId: string;
+  readonly sha256: string | null;
+}
+
+export interface ITargetEvidenceReferences {
+  forEvent(eventId: string): TargetEvidenceReference[];
+  forCase(caseId: string): TargetEvidenceReference[];
+}

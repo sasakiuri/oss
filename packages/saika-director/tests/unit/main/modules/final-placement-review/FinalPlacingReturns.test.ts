@@ -1,3 +1,4 @@
+import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { createResultStorage } from '@/main/composition/createResultStorage';
@@ -28,7 +29,7 @@ describe('Final placing returns', () => {
   const returns = () =>
     new FinalPlacingReturnService(
       new SqliteFinalPlacingReturnRepository(db),
-      new SqliteEventEvidenceOriginals(db),
+      new SqliteEventEvidenceOriginals(db, new SqliteTargetExaminationRepository(db)),
       createResultStorage(db),
     );
 
@@ -168,7 +169,7 @@ describe('Final placing returns', () => {
     const links = vi.spyOn(storage.eventResultRows, 'links');
     const service = new FinalPlacingReturnService(
       new SqliteFinalPlacingReturnRepository(db),
-      new SqliteEventEvidenceOriginals(db),
+      new SqliteEventEvidenceOriginals(db, new SqliteTargetExaminationRepository(db)),
       storage,
     );
     const { fileId } = attach(json(paper()), 'return.json');
