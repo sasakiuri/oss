@@ -156,14 +156,14 @@ export function createSafetyLatch(): {
   };
 }
 
-export function createMockConnectionRepository(): IConnectionRepository {
+export function createMockConnectionRepository(reads: 'empty' | 'unconfigured' = 'empty'): IConnectionRepository {
   return {
     save: vi.fn(),
-    findById: vi.fn().mockResolvedValue(null),
-    findAll: vi.fn().mockResolvedValue([]),
+    findById: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
+    findAll: reads === 'empty' ? vi.fn().mockResolvedValue([]) : vi.fn(),
     delete: vi.fn(),
-    findActive: vi.fn().mockResolvedValue(null),
-    findHistory: vi.fn().mockResolvedValue([]),
+    findActive: reads === 'empty' ? vi.fn().mockResolvedValue(null) : vi.fn(),
+    findHistory: reads === 'empty' ? vi.fn().mockResolvedValue([]) : vi.fn(),
   };
 }
 
@@ -180,7 +180,7 @@ export function createMockCompetitionRepository(reads: 'empty' | 'unconfigured' 
 type UsbEvent = keyof USBConnectionEvents;
 type UsbListeners = { [E in UsbEvent]: Set<(data: USBConnectionEvents[E]) => void> };
 
-export function createMockUSBManager() {
+export function createMockUSBManager(reads: 'empty' | 'unconfigured' = 'empty') {
   const listeners: UsbListeners = {
     connected: new Set(),
     disconnected: new Set(),
@@ -193,7 +193,7 @@ export function createMockUSBManager() {
     disconnect: vi.fn(),
     reconnect: vi.fn(),
     getStatus: vi.fn(),
-    listPorts: vi.fn().mockResolvedValue([]),
+    listPorts: reads === 'empty' ? vi.fn().mockResolvedValue([]) : vi.fn(),
     on<E extends UsbEvent>(event: E, listener: (data: USBConnectionEvents[E]) => void) {
       const current = listeners[event];
       current.add(listener);
