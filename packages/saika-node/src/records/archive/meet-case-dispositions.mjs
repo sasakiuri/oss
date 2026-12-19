@@ -42,7 +42,12 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
     const { caseId, caseRevision, caseDigest, closureRecord, lifecycle } = caseRecord;
     if (hasDecisionClosure(caseRecord)) continue;
     const source = external.get(caseId);
-    const registered = lifecycle === 'CLOSED' && closureRecord?.handover;
+    const registered =
+      lifecycle === 'CLOSED' &&
+      closureRecord &&
+      typeof closureRecord === 'object' &&
+      'handover' in closureRecord &&
+      closureRecord.handover;
     if (registered) {
       if (source || !remaining.delete(registered.referralId))
         throw new RecordIntegrityError('The recorded case handover disposition is required: ' + caseId);
