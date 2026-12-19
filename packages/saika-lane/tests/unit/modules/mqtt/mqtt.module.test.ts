@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { ok } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import mqtt from 'mqtt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -62,13 +64,15 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
-import type { MqttSettings } from '@/shared/ipc/contracts';
+import { mqttContract } from '@/shared/ipc/contracts';
 
 import { buildSession } from '../../../helpers/factories';
 import {
   createMockCompetitionRepository,
   createMockSessionRepository,
   createMockSettingsStore,
+  createMockIpcRouter,
+  registeredHandlers,
   createMockStartup,
   createMockStorage,
   createMockTimerService,
@@ -112,12 +116,6 @@ function createMockEventBus(): IEventBus {
     emit: vi.fn(),
     on: vi.fn(() => () => {}),
   } as unknown as IEventBus;
-}
-
-function createMockIpcRouter(): IpcRouter {
-  return {
-    register: vi.fn(),
-  } as unknown as IpcRouter;
 }
 
 function createMockCommandBus(): CommandBus {
@@ -357,9 +355,7 @@ describe('mqtt.module', () => {
   it('queries persisted membership before MQTT connects', async () => {
     vi.mocked(storage.get).mockImplementation((key) => (key === 'mqtt.competitionId' ? 'competition-1' : undefined));
     mqttModule.register(moduleDeps(createMockStartup()));
-    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
-      getDirectorMembership(): Promise<{ competitionId: string | null; revision: number }>;
-    };
+    const handlers = registeredHandlers(ipcRouter, mqttContract);
     await expect(handlers.getDirectorMembership()).resolves.toEqual({ competitionId: 'competition-1', revision: 0 });
     expect(mockMqttClient.subscribeAsync).not.toHaveBeenCalled();
   });
@@ -381,9 +377,7 @@ describe('mqtt.module', () => {
     });
     vi.mocked(safetyStopControl.getState).mockReturnValue(recorded);
     mqttModule.register(moduleDeps(createMockStartup()));
-    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
-      getSafetyState(): Promise<unknown>;
-    };
+    const handlers = registeredHandlers(ipcRouter, mqttContract);
     const fields = {
       timerSnapshot: null,
       clearedBy: null,
@@ -463,10 +457,7 @@ describe('mqtt.module', () => {
         await automatic;
         return;
       }
-      const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
-        connectMqtt(input: { brokerUrl: string; autoConnect?: boolean }): Promise<void>;
-        disconnectMqtt(): Promise<void>;
-      };
+      const handlers = registeredHandlers(ipcRouter, mqttContract);
       const manual = handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883', autoConnect: true });
       const connected = mockMqttClient.on.mock.calls.find(([event]) => event === 'connect')![1];
       expect(mockMqttClient.on.mock.calls.filter(([event]) => event === 'connect')).toHaveLength(1);
@@ -480,11 +471,7 @@ describe('mqtt.module', () => {
 
   function registerConnection(startup = createMockStartup()) {
     mqttModule.register(moduleDeps(startup));
-    return vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
-      connectMqtt(input: { brokerUrl: string; laneAlias?: string; autoConnect?: boolean }): Promise<void>;
-      disconnectMqtt(): Promise<void>;
-      getMqttStatus(): Promise<{ status: string; error?: string }>;
-    };
+    return registeredHandlers(ipcRouter, mqttContract);
   }
 
   function recordTimeline(): string[] {
@@ -605,10 +592,7 @@ describe('mqtt.module', () => {
     } as never);
     recordTimeline();
     mqttModule.register({ ...moduleDeps(), competitionShootOffShotOutbox: shootOffShotOutbox });
-    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
-      connectMqtt(input: { brokerUrl: string }): Promise<void>;
-      disconnectMqtt(): Promise<void>;
-    };
+    const handlers = registeredHandlers(ipcRouter, mqttContract);
     await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
 
     const replayed = mockMqttClient.publishAsync.mock.calls
@@ -640,15 +624,7 @@ describe('mqtt.module', () => {
           callback();
         }, 0);
     });
-    const handlers = registerConnection() as unknown as {
-      connectMqtt(input: { brokerUrl: string }): Promise<void>;
-      disconnectMqtt(): Promise<void>;
-      requestRangeOfficer(input: {
-        category: 'SAFETY';
-        message?: string;
-      }): Promise<{ requestId: string; status: string }>;
-      clearRangeOfficerRequest(input: { requestId: string }): Promise<{ requestId: string; status: string }>;
-    };
+    const handlers = registerConnection();
     await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
     mockMqttClient.publishAsync.mockImplementation(async (topic: string) => {
       if (topic.endsWith('/range-officer/request')) throw new Error('broker rejected');
@@ -657,6 +633,7 @@ describe('mqtt.module', () => {
 
     const requested = await handlers.requestRangeOfficer({ category: 'SAFETY', message: 'Check lane' });
     expect(requested).toMatchObject({ status: 'ACTIVE', laneId: LANE_ID });
+    ok(requested.requestId !== null);
     const cleared = await handlers.clearRangeOfficerRequest({ requestId: requested.requestId });
     expect(cleared).toMatchObject({ status: 'CLEARED', requestId: requested.requestId });
 
@@ -733,12 +710,7 @@ describe('mqtt.module', () => {
         }
       });
       mqttModule.register(moduleDeps());
-      const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
-        connectMqtt(input: { brokerUrl: string; laneAlias?: string }): Promise<void>;
-        disconnectMqtt(): Promise<void>;
-        getMqttStatus(): Promise<{ status: string; laneId?: string }>;
-        saveMqttSettings(input: MqttSettings): Promise<void>;
-      };
+      const handlers = registeredHandlers(ipcRouter, mqttContract);
       await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883', laneAlias: 'Lane 4' });
       mockMqttClient.publishAsync.mockClear();
       mockMqttClient.subscribeAsync.mockClear();
@@ -890,10 +862,7 @@ describe('mqtt.module', () => {
     mockMqttClient.subscribeAsync.mockRejectedValueOnce(new Error('subscription rejected'));
 
     mqttModule.register(moduleDeps(createMockStartup()));
-    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]?.[1] as unknown as {
-      connectMqtt(input: { brokerUrl: string; laneAlias?: string; autoConnect?: boolean }): Promise<void>;
-      getMqttStatus(): Promise<{ status: string }>;
-    };
+    const handlers = registeredHandlers(ipcRouter, mqttContract);
 
     await expect(
       handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883', laneAlias: 'Lane 4' }),
@@ -1031,20 +1000,7 @@ describe('mqtt.module', () => {
       publishedAt: NOW,
     };
 
-    type SignalView = Record<string, unknown>;
-    interface SignalHandlers {
-      connectMqtt(input: { brokerUrl: string }): Promise<void>;
-      disconnectMqtt(): Promise<void>;
-      getRangeOfficerRequest(): Promise<SignalView>;
-      requestRangeOfficer(input: { category: string; message?: string }): Promise<SignalView & { requestId: string }>;
-      clearRangeOfficerRequest(input: { requestId: string }): Promise<SignalView>;
-      getQualificationMalfunctionSignal(): Promise<SignalView>;
-      declareQualificationMalfunction(input: { message?: string }): Promise<SignalView & { signalId: string }>;
-      clearQualificationMalfunctionSignal(input: { signalId: string }): Promise<SignalView>;
-      getEstComplaintSignal(): Promise<SignalView>;
-      declareEstComplaint(input: { issue: string; message?: string }): Promise<SignalView & { signalId: string }>;
-      clearEstComplaintSignal(input: { signalId: string }): Promise<SignalView>;
-    }
+    type SignalHandlers = InferHandlers<typeof mqttContract>;
 
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });
@@ -1064,7 +1020,7 @@ describe('mqtt.module', () => {
 
     function registerSignals(): SignalHandlers {
       mqttModule.register(moduleDeps());
-      return vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as SignalHandlers;
+      return registeredHandlers(ipcRouter, mqttContract);
     }
 
     async function connectSignals(): Promise<SignalHandlers> {
@@ -1120,6 +1076,7 @@ describe('mqtt.module', () => {
         message: `Request ${OTHER_ID} does not match active request ${requested.requestId}`,
       });
 
+      ok(requested.requestId !== null);
       const cleared = await handlers.clearRangeOfficerRequest({ requestId: requested.requestId });
       expect(cleared).toEqual({ ...requested, status: 'CLEARED', clearedAt: NOW, clearedBy: 'Lane user' });
       await expect(handlers.getRangeOfficerRequest()).resolves.toEqual(cleared);
@@ -1159,6 +1116,7 @@ describe('mqtt.module', () => {
         message: `Signal ${OTHER_ID} does not match active signal ${declared.signalId}`,
       });
 
+      ok(declared.signalId !== null);
       const cleared = await handlers.clearQualificationMalfunctionSignal({ signalId: declared.signalId });
       expect(cleared).toEqual({ ...declared, status: 'CLEARED', clearedAt: NOW, clearedBy: 'Lane user' });
       await expect(handlers.getQualificationMalfunctionSignal()).resolves.toEqual(cleared);
@@ -1199,6 +1157,7 @@ describe('mqtt.module', () => {
         message: `Signal ${OTHER_ID} does not match active signal ${declared.signalId}`,
       });
 
+      ok(declared.signalId !== null);
       const cleared = await handlers.clearEstComplaintSignal({ signalId: declared.signalId });
       expect(cleared).toEqual({ ...declared, status: 'CLEARED', clearedAt: NOW, clearedBy: 'Lane user' });
       await expect(handlers.getEstComplaintSignal()).resolves.toEqual(cleared);
@@ -1265,6 +1224,7 @@ describe('mqtt.module', () => {
 
       const declared = await signal.declare(handlers);
       expect(declared).toMatchObject({ status: 'ACTIVE', laneId: LANE_ID });
+      ok(declared.signalId !== null);
       const cleared = await signal.clear(handlers, declared.signalId);
       expect(cleared).toMatchObject({ status: 'CLEARED', signalId: declared.signalId, clearedBy: 'Lane user' });
 

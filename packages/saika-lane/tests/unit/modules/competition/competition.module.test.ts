@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -30,7 +31,6 @@ import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/Compe
 import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import { DirectorMembership } from '@/main/modules/lane-assignment';
-import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 import { competitionContract } from '@/shared/ipc/contracts';
 
 import {
@@ -41,6 +41,7 @@ import {
   createMockCompetitionRepository,
   createMockEventBus,
   createMockIpcRouter,
+  registeredHandlers,
   createMockQueryBus,
   createMockSessionRepository,
   createMockTimerService,
@@ -129,11 +130,7 @@ describe('competition.module', () => {
               }
             : null,
         );
-        const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as {
-          getCompetitionState(input: {
-            competitionId: string;
-          }): Promise<CompetitionStateDto & { timer: { running: boolean } }>;
-        };
+        const handlers = registeredHandlers(ipcRouter, competitionContract);
         expect((await handlers.getCompetitionState({ competitionId: 'run' })).timer.running).toBe(running);
       },
     );
@@ -201,24 +198,19 @@ describe('competition.module', () => {
       });
       registerModule(startup);
       vi.mocked(commandBus.execute).mockResolvedValue({ competitionId: 'new', sessionId: 'session' });
-      const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as {
-        startCompetition(input: { competitionTypeId: string }): Promise<unknown>;
-      };
+      const handlers = registeredHandlers(ipcRouter, competitionContract);
       await handlers.startCompetition({ competitionTypeId: 'AR60' });
       expect(commandBus.execute).toHaveBeenCalledWith(StartCompetitionToken, { competitionTypeId: 'AR60' });
     });
 
     describe('local progress while joined to Director', () => {
-      type ProgressHandlers = Record<
-        'startCompetition' | 'startStage' | 'startNextSeries' | 'advanceStage' | 'endStage',
-        (input: Record<string, string>) => Promise<unknown>
-      >;
-      const progress: Array<[keyof ProgressHandlers, Record<string, string>]> = [
-        ['startCompetition', { competitionTypeId: 'AR60' }],
-        ['startStage', { competitionId: 'comp-1' }],
-        ['startNextSeries', { competitionId: 'comp-1' }],
-        ['advanceStage', { competitionId: 'comp-1' }],
-        ['endStage', { competitionId: 'comp-1' }],
+      type ProgressHandlers = InferHandlers<typeof competitionContract>;
+      const progress: Array<[keyof ProgressHandlers, (handlers: ProgressHandlers) => Promise<unknown>]> = [
+        ['startCompetition', (h) => h.startCompetition({ competitionTypeId: 'AR60' })],
+        ['startStage', (h) => h.startStage({ competitionId: 'comp-1' })],
+        ['startNextSeries', (h) => h.startNextSeries({ competitionId: 'comp-1' })],
+        ['advanceStage', (h) => h.advanceStage({ competitionId: 'comp-1' })],
+        ['endStage', (h) => h.endStage({ competitionId: 'comp-1' })],
       ];
 
       function registerJoined(competitionId: string | null, safety = createSafetyLatch()): ProgressHandlers {
@@ -226,16 +218,16 @@ describe('competition.module', () => {
         membership.setCompetitionId(competitionId);
         registerModule(createMockStartup(), membership, safety);
         vi.mocked(commandBus.execute).mockResolvedValue({ competitionId: 'comp-1', sessionId: 'session-1' });
-        return vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as ProgressHandlers;
+        return registeredHandlers(ipcRouter, competitionContract);
       }
 
       it.each(progress.filter(([name]) => name.startsWith('start')))(
         'blocks local %s while a safety stop is active',
-        async (name, input) => {
+        async (_name, run) => {
           const safety = createSafetyLatch();
           const handlers = registerJoined(null, safety);
           safety.raise();
-          await expect(handlers[name](input)).rejects.toThrow('Safety stop stop-1 is active');
+          await expect(run(handlers)).rejects.toThrow('Safety stop stop-1 is active');
           expect(commandBus.execute).not.toHaveBeenCalled();
         },
       );
@@ -248,17 +240,17 @@ describe('competition.module', () => {
         );
         expect(commandBus.execute).not.toHaveBeenCalled();
       });
-      it.each(progress)('rejects %s with the reason the Lane screen shows', async (name, input) => {
+      it.each(progress)('rejects %s with the reason the Lane screen shows', async (_name, run) => {
         const handlers = registerJoined('director-competition');
 
-        await expect(handlers[name](input)).rejects.toThrow('Competition progress is controlled by Director');
+        await expect(run(handlers)).rejects.toThrow('Competition progress is controlled by Director');
         expect(commandBus.execute).not.toHaveBeenCalled();
       });
 
-      it.each(progress)('runs %s when the Lane is not joined', async (name, input) => {
+      it.each(progress)('runs %s when the Lane is not joined', async (_name, run) => {
         const handlers = registerJoined(null);
 
-        await handlers[name](input);
+        await run(handlers);
 
         expect(commandBus.execute).toHaveBeenCalledOnce();
       });
@@ -267,8 +259,8 @@ describe('competition.module', () => {
     it('routes the athlete IPC command through its dedicated CQRS handler', async () => {
       registerModule();
       expect(commandBus.register).toHaveBeenCalledWith(SetAthleteTargetModeToken, expect.any(Function));
-      const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as any;
-      const input = { competitionId: 'comp-1', stageIndex: 1, seriesIndex: 2, mode: 'MATCH' };
+      const handlers = registeredHandlers(ipcRouter, competitionContract);
+      const input = { competitionId: 'comp-1', stageIndex: 1, seriesIndex: 2, mode: 'MATCH' as const };
       await handlers.setAthleteTargetMode(input);
       expect(commandBus.execute).toHaveBeenCalledWith(SetAthleteTargetModeToken, input);
     });
