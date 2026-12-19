@@ -19,6 +19,7 @@ import { requiredAdvice } from './proposals.mjs';
 /**
  * OpenDeliberation and IssueDecision under an individual policy.
  * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand} c
  */
 export function individualDecision(store, c) {
   const { w, actor, cmd, x, op, ctx, save, saveStatus, get } = c;
@@ -69,6 +70,7 @@ export function individualDecision(store, c) {
 /**
  * OpenDeliberation of a panel.
  * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand} c
  */
 export function openPanelDeliberation(store, c) {
   const { w, x, id, ctx, save, get } = c;
@@ -94,6 +96,7 @@ export function openPanelDeliberation(store, c) {
 /**
  * RecordBallot, CloseBallot, RecordCastingVote and IssueDecision of a panel.
  * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand} c
  */
 export function panelVote(store, c) {
   const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;

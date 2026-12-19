@@ -233,7 +233,10 @@ export function copyCorrectionAuthority(store, w, actor, current, decision) {
   return { policy, mandates };
 }
 
-/** @param {DeliberationStore} store */
+/**
+ * @param {DeliberationStore} store
+ * @param {string} w
+ */
 export function recordNotice(store, w, actor, cmd, bytes) {
   const notice = cmd.payload.notice,
     { caseId, decisionId, service } = notice;
