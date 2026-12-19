@@ -35,6 +35,28 @@ describe('championship store readers on two screens', () => {
     useChampionshipStore.getState().reset();
   });
 
+  it('keeps the latest save across screens even when an earlier read returns after reselecting the event', async () => {
+    const pending = deferred<Awaited<ReturnType<typeof championshipService.getParticipants>>>();
+    vi.mocked(championshipService.getParticipants).mockReturnValueOnce(pending.promise);
+    const saved = { id: 'player', playerName: 'Kim', affiliation: 'Club', logoPath: null, sortOrder: 0 };
+    vi.mocked(championshipService.saveParticipants).mockResolvedValueOnce(ok({ participants: [saved] }));
+    const { result: first } = renderHook(() => useChampionshipActions());
+    const { result: second } = renderHook(() => useChampionshipActions());
+    first.current.setSelectedEventId('event-1');
+    const stale = first.current.loadParticipants('event-1');
+    second.current.setSelectedEventId('event-2');
+    second.current.setSelectedEventId('event-1');
+    await act(async () => {
+      await second.current.saveParticipants({
+        eventId: 'event-1',
+        participants: [{ id: saved.id, playerName: saved.playerName, affiliation: saved.affiliation }],
+      });
+      pending.resolve(ok({ participants: [] }));
+      await stale;
+    });
+    expect(useChampionshipStore.getState().participants).toEqual([saved]);
+  });
+
   it('keeps the newer list when another screen receives an earlier list late', async () => {
     const pending = deferred<Awaited<ReturnType<typeof championshipService.getAll>>>();
     vi.mocked(championshipService.getAll)
