@@ -8,10 +8,10 @@ import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import type { ShotDto } from '@/shared/ipc/contracts';
 
 import { emit, installMockElectronAPI } from '../../../../helpers/mockElectronAPI';
 import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 const progress = spyOnProgress('session-1');
 
@@ -326,18 +326,8 @@ describe('useModeSwitchActions (3-button model)', () => {
   });
 });
 
-const shot: ShotDto = {
-  id: 'shot-1',
-  shotNumber: 1,
-  seriesNumber: 0,
-  x: 0,
-  y: 0,
-  score: 100,
-  innerTen: false,
-  timestamp: '2026-10-29T00:00:00Z',
-  mode: 'SIGHTING',
-  isRecorded: false,
-};
+const shotInput = { score: 100, timestamp: '2026-10-29T00:00:00Z', seriesNumber: 0 };
+const shot = rendererShot({ ...shotInput, mode: 'SIGHTING' });
 
 describe('mode change confirmation rules', () => {
   beforeEach(() => {
