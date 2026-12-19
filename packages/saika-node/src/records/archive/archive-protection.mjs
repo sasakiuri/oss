@@ -7,12 +7,11 @@ import { join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { readLocalRecord } from '../../client/office-client.mjs';
-import { openLedgerReader } from '../../ledger/ledger-format.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { publishDirectory, writePrivateJson } from '../../ledger/private-directory.mjs';
 import { readVenueStreams } from '../../venue-sync/ranges.mjs';
 
-import { createArchive, databaseName, verifyArchive } from './archive-snapshot.mjs';
+import { compareStorage, createArchive, inspectArchive } from './archive-snapshot.mjs';
 
 const targetMs = 300_000;
 const receiptName = /^\d{13}-[0-9a-f-]{36}$/;
@@ -54,23 +53,33 @@ export async function verifyBackupMedia(database, archiveRoot, evidenceFile) {
   };
 }
 
-export function archivedCoverage(file) {
-  const db = openLedgerReader(file, { immutable: true });
-  try {
-    const cases = hasTable(db, 'case_receipts')
-      ? db
-          .prepare(
-            `SELECT count(*) AS count,
+export function archivedCoverage(db) {
+  const cases = hasTable(db, 'case_receipts')
+    ? db
+        .prepare(
+          `SELECT count(*) AS count,
           (SELECT json_extract(record,'$.receiptNumber') FROM case_receipts ORDER BY rowid LIMIT 1) AS firstReceipt,
           (SELECT json_extract(record,'$.receiptNumber') FROM case_receipts ORDER BY rowid DESC LIMIT 1) AS lastReceipt
           FROM case_receipts`,
-          )
-          .get()
-      : { count: 0, firstReceipt: null, lastReceipt: null };
-    return { cases, streams: hasTable(db, 'venue_identities') ? readVenueStreams(db) : [] };
-  } finally {
-    db.close();
-  }
+        )
+        .get()
+    : { count: 0, firstReceipt: null, lastReceipt: null };
+  return { cases, streams: hasTable(db, 'venue_identities') ? readVenueStreams(db) : [] };
+}
+
+/** Read coverage on the verified connection. Metadata and media refusals take precedence. */
+async function protectedSnapshot(archive, sha256, database) {
+  const { manifest, report } = await inspectArchive(archive, sha256, (db) => {
+    try {
+      return { coverage: archivedCoverage(db) };
+    } catch (error) {
+      return { error };
+    }
+  });
+  const comparison = await compareStorage(database, archive, manifest.metadata);
+  if (comparison.filesystem !== 'DIFFERENT') throw new Error('Could not verify separate mounted filesystems.');
+  if ('error' in report) throw report.error;
+  return { manifest, coverage: report.coverage };
 }
 
 export async function readProtectionStatus(archiveRoot, receiptDirectory, now = Date.now()) {
@@ -134,9 +143,7 @@ export async function protectArchive(database, root, receiptDirectory, evidenceF
   const id = snapshotStartedMs + '-' + randomUUID();
   const destination = join(archiveRoot, id);
   const created = await createArchive(database, destination);
-  const verified = await verifyArchive(destination, { sha256: created.file.sha256, compareStorageWith: database });
-  if (verified.storageComparison.filesystem !== 'DIFFERENT')
-    throw new Error('Could not verify separate mounted filesystems.');
+  const { manifest: verified, coverage } = await protectedSnapshot(destination, created.file.sha256, database);
   const receipt = {
     format: 'saika-office-protection-v1',
     id,
@@ -145,7 +152,7 @@ export async function protectArchive(database, root, receiptDirectory, evidenceF
     archiveSha256: verified.file.sha256,
     workspaceId: verified.metadata.workspaceId,
     meetId: verified.metadata.meetId,
-    coverage: archivedCoverage(join(destination, 'snapshot', databaseName)),
+    coverage,
     media,
     confirmedMs: Date.now(),
   };

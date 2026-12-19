@@ -6,12 +6,14 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { NodeStore } from '../src/app/node-store.mjs';
 import { archivedCoverage } from '../src/records/archive/archive-protection.mjs';
+import { inspectArchive } from '../src/records/archive/archive-snapshot.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 
 import { archiveLedger, runArchive } from './support/archive-cli.mjs';
@@ -96,8 +98,8 @@ async function originArchives(t) {
 
 test('the protection receipt covers retained cases and the received prefix of each stream', async (t) => {
   const { sender, early, receiver, A } = await originArchives(t);
-  const coverage = (archive) => archivedCoverage(join(archive.path, 'snapshot', 'ledger.sqlite3'));
-  const filed = coverage(sender);
+  const coverage = async (archive) => (await inspectArchive(archive.path, archive.sha256, archivedCoverage)).report;
+  const filed = await coverage(sender);
   assert.equal(filed.cases.count, 1);
   assert.ok(filed.cases.firstReceipt);
   assert.equal(filed.cases.lastReceipt, filed.cases.firstReceipt);
@@ -105,7 +107,7 @@ test('the protection receipt covers retained cases and the received prefix of ea
     [early, '0'],
     [receiver, '1'],
   ]) {
-    const { cases, streams } = coverage(archive);
+    const { cases, streams } = await coverage(archive);
     assert.deepEqual({ ...cases }, { count: 0, firstReceipt: null, lastReceipt: null });
     const origin = streams.find((stream) => stream.node === A.id && stream.epoch === A.epoch);
     assert.equal(origin.persistedThrough, through);
@@ -192,4 +194,10 @@ test('compare-origin exits 0 on matching markers and 2 when the receiver is behi
   const misplaced = await runArchive('verify', world.sender.path, '--origin', world.A.id);
   assert.equal(misplaced.status, 1);
   assert.equal(misplaced.stderr, '--origin and --epoch require compare-origin');
+});
+
+test('a ledger without optional streams or receipts has empty coverage', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  assert.deepEqual(archivedCoverage(db), { cases: { count: 0, firstReceipt: null, lastReceipt: null }, streams: [] });
 });
