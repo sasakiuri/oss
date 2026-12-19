@@ -41,28 +41,31 @@ export function useAppUpdate(source: AppUpdateSource): AppUpdate {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(false);
-  /** Counts the states sent by the main process, so an older reply cannot replace a newer state. */
+  /** A sent state or a change of subscription supersedes requests already in flight. */
   const revision = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
+    let active = true;
     const unsubscribe = source.onChange((next) => {
+      if (!active) return;
       revision.current += 1;
-      if (!mounted.current) return;
       setFailure(null);
       setState(next);
     });
     const requested = revision.current;
     source.getState().then(
       (next) => {
-        if (mounted.current && revision.current === requested) setState(next);
+        if (revision.current === requested) setState(next);
       },
       (caught: unknown) => {
-        if (mounted.current) setFailure(messageOf(caught));
+        if (revision.current === requested) setFailure(messageOf(caught));
       },
     );
     return () => {
+      active = false;
       mounted.current = false;
+      revision.current += 1;
       unsubscribe();
     };
   }, [source]);
