@@ -304,6 +304,9 @@ STOP and resume, Final and Mixed Team retirement, Final script steps, Qualificat
 recovery, Final recovery firing and reserve Lane transfers. The module's application
 service checks its ledger, sends the command and records the Lane outcome. The
 renderer calls one procedure of the module and never reports a Lane outcome itself.
+In Final operations, the entry type determines which step and execution fields
+are required. Only execution results refer to a confirmation. Individual and
+Mixed Team retirement entries carry command outcomes, and a void carries none.
 
 Lane's handlers share one `LaneCommandProcessor`, which validates payloads and
 issuer authorization, deduplicates commands, and sends acknowledgements. Tier1,
