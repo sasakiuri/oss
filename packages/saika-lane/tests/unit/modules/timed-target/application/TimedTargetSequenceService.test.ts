@@ -271,6 +271,28 @@ describe('TimedTargetSequenceService', () => {
     ).toThrow('Next LOAD is not permitted before 2026-09-03T00:01:20.000Z');
   });
 
+  it('keeps driving the newer sequence after a retry of the completed one', async () => {
+    const service = createService();
+    const first = start(service);
+    await vi.advanceTimersByTimeAsync(135000);
+    expect(states.at(-1)?.phase).toBe('COMPLETE');
+    const next = service.start({
+      sequenceId: '00000000-0000-4000-8000-000000000003',
+      competitionId: first.competitionId,
+      program,
+      stageIndex: 1,
+      seriesIndex: 0,
+      targetProfileId: first.targetProfileId,
+      loadAt: new Date(Date.now() + 3000),
+    });
+    expect(start(service)).toMatchObject({ sequenceId: first.sequenceId, phase: 'COMPLETE' });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(states.at(-1)).toMatchObject({ sequenceId: next.sequenceId, phase: 'LOAD' });
+    await vi.advanceTimersByTimeAsync(67000);
+    expect(states.at(-1)).toMatchObject({ sequenceId: next.sequenceId, phase: 'FIRING' });
+    service.dispose();
+  });
+
   it('treats an identical command retry as idempotent but rejects a sequence ID collision', () => {
     const service = createService();
     const first = start(service);
