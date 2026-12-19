@@ -7,6 +7,9 @@ import {
   ISSF_2026_AR60,
   ISSF_2026_AR60_FINAL,
   ISSF_2026_P25,
+  ISSF_2026_P25_FINAL,
+  ISSF_2026_RFPM_FINAL,
+  ISSF_2026_R3P_FINAL,
   ISSF_2026_RULE_PACKS,
   JRSF_2026_RULE_PACKS,
   type RulePack,
@@ -17,6 +20,58 @@ describe('Rule Pack compatibility', () => {
   it('retains the identity of every shipped pack used by stored results and MQTT bindings', () => {
     expect(ISSF_2026_RULE_PACKS.map(identifyRulePack)).toMatchSnapshot();
   });
+
+  it.each([ISSF_2026_P25_FINAL, ISSF_2026_RFPM_FINAL, ISSF_2026_R3P_FINAL])(
+    'keeps the command windows and all seven retirement decisions aligned for $id',
+    (pack) => {
+      const { commands, courseOfFire, ranking } = pack.capabilities;
+      const steps = commands!.finalScript!.main;
+      const points = steps.flatMap(({ effect }) => (effect.type === 'CHECKPOINT' ? [effect.afterMatchShot] : []));
+      expect(points).toHaveLength(7);
+      expect(points).toEqual(ranking.finalCheckpoints!.map((point) => point.afterMatchShot));
+      const series = new Set<string>();
+      for (const { effect } of steps) {
+        if ((effect.type !== 'RUN_TIMED_TARGET' && effect.type !== 'OPEN_FIRING') || !effect.target) continue;
+        const { stageId, stageIndex, seriesIndex, seriesCount = 1 } = effect.target;
+        const stage = courseOfFire.stages[stageIndex]!;
+        expect(stage.id).toBe(stageId);
+        const shots = stage.series
+          .slice(seriesIndex, seriesIndex + seriesCount)
+          .reduce((total, item) => total + item.shots, 0);
+        expect(effect.shotsPerParticipant).toBe(shots);
+        if (effect.purpose === 'MATCH')
+          for (let i = 0; i < seriesCount; i++) series.add(`${stageId}:${seriesIndex + i}`);
+      }
+      for (const [index, { effect }] of steps.entries()) {
+        if (effect.type !== 'RUN_TIMED_TARGET' || !effect.target) continue;
+        const { stageIndex, seriesIndex } = effect.target;
+        const stage = courseOfFire.stages[stageIndex]!;
+        expect(effect.programId).toBe(
+          effect.purpose === 'SIGHTING'
+            ? stage.sightingTimedTargetProgramId
+            : stage.series[seriesIndex]!.timedTargetProgramId,
+        );
+        expect(steps[index + 2]!.timing).toMatchObject({
+          mode: 'TIME_OR_ALL_SHOTS',
+          shotsPerParticipant: effect.shotsPerParticipant,
+        });
+      }
+      for (const [index, { effect }] of steps.entries()) {
+        if (effect.type !== 'OPEN_FIRING' || !effect.target) continue;
+        const { timer } = courseOfFire.stages[effect.target.stageIndex]!;
+        const { durationSeconds } = timer;
+        expect(effect.durationSeconds).toBe(durationSeconds);
+        const stop = steps.slice(index + 1).find((item) => item.effect.type === 'CLOSE_FIRING')!;
+        expect(stop.effect).toMatchObject({ target: effect.target });
+        expect(stop.timing).toEqual(
+          timer.mode === 'stage'
+            ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: durationSeconds }
+            : { mode: 'TIME_OR_ALL_SHOTS', durationSeconds, shotsPerParticipant: effect.shotsPerParticipant },
+        );
+      }
+      expect(series.size).toBe(ranking.totalSeries);
+    },
+  );
 
   it('retains the identity of both JRSF beam finals', () => {
     expect(JRSF_2026_RULE_PACKS.map(identifyRulePack)).toEqual([
