@@ -12,6 +12,7 @@ import {
 import {
   isTransferSettled,
   type IReserveTransferRepository,
+  type ReserveTransferEntry,
   type TransferRecord,
   type BundleOperation,
   type ResumeOperation,
@@ -26,9 +27,12 @@ export class ReserveLaneTransferService {
     private readonly transport: IReserveTransferTransport,
   ) {}
   workspace(competitionId: string) {
-    return this.repository
-      .list(competitionId)
-      .map((request) => ({ request, entries: this.repository.entries(request.id), bundle: this.bundle(request.id) }));
+    const requests = this.repository.list(competitionId);
+    const histories = this.repository.entriesByTransfer(requests.map(({ id }) => id));
+    return requests.map((request) => {
+      const entries = histories.get(request.id) ?? [];
+      return { request, entries, bundle: this.bundle(entries) };
+    });
   }
   prepare(request: ReserveLaneTransferRequest) {
     return this.serialize(async () => {
@@ -38,7 +42,8 @@ export class ReserveLaneTransferService {
         !request.statement.trim()
       )
         throw new Error('Distinct Lanes, official identity and a transfer reason are required');
-      this.requireNotCancelled(request.id);
+      const entries = this.repository.entries(request.id);
+      this.requireNotCancelled(entries);
       const existing = this.repository.find(request.id);
       if (existing && canonicalJson(existing) !== canonicalJson(request))
         throw new Error('Transfer ID is bound to other instructions');
@@ -54,7 +59,7 @@ export class ReserveLaneTransferService {
         );
       if (conflicting) throw new Error(`Complete pending transfer ${conflicting.id} before reusing either Lane`);
       if (!existing) this.repository.create(request);
-      const saved = this.bundle(request.id);
+      const saved = this.bundle(entries);
       if (saved) return saved;
       const bundle = await this.step(request.id, 'SOURCE_PREPARED', () =>
         this.transport.transfer({
@@ -68,7 +73,7 @@ export class ReserveLaneTransferService {
   }
   complete(input: { id: string; expectedDigest: string; confirmed: true }) {
     return this.serialize(async () => {
-      const bundle = this.requireBundle(input.id);
+      const bundle = this.requireBundle(this.repository.entries(input.id));
       if (input.confirmed !== true || bundle.digest !== input.expectedDigest)
         throw new Error('Confirm the prepared snapshot before transfer');
       const request = bundle.request;
@@ -93,8 +98,11 @@ export class ReserveLaneTransferService {
   }
   resume(grant: ReserveTransferGrant) {
     return this.serialize(async () => {
-      const bundle = this.requireBundle(grant.transferId);
-      this.requireCompleted(bundle.request.id);
+      const entries = this.repository.entries(grant.transferId);
+      const bundle = this.requireBundle(entries);
+      this.requireCompleted(
+        bundle.request.id === grant.transferId ? entries : this.repository.entries(bundle.request.id),
+      );
       if (
         !grant.officialName.trim() ||
         !grant.statement.trim() ||
@@ -102,7 +110,7 @@ export class ReserveLaneTransferService {
         grant.remainingSeconds <= 0
       )
         throw new Error('Record a valid official resume grant');
-      const saved = this.repository.entries(grant.transferId).find((entry) => entry.operation === 'RESUME_AUTHORIZED');
+      const saved = entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED');
       if (saved && canonicalJson(saved.detail) !== canonicalJson(grant))
         throw new Error('Retry the recorded resume grant without changing it');
       if (!saved) this.append(grant.transferId, { operation: 'RESUME_AUTHORIZED', detail: grant });
@@ -118,8 +126,9 @@ export class ReserveLaneTransferService {
   }
   resumeMatch(id: string) {
     return this.serialize(async () => {
-      const bundle = this.requireBundle(id);
-      if (!this.repository.entries(id).some((entry) => entry.operation === 'RESUMED'))
+      const entries = this.repository.entries(id);
+      const bundle = this.requireBundle(entries);
+      if (!entries.some((entry) => entry.operation === 'RESUMED'))
         throw new Error('Apply the saved resume grant first');
       await this.step(id, 'MATCH_RESUMED', () =>
         this.transport.resumeMatch({
@@ -137,7 +146,7 @@ export class ReserveLaneTransferService {
       const entries = this.repository.entries(input.id);
       if (entries.some((entry) => entry.operation === 'SOURCE_RETIRED'))
         throw new Error('Source retirement already completed; complete or retry this transfer');
-      const bundle = this.bundle(input.id);
+      const bundle = this.bundle(entries);
       if (bundle) {
         await this.step(input.id, 'SOURCE_CANCELLED', () =>
           this.transport.transfer({
@@ -168,22 +177,22 @@ export class ReserveLaneTransferService {
         this.append(input.id, { operation: 'CANCELLED', detail: input });
     });
   }
-  private bundle(id: string): ReserveLaneTransferBundle | null {
-    const entry = this.repository.entries(id).find((candidate) => candidate.operation === 'SOURCE_PREPARED');
+  private bundle(entries: readonly ReserveTransferEntry[]): ReserveLaneTransferBundle | null {
+    const entry = entries.find((candidate) => candidate.operation === 'SOURCE_PREPARED');
     return entry ? ReserveLaneTransferBundleSchema.parse(entry.detail) : null;
   }
-  private requireNotCancelled(id: string) {
-    if (this.repository.entries(id).some((entry) => ['CANCELLED', 'SOURCE_CANCELLED'].includes(entry.operation)))
+  private requireNotCancelled(entries: readonly ReserveTransferEntry[]) {
+    if (entries.some((entry) => ['CANCELLED', 'SOURCE_CANCELLED'].includes(entry.operation)))
       throw new Error('This transfer was cancelled; prepare a new transfer');
   }
-  private requireBundle(id: string) {
-    this.requireNotCancelled(id);
-    const bundle = this.bundle(id);
+  private requireBundle(entries: readonly ReserveTransferEntry[]) {
+    this.requireNotCancelled(entries);
+    const bundle = this.bundle(entries);
     if (!bundle) throw new Error('Prepare the source snapshot first');
     return bundle;
   }
-  private requireCompleted(id: string) {
-    if (!this.repository.entries(id).some((entry) => entry.operation === 'TARGET_ACTIVE'))
+  private requireCompleted(entries: readonly ReserveTransferEntry[]) {
+    if (!entries.some((entry) => entry.operation === 'TARGET_ACTIVE'))
       throw new Error('Complete the state transfer before resume');
   }
   private append(id: string, record: TransferRecord) {

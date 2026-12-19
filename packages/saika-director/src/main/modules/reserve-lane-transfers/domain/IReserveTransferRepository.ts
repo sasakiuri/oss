@@ -34,6 +34,7 @@ export interface IReserveTransferRepository {
   create(request: ReserveLaneTransferRequest): void;
   find(id: string): ReserveLaneTransferRequest | null;
   list(competitionId: string): readonly ReserveLaneTransferRequest[];
+  entriesByTransfer(ids: readonly string[]): ReadonlyMap<string, readonly ReserveTransferEntry[]>;
   entries(id: string): readonly ReserveTransferEntry[];
   append(entry: ReserveTransferEntry & TransferRecord): void;
   /** Grows with each target activation, so a reader can tell that a transfer completed since it last looked. */
