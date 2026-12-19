@@ -72,6 +72,10 @@ npm ci
 npm --workspace @sasakiuri/saika-director run dev
 ```
 
+Director MQTT service tests share publication and acknowledgement helpers in
+`tests/helpers/mqtt/directorMqttFixtures.ts`. Use the competition, Lane or
+competition-specific Lane topic for the command under test.
+
 Validation commands:
 
 ```bash
