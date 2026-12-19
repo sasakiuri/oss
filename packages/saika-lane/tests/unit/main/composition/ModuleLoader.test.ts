@@ -6,6 +6,13 @@ import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 
+import {
+  createMockCommandBus,
+  createMockQueryBus,
+  createMockEventBus,
+  createMockIpcRouter,
+} from '../../../helpers/mockDependencies';
+
 // ---------- logger mock ----------
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -19,25 +26,15 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 
 // ---------- helpers ----------
 
-/**
- * Build a mock ServiceRegistry with vi.fn() stubs for all keys.
- */
+// The loader tests include an intentionally missing dependency. The application registration test uses the full registry.
 function buildMockRegistry(): ServiceRegistry {
-  return {
-    database: {} as ServiceRegistry['database'],
-    commandBus: { register: vi.fn(), execute: vi.fn(), use: vi.fn() },
-    queryBus: { register: vi.fn(), execute: vi.fn(), use: vi.fn() },
-    eventBus: { publish: vi.fn(), subscribe: vi.fn() },
-    ipcRouter: { register: vi.fn() },
-    storage: { get: vi.fn(), set: vi.fn(), delete: vi.fn(), has: vi.fn() },
-    usbManager: { connect: vi.fn(), disconnect: vi.fn() },
-    sessionRepository: { save: vi.fn(), findById: vi.fn() },
-    connectionRepository: { save: vi.fn(), findById: vi.fn() },
-    competitionRepository: { save: vi.fn(), findById: vi.fn() },
-    printWindowService: { print: vi.fn() },
-    adapterRegistry: { getAdapter: vi.fn(), getAdapterByDeviceId: vi.fn() },
-    mainWindow: { isDestroyed: vi.fn(), webContents: { send: vi.fn() } },
-  } as unknown as ServiceRegistry;
+  const services: Pick<ServiceRegistry, 'commandBus' | 'queryBus' | 'eventBus' | 'ipcRouter'> = {
+    commandBus: createMockCommandBus(),
+    queryBus: createMockQueryBus(),
+    eventBus: createMockEventBus(),
+    ipcRouter: createMockIpcRouter(),
+  };
+  return services as ServiceRegistry;
 }
 
 // ---------- tests ----------
