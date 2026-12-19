@@ -17,6 +17,23 @@ import { readFiledSelectionPapers } from './archive-selection-dependencies.mjs';
 import { latestRoundWithdrawal } from './archive-selection-withdrawal.mjs';
 import { draftRankedSelection, reviewFiledSelection } from './archived-selection.mjs';
 
+/**
+ * @typedef {import('./archived-selection.mjs').Terms} Terms
+ * @typedef {import('./archived-selection.mjs').FiledList} FiledList
+ * @typedef {import('./archived-selection.mjs').RankedDraft} RankedDraft
+ * @typedef {{decisionId:string,decisionDigest:string,state:string,publicationId:string,
+ *   revisedListDigest:string,authority:import('@sasakiuri/saika-protocol/v3').AuthorityRecord}} Ruling
+ * @typedef {{publicationId:string,candidateId:string,scopeId:string,edition:string,
+ *   documentDigest:string,sourceCutDigest:string}} SelectionSource
+ * @typedef {Pick<Terms,'places'|'ruleRef'> & {list:FiledList,sourceRevisions:(string|null)[]}} Selection
+ * @typedef {Selection & {state:'DRAFT',openingRule:RankedDraft['openingRule']}} Draft
+ * @typedef {Selection & {state:'FILED_SELECTION',withdrawalRuling:Ruling,openingRule:RankedDraft['openingRule']|null}} FiledSelection
+ * @typedef {import('./archived-selection.mjs').RankReview & {
+ *   headPublicationId?: string|null, headState?:string|null, withdrawalRuling?:Ruling
+ * }} SelectionReview
+ */
+
+/** @returns {Ruling} */
 function rulingReference({ decisionId, decisionDigest, state, publicationId, revisedListDigest, authority }) {
   return { decisionId, decisionDigest, state, publicationId, revisedListDigest, authority };
 }
@@ -24,6 +41,7 @@ function rulingReference({ decisionId, decisionDigest, state, publicationId, rev
 /** The rows of an issued edition's standings table. */
 const issuedRows = (db, publication) => readQualificationRows(reportLines(candidateChunks(db, publication.r.job)));
 
+/** @returns {SelectionSource & (SelectionReview | Draft | FiledSelection)} */
 export function draftArchivedSelection(db, identity, publicationId, roundId) {
   const issued = readIssuedPublication(db, identity, publicationId);
   const { r, cut, artifact, rules } = issued;
