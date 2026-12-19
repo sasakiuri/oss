@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { procedureOffice } from './support/procedure-office.mjs';
+import { example, procedureOffice } from './support/procedure-office.mjs';
 
 function stayOffice(t) {
   const office = procedureOffice(t);
@@ -118,6 +118,41 @@ test('a stay order suspends the named outcome at the source and only the order o
     schemaId: 'DecisionStatus',
     href: `/api/v3/resources/decision-status/${order.decisionId}`,
   });
+  assert.equal(office.caseOf(caseId).lifecycle, 'DECIDED');
+});
+
+test('a later submission on the stay case allows application but keeps the served order open', (t) => {
+  const world = stayOffice(t);
+  const { office, judge, original, originalId, appealId } = world;
+  const [first] = original.proposal.effects;
+  const actor = office.official(judge, [originalId, appealId], {
+    stayOwner: office.owner,
+    manualOutcomeOwner: office.owner,
+  });
+  const { official, caseId, proposal } = stayProposal(world, actor, { effectIds: [first.effectId] });
+  office.draft(official, proposal);
+  const order = office.issue(official, proposal, world.stays, judge);
+  office.submit(
+    office.clerk,
+    'RecordPartySubmission',
+    { ...example('RecordPartySubmission'), caseId, expectedCaseRevision: office.caseOf(caseId).caseRevision },
+    caseId,
+  );
+  const applied = office.submit(official, 'RecordDecisionApplication', { receipt: stayReceipt(office, order) }, caseId);
+  office.confirm(official, order, [applied.id]);
+  assert.deepEqual(office.read(official, 'decision-status', original.decisionId).stayedEffectIds, [first.effectId]);
+  const noticeIds = office.serve(official, judge, order);
+  const desk = office.desk(official, caseId).deskActions;
+  assert.equal(desk.decisionEffectStatus, 'APPLIED');
+  assert.equal(desk.noticeState, 'RECIPIENTS_CONFIRMED');
+  assert.equal(Object.hasOwn(desk, 'canCloseResolved'), false);
+  assert.deepEqual(
+    office.refusal(official, 'CloseProcedureCase', office.closePayload(official, caseId, { noticeIds }), caseId),
+    {
+      status: 409,
+      code: 'CLOSURE_OBLIGATIONS_PENDING',
+    },
+  );
   assert.equal(office.caseOf(caseId).lifecycle, 'DECIDED');
 });
 

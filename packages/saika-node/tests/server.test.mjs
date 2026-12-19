@@ -605,6 +605,17 @@ test('records technical meeting minutes and leaves the adopted edition unchanged
   const node = await startTestNode(t);
   const { call, command, send, grant, saveGrants } = node;
   const { refs, meetingContext } = await meetingWorld(node);
+  const { appointment, bundle, manifest, routingPolicy } = meetingContext;
+  assert.equal(appointment.eligibleFunctions.length, 15);
+  assert.deepEqual(manifest.verifiedByAppointmentIds, [appointment.appointmentId]);
+  assert.deepEqual(
+    manifest.authorityPolicyPins.map((pin) => pin.policyId),
+    [routingPolicy.policyId],
+  );
+  assert.deepEqual(
+    bundle.appealPolicies.map((rule) => rule.admissibilityAuthorityPolicyId),
+    [routingPolicy.policyId],
+  );
   const meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...meetingContext });
   await inspectRestored(node, async (inspectAs) => {
     inspectAs(meeting.enrollment);

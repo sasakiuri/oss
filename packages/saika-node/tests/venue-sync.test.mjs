@@ -120,6 +120,41 @@ function context(t, openStores = true) {
   };
 }
 
+test('a simulator original is delivered as a record and cannot be used as a notice', (t) => {
+  const f = context(t, false);
+  const [sender, receiver] = f.configs.map((c) => ({ ...c.venueSync, simulator: true }));
+  const capture = {
+    schemaVersion: '3.0',
+    workspaceId: f.workspaceId,
+    originSourceId: randomUUID(),
+    eventId: randomUUID(),
+    streamId: randomUUID(),
+    captureSeq: '1',
+    recordKind: 'OPAQUE_ORIGIN',
+    bindingSegmentId: null,
+    capturedAt: null,
+    sourceOrder: '0',
+    payloadSchema: 'test-document',
+    data: {},
+    eventDigest: digest({}),
+  };
+  const record = { type: 'SIMULATOR_ORIGINAL', capture, original: Buffer.from('{}').toString('base64') };
+  const body = {
+    type: 'VenueRecord',
+    syncSessionId: randomUUID(),
+    windowId: randomUUID(),
+    sourceStreamId: randomUUID(),
+    seq: '1',
+    eventDigest: digest(record),
+    record,
+  };
+  const frame = encodeFrame(sender, receiver.self, 'record', body);
+  assert.deepEqual(decodeFrame(receiver, frame.channel, frame.bytes).body, body);
+  const notice = encodeFrame(sender, receiver.self, 'notice', body);
+  assert.throws(() => decodeFrame(receiver, notice.channel, notice.bytes), /Unexpected record/);
+  assert.throws(() => decodeFrame(f.configs[1].venueSync, frame.channel, frame.bytes), /Unexpected record/);
+});
+
 function network(f) {
   const frames = [],
     transcript = [];
