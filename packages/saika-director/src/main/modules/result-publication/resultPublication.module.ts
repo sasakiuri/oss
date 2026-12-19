@@ -10,6 +10,7 @@ export const resultPublicationModule = defineModule({
   name: 'resultPublication',
   deps: [
     'database',
+    'championshipRecordReader',
     'appConfigService',
     'ipcRouter',
     'operatorAccessService',
@@ -20,6 +21,7 @@ export const resultPublicationModule = defineModule({
   ],
   register({
     database,
+    championshipRecordReader,
     appConfigService,
     ipcRouter,
     operatorAccessService,
@@ -28,7 +30,7 @@ export const resultPublicationModule = defineModule({
     resultBoardSnapshotService: boards,
     printableResultLists,
   }) {
-    const notices = new ResultNoticeService(new SqliteResultNoticeRepository(database));
+    const notices = new ResultNoticeService(new SqliteResultNoticeRepository(database), championshipRecordReader);
     ipcRouter.register(resultPublicationContract, {
       getNoticeRegister: async (input) => notices.read(input),
       prepareNotice: async (input) => notices.prepare(input, boards.getSnapshot(input.eventId, input.resultScope)),

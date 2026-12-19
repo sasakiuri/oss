@@ -1,3 +1,4 @@
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -53,7 +54,10 @@ describe('SqliteFinalResultDeclarationRepository', () => {
       declaredAt: new Date('2026-08-01T01:00:00.000Z'),
     });
     repository.append(declaration);
-    const register = new ResultNoticeService(new SqliteResultNoticeRepository(database!));
+    const register = new ResultNoticeService(
+      new SqliteResultNoticeRepository(database!),
+      new SqliteChampionshipRecordReader(database!),
+    );
     expect(
       register.notice({
         eventId: EVENT_ID,

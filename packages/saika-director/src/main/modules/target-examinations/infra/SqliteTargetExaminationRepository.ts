@@ -86,6 +86,16 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
     })();
   }
 
+  latestClosure(caseId: string): { id: string; kind: string } | undefined {
+    return this.db
+      .prepare(
+        `
+      SELECT id,entry_type AS kind FROM target_examination_entries
+      WHERE case_id=? AND entry_type IN ('CLOSED','REOPENED','VOID') ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(caseId) as { id: string; kind: string } | undefined;
+  }
+
   findCaseById(id: string): TargetExaminationCase | null {
     const row = this.db.prepare('SELECT * FROM target_examination_cases WHERE id = ?').get(id) as CaseRow | undefined;
     return row ? toCase(row) : null;

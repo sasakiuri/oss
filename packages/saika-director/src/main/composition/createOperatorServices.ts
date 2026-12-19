@@ -13,7 +13,7 @@ import {
   PublicationReviewPolicyEditability,
   PublicationReviewPolicyService,
 } from '@/main/modules/publication-review-policies';
-import { SqliteProfileReviewCaseClosures } from '@/main/modules/publication-review-policies/infra/SqliteProfileReviewCaseClosures';
+
 import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
 import { readPublicationReviewSettings } from '@/main/modules/result-publication';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
@@ -22,7 +22,11 @@ import type { CompetitionServices } from './createCompetitionServices';
 type OperatorServicesDependencies = Pick<ServiceRegistry, 'database' | 'appConfigService'> &
   Pick<
     CompetitionServices,
-    'eventRepository' | 'officialResultLists' | 'championshipOfficialLedger' | 'eventEvidenceOriginals'
+    | 'eventRepository'
+    | 'officialResultLists'
+    | 'championshipOfficialLedger'
+    | 'eventEvidenceOriginals'
+    | 'targetExaminationRepository'
   > & { appVersion: string };
 
 /** Composes operator services from explicit dependencies. */
@@ -34,6 +38,7 @@ export function createOperatorServices({
   officialResultLists,
   championshipOfficialLedger,
   eventEvidenceOriginals,
+  targetExaminationRepository,
 }: OperatorServicesDependencies) {
   const operatorAccessStore = new SqliteOperatorAccessStore(database);
   const operatorAccessService = new OperatorAccessService(operatorAccessStore, directorOperatorAccess);
@@ -55,7 +60,7 @@ export function createOperatorServices({
     new EventProfileReviewRules(
       policyEvents,
       championshipOfficialLedger,
-      new ProfilePublicationReview(eventEvidenceOriginals, new SqliteProfileReviewCaseClosures(database), appVersion),
+      new ProfilePublicationReview(eventEvidenceOriginals, targetExaminationRepository, appVersion),
     ),
   );
   const sanctionAuthorizationResolver = new SessionSanctionAuthorizationResolver(
