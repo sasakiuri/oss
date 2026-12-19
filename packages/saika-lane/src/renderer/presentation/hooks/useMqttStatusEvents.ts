@@ -9,13 +9,16 @@ import { errorMessage } from '@/shared/errors/errorMessage';
 /** Follows main's MQTT connection status into the MQTT store for every view; a status event wins over the read. */
 export function useMqttStatusEvents(): void {
   useEffect(() => {
-    const { applyStatus } = useMqttStore.getState();
+    const { applyStatus, revision } = useMqttStore.getState();
     return subscribeThenQuery(window.electronAPI.on.mqttStatusChanged, () => mqttService.getMqttStatus(), {
       onEvent: applyStatus,
       onReply: (status, superseded) => {
         if (!superseded) applyStatus(status);
       },
-      onError: (error) => applyStatus({ status: useMqttStore.getState().status, error: errorMessage(error) }),
+      onError: (error) => {
+        const current = useMqttStore.getState();
+        if (current.revision === revision) applyStatus({ status: current.status, error: errorMessage(error) });
+      },
     });
   }, []);
 }

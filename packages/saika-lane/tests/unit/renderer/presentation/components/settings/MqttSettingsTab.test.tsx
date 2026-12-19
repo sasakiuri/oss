@@ -74,6 +74,26 @@ it('shows a failed automatic initial replay and keeps manual Connect available',
   expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
 });
 
+it.each([{ status: 'connected' as const }, { status: 'disconnected' as const, error: 'Broker unavailable' }])(
+  'keeps a newer $status notification if the initial query later fails',
+  async (status) => {
+    const initial = deferred<MqttStatus>();
+    vi.mocked(mqttService.getMqttStatus).mockReturnValueOnce(initial.promise);
+    await renderLoaded();
+    act(() => emit('mqttStatusChanged', status));
+    const latest = useMqttStore.getState();
+    await act(async () => initial.reject(new Error('Obsolete connection failure')));
+    expect(useMqttStore.getState()).toEqual(latest);
+    expect(screen.queryByText('Obsolete connection failure')).not.toBeInTheDocument();
+  },
+);
+
+it('shows the initial query failure when no status has arrived', async () => {
+  vi.mocked(mqttService.getMqttStatus).mockRejectedValueOnce(new Error('Connection query failed'));
+  await renderLoaded();
+  expect(await screen.findByText('Connection query failed')).toBeVisible();
+});
+
 it('keeps a status pushed while the initial query is still pending', async () => {
   let resolveStatus!: (status: MqttStatus) => void;
   vi.mocked(mqttService.getMqttStatus).mockReturnValue(
