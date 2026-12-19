@@ -10,14 +10,13 @@ export interface LiveSnapshotOptions<T> {
   /** Receives every live event and every query result that is still current. */
   readonly apply: (value: T, source: 'event' | 'query') => void;
   /**
-   * Receives the message of a current failed query, and of a rejected mount query while mounted.
-   * Without it, failures are ignored.
+   * Receives a current query's failure or rejection. Errors from superseded queries are ignored.
    */
   readonly onError?: (message: string) => void;
 }
 
 export interface LiveSnapshot {
-  /** Queries again. A rejection propagates to the caller. */
+  /** Queries again. Without an error handler, a rejection propagates to the caller. */
   readonly refresh: () => Promise<void>;
   /** Outdates queries in flight, for other events that carry newer state. */
   readonly markLive: () => void;
@@ -48,8 +47,17 @@ export function useLiveSnapshot<E extends EventName>(
     if (!activeRef.current) return;
     const requestId = ++requestIdRef.current;
     const liveVersion = liveVersionRef.current;
-    const response = await queryRef.current();
-    if (!activeRef.current || requestId !== requestIdRef.current || liveVersion !== liveVersionRef.current) return;
+    const current = () =>
+      activeRef.current && requestId === requestIdRef.current && liveVersion === liveVersionRef.current;
+    let response: DataResponse<IpcEvents[E]>;
+    try {
+      response = await queryRef.current();
+    } catch (caught) {
+      if (!optionsRef.current.onError) throw caught;
+      if (current()) optionsRef.current.onError(errorMessage(caught));
+      return;
+    }
+    if (!current()) return;
     if (response.success) optionsRef.current.apply(response.data, 'query');
     else optionsRef.current.onError?.(response.error.message);
   }, []);
