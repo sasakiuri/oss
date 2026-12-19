@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { vistaResultLayout } from '@/main/modules/vista/application/VistaResultLayout';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 import { describe, expect, it, vi } from 'vitest';
 import { vistaDigest } from '@/main/modules/vista/application/directorVistaDefinition';
@@ -188,20 +189,24 @@ describe('VistaSnapshotProjector', () => {
     });
   });
 
-  describe('resultSlot', () => {
+  describe('vistaResultLayout', () => {
     it('locates a scored series by its result shot and series offsets', () => {
       const qualification = setup();
       const source = savedSource(registry, 'BR60S', [vistaLane(qualification.definition, 1)]);
-      expect(qualification.projector.resultSlot(source, 1, 0)).toEqual({ shotOffset: 0, seriesOffset: 0, shots: 10 });
-      expect(qualification.projector.resultSlot(source, 1, 5)).toEqual({ shotOffset: 50, seriesOffset: 5, shots: 10 });
-      expect(qualification.projector.resultSlot(source, 0, 0)).toBeNull();
-      expect(qualification.projector.resultSlot(source, 1, 6)).toBeNull();
+      const layout = vistaResultLayout(source);
+      expect(layout.slot(1, 0)).toEqual({ shotOffset: 0, seriesOffset: 0, shots: 10 });
+      expect(layout.slot(1, 5)).toEqual({ shotOffset: 50, seriesOffset: 5, shots: 10 });
+      expect(layout.slot(0, 0)).toBeNull();
+      expect(layout.slot(1, 6)).toBeNull();
 
       const final = setup('BR60S_FINAL');
       const finalSource = savedSource(registry, 'BR60S_FINAL', [vistaLane(final.definition, 1)]);
-      expect(final.projector.resultSlot(finalSource, 1, 1)).toEqual({ shotOffset: 5, seriesOffset: 1, shots: 5 });
-      expect(final.projector.resultSlot(finalSource, 2, 0)).toEqual({ shotOffset: 10, seriesOffset: 2, shots: 1 });
-      expect(final.projector.resultSlot(finalSource, 2, 13)).toEqual({ shotOffset: 23, seriesOffset: 15, shots: 1 });
+      const finals = vistaResultLayout(finalSource);
+      expect(finals.positions[9]).toEqual({ stage: 1, series: 1 });
+      expect(finals.positions[10]).toEqual({ stage: 2, series: 0 });
+      expect(finals.slot(1, 1)).toEqual({ shotOffset: 5, seriesOffset: 1, shots: 5 });
+      expect(finals.slot(2, 0)).toEqual({ shotOffset: 10, seriesOffset: 2, shots: 1 });
+      expect(finals.slot(2, 13)).toEqual({ shotOffset: 23, seriesOffset: 15, shots: 1 });
     });
   });
 

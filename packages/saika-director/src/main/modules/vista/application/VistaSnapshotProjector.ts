@@ -8,6 +8,7 @@ import { assembleRankingEvidence, rankWithTies, type EventResultLink } from '@/m
 import type { CompetitionTypeRegistry, QualificationRankingInput } from '@/shared/competitionTypes';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
+import { vistaResultLayout } from './VistaResultLayout';
 import { vistaDigest } from './directorVistaDefinition';
 import {
   missingResetOperations,
@@ -58,25 +59,12 @@ export class VistaSnapshotProjector {
     };
   }
 
-  resultSlot(source: SavedSource, stageIndex: number, seriesIndex: number) {
-    let shotOffset = 0;
-    let seriesOffset = 0;
-    for (const [stage, definition] of source.definition!.stages.entries()) {
-      if (!definition.scored) continue;
-      for (const [series, shots] of definition.seriesShots.entries()) {
-        if (stage === stageIndex && series === seriesIndex) return { shotOffset, seriesOffset, shots };
-        shotOffset += shots;
-        seriesOffset++;
-      }
-    }
-    return null;
-  }
-
   applyResultShots(
     participant: VistaParticipant,
     projection: DirectorVistaResultProjection,
     source: SavedSource,
     observations: Map<string, CompetitionShotObservation>,
+    layout = vistaResultLayout(source),
   ): void {
     const byId = new Map(participant.shots.filter((shot) => shot.mode === 'match').map((shot) => [shot.id, shot]));
     const byOriginalPosition = new Map<number, VistaParticipant['shots'][number]>();
@@ -85,7 +73,7 @@ export class VistaSnapshotProjector {
     if (participant.dataState === 'saved')
       for (const shot of byId.values()) {
         const observation = observations.get(shot.id);
-        const slot = observation ? this.resultSlot(source, observation.stageIndex, observation.seriesIndex) : null;
+        const slot = observation ? layout.slot(observation.stageIndex, observation.seriesIndex) : null;
         if (shot.recorded && slot && observation && observation.shotNumberInSeries <= slot.shots) {
           const index = slot.shotOffset + observation.shotNumberInSeries - 1;
           if (byOriginalPosition.has(index)) ambiguousPositions.add(index);
@@ -93,19 +81,12 @@ export class VistaSnapshotProjector {
         }
       }
     for (const index of ambiguousPositions) byOriginalPosition.delete(index);
-    const positions = source.definition!.stages.flatMap((stage, stageIndex) =>
-      stage.scored
-        ? stage.seriesShots.flatMap((count, series) =>
-            Array.from({ length: count }, () => ({ stage: stageIndex, series })),
-          )
-        : [],
-    );
     const laneScore = source.lanes.find((lane) => lane.laneId === participant.laneId)?.score;
     const recordedPositions = new Set<number>();
     if (participant.dataState === 'saved' && laneScore)
       for (const stage of laneScore.stages)
         for (const series of stage.series) {
-          const slot = this.resultSlot(source, stage.stageIndex, series.seriesIndex);
+          const slot = layout.slot(stage.stageIndex, series.seriesIndex);
           if (slot) series.shots.forEach((_, index) => recordedPositions.add(slot.shotOffset + index));
         }
     // Stored results may pad positions not fired with zero. Only actual finish slots or an
@@ -129,7 +110,7 @@ export class VistaSnapshotProjector {
     const projected: VistaParticipant['shots'] = [];
     const used = new Set<string>();
     for (const [index, correction] of projection.shots.entries()) {
-      const position = positions[index];
+      const position = layout.positions[index];
       if (!position) throw new Error('Result shots exceed the selected competition definition');
       const original =
         correction.sourceShotId !== null
@@ -377,6 +358,7 @@ export class VistaSnapshotProjector {
     linkedResults: readonly EventResultLink[],
     resultProjections: readonly DirectorVistaResultProjection[],
   ): void {
+    let layout: ReturnType<typeof vistaResultLayout> | undefined;
     const observations = new Map(shots.map((shot) => [shot.shotId, shot]));
     for (const participant of participants) {
       const link = linkedResults.find((result) => result.participantId === participant.id);
@@ -391,16 +373,12 @@ export class VistaSnapshotProjector {
         if (projection) {
           if (!row.classificationCode && ['eliminated', 'finished'].includes(projection.status))
             participant.status = projection.status;
-          this.applyResultShots(participant, projection, source, observations);
-          participant.series = source.definition!.stages.flatMap((stage, stageIndex) =>
-            stage.scored
-              ? stage.seriesShots.flatMap((_, seriesIndex) => {
-                  const slot = this.resultSlot(source, stageIndex, seriesIndex)!;
-                  const total = projection.seriesScores[slot.seriesOffset];
-                  return total === undefined ? [] : [{ stage: stageIndex, index: seriesIndex, total }];
-                })
-              : [],
-          );
+          layout ??= vistaResultLayout(source);
+          this.applyResultShots(participant, projection, source, observations, layout);
+          participant.series = layout.series.flatMap(({ stage, index }, seriesOffset) => {
+            const total = projection.seriesScores[seriesOffset];
+            return total === undefined ? [] : [{ stage, index, total }];
+          });
         }
       }
     }
@@ -438,19 +416,29 @@ export class VistaSnapshotProjector {
     };
     const inputs = new Map(
       participants.map((participant) => {
-        const lane = source.lanes.find((candidate) => candidate.laneId === participant.laneId);
         const projection = projections.find((result) => result.participantId === participant.id);
+        const totalScore = participant.total ?? 0;
+        const familyName = projection?.familyName ?? participant.name ?? participant.laneName;
+        if (projection) {
+          return [
+            participant.id,
+            {
+              totalScore,
+              familyName,
+              seriesScores: projection.seriesScores,
+              shots: projection.shots.map((shot) => shot.score),
+              rankingShots: projection.rankingShots,
+            } satisfies QualificationRankingInput,
+          ] as const;
+        }
+        const lane = source.lanes.find((candidate) => candidate.laneId === participant.laneId);
         const series =
           lane?.score?.stages
             .flatMap((stage) =>
               stage.series.map((entry) => ({
                 stageIndex: stage.stageIndex,
                 seriesIndex: entry.seriesIndex,
-                scoresX10: entry.shots.map((score, index) => {
-                  const slot = this.resultSlot(source, stage.stageIndex, entry.seriesIndex);
-                  const corrected = slot ? projection?.shots[slot.shotOffset + index]?.score : undefined;
-                  return corrected === undefined ? score : Math.round(corrected * 10);
-                }),
+                scoresX10: entry.shots,
               })),
             )
             .sort((a, b) => a.stageIndex - b.stageIndex || a.seriesIndex - b.seriesIndex) ?? [];
@@ -460,18 +448,14 @@ export class VistaSnapshotProjector {
         return [
           participant.id,
           {
-            totalScore: participant.total ?? 0,
-            seriesScores: projection?.seriesScores ?? participant.series.map((series) => series.total ?? 0),
-            shots:
-              projection?.shots.map((shot) => shot.score) ??
-              series.flatMap((entry) => entry.scoresX10.map((score) => score / 10)),
-            rankingShots:
-              projection?.rankingShots ??
-              assembleRankingEvidence(
-                series,
-                observations.filter((shot) => shotIds.has(shot.shotId)),
-              ),
-            familyName: projection?.familyName ?? participant.name ?? participant.laneName,
+            totalScore,
+            familyName,
+            seriesScores: participant.series.map((series) => series.total ?? 0),
+            shots: series.flatMap((entry) => entry.scoresX10.map((score) => score / 10)),
+            rankingShots: assembleRankingEvidence(
+              series,
+              observations.filter((shot) => shotIds.has(shot.shotId)),
+            ),
           } satisfies QualificationRankingInput,
         ] as const;
       }),
