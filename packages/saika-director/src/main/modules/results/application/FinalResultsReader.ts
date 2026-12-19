@@ -45,7 +45,7 @@ export interface FinalResultsSnapshot {
 }
 
 const PLACEMENT_AFFECTING_DECISIONS = new Set(['DEDUCTION', 'ANNUL_SHOT', 'MARK_MISS', 'DISQUALIFICATION']);
-const PLACEMENT_REVIEW_ISSUE = 'Final placement must be reviewed after a score or classification intervention';
+export const PLACEMENT_REVIEW_ISSUE = 'Final placement must be reviewed after a score or classification intervention';
 
 /** Public Final read port. Source rank history stays immutable while decisions are projected for publication. */
 export class FinalResultsReader implements IFinalResultsReader {

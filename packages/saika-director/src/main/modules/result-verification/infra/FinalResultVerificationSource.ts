@@ -1,5 +1,5 @@
 import type { IEventDefinitionReader } from '@/main/modules/championship';
-import type { FinalResultsReader } from '@/main/modules/results';
+import { PLACEMENT_REVIEW_ISSUE, type FinalResultsReader } from '@/main/modules/results';
 import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from '@/main/modules/team-results';
 import { resultKindOf } from '@/shared/competitionTypes';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
@@ -38,6 +38,15 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
     if (kind.scope !== 'FINAL') issues.push('The event is not configured as a Final');
     if (isMixed && individualSnapshot.results.length > 0) {
       issues.push('Individual Final results are present for a Mixed Team event');
+    }
+    // A disqualified finalist has no ranked check, but the classification still affects the placings.
+    if (
+      !isMixed &&
+      individualSnapshot.results.some(
+        (row) => row.placementReviewRequired && (row.rank === 0 || row.classificationCode !== null),
+      )
+    ) {
+      issues.push(PLACEMENT_REVIEW_ISSUE);
     }
     if (!isMixed && mixedResults.length > 0) {
       issues.push('Mixed Team Final results are present for an individual event');

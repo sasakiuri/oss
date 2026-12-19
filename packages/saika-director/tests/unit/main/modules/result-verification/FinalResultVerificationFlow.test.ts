@@ -62,6 +62,73 @@ function repository(): IResultVerificationRepository & {
 }
 
 describe('Final result verification flow', () => {
+  it('requires the placement review even if the only affected finalist has no rank', async () => {
+    const results: FinalRankedResultDto[] = [
+      finalResult('22222222-2222-4222-8222-222222222222', 'athlete-1', 1),
+      finalResult('33333333-3333-4333-8333-333333333333', 'athlete-2', 2),
+    ];
+    const competitionTypes = new CompetitionTypeRegistry();
+    competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
+    const events = eventsOf(competitionTypes.get(ISSF_2026_AR60_FINAL.eventCode));
+    const reader = {
+      projectSnapshot: vi.fn(() => ({
+        display: [],
+        snapshot: {
+          eventId: EVENT_ID,
+          scoringRevision: 'a'.repeat(64),
+          currentPlacementReviewId: null,
+          results,
+        },
+      })),
+    };
+    const source = new FinalResultVerificationSource(events, reader, { findByEvent: () => [] });
+    const store = repository();
+    const service = new ResultVerificationService(
+      store,
+      new ResultVerificationSourceRegistry([source]),
+      manualSigning(),
+    );
+
+    const excluded = results[1]!;
+    const issue = 'Final placement must be reviewed after a score or classification intervention';
+    results[1] = {
+      ...excluded,
+      rank: 0,
+      classificationCode: 'DSQ',
+      decisionCount: 1,
+      placementReviewRequired: true,
+      projectionIssues: [issue],
+    };
+    const first = results[0]!;
+    await service.addCheck({
+      eventId: EVENT_ID,
+      resultScope: 'FINAL',
+      resultId: first.id,
+      resultRevision: first.scoringRevision,
+      evidenceSource: 'INDEPENDENT_MEMORY',
+      evidenceReference: 'Finalist 1',
+      comparisonStatus: 'MATCHED',
+      manualInterventionsReviewed: false,
+      officialName: 'RTS Jury A',
+    });
+    const status = service.getStatus(EVENT_ID, 'FINAL');
+    expect(status.requiredIndividualChecks).toBe(1);
+    expect(status.checkedIndividualResults).toBe(1);
+    await expect(
+      service.approve({
+        eventId: EVENT_ID,
+        resultScope: 'FINAL',
+        snapshotRevision: status.snapshotRevision,
+        statement: 'Checked',
+        officialName: 'RTS Jury B',
+      }),
+    ).rejects.toThrow(issue);
+    expect(store.approvals).toHaveLength(0);
+    expect(status.readyForApproval).toBe(false);
+    expect(status.issues).toContain(issue);
+    results[1] = { ...results[1]!, placementReviewId: 'review', placementReviewRequired: false, projectionIssues: [] };
+    expect(service.getStatus(EVENT_ID, 'FINAL').readyForApproval).toBe(true);
+  });
   it('checks and signs an individual Final through the scope-neutral workflow', async () => {
     const results = [
       finalResult('22222222-2222-4222-8222-222222222222', 'athlete-1', 1),

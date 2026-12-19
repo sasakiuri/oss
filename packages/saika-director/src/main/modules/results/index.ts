@@ -27,6 +27,7 @@ export type { EventResultLink, EventResultSubject, IEventResultRows } from './do
 export { QualificationResultsReader, type IQualificationResultsReader } from './application/QualificationResultsReader';
 export {
   FinalResultsReader,
+  PLACEMENT_REVIEW_ISSUE,
   type FinalResultsSnapshot,
   type IFinalResultsReader,
 } from './application/FinalResultsReader';
