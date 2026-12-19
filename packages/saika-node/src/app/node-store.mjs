@@ -21,6 +21,7 @@ import { ReceiptBatcher } from './receipt-batcher.mjs';
 import { batchedOperations, commandOf, roleOf } from './roles.mjs';
 
 /**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').CommandResult} CommandResult
  * @typedef {ReturnType<typeof composeStores>} Stores
  * @typedef {NodeStore} App The composed Node as the roles registry and the routes use it.
  */
@@ -153,6 +154,7 @@ export class NodeStore {
     return result;
   }
 
+  /** @param {CommandResult} result */
   checkResultAccess(principal, result) {
     commandOf(principal.permission, result.operation)?.resultAccess?.(this, principal, result);
   }
@@ -220,6 +222,7 @@ export class NodeStore {
     const command = commandOf(principal.permission, cmd.operation);
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     if (command.measure) prepared = command.measure(this, principal, cmd);
+    /** @type {(status: number, result: CommandResult) => void} */
     const save = (status, result) =>
       this.commands.record(cmd.commandId, principal.principalId, digest, { status, result });
     this.db.exec(groupedReceipt ? 'SAVEPOINT office_receipt' : 'BEGIN IMMEDIATE');
@@ -249,6 +252,7 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       const ref = command.handle(this, principal, cmd, bytes, prepared);
+      /** @satisfies {CommandResult} */
       const result = {
         commandId: cmd.commandId,
         operation: cmd.operation,
