@@ -12,21 +12,50 @@ function beamFinal(eventCode: 'BR60S_FINAL' | 'BP60_FINAL'): RulePack {
   const rifle = eventCode === 'BR60S_FINAL';
   const domesticReference = `JRSF 2026 ${rifle ? '6.17.5-2' : '6.17.5-3'}`;
   const adoptedReference = (reference: string) => `${domesticReference}; adopted ISSF ${reference}`;
+  const courseOfFire = {
+    hasRelays: false,
+    minimumParticipants: 2,
+    maximumParticipants: 8,
+    stages: [
+      {
+        id: 'PREPARATION',
+        name: 'Preparation and sighting',
+        phase: 'PREPARATION',
+        series: [{ shots: 0 }],
+        timer: { mode: 'stage', durationSeconds: 300 },
+        requiresNewSession: false,
+      },
+      {
+        id: 'FIRST_STAGE',
+        name: '1st Stage',
+        phase: 'MATCH',
+        series: [{ shots: 5 }, { shots: 5 }],
+        timer: { mode: 'series', durationSeconds: 250 },
+        requiresNewSession: true,
+        seriesTransition: 'OFFICIAL_COMMAND',
+      },
+      {
+        id: 'ELIMINATION_STAGE',
+        name: '2nd Stage',
+        phase: 'MATCH',
+        series: Array.from({ length: 14 }, () => ({ shots: 1 })),
+        timer: { mode: 'shot', durationSeconds: 50 },
+        requiresNewSession: false,
+        seriesTransition: 'OFFICIAL_COMMAND',
+        elimination: {
+          athletesPerCheckpoint: 1,
+          checkpointUnit: 'series',
+          checkpointEverySeries: 2,
+          tieResolution: 'shoot-off',
+        },
+      },
+    ],
+  } as const;
   const script = buildIssf10mFinalCommandScript({
     idPrefix: `jrsf.2026.${eventCode.toLowerCase()}`,
     callToLineLeadSeconds: 600,
     takePositionsLeadSeconds: rifle ? 395 : 375,
-    stages: [
-      { stageId: 'FIRST_STAGE', stageIndex: 1, shotsPerSeries: 5, seriesCount: 2, durationSeconds: 250 },
-      {
-        stageId: 'ELIMINATION_STAGE',
-        stageIndex: 2,
-        shotsPerSeries: 1,
-        seriesCount: 14,
-        durationSeconds: 50,
-        checkpointEverySeries: 2,
-      },
-    ],
+    stages: courseOfFire.stages,
     ruleReferences: {
       reporting: adoptedReference('6.17.1.3'),
       callToLine: adoptedReference('6.17.1.14(c)'),
@@ -57,45 +86,7 @@ function beamFinal(eventCode: 'BR60S_FINAL' | 'BP60_FINAL'): RulePack {
         scoringGaugeProfileId: rifle ? 'JRSF_BEAM_RIFLE_VIRTUAL_6_00' : 'JRSF_BEAM_PISTOL_VIRTUAL_4_50',
       },
       scoring: { mode: 'DECIMAL', minimumShotScore: 0, maximumSeriesScore: 109, precision: 1 },
-      courseOfFire: {
-        hasRelays: false,
-        minimumParticipants: 2,
-        maximumParticipants: 8,
-        stages: [
-          {
-            id: 'PREPARATION',
-            name: 'Preparation and sighting',
-            phase: 'PREPARATION',
-            series: [{ shots: 0 }],
-            timer: { mode: 'stage', durationSeconds: 300 },
-            requiresNewSession: false,
-          },
-          {
-            id: 'FIRST_STAGE',
-            name: '1st Stage',
-            phase: 'MATCH',
-            series: [{ shots: 5 }, { shots: 5 }],
-            timer: { mode: 'series', durationSeconds: 250 },
-            requiresNewSession: true,
-            seriesTransition: 'OFFICIAL_COMMAND',
-          },
-          {
-            id: 'ELIMINATION_STAGE',
-            name: '2nd Stage',
-            phase: 'MATCH',
-            series: Array.from({ length: 14 }, () => ({ shots: 1 })),
-            timer: { mode: 'shot', durationSeconds: 50 },
-            requiresNewSession: false,
-            seriesTransition: 'OFFICIAL_COMMAND',
-            elimination: {
-              athletesPerCheckpoint: 1,
-              checkpointUnit: 'series',
-              checkpointEverySeries: 2,
-              tieResolution: 'shoot-off',
-            },
-          },
-        ],
-      },
+      courseOfFire,
       ranking: {
         strategy: 'FINAL_SCORE',
         totalShots: 24,

@@ -162,17 +162,7 @@ function finalPack(eventCode: 'AR60_FINAL' | 'AP60_FINAL', discipline: string, d
           idPrefix: `issf.2026.${eventCode.toLowerCase()}`,
           callToLineLeadSeconds: 600,
           takePositionsLeadSeconds: rifle ? 395 : 375,
-          stages: [
-            { stageId: 'FIRST_STAGE', stageIndex: 1, shotsPerSeries: 5, seriesCount: 2, durationSeconds: 250 },
-            {
-              stageId: 'ELIMINATION_STAGE',
-              stageIndex: 2,
-              shotsPerSeries: 1,
-              seriesCount: 14,
-              durationSeconds: 50,
-              checkpointEverySeries: 2,
-            },
-          ],
+          stages: finalCourse.stages,
           ruleReferences: {
             reporting: '6.17.1.3',
             callToLine: '6.17.1.14(c)',
