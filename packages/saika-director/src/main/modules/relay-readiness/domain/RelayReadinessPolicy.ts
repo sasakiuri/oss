@@ -1,3 +1,4 @@
+import { readinessScope } from './RelayReadinessEntry';
 import type {
   RelayReadinessEntry,
   RelayReadinessOperationalPhase,
@@ -49,53 +50,45 @@ export interface IRelayReadinessChecklist {
   definitions(phase: RelayReadinessOperationalPhase): readonly RelayReadinessRequirementDefinition[];
 }
 
+function readinessRequirement(requirement: RelayReadinessRequirement) {
+  return { requirement, ...readinessScope[requirement] };
+}
+
 export class Issf2026EstRelayChecklist implements IRelayReadinessChecklist {
   definitions(phase: RelayReadinessOperationalPhase): readonly RelayReadinessRequirementDefinition[] {
     return [
       {
-        requirement: 'BACKUP_MEMORY_READY',
-        phase: 'RELAY',
-        scope: 'RELAY',
+        ...readinessRequirement('BACKUP_MEMORY_READY'),
         label: 'Independent EST backup-memory printout is immediately available',
         ruleReference: 'ISSF 6.3.2.7',
         required: true,
       },
       {
-        requirement: 'TARGET_WHITE_SURFACE_CLEAR',
-        phase: 'RELAY',
-        scope: 'LANE',
+        ...readinessRequirement('TARGET_WHITE_SURFACE_CLEAR'),
         label: 'No shot holes on the white target surface',
         ruleReference: 'ISSF 6.10.3.2(a)',
         required: true,
       },
       {
-        requirement: 'TARGET_FRAME_MARKS_INDICATED',
-        phase: 'RELAY',
-        scope: 'LANE',
+        ...readinessRequirement('TARGET_FRAME_MARKS_INDICATED'),
         label: 'Existing target-frame shot marks are clearly indicated',
         ruleReference: 'ISSF 6.10.3.2(b)',
         required: true,
       },
       {
-        requirement: 'CONTROL_SHEET_RENEWED',
-        phase: 'RELAY',
-        scope: 'LANE',
+        ...readinessRequirement('CONTROL_SHEET_RENEWED'),
         label: 'Control Sheet is renewed',
         ruleReference: 'ISSF 6.10.3.2(c)',
         required: true,
       },
       {
-        requirement: 'BACKING_MATERIAL_CLEAR',
-        phase: 'RELAY',
-        scope: 'LANE',
+        ...readinessRequirement('BACKING_MATERIAL_CLEAR'),
         label: 'Backing Card and Backing Target are clear outside the Control Sheet area',
         ruleReference: 'ISSF 6.10.3.2(d)',
         required: true,
       },
       {
-        requirement: 'TARGET_MODE_CONFIRMED',
-        phase: 'CURRENT',
-        scope: 'LANE',
+        ...readinessRequirement('TARGET_MODE_CONFIRMED'),
         label: `${phase === 'SIGHTING' ? 'Sighting' : 'Match'} target mode is confirmed`,
         ruleReference: 'ISSF 6.10.4(b)',
         required: true,
