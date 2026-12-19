@@ -16,6 +16,17 @@ function loadedMembership({ membership, hydrated, hydrationFailed }: MembershipS
   return membership;
 }
 
+export function targetControlUnavailable(competition: {
+  phase: Phase;
+  athleteTargetControlLoaded?: boolean;
+  retryCompetitionId?: string | null;
+}): boolean {
+  return (
+    (competition.phase === 'ACTIVE' || competition.retryCompetitionId != null) &&
+    !competition.athleteTargetControlLoaded
+  );
+}
+
 /** Renderer permission shared by local progress actions and competition-type choices. */
 export function localProgressControls(
   membershipState: MembershipState,
@@ -24,6 +35,7 @@ export function localProgressControls(
     phase: Phase;
     interruption?: { status: InterruptionStatus } | null;
     athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
+    retryCompetitionId?: string | null;
     athleteTargetControlPending?: boolean;
     athleteTargetControlLoaded?: boolean;
   },
@@ -41,7 +53,7 @@ export function localProgressControls(
         : 'Finish the stopped saved run before starting again',
     };
   }
-  if (competition?.phase === 'ACTIVE' && !competition.athleteTargetControlLoaded && action !== 'progress') {
+  if (competition && targetControlUnavailable(competition) && action !== 'progress') {
     return {
       allowed: false,
       reason: competition.athleteTargetControlPending
@@ -80,6 +92,7 @@ export interface ProgressCompetition {
   scored: boolean;
   interruption?: { status: InterruptionStatus } | null;
   athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
+  retryCompetitionId?: string | null;
   athleteTargetControlPending: boolean;
   athleteTargetControlLoaded: boolean;
 }
@@ -169,7 +182,7 @@ export function localProgressButtons(
   competition: ProgressCompetition,
 ): Record<ProgressAction, ProgressButton> {
   const { competitionId, phase, scored } = competition;
-  const unavailable = phase === 'ACTIVE' && !competition.athleteTargetControlLoaded;
+  const unavailable = targetControlUnavailable(competition);
   const athlete = athleteControl(competition);
   const enabled = (action: ProgressAction) => Boolean(standaloneSteps(action, competition)?.length);
   const next = nextStageAction(competition);
@@ -231,10 +244,7 @@ export function localProgressCommand(
 ): ProgressCommand {
   if (!permissionOf(action, membershipState, competition).allowed) {
     const retry =
-      action !== 'nextStage' &&
-      competition.phase === 'ACTIVE' &&
-      !competition.athleteTargetControlLoaded &&
-      !competition.athleteTargetControlPending;
+      action !== 'nextStage' && targetControlUnavailable(competition) && !competition.athleteTargetControlPending;
     return retry ? { kind: 'retryTargetControl' } : NONE;
   }
   const steps = standaloneSteps(action, competition);

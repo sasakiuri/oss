@@ -158,6 +158,41 @@ describe('useCompetitionStateEvents', () => {
 });
 
 describe('competition state reads', () => {
+  it('invalidates an active projection only for this competition or a failed lookup', () => {
+    const { unmount } = renderHook(() => useCompetitionStateEvents());
+    act(() => emit('competitionStateChanged', dto()));
+    useCompetitionStore.getState().updateTimer(45, 60);
+    const fail = (competitionId: string | null) =>
+      act(() => emit('competitionStateUnavailable', { competitionId, activeSessionId: null }));
+    fail('other');
+    expect(useCompetitionStore.getState().athleteTargetControlLoaded).toBe(true);
+    fail(null);
+    expect(useCompetitionStore.getState()).toMatchObject({
+      remainingSeconds: 45,
+      stageIndex: 1,
+      seriesIndex: 2,
+      athleteTargetControlLoaded: false,
+      athleteTargetControl: null,
+    });
+    act(() => emit('competitionStateChanged', dto()));
+    unmount();
+    fail('comp-1');
+    expect(useCompetitionStore.getState().athleteTargetControlLoaded).toBe(true);
+  });
+  it('can retry a new active run for this session before its first projection arrives', async () => {
+    renderHook(() => useCompetitionStateEvents());
+    useSessionStore.setState({ currentSessionId: 'session-1' });
+    act(() => emit('competitionStateUnavailable', { competitionId: 'comp-1', activeSessionId: 'session-1' }));
+    vi.mocked(competitionService.getCompetitionState).mockResolvedValueOnce(dto());
+    await act(async () => retryAthleteTargetControl());
+    expect(competitionService.getCompetitionState).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+    expect(useCompetitionStore.getState()).toMatchObject({
+      phase: 'ACTIVE',
+      competitionId: 'comp-1',
+      retryCompetitionId: null,
+      athleteTargetControlLoaded: true,
+    });
+  });
   it('retries an unloaded running series, showing it as loading and dropping a reply older than an announcement', async () => {
     renderHook(() => useCompetitionStateEvents());
     useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'ACTIVE', athleteTargetControlLoaded: false });
@@ -246,6 +281,41 @@ describe('competition state reads', () => {
       await selection;
     });
     expect(useCompetitionStore.getState().seriesShotCount).toBe(1);
+  });
+
+  it('drops stale permissions if both the selection and the follow-up read fail', async () => {
+    renderHook(() => useCompetitionStateEvents());
+    act(() => emit('competitionStateChanged', dto()));
+    vi.mocked(competitionService.setAthleteTargetMode).mockRejectedValueOnce(new Error('refused'));
+    vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('read failed'));
+    await act(async () => selectAthleteTargetMode('SIGHTING'));
+    expect(useCompetitionStore.getState()).toMatchObject({
+      athleteTargetControl: null,
+      athleteTargetControlLoaded: false,
+      athleteTargetControlPending: false,
+    });
+    vi.mocked(competitionService.getCompetitionState).mockResolvedValueOnce(dto({ athleteTargetControl: null }));
+    await act(async () => retryAthleteTargetControl());
+    expect(useCompetitionStore.getState()).toMatchObject({
+      athleteTargetControl: null,
+      athleteTargetControlLoaded: true,
+    });
+  });
+
+  it.each(['new state', 'unsubscribe'])('ignores a stale refusal after %s', async (reason) => {
+    const { unmount } = renderHook(() => useCompetitionStateEvents());
+    act(() => emit('competitionStateChanged', dto()));
+    const answer = deferred<CompetitionStateDto>();
+    vi.mocked(competitionService.setAthleteTargetMode).mockReturnValueOnce(answer.promise);
+    const pending = selectAthleteTargetMode('MATCH');
+    if (reason === 'unsubscribe') unmount();
+    else act(() => emit('competitionStateChanged', dto({ seriesShotCount: 5 })));
+    await act(async () => {
+      answer.reject(new Error('refused'));
+      await pending;
+    });
+    expect(competitionService.getCompetitionState).not.toHaveBeenCalled();
+    expect(useCompetitionStore.getState().athleteTargetControlLoaded).toBe(true);
   });
 
   it('reads the state again after a refused selection, since the series may have moved on', async () => {

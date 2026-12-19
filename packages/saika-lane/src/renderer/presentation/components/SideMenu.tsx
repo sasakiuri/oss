@@ -49,6 +49,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
         athleteTargetControl,
         athleteTargetControlPending,
         athleteTargetControlLoaded,
+        retryCompetitionId,
       }) => ({
         competitionId,
         phase,
@@ -57,6 +58,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
         athleteTargetControl,
         athleteTargetControlPending,
         athleteTargetControlLoaded,
+        retryCompetitionId,
       }),
     ),
   );

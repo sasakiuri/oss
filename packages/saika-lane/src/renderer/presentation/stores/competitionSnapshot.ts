@@ -49,6 +49,31 @@ export function applyCompetitionState(next: CompetitionStateDto): void {
   apply(next);
 }
 
+/**
+ * Keep the last successful position and clock. If a new run has started, only its current session
+ * can name a different competition to retry.
+ */
+export function applyCompetitionStateFailure({
+  competitionId,
+  activeSessionId,
+}: {
+  competitionId: string | null;
+  activeSessionId: string | null;
+}): void {
+  const current = useCompetitionStore.getState();
+  const activeHere = activeSessionId !== null && activeSessionId === useSessionStore.getState().currentSessionId;
+  const running = current.retryCompetitionId ?? (current.phase === 'ACTIVE' ? current.competitionId : null);
+  const id = competitionId ?? running;
+  if (!id || (!activeHere && id !== running)) return;
+  revision += 1;
+  useCompetitionStore.setState({
+    athleteTargetControl: null,
+    athleteTargetControlPending: false,
+    athleteTargetControlLoaded: false,
+    retryCompetitionId: id,
+  });
+}
+
 /** Drops the replies of reads still running, as when the subscription ends. */
 export function invalidateCompetitionStateReads(): void {
   revision += 1;
@@ -61,13 +86,21 @@ function reportFailure(error: unknown): void {
 
 /** Reads the running competition again; target controls not loaded yet show as loading until the reply. */
 async function reload(): Promise<void> {
-  const { competitionId, athleteTargetControlLoaded } = useCompetitionStore.getState();
+  const current = useCompetitionStore.getState();
+  const competitionId = current.retryCompetitionId ?? current.competitionId;
+  const { athleteTargetControlLoaded } = current;
   if (!competitionId) return;
   const started = ++revision;
   if (!athleteTargetControlLoaded) useCompetitionStore.getState().setAthleteTargetControlPending(true);
   try {
     const state = await competitionService.getCompetitionState({ competitionId });
-    if (started === revision && useCompetitionStore.getState().competitionId === state.id) apply(state);
+    const latest = useCompetitionStore.getState();
+    if (
+      started === revision &&
+      competitionId === state.id &&
+      (latest.retryCompetitionId ?? latest.competitionId) === state.id
+    )
+      apply(state);
   } catch (error) {
     if (started === revision) reportFailure(error);
   } finally {
@@ -78,7 +111,11 @@ async function reload(): Promise<void> {
 /** Reads the competition again while the running series has no target controls and no read is pending. */
 export async function retryAthleteTargetControl(): Promise<void> {
   const current = useCompetitionStore.getState();
-  if (current.phase === 'ACTIVE' && !current.athleteTargetControlLoaded && !current.athleteTargetControlPending)
+  if (
+    (current.phase === 'ACTIVE' || current.retryCompetitionId !== null) &&
+    !current.athleteTargetControlLoaded &&
+    !current.athleteTargetControlPending
+  )
     await reload();
 }
 
@@ -106,7 +143,9 @@ export async function selectAthleteTargetMode(mode: 'SIGHTING' | 'MATCH'): Promi
       useSessionStore.getState().clearTargetResetNotice();
     if (started === revision && current.competitionId === state.id) apply(state);
   } catch (error) {
+    if (started !== revision) return;
     reportFailure(error);
+    applyCompetitionStateFailure({ competitionId: position.competitionId, activeSessionId: null });
     await reload();
   }
 }

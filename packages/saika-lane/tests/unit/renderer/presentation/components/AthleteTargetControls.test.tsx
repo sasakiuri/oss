@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SideMenu } from '@/renderer/presentation/components/SideMenu';
 import { SidePanel } from '@/renderer/presentation/components/SidePanel';
 import { useAppKeyboardShortcuts } from '@/renderer/presentation/hooks/useAppKeyboardShortcuts';
+import { useCompetitionStateEvents } from '@/renderer/presentation/hooks/useCompetitionStateEvents';
 import { useModeSwitchActions } from '@/renderer/presentation/hooks/useModeSwitchActions';
 import { retryAthleteTargetControl } from '@/renderer/presentation/stores/competitionSnapshot';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
@@ -12,6 +13,8 @@ import { useDirectorMembershipStore } from '@/renderer/presentation/stores/direc
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { competitionService } from '@/renderer/services/competitionService';
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
+
+import { emit } from '../../../../helpers/mockElectronAPI';
 
 const { restart, switchMode } = vi.hoisted(() => ({ restart: vi.fn(), switchMode: vi.fn() }));
 vi.mock('@/renderer/presentation/hooks/useCompetition', () => ({
@@ -49,6 +52,7 @@ function dto(mode: 'SIGHTING' | 'MATCH'): CompetitionStateDto {
   };
 }
 function Harness() {
+  useCompetitionStateEvents();
   const actions = useModeSwitchActions();
   useAppKeyboardShortcuts({
     screen: 'main',
@@ -257,10 +261,10 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
   it.each(['mouse1', 'mouse2', 'key1', 'key2'].map((input) => ({ input })))(
     'recovers an unloaded projection through $input after a failed read without running a restart or selection',
     async ({ input }) => {
-      useCompetitionStore.setState({ athleteTargetControl: null, athleteTargetControlLoaded: false });
-      vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('query unavailable'));
-      await retryAthleteTargetControl();
       render(<Harness />);
+      act(() => emit('competitionStateUnavailable', { competitionId: 'comp-1', activeSessionId: 'session-1' }));
+      vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('query unavailable'));
+      await act(async () => retryAthleteTargetControl());
       for (const name of ['Preparation', 'Match']) {
         expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
