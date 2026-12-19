@@ -3,56 +3,32 @@ import { ISSF_2026_AR60 } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { GetEventByIdToken } from '@/main/modules/championship/application/championshipQueries';
+import {
+  GetEventByIdToken,
+  GetFiringPointAssignmentsByRelayToken,
+} from '@/main/modules/championship/application/championshipQueries';
 import { createResultStorage } from '@/main/composition/createResultStorage';
 import { championshipModule } from '@/main/modules/championship/championship.module';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
+import { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
-import type {
-  ChampionshipDetailDto,
-  ChampionshipListResponse,
-  CompetitionTypeListResponse,
-  CreateChampionshipPayload,
-  CreateEventPayload,
-  DeleteChampionshipPayload,
-  DeleteEventPayload,
-  FiringPointAssignmentListResponse,
-  ParticipantListResponse,
-  SaveFiringPointAssignmentsPayload,
-  SaveParticipantsPayload,
-  UpdateChampionshipPayload,
-  UpdateEventPayload,
-} from '@/shared/ipc/contracts';
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
+import type { championshipContract } from '@/shared/ipc/contracts';
 
-import { migratedDatabase } from '../../../../helpers/database';
+import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
 import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
 import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
 
-interface Handlers {
-  create(input: CreateChampionshipPayload): Promise<string>;
-  update(input: UpdateChampionshipPayload): Promise<void>;
-  delete(input: DeleteChampionshipPayload): Promise<void>;
-  createEvent(input: CreateEventPayload): Promise<string>;
-  updateEvent(input: UpdateEventPayload): Promise<void>;
-  deleteEvent(input: DeleteEventPayload): Promise<void>;
-  saveParticipants(input: SaveParticipantsPayload): Promise<ParticipantListResponse>;
-  saveFiringPointAssignments(input: SaveFiringPointAssignmentsPayload): Promise<FiringPointAssignmentListResponse>;
-  getAll(): Promise<ChampionshipListResponse>;
-  getDetail(input: { id: string }): Promise<ChampionshipDetailDto | null>;
-  getParticipants(input: { eventId: string }): Promise<ParticipantListResponse>;
-  getFiringPointAssignments(input: { eventId: string }): Promise<FiringPointAssignmentListResponse>;
-  getCompetitionTypes(): Promise<CompetitionTypeListResponse>;
-}
+type Handlers = InferHandlers<typeof championshipContract>;
 
 describe('championship module handlers on a migrated database', () => {
   let database: Database.Database;
   let handlers: Handlers;
-  let getEventById: (query: { eventId: string }) => Promise<unknown>;
+  let queryBus: QueryBus;
   const AR60 = competitionTypeFromRulePack(ISSF_2026_AR60);
 
   beforeEach(() => {
@@ -68,11 +44,7 @@ describe('championship module handlers on a migrated database', () => {
         handlers = registered;
       },
     } as unknown as IpcRouter;
-    const queryBus = {
-      register: (token: { name: string }, handler: (query: { eventId: string }) => Promise<unknown>) => {
-        if (token.name === GetEventByIdToken.name) getEventById = handler;
-      },
-    } as unknown as QueryBus;
+    queryBus = new QueryBus();
     championshipModule.register({
       eventResultRows: createResultStorage(database).eventResultRows,
       database,
@@ -149,7 +121,7 @@ describe('championship module handlers on a migrated database', () => {
         rulePackIdentity: AR60.rulePackIdentity,
       },
     ]);
-    await expect(getEventById({ eventId: final })).resolves.toEqual({
+    await expect(queryBus.execute(GetEventByIdToken, { eventId: final })).resolves.toEqual({
       id: final,
       name: 'Final',
       eventType: 'BR60S_FINAL',
@@ -157,7 +129,7 @@ describe('championship module handlers on a migrated database', () => {
       sortOrder: 1,
       rulePackIdentity: BR60S_FINAL.rulePackIdentity ?? null,
     });
-    await expect(getEventById({ eventId: 'missing' })).resolves.toBeNull();
+    await expect(queryBus.execute(GetEventByIdToken, { eventId: 'missing' })).resolves.toBeNull();
   });
 
   it('keeps the Rule Pack identity of a renamed event and takes the identity of a new competition type', async () => {
@@ -294,6 +266,355 @@ describe('championship module handlers on a migrated database', () => {
         totalSeries: definition.resultFormat.totalSeries,
         rulePackId: definition.rulePackId ?? null,
       })),
+    });
+  });
+  const existingParticipant = {
+    id: 'participant-1',
+    event_id: 'event-1',
+    player_name: 'Existing Athlete',
+    family_name: 'Athlete',
+    affiliation: 'Test Team',
+    logo_path: null,
+    sort_order: 0,
+  };
+
+  const participantToDelete = {
+    id: 'participant-2',
+    event_id: 'event-1',
+    player_name: 'Removed Athlete',
+    family_name: 'Athlete',
+    affiliation: 'Test Team',
+    logo_path: null,
+    sort_order: 1,
+  };
+
+  const existingEvent = {
+    id: 'event-1',
+    championship_id: 'championship-1',
+    name: 'Qualification',
+    event_type: 'BR60S',
+    round: 'Qualification',
+    sort_order: 0,
+  };
+
+  describe('existing event', () => {
+    beforeEach(() => {
+      seedChampionship(database, {
+        id: existingEvent.championship_id,
+        name: 'Autumn Cup',
+        date: '2026-10-01',
+        venue: 'Range A',
+      });
+      seedEvent(database, existingEvent);
+    });
+
+    const participants = async () => (await handlers.getParticipants({ eventId: existingEvent.id })).participants;
+    const event = () => queryBus.execute(GetEventByIdToken, { eventId: existingEvent.id });
+
+    describe('saveParticipants', () => {
+      it('returns the persisted participant IDs in the command response', async () => {
+        seedParticipant(database, existingParticipant);
+
+        const response = await handlers.saveParticipants({
+          eventId: 'event-1',
+          participants: [
+            {
+              id: existingParticipant.id,
+              playerName: 'Updated Athlete',
+              affiliation: 'Updated Team',
+            },
+            {
+              playerName: 'New Athlete',
+              affiliation: 'New Team',
+            },
+          ],
+        });
+
+        expect(response.participants).toEqual([
+          {
+            id: existingParticipant.id,
+            playerName: 'Updated Athlete',
+            familyName: existingParticipant.family_name,
+            affiliation: 'Updated Team',
+            logoPath: null,
+            sortOrder: 0,
+            startNumber: null,
+            issfId: null,
+            nationCode: null,
+            gender: 'UNSPECIFIED',
+            entryStatus: 'COMPETING',
+            teamId: null,
+            teamName: null,
+          },
+          {
+            id: expect.any(String),
+            playerName: 'New Athlete',
+            familyName: 'New Athlete',
+            affiliation: 'New Team',
+            logoPath: null,
+            sortOrder: 1,
+            startNumber: null,
+            issfId: null,
+            nationCode: null,
+            gender: 'UNSPECIFIED',
+            entryStatus: 'COMPETING',
+            teamId: null,
+            teamName: null,
+          },
+        ]);
+      });
+
+      it('preserves an existing logo when an edit omits logoPath', async () => {
+        const participantWithLogo = {
+          ...existingParticipant,
+          logo_path: '/logos/existing-athlete.png',
+        };
+        seedParticipant(database, participantWithLogo);
+
+        const response = await handlers.saveParticipants({
+          eventId: 'event-1',
+          participants: [
+            {
+              id: participantWithLogo.id,
+              playerName: 'Renamed Athlete',
+              affiliation: participantWithLogo.affiliation,
+            },
+          ],
+        });
+
+        expect(response.participants[0]?.logoPath).toBe(participantWithLogo.logo_path);
+        expect((await participants())[0]?.logoPath).toBe(participantWithLogo.logo_path);
+      });
+
+      it('rejects an existing participant ID from another event', async () => {
+        seedParticipant(database, existingParticipant);
+        const before = await participants();
+
+        await expect(
+          handlers.saveParticipants({
+            eventId: 'event-2',
+            participants: [
+              {
+                id: existingParticipant.id,
+                playerName: 'Moved Athlete',
+                affiliation: 'Other Team',
+              },
+            ],
+          }),
+        ).rejects.toThrow(/does not belong to event/);
+
+        expect(await participants()).toEqual(before);
+      });
+
+      it('rejects duplicate participant IDs in one save request', async () => {
+        seedParticipant(database, existingParticipant);
+        const before = await participants();
+
+        await expect(
+          handlers.saveParticipants({
+            eventId: 'event-1',
+            participants: [
+              { id: existingParticipant.id, playerName: 'First Entry', affiliation: 'Test Team' },
+              { id: existingParticipant.id, playerName: 'Second Entry', affiliation: 'Test Team' },
+            ],
+          }),
+        ).rejects.toThrow(/duplicate participant ID/);
+
+        expect(await participants()).toEqual(before);
+      });
+
+      it('rejects an omitted participant unless the deletion list matches exactly', async () => {
+        seedParticipant(database, existingParticipant);
+        seedParticipant(database, participantToDelete);
+        const before = await participants();
+
+        await expect(
+          handlers.saveParticipants({
+            eventId: 'event-1',
+            participants: [
+              {
+                id: existingParticipant.id,
+                playerName: existingParticipant.player_name,
+                affiliation: existingParticipant.affiliation,
+              },
+            ],
+          }),
+        ).rejects.toThrow(/deletion list does not match/);
+
+        expect(await participants()).toEqual(before);
+      });
+
+      it('deletes an omitted participant when the deletion list matches exactly', async () => {
+        seedParticipant(database, existingParticipant);
+        seedParticipant(database, participantToDelete);
+        const before = await participants();
+
+        const response = await handlers.saveParticipants({
+          eventId: 'event-1',
+          participants: [
+            {
+              id: existingParticipant.id,
+              playerName: existingParticipant.player_name,
+              affiliation: existingParticipant.affiliation,
+            },
+          ],
+          participantIdsToDelete: [participantToDelete.id],
+        });
+
+        expect(response.participants).toHaveLength(1);
+        expect(await participants()).toEqual([before[0]]);
+      });
+    });
+
+    describe('updateEvent', () => {
+      function storeResult(kind: 'qualification' | 'final' | 'mixed team final') {
+        seedParticipant(database, existingParticipant);
+        switch (kind) {
+          case 'qualification':
+            database
+              .prepare(
+                `INSERT INTO results (id, event_id, participant_id, player_name, relay_number, total_score, shots_detail)
+        VALUES ('result', 'event-1', 'participant-1', 'Existing Athlete', 1, 10, '[10]')`,
+              )
+              .run();
+            break;
+          case 'final':
+            database
+              .prepare(
+                `INSERT INTO final_results
+        (id, event_id, participant_id, player_name, affiliation, firing_point_number, stage1_shots, stage1_total, stage2_shots, stage2_total, total_score, final_rank)
+        VALUES ('result', 'event-1', 'participant-1', 'Existing Athlete', 'Test Team', 1, '[10]', 10, '[]', 0, 10, 1)`,
+              )
+              .run();
+            break;
+          case 'mixed team final':
+            database
+              .prepare(
+                `INSERT INTO mixed_team_final_results
+        (id, event_id, source_competition_id, team_id, team_name, nation_code, member_results_json, stage1_total, stage2_total, total_score, final_rank, remarks, created_at)
+        VALUES ('result', 'event-1', 'source', 'team', 'Test Team', 'JPN', '[]', 10, 0, 10, 1, '', datetime('now'))`,
+              )
+              .run();
+            break;
+        }
+      }
+
+      it('rolls back an omitted participant deletion if a filed entry status cannot change', async () => {
+        storeResult('qualification');
+        seedParticipant(database, participantToDelete);
+        const before = await participants();
+        await expect(
+          handlers.saveParticipants({
+            eventId: existingEvent.id,
+            participantIdsToDelete: [participantToDelete.id],
+            participants: [
+              {
+                id: existingParticipant.id,
+                playerName: existingParticipant.player_name,
+                affiliation: 'Other Team',
+                entryStatus: 'DNS',
+              },
+            ],
+          }),
+        ).rejects.toThrow(/already has a filed entry status/);
+        expect(await participants()).toEqual(before);
+      });
+
+      it('requires separate rule tests for an unregistered discipline and preserves the event', async () => {
+        const before = await event();
+
+        await expect(
+          handlers.updateEvent({ id: existingEvent.id, name: 'New discipline', eventType: 'UNREGISTERED' }),
+        ).rejects.toThrow(/separate tests of its input, scoring and adjudication rules/i);
+        expect(await event()).toEqual(before);
+      });
+
+      it.each(['qualification', 'final', 'mixed team final'] as const)(
+        'rejects a competition type change with saved %s results',
+        async (kind) => {
+          storeResult(kind);
+          const before = await event();
+
+          await expect(
+            handlers.updateEvent({
+              id: existingEvent.id,
+              name: 'Changed event',
+              eventType: 'BR60S_FINAL',
+            }),
+          ).rejects.toThrow(/Cannot change the type of an event with saved results/);
+
+          expect(await event()).toEqual(before);
+        },
+      );
+
+      it('still permits a name change when results have been stored', async () => {
+        storeResult('mixed team final');
+
+        await handlers.updateEvent({
+          id: existingEvent.id,
+          name: 'Renamed qualification',
+          eventType: existingEvent.event_type,
+        });
+
+        expect(await event()).toMatchObject({
+          name: 'Renamed qualification',
+          eventType: existingEvent.event_type,
+          round: existingEvent.round,
+        });
+      });
+    });
+
+    describe('relay assignment query', () => {
+      it('returns canonical participant identity with each firing-point assignment', async () => {
+        seedParticipant(database, existingParticipant);
+        await handlers.saveFiringPointAssignments({
+          eventId: existingEvent.id,
+          assignments: [{ relayNumber: 2, firingPointNumber: 3, participantId: existingParticipant.id }],
+        });
+        await expect(
+          queryBus.execute(GetFiringPointAssignmentsByRelayToken, { eventId: 'event-1', relayNumber: 2 }),
+        ).resolves.toEqual([
+          {
+            firingPointNumber: 3,
+            participantId: existingParticipant.id,
+            playerName: existingParticipant.player_name,
+            familyName: existingParticipant.family_name,
+            affiliation: existingParticipant.affiliation,
+          },
+        ]);
+      });
+    });
+
+    describe('saveFiringPointAssignments', () => {
+      it('rejects assigning one participant to multiple relays', async () => {
+        seedParticipant(database, existingParticipant);
+        seedParticipant(database, participantToDelete);
+
+        await expect(
+          handlers.saveFiringPointAssignments({
+            eventId: 'event-1',
+            assignments: [
+              { relayNumber: 1, firingPointNumber: 1, participantId: 'participant-1' },
+              { relayNumber: 2, firingPointNumber: 1, participantId: 'participant-1' },
+            ],
+          }),
+        ).rejects.toThrow(/Participant participant-1 is assigned more than once/);
+      });
+
+      it('rejects assigning one firing point more than once', async () => {
+        seedParticipant(database, existingParticipant);
+        seedParticipant(database, participantToDelete);
+
+        await expect(
+          handlers.saveFiringPointAssignments({
+            eventId: 'event-1',
+            assignments: [
+              { relayNumber: 1, firingPointNumber: 1, participantId: 'participant-1' },
+              { relayNumber: 1, firingPointNumber: 1, participantId: 'participant-2' },
+            ],
+          }),
+        ).rejects.toThrow(/Relay 1 firing point 1 is assigned more than once/);
+      });
     });
   });
 });
