@@ -3,18 +3,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { QualificationMalfunctionSignalPublisher } from '@/main/modules/mqtt/application/QualificationMalfunctionSignalPublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
 import { QualificationMalfunctionSignalState } from '@/main/modules/qualification-malfunction-signal';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 
 describe('QualificationMalfunctionSignalPublisher', () => {
   it('publishes an active declaration on a dedicated retained Lane topic', async () => {
-    const mqtt = {
-      isConnected: vi.fn().mockReturnValue(true),
-      publish: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
     const state = QualificationMalfunctionSignalState.signal({
       signalId: '22222222-2222-4222-8222-222222222222',
       signalledAt: new Date('2026-09-04T00:00:00.000Z'),
@@ -52,7 +50,8 @@ describe('QualificationMalfunctionSignalPublisher', () => {
   });
 
   it('retains local state while disconnected for reconnect publication', async () => {
-    const mqtt = { isConnected: vi.fn().mockReturnValue(false), publish: vi.fn() } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
+    mqtt.isConnected.mockReturnValue(false);
     const publisher = new QualificationMalfunctionSignalPublisher(mqtt, { laneId: () => laneId }, {
       getState: vi.fn().mockReturnValue(null),
     } as unknown as QualificationMalfunctionSignalService);
