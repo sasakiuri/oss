@@ -137,6 +137,11 @@ describe('OperationalProfilePanel', () => {
     );
     render(<OperationalProfilePanel competitionId="competition" onApplied={() => {}} />);
     const access = await screen.findByLabelText('Authentication mode');
+    expect(
+      within(access)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Disabled', 'Required']);
     expect(within(access).queryByRole('option', { name: 'Advisory' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use advisory checks' }));
     await waitFor(() => expect(screen.getByLabelText('Clock quality mode')).toHaveValue('ADVISORY'));
