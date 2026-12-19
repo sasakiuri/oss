@@ -46,20 +46,21 @@ export class EvidenceFileService {
     this.subjects.assertAttachable(request.caseId, request.evidenceId);
     const selected = await this.transfer.chooseSource();
     if (!selected) return null;
-    const stored = await this.store.put(selected.bytes);
-    // Dialogs and storage are asynchronous: recheck the immutable subject and its current workflow.
-    const subject = this.subjects.assertAttachable(request.caseId, request.evidenceId);
-    if (subject.expectedSha256 && subject.expectedSha256 !== stored.sha256) {
-      throw new Error('The selected file does not match the recorded evidence SHA-256');
-    }
-    const file: EvidenceFile = Object.freeze({
-      ...request,
-      ...stored,
-      fileName: selected.fileName,
-      importedAt: this.now().toISOString(),
+    return this.store.put(selected.bytes, (stored) => {
+      // During the file dialog the examination may have closed or received new evidence.
+      const subject = this.subjects.assertAttachable(request.caseId, request.evidenceId);
+      if (subject.expectedSha256 && subject.expectedSha256 !== stored.sha256) {
+        throw new Error('The selected file does not match the recorded evidence SHA-256');
+      }
+      const file: EvidenceFile = Object.freeze({
+        ...request,
+        ...stored,
+        fileName: selected.fileName,
+        importedAt: this.now().toISOString(),
+      });
+      this.repository.append(file);
+      return file;
     });
-    this.repository.append(file);
-    return file;
   }
 
   async exportFile(id: string): Promise<{ saved: boolean }> {

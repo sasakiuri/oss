@@ -121,7 +121,9 @@ describe('Evidence file custody and portable archive', () => {
     f.database
       .prepare('UPDATE evidence_file_contents SET content = ? WHERE sha256 = ?')
       .run(Buffer.from([1, 1, 1, 1, 1]), file.sha256);
-    await expect(f.store.put(new Uint8Array([0, 255, 13, 10, 128]))).rejects.toThrow('SHA-256 mismatch');
+    await expect(f.store.put(new Uint8Array([0, 255, 13, 10, 128]), (original) => original)).rejects.toThrow(
+      'SHA-256 mismatch',
+    );
     await expect(f.service.exportFile(file.id)).rejects.toThrow('SHA-256 mismatch');
     expect(f.transfer.saveCopy).not.toHaveBeenCalled();
     await expect(
@@ -136,7 +138,10 @@ describe('Evidence file custody and portable archive', () => {
   it('does not overwrite identical content and enforces size and storage-key boundaries', async () => {
     const f = fixture();
     const bytes = new Uint8Array([1, 2, 3]);
-    const [first, second] = await Promise.all([f.store.put(bytes), f.store.put(bytes)]);
+    const [first, second] = await Promise.all([
+      f.store.put(bytes, (original) => original),
+      f.store.put(bytes, (original) => original),
+    ]);
     expect(first).toEqual(second);
     expect(f.database.prepare('SELECT COUNT(*) FROM evidence_file_contents').pluck().get()).toBe(1);
     expect(() => f.database.prepare('DELETE FROM evidence_file_contents').run()).toThrow('append-only');
@@ -144,7 +149,7 @@ describe('Evidence file custody and portable archive', () => {
       'append-only',
     );
     expect(Buffer.from(await f.store.readVerified(first.sha256, 3))).toEqual(Buffer.from(bytes));
-    await expect(f.store.put(new Uint8Array(1025))).rejects.toThrow('exceeds');
+    await expect(f.store.put(new Uint8Array(1025), (original) => original)).rejects.toThrow('exceeds');
     await expect(f.store.readVerified('../external.log', 1)).rejects.toThrow('content key');
     await expect(f.store.readVerified(first.sha256, 4)).rejects.toThrow('size');
   });
@@ -154,6 +159,7 @@ describe('Evidence file custody and portable archive', () => {
     f.subjects.assertAttachable.mockReturnValue({ expectedSha256: '0'.repeat(64) });
     await expect(f.service.importFile(f.input)).rejects.toThrow('recorded evidence SHA-256');
     expect(f.repository.files).toHaveLength(0);
+    expect(f.database.prepare('SELECT COUNT(*) FROM evidence_file_contents').pluck().get()).toBe(0);
     f.subjects.assertAttachable
       .mockReset()
       .mockReturnValueOnce({ expectedSha256: null })
@@ -162,6 +168,21 @@ describe('Evidence file custody and portable archive', () => {
       });
     await expect(f.service.importFile({ ...f.input, id: crypto.randomUUID() })).rejects.toThrow('Reopen');
     expect(f.repository.files).toHaveLength(0);
+    expect(f.database.prepare('SELECT COUNT(*) FROM evidence_file_contents').pluck().get()).toBe(0);
+  });
+
+  it('keeps previously filed bytes and rolls back new originals if recording custody fails', async () => {
+    const f = fixture();
+    const original = (await f.service.importFile(f.input))!;
+    vi.spyOn(f.repository, 'append').mockImplementation(() => {
+      throw new Error('Cannot record custody');
+    });
+    const repeat = () => f.service.importFile({ ...f.input, id: crypto.randomUUID() });
+    await expect(repeat()).rejects.toThrow('Cannot record custody');
+    f.transfer.chooseSource.mockResolvedValue({ fileName: 'new.bin', bytes: new Uint8Array([1, 2, 3]) });
+    await expect(repeat()).rejects.toThrow('Cannot record custody');
+    expect(f.database.prepare('SELECT sha256 FROM evidence_file_contents').pluck().all()).toEqual([original.sha256]);
+    await expect(f.service.exportFile(original.id)).resolves.toEqual({ saved: true });
   });
 
   it('leaves no custody record on cancellation and refuses an oversized bundle without omitting evidence', async () => {
