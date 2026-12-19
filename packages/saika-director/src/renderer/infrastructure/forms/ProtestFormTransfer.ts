@@ -21,38 +21,46 @@ export interface ProtestTransferProfile {
   fields: readonly { fact: keyof ReturnType<typeof transferFacts>; label: string }[];
 }
 
+export type ProtestFormPhase = 'SUBMISSION' | 'RECEIPT' | 'DECISION';
+export type ProtestFormField = Exclude<keyof ReturnType<typeof transferFacts>, 'signature'>;
+
+interface OfficialProfile extends ProtestTransferProfile {
+  code: 'P' | 'AP';
+  fields: readonly (ProtestTransferProfile['fields'][number] & { phase: ProtestFormPhase })[];
+}
+
 const receiptFields = [
-  { fact: 'submittedBy', label: 'Submitting person' },
-  { fact: 'signature', label: 'Submitter signature' },
-  { fact: 'receiptDate', label: 'Receipt date' },
-  { fact: 'receiptTime', label: 'Receipt time' },
-  { fact: 'fee', label: 'Fee actually received (EUR)' },
-  { fact: 'receiver', label: 'Receiving official name' },
-  { fact: 'signature', label: 'Receiving official signature' },
+  { fact: 'submittedBy', label: 'Submitting person', phase: 'SUBMISSION' },
+  { fact: 'signature', label: 'Submitter signature', phase: 'SUBMISSION' },
+  { fact: 'receiptDate', label: 'Receipt date', phase: 'RECEIPT' },
+  { fact: 'receiptTime', label: 'Receipt time', phase: 'RECEIPT' },
+  { fact: 'fee', label: 'Fee actually received (EUR)', phase: 'RECEIPT' },
+  { fact: 'receiver', label: 'Receiving official name', phase: 'RECEIPT' },
+  { fact: 'signature', label: 'Receiving official signature', phase: 'RECEIPT' },
 ] as const;
 const decisionFields = [
-  { fact: 'meetingDate', label: 'Jury meeting date' },
-  { fact: 'meetingTime', label: 'Jury meeting time' },
-  { fact: 'decision', label: 'Outcome for the form' },
-  { fact: 'decisionReason', label: 'Decision explanation and cited rules' },
-  { fact: 'chair', label: 'Jury chairperson name' },
-  { fact: 'signature', label: 'Jury chairperson signature' },
-  { fact: 'notificationDate', label: 'Notification date' },
-  { fact: 'notificationTime', label: 'Notification time' },
-  { fact: 'feeDisposition', label: 'Fee disposition' },
+  { fact: 'meetingDate', label: 'Jury meeting date', phase: 'DECISION' },
+  { fact: 'meetingTime', label: 'Jury meeting time', phase: 'DECISION' },
+  { fact: 'decision', label: 'Outcome for the form', phase: 'DECISION' },
+  { fact: 'decisionReason', label: 'Decision explanation and cited rules', phase: 'DECISION' },
+  { fact: 'chair', label: 'Jury chairperson name', phase: 'DECISION' },
+  { fact: 'signature', label: 'Jury chairperson signature', phase: 'DECISION' },
+  { fact: 'notificationDate', label: 'Notification date', phase: 'DECISION' },
+  { fact: 'notificationTime', label: 'Notification time', phase: 'DECISION' },
+  { fact: 'feeDisposition', label: 'Fee disposition', phase: 'DECISION' },
 ] as const;
 
-export const protestTransferProfiles: Readonly<Record<'WRITTEN' | 'APPEAL', ProtestTransferProfile>> = {
+export const protestTransferProfiles: Readonly<Record<'WRITTEN' | 'APPEAL', OfficialProfile>> = {
   WRITTEN: {
     code: 'P',
     kind: 'WRITTEN',
     fields: [
-      { fact: 'event', label: 'Event name' },
-      { fact: 'jury', label: 'Jury addressed' },
-      { fact: 'actionDate', label: 'Contested action date' },
-      { fact: 'actionTime', label: 'Contested action time' },
-      { fact: 'subject', label: 'Contested action description' },
-      { fact: 'reason', label: 'Protest explanation and cited rules' },
+      { fact: 'event', label: 'Event name', phase: 'SUBMISSION' },
+      { fact: 'jury', label: 'Jury addressed', phase: 'SUBMISSION' },
+      { fact: 'actionDate', label: 'Contested action date', phase: 'SUBMISSION' },
+      { fact: 'actionTime', label: 'Contested action time', phase: 'SUBMISSION' },
+      { fact: 'subject', label: 'Contested action description', phase: 'SUBMISSION' },
+      { fact: 'reason', label: 'Protest explanation and cited rules', phase: 'SUBMISSION' },
       ...receiptFields,
       ...decisionFields,
     ],
@@ -61,11 +69,11 @@ export const protestTransferProfiles: Readonly<Record<'WRITTEN' | 'APPEAL', Prot
     code: 'AP',
     kind: 'APPEAL',
     fields: [
-      { fact: 'reason', label: 'Appeal explanation' },
-      { fact: 'nation', label: 'Submitting nation' },
+      { fact: 'reason', label: 'Appeal explanation', phase: 'SUBMISSION' },
+      { fact: 'nation', label: 'Submitting nation', phase: 'SUBMISSION' },
       ...receiptFields,
       ...decisionFields,
-      { fact: 'signature', label: 'Additional signature' },
+      { fact: 'signature', label: 'Additional signature', phase: 'DECISION' },
     ],
   },
 };
