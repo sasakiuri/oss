@@ -27,7 +27,7 @@ export class DeliberationStore {
   /** @type {import('node:sqlite').DatabaseSync} */ db;
   /** @type {import('../cases/case-entries.mjs').CaseEntries} */ entries;
   /** @type {import('../evidence/blob-store.mjs').BlobStore} */ blobs;
-  /** @type {(workspace: string, meet: string, policyId: string) => any} */ resolvePolicy;
+  /** @type {(workspace: string, meet: string, policyId: string) => import('../../rule-manifest.mjs').ResolvedProcedure} */ resolvePolicy;
   /** @type {import('../office/scheduled-runs.mjs').ScheduledRuns} */ scheduledRuns;
   /** @type {import('../results/venue-results.mjs').VenueResults | undefined} */ venueResults;
   /** @type {ReturnType<typeof import('./exhibition-clocks.mjs').openExhibitionClocks>} */ exhibitionClocks;

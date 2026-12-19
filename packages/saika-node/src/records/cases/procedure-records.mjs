@@ -197,7 +197,7 @@ export function recordProcedureCommand(db, workspace, caseId, { commandId, perso
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {string} workspace
  * @param {string} caseId
- * @returns {any}
+ * @returns {Partial<import('@sasakiuri/saika-protocol/v3').ProcedureCase> | undefined}
  */
 export function latestCaseChange(db, workspace, caseId) {
   if (!hasTable(db, 'procedure_case_changes')) return undefined;
