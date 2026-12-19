@@ -315,8 +315,24 @@ describe('StartListPanel', () => {
     });
   });
 
+  it.each(['VOID', 'WITHDRAWN'] as const)('keeps %s versions available only for download', async (status) => {
+    await renderWith([startList({ status, contentApproval: entry('CONTENT_APPROVED') })]);
+    for (const name of [
+      'Approve content',
+      'TD approve paperless',
+      'Void version',
+      'Withdraw distribution',
+      'Record publication & distribution',
+      'Record redistribution',
+    ]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'Download CSV snapshot' })).toBeEnabled();
+  });
+
   it('withdraws a distribution and shows a failure', async () => {
     await renderWith([startList({ status: 'DISTRIBUTED', contentApproval: entry('CONTENT_APPROVED') })]);
+    expect(screen.getByRole('button', { name: 'Record redistribution' })).toBeVisible();
     vi.mocked(startListsService.withdrawDistribution).mockResolvedValueOnce(fail('Nothing to withdraw'));
     expect(screen.queryByRole('button', { name: 'Void version' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Delegate' } });
