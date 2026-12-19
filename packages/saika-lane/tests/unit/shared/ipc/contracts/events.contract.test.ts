@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { eventsContract } from '@/shared/ipc/contracts/events.contract';
 
 describe('eventsContract', () => {
-  it('has 19 events', () => {
+  it('has 20 events', () => {
     const eventKeys = Object.keys(eventsContract.events);
-    expect(eventKeys).toHaveLength(19);
+    expect(eventKeys).toHaveLength(20);
+    expect(eventKeys).toContain('competitionStateUnavailable');
   });
 
   it('all events have kind=event', () => {
