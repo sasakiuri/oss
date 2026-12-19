@@ -10,6 +10,7 @@ import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesS
 import { settingsService } from '@/renderer/services/settingsService';
 
 import { emit } from '../../../../../helpers/mockElectronAPI';
+import { rendererCompetition } from '../../../../../helpers/rendererCompetition';
 
 // ============================================================
 // Mocks
@@ -164,22 +165,17 @@ describe('SettingsTargetTab', () => {
       useCompetitionStore.getState().resetCompetition();
       usePreferencesStore.getState().applyUserPreferences({ competitionTypeId: 'AR60' });
       mockStartCompetition.mockImplementation(async ({ competitionTypeId }: { competitionTypeId: string }) => {
-        emit('competitionStateChanged', {
-          id: 'comp-1',
-          sessionId: 'session-1',
-          phase: 'IDLE',
-          currentStageIndex: 0,
-          currentSeriesIndex: 0,
-          seriesShotCount: 0,
-          timer: { remainingSeconds: 900, totalSeconds: 900, formattedRemaining: '15:00', isExpired: false },
-          currentStageName: competitionTypeId,
-          scored: false,
-          shotsPerSeries: 10,
-          acc: 'DECIMAL',
-          interruption: null,
-          athleteTargetControl: null,
-          effectiveMode: 'SIGHTING',
-        });
+        emit(
+          'competitionStateChanged',
+          rendererCompetition({
+            phase: 'IDLE',
+            currentStageIndex: 0,
+            timer: { remainingSeconds: 900, totalSeconds: 900, formattedRemaining: '15:00', isExpired: false },
+            currentStageName: competitionTypeId,
+            scored: false,
+            effectiveMode: 'SIGHTING',
+          }),
+        );
         return { competitionId: 'comp-1', sessionId: 'session-1' };
       });
     });

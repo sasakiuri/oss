@@ -16,6 +16,7 @@ import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
 import { emit } from '../../../../helpers/mockElectronAPI';
 import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
+import { rendererCompetition } from '../../../../helpers/rendererCompetition';
 import { rendererShot } from '../../../../helpers/rendererShot';
 
 spyOnProgress('session-1');
@@ -31,22 +32,11 @@ const control: NonNullable<CompetitionStateDto['athleteTargetControl']> = {
   effective: 'MATCH',
 };
 function dto(mode: 'SIGHTING' | 'MATCH'): CompetitionStateDto {
-  return {
-    id: 'comp-1',
-    sessionId: 'session-1',
-    phase: 'ACTIVE',
-    currentStageIndex: 1,
+  return rendererCompetition({
     currentSeriesIndex: 2,
-    seriesShotCount: 0,
-    timer: { remainingSeconds: 600, totalSeconds: 1000, formattedRemaining: '10:00', isExpired: false },
-    currentStageName: 'Match',
-    scored: true,
-    shotsPerSeries: 10,
-    acc: 'DECIMAL',
-    interruption: null,
     athleteTargetControl: { ...control, selected: mode, effective: mode },
     effectiveMode: mode,
-  };
+  });
 }
 function Harness() {
   useCompetitionStateEvents();
