@@ -44,7 +44,14 @@ function projected(familyName: string, innerTens: [boolean, boolean]): Projected
     { totalScoreX10: 200, seriesScoresX10: [200], shotsX10: [100, 100], shotsPerSeries: 2 },
     [],
   );
-  return new ProjectedQualificationResult(source, projection, new IssfStandardStrategy(), format, 'COMPETING');
+  return new ProjectedQualificationResult(
+    source,
+    projection,
+    new IssfStandardStrategy(),
+    format,
+    'COMPETING',
+    rankingShots,
+  );
 }
 
 describe('ProjectedQualificationResult ranking', () => {

@@ -4,7 +4,7 @@ import {
   type IScoringDecisionRepository,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import type { CompetitionTypeRegistry, RankingShotEvidence } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 
 import type { IResultRepository } from '../domain/IResultRepository';
@@ -102,6 +102,7 @@ export class QualificationResultsReader implements IQualificationResultsReader {
       );
       return new QualificationProjection(
         {
+          filedRankingShots: overlaid.filedRankingShots,
           decisions: history,
           classification: overlay,
           scoreRevision: correction.revision
@@ -153,6 +154,7 @@ export class QualificationResultsReader implements IQualificationResultsReader {
         );
       }
       const held = projection.issues.includes(FILED_RESULT_UNIT_ISSUE);
+      const displayEvidence = held ? ranked.result.inputs.filedRankingShots : rankingShots;
       const series = held ? source.seriesScores : ranked.result.seriesScores;
       const entries = held ? source.shots : ranked.result.shots;
       const total = held ? source.totalScore : ranked.result.totalScore;
@@ -197,10 +199,10 @@ export class QualificationResultsReader implements IQualificationResultsReader {
           familyName: source.familyName,
           seriesScores: series,
           status: source.status,
-          rankingShots: held ? source.rankingShots : rankingShots,
+          rankingShots: displayEvidence,
           shots: displayResultShots(
             entries,
-            held ? source.rankingShots : rankingShots,
+            displayEvidence,
             held ? entries.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false })) : shotOrigins,
           ),
         },
@@ -211,6 +213,7 @@ export class QualificationResultsReader implements IQualificationResultsReader {
 
 /** The decisions, classification, score revision and shot origins a Qualification result was projected with. */
 interface QualificationProjectionInputs {
+  readonly filedRankingShots: readonly RankingShotEvidence[];
   readonly decisions: readonly ScoringDecision[];
   readonly classification: ResultClassificationOverlay | undefined;
   readonly scoreRevision: string;
