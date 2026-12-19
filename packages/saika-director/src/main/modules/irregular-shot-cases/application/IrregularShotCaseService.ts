@@ -44,7 +44,7 @@ export class IrregularShotCaseService {
 
   async list(input: ListIrregularShotCasesPayload): Promise<IrregularShotCaseDto[]> {
     await this.requireEvent(input.eventId);
-    return this.project(this.repository.findCasesByEvent(input.eventId, input.resultScope));
+    return this.project(this.repository.findCasesByEvent(input.eventId, input.resultScope), 'LIST');
   }
 
   async create(input: CreateIrregularShotCasePayload): Promise<IrregularShotCaseDto> {
@@ -62,7 +62,7 @@ export class IrregularShotCaseService {
       occurredAt: new Date(input.occurredAt),
     });
     this.repository.appendCase(value);
-    return (await this.project([value]))[0]!;
+    return this.project([value], 'UPDATED')[0]!;
   }
 
   private resolveFinalSeriesPolicy(input: CreateIrregularShotCasePayload, eventType: string) {
@@ -98,7 +98,7 @@ export class IrregularShotCaseService {
         officialName: input.officialName,
       }),
     );
-    return (await this.project([value]))[0]!;
+    return this.project([value], 'UPDATED')[0]!;
   }
 
   async appendEntry(input: AppendIrregularShotCaseEntryPayload): Promise<IrregularShotCaseDto> {
@@ -114,7 +114,7 @@ export class IrregularShotCaseService {
         ...(occurredAt ? { occurredAt: new Date(occurredAt) } : {}),
       }),
     );
-    return (await this.project([value]))[0]!;
+    return this.project([value], 'UPDATED')[0]!;
   }
 
   private async requireEvent(eventId: string): Promise<GetEventByIdResponse> {
@@ -165,10 +165,12 @@ export class IrregularShotCaseService {
     if (issues.includes('DECISION_REVOKED')) throw new Error('A revoked scoring decision cannot resolve a case');
   }
 
-  private timeline(value: IrregularShotCase) {
+  private timeline(
+    value: IrregularShotCase,
+    observations: readonly CompetitionShotObservation[] = this.shots.findByCompetition(value.competitionId),
+  ) {
     const laneIds = new Set([value.subjectLaneId, ...value.adjacentLaneIds]);
-    return this.shots
-      .findByCompetition(value.competitionId)
+    return observations
       .filter(
         (observation) =>
           laneIds.has(observation.laneId) &&
@@ -181,16 +183,29 @@ export class IrregularShotCaseService {
       );
   }
 
-  private async project(values: readonly IrregularShotCase[]): Promise<IrregularShotCaseDto[]> {
+  private project(values: readonly IrregularShotCase[], projection: 'LIST' | 'UPDATED'): IrregularShotCaseDto[] {
     const ids = values.map((value) => value.id);
     const entries = this.repository.findEntries(ids);
     const evidence = this.repository.findEvidence(ids);
     const blockedIds = new Set<string>();
-    const scopes = new Map(values.map((value) => [`${value.eventId}:${value.resultScope}`, value]));
-    for (const { eventId, resultScope } of scopes.values()) {
-      for (const caseId of this.publicationBlocker.getCaseIssues(eventId, resultScope).keys()) blockedIds.add(caseId);
+    const scopes = new Map(values.map((value) => [value.resultScope, value.eventId]));
+    for (const [resultScope, eventId] of scopes) {
+      // An update only carries the changed case. Publication still checks the whole scope.
+      const issues =
+        projection === 'LIST'
+          ? this.publicationBlocker.evaluateCases(
+              eventId,
+              resultScope,
+              values.filter((value) => value.resultScope === resultScope),
+              entries,
+            )
+          : this.publicationBlocker.getCaseIssues(eventId, resultScope);
+      for (const id of issues.keys()) blockedIds.add(id);
     }
+    const byCompetition = new Map<string, readonly CompetitionShotObservation[]>();
     return values.map((value) => {
+      const observations = byCompetition.get(value.competitionId) ?? this.shots.findByCompetition(value.competitionId);
+      byCompetition.set(value.competitionId, observations);
       const caseEntries = entries.get(value.id) ?? [];
       const status = caseStatus(caseEntries);
       return {
@@ -210,7 +225,7 @@ export class IrregularShotCaseService {
         createdAt: value.createdAt.toISOString(),
         status,
         publicationBlocked: blockedIds.has(value.id),
-        timeline: this.timeline(value).map((observation) => ({
+        timeline: this.timeline(value, observations).map((observation) => ({
           observationId: observation.id,
           shotId: observation.shotId,
           laneId: observation.laneId,

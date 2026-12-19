@@ -1,5 +1,5 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ISSF_2026_P25_FINAL, ISSF_2026_RFPM_FINAL } from '@sasakiuri/saika-rules';
 
 import { IrregularShotCaseService, IrregularShotPublicationBlocker } from '@/main/modules/irregular-shot-cases';
@@ -189,7 +189,7 @@ function createFixture(options?: { eventType?: string; round?: string; competiti
     decisionRepository,
     options?.competitionTypes ?? new CompetitionTypeRegistry(),
   );
-  return { service, repository, reportRepository, decisionRepository, decisions, observations };
+  return { service, repository, shots, reportRepository, decisionRepository, decisions, observations };
 }
 
 async function openCase(fixture = createFixture()) {
@@ -249,6 +249,20 @@ describe('IrregularShotCaseService', () => {
     ).rejects.toThrow('is not available for competition type P25_FINAL');
   });
 
+  it('shares case histories and competition observations within each list', async () => {
+    const { fixture, value } = await openCase();
+    const next = await openCase(fixture);
+    const cases = vi.spyOn(fixture.repository, 'findCasesByEvent');
+    const entries = vi.spyOn(fixture.repository, 'findEntries');
+    const observations = vi.spyOn(fixture.shots, 'findByCompetition');
+    const items = await fixture.service.list({ eventId: EVENT_ID, resultScope: 'QUALIFICATION' });
+    expect(items).toEqual([value, next.value]);
+    expect(cases).toHaveBeenCalledTimes(1);
+    expect(entries).toHaveBeenCalledTimes(1);
+    expect(observations).toHaveBeenCalledTimes(1);
+    await fixture.service.list({ eventId: EVENT_ID });
+    expect(observations).toHaveBeenCalledTimes(2);
+  });
   it('builds an adjacent-Lane timeline and snapshots selected evidence without judging it', async () => {
     const { fixture, value } = await openCase();
 
