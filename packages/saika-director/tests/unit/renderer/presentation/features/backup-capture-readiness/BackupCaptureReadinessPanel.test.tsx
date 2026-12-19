@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackupCaptureReadinessPanel } from '@/renderer/presentation/features/backup-capture-readiness/BackupCaptureReadinessPanel';
@@ -30,6 +30,11 @@ describe('backup capture readiness controls', () => {
       return { success: true, data };
     });
     render(<BackupCaptureReadinessPanel competitionId="competition" />);
+    expect(
+      within(await screen.findByLabelText('Backup check mode'))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Disabled', 'Advisory', 'Required']);
     fireEvent.change(await screen.findByLabelText('Backup check mode'), { target: { value: 'REQUIRED' } });
     fireEvent.change(screen.getByLabelText('Independent backup source'), { target: { value: 'event' } });
     fireEvent.change(screen.getByLabelText('Maximum backup check age (seconds)'), { target: { value: '30' } });
