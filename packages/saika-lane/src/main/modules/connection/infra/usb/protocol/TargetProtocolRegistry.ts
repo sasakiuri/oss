@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { USBConnectionConfig } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import type { TargetProtocolId } from '@/shared/target/targetDevices';
 
 import { BPT216TargetProtocol } from '../bpt216/BPT216TargetProtocol';
 import { MT201TargetProtocol } from '../mt201/MT201TargetProtocol';
@@ -19,13 +20,16 @@ export class TargetProtocolRegistry {
   }
 
   static createDefault(): TargetProtocolRegistry {
-    return new TargetProtocolRegistry([
+    const protocols = {
       // Each device's definition names its protocol. RedDot also takes DISAG
       // identity mismatches, so invalid RedDot configurations fail before an
       // OS port is opened.
-      new RedDotTargetProtocol(),
-      new BPT216TargetProtocol(),
-      new MT201TargetProtocol('MT201', (config) => declaresProtocol(config, 'MT201')),
+      DISAG_RED_DOT: new RedDotTargetProtocol(),
+      BPT216: new BPT216TargetProtocol(),
+      MT201: new MT201TargetProtocol('MT201', (config) => declaresProtocol(config, 'MT201')),
+    } satisfies { [Id in TargetProtocolId]: TargetProtocol & { readonly id: Id } };
+    return new TargetProtocolRegistry([
+      ...Object.values(protocols),
       // Profiles without a protocol of their own, such as a Kohto profile saved
       // without a device ID, read the MT-201 line stream. USBConnectionManager
       // separately requires a matching reader.

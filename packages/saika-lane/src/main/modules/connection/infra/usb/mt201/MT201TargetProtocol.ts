@@ -19,9 +19,9 @@ import { MT201LineFraming } from './MT201LineFraming';
  * Operationally proven MT-201 receive path: the target streams one text record
  * per line and takes unterminated S/R mode commands.
  */
-export class MT201TargetProtocol implements TargetProtocol {
+export class MT201TargetProtocol<Id extends string> implements TargetProtocol {
   constructor(
-    readonly id: string,
+    readonly id: Id,
     private readonly matcher: (config: USBConnectionConfig) => boolean,
   ) {}
 
