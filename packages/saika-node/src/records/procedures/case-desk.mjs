@@ -328,8 +328,8 @@ export function caseDesk(store, w, actor, id) {
 
 /** @param {DeliberationStore} store */
 export function readRecord(store, w, actor, kind, id, revision) {
-  requireValue(store.available && publicKinds.includes(kind), 'NOT_FOUND', 404);
-  requireValue(revision === undefined || kind === 'panels' || kind === 'advancements', 'INVALID_REVISION', 422);
+  requireValue(store.available && Object.hasOwn(publicKinds, kind), 'NOT_FOUND', 404);
+  requireValue(revision === undefined || publicKinds[kind].revisions === true, 'INVALID_REVISION', 422);
   if (kind === 'individual-reviews') return individualReview(store, w, actor, id);
   /** @type {any} */
   const item =
@@ -451,13 +451,13 @@ export function readRecord(store, w, actor, kind, id, revision) {
 /** @param {DeliberationStore} store */
 export function listProcedureResources(store, w, actor, kind, after, limit) {
   requireValue(
-    publicKinds.includes(kind) && actor.permission === 'procedure-official' && actor.workspaceId === w,
+    Object.hasOwn(publicKinds, kind) && actor.permission === 'procedure-official' && actor.workspaceId === w,
     'NOT_FOUND',
     404,
   );
   const ids = [];
   if (!store.available || !actor.caseIds?.length) return ids;
-  const storedKind = kind === 'individual-reviews' ? 'decision-proposals' : kind;
+  const storedKind = publicKinds[kind].storedKind ?? kind;
   const query =
     kind === 'cases'
       ? 'SELECT case_id AS id FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id>? AND case_id IN (SELECT value FROM json_each(?)) ORDER BY case_id'
