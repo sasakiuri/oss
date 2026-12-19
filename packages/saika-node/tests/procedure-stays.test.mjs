@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { example, procedureOffice } from './support/procedure-office.mjs';
+import { example } from './support/procedure-fixtures.mjs';
+import { procedureOffice } from './support/procedure-office.mjs';
 
 function stayOffice(t) {
   const office = procedureOffice(t);

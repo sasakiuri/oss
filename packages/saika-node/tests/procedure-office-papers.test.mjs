@@ -11,7 +11,8 @@ import { authorityPayloadDigest as digest } from '../src/procedure-validation.mj
 import { hallReleaseOrder } from '../src/records/procedures/office-hall-return.mjs';
 import { problem } from '../src/wire.mjs';
 
-import { alterRecord, example, procedureOffice } from './support/procedure-office.mjs';
+import { example } from './support/procedure-fixtures.mjs';
+import { alterRecord, procedureOffice } from './support/procedure-office.mjs';
 
 const later = (ms) => new Date(Date.now() + ms).toISOString();
 const documentRef = (digest) => ({ kind: 'DOCUMENT', digest });

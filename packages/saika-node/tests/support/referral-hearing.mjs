@@ -2,20 +2,22 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 
-import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 
 import { registerFinalsProcedure, issueFinalsDecision, verifyFinalsRemedy } from './finals-appeal.mjs';
 import { verifyManualOutcome } from './manual-outcome.mjs';
 import { startTestNode } from './node-harness.mjs';
 import { issuePanelRuling } from './panel-ruling.mjs';
-
-const example = (operation) => structuredClone(fixtures.find((item) => item.operation === operation).value.payload);
-function seal(record, field) {
-  const { [field]: _ignored, ...fields } = record;
-  record[field] = digest(fields);
-}
+import {
+  adoption,
+  attestation,
+  authorityPin,
+  example,
+  registrationApproval,
+  seal,
+  meetingAppointment,
+  meetingBundle,
+} from './procedure-fixtures.mjs';
 
 /**
  * Starts a node with an uploaded document and a filed case, then runs the referral hearing. Scenarios that build
@@ -88,54 +90,14 @@ export async function verifyReferralHearing({
   const act = actOn(caseId);
   const registrar = { ...grant, permission: 'authority-registrar' };
   const register = async (op, payload, targetId, extra = {}) => {
-    approve({
-      workspaceId,
-      meetId,
-      principalId: grant.principalId,
-      authorityId,
-      operation: op,
-      payloadDigest: digest(payload),
-      validFrom: grant.validFrom,
-      validUntil: grant.validUntil,
-      verifiedByPersonId: randomUUID(),
-      verificationMethod: 'Synthetic appointment and adoption check',
-      evidenceRefs: refs,
-      ...extra,
-    });
+    approve(registrationApproval({ workspaceId, meetId, grant, authorityId, refs }, op, payload, extra));
     return acted({ ...command(op, payload), targetId });
   };
   const { manifest } = example('ConfirmRuleManifest');
   const { policy } = example('RegisterAuthorityPolicy');
-  const { appointment } = example('RegisterOfficialAppointment');
-  const { bundle } = example('RegisterProcedureBundle');
   const doc = { ...policy.ruleRefs[0], documentDigest: refs[0].digest, verification: 'EVENT_ADOPTED' };
   saveGrants(registrar);
-  Object.assign(appointment, {
-    role: 'RTS_JURY',
-    scope,
-    validFrom: grant.validFrom,
-    validUntil: grant.validUntil,
-    appointingAuthorityId: authorityId,
-    basis: [doc],
-    instrumentRefs: refs,
-    eligibleFunctions: [
-      'ConfirmRuleManifest',
-      'RouteCase',
-      'LinkCases',
-      'FreezeCaseRecord',
-      'ConstitutePanel',
-      'DraftDecision',
-      'OpenDeliberation',
-      'RecordBallot',
-      'CloseBallot',
-      'IssueDecision',
-      'RecordDecisionNotice',
-      'RecordDecisionApplication',
-      'ConfirmDecisionApplication',
-      'ReferToExternalAuthority',
-      'CloseProcedureCase',
-    ],
-  });
+  const appointment = meetingAppointment({ scope, grant, authorityId, doc, refs });
   await register('RegisterOfficialAppointment', { appointment }, appointment.appointmentId, {
     qualificationEvidenceRefs: refs,
     compatibilityEvidenceRefs: refs,
@@ -198,38 +160,8 @@ export async function verifyReferralHearing({
     refs,
     doc,
   });
-  const finalityRule = { ...doc, clause: 'Ordinary appeal restrictions' };
-  Object.assign(bundle, {
-    scope,
-    deadlinePolicies: [],
-    publicationPolicies: [],
-    noticePolicies: [
-      {
-        policyId: policy.noticePolicyId,
-        purpose: 'DECISION_SERVICE',
-        allowedChannels: ['PERSONAL_DELIVERY'],
-        recipientSources: ['REPORTER'],
-        deadlinePolicyId: null,
-        ruleRefs: [doc],
-      },
-    ],
-    appealPolicies: [
-      {
-        policyId: policy.appealPolicyId,
-        scope,
-        ordinaryAppealAllowed: false,
-        standing: ['ATHLETE'],
-        admissibilityAuthorityPolicyId: policy.policyId,
-        meritsAuthorityPolicyId: null,
-        deadlinePolicyId: null,
-        automaticStay: 'NONE',
-        stayScopePolicyId: null,
-        correctionAuthorityPolicyId: null,
-        finalityRuleRefs: [finalityRule],
-        feePolicyRef: null,
-      },
-    ],
-  });
+  const bundle = meetingBundle(scope, doc, policy);
+  const [finalityRule] = bundle.appealPolicies[0].finalityRuleRefs;
   bundle.appealPolicies.push({
     ...bundle.appealPolicies[0],
     policyId: finalsProcedure.jury.appealPolicyId,
@@ -241,21 +173,7 @@ export async function verifyReferralHearing({
   await register('RegisterProcedureBundle', { bundle, authorityEvidence: refs }, bundle.bundleId);
   Object.assign(manifest, {
     scope,
-    jurisdiction: 'LOCAL_NON_OFFICIAL',
-    revision: '1',
-    activation: 'VERIFIED_FOR_EVENT',
-    documents: [doc],
-    adoptionEvidence: [
-      {
-        documentId: doc.documentId,
-        printing: 'One',
-        effectiveDate: grant.validFrom.slice(0, 10),
-        adoptionReference: 'Synthetic meet resolution',
-        corrigenda: 'None',
-        variations: 'None',
-        participantCategory: 'All participants',
-      },
-    ],
+    ...adoption(doc, grant.validFrom),
     authorityPolicyPins: [
       individual,
       policy,
@@ -263,25 +181,14 @@ export async function verifyReferralHearing({
       finalsProcedure.examinerPolicy,
       finalsProcedure.correction,
     ]
-      .map((p) => ({
-        policyId: p.policyId,
-        policyRevision: p.policyRevision,
-        policyDigest: digest(p),
-      }))
+      .map(authorityPin)
       .sort((a, b) => a.policyId.localeCompare(b.policyId)),
     procedureBundleDigest: bundle.bundleDigest,
     calculationBundleDigest: refs[0].digest,
     verifiedByAppointmentIds: [appointment.appointmentId],
   });
   await register('ConfirmRuleManifest', { manifest, expectedManifestRevision: '0' }, manifest.manifestId, {
-    verifierAttestations: [
-      {
-        appointmentId: appointment.appointmentId,
-        personId: appointment.personId,
-        generation: appointment.generation,
-        evidenceRefs: refs,
-      },
-    ],
+    verifierAttestations: [attestation(appointment, refs)],
   });
   const originalEditionConfirmedAt = new Date().toISOString();
   function buildProposal(caseId, routed, cut, policy, edition) {
@@ -859,18 +766,14 @@ export async function verifyReferralHearing({
     ...manifest,
     revision: '2',
     procedureBundleDigest: newBundle.bundleDigest,
-    authorityPolicyPins: [
-      ...manifest.authorityPolicyPins,
-      { policyId: specialist.policyId, policyRevision: specialist.policyRevision, policyDigest: digest(specialist) },
-    ].sort((a, b) => a.policyId.localeCompare(b.policyId)),
+    authorityPolicyPins: [...manifest.authorityPolicyPins, authorityPin(specialist)].sort((a, b) =>
+      a.policyId.localeCompare(b.policyId),
+    ),
   };
   await register('ConfirmRuleManifest', { manifest: updated, expectedManifestRevision: '1' }, updated.manifestId, {
     verifierAttestations: [
       {
-        appointmentId: appointment.appointmentId,
-        personId: appointment.personId,
-        generation: appointment.generation,
-        evidenceRefs: refs,
+        ...attestation(appointment, refs),
         ruleChangeReview: {
           previousManifestDigest: digest(manifest),
           proposedManifestDigest: digest(updated),

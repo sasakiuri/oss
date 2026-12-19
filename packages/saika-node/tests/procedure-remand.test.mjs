@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { alterRecord, example, procedureOffice, seal } from './support/procedure-office.mjs';
+import { example, seal } from './support/procedure-fixtures.mjs';
+import { alterRecord, procedureOffice } from './support/procedure-office.mjs';
 
 /**
  * A meet whose ordinary appeal from an individual ruling is admitted by an examiner and decided on the merits by

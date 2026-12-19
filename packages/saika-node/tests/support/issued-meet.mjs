@@ -29,7 +29,8 @@ import {
 } from '../../src/procedure-validation.mjs';
 
 import { archiveLedger } from './archive-cli.mjs';
-import { example, officialFunctions, procedureOffice, seal } from './procedure-office.mjs';
+import { example, seal } from './procedure-fixtures.mjs';
+import { officialFunctions, procedureOffice } from './procedure-office.mjs';
 import { testDirectory } from './work-dir.mjs';
 
 const sha256 = (/** @type {Buffer} */ bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
