@@ -96,7 +96,7 @@ export class ChampionshipService {
     const def = this.competitionTypes.get(input.eventType);
     const round = Round.create(def.config.name);
     const existingEvents = this.events.findByChampionshipId(input.championshipId);
-    const sortOrder = existingEvents.length;
+    const sortOrder = existingEvents.reduce((next, event) => Math.max(next, event.sortOrder + 1), 0);
     const event = Event.create(
       id,
       championshipId,
