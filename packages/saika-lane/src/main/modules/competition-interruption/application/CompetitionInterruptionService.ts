@@ -183,7 +183,9 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     // Save the hold before the timer snapshot, so an interrupted write cannot restart the clock.
     this.repository.save(record);
     this.timerService.stop();
-    await this.competitionRepository.save(competition.replaceTimer(captured, record.capturedTotalSeconds));
+    if (competition.canUpdateTimer()) {
+      await this.competitionRepository.save(competition.replaceTimer(captured, record.capturedTotalSeconds));
+    }
     if (!verified && !openCase) {
       // The official receives a capture, never an automatically awarded duration.
       getLogger().warn(
