@@ -18,33 +18,43 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
 /**
  * @typedef {import('./auth.mjs').Principal} Principal
  * @typedef {import('./node-store.mjs').App} App
- * @typedef {any} Command A command validated by readCommand.
+ * @typedef {import('@sasakiuri/saika-protocol/v3').Command} Command
+ * @typedef {Command['operation']} Operation
  * @typedef {ReturnType<typeof resourceRef>} ResourceRef
- *
+ */
+/**
+ * @template {Operation} K
+ * @typedef {Extract<Command,{operation:K}>} CommandFor
+ */
+/**
+ * @template {Operation} K
  * @typedef {object} Preparation Asynchronous work before a command's first execution, outside the transaction.
- * @property {(cmd: Command) => boolean} [when] Prepare only these commands.
- * @property {(app: App, principal: Principal, cmd: Command) => Promise<any>} run Its value is passed to `handle`.
+ * @property {(cmd: CommandFor<K>) => boolean} [when] Prepare only these commands.
+ * @property {(app: App, principal: Principal, cmd: CommandFor<K>) => Promise<any>} run Its value is passed to `handle`.
  * @property {readonly string[]} rebind Principal fields that must be unchanged when the command executes.
  * @property {string} refusal 403 code when they changed.
  * @property {boolean} [recheckCapability] The current principal must still be offered the command.
- *
+ */
+/**
+ * @template {Operation} K
  * @typedef {object} CommandSpec
- * @property {(app: App, actor: Principal, cmd: Command, bytes: Buffer, prepared?: any) => ResourceRef} handle
+ * @property {(app: App, actor: Principal, cmd: CommandFor<K>, bytes: Buffer, prepared?: any) => ResourceRef} handle
  *   Executes the command in its transaction and returns the result reference.
- * @property {(app: App, principal: Principal, cmd: Command) => any} [measure] Runs before the transaction on each
+ * @property {(app: App, principal: Principal, cmd: CommandFor<K>) => any} [measure] Runs before the transaction on each
  *   execution; its value is passed to `handle`.
- * @property {Preparation} [prepare]
+ * @property {Preparation<K>} [prepare]
  * @property {(app: App, principal: Principal, grants: any[]) => void} [enrollmentGrants] Runs under the enrollment
  *   lock on the stored grants and throws to refuse the command; `handle` receives the grants.
  * @property {PublicationDependency} [reviewsPublications] The dependency of current result publications that the
  *   command may change; they are reviewed after it commits. Default: the role's.
  * @property {readonly string[]} [batch] Requests are filed together in grouped transactions; these principal fields
  *   must be unchanged when each is filed.
- * @property {(venue: any, cmd: Command, ref: ResourceRef) => void} [replicate] Sends the filing to the venues.
+ * @property {(venue: any, cmd: CommandFor<K>, ref: ResourceRef) => void} [replicate] Sends the filing to the venues.
  * @property {(app: App) => void} [afterCommit]
  * @property {(app: App, principal: Principal, result: any) => void} [resultAccess] Throws when the principal may no
  *   longer read the recorded result's resource.
- *
+ */
+/**
  * @typedef {object} ResourceSpec
  * @property {(app: App, principal: Principal, after: string | null, limit: number, caseId: string | null) => string[]} list
  * @property {(app: App, principal: Principal, id: string, revision?: string) => any} get
@@ -58,7 +68,7 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
  * @property {boolean} [resultGrant]
  * @property {boolean} [localApprovals]
  * @property {boolean} [localFiling]
- * @property {Readonly<Record<string, CommandSpec>>} commands
+ * @property {{ readonly [K in Operation]?:CommandSpec<K> }} commands
  * @property {(app: App, principal: Principal, operations: string[]) => string[]} [available]
  * @property {Readonly<Record<string, ResourceSpec>>} resources
  * @property {PublicationDependency} [reviewsPublications] The default of its commands.
@@ -166,7 +176,7 @@ const resultCertificationResources = Object.fromEntries(
 /** The result official's grant must be unchanged when a certification command executes. */
 const recheckResultGrant = (app, principal, grants) => app.certification.checkGrant(principal, grants);
 
-/** @type {CommandSpec} */
+/** @satisfies {CommandSpec<'ApproveCandidate'|'IssuePreliminaryResults'|'CertifyFinalResults'>} */
 const certify = {
   handle: (app, actor, cmd, bytes, grants) => app.certification.apply(actor, cmd, bytes, grants),
   enrollmentGrants: recheckResultGrant,
@@ -190,12 +200,12 @@ const authorityResource = (kind, revisions = true) => ({
     : {}),
 });
 
-/** @type {CommandSpec} */
+/** @satisfies {CommandSpec<'ConfirmRuleManifest'|'RegisterAuthorityPolicy'|'RegisterProcedureBundle'|'RegisterOfficialAppointment'|'EndOfficialAppointment'|'RecordDelegation'>} */
 const registerAuthority = {
   handle: (app, actor, cmd, bytes) => app.authority.apply(app.config.workspaceId, actor, cmd, bytes),
 };
 
-/** @type {CommandSpec} */
+/** @satisfies {CommandSpec<keyof typeof procedureOperations>} */
 const deliberate = {
   handle: (app, actor, cmd, bytes) => app.deliberations.apply(app.config.workspaceId, actor, cmd, bytes),
   resultAccess(app, principal, result) {
@@ -213,13 +223,13 @@ const deliberationResource = (kind, revisions = false) => ({
     : {}),
 });
 
-/** @type {CommandSpec} */
+/** @satisfies {CommandSpec<'HoldEvidence'|'ReleaseEvidenceHold'>} */
 const holdEvidence = {
   handle: (app, actor, cmd, bytes) => app.blobs.holds.apply(actor, cmd, bytes, app.blobs),
   resultAccess: (app, principal, result) => app.blobs.holds.get(principal, result.targetId),
 };
 
-/** @type {CommandSpec} */
+/** @satisfies {CommandSpec<'GenerateOfficialsReport'|'RecordReportDispatch'>} */
 const fileReport = {
   handle: (app, actor, cmd) =>
     cmd.operation === 'GenerateOfficialsReport' ? app.reports.generate(actor, cmd) : app.reports.dispatch(actor, cmd),
@@ -234,12 +244,12 @@ const reportResource = (kind) => ({
   get: (app, principal, id) => app.reports.get(principal, kind, id),
 });
 
-/** @type {(venue: any, cmd: Command) => void} */
+/** @type {(venue: any, cmd: CommandFor<'RecordCaseReceipt'|'RecordAppealReceipt'>) => void} */
 const replicateReceipt = (venue, cmd) => venue.replicateReceipt(cmd.payload.caseId);
 /** @type {(venue: any, cmd: Command, ref: ResourceRef) => void} */
 const replicateEntry = (venue, _cmd, ref) => venue.replicateEntry(ref.id);
 
-/** @type {CommandSpec} */
+/** @satisfies {CommandSpec<'RecordPartySubmission'|'RecordExternalDecisionEvidence'>} */
 const appendCaseEntry = {
   handle: (app, actor, cmd, bytes) => app.entries.append(app.config.workspaceId, actor, cmd, bytes),
   replicate: replicateEntry,
@@ -256,7 +266,7 @@ const issuingOperations = [
 ];
 
 /** @type {Readonly<Record<string, RoleSpec>>} */
-export const roles = Object.freeze({
+const definitions = {
   'publication-reader': { terms: noTerms, commands: {}, resources: {} },
   'result-reviewer': {
     terms: resultOfficialTerms,
@@ -645,7 +655,8 @@ export const roles = Object.freeze({
       },
     },
   },
-});
+};
+export const roles = Object.freeze(definitions);
 
 // A rejected archive import records its problem without a result reference; its job is the command target.
 function archivedJobAccess(app, principal, result) {
@@ -663,12 +674,17 @@ export function roleOf(permission) {
 
 /**
  * @param {string} permission
- * @param {string} operation
- * @returns {CommandSpec | undefined}
+ * @template {string} K
+ * @param {K} operation
+ * @returns {CommandSpec<Extract<Operation,K>> | undefined}
  */
 export function commandOf(permission, operation) {
   const commands = roleOf(permission)?.commands;
-  return commands && Object.hasOwn(commands, operation) ? commands[operation] : undefined;
+  if (!commands || !Object.hasOwn(commands, operation)) return undefined;
+  // The runtime key is checked above. The mapped type ties that key to its own validated command.
+  return /** @type {CommandSpec<Extract<Operation,K>>} */ (
+    /** @type {unknown} */ (commands[/** @type {Operation} */ (operation)])
+  );
 }
 
 /**
