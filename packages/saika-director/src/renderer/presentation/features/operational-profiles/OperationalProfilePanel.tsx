@@ -1,10 +1,10 @@
 import type { OperationalProfileMode } from '@/shared/ipc/contracts';
 
+import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.schema';
+import { OperationalModeSelect } from '../shared/common/OperationalModeSelect';
 import { Button } from '../shared/common/Button';
 import { OperationalTemplatePanel } from './OperationalTemplatePanel';
 import { useOperationalProfile } from './useOperationalProfile';
-
-const defaultModes: OperationalProfileMode[] = ['DISABLED', 'ADVISORY', 'REQUIRED'];
 
 interface OperationalProfilePanelProps {
   competitionId: string;
@@ -23,7 +23,7 @@ function OperationalProfileEditor({ competitionId, onApplied }: OperationalProfi
       Object.fromEntries(
         preview.changes.map((change) => [
           change.id,
-          (change.supportedModes ?? defaultModes).includes(mode) ? mode : change.after,
+          (change.supportedModes ?? OPERATIONAL_MODES).includes(mode) ? mode : change.after,
         ]),
       ),
     );
@@ -95,20 +95,13 @@ function OperationalProfileEditor({ competitionId, onApplied }: OperationalProfi
                   <td>{change.scope === 'DIRECTOR' ? 'All competitions' : 'This competition'}</td>
                   <td>{change.before}</td>
                   <td>
-                    <select
+                    <OperationalModeSelect
+                      modes={change.supportedModes}
                       aria-label={`${change.label} mode`}
                       className="border border-vscode-border bg-vscode-input p-1"
                       value={change.after}
-                      onChange={(event) =>
-                        choose({ ...modes, [change.id]: event.target.value as OperationalProfileMode })
-                      }
-                    >
-                      {(change.supportedModes ?? defaultModes).map((mode) => (
-                        <option key={mode} value={mode}>
-                          {mode === 'ADVISORY' ? 'Advisory' : mode === 'REQUIRED' ? 'Required' : 'Disabled'}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(mode) => choose({ ...modes, [change.id]: mode })}
+                    />
                   </td>
                 </tr>
               ))}

@@ -1,3 +1,4 @@
+import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.schema';
 import { useState } from 'react';
 
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
@@ -40,7 +41,7 @@ export function useOperationalTemplates(
     !!selected &&
     Object.entries(selected.modes).every(([id, mode]) => {
       const setting = settings.find((item) => item.id === id);
-      return !!setting && (setting.supportedModes ?? ['DISABLED', 'ADVISORY', 'REQUIRED']).includes(mode);
+      return !!setting && (setting.supportedModes ?? OPERATIONAL_MODES).includes(mode);
     });
   const canSave = !!templates && !!settings && name.trim().length > 0 && Object.keys(modes).length > 0;
   const select = (id: string) => {

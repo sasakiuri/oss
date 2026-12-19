@@ -1,4 +1,4 @@
-import type { EstInspectionStartSettingsDto } from '@/shared/ipc/contracts';
+import { OperationalModeSelect, advisoryFirstModes } from '../shared/common/OperationalModeSelect';
 
 import { Button } from '../shared/common/Button';
 
@@ -38,15 +38,12 @@ export function EstInspectionStartPanel({
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-xs">
               Inspection policy
-              <select
+              <OperationalModeSelect
+                modes={advisoryFirstModes}
                 className={inputClass}
                 value={settings.mode}
-                onChange={(event) => update({ mode: event.target.value as EstInspectionStartSettingsDto['mode'] })}
-              >
-                <option value="ADVISORY">Advisory</option>
-                <option value="REQUIRED">Required</option>
-                <option value="DISABLED">Disabled</option>
-              </select>
+                onChange={(mode) => update({ mode })}
+              />
             </label>
             <label className="text-xs">
               Inspection championship

@@ -1,7 +1,7 @@
 import { CheckCircle2, ClipboardCheck, RefreshCw, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import type { RelayStartSettingsDto } from '@/shared/ipc/contracts';
+import { OperationalModeSelect, advisoryFirstModes } from '../shared/common/OperationalModeSelect';
 
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
@@ -66,16 +66,13 @@ export function RelayReadinessPanel({
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs text-vscode-text-muted">
           Relay start checks
-          <select
+          <OperationalModeSelect
+            modes={advisoryFirstModes}
             className={blockInputClass}
             value={mode}
             disabled={!startSettings || savingKey !== null}
-            onChange={(event) => setMode(event.target.value as RelayStartSettingsDto['mode'])}
-          >
-            <option value="ADVISORY">Advisory</option>
-            <option value="REQUIRED">Required</option>
-            <option value="DISABLED">Disabled</option>
-          </select>
+            onChange={setMode}
+          />
         </label>
         <Button
           size="sm"

@@ -1,4 +1,4 @@
-import type { BackupCaptureReadinessSettings } from '@/shared/ipc/contracts';
+import { OperationalModeSelect } from '../shared/common/OperationalModeSelect';
 
 import { Button } from '../shared/common/Button';
 
@@ -36,16 +36,12 @@ export function BackupCaptureReadinessPanel({ competitionId, refreshSignal }: Ba
         <fieldset disabled={busy} className="space-y-3">
           <label className="block">
             Backup check mode
-            <select
+            <OperationalModeSelect
               aria-label="Backup check mode"
               value={draft.mode}
-              onChange={(event) => update({ mode: event.target.value as BackupCaptureReadinessSettings['mode'] })}
+              onChange={(mode) => update({ mode })}
               className="ml-2 border border-vscode-border bg-vscode-input p-1"
-            >
-              <option value="DISABLED">Disabled</option>
-              <option value="ADVISORY">Advisory</option>
-              <option value="REQUIRED">Required</option>
-            </select>
+            />
           </label>
           <label className="block">
             Independent backup source
