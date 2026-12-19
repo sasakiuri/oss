@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, sha256Digest } from '@/main/domain/guards';
 
 export type FinalPlacementReviewEntryType = 'REVIEW' | 'REVOCATION';
@@ -19,41 +20,44 @@ export interface CreateFinalPlacementReviewProps {
   placingReturnId?: string;
 }
 
+interface FinalPlacementReviewEntryFields {
+  readonly id: string;
+  readonly eventId: string;
+  readonly type: FinalPlacementReviewEntryType;
+  readonly scoringRevision: string;
+  readonly placements: readonly FinalPlacementAssignment[];
+  readonly ruleReference: string;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly recordedAt: Date;
+  readonly reversesReviewId: string | null;
+  readonly placingReturnId: string | null;
+}
+
 /** Immutable Final placement review or a linked revocation in an append-only event stream. */
-export class FinalPlacementReviewEntry {
-  private constructor(
-    readonly id: string,
-    readonly eventId: string,
-    readonly type: FinalPlacementReviewEntryType,
-    readonly scoringRevision: string,
-    readonly placements: readonly FinalPlacementAssignment[],
-    readonly ruleReference: string,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-    readonly reversesReviewId: string | null,
-    readonly placingReturnId: string | null,
-  ) {
-    for (const placement of placements) Object.freeze(placement);
-    Object.freeze(this.placements);
-    Object.freeze(this);
+export class FinalPlacementReviewEntry extends frozenRecord<FinalPlacementReviewEntryFields>() {
+  private constructor(fields: FinalPlacementReviewEntryFields) {
+    super({
+      ...fields,
+      placements: Object.freeze(fields.placements.map((placement) => Object.freeze({ ...placement }))),
+    });
   }
 
   static createReview(props: CreateFinalPlacementReviewProps): FinalPlacementReviewEntry {
     validateReview(props);
-    return new FinalPlacementReviewEntry(
-      crypto.randomUUID(),
-      props.eventId.trim(),
-      'REVIEW',
-      props.scoringRevision,
-      props.placements.map((placement) => ({ ...placement })),
-      props.ruleReference.trim(),
-      props.statement.trim(),
-      props.officialName.trim(),
-      validDate(props.recordedAt),
-      null,
-      props.placingReturnId ?? null,
-    );
+    return new FinalPlacementReviewEntry({
+      id: crypto.randomUUID(),
+      eventId: props.eventId.trim(),
+      type: 'REVIEW',
+      scoringRevision: props.scoringRevision,
+      placements: props.placements,
+      ruleReference: props.ruleReference.trim(),
+      statement: props.statement.trim(),
+      officialName: props.officialName.trim(),
+      recordedAt: validDate(props.recordedAt),
+      reversesReviewId: null,
+      placingReturnId: props.placingReturnId ?? null,
+    });
   }
 
   static createRevocation(
@@ -64,47 +68,35 @@ export class FinalPlacementReviewEntry {
     requiredText(props.ruleReference, 'ruleReference');
     requiredText(props.reason, 'reason');
     requiredText(props.officialName, 'officialName');
-    return new FinalPlacementReviewEntry(
-      crypto.randomUUID(),
-      review.eventId,
-      'REVOCATION',
-      review.scoringRevision,
-      review.placements.map((placement) => ({ ...placement })),
-      props.ruleReference.trim(),
-      props.reason.trim(),
-      props.officialName.trim(),
-      validDate(props.recordedAt),
-      review.id,
-      review.placingReturnId,
-    );
+    return new FinalPlacementReviewEntry({
+      id: crypto.randomUUID(),
+      eventId: review.eventId,
+      type: 'REVOCATION',
+      scoringRevision: review.scoringRevision,
+      placements: review.placements,
+      ruleReference: props.ruleReference.trim(),
+      statement: props.reason.trim(),
+      officialName: props.officialName.trim(),
+      recordedAt: validDate(props.recordedAt),
+      reversesReviewId: review.id,
+      placingReturnId: review.placingReturnId,
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    eventId: string;
-    type: FinalPlacementReviewEntryType;
-    scoringRevision: string;
-    placements: readonly FinalPlacementAssignment[];
-    ruleReference: string;
-    statement: string;
-    officialName: string;
-    recordedAt: Date;
-    reversesReviewId: string | null;
-    placingReturnId: string | null;
-  }): FinalPlacementReviewEntry {
-    return new FinalPlacementReviewEntry(
-      props.id,
-      props.eventId,
-      props.type,
-      props.scoringRevision,
-      props.placements.map((placement) => ({ ...placement })),
-      props.ruleReference,
-      props.statement,
-      props.officialName,
-      new Date(props.recordedAt.getTime()),
-      props.reversesReviewId,
-      props.placingReturnId,
-    );
+  static reconstruct(props: FinalPlacementReviewEntryFields): FinalPlacementReviewEntry {
+    return new FinalPlacementReviewEntry({
+      id: props.id,
+      eventId: props.eventId,
+      type: props.type,
+      scoringRevision: props.scoringRevision,
+      placements: props.placements,
+      ruleReference: props.ruleReference,
+      statement: props.statement,
+      officialName: props.officialName,
+      recordedAt: new Date(props.recordedAt.getTime()),
+      reversesReviewId: props.reversesReviewId,
+      placingReturnId: props.placingReturnId,
+    });
   }
 }
 

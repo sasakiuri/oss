@@ -4,18 +4,19 @@ import { EST_INSPECTION_OUTCOMES } from '@/shared/ipc/contracts/estChampionshipI
 
 export type EstInspectionOutcome = (typeof EST_INSPECTION_OUTCOMES)[number];
 
-export class EstInspectionPlan {
-  private constructor(
-    readonly id: string,
-    readonly championshipId: string,
-    readonly versionNumber: number,
-    readonly targetIdentifiers: readonly string[],
-    readonly methodStatement: string,
-    readonly createdBy: string,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this.targetIdentifiers);
-    Object.freeze(this);
+interface EstInspectionPlanFields {
+  readonly id: string;
+  readonly championshipId: string;
+  readonly versionNumber: number;
+  readonly targetIdentifiers: readonly string[];
+  readonly methodStatement: string;
+  readonly createdBy: string;
+  readonly createdAt: Date;
+}
+
+export class EstInspectionPlan extends frozenRecord<EstInspectionPlanFields>() {
+  private constructor(fields: EstInspectionPlanFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -34,18 +35,18 @@ export class EstInspectionPlan {
       ...new Set(props.targetIdentifiers.map((value) => requiredText(value, 'targetIdentifier'))),
     ];
     if (targetIdentifiers.length === 0) throw new Error('At least one EST target must be included in the plan');
-    return new EstInspectionPlan(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.championshipId, 'championshipId'),
-      props.versionNumber,
-      targetIdentifiers,
-      requiredText(props.methodStatement, 'methodStatement'),
-      requiredText(props.createdBy, 'createdBy'),
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-    );
+    return new EstInspectionPlan({
+      id: props.id ?? crypto.randomUUID(),
+      championshipId: requiredText(props.championshipId, 'championshipId'),
+      versionNumber: props.versionNumber,
+      targetIdentifiers: Object.freeze(targetIdentifiers),
+      methodStatement: requiredText(props.methodStatement, 'methodStatement'),
+      createdBy: requiredText(props.createdBy, 'createdBy'),
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+    });
   }
 
-  static reconstruct(props: Parameters<typeof EstInspectionPlan.create>[0] & { id: string; createdAt: Date }) {
+  static reconstruct(props: EstInspectionPlanFields) {
     return EstInspectionPlan.create(props);
   }
 }
