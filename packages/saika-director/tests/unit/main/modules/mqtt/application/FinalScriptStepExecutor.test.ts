@@ -6,7 +6,7 @@ import {
   type FinalScriptStepExecutionInput,
   type FinalScriptStepExecutionPort,
 } from '@/main/modules/mqtt/application/FinalScriptStepExecutor';
-import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
+import type { RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const RUN_ID = '22222222-2222-4222-8222-222222222222';
@@ -14,7 +14,7 @@ const CONFIRMATION_ID = '33333333-3333-4333-8333-333333333333';
 const DECLARATION_ID = '55555555-5555-4555-8555-555555555555';
 const EVENT_ID = '66666666-6666-4666-8666-666666666666';
 
-function input(step: FinalOperationScriptStepDto): FinalScriptStepExecutionInput {
+function input(step: RuleCommandScriptStep): FinalScriptStepExecutionInput {
   return {
     competitionId: COMPETITION_ID,
     runId: RUN_ID,
@@ -42,7 +42,7 @@ function port(): FinalScriptStepExecutionPort {
   };
 }
 
-function step(effect: FinalOperationScriptStepDto['effect']): FinalOperationScriptStepDto {
+function step(effect: RuleCommandScriptStep['effect']): RuleCommandScriptStep {
   return {
     id: 'final.step',
     actor: 'CRO',
@@ -172,6 +172,7 @@ describe('executeFinalScriptStep', () => {
       purpose: 'MATCH',
       participantSelection: 'OFFICIAL_SELECTED',
       requiredParticipantCount: 2,
+      target: { stageId: 'FINAL_SERIES', stageIndex: 1, seriesIndex: 3 },
       programId: 'RFPM_FINAL_MATCH_4',
       shotsPerParticipant: 5,
     });
@@ -181,6 +182,8 @@ describe('executeFinalScriptStep', () => {
       participantSelection: 'TIED_ONLY',
       programId: 'RFPM_FINAL_SHOOT_OFF_4',
       shotsPerParticipant: 5,
+      participantExecution: 'SEQUENTIAL',
+      participantOrder: 'FINAL_START_NUMBER_ASCENDING',
     });
     const lane = '77777777-7777-4777-8777-777777777777';
 

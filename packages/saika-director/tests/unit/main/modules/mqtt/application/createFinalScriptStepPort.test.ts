@@ -10,7 +10,7 @@ import {
 } from '@/main/modules/mqtt/application/createFinalScriptStepPort';
 import type { CommandExecutionResult } from '@/main/modules/mqtt/application/DirectorMqttTypes';
 import { competitionTypeFromRulePack, RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID } from '@/shared/competitionTypes';
-import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
+import type { RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_COMPETITION_ID = '99999999-9999-4999-8999-999999999999';
@@ -44,7 +44,7 @@ function commandResult(
   return { commandId: `${action}-command`, action, success, lanes } as CommandExecutionResult;
 }
 
-function step(effect: FinalOperationScriptStepDto['effect'], id = 'final.step'): FinalOperationScriptStepDto {
+function step(effect: RuleCommandScriptStep['effect'], id = 'final.step'): RuleCommandScriptStep {
   return {
     id,
     actor: 'CRO',
@@ -61,8 +61,10 @@ function seriesTarget(stageIndex: number, seriesIndex: number) {
 }
 
 function timedTargetStep(
-  effect: Partial<Extract<FinalOperationScriptStepDto['effect'], { type: 'RUN_TIMED_TARGET' }>> = {},
-): FinalOperationScriptStepDto {
+  effect: Partial<
+    Extract<RuleCommandScriptStep['effect'], { type: 'RUN_TIMED_TARGET'; purpose: 'MATCH' | 'SIGHTING' }>
+  > = {},
+): RuleCommandScriptStep {
   return step({
     type: 'RUN_TIMED_TARGET',
     purpose: 'MATCH',
@@ -394,7 +396,9 @@ describe('createFinalScriptStepPort timed-target series', () => {
   it('rejects a series step without a configured MATCH series target', async () => {
     const { port, mqttService } = setup({ competitionTypeId: 'P25_FINAL', phase: 'MATCH' });
 
-    await expect(port.runTimedTarget(timedTargetStep({ target: undefined }), [], [])).rejects.toThrow(
+    const missingTarget = timedTargetStep();
+    Object.assign(missingTarget.effect, { target: undefined });
+    await expect(port.runTimedTarget(missingTarget, [], [])).rejects.toThrow(
       'Final step final.step has no timed-target series target',
     );
     await expect(port.runTimedTarget(timedTargetStep({ target: seriesTarget(0, 0) }), [], [])).rejects.toThrow(
@@ -598,24 +602,31 @@ describe('createFinalScriptStepPort timed-target series', () => {
 
 describe('createFinalScriptStepPort timed-target shoot-off', () => {
   const shootOffStep = (
-    execution: Partial<Extract<FinalOperationScriptStepDto['effect'], { type: 'RUN_TIMED_TARGET' }>> = {},
+    execution: Partial<
+      Extract<RuleCommandScriptStep['effect'], { type: 'RUN_TIMED_TARGET'; purpose: 'SHOOT_OFF' }>
+    > = {},
   ) =>
-    timedTargetStep({
+    step({
+      type: 'RUN_TIMED_TARGET',
       purpose: 'SHOOT_OFF',
       participantSelection: 'TIED_ONLY',
       programId: 'P25_FINAL_SHOOT_OFF_RAPID_3_7',
-      target: undefined,
+      shotsPerParticipant: 5,
       participantExecution: 'SEQUENTIAL',
-      participantOrder: 'FINAL_START_NUMBER_ASCENDING',
+      ...(execution.participantExecution === 'SIMULTANEOUS'
+        ? {}
+        : { participantOrder: 'FINAL_START_NUMBER_ASCENDING' as const }),
       ...execution,
     });
 
   it('requires a participant execution mode and at least two distinct Lanes', async () => {
     const { port, mqttService } = setup({ competitionTypeId: 'P25_FINAL', phase: 'MATCH_COMPLETE' });
 
-    await expect(
-      port.runTimedTarget(shootOffStep({ participantExecution: undefined }), [], [LANE_A, LANE_B]),
-    ).rejects.toThrow('Final step final.step has no shoot-off participant execution mode');
+    const missingExecution = shootOffStep();
+    Object.assign(missingExecution.effect, { participantExecution: undefined });
+    await expect(port.runTimedTarget(missingExecution, [], [LANE_A, LANE_B])).rejects.toThrow(
+      'Final step final.step has no shoot-off participant execution mode',
+    );
     await expect(port.runTimedTarget(shootOffStep(), [], [LANE_A, LANE_A])).rejects.toThrow(
       'Timed-target shoot-off requires at least two Lanes',
     );
@@ -666,11 +677,7 @@ describe('createFinalScriptStepPort timed-target shoot-off', () => {
   it('keeps the selected order for a simultaneous shoot-off', async () => {
     const { port, mqttService } = setup({ competitionTypeId: 'P25_FINAL', phase: 'MATCH_COMPLETE' });
 
-    await port.runTimedTarget(
-      shootOffStep({ participantExecution: 'SIMULTANEOUS', participantOrder: undefined }),
-      [],
-      [LANE_B, LANE_A],
-    );
+    await port.runTimedTarget(shootOffStep({ participantExecution: 'SIMULTANEOUS' }), [], [LANE_B, LANE_A]);
 
     expect(mqttService.startShootOff).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
