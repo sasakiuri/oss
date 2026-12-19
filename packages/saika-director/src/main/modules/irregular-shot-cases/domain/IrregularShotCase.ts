@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
 import type { CaseEntryType } from '@/shared/caseLifecycle';
@@ -116,27 +117,29 @@ function defaultRuleReference(kind: IrregularShotKind): string {
   }
 }
 
-export class IrregularShotEvidence {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly relation: IrregularShotEvidenceRelation,
-    readonly observationId: string,
-    readonly shotId: string,
-    readonly laneId: string,
-    readonly sessionId: string,
-    readonly stageIndex: number,
-    readonly seriesIndex: number,
-    readonly shotNumberInSeries: number,
-    readonly mode: 'SIGHTING' | 'MATCH',
-    readonly effectiveScoreX10: number,
-    readonly firedAt: Date,
-    readonly receivedAt: Date,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+interface IrregularShotEvidenceFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly relation: IrregularShotEvidenceRelation;
+  readonly observationId: string;
+  readonly shotId: string;
+  readonly laneId: string;
+  readonly sessionId: string;
+  readonly stageIndex: number;
+  readonly seriesIndex: number;
+  readonly shotNumberInSeries: number;
+  readonly mode: 'SIGHTING' | 'MATCH';
+  readonly effectiveScoreX10: number;
+  readonly firedAt: Date;
+  readonly receivedAt: Date;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly recordedAt: Date;
+}
+
+export class IrregularShotEvidence extends frozenRecord<IrregularShotEvidenceFields>() {
+  private constructor(fields: IrregularShotEvidenceFields) {
+    super(fields);
   }
 
   static fromObservation(props: {
@@ -151,65 +154,47 @@ export class IrregularShotEvidence {
     if (!IRREGULAR_SHOT_EVIDENCE_RELATIONS.includes(props.relation)) {
       throw new Error('Irregular shot evidence relation is invalid');
     }
-    return new IrregularShotEvidence(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.relation,
-      props.observation.id,
-      props.observation.shotId,
-      props.observation.laneId,
-      props.observation.sessionId,
-      props.observation.stageIndex,
-      props.observation.seriesIndex,
-      props.observation.shotNumberInSeries,
-      props.observation.mode,
-      props.observation.effectiveScoreX10,
-      props.observation.firedAt,
-      props.observation.receivedAt,
-      optionalText(props.statement) ?? 'Observation linked as case evidence',
-      requiredText(props.officialName, 'officialName'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+    return new IrregularShotEvidence({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      relation: props.relation,
+      observationId: props.observation.id,
+      shotId: props.observation.shotId,
+      laneId: props.observation.laneId,
+      sessionId: props.observation.sessionId,
+      stageIndex: props.observation.stageIndex,
+      seriesIndex: props.observation.seriesIndex,
+      shotNumberInSeries: props.observation.shotNumberInSeries,
+      mode: props.observation.mode,
+      effectiveScoreX10: props.observation.effectiveScoreX10,
+      firedAt: props.observation.firedAt,
+      receivedAt: props.observation.receivedAt,
+      statement: optionalText(props.statement) ?? 'Observation linked as case evidence',
+      officialName: requiredText(props.officialName, 'officialName'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    caseId: string;
-    relation: IrregularShotEvidenceRelation;
-    observationId: string;
-    shotId: string;
-    laneId: string;
-    sessionId: string;
-    stageIndex: number;
-    seriesIndex: number;
-    shotNumberInSeries: number;
-    mode: 'SIGHTING' | 'MATCH';
-    effectiveScoreX10: number;
-    firedAt: Date;
-    receivedAt: Date;
-    statement: string;
-    officialName: string;
-    recordedAt: Date;
-  }): IrregularShotEvidence {
-    return new IrregularShotEvidence(
-      props.id,
-      props.caseId,
-      props.relation,
-      props.observationId,
-      props.shotId,
-      props.laneId,
-      props.sessionId,
-      props.stageIndex,
-      props.seriesIndex,
-      props.shotNumberInSeries,
-      props.mode,
-      props.effectiveScoreX10,
-      validDate(props.firedAt, 'firedAt'),
-      validDate(props.receivedAt, 'receivedAt'),
-      props.statement,
-      props.officialName,
-      validDate(props.recordedAt, 'recordedAt'),
-    );
+  static reconstruct(props: IrregularShotEvidenceFields): IrregularShotEvidence {
+    return new IrregularShotEvidence({
+      id: props.id,
+      caseId: props.caseId,
+      relation: props.relation,
+      observationId: props.observationId,
+      shotId: props.shotId,
+      laneId: props.laneId,
+      sessionId: props.sessionId,
+      stageIndex: props.stageIndex,
+      seriesIndex: props.seriesIndex,
+      shotNumberInSeries: props.shotNumberInSeries,
+      mode: props.mode,
+      effectiveScoreX10: props.effectiveScoreX10,
+      firedAt: validDate(props.firedAt, 'firedAt'),
+      receivedAt: validDate(props.receivedAt, 'receivedAt'),
+      statement: props.statement,
+      officialName: props.officialName,
+      recordedAt: validDate(props.recordedAt, 'recordedAt'),
+    });
   }
 }
 

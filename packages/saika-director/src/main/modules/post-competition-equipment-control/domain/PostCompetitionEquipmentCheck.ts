@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
   EQUIPMENT_CONTROL_SELECTION_BASES,
@@ -11,27 +12,28 @@ export type EquipmentControlOutcome = (typeof EQUIPMENT_CONTROL_OUTCOMES)[number
 export type EquipmentControlConfirmationRole =
   'EQUIPMENT_CONTROL_JURY_CHAIR' | 'EQUIPMENT_CONTROL_JURY_MEMBER' | 'COMPETITION_JURY_MEMBER';
 
-export class PostCompetitionEquipmentCheck {
-  private constructor(
-    readonly id: string,
-    readonly championshipId: string,
-    readonly eventId: string,
-    readonly eventName: string,
-    readonly eventType: string,
-    readonly round: string,
-    readonly participantId: string,
-    readonly athleteName: string,
-    readonly startNumber: string | null,
-    readonly gender: string,
-    readonly selectionBasis: EquipmentControlSelectionBasis,
-    readonly selectionStatement: string,
-    readonly selectedBy: string,
-    readonly selectedAt: Date,
-    readonly recordedAt: Date,
-    readonly ruleReferences: readonly string[],
-  ) {
-    Object.freeze(this.ruleReferences);
-    Object.freeze(this);
+interface PostCompetitionEquipmentCheckFields {
+  readonly id: string;
+  readonly championshipId: string;
+  readonly eventId: string;
+  readonly eventName: string;
+  readonly eventType: string;
+  readonly round: string;
+  readonly participantId: string;
+  readonly athleteName: string;
+  readonly startNumber: string | null;
+  readonly gender: string;
+  readonly selectionBasis: EquipmentControlSelectionBasis;
+  readonly selectionStatement: string;
+  readonly selectedBy: string;
+  readonly selectedAt: Date;
+  readonly recordedAt: Date;
+  readonly ruleReferences: readonly string[];
+}
+
+export class PostCompetitionEquipmentCheck extends frozenRecord<PostCompetitionEquipmentCheckFields>() {
+  private constructor(fields: PostCompetitionEquipmentCheckFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -62,24 +64,24 @@ export class PostCompetitionEquipmentCheck {
     if (ruleReferences.join('|') !== expectedReferences.join('|')) {
       throw new Error('ruleReferences do not match the selection basis');
     }
-    return new PostCompetitionEquipmentCheck(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.championshipId, 'championshipId'),
-      requiredText(props.eventId, 'eventId'),
-      requiredText(props.eventName, 'eventName'),
-      requiredText(props.eventType, 'eventType'),
-      requiredText(props.round, 'round'),
-      requiredText(props.participantId, 'participantId'),
-      requiredText(props.athleteName, 'athleteName'),
-      optionalText(props.startNumber),
-      requiredText(props.gender, 'gender'),
-      props.selectionBasis,
-      requiredText(props.selectionStatement, 'selectionStatement'),
-      requiredText(props.selectedBy, 'selectedBy'),
-      validDate(props.selectedAt, 'selectedAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-      ruleReferences,
-    );
+    return new PostCompetitionEquipmentCheck({
+      id: props.id ?? crypto.randomUUID(),
+      championshipId: requiredText(props.championshipId, 'championshipId'),
+      eventId: requiredText(props.eventId, 'eventId'),
+      eventName: requiredText(props.eventName, 'eventName'),
+      eventType: requiredText(props.eventType, 'eventType'),
+      round: requiredText(props.round, 'round'),
+      participantId: requiredText(props.participantId, 'participantId'),
+      athleteName: requiredText(props.athleteName, 'athleteName'),
+      startNumber: optionalText(props.startNumber),
+      gender: requiredText(props.gender, 'gender'),
+      selectionBasis: props.selectionBasis,
+      selectionStatement: requiredText(props.selectionStatement, 'selectionStatement'),
+      selectedBy: requiredText(props.selectedBy, 'selectedBy'),
+      selectedAt: validDate(props.selectedAt, 'selectedAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+      ruleReferences: Object.freeze(ruleReferences),
+    });
   }
 
   static reconstruct(
