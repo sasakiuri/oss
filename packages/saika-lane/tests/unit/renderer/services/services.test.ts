@@ -53,7 +53,8 @@ describe('renderer services', () => {
     '%s.%s forwards its arguments to the bridge and returns the response data',
     async (namespace, method, call) => {
       const api = installMockElectronAPI();
-      const bridgeMethod = (api[namespace] as Record<string, Mock>)[method]!;
+      // This forwarding probe deliberately uses one arbitrary request and response for every method.
+      const bridgeMethod = (api[namespace] as unknown as Record<string, Mock>)[method]!;
       const input = { probe: true };
       const data = { result: true };
       bridgeMethod.mockResolvedValue({ success: true, data });
