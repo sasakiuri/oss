@@ -1,3 +1,4 @@
+import { type MalfunctionScoringRole } from '@/shared/qualificationMalfunctionEntries';
 import type { QualificationScoreOverlay } from '@/main/modules/results';
 import type { QualificationMalfunctionCase, MalfunctionScoreSheet } from '@/main/modules/qualification-malfunctions';
 
@@ -5,7 +6,7 @@ export interface MalfunctionScoreApplicationRequest {
   readonly sheetId: string;
   readonly innerTens: readonly boolean[];
   readonly officialName: string;
-  readonly officialRole: 'RTS_OFFICER' | 'JURY_MEMBER';
+  readonly officialRole: MalfunctionScoringRole;
   readonly statement: string;
 }
 export interface MalfunctionScoreApplicationPreview {
@@ -30,7 +31,7 @@ export interface MalfunctionScoreWithdrawal {
   readonly id: string;
   readonly applicationId: string;
   readonly officialName: string;
-  readonly officialRole: 'RTS_OFFICER' | 'JURY_MEMBER';
+  readonly officialRole: MalfunctionScoringRole;
   readonly statement: string;
   readonly recordedAt: string;
 }
