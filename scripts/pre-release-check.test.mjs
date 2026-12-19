@@ -77,13 +77,13 @@ function fixture(t) {
   write("packages/saika-coach/.gitkeep", "");
   write("packages/saika-live/.gitkeep", "");
   assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0);
-  function run({ security = false, env = {} } = {}) {
+  function run({ security = false, ci = false, env = {} } = {}) {
     const result = spawnSync(
       "bash",
       [
         "scripts/pre-release-check.sh",
         "--ci",
-        "--skip-ci",
+        ...(ci ? [] : ["--skip-ci"]),
         ...(security
           ? ["--skip-publishing", "--skip-docs", "--skip-versions"]
           : ["--skip-security"]),
@@ -93,13 +93,47 @@ function fixture(t) {
         cwd: root,
         encoding: "utf8",
         timeout: 30_000,
-        env: { ...process.env, ...env },
+        env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir(), ...env },
       },
     );
     assert.ifError(result.error);
     return { status: result.status, output: result.stdout + result.stderr };
   }
   return { root, write, pkg, run };
+}
+
+for (const failure of [null, "rebuild", "test", "postinstall"]) {
+  test(`restores Electron after Node tests (failure: ${failure ?? "none"})`, (t) => {
+    const f = fixture(t);
+    const bin = join(f.root, ".local/bin");
+    for (const name of ["npm", "npx"]) {
+      f.write(
+        `.local/bin/${name}`,
+        `#!/bin/sh
+case "$1 $2" in
+  "rebuild better-sqlite3"|"turbo test"|"run postinstall")
+    echo "$1 $2" >> calls
+    [ "$1" != "$FAIL" ] && [ "$2" != "$FAIL" ] || exit 1 ;;
+esac
+`,
+      );
+      chmodSync(join(bin, name), 0o755);
+    }
+    const result = f.run({
+      ci: true,
+      env: { PATH: `${bin}:${process.env.PATH}`, FAIL: failure ?? "" },
+    });
+    assert.deepEqual(
+      readFileSync(join(f.root, "calls"), "utf8").trim().split("\n"),
+      [
+        "rebuild better-sqlite3",
+        ...(failure === "rebuild" ? [] : ["turbo test"]),
+        "run postinstall",
+      ],
+    );
+    assert.equal(result.status, failure ? 1 : 0, result.output);
+    if (failure) assert.match(result.output, /FAIL +CI \/ Unit tests/);
+  });
 }
 
 test("accepts private websites and configs, independent versions, reserved directories and middle dots", (t) => {
