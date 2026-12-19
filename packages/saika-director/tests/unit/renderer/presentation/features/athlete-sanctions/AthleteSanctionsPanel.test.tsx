@@ -538,6 +538,30 @@ describe('AthleteSanctionsPanel sanction', () => {
     type(form.getByLabelText('Public result remark'), '  Disqualified  ');
   }
 
+  it('keeps a new sanction when an earlier refresh completes after the command', async () => {
+    const form = await openSanctionForm();
+    let complete!: (value: Awaited<ReturnType<typeof getWorkspace>>) => void;
+    getWorkspace.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    );
+    fireEvent.click(button('Refresh'));
+    const record = sanction();
+    imposeSanction.mockResolvedValueOnce(
+      ok({ ...twoEventWorkspace(), activeSanctions: [record], sanctionHistory: [record] }),
+    );
+    fillRequired(form);
+    fireEvent.click(form.getByRole('button', { name: 'Record DSQ' }));
+    await answerConfirm(true);
+    await screen.findByText('DSQ recorded. Review the affected results again.');
+    expect(button('Revoke')).toBeEnabled();
+    await act(async () => complete(ok(twoEventWorkspace())));
+    expect(button('Revoke')).toBeEnabled();
+    expect(imposeSanction).toHaveBeenCalledTimes(1);
+  });
+
   it('opens with the recording official, the first linked event and the default rule', async () => {
     const form = await openSanctionForm('Jury Chair');
 
