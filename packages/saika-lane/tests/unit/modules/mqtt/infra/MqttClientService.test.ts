@@ -50,6 +50,26 @@ describe('MqttClientService', () => {
   // connect
   // ─────────────────────────────────────────────────────────────
   describe('connect', () => {
+    it('settles an interrupted connection and allows the next attempt', async () => {
+      mockClient.on.mockImplementation(() => {});
+      const options = { brokerUrl: 'mqtt://localhost:1883', clientId: 'lane' };
+      const settled = vi.fn();
+      const pending = service.connect(options).then(
+        () => settled('connected'),
+        (error) => settled(error),
+      );
+      await service.disconnect();
+      expect(settled).toHaveBeenCalledWith(expect.objectContaining({ code: 'MQTT_CONNECTION_FAILED' }));
+      await pending;
+      expect(mockClient.end).toHaveBeenCalledWith(true, {}, expect.any(Function));
+      expect(mockClient.removeListener).toHaveBeenCalledWith('connect', expect.any(Function));
+      expect(mockClient.removeListener).toHaveBeenCalledWith('error', expect.any(Function));
+      mockClient.on.mockImplementation((event: string, handler: () => void) => {
+        if (event === 'connect') queueMicrotask(handler);
+      });
+      await expect(service.connect(options)).resolves.toBeUndefined();
+      await service.disconnect();
+    });
     it('should connect to broker and resolve on connect event', async () => {
       mockClient.on.mockImplementation((event: string, handler: Function) => {
         if (event === 'connect') {

@@ -5,7 +5,7 @@ import {
   MqttConnectionController,
   type MqttConnectionControllerDeps,
 } from '@/main/modules/mqtt/application/MqttConnectionController';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import { MqttConnectCancelled, type IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -149,6 +149,31 @@ describe('MqttConnectionController', () => {
     expect(calls).not.toContain('ready 1');
   });
 
+  it('announces cancellation once and releases identical and queued requests', async () => {
+    const { controller, deps, eventBus } = setup();
+    let cancel!: () => void;
+    vi.mocked(deps.mqttClient.connect).mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          cancel = () => reject(new Error('Connection failed', { cause: new MqttConnectCancelled() }));
+        }),
+    );
+    vi.mocked(deps.mqttClient.disconnect).mockImplementationOnce(async () => cancel());
+    const input = { brokerUrl: 'mqtt://first:1883' };
+    const first = controller.connect(input);
+    expect(controller.connect(input)).toBe(first);
+    const queued = controller.connect({ brokerUrl: 'mqtt://second:1883' });
+    await controller.disconnect();
+    await expect(first).rejects.toThrow('Connection failed');
+    await queued;
+    expect(eventBus.emit).toHaveBeenCalledTimes(2);
+    expect(eventBus.emit).toHaveBeenNthCalledWith(1, expect.objectContaining({ type: 'MqttDisconnected' }));
+    expect(eventBus.emit).toHaveBeenNthCalledWith(2, expect.objectContaining({ type: 'MqttConnected' }));
+    expect(deps.mqttClient.disconnect).toHaveBeenCalledOnce();
+    expect(controller.status().error).toBeUndefined();
+    await controller.connect(input);
+    expect(deps.mqttClient.connect).toHaveBeenCalledTimes(3);
+  });
   it('reports the last connection error until a later connection succeeds', async () => {
     const { controller, deps, calls } = setup();
     vi.mocked(deps.retainPublisher.republish).mockRejectedValueOnce(new Error('score replay failed'));

@@ -4,11 +4,17 @@ import mqtt from 'mqtt';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 
-import type { IMqttClientService, MqttConnectOptions, MqttPublishOptions } from '../domain/IMqttClientService';
+import {
+  MqttConnectCancelled,
+  type IMqttClientService,
+  type MqttConnectOptions,
+  type MqttPublishOptions,
+} from '../domain/IMqttClientService';
 import { sanitizeBrokerUrl } from '../domain/sanitizeBrokerUrl';
 
 export class MqttClientService implements IMqttClientService {
   private client: mqtt.MqttClient | null = null;
+  private cancelPending: (() => Promise<void>) | null = null;
   private pendingWill: {
     topic: string;
     payload: string;
@@ -19,7 +25,7 @@ export class MqttClientService implements IMqttClientService {
   async connect(options: MqttConnectOptions): Promise<void> {
     if (this.client) await this.disconnect();
 
-    await new Promise<void>((resolve, reject) => {
+    const attempt: Promise<void> = new Promise<void>((resolve, reject) => {
       const logger = getLogger();
       const sanitizedUrl = sanitizeBrokerUrl(options.brokerUrl);
 
@@ -82,16 +88,23 @@ export class MqttClientService implements IMqttClientService {
       };
 
       const cleanup = () => {
+        this.cancelPending = null;
         client.removeListener('connect', onConnect);
         client.removeListener('error', onError);
       };
 
+      this.cancelPending = async () => {
+        onError(new MqttConnectCancelled('Disconnected while connecting'));
+        await attempt.catch(() => undefined);
+      };
       client.on('connect', onConnect);
       client.on('error', onError);
     });
+    await attempt;
   }
 
   disconnect(): Promise<void> {
+    if (this.cancelPending) return this.cancelPending();
     return new Promise((resolve, reject) => {
       if (!this.client) {
         resolve();
