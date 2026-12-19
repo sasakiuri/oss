@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { sha256Json } from '@/main/domain/sha256Json';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
-import type { IFinalPlacementReviewRepository } from '@/main/modules/final-placement-review';
 import type {
   IResultScoreCorrectionSource,
   QualificationScoreOverlayHistory,
@@ -15,11 +14,8 @@ import { FinalResultsReader } from '@/main/modules/results/application/FinalResu
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
 import { FinalResult, type FinalResultStatus } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
-import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
-import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
@@ -219,8 +215,8 @@ describe('result reader projection goldens', () => {
         findByEventId: () => results,
         findByEventIdAndRelay: (_eventId: string, relay: number) =>
           results.filter((result) => result.relayNumber === relay),
-      } as unknown as IResultRepository,
-      { findByEventId: () => decisions } as unknown as IScoringDecisionRepository,
+      },
+      { findByEventId: () => decisions },
       registry,
       { findByEventId: () => participants },
       { findByEventId: () => overlays },
@@ -306,9 +302,9 @@ describe('result reader projection goldens', () => {
     const bases: ScoreCorrectionBasis[] = [];
     const reader = new FinalResultsReader(
       eventsOf(BR60S_FINAL),
-      { findByEventId: () => results } as unknown as IFinalResultRepository,
-      { findByEventId: () => decisions } as unknown as IScoringDecisionRepository,
-      { findByEventId: () => [] } as unknown as IFinalPlacementReviewRepository,
+      { findByEventId: () => results },
+      { findByEventId: () => decisions },
+      { findByEventId: () => [] },
       { findByEventId: () => overlays },
       corrections(
         {

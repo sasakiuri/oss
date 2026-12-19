@@ -9,10 +9,8 @@ import { QualificationResultVerificationSource } from '@/main/modules/result-ver
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';
 import { QualificationResultsReader, type ResultClassificationOverlay } from '@/main/modules/results';
-import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { CompetitionTypeRegistry, IssfStandardStrategy } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { manualSigning } from '../../../../../helpers/officialSigning';
@@ -63,8 +61,8 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
   const overlays: ResultClassificationOverlay[] = [];
   const reader = new QualificationResultsReader(
     events,
-    { findByEventId: () => results, findByEventIdAndRelay: () => results } as unknown as IResultRepository,
-    { findByEventId: () => [] } as unknown as IScoringDecisionRepository,
+    { findByEventId: () => results, findByEventIdAndRelay: () => results },
+    { findByEventId: () => [] },
     registry,
     { findByEventId: () => participants },
     { findByEventId: () => overlays },

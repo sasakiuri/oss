@@ -6,11 +6,8 @@ import { applyQualificationScoreOverlays } from '@/main/modules/results/applicat
 import { qualificationCorrectionBasis } from '@/main/modules/results/application/ResultScoreCorrectionSource';
 import { qualificationSeriesLayout } from '@/main/modules/results/domain/FiledSeriesLayout';
 import { ScoringDecisionTargetResolver } from '@/main/modules/results/application/ScoringDecisionTargetResolver';
-import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
-import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
@@ -54,8 +51,8 @@ function row(shotCount: number, seriesCount: number): Result {
 function resolveTarget(result: Result) {
   return new ScoringDecisionTargetResolver(
     eventsOf(BR60S),
-    { findById: () => result } as unknown as IResultRepository,
-    {} as IFinalResultRepository,
+    { findById: () => result },
+    { findById: () => undefined },
   ).resolve(RESULT_ID, 'QUALIFICATION');
 }
 
@@ -161,8 +158,8 @@ describe('filed Qualification series layout as each reader sees it', () => {
     registry.register(BR60S);
     const reader = new QualificationResultsReader(
       eventsOf(BR60S),
-      { findByEventId: () => [result], findByEventIdAndRelay: () => [result] } as unknown as IResultRepository,
-      { findByEventId: () => history } as unknown as IScoringDecisionRepository,
+      { findByEventId: () => [result], findByEventIdAndRelay: () => [result] },
+      { findByEventId: () => history },
       registry,
       {
         findByEventId: () => [

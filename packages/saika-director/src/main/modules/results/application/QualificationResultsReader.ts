@@ -43,8 +43,8 @@ export class QualificationResultsReader implements IQualificationResultsReader {
 
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
-    private readonly results: IResultRepository,
-    private readonly decisions: IScoringDecisionRepository,
+    private readonly results: Pick<IResultRepository, 'findByEventId' | 'findByEventIdAndRelay'>,
+    private readonly decisions: Pick<IScoringDecisionRepository, 'findByEventId'>,
     private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly participants: Pick<IParticipantRepository, 'findByEventId'>,
     private readonly classificationOverlays: IResultClassificationOverlaySource,

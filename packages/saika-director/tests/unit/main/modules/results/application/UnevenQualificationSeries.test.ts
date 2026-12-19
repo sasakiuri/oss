@@ -3,12 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
 import { ScoringDecisionTargetResolver } from '@/main/modules/results/application/ScoringDecisionTargetResolver';
-import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
-import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { layoutQualificationScoreSeries } from '@/main/modules/results/domain/QualificationScoreLayout';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
@@ -71,8 +68,8 @@ describe('a Qualification result filed in uneven series', () => {
     const result = filed();
     const target = await new ScoringDecisionTargetResolver(
       eventsOf(UNEVEN),
-      { findById: () => result } as unknown as IResultRepository,
-      {} as IFinalResultRepository,
+      { findById: () => result },
+      { findById: () => undefined },
     ).resolve(RESULT_ID, 'QUALIFICATION');
     expect(target).toMatchObject({ filedSeriesCount: 4, seriesShotCounts: [20, 20, 10, 10] });
   });
@@ -100,8 +97,8 @@ describe('a Qualification result filed in uneven series', () => {
     registry.register(UNEVEN);
     const reader = new QualificationResultsReader(
       eventsOf(UNEVEN),
-      { findByEventId: () => [result], findByEventIdAndRelay: () => [result] } as unknown as IResultRepository,
-      { findByEventId: () => [decision] } as unknown as IScoringDecisionRepository,
+      { findByEventId: () => [result], findByEventIdAndRelay: () => [result] },
+      { findByEventId: () => [decision] },
       registry,
       {
         findByEventId: () => [

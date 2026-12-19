@@ -4,8 +4,6 @@ import { EventId, ParticipantId } from '@/main/modules/championship';
 import { ScoringDecisionTargetResolver } from '@/main/modules/results/application/ScoringDecisionTargetResolver';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
-import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
-import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
@@ -29,8 +27,8 @@ describe('ScoringDecisionTargetResolver', () => {
       remarks: '',
       status: 'in_progress',
     });
-    const qualificationResults = { findById: vi.fn() } as unknown as IResultRepository;
-    const finalResults = { findById: vi.fn(() => result) } as unknown as IFinalResultRepository;
+    const qualificationResults = { findById: vi.fn(() => null) };
+    const finalResults = { findById: vi.fn(() => result) };
     const target = await new ScoringDecisionTargetResolver(
       eventsOf(BR60S_FINAL),
       qualificationResults,
