@@ -11,6 +11,12 @@ import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufactu
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import {
+  createMockConnectionRepository,
+  createMockEventBus,
+  createMockUSBManager,
+} from '../../../../../helpers/mockDependencies';
+
 describe('createConnectToTargetHandler', () => {
   let handler: CommandHandler<ConnectToTargetInput, ConnectToTargetResult>;
   let mockConnectionRepository: IConnectionRepository;
@@ -19,34 +25,9 @@ describe('createConnectToTargetHandler', () => {
   let testConnection: Connection;
 
   beforeEach(() => {
-    // Create mock repository
-    mockConnectionRepository = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-      findHistory: vi.fn(),
-    };
-
-    // Create mock event bus
-    mockEventBus = {
-      emit: vi.fn(),
-      on: vi.fn(() => vi.fn()),
-    };
-
-    // Create mock USB connection manager
-    mockUSBManager = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-      reconnect: vi.fn(),
-      getStatus: vi.fn(),
-      listPorts: vi.fn(),
-      on: vi.fn().mockReturnValue(vi.fn()),
-      setSessionContextProvider: vi.fn(),
-      setOnShotDetected: vi.fn(),
-      sendMode: vi.fn().mockResolvedValue(undefined),
-    };
+    mockConnectionRepository = createMockConnectionRepository('unconfigured');
+    mockEventBus = createMockEventBus();
+    mockUSBManager = createMockUSBManager('unconfigured');
 
     // Create test connection
     testConnection = Connection.create({
@@ -68,7 +49,7 @@ describe('createConnectToTargetHandler', () => {
       const portName = 'COM3';
       const baudRate = 9600;
 
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
 
       // Act
       await handler({ portName, manufacturer, baudRate });
@@ -81,12 +62,12 @@ describe('createConnectToTargetHandler', () => {
         deviceId: undefined,
       });
       expect(mockConnectionRepository.save).toHaveBeenCalledTimes(1);
-      const savedConnection = (mockConnectionRepository.save as any).mock.calls[0][0];
+      const savedConnection = vi.mocked(mockConnectionRepository.save).mock.calls[0]![0];
       expect(savedConnection).toBeInstanceOf(Connection);
     });
 
     it('should return the ID of the established connection', async () => {
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
 
       const result = await handler({ portName: 'COM3', manufacturer: TargetManufacturer.sius(), baudRate: 9600 });
 
@@ -99,7 +80,7 @@ describe('createConnectToTargetHandler', () => {
       const portName = 'COM3';
       const baudRate = 9600;
 
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
 
       // Act
       await handler({ portName, manufacturer, baudRate });
@@ -116,7 +97,7 @@ describe('createConnectToTargetHandler', () => {
     });
 
     it('should synchronize the target with the current match mode after connecting', async () => {
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
       const matchMode = Mode.match();
       handler = createConnectToTargetHandler(mockConnectionRepository, mockUSBManager, mockEventBus, () => matchMode);
 
@@ -134,7 +115,7 @@ describe('createConnectToTargetHandler', () => {
       const manufacturer = TargetManufacturer.sius();
       const portName = 'COM3';
 
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
 
       // Act
       await handler({ portName, manufacturer });
@@ -156,7 +137,7 @@ describe('createConnectToTargetHandler', () => {
       const portName = 'COM3';
       const baudRate = 9600;
 
-      (mockUSBManager.connect as any).mockRejectedValue(new Error('USB connection failed'));
+      vi.mocked(mockUSBManager.connect).mockRejectedValue(new Error('USB connection failed'));
 
       // Act & Assert
       await expect(handler({ portName, manufacturer, baudRate })).rejects.toThrow('USB connection failed');
@@ -168,8 +149,8 @@ describe('createConnectToTargetHandler', () => {
       const portName = 'COM3';
       const baudRate = 9600;
 
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
-      (mockConnectionRepository.save as any).mockRejectedValue(new Error('Repository save failed'));
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
+      vi.mocked(mockConnectionRepository.save).mockRejectedValue(new Error('Repository save failed'));
 
       // Act & Assert
       await expect(handler({ portName, manufacturer, baudRate })).rejects.toThrow('Repository save failed');
@@ -181,8 +162,8 @@ describe('createConnectToTargetHandler', () => {
       const portName = 'COM3';
       const baudRate = 9600;
 
-      (mockUSBManager.connect as any).mockResolvedValue(testConnection);
-      (mockEventBus.emit as any).mockImplementation(() => {
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
+      vi.mocked(mockEventBus.emit).mockImplementation(() => {
         throw new Error('EventBus emit failed');
       });
 

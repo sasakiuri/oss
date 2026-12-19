@@ -12,7 +12,7 @@ import { Session } from '@/main/modules/session/domain/Session';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createResetSessionHandler', () => {
   let handler: CommandHandler<ResetSessionInput>;
@@ -24,11 +24,7 @@ describe('createResetSessionHandler', () => {
     // Create mock repository
     mockSessionRepository = createMockSessionRepository('unconfigured');
 
-    // Create mock event bus
-    mockEventBus = {
-      emit: vi.fn(),
-      on: vi.fn(() => vi.fn()),
-    };
+    mockEventBus = createMockEventBus();
 
     // Create test session (with some shots)
     testSession = Session.create(Discipline.airRifle10m()).switchMode(Mode.match());
@@ -44,7 +40,7 @@ describe('createResetSessionHandler', () => {
   describe('Success cases', () => {
     it('should reset the session', async () => {
       // Arrange
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
 
       // Act
       await handler({ sessionId: testSession.id });
@@ -53,14 +49,14 @@ describe('createResetSessionHandler', () => {
       expect(mockSessionRepository.findById).toHaveBeenCalledWith(testSession.id);
       expect(mockSessionRepository.saveReset).toHaveBeenCalledTimes(1);
 
-      const savedSession = (mockSessionRepository.saveReset as any).mock.calls[0][0];
+      const savedSession = vi.mocked(mockSessionRepository.saveReset).mock.calls[0]![0];
       expect(savedSession).toBeInstanceOf(Session);
       expect(savedSession.id).toBe(testSession.id);
     });
 
     it('should emit a SessionReset event', async () => {
       // Arrange
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
 
       // Act
       await handler({ sessionId: testSession.id });
@@ -77,13 +73,13 @@ describe('createResetSessionHandler', () => {
 
     it('should clear all shots and scores while preserving the session context', async () => {
       // Arrange
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
 
       // Act
       await handler({ sessionId: testSession.id });
 
       // Assert
-      const savedSession = (mockSessionRepository.saveReset as any).mock.calls[0][0];
+      const savedSession = vi.mocked(mockSessionRepository.saveReset).mock.calls[0]![0];
       expect(savedSession.id).toBe(testSession.id);
       expect(savedSession.discipline).toBe(testSession.discipline);
       expect(savedSession.mode.value).toBe('MATCH');
@@ -97,7 +93,7 @@ describe('createResetSessionHandler', () => {
   describe('Error cases', () => {
     it('should throw an error when session is not found', async () => {
       // Arrange
-      (mockSessionRepository.findById as any).mockResolvedValue(null);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(null);
 
       // Act & Assert
       await expect(handler({ sessionId: 'non-existent-id' })).rejects.toThrow('Session not found');
@@ -105,8 +101,8 @@ describe('createResetSessionHandler', () => {
 
     it('should throw an error when repository save fails', async () => {
       // Arrange
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockSessionRepository.saveReset as any).mockRejectedValue(new Error('Repository save failed'));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.saveReset).mockRejectedValue(new Error('Repository save failed'));
 
       // Act & Assert
       await expect(handler({ sessionId: testSession.id })).rejects.toThrow('Repository save failed');
@@ -115,8 +111,8 @@ describe('createResetSessionHandler', () => {
 
     it('should throw an error when event bus emit fails', async () => {
       // Arrange
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockEventBus.emit as any).mockImplementation(() => {
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockEventBus.emit).mockImplementation(() => {
         throw new Error('EventBus emit failed');
       });
 
