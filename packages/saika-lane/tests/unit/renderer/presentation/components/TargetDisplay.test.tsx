@@ -123,8 +123,8 @@ describe('TargetDisplay', () => {
     it('uses different colors for sighting and match shots', () => {
       const discipline: Discipline = 'AIR_RIFLE_10M';
       const shots: ShotDto[] = [
-        createMockShot({ id: 'shot-1', mode: 'MATCH', isRecorded: true }),
-        createMockShot({ id: 'shot-2', mode: 'SIGHTING', isRecorded: false }),
+        createMockShot({ id: 'shot-1', mode: 'MATCH' }),
+        createMockShot({ id: 'shot-2', mode: 'SIGHTING' }),
       ];
 
       render(<TargetDisplay shots={shots} discipline={discipline} zoomMode="AUTO" />);

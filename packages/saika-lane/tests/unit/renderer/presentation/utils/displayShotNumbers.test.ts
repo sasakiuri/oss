@@ -4,19 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { withDisplayShotNumbers } from '@/renderer/presentation/utils/displayShotNumbers';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
+import { rendererShot } from '../../../../helpers/rendererShot';
+
 function shot(overrides: Partial<ShotDto>): ShotDto {
-  return {
-    id: overrides.id ?? `shot-${overrides.shotNumber ?? 1}`,
-    shotNumber: overrides.shotNumber ?? 1,
-    seriesNumber: overrides.seriesNumber,
-    x: 0,
-    y: 0,
-    score: 100,
-    innerTen: false,
-    timestamp: '2026-01-01T00:00:00.000Z',
-    mode: overrides.mode ?? 'MATCH',
-    isRecorded: overrides.isRecorded ?? true,
-  };
+  return rendererShot({ score: 100, timestamp: '2026-01-01T00:00:00.000Z', ...overrides });
 }
 
 describe('withDisplayShotNumbers', () => {
@@ -43,9 +34,9 @@ describe('withDisplayShotNumbers', () => {
 
   it('counts preparation and match shots separately', () => {
     const shots = [
-      shot({ id: 'sighting-1', shotNumber: 1, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
+      shot({ id: 'sighting-1', shotNumber: 1, seriesNumber: 0, mode: 'SIGHTING' }),
       shot({ id: 'match-1', shotNumber: 2, seriesNumber: 2, mode: 'MATCH' }),
-      shot({ id: 'sighting-2', shotNumber: 3, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
+      shot({ id: 'sighting-2', shotNumber: 3, seriesNumber: 0, mode: 'SIGHTING' }),
       shot({ id: 'match-2', shotNumber: 4, seriesNumber: 2, mode: 'MATCH' }),
     ];
 
@@ -56,11 +47,11 @@ describe('withDisplayShotNumbers', () => {
 
   it('resets preparation display shot numbers when returning to preparation', () => {
     const shots = [
-      shot({ id: 'sighting-1', shotNumber: 1, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
-      shot({ id: 'sighting-2', shotNumber: 2, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
+      shot({ id: 'sighting-1', shotNumber: 1, seriesNumber: 0, mode: 'SIGHTING' }),
+      shot({ id: 'sighting-2', shotNumber: 2, seriesNumber: 0, mode: 'SIGHTING' }),
       shot({ id: 'match-1', shotNumber: 3, seriesNumber: 2, mode: 'MATCH' }),
-      shot({ id: 'sighting-3', shotNumber: 4, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
-      shot({ id: 'sighting-4', shotNumber: 5, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
+      shot({ id: 'sighting-3', shotNumber: 4, seriesNumber: 0, mode: 'SIGHTING' }),
+      shot({ id: 'sighting-4', shotNumber: 5, seriesNumber: 0, mode: 'SIGHTING' }),
     ];
 
     const result = withDisplayShotNumbers(shots);
@@ -70,10 +61,10 @@ describe('withDisplayShotNumbers', () => {
 
   it('resets preparation display shot numbers at Preparation button reset indices', () => {
     const shots = [
-      shot({ id: 'sighting-1', shotNumber: 1, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
-      shot({ id: 'sighting-2', shotNumber: 2, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
-      shot({ id: 'sighting-3', shotNumber: 3, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
-      shot({ id: 'sighting-4', shotNumber: 4, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
+      shot({ id: 'sighting-1', shotNumber: 1, seriesNumber: 0, mode: 'SIGHTING' }),
+      shot({ id: 'sighting-2', shotNumber: 2, seriesNumber: 0, mode: 'SIGHTING' }),
+      shot({ id: 'sighting-3', shotNumber: 3, seriesNumber: 0, mode: 'SIGHTING' }),
+      shot({ id: 'sighting-4', shotNumber: 4, seriesNumber: 0, mode: 'SIGHTING' }),
     ];
 
     const result = withDisplayShotNumbers(shots, { preparationResetIndices: [2] });
@@ -84,7 +75,7 @@ describe('withDisplayShotNumbers', () => {
   it('does not reset match display shot numbers when preparation is reset', () => {
     const shots = [
       shot({ id: 'match-1', shotNumber: 1, seriesNumber: 2, mode: 'MATCH' }),
-      shot({ id: 'sighting-1', shotNumber: 2, seriesNumber: 0, mode: 'SIGHTING', isRecorded: false }),
+      shot({ id: 'sighting-1', shotNumber: 2, seriesNumber: 0, mode: 'SIGHTING' }),
       shot({ id: 'match-2', shotNumber: 3, seriesNumber: 2, mode: 'MATCH' }),
     ];
 

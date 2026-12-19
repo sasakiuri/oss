@@ -11,6 +11,8 @@ import { resolveTargetGeometry } from '@/renderer/presentation/components/target
 import { SeriesTargetCanvas } from '@/renderer/presentation/screens/print/components/SeriesTargetCanvas';
 import type { ScoreSheetShotDto, ShotDto } from '@/shared/ipc/contracts';
 
+import { rendererShot } from '../../../../../helpers/rendererShot';
+
 /** One context operation, such as `arc(60, 60, 4.5, 0, 6.283185307179586)` or `fillStyle = "#FFFFFF"`. */
 type Operation = string;
 
@@ -39,17 +41,7 @@ function sheetShot(shotNumber: number, x: number | null, y: number | null): Scor
 }
 
 function screenShot(id: string, shotNumber: number, score: number, x: number | null, y: number | null): ShotDto {
-  return {
-    id,
-    shotNumber,
-    x,
-    y,
-    score,
-    innerTen: false,
-    timestamp: '2026-01-01T00:00:00.000Z',
-    mode: 'MATCH',
-    isRecorded: true,
-  };
+  return rendererShot({ id, shotNumber, x, y, score, timestamp: '2026-01-01T00:00:00.000Z' });
 }
 
 afterEach(() => {

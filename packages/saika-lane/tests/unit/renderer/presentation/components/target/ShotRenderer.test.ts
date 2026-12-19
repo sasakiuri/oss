@@ -5,6 +5,8 @@ import { drawShots } from '@/renderer/presentation/components/target/ShotRendere
 import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
 
+import { rendererShot } from '../../../../../helpers/rendererShot';
+
 function createMockCanvas(): CanvasRenderingContext2D {
   return {
     textAlign: '',
@@ -26,18 +28,7 @@ function createMockCanvas(): CanvasRenderingContext2D {
 }
 
 function createShot(overrides: Partial<ShotDto> = {}): ShotDto {
-  return {
-    id: 'test-shot-1',
-    shotNumber: 1,
-    x: 0,
-    y: 0,
-    score: 105,
-    innerTen: false,
-    timestamp: '2026-01-01T00:00:00.000Z',
-    mode: 'MATCH',
-    isRecorded: true,
-    ...overrides,
-  };
+  return rendererShot({ id: 'test-shot-1', timestamp: '2026-01-01T00:00:00.000Z', ...overrides });
 }
 
 describe('ShotRenderer', () => {

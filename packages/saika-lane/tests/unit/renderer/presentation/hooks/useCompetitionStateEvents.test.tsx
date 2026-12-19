@@ -11,6 +11,7 @@ import { competitionService } from '@/renderer/services/competitionService';
 import type { CompetitionStateDto, ShotDto } from '@/shared/ipc/contracts';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 vi.mock('@/renderer/services/competitionService', () => ({
   competitionService: { getCompetitionState: vi.fn(), setAthleteTargetMode: vi.fn() },
@@ -47,17 +48,7 @@ function dto(overrides: Partial<CompetitionStateDto> = {}): CompetitionStateDto 
 }
 
 function shot(id: number): ShotDto {
-  return {
-    id: `shot-${id}`,
-    shotNumber: id,
-    x: 0,
-    y: 0,
-    score: 100,
-    innerTen: false,
-    timestamp: '2026-10-29T00:00:00Z',
-    mode: 'SIGHTING',
-    isRecorded: false,
-  };
+  return rendererShot({ shotNumber: id, score: 100, timestamp: '2026-10-29T00:00:00Z', mode: 'SIGHTING' });
 }
 
 function deferred<T>() {

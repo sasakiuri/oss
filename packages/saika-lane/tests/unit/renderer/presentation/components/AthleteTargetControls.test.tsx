@@ -16,6 +16,7 @@ import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
 import { emit } from '../../../../helpers/mockElectronAPI';
 import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 spyOnProgress('session-1');
 vi.spyOn(competitionService, 'setAthleteTargetMode');
@@ -88,28 +89,18 @@ beforeEach(() => {
     targetControl: { status: 'loaded', value: control },
   });
   useSessionStore.setState({ currentSessionId: 'session-1', mode: 'SIGHTING' });
-  useSessionStore.getState().addShot({
-    id: 'shot-match',
-    shotNumber: 1,
-    x: 0,
-    y: 0,
-    score: 100,
-    innerTen: false,
-    timestamp: new Date().toISOString(),
-    mode: 'MATCH',
-    isRecorded: true,
-  });
-  useSessionStore.getState().addShot({
-    id: 'shot-sight',
-    shotNumber: 2,
-    x: 0,
-    y: 0,
-    score: 90,
-    innerTen: false,
-    timestamp: new Date().toISOString(),
-    mode: 'SIGHTING',
-    isRecorded: false,
-  });
+  useSessionStore
+    .getState()
+    .addShot(rendererShot({ id: 'shot-match', score: 100, timestamp: new Date().toISOString() }));
+  useSessionStore.getState().addShot(
+    rendererShot({
+      id: 'shot-sight',
+      shotNumber: 2,
+      score: 90,
+      timestamp: new Date().toISOString(),
+      mode: 'SIGHTING',
+    }),
+  );
   vi.mocked(competitionService.getCompetitionState).mockResolvedValue(dto('MATCH'));
   vi.mocked(competitionService.setAthleteTargetMode).mockImplementation(async ({ mode }) => dto(mode));
 });
