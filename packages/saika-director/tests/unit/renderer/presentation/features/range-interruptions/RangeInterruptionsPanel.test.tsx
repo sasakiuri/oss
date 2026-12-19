@@ -925,3 +925,23 @@ it('requires a new firing confirmation after switching recovery phase', async ()
   expect(screen.getByLabelText(confirmation)).not.toBeChecked();
   expect(screen.getByRole('button', { name: 'Start competition series recovery' })).toBeDisabled();
 });
+
+it('discards a pending recovery form on switching records', async () => {
+  const next = qualificationFixture();
+  next.id = '77777777-7777-4777-8777-777777777777';
+  next.summary = 'Second interruption';
+  next.qualificationTimedTargetRecoveryDecisions[0]!.id = '88888888-8888-4888-8888-888888888888';
+  next.qualificationTimedTargetRecoveryDecisions[0]!.caseId = next.id;
+  listByScope.mockResolvedValue(ok([next, qualificationFixture()]));
+  render(
+    <RangeInterruptionsPanel
+      primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+      competitionId={COMPETITION_ID}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Start series recovery' }));
+  fireEvent.click(screen.getByLabelText(/I confirm the Lane is paused, clear and ready/i));
+  fireEvent.click(screen.getByRole('button', { name: /Second interruption/ }));
+  expect(screen.getByRole('heading', { name: 'Second interruption' })).toBeInTheDocument();
+  expect(screen.queryByLabelText(/I confirm the Lane is paused, clear and ready/i)).toBeNull();
+});
