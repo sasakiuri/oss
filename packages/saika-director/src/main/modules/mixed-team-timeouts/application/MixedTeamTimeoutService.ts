@@ -32,8 +32,12 @@ export class MixedTeamTimeoutService {
   async start(input: StartMixedTeamTimeoutPayload): Promise<MixedTeamTimeoutDto> {
     const competitionTypeId = await this.competitions.competitionTypeOf(input.competitionId);
     if (!competitionTypeId) throw new Error(`MQTT competition not found: ${input.competitionId}`);
+    const definition = this.competitionTypes.get(competitionTypeId);
+    if (definition.config.name !== 'Final' || definition.teamFormat !== 'MIXED_PAIR') {
+      throw new Error('A timeout requires a Mixed Team Final');
+    }
     // A round of the Final ends with each match series of the course of fire.
-    if (!matchSeriesEndShots(this.competitionTypes.get(competitionTypeId)).includes(input.afterShot)) {
+    if (!matchSeriesEndShots(definition).includes(input.afterShot)) {
       throw new Error('A Mixed Team timeout must start immediately after a completed Final round');
     }
     const requestingTeamId = input.requestingTeamId.trim();
