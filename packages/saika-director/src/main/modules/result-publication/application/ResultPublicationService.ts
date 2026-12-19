@@ -12,6 +12,7 @@ import type {
 import type { IResultPublicationRepository, PublicationCommandResult } from '../domain/IResultPublicationRepository';
 import {
   ResultPublication,
+  officialProtestHolds,
   type ResultPublicationState,
   type ResultPublicationStatus,
 } from '../domain/ResultPublication';
@@ -370,11 +371,10 @@ function buildOfficialPublicationIssues(
   ) {
     issues.push('The result list changed after preliminary publication');
   }
-  if (state.status === 'DEADLINE_REVIEW') issues.push('The revised posting deadline requires review');
-  if (state.protestEndsAt !== null && now.getTime() < state.protestEndsAt.getTime()) {
-    issues.push('The score protest window is still open');
+  if (state.preliminaryId !== null) {
+    for (const hold of officialProtestHolds(state.protestEndsAt, now, state.openProtestReferences))
+      issues.push(hold.issue);
   }
-  if (state.openProtestReferences.length > 0) issues.push('At least one score protest is unresolved');
   if (readiness.approvalId === null || readiness.approvalSnapshotRevision === null) {
     issues.push('A current RTS result-list approval is required');
   } else if (state.snapshotRevision !== null && readiness.approvalSnapshotRevision !== state.snapshotRevision) {

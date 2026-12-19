@@ -361,6 +361,19 @@ function protestResolutionRefusal(cycle: PublicationCycle, reference: string): s
   return null;
 }
 
+/** The status view lists all holds in order. A journal entry is refused on the first one. */
+export function officialProtestHolds(deadline: Date | null, now: Date, openReferences: readonly string[]) {
+  const holds: { issue: string; refusal?: string }[] = [];
+  if (!deadline) holds.push({ issue: 'The revised posting deadline requires review' });
+  else if (now.getTime() < deadline.getTime()) holds.push({ issue: 'The score protest window is still open' });
+  if (openReferences.length)
+    holds.push({
+      issue: 'At least one score protest is unresolved',
+      refusal: 'Resolve all protests before publishing official results',
+    });
+  return holds;
+}
+
 function officialPublicationRefusal(
   cycle: PublicationCycle,
   snapshotRevision: string,
@@ -371,8 +384,6 @@ function officialPublicationRefusal(
   if (snapshotRevision !== cycle.preliminary.snapshotRevision) {
     return 'Official publication revision does not match its preliminary publication';
   }
-  if (!deadline) return 'The revised posting deadline requires review';
-  if (publishedAt.getTime() < deadline.getTime()) return 'The score protest window is still open';
-  if (openProtestReferences(cycle).length > 0) return 'Resolve all protests before publishing official results';
-  return null;
+  const [hold] = officialProtestHolds(deadline, publishedAt, openProtestReferences(cycle));
+  return hold?.refusal ?? hold?.issue ?? null;
 }
