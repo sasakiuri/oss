@@ -1,4 +1,4 @@
-import type { ClockQualitySettingsDto } from '@/shared/ipc/contracts/mqtt.contract';
+import { OperationalModeSelect, advisoryFirstModes } from '../shared/common/OperationalModeSelect';
 
 import { Button } from '../shared/common/Button';
 
@@ -34,17 +34,12 @@ export function ClockQualitySettingsPanel() {
         <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
           <label className="text-xs">
             Clock policy
-            <select
+            <OperationalModeSelect
+              modes={advisoryFirstModes}
               className={inputClass}
               value={settings.mode}
-              onChange={(event) =>
-                setSettings({ ...settings, mode: event.target.value as ClockQualitySettingsDto['mode'] })
-              }
-            >
-              <option value="ADVISORY">Advisory</option>
-              <option value="REQUIRED">Required</option>
-              <option value="DISABLED">Disabled</option>
-            </select>
+              onChange={(mode) => setSettings({ ...settings, mode })}
+            />
           </label>
           {tolerances.map(([key, label]) => (
             <label key={key} className="text-xs">
