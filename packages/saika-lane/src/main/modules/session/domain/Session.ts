@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@sasakiuri/saika-rules';
-
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Series } from '@/main/modules/session/domain/Series';
-import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
-import { Shot } from './Shot';
+import { Shot, type ShotEvidence } from './Shot';
 
 /** Immutable session state with shot history, scores, and series progression. */
 export class Session {
@@ -117,14 +114,7 @@ export class Session {
     deviceScore?: Score,
     innerTen: boolean = false,
     shotMode?: Mode,
-    evidence?: {
-      calculatedScore?: Score;
-      receivedAt?: Date;
-      sourceObservationId?: string;
-      targetProfileId?: TargetScoringProfileId;
-      scoringGaugeProfileId?: ScoringGaugeProfileId;
-      competitionContext?: ShotCompetitionContext;
-    },
+    evidence?: ShotEvidence,
   ): Session {
     // Business rule: cannot add new shots to a finished session
     if (this.isFinished) {
