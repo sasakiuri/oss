@@ -265,6 +265,27 @@ describe('defineContract DSL', () => {
   });
 
   describe('InferHandlers', () => {
+    it('requires forwarded data to satisfy the renderer type before parsing', () => {
+      const _contract = defineContract('forwarded', {
+        settings: query(queryResponseSchema(z.object({ names: z.array(z.string()).default([]) }))),
+        size: query(queryResponseSchema(z.string().transform((value) => value.length))),
+        optional: query(queryResponseSchema(z.string().optional())),
+        save: command(z.object({ id: z.string() }), commandDataResponseSchema(z.number().default(0))),
+        clear: command(CommandResponseSchema),
+      });
+      type Parsed = InferHandlers<typeof _contract>;
+      type Forwarded = InferHandlers<typeof _contract, 'received'>;
+      expectTypeOf<() => Promise<Record<never, never>>>().toExtend<Parsed['settings']>();
+      expectTypeOf<() => Promise<Record<never, never>>>().not.toExtend<Forwarded['settings']>();
+      expectTypeOf<() => Promise<{ readonly names: readonly string[] }>>().toExtend<Forwarded['settings']>();
+      expectTypeOf<Parameters<Forwarded['settings']>>().toEqualTypeOf<[event?: unknown]>();
+      expectTypeOf<ReturnType<Parsed['size']>>().toEqualTypeOf<Promise<string>>();
+      expectTypeOf<ReturnType<Forwarded['size']>>().toEqualTypeOf<Promise<never>>();
+      expectTypeOf<ReturnType<Forwarded['optional']>>().toEqualTypeOf<Promise<string | undefined>>();
+      expectTypeOf<ReturnType<Forwarded['save']>>().toEqualTypeOf<Promise<number>>();
+      expectTypeOf<ReturnType<Forwarded['clear']>>().toEqualTypeOf<Promise<unknown>>();
+    });
+
     it('types handler results by the success data of the output schema', () => {
       const _contract = defineContract('example', {
         read: query(z.object({ id: z.string() }), queryResponseSchema(z.object({ names: z.array(z.string()) }))),
