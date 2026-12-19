@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TimingProfilesPanel } from '@/renderer/presentation/components/settings/TimingProfilesPanel';
@@ -10,6 +10,7 @@ vi.mock('@/renderer/services/timedTargetService', () => ({
   timedTargetService: {
     getTimingProfiles: vi.fn(),
     saveTimingProfile: vi.fn(),
+    analyzeMeasurements: vi.fn(),
     applyTimingProfile: vi.fn(),
     recordTimingInstallation: vi.fn(),
   },
@@ -90,4 +91,104 @@ describe('TimingProfilesPanel', () => {
     expect(await screen.findByText('Measured timing profile applied.')).toBeVisible();
     expect(onApplied).toHaveBeenCalledWith(measured);
   });
+});
+
+const analysis = {
+  algorithm: 'SAMPLE_MAXIMUM_WITH_UNCERTAINTY_V1' as const,
+  sourceName: 'capture.json',
+  sourceSha256: 'c'.repeat(64),
+  receiptSamples: 1,
+  clockSamples: 0,
+  settings: { ...measured, maximumReceiptDelayMilliseconds: 18, clockUncertaintyMilliseconds: null },
+};
+const sample = '[{"kind":"RECEIPT_DELAY","valueMilliseconds":12,"uncertaintyMilliseconds":1}]';
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+async function startAnalysis() {
+  vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(status);
+  vi.mocked(timedTargetService.saveTimingProfile).mockResolvedValue(status);
+  const applied = vi.fn();
+  render(<TimingProfilesPanel settings={measured} onApplied={applied} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Load measured timing profiles' }));
+  fireEvent.click(await screen.findByText('Save a new measured profile'));
+  change('Timing official', 'Officer');
+  change('Profile name', 'Profile');
+  change('Installation and clock setup', 'Clock 1');
+  change('Measurement evidence reference', 'Log 1');
+  change('Measurement time', '2026-09-08T09:00');
+  change('Profile bounds source', 'MEASUREMENTS');
+  change('Measurement source name', analysis.sourceName);
+  change('Measurement samples (JSON)', sample);
+  change('Reception delay margin (ms)', '5');
+  change('Clock uncertainty margin (ms)', '0');
+  const save = screen.getByRole('button', { name: 'Save timing measurement' });
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Analyze timing measurements' }));
+  return { save, applied };
+}
+async function analyzed() {
+  vi.mocked(timedTargetService.analyzeMeasurements).mockResolvedValue(analysis);
+  const view = await startAnalysis();
+  await waitFor(() => expect(view.save).toBeEnabled());
+  expect(screen.getByText(/Calculated delay: 18 ms/)).toBeVisible();
+  return view;
+}
+
+it('saves the displayed measurement with its source and margins without applying it', async () => {
+  const { save, applied } = await analyzed();
+  fireEvent.click(save);
+  expect(await screen.findByText(/Measurement saved/)).toBeVisible();
+  expect(timedTargetService.saveTimingProfile).toHaveBeenCalledWith({
+    id: expect.any(String),
+    expectedRevision: status.revision,
+    name: 'Profile',
+    installationReference: 'Clock 1',
+    measurementReference: 'Log 1',
+    measuredBy: 'Officer',
+    measuredAt: new Date('2026-09-08T09:00').toISOString(),
+    settings: analysis.settings,
+    measurements: {
+      sourceName: 'capture.json',
+      content: sample,
+      receiptMarginMilliseconds: 5,
+      clockMarginMilliseconds: 0,
+    },
+  });
+  expect(applied).not.toHaveBeenCalled();
+});
+it.each([
+  'Measurement source name',
+  'Measurement samples (JSON)',
+  'Reception delay margin (ms)',
+  'Clock uncertainty margin (ms)',
+])('invalidates both preview and save on editing %s', async (label) => {
+  const { save } = await analyzed();
+  change(label, '7');
+  expect(screen.queryByText(/Calculated delay:/)).not.toBeInTheDocument();
+  expect(save).toBeDisabled();
+});
+it('invalidates the measured bounds when an import fails', async () => {
+  const { save } = await analyzed();
+  const file = new File(['x'.repeat(262145)], 'large.json');
+  fireEvent.change(screen.getByLabelText('Measurement JSON file'), { target: { files: [file] } });
+  expect(await screen.findByText(/Measurement files must not exceed/)).toBeVisible();
+  expect(save).toBeDisabled();
+  expect(screen.queryByText(/Calculated delay:/)).not.toBeInTheDocument();
+});
+it('ignores a late analysis when saving entered settings', async () => {
+  let finish!: (value: typeof analysis) => void;
+  vi.mocked(timedTargetService.analyzeMeasurements).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const { save } = await startAnalysis();
+  change('Profile bounds source', 'ENTERED');
+  await act(async () => finish(analysis));
+  fireEvent.click(save);
+  expect(await screen.findByText(/Measurement saved/)).toBeVisible();
+  const input = vi.mocked(timedTargetService.saveTimingProfile).mock.lastCall![0];
+  expect(input.settings).toEqual(measured);
+  expect(input).not.toHaveProperty('measurements');
+  change('Profile bounds source', 'MEASUREMENTS');
+  expect(save).toBeDisabled();
 });
