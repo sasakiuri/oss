@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { ISSF_2026_P25 } from '@sasakiuri/saika-rules';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,7 +15,7 @@ const SEQUENCE_ID = '44444444-4444-4444-8444-444444444444';
 const AT = '2026-09-03T00:00:00.000Z';
 
 function createLane(hardware: DirectorLaneSnapshotDto['hardware'] = null): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId: LANE_ID,
     laneAlias: 'Lane 1',
     firingPointNumber: 1,
@@ -56,12 +57,8 @@ function createLane(hardware: DirectorLaneSnapshotDto['hardware'] = null): Direc
       enforcementMode: 'REQUIRED',
       publishedAt: AT,
     },
-    assignment: null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
     lastSeenAt: AT,
-  };
+  });
 }
 
 describe('TimedTargetControlPanel', () => {

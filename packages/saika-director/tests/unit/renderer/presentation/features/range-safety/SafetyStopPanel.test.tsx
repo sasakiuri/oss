@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,11 +23,10 @@ const SECOND_LANE_ID = '33333333-3333-4333-8333-333333333333';
 const STOP_ID = '77777777-7777-4777-8777-777777777777';
 
 function lane(stopped = false, assigned = false, laneId = LANE_ID, firingPointNumber = 1): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId,
     laneAlias: `Lane ${firingPointNumber}`,
     firingPointNumber,
-    hardware: null,
     safetyState: stopped
       ? {
           laneId,
@@ -42,7 +42,6 @@ function lane(stopped = false, assigned = false, laneId = LANE_ID, firingPointNu
           publishedAt: '2026-09-01T01:00:00.000Z',
         }
       : null,
-    competitionState: null,
     assignment: assigned
       ? {
           competitionId: '22222222-2222-4222-8222-222222222222',
@@ -56,11 +55,8 @@ function lane(stopped = false, assigned = false, laneId = LANE_ID, firingPointNu
           publishedAt: '2026-09-01T00:30:00.000Z',
         }
       : null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
     lastSeenAt: '2026-09-01T01:00:00.000Z',
-  };
+  });
 }
 
 describe('SafetyStopPanel', () => {

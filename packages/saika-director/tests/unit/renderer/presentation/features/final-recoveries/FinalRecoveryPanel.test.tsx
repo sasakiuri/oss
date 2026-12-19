@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -96,11 +97,8 @@ function entry(overrides: Partial<Entry> = {}): Entry {
 }
 
 function lane(laneId: string, overrides: Partial<DirectorLaneSnapshotDto> = {}, maxShots = 5): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId,
-    laneAlias: '',
-    firingPointNumber: null,
-    hardware: null,
     safetyState: null,
     rangeOfficerRequest: null,
     qualificationMalfunctionSignal: null,
@@ -115,14 +113,10 @@ function lane(laneId: string, overrides: Partial<DirectorLaneSnapshotDto> = {}, 
       currentSeries: { index: 0, shotsRecorded: 0, maxShots },
       publishedAt: '2026-11-16T01:00:00.000Z',
     },
-    assignment: null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
     lastQualificationRecoveryShot: null,
     lastSeenAt: '2026-11-16T01:00:00.000Z',
     ...overrides,
-  };
+  });
 }
 
 const athlete = (laneId: string, name: string): DirectorLaneSnapshotDto['assignment'] => ({

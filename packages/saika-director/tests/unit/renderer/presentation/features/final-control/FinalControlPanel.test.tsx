@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,10 +21,28 @@ const LANE_A = '22222222-2222-4222-8222-222222222222';
 const LANE_B = '33333333-3333-4333-8333-333333333333';
 const DECISION_ID = '44444444-4444-4444-8444-444444444444';
 
-const lanes = [
-  { laneId: LANE_A, laneAlias: null, assignment: { athlete: { name: 'Athlete A' } }, score: null },
-  { laneId: LANE_B, laneAlias: null, assignment: { athlete: { name: 'Athlete B' } }, score: null },
-] as unknown as DirectorLaneSnapshotDto[];
+const lanes: DirectorLaneSnapshotDto[] = [
+  directorLane({
+    laneId: LANE_A,
+    assignment: {
+      competitionId: COMPETITION_ID,
+      laneId: LANE_A,
+      athlete: { id: LANE_A, name: 'Athlete A', startNumber: 1 },
+      assignedAt: null,
+      publishedAt: '2026-11-16T01:00:00.000Z',
+    },
+  }),
+  directorLane({
+    laneId: LANE_B,
+    assignment: {
+      competitionId: COMPETITION_ID,
+      laneId: LANE_B,
+      athlete: { id: LANE_B, name: 'Athlete B', startNumber: 2 },
+      assignedAt: null,
+      publishedAt: '2026-11-16T01:00:00.000Z',
+    },
+  }),
+];
 
 const ready: FinalCheckpointAssessmentDto = {
   status: 'READY',
