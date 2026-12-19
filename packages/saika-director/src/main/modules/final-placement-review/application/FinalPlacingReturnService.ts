@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import type { IEventEvidenceOriginals } from '@/main/modules/evidence-files';
-import type { FinalResultsSnapshot } from '@/main/modules/results';
+import type { IChampionshipRecordReader } from '@/main/modules/championship';
+import type { IEventResultRows, FinalResultsSnapshot } from '@/main/modules/results';
 import {
   FinalPlacingReturnPaperSchema,
   type FiledPlacingReturn,
@@ -18,6 +19,10 @@ export class FinalPlacingReturnService {
   constructor(
     private readonly returns: IFinalPlacingReturnRepository,
     private readonly originals: IEventEvidenceOriginals,
+    private readonly records: {
+      championshipRecordReader: Pick<IChampionshipRecordReader, 'ruleEditionMatches'>;
+      eventResultRows: Pick<IEventResultRows, 'links'>;
+    },
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -74,9 +79,9 @@ export class FinalPlacingReturnService {
 
   private check(paper: FinalPlacingReturnPaper, snapshot: FinalResultsSnapshot) {
     assertPlacingReturn(paper, snapshot, {
-      ruleEditionMatches: () => this.returns.ruleEditionMatches(snapshot.eventId, paper.rulePack),
-      filedResult: (row) =>
-        this.returns.filedResult(row.resultId, paper.eventId, row.participantId, paper.sourceCompetitionId),
+      ruleEditionMatches: () =>
+        this.records.championshipRecordReader.ruleEditionMatches(snapshot.eventId, paper.rulePack),
+      filedResults: () => this.records.eventResultRows.links(paper.eventId, 'FINAL'),
     });
   }
 }

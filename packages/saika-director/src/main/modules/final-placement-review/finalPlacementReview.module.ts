@@ -7,11 +7,28 @@ import { SqliteFinalPlacingReturnRepository } from './infra/SqliteFinalPlacingRe
 
 export const finalPlacementReviewModule = defineModule({
   name: 'finalPlacementReview',
-  deps: ['database', 'ipcRouter', 'finalResultsReader', 'finalPlacementReviewRepository', 'eventEvidenceOriginals'],
-  register({ database, ipcRouter, finalResultsReader, finalPlacementReviewRepository, eventEvidenceOriginals }) {
+  deps: [
+    'database',
+    'ipcRouter',
+    'finalResultsReader',
+    'finalPlacementReviewRepository',
+    'eventEvidenceOriginals',
+    'championshipRecordReader',
+    'eventResultRows',
+  ],
+  register({
+    database,
+    ipcRouter,
+    finalResultsReader,
+    finalPlacementReviewRepository,
+    eventEvidenceOriginals,
+    championshipRecordReader,
+    eventResultRows,
+  }) {
     const returns = new FinalPlacingReturnService(
       new SqliteFinalPlacingReturnRepository(database),
       eventEvidenceOriginals,
+      { championshipRecordReader, eventResultRows },
     );
     const service = new FinalPlacementReviewService(
       finalResultsReader,
