@@ -4,30 +4,18 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptDeskPanel } from '@/renderer/presentation/features/receipt-desk/ReceiptDeskPanel';
 import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 
-const service = vi.hoisted(() => ({
-  connect: vi.fn(),
-  list: vi.fn(),
-  get: vi.fn(),
-  original: vi.fn(),
-  history: vi.fn(),
-  receive: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({ receiptDeskService: service }));
-const id = '11111111-1111-4111-8111-111111111111';
-const context = { origin: 'https://desk.test', workspaceId: id, meetId: id, principalId: id };
+import { receiptDeskService } from '@/renderer/services';
+import { ok } from '../../../../../helpers/renderer/serviceResponses';
+import { id, context, deskSession, summary, receipt } from './fixtures';
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const service = vi.mocked(receiptDeskService);
+
 function arrange(mode: 'ACTIVE' | 'RECOVERY') {
-  service.connect.mockResolvedValue({
-    success: true,
-    data: {
-      context,
-      mode,
-      canReceive: mode === 'ACTIVE',
-      canLinkAppeal: mode === 'ACTIVE',
-      profileId: id,
-      expiresAt: new Date(Date.now() + 90000).toISOString(),
-    },
-  });
-  service.list.mockResolvedValue({ success: true, data: { items: [], next: null } });
+  service.connect.mockResolvedValue(ok(deskSession(mode)));
+  service.list.mockResolvedValue(ok({ items: [], next: null }));
   render(<ReceiptDeskPanel onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Connect to receipt desk' }));
 }
@@ -84,19 +72,16 @@ it('reuses the original case and facts after a lost acknowledgement', async () =
   expect(submitted.payload.reportedByRef).toBeNull();
   expect(submitted.payload.caseKind).toBe('SCORE_PROTEST');
   expect(submitted.payload.facts).toBe('Filing on paper');
-  service.receive.mockResolvedValueOnce({ success: true, data: submitted.payload.caseId });
-  service.get.mockResolvedValueOnce({
-    success: true,
-    data: {
-      ...submitted.payload,
-      receiptNumber: id,
-      caseRevision: '1',
-      received: submitted.payload.receiptEvidence,
-      enteredAt: new Date().toISOString(),
-      admissibility: 'UNDECIDED',
-      lifecycle: 'OPEN',
-    },
-  });
+  service.receive.mockResolvedValueOnce(ok(submitted.payload.caseId));
+  service.get.mockResolvedValueOnce(
+    ok(
+      receipt({
+        ...submitted.payload,
+        received: submitted.payload.receiptEvidence,
+        enteredAt: new Date().toISOString(),
+      }),
+    ),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Retry receipt' }));
   await screen.findByText('Receipt ' + id);
   expect(service.receive.mock.calls[1]![0]).toEqual(submitted);
@@ -140,16 +125,15 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
     await screen.findByText('No receipts are visible to this clerk.');
     expect(screen.getByRole('button', { name: 'Retry receipt' })).toBeEnabled();
-    service.connect.mockResolvedValueOnce({
-      success: true,
-      data: {
-        context: { ...context, serverPublicKeySha256 },
-        profileId,
-        mode,
-        canReceive: mode === 'ACTIVE',
-        expiresAt: new Date(Date.now() + 60000).toISOString(),
-      },
-    });
+    service.connect.mockResolvedValueOnce(
+      ok(
+        deskSession(mode, {
+          context: { ...context, serverPublicKeySha256 },
+          profileId,
+          expiresAt: new Date(Date.now() + 60000).toISOString(),
+        }),
+      ),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Unconfirmed submission' })).not.toBeInTheDocument(),
@@ -162,45 +146,44 @@ it.each([
 it('shows separate acceptance and notification evidence when reviewing an unresolved handover', async () => {
   arrange('RECOVERY');
   const time = '2026-11-13T11:05:00Z';
-  const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: time };
+  const item = { ...summary(id), enteredAt: time };
   const accepted = 'sha256:' + 'a'.repeat(64);
   const notified = 'sha256:' + 'b'.repeat(64);
-  service.history.mockResolvedValue({ success: true, data: { items: [], next: null } });
-  service.list.mockResolvedValue({ success: true, data: { items: [item], next: null } });
-  service.get.mockResolvedValue({
-    success: true,
-    data: {
-      ...item,
-      caseRevision: '4',
-      facts: 'Received at the general desk',
-      lifecycle: 'CLOSED',
-      admissibility: 'UNDECIDED',
-      scope: { coverage: 'MEET', meetId: id, eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
-      received: { occurredAt: time },
-      evidenceRefs: [],
-      referral: {
-        referralId: id,
-        authorityName: 'Review office',
-        reason: 'Specialist review',
-        referredAt: time,
-        referredByPersonId: id,
-      },
-      closureRecord: {
-        closure: 'CLOSED_UNRESOLVED',
-        reason: 'Transferred',
-        closedAt: time,
-        closedByPersonId: id,
-        handover: {
+  service.history.mockResolvedValue(ok({ items: [], next: null }));
+  service.list.mockResolvedValue(ok({ items: [item], next: null }));
+  service.get.mockResolvedValue(
+    ok(
+      receipt({
+        ...item,
+        caseRevision: '4',
+        facts: 'Received at the general desk',
+        lifecycle: 'CLOSED',
+        received: { ...receipt().received, occurredAt: time, recordedAt: time },
+        referral: {
           referralId: id,
-          responsiblePersonId: id,
-          nextAction: 'Review the file',
-          outstandingObligations: ['Appeal pending'],
-          acceptanceEvidence: [{ kind: 'SIGNED_MINUTES', digest: accepted }],
-          notificationEvidence: [{ kind: 'NOTICE_PROOF', digest: notified }],
+          authorityName: 'Review office',
+          reason: 'Specialist review',
+          referredAt: time,
+          referredByPersonId: id,
+          caseRevision: '3',
         },
-      },
-    },
-  });
+        closureRecord: {
+          closure: 'CLOSED_UNRESOLVED',
+          reason: 'Transferred',
+          closedAt: time,
+          closedByPersonId: id,
+          handover: {
+            referralId: id,
+            responsiblePersonId: id,
+            nextAction: 'Review the file',
+            outstandingObligations: ['Appeal pending'],
+            acceptanceEvidence: [{ kind: 'SIGNED_MINUTES', digest: accepted }],
+            notificationEvidence: [{ kind: 'NOTICE_PROOF', digest: notified }],
+          },
+        },
+      }),
+    ),
+  );
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(id) }));
   expect(await screen.findByText('Outstanding · Appeal pending')).toBeVisible();
   fireEvent.click(screen.getByText('Handover evidence'));
@@ -213,22 +196,10 @@ it('shows separate acceptance and notification evidence when reviewing an unreso
   expect(screen.getByText('Referred by ' + id + ' · ' + time)).toBeVisible();
 });
 it('keeps the selected receipt visible when its original cannot be downloaded', async () => {
-  const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: new Date().toISOString() };
+  const item = summary(id);
   arrange('RECOVERY');
-  service.list.mockResolvedValue({ success: true, data: { items: [item], next: null } });
-  service.get.mockResolvedValue({
-    success: true,
-    data: {
-      ...item,
-      caseRevision: '1',
-      facts: 'Paper filing',
-      lifecycle: 'OPEN',
-      admissibility: 'UNDECIDED',
-      scope: { coverage: 'MEET', meetId: id, eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
-      received: { occurredAt: null },
-      evidenceRefs: [],
-    },
-  });
+  service.list.mockResolvedValue(ok({ items: [item], next: null }));
+  service.get.mockResolvedValue(ok(receipt(item)));
   service.original.mockRejectedValue(new Error('Original receipt unavailable'));
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(id) }));
   fireEvent.click(await screen.findByRole('button', { name: 'Download original receipt' }));
@@ -238,9 +209,9 @@ it('keeps the selected receipt visible when its original cannot be downloaded', 
   expect(screen.getByRole('button', { name: new RegExp(id) })).toBeInTheDocument();
 });
 it("clears the previous clerk's receipts when the window's operator changes", async () => {
-  const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: new Date().toISOString() };
+  const item = summary(id);
   arrange('RECOVERY');
-  service.list.mockResolvedValue({ success: true, data: { items: [item], next: null } });
+  service.list.mockResolvedValue(ok({ items: [item], next: null }));
   expect(await screen.findByRole('button', { name: new RegExp(id) })).toBeInTheDocument();
 
   act(() => useOperatorSessionStore.getState().setStatus(operatorStatus(null)));
@@ -356,19 +327,16 @@ it('requires the original offset for a repeated local time and refuses a skipped
     occurredAt: '2026-11-01T06:30:00.000Z',
     occurredSource: { localTime: '2026-11-01T01:30', timeZone: 'America/New_York', offset: '-05:00' },
   });
-  service.receive.mockResolvedValueOnce({ success: true, data: payload.caseId });
-  service.get.mockResolvedValueOnce({
-    success: true,
-    data: {
-      ...payload,
-      received: payload.receiptEvidence,
-      receiptNumber: id,
-      caseRevision: '1',
-      enteredAt: new Date().toISOString(),
-      admissibility: 'UNDECIDED',
-      lifecycle: 'OPEN',
-    },
-  });
+  service.receive.mockResolvedValueOnce(ok(payload.caseId));
+  service.get.mockResolvedValueOnce(
+    ok(
+      receipt({
+        ...payload,
+        received: payload.receiptEvidence,
+        enteredAt: new Date().toISOString(),
+      }),
+    ),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Retry receipt' }));
   expect(
     await screen.findByText('2026-11-01T05:30:00.000Z · 2026-11-01T01:30-04:00 (America/New_York)'),
