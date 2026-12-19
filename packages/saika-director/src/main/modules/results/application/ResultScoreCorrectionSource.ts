@@ -7,7 +7,11 @@ import {
   type RankingShotEvidence,
 } from '@/shared/competitionTypes';
 
-import { seriesIndexOfShot, type QualificationSeriesLayout } from '../domain/FiledSeriesLayout';
+import {
+  qualificationSeriesLayout,
+  seriesIndexOfShot,
+  type QualificationSeriesLayout,
+} from '../domain/FiledSeriesLayout';
 import type { FinalResult } from '../domain/FinalResult';
 import type { Result } from '../domain/Result';
 
@@ -32,7 +36,8 @@ export function filedResultUnitIssues(result: Result | FinalResult, definition: 
   if ('shots' in result) {
     const entries = result.shots;
     if (!entries.every(validEntry)) return [FILED_RESULT_UNIT_ISSUE];
-    const counts = getMatchSeriesShotCounts(definition);
+    const layout = qualificationSeriesLayout(result, definition);
+    const counts = layout.irregular ? getMatchSeriesShotCounts(definition) : layout.seriesShotCounts;
     let start = 0;
     const seriesValid = result.seriesScores.every((total, index) => {
       const count = counts[index] ?? 0;
