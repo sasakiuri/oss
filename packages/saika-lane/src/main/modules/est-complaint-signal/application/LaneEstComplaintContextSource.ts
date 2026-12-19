@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
+import {
+  CompetitionShotHistory,
+  type CompetitionShotPlacement,
+} from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import { captureLaneSignalContext, type LaneSignalContextWording } from '@/main/modules/lane-signal';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
+import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
 
 import type { EstComplaintSignalContext } from '../domain/EstComplaintSignalState';
@@ -31,19 +35,18 @@ export class LaneEstComplaintContextSource implements IEstComplaintSignalContext
       WORDING,
     );
 
-    const shotsInCurrentSeries = session.allShots
-      .map((shot) => ({
-        shot,
-        placement: resolveCompetitionShotPlacement(shot, session.allShots, competition),
-      }))
-      .filter(
-        ({ shot, placement }) =>
-          shot.mode.value === session.mode.value &&
-          placement.stageIndex === competition.currentStageIndex &&
-          placement.seriesIndex === competition.currentSeriesIndex,
+    const history = new CompetitionShotHistory(competition, session.allShots);
+    let latest: { shot: Shot; placement: CompetitionShotPlacement } | null = null;
+    for (const shot of session.allShots) {
+      const placement = history.placement(shot);
+      if (
+        shot.mode.value !== session.mode.value ||
+        placement.stageIndex !== competition.currentStageIndex ||
+        placement.seriesIndex !== competition.currentSeriesIndex
       )
-      .sort((left, right) => left.placement.shotNumberInSeries - right.placement.shotNumberInSeries);
-    const latest = shotsInCurrentSeries.at(-1) ?? null;
+        continue;
+      if (!latest || latest.placement.shotNumberInSeries <= placement.shotNumberInSeries) latest = { shot, placement };
+    }
 
     const recovery = competition.config.timedTarget?.recovery;
     const procedure =

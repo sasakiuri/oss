@@ -9,7 +9,7 @@ import { projectShotResult, type ShotResultProjectionCapability } from '@sasakiu
 import { isRecordedMatchSeries } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
+import { CompetitionShotHistory } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -148,10 +148,8 @@ export class LaneScorePublisher {
     projection: ShotResultProjectionCapability | undefined,
   ): { stages: LaneScoreStage[]; totalScoreX10: number; totalShotCount: number; sourceTotalScoreX10?: number } {
     const matchShots = shots.filter((shot) => shot.mode.isMatch());
-    const placements = matchShots.map((shot) => ({
-      shot,
-      placement: resolveCompetitionShotPlacement(shot, shots, competition),
-    }));
+    const history = new CompetitionShotHistory(competition, matchShots);
+    for (const shot of matchShots) history.placement(shot);
     const stages: LaneScoreStage[] = [];
     let totalScoreX10 = 0;
     let totalShotCount = 0;
@@ -164,10 +162,8 @@ export class LaneScorePublisher {
       let sourceStageTotalX10 = 0;
       for (const [seriesIndex, series] of stage.series.entries()) {
         if (!isRecordedMatchSeries(stage, series)) continue;
-        const seriesShots = placements
-          .filter(({ placement }) => placement.stageIndex === stageIndex && placement.seriesIndex === seriesIndex)
-          .sort((left, right) => left.shot.shotNumber - right.shot.shotNumber);
-        const sourceShotsX10 = seriesShots.map(({ shot }) => shot.score.value);
+        const seriesShots = history.series(stageIndex, seriesIndex, 'MATCH');
+        const sourceShotsX10 = seriesShots.map((shot) => shot.score.value);
         const resultShotsX10 = projection
           ? sourceShotsX10.map((score) => projectShotResult(projection, score).resultScoreX10)
           : sourceShotsX10;
