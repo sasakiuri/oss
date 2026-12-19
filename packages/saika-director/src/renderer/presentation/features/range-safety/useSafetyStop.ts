@@ -14,6 +14,14 @@ import {
   type LaneClearanceDraft,
 } from './safetyStopRules';
 
+// The same STOP id can cover a Lane that stops again while another Lane remains stopped.
+function clearanceScope(lane: DirectorLaneSnapshotDto) {
+  const athlete = lane.assignment?.athlete;
+  return JSON.stringify([lane.safetyState?.safetyStopId, lane.safetyState?.stoppedAt, athlete?.id, athlete?.name]);
+}
+
+type ScopedDraft = LaneClearanceDraft & { scope: string };
+
 const noAudit: readonly SafetyStopAuditEntryDto[] = [];
 
 /**
@@ -22,9 +30,21 @@ const noAudit: readonly SafetyStopAuditEntryDto[] = [];
  */
 export function useSafetyStop(targetLanes: readonly DirectorLaneSnapshotDto[]) {
   const addNotification = useNotificationStore((state) => state.addNotification);
-  const [clearanceDrafts, setClearanceDrafts] = useState<Record<string, LaneClearanceDraft>>({});
+  const [clearanceDrafts, setClearanceDrafts] = useState<Record<string, ScopedDraft>>({});
   const [busy, setBusy] = useState<'stop' | 'clear' | null>(null);
   const stoppedGroups = useMemo(() => stoppedLaneGroups(targetLanes), [targetLanes]);
+  const scopes = useMemo(
+    () =>
+      new Map(stoppedGroups.flatMap(([, lanes]) => lanes.map((lane) => [lane.laneId, clearanceScope(lane)] as const))),
+    [stoppedGroups],
+  );
+  // Drop superseded checks before rendering the count, even on a return to the previous assignment.
+  const stale = Object.keys(clearanceDrafts).filter((id) => clearanceDrafts[id]?.scope !== scopes.get(id));
+  if (stale.length) {
+    const next = { ...clearanceDrafts };
+    for (const id of stale) delete next[id];
+    setClearanceDrafts(next);
+  }
   const auditQuery = useScopedQuery<SafetyStopAuditEntryDto[]>('audit', {
     fetch: async () => unwrap(await mqttService.getSafetyStopAudit({})),
     // Audit availability must not disable the emergency control surface.
@@ -71,12 +91,17 @@ export function useSafetyStop(targetLanes: readonly DirectorLaneSnapshotDto[]) {
     [addNotification, refreshAudit, stoppedGroups, targetLanes],
   );
 
-  const updateClearanceDraft = useCallback((laneId: string, patch: Partial<LaneClearanceDraft>) => {
-    setClearanceDrafts((current) => ({
-      ...current,
-      [laneId]: { ...DEFAULT_CLEARANCE_DRAFT, ...current[laneId], ...patch },
-    }));
-  }, []);
+  const updateClearanceDraft = useCallback(
+    (laneId: string, patch: Partial<LaneClearanceDraft>) => {
+      const scope = scopes.get(laneId);
+      if (!scope) return;
+      setClearanceDrafts((current) => ({
+        ...current,
+        [laneId]: { ...DEFAULT_CLEARANCE_DRAFT, ...current[laneId], ...patch, scope },
+      }));
+    },
+    [scopes],
+  );
 
   const clear = useCallback(
     async (
@@ -107,13 +132,19 @@ export function useSafetyStop(targetLanes: readonly DirectorLaneSnapshotDto[]) {
           result.success ? 'success' : 'error',
           `Safety latch cleared on ${completed}/${verified.length} verified Lane(s); competition timers remain stopped`,
         );
-        if (result.success) {
-          setClearanceDrafts((current) => {
-            const next = { ...current };
-            for (const { lane } of verified) delete next[lane.laneId];
-            return next;
-          });
-        }
+        const cleared = new Set(
+          result.commands
+            .filter((command) => command.success)
+            .flatMap((command) => command.lanes.map((lane) => lane.laneId)),
+        );
+        setClearanceDrafts((current) => {
+          const next = { ...current };
+          for (const { lane, draft } of verified) {
+            if ((result.success || cleared.has(lane.laneId)) && next[lane.laneId]?.scope === draft.scope)
+              delete next[lane.laneId];
+          }
+          return next;
+        });
         await refreshAudit();
       } catch (caught) {
         addNotification('error', errorMessage(caught, 'Failed to clear the safety latch'));
