@@ -90,6 +90,12 @@ describe('Event publication review policies', () => {
     expect(h.service.approvalRevision(eventId, resultScope)).toBe(pinnedApproval);
     expect(() => h.service.save(staleSwitch)).toThrow('defaults changed');
     expect(h.service.get(eventId, resultScope).effectiveSettings.requireIncidentReports).toBe(true);
+    expect(h.service.effectiveSettings(eventId, resultScope)).toEqual(
+      h.service.get(eventId, resultScope).effectiveSettings,
+    );
+    expect(h.service.effectiveSettings(otherEventId, resultScope)).toEqual(
+      h.service.get(otherEventId, resultScope).effectiveSettings,
+    );
     expect(h.service.get(eventId, 'FINAL').effectiveSettings.requireIncidentReports).toBe(false);
     expect(h.service.get(otherEventId, resultScope).effectiveSettings.requireIncidentReports).toBe(false);
     const blocker = new OptionalResultPublicationBlocker(
@@ -108,6 +114,12 @@ describe('Event publication review policies', () => {
     const inheritedApproval = h.service.approvalRevision(eventId, resultScope);
     h.setDefaults(defaults);
     expect(h.service.get(eventId, resultScope).effectiveSettings.requireIncidentReports).toBe(true);
+    expect(h.service.effectiveSettings(eventId, resultScope)).toEqual(
+      h.service.get(eventId, resultScope).effectiveSettings,
+    );
+    expect(h.service.effectiveSettings(otherEventId, resultScope)).toEqual(
+      h.service.get(otherEventId, resultScope).effectiveSettings,
+    );
     // Shared settings keep the legacy live-readiness semantics, including after official publication.
     expect(h.service.approvalRevision(eventId, resultScope)).toBe(inheritedApproval);
     expect(h.service.get(eventId, resultScope).history[1]?.settings.requireIncidentReports).toBe(false);

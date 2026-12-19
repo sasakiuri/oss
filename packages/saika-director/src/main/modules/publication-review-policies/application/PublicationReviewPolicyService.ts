@@ -32,11 +32,15 @@ export class PublicationReviewPolicyService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
+  effectiveSettings(eventId: string, scope: ResultScope): ResultPublicationReviewSettingsDto {
+    return settingsFor(this.repository.find(eventId, scope).at(-1), this.readDefaults());
+  }
+
   get(eventId: string, resultScope: ResultScope): PublicationReviewPolicyStatus {
     const history = this.repository.find(eventId, resultScope);
     const entry = history.at(-1);
     const defaults = { ...this.readDefaults() };
-    const effectiveSettings = { ...(entry?.mode === 'PINNED' ? entry.settings : defaults) };
+    const effectiveSettings = settingsFor(entry, defaults);
     return {
       eventId,
       resultScope,
@@ -131,4 +135,8 @@ export class PublicationReviewPolicyService {
 
 function ordered(value: ResultPublicationReviewSettingsDto) {
   return Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
+}
+
+function settingsFor(entry: PublicationReviewPolicyEntry | undefined, defaults: ResultPublicationReviewSettingsDto) {
+  return { ...(entry?.mode === 'PINNED' ? entry.settings : defaults) };
 }
