@@ -278,11 +278,11 @@ Lane の再起動後、一覧に「Interrupted — official resume required」�
 2. ファイルも保管する場合は、追加した資料の「Stored evidence files」を開く。担当者と入手・保管の説明を入力し、「Choose and import original file」で取り込む。保存されたファイル名を確認する。
 3. 「Record action」の「Action」で「Jury / RTS decision」を選ぶ。担当者、判断内容、規則の参照を入力し、「Append action」で記録する。「Audit history」に判断が追加されたことを確認する。
 
-ファイルは1件につき `32 MiB` まで取り込めます。「Save verified copy」で整合性を検査したコピーを保存できます。資料名や保管場所を入力するだけでは、ファイル本体は取り込まれません。
+ファイルは1件につき `32 MiB` まで取り込めます。「Save verified copy」で整合性を検査したコピーを保存できます。資料名や保管場所を入力するだけでは、ファイル本体は取り込まれません。取り込みに失敗した場合は、ファイルと保管記録のどちらも新たに保存されません。
 
 案件に「Link current event」が表示されたら、大会・種目との対応を確認し、担当者を入力して「Link scope」で関連付けます。判断を記録しても得点は変わりません。修正が必要な場合は [資料に基づく得点修正](./RESULTS.md#資料に基づいて得点を修正する) へ進みます。
 
-資料の保管と権限者の許可を確認したら、「Record action」で「Release evidence hold」を選び、担当者と解除の根拠を記録します。「Hold released」を確認し、調査を終える場合は同じ画面から「Close case」を記録します。閉じた案件を再調査するには「Reopen case and reinstate hold」を使います。
+資料の保管と権限者の許可を確認したら、「Record action」で「Release evidence hold」を選び、担当者と解除の根拠を記録します。「Hold released」を確認し、調査を終える場合は同じ画面から「Close case」を記録します。閉じた案件を再調査するには「Reopen case and reinstate hold」を使います。再調査を始めると、記録時刻の前後にかかわらず、資料は再び保全の対象になります。
 
 競技の終了や Lane の離脱が引き続き拒否される場合は、エラーに示された別の保全案件と未完了の中断記録を確認してください。保全解除では Lane の再開は行いません。
 
