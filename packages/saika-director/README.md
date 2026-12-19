@@ -61,7 +61,9 @@ and IPC contract helpers through [`@sasakiuri/saika-ipc`](../saika-ipc/). The
 renderer bridge is derived from `src/shared/ipc/directorBridgeContracts.ts`. The
 [architecture guide](../../ARCHITECTURE.md) describes composition and command
 ordering; the [contribution guide](../../CONTRIBUTING.md#changing-application-code)
-covers changes and checks.
+covers changes and checks. Renderer tests can build Lane snapshots with
+`tests/helpers/renderer/laneSnapshot.ts` and override the fields relevant to the
+scenario.
 
 From the repository root:
 
