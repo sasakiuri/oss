@@ -7,7 +7,7 @@ import type {
 
 import type { IProtestRepository } from '../domain/IProtestRepository';
 import { ProtestCase } from '../domain/ProtestCase';
-import { ProtestEntry, protestStatus } from '../domain/ProtestEntry';
+import { ProtestEntry, protestStatus, assertProtestEntry } from '../domain/ProtestEntry';
 import { IssfProtestPolicy, type IProtestPolicy } from '../domain/ProtestPolicy';
 
 export class ProtestService {
@@ -51,13 +51,7 @@ export class ProtestService {
     const protest = this.repository.findCaseById(input.caseId);
     if (!protest) throw new Error(`Protest ${input.caseId} not found`);
     const entries = this.repository.findEntries([input.caseId]).get(input.caseId) ?? [];
-    const status = protestStatus(entries);
-    if (status === 'VOID' || status === 'CLOSED')
-      throw new Error(`A ${status.toLowerCase()} protest cannot be changed`);
-    if (input.type.startsWith('DECIDED_') && status !== 'OPEN') throw new Error('A protest can only be decided once');
-    if ((input.type === 'FEE_REFUNDED' || input.type === 'FEE_RETAINED') && status !== 'DECIDED') {
-      throw new Error('Record the Jury decision before the fee disposition');
-    }
+    assertProtestEntry(protestStatus(entries), input.type);
     this.repository.appendEntry(
       ProtestEntry.create({
         ...input,
