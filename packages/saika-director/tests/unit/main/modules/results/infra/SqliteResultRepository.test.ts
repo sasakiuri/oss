@@ -6,6 +6,8 @@ import { EventId, Participant, ParticipantId } from '@/main/modules/championship
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
+import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
+import { SqliteShotObservationEvidenceJournal } from '@/main/modules/mqtt/infra/SqliteShotObservationEvidenceJournal';
 import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
@@ -95,6 +97,102 @@ describe('SqliteResultRepository', () => {
     expect(store.findByParticipantId(SECOND_PARTICIPANT_ID)?.totalScore).toBe(30);
   });
 
+  it('attributes adopted shots only to unambiguous sessions and preserves an uncertain Lane', () => {
+    const db = database!;
+    const store = new SqliteResultRepository(db);
+    const scope = new SqliteResultCompetitionScope(db);
+    const first = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
+    store.save(first);
+    const lane = first.sourceLaneId!;
+    const shot = first.rankingShots[0]!.shotId;
+    const insert = db.prepare(`INSERT INTO mqtt_competition_shot_observations
+ (id,competition_id,lane_id,session_id,shot_id,legacy_raw_score_x10,calculated_score_x10,effective_score_x10,inner_ten,mode,fired_at,received_at,stage_index,scored,series_index,shot_number_in_series,is_recorded,is_replay,published_at,observed_at,payload_json)
+ VALUES(?,?,?,?,?,100,100,100,0,'MATCH','a','b',0,1,0,1,1,0,'c','d','{}')`);
+    const observe = (id: string, session: string, laneId = lane, shotId = shot) =>
+      insert.run(id, FIRST_COMPETITION_ID, laneId, session, shotId);
+    observe('a', 's1');
+    observe('b', 's1');
+    observe('c', 's2', 'unfiled');
+    observe('d', 's3', 'unfiled', 'other');
+    observe('e', 's4', 'alone');
+    const sessions = () => scope.qualificationSourceSessions(FIRST_COMPETITION_ID);
+    expect(sessions()).toEqual(
+      new Map([
+        [lane, new Map([['s1', FIRST_PARTICIPANT_ID]])],
+        ['unfiled', new Map()],
+      ]),
+    );
+    observe('f', 's2');
+    expect(sessions().get(lane)).toEqual(new Map());
+    expect(() =>
+      store.replaceByCompetitionId(
+        EVENT_ID,
+        2,
+        FIRST_COMPETITION_ID,
+        [first],
+        new Map([[FIRST_PARTICIPANT_ID, { id: 's1', assignment: undefined }]]),
+      ),
+    ).toThrow('Unverified session');
+    observe('g', 's1', lane, 'unique');
+    db.prepare('UPDATE results SET ranking_shots_detail=? WHERE id=?').run(
+      JSON.stringify([{ shotId: 'unique' }]),
+      first.id.value,
+    );
+    db.prepare('INSERT INTO qualification_source_assignments VALUES(?,?,?,?,?,?,?,?)').run(
+      FIRST_COMPETITION_ID,
+      lane,
+      's1',
+      EVENT_ID,
+      SECOND_PARTICIPANT_ID,
+      'a',
+      'b',
+      null,
+    );
+    expect(sessions().get(lane)?.get('s1')).toBeNull();
+    db.prepare('UPDATE results SET ranking_shots_detail=? WHERE id=?').run('invalid', first.id.value);
+    expect(sessions().get(lane)?.get('s1')).toBe(SECOND_PARTICIPANT_ID);
+  });
+
+  it('excludes pending originals only with positive attribution to another event', () => {
+    const db = database!;
+    const other = crypto.randomUUID();
+    seedEvent(db, {
+      id: other,
+      championship_id: CHAMPIONSHIP_ID,
+      name: 'Other',
+      event_type: 'RFPM',
+      round: 'Qualification',
+      sort_order: 1,
+    });
+    const scope = new SqliteResultCompetitionScope(db);
+    const original = new SqliteShotObservationEvidenceJournal(db);
+    for (const [laneId, sessionId] of [
+      ['left', 's1'],
+      ['left', null],
+      ['right', null],
+      ['unknown', null],
+    ] as const) {
+      original.preservePending({
+        laneId,
+        sessionId,
+        competitionId: FIRST_COMPETITION_ID,
+        reason: 'UNKNOWN_FORMAT',
+        bytes: Buffer.from(laneId + sessionId),
+      });
+    }
+    const entries = original.findPending(FIRST_COMPETITION_ID);
+    const foreign = entries.find((e) => e.sessionId === 's1')!;
+    const right = entries.find((e) => e.laneId === 'right')!;
+    const assign = db.prepare('INSERT INTO qualification_source_assignments VALUES(?,?,?,?,?,?,?,?)');
+    assign.run(FIRST_COMPETITION_ID, 'left', 's1', other, FIRST_PARTICIPANT_ID, 'a', 'b', null);
+    assign.run(FIRST_COMPETITION_ID, 'left', 's2', EVENT_ID, SECOND_PARTICIPANT_ID, 'a', 'b', null);
+    const outside = () => scope.pendingOutsideEvent(EVENT_ID, FIRST_COMPETITION_ID);
+    expect(outside()).toEqual(new Set([foreign.id]));
+    const hold = db.prepare('INSERT INTO archived_result_holds VALUES(?,?,?,?)');
+    hold.run(other, FIRST_COMPETITION_ID, FIRST_PARTICIPANT_ID, right.id);
+    hold.run(EVENT_ID, FIRST_COMPETITION_ID, SECOND_PARTICIPANT_ID, foreign.id);
+    expect(outside()).toEqual(new Set([right.id]));
+  });
   it('replaces only results created by the selected competition', () => {
     const repository = new SqliteResultRepository(database!);
 
