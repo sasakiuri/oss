@@ -11,8 +11,8 @@ interface CalendarPopupProps {
 export function CalendarPopup({ selectedDate, onSelect }: CalendarPopupProps) {
   const today = new Date();
   const parsed = selectedDate ? new Date(selectedDate) : null;
-  const initialYear = parsed && !isNaN(parsed.getTime()) ? parsed.getFullYear() : today.getFullYear();
-  const initialMonth = parsed && !isNaN(parsed.getTime()) ? parsed.getMonth() + 1 : today.getMonth() + 1;
+  const initialYear = parsed && !isNaN(parsed.getTime()) ? parsed.getUTCFullYear() : today.getFullYear();
+  const initialMonth = parsed && !isNaN(parsed.getTime()) ? parsed.getUTCMonth() + 1 : today.getMonth() + 1;
 
   const [viewYear, setViewYear] = useState(initialYear);
   const [viewMonth, setViewMonth] = useState(initialMonth);
