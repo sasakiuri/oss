@@ -15,19 +15,21 @@ export type AdjudicationCaseCategory = (typeof ADJUDICATION_CASE_CATEGORIES)[num
 export type AdjudicationArtifactType = (typeof ADJUDICATION_ARTIFACT_TYPES)[number];
 export type AdjudicationLinkRelation = (typeof ADJUDICATION_LINK_RELATIONS)[number];
 
-export class AdjudicationCase {
-  private constructor(
-    readonly id: string,
-    readonly scopeType: AdjudicationCaseScopeType,
-    readonly scopeId: string,
-    readonly category: AdjudicationCaseCategory,
-    readonly subject: string,
-    readonly summary: string,
-    readonly openedBy: string,
-    readonly openedAt: Date,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this);
+interface AdjudicationCaseFields {
+  id: string;
+  scopeType: AdjudicationCaseScopeType;
+  scopeId: string;
+  category: AdjudicationCaseCategory;
+  subject: string;
+  summary: string;
+  openedBy: string;
+  openedAt: Date;
+  createdAt: Date;
+}
+
+export class AdjudicationCase extends frozenRecord<AdjudicationCaseFields>() {
+  private constructor(fields: AdjudicationCaseFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -43,17 +45,17 @@ export class AdjudicationCase {
   }): AdjudicationCase {
     if (!CASE_SCOPE_TYPES.includes(props.scopeType)) throw new Error('Adjudication scope is invalid');
     if (!ADJUDICATION_CASE_CATEGORIES.includes(props.category)) throw new Error('Adjudication category is invalid');
-    return new AdjudicationCase(
-      props.id ?? crypto.randomUUID(),
-      props.scopeType,
-      requiredText(props.scopeId, 'scopeId'),
-      props.category,
-      requiredText(props.subject, 'subject'),
-      requiredText(props.summary, 'summary'),
-      requiredText(props.openedBy, 'openedBy'),
-      validDate(props.openedAt ?? new Date(), 'openedAt'),
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-    );
+    return new AdjudicationCase({
+      id: props.id ?? crypto.randomUUID(),
+      scopeType: props.scopeType,
+      scopeId: requiredText(props.scopeId, 'scopeId'),
+      category: props.category,
+      subject: requiredText(props.subject, 'subject'),
+      summary: requiredText(props.summary, 'summary'),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
+      openedAt: validDate(props.openedAt ?? new Date(), 'openedAt'),
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+    });
   }
 
   static reconstruct(
@@ -63,18 +65,20 @@ export class AdjudicationCase {
   }
 }
 
-export class AdjudicationCaseEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: CaseEntryType,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly ruleReference: string | null,
-    readonly occurredAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+interface AdjudicationCaseEntryFields {
+  id: string;
+  caseId: string;
+  type: CaseEntryType;
+  statement: string;
+  officialName: string;
+  ruleReference: string | null;
+  occurredAt: Date;
+  recordedAt: Date;
+}
+
+export class AdjudicationCaseEntry extends frozenRecord<AdjudicationCaseEntryFields>() {
+  private constructor(fields: AdjudicationCaseEntryFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -88,16 +92,16 @@ export class AdjudicationCaseEntry {
     recordedAt?: Date;
   }): AdjudicationCaseEntry {
     if (!CASE_ENTRY_TYPES.includes(props.type)) throw new Error('Adjudication entry type is invalid');
-    return new AdjudicationCaseEntry(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      optionalText(props.ruleReference),
-      validDate(props.occurredAt ?? new Date(), 'occurredAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+    return new AdjudicationCaseEntry({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      ruleReference: optionalText(props.ruleReference),
+      occurredAt: validDate(props.occurredAt ?? new Date(), 'occurredAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
   static reconstruct(

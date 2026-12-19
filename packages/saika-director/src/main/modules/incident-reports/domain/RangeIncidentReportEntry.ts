@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText } from '@/main/domain/guards';
 import {
   INCIDENT_REPORT_OFFICIAL_ROLES,
@@ -14,19 +15,21 @@ interface CreateEntryBase {
   recordedAt?: Date;
 }
 
+interface RangeIncidentReportEntryFields {
+  id: string;
+  reportId: string;
+  type: IncidentReportEntryType;
+  officialRole: IncidentReportOfficialRole | null;
+  destination: string | null;
+  statement: string;
+  officialName: string;
+  recordedAt: Date;
+}
+
 /** Immutable audit entry appended after a Range Incident Report is created. */
-export class RangeIncidentReportEntry {
-  private constructor(
-    readonly id: string,
-    readonly reportId: string,
-    readonly type: IncidentReportEntryType,
-    readonly officialRole: IncidentReportOfficialRole | null,
-    readonly destination: string | null,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+export class RangeIncidentReportEntry extends frozenRecord<RangeIncidentReportEntryFields>() {
+  private constructor(fields: RangeIncidentReportEntryFields) {
+    super(fields);
   }
 
   static createSignature(
@@ -51,26 +54,17 @@ export class RangeIncidentReportEntry {
     return this.createEntry('VOID', props, null, null);
   }
 
-  static reconstruct(props: {
-    id: string;
-    reportId: string;
-    type: IncidentReportEntryType;
-    officialRole: IncidentReportOfficialRole | null;
-    destination: string | null;
-    statement: string;
-    officialName: string;
-    recordedAt: Date;
-  }): RangeIncidentReportEntry {
-    return new RangeIncidentReportEntry(
-      props.id,
-      props.reportId,
-      props.type,
-      props.officialRole,
-      props.destination,
-      props.statement,
-      props.officialName,
-      new Date(props.recordedAt.getTime()),
-    );
+  static reconstruct(props: RangeIncidentReportEntryFields): RangeIncidentReportEntry {
+    return new RangeIncidentReportEntry({
+      id: props.id,
+      reportId: props.reportId,
+      type: props.type,
+      officialRole: props.officialRole,
+      destination: props.destination,
+      statement: props.statement,
+      officialName: props.officialName,
+      recordedAt: new Date(props.recordedAt.getTime()),
+    });
   }
 
   private static createEntry(
@@ -84,16 +78,16 @@ export class RangeIncidentReportEntry {
     requiredText(props.officialName, 'officialName');
     const recordedAt = props.recordedAt ?? new Date();
     if (!Number.isFinite(recordedAt.getTime())) throw new Error('recordedAt must be valid');
-    return new RangeIncidentReportEntry(
-      crypto.randomUUID(),
-      props.reportId,
+    return new RangeIncidentReportEntry({
+      id: crypto.randomUUID(),
+      reportId: props.reportId,
       type,
       officialRole,
       destination,
-      props.statement.trim(),
-      props.officialName.trim(),
-      new Date(recordedAt.getTime()),
-    );
+      statement: props.statement.trim(),
+      officialName: props.officialName.trim(),
+      recordedAt: new Date(recordedAt.getTime()),
+    });
   }
 }
 

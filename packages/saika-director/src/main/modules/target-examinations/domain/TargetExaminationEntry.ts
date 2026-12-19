@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
   TARGET_EXAMINATION_ENTRY_TYPES,
@@ -16,18 +17,20 @@ interface CreateTargetExaminationEntryProps {
   recordedAt?: Date;
 }
 
+interface TargetExaminationEntryFields {
+  id: string;
+  caseId: string;
+  type: TargetExaminationEntryType;
+  statement: string;
+  ruleReference: string | null;
+  officialName: string;
+  recordedAt: Date;
+}
+
 /** Immutable audit entry appended to a target-examination case. */
-export class TargetExaminationEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: TargetExaminationEntryType,
-    readonly statement: string,
-    readonly ruleReference: string | null,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+export class TargetExaminationEntry extends frozenRecord<TargetExaminationEntryFields>() {
+  private constructor(fields: TargetExaminationEntryFields) {
+    super(fields);
   }
 
   static create(props: CreateTargetExaminationEntryProps): TargetExaminationEntry {
@@ -37,35 +40,27 @@ export class TargetExaminationEntry {
       throw new Error('ruleReference is required for a decision');
     }
     const recordedAt = validDate(props.recordedAt ?? new Date(), 'recordedAt');
-    return new TargetExaminationEntry(
-      crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.statement, 'statement'),
+    return new TargetExaminationEntry({
+      id: crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      statement: requiredText(props.statement, 'statement'),
       ruleReference,
-      requiredText(props.officialName, 'officialName'),
+      officialName: requiredText(props.officialName, 'officialName'),
       recordedAt,
-    );
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    caseId: string;
-    type: TargetExaminationEntryType;
-    statement: string;
-    ruleReference: string | null;
-    officialName: string;
-    recordedAt: Date;
-  }): TargetExaminationEntry {
-    return new TargetExaminationEntry(
-      props.id,
-      props.caseId,
-      props.type,
-      props.statement,
-      props.ruleReference,
-      props.officialName,
-      new Date(props.recordedAt.getTime()),
-    );
+  static reconstruct(props: TargetExaminationEntryFields): TargetExaminationEntry {
+    return new TargetExaminationEntry({
+      id: props.id,
+      caseId: props.caseId,
+      type: props.type,
+      statement: props.statement,
+      ruleReference: props.ruleReference,
+      officialName: props.officialName,
+      recordedAt: new Date(props.recordedAt.getTime()),
+    });
   }
 }
 

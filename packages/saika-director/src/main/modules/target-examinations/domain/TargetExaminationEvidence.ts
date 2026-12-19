@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
 import { TARGET_EXAMINATION_EVIDENCE_TYPES } from '@/shared/ipc/contracts/targetExaminations.contract';
 
@@ -14,20 +15,22 @@ export interface CreateTargetExaminationEvidenceProps {
   recordedAt?: Date;
 }
 
+interface TargetExaminationEvidenceFields {
+  id: string;
+  caseId: string;
+  type: TargetExaminationEvidenceType;
+  description: string;
+  reference: string | null;
+  contentHashSha256: string | null;
+  collectedBy: string;
+  collectedAt: Date;
+  recordedAt: Date;
+}
+
 /** Immutable chain-of-custody record for one examination item. */
-export class TargetExaminationEvidence {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: TargetExaminationEvidenceType,
-    readonly description: string,
-    readonly reference: string | null,
-    readonly contentHashSha256: string | null,
-    readonly collectedBy: string,
-    readonly collectedAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+export class TargetExaminationEvidence extends frozenRecord<TargetExaminationEvidenceFields>() {
+  private constructor(fields: TargetExaminationEvidenceFields) {
+    super(fields);
   }
 
   static create(props: CreateTargetExaminationEvidenceProps): TargetExaminationEvidence {
@@ -38,42 +41,32 @@ export class TargetExaminationEvidence {
     if (hash !== null && !/^[a-f0-9]{64}$/.test(hash)) {
       throw new Error('contentHashSha256 must contain 64 hexadecimal characters');
     }
-    return new TargetExaminationEvidence(
-      crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.description, 'description'),
-      optionalText(props.reference),
-      hash,
-      requiredText(props.collectedBy, 'collectedBy'),
+    return new TargetExaminationEvidence({
+      id: crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      description: requiredText(props.description, 'description'),
+      reference: optionalText(props.reference),
+      contentHashSha256: hash,
+      collectedBy: requiredText(props.collectedBy, 'collectedBy'),
       collectedAt,
       recordedAt,
-    );
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    caseId: string;
-    type: TargetExaminationEvidenceType;
-    description: string;
-    reference: string | null;
-    contentHashSha256: string | null;
-    collectedBy: string;
-    collectedAt: Date;
-    recordedAt: Date;
-  }): TargetExaminationEvidence {
+  static reconstruct(props: TargetExaminationEvidenceFields): TargetExaminationEvidence {
     validateType(props.type);
-    return new TargetExaminationEvidence(
-      props.id,
-      props.caseId,
-      props.type,
-      props.description,
-      props.reference,
-      props.contentHashSha256,
-      props.collectedBy,
-      new Date(props.collectedAt.getTime()),
-      new Date(props.recordedAt.getTime()),
-    );
+    return new TargetExaminationEvidence({
+      id: props.id,
+      caseId: props.caseId,
+      type: props.type,
+      description: props.description,
+      reference: props.reference,
+      contentHashSha256: props.contentHashSha256,
+      collectedBy: props.collectedBy,
+      collectedAt: new Date(props.collectedAt.getTime()),
+      recordedAt: new Date(props.recordedAt.getTime()),
+    });
   }
 }
 
