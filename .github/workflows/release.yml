@@ -22,6 +22,8 @@ jobs:
 
   preflight:
     needs: approval
+    outputs:
+      artifacts: ${{ steps.inventory.outputs.artifacts }}
     name: Preflight Checks
     runs-on: ubuntu-latest
     permissions:
@@ -43,6 +45,12 @@ jobs:
         run: |
           node scripts/saika-suite-version.mjs --tag "$GITHUB_REF_NAME"
         shell: bash
+
+      - name: List distribution files
+        id: inventory
+        run: |
+          artifacts=$(node scripts/saika-artifacts.mjs release)
+          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
 
       - name: Rebuild better-sqlite3 for Node.js tests
         run: npm rebuild better-sqlite3
@@ -146,13 +154,17 @@ jobs:
           npm run license-artifacts:check --workspace=@sasakiuri/saika-vista
 
       - name: Validate artifact inventories
+        env:
+          APPLICATIONS: ${{ fromJSON(needs.preflight.outputs.artifacts).applications }}
+          EXTENSIONS: ${{ fromJSON(needs.preflight.outputs.artifacts).extensions }}
         run: |
           validate_artifacts() {
             local application="$1"
             local directory="$2"
             pushd "$directory" >/dev/null
             shopt -s nullglob
-            artifacts=(*.exe *.zip *.AppImage *.deb)
+            local artifacts=()
+            for extension in $EXTENSIONS; do artifacts+=(*."$extension"); done
             if [ ${#artifacts[@]} -eq 0 ]; then
               echo "::error::No $application artifacts found"
               exit 1
@@ -169,9 +181,9 @@ jobs:
             popd >/dev/null
           }
 
-          validate_artifacts "Saika Lane" packages/saika-lane/release
-          validate_artifacts "Saika Director" packages/saika-director/release
-          validate_artifacts "Saika Vista" packages/saika-vista/release
+          while IFS='|' read -r name product directory; do
+            validate_artifacts "$product" "$directory"
+          done <<< "$APPLICATIONS"
         shell: bash
 
       - name: Install AppImage runtime dependency
@@ -212,34 +224,13 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-path: |
-            packages/saika-lane/release/*.exe
-            packages/saika-lane/release/*.zip
-            packages/saika-lane/release/*.AppImage
-            packages/saika-lane/release/*.deb
-            packages/saika-director/release/*.exe
-            packages/saika-director/release/*.zip
-            packages/saika-director/release/*.AppImage
-            packages/saika-director/release/*.deb
-            packages/saika-vista/release/*.exe
-            packages/saika-vista/release/*.zip
-            packages/saika-vista/release/*.AppImage
-            packages/saika-vista/release/*.deb
+          subject-path: ${{ fromJSON(needs.preflight.outputs.artifacts).attest }}
 
       - name: Upload Saika Lane build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-lane-${{ matrix.os }}
-          path: |
-            packages/saika-lane/release/*.exe
-            packages/saika-lane/release/*.zip
-            packages/saika-lane/release/*.AppImage
-            packages/saika-lane/release/*.deb
-            packages/saika-lane/release/latest*.yml
-            packages/saika-lane/release/alpha*.yml
-            packages/saika-lane/release/beta*.yml
-            packages/saika-lane/release/rc*.yml
-            packages/saika-lane/release/*.blockmap
+          path: ${{ fromJSON(needs.preflight.outputs.artifacts).upload.lane }}
           if-no-files-found: error
           retention-days: 1
 
@@ -247,13 +238,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-director-${{ matrix.os }}
-          path: |
-            packages/saika-director/release/*.exe
-            packages/saika-director/release/*.zip
-            packages/saika-director/release/*.AppImage
-            packages/saika-director/release/*.deb
-            packages/saika-director/release/director-*.yml
-            packages/saika-director/release/*.blockmap
+          path: ${{ fromJSON(needs.preflight.outputs.artifacts).upload.director }}
           if-no-files-found: error
           retention-days: 1
 
@@ -261,19 +246,13 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-vista-${{ matrix.os }}
-          path: |
-            packages/saika-vista/release/*.exe
-            packages/saika-vista/release/*.zip
-            packages/saika-vista/release/*.AppImage
-            packages/saika-vista/release/*.deb
-            packages/saika-vista/release/vista-*.yml
-            packages/saika-vista/release/*.blockmap
+          path: ${{ fromJSON(needs.preflight.outputs.artifacts).upload.vista }}
           if-no-files-found: error
           retention-days: 1
 
   create-release:
     name: Publish GitHub Release
-    needs: [approval, build]
+    needs: [approval, preflight, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -307,39 +286,23 @@ jobs:
         shell: bash
 
       - name: Generate checksums
+        env:
+          APPLICATIONS: ${{ fromJSON(needs.preflight.outputs.artifacts).applications }}
+          EXTENSIONS: ${{ fromJSON(needs.preflight.outputs.artifacts).extensions }}
         run: |
-          {
+          while IFS='|' read -r name product directory; do
             (
-              cd artifacts/lane
+              cd "artifacts/$name"
               shopt -s nullglob
-              files=(*.exe *.zip *.AppImage *.deb)
+              files=()
+              for extension in $EXTENSIONS; do files+=(*."$extension"); done
               if [ ${#files[@]} -eq 0 ]; then
-                echo "No Saika Lane release artifacts found" >&2
+                echo "No $product release artifacts found" >&2
                 exit 1
               fi
               sha256sum "${files[@]}"
             )
-            (
-              cd artifacts/director
-              shopt -s nullglob
-              files=(*.exe *.zip *.AppImage *.deb)
-              if [ ${#files[@]} -eq 0 ]; then
-                echo "No Saika Director release artifacts found" >&2
-                exit 1
-              fi
-              sha256sum "${files[@]}"
-            )
-            (
-              cd artifacts/vista
-              shopt -s nullglob
-              files=(*.exe *.zip *.AppImage *.deb)
-              if [ ${#files[@]} -eq 0 ]; then
-                echo "No Saika Vista release artifacts found" >&2
-                exit 1
-              fi
-              sha256sum "${files[@]}"
-            )
-          } > artifacts/SHA256SUMS.txt
+          done <<< "$APPLICATIONS" > artifacts/SHA256SUMS.txt
         shell: bash
 
       - name: Attest checksums provenance
@@ -352,28 +315,6 @@ jobs:
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}
-          files: |
-            artifacts/lane/*.exe
-            artifacts/lane/*.zip
-            artifacts/lane/*.AppImage
-            artifacts/lane/*.deb
-            artifacts/lane/latest*.yml
-            artifacts/lane/alpha*.yml
-            artifacts/lane/beta*.yml
-            artifacts/lane/rc*.yml
-            artifacts/lane/*.blockmap
-            artifacts/director/*.exe
-            artifacts/vista/*.exe
-            artifacts/director/*.zip
-            artifacts/vista/*.zip
-            artifacts/director/*.AppImage
-            artifacts/vista/*.AppImage
-            artifacts/director/*.deb
-            artifacts/vista/*.deb
-            artifacts/director/director-*.yml
-            artifacts/director/*.blockmap
-            artifacts/vista/vista-*.yml
-            artifacts/vista/*.blockmap
-            artifacts/SHA256SUMS.txt
+          files: ${{ fromJSON(needs.preflight.outputs.artifacts).publish }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
