@@ -35,7 +35,7 @@ unverified. See the [Vista guide](../saika-vista/README.md) for display recovery
 - Send synchronized commands for sighting, match, timers, series, and finish; check each Lane's response and retry failures.
 - Issue a range-wide safety STOP, record each Lane's response, and clear the stop after a safety check.
 - Guide phase starts with call-to-line reminders, target-visibility checks, setup time, and reset confirmations.
-- Record interruptions, malfunction claims, target examinations, recovery firing, and scoring decisions while preserving their evidence.
+- Record interruptions, malfunction claims, target examinations, recovery firing, and scoring decisions while preserving their evidence. Director stores each imported original and its custody record together.
 - Run Individual and Mixed Team Finals with recorded official confirmations, retirement decisions, shoot-offs, recovery, and timeout records.
 - Control 25m timed-target schedules and review shots outside the firing window. Original observations remain available for review.
 - Draw firing points, plan outdoor Elimination relays, approve Start Lists, and export assignments.
