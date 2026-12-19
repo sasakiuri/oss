@@ -123,7 +123,7 @@ beforeEach(() => {
   main = state();
   api.session.getShotHistory.mockResolvedValue({
     success: true,
-    data: { sessionId: 'session-1', shots: [], nullifiedExtras: [] },
+    data: { sessionId: 'session-1', discipline: 'AIR_RIFLE_10M', shots: [], nullifiedExtras: [] },
   });
 });
 

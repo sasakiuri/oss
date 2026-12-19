@@ -35,7 +35,6 @@ const expectedInvocations: Record<string, unknown[]> = {
   'usb.disconnect': [PROBE],
   'usb.listPorts': [],
   'usb.getDevicesByManufacturer': [PROBE],
-  'session.getSessionScore': [PROBE],
   'session.getShotHistory': [PROBE],
   'competition.startCompetition': [PROBE],
   'competition.startStage': [PROBE],

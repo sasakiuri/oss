@@ -62,6 +62,7 @@ describe('createGetShotHistoryHandler', () => {
 
       // Assert: DTO is returned correctly
       expect(result.sessionId).toBe(session.id);
+      expect(result.discipline).toBe(session.discipline.value);
       expect(result.shots).toHaveLength(3);
 
       // Verify each shot
@@ -150,6 +151,7 @@ describe('createGetShotHistoryHandler', () => {
 
       // Assert: Empty array
       expect(result.sessionId).toBe(session.id);
+      expect(result.discipline).toBe(session.discipline.value);
       expect(result.shots).toEqual([]);
     });
   });

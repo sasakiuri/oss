@@ -5,14 +5,7 @@
  * runtime values from their contract file (dependency-cruiser no-renderer-runtime-to-contract-barrel).
  */
 export { SHOT_INJECTION_ARGUMENT, sessionContract, shotInjectionContract } from './session.contract';
-export type {
-  Discipline,
-  SessionMode,
-  SessionScoreDto,
-  ShotDto,
-  NullifiedExtraDto,
-  ShotHistoryDto,
-} from './session.contract';
+export type { Discipline, SessionMode, ShotDto, NullifiedExtraDto, ShotHistoryDto } from './session.contract';
 
 export { connectionContract } from './connection.contract';
 export type { PortInfo, TargetDeviceDto, TargetManufacturer } from './connection.contract';

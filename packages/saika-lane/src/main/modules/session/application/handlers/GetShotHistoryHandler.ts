@@ -50,6 +50,7 @@ export function createGetShotHistoryHandler(
 
     return {
       sessionId: session.id,
+      discipline: session.discipline.value,
       shots,
       nullifiedExtras,
     };

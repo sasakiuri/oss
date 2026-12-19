@@ -51,16 +51,8 @@ beforeEach(() => {
   api.startup.getStartupState.mockResolvedValue(data(ready));
   api.startup.retryStartup.mockResolvedValue(data(ready));
   api.competition.getCompetitionState.mockResolvedValue(data(competition));
-  api.session.getShotHistory.mockResolvedValue(data({ sessionId: 'session', shots: [], nullifiedExtras: [] }));
-  api.session.getSessionScore.mockResolvedValue(
-    data({
-      sessionId: 'session',
-      shotCount: 10,
-      discipline: 'AIR_RIFLE_10M',
-      mode: 'MATCH',
-      totalScore: 1000,
-      seriesScores: [1000],
-    }),
+  api.session.getShotHistory.mockResolvedValue(
+    data({ sessionId: 'session', discipline: 'AIR_RIFLE_10M', shots: [], nullifiedExtras: [] }),
   );
 });
 afterEach(() => vi.useRealTimers());
