@@ -8,6 +8,19 @@ import { validateRecord } from '../src/wire.mjs';
 
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
+test('routing may defer admission but evidence cannot be frozen yet', (t) => {
+  const f = setup(t);
+  f.apply('RouteCase', {
+    caseId: f.caseId,
+    expectedCaseRevision: '1',
+    policyId: f.policy.policyId,
+    bodyId: null,
+    routeReason: 'Documented event jurisdiction',
+    admissibility: 'UNDECIDED',
+  });
+  assert.throws(() => f.freeze(), { code: 'CASE_NOT_ADMITTED' });
+});
+
 test('assigned officials route a private receipt, replace one ordinary vote, close independently and issue the pinned administrative decision', (t) => {
   const f = setup(t);
   assert.deepEqual(f.store.list(f.workspace, f.officials[0], 'cases', null, 10), [f.caseId]);
