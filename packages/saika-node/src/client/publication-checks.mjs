@@ -39,6 +39,7 @@ function readStatus(value, publicationId, previous) {
   return status;
 }
 
+/** @param {{reader:string,publication:string,notice?:string,includeEdition?:boolean}} options */
 export async function* publicationChecks({ reader, publication, notice, includeEdition = false }) {
   const publicationId = validateRecord('Id', publication);
   if (!reader) throw new Error('Specify a reader enrollment with --reader.');

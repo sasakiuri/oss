@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { dirname, resolve } from 'node:path';
@@ -86,8 +87,14 @@ export function startBookStatusDisplay(configFile) {
     refreshAccess();
     return req.socket.authorized && views.get(allowed.get(req.socket.getPeerCertificate().fingerprint256));
   }
+  /**
+   * @typedef {import('ws').WebSocket} ViewerSocket
+   * @typedef {{view:BookStatusView,subscribed:boolean,closing:boolean,deltas:number,bytes:number}} Session
+   */
+  /** @type {Map<ViewerSocket,Session>} */
   const sessions = new Map();
   let lastPoll = -Infinity;
+  /** @param {ViewerSocket} socket */
   function send(socket, frame, isDelta = false) {
     const session = sessions.get(socket);
     if (!session || session.closing || socket.readyState !== socket.OPEN) return;
@@ -181,9 +188,13 @@ export function startBookStatusDisplay(configFile) {
       (req.headers.origin && req.headers.origin !== 'https://' + req.headers.host)
     )
       return socket.destroy();
-    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws, stream));
+    sockets.handleUpgrade(req, socket, head, (ws) => subscribe(ws, stream));
   });
-  sockets.on('connection', (socket, stream) => {
+  /**
+   * @param {ViewerSocket} socket
+   * @param {BookStatusView} stream The view assigned to this viewer when the connection was accepted.
+   */
+  function subscribe(socket, stream) {
     const session = { view: stream, subscribed: false, closing: false, deltas: 0, bytes: 0 };
     sessions.set(socket, session);
     const initial = setTimeout(() => socket.close(1008, 'Subscription required'), interval * 3);
@@ -216,7 +227,7 @@ export function startBookStatusDisplay(configFile) {
       for (const delta of replay) send(socket, delta, true);
       if (performance.now() - lastPoll < interval * 3) send(socket, stream.heartbeat());
     });
-  });
+  }
   const timer = setInterval(refresh, interval);
   timer.unref();
   const close = () => {
@@ -239,7 +250,11 @@ runCli(import.meta.url, async () => {
     console.error(error.message);
     process.exitCode = 1;
   });
-  server.once('listening', () => console.log('Book status display listening on port ' + server.address().port));
+  server.once('listening', () =>
+    console.log(
+      'Book status display listening on port ' + /** @type {import('node:net').AddressInfo} */ (server.address()).port,
+    ),
+  );
   process.once('SIGINT', close);
   process.once('SIGTERM', close);
 });
