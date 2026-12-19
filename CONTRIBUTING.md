@@ -89,7 +89,12 @@ jsdom. Lane and Director select the environment by Vitest project: tests under
 `tests/unit/renderer/` run in the `renderer` project, all others in the Node.js
 project (`main` in Lane, `node` in Director). In Lane renderer tests, `rendererShot`
 from `tests/helpers/rendererShot.ts` checks the IPC shape, expects integer tenths
-and derives the recording flag from the shot mode. Director database tests take a migrated in-memory database from
+and derives the recording flag from the shot mode. For Lane MQTT tests,
+`createMockMqttClient` in `tests/helpers/mockDependencies.ts` delivers
+`emitConnect`, `emitDisconnect` and `emitMessage` to current listeners. Exercise
+replay by publishing the initial state, then emitting a disconnect at a fixed
+time and reconnecting.
+Director database tests take a migrated in-memory database from
 `migratedDatabase()` in `tests/helpers/database.ts`, which runs the migrations once
 per test file and returns an independent copy on each call. Director renderer tests
 use `tests/helpers/renderer/mockServices.ts` for typed services. In the receipt and
@@ -415,7 +420,8 @@ Common additions touch a fixed set of places:
   delimits whole records) and its `adapter` (which decodes one record into its impact
   point, device score and mode); a device with neither is a definition only. A new wire protocol is a `TargetProtocol`
   under `src/main/modules/connection/infra/usb/`, added to
-  `TargetProtocolRegistry.createDefault`; a new record format is an `ITargetAdapter` in
+  the table in `TargetProtocolRegistry.createDefault`. Match order follows the table,
+  with the direct serial fallback last. A new record format is an `ITargetAdapter` in
   `src/main/modules/target/adapters/`, added to the adapter table in `target.module.ts`.
   Its id joins the `TargetProtocolId` or `TargetAdapterId` union. The device tables in
   `TargetDeviceConnection.test.ts`, `TargetProtocolRegistry.test.ts` and
