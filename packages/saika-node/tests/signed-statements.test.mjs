@@ -20,12 +20,13 @@ import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { CaseStore } from '../src/records/cases/case-store.mjs';
 import { openSpectatorClock } from '../src/records/personal/spectator-clock.mjs';
-import { createReplay, readReplay, replayRequest } from '../src/records/replay/score-replay-store.mjs';
+import { readReplay, replayRequest } from '../src/records/replay/score-replay-store.mjs';
 import { operateWitness } from '../src/venue-authority-witness.mjs';
 import { confirmReceivedPrefix } from '../src/venue-recovery.mjs';
-import { encodedKey, openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
+import { openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { prepareRecordsOffice } from './support/records-office.mjs';
+import { dayWindow, dayReview, externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
 import { looseBits, unpadded } from './support/signature-text.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
@@ -183,45 +184,15 @@ test('an archived collection seal accepts only the canonical base64 text of its 
 function replay(t, adapt = () => {}, encode = (text) => text) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  const reviewer = generateKeyPairSync('ed25519');
-  const workspaceId = randomUUID(),
-    venueId = randomUUID(),
-    cellId = randomUUID(),
-    participantId = randomUUID();
-  const shot = { id: randomUUID(), sequence: 1, mode: 'sighting', score: 9, recorded: false };
-  const frame = {
-    sourceId: randomUUID(),
-    subjectId: randomUUID() + ':relay',
-    generation: 'a'.repeat(64),
-    revision: 1,
-    phase: 'MATCH',
-    participants: [{ id: participantId, mode: 'match', shots: [shot] }],
-  };
-  /** @type {Record<string, any>} */
-  const paper = {
-    planId: randomUUID(),
-    policyId: randomUUID(),
-    cellId,
-    workspaceId,
-    venueId,
-    runId: randomUUID(),
-    lifecycleEpoch: '0',
-    steps: [{ stepId: randomUUID(), first: 0 }],
-    frames: [digest(frame)],
-    entries: [{ participantId, observationId: shot.id, allowedMode: 'sighting' }],
-  };
+  const { paper, frames, frame, participantId } = replayPlan([1], [0]);
+  const { workspaceId, cellId } = paper;
   adapt(paper, frame);
-  /** @param {unknown} value */
-  const signed = (value) => sign(null, canonical(value), reviewer.privateKey).toString('base64');
   const session = { dir: testDirectory(t, 'replay-signature'), bootId: randomUUID() };
-  const register = () =>
-    createReplay(db, {
-      format: 'saika.score-replay.v1',
-      workspaceId,
-      venueId,
-      reviewerKey: encodedKey(reviewer.publicKey),
-      plans: [{ frames: [frame], paper, signature: encode(signed(paper), paper) }],
-    });
+  const { signed, plan, register: registerPlan } = signReplay(db, paper, frames);
+  const register = () => {
+    plan.signature = encode(plan.signature, paper);
+    return registerPlan();
+  };
   const send = (cmd) => replayRequest(db, Buffer.from(JSON.stringify(cmd)), session);
   const revision = () => readReplay(db, session).cells[0].revision;
   const expiresAt = () => new Date(Date.now() + 60000).toISOString();
@@ -310,23 +281,13 @@ test('a filed score change accepts any base64 text that decodes to its signature
 test('an archived day review accepts any base64 text that decodes to its signature', (t) => {
   /** @param {(review: Record<string, any>, signature: string) => unknown} write */
   const continueWith = (write) => {
-    const window = {
-      interruptedAt: '2026-01-01T15:00:00Z',
-      decisionId: randomUUID(),
-      grantId: randomUUID(),
-      appointmentId: randomUUID(),
-      appointmentGeneration: '1',
-      manifestDigest: digest(['rules']),
-      manifestId: randomUUID(),
-      principalId: randomUUID(),
-    };
+    const window = dayWindow();
     /** @type {Record<string, any>} */
     let sheet = {};
     const world = replay(t, (paper, frame) => {
       sheet = { planId: paper.planId, sourceId: frame.sourceId, entries: paper.entries };
-      paper.sheet = { sourceId: frame.sourceId, digest: digest(sheet), meetId: randomUUID() };
+      externalSheet(paper, sheet);
       paper.window = window;
-      delete paper.entries;
     });
     const { paper, session, command, revision } = world;
     world.register();
@@ -344,36 +305,7 @@ test('an archived day review accepts any base64 text that decodes to its signatu
     command('RequestStop', { scope: { kind: 'CELL', id: paper.cellId }, stopId, reason: 'Interrupted by weather' });
     const evidenceRefs = [{ kind: 'DOCUMENT', digest: digest(['stop order']) }];
     assert.ok(command('ClearStop', { stopId, reason: 'Postponed', evidenceRefs }, revision()).saved);
-    const review = {
-      mode: 'CONTINUE',
-      oldRunId: paper.runId,
-      planId: paper.planId,
-      source: paper.sheet,
-      manifestId: window.manifestId,
-      grant: {
-        workspaceId: paper.workspaceId,
-        meetId: paper.sheet.meetId,
-        grantId: window.grantId,
-        state: 'ACTIVE',
-        principalId: window.principalId,
-        permission: 'schedule-organizer',
-        validFrom: '2026-01-01T00:00:00Z',
-        validUntil: '2026-01-06T00:00:00Z',
-        requiredUntil: '2026-01-04T16:00:00Z',
-        plannedEnd: '2026-01-03T16:00:00Z',
-        postponement: {
-          decisionId: window.decisionId,
-          appointmentId: window.appointmentId,
-          appointmentGeneration: '1',
-          appointmentCheckedAt: '2026-01-02T10:00:00Z',
-          postponedUntil: '2026-01-02T09:00:00Z',
-          issuedManifestDigest: window.manifestDigest,
-          currentManifestDigest: window.manifestDigest,
-          revisedTimetableDigest: digest(['day2']),
-          suppliedDigest: digest(['day2']),
-        },
-      },
-    };
+    const review = dayReview(paper);
     writeFileSync(join(session.dir, paper.cellId + '.day.json'), JSON.stringify(write(review, world.signed(review))));
     return world.request('ContinueScoreReview', { decisionId: window.decisionId, oldRunId: paper.runId });
   };

@@ -1,70 +1,27 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import assert from 'node:assert/strict';
-import { randomUUID, sign, generateKeyPairSync } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { createReplay, replayRequest, readReplay } from '../src/records/replay/score-replay-store.mjs';
-import { encodedKey } from '../src/venue-sync/venue-authority-fence.mjs';
+import { replayRequest, readReplay } from '../src/records/replay/score-replay-store.mjs';
 
+import { externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 function setup(t, external = false) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  const workspaceId = randomUUID(),
-    venueId = randomUUID(),
-    policyId = randomUUID(),
-    planId = randomUUID(),
-    cellId = randomUUID();
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const participantId = randomUUID();
-  const shot = { id: randomUUID(), sequence: 1, mode: 'sighting', score: 9, recorded: false };
-  const frame = {
-    sourceId: randomUUID(),
-    subjectId: randomUUID() + ':relay',
-    generation: 'a'.repeat(64),
-    revision: 1,
-    phase: 'MATCH',
-    participants: [{ id: participantId, mode: 'match', shots: [shot] }],
-  };
-  const frames = [frame, { ...frame, revision: 2 }];
-  const paper = {
-    planId,
-    policyId,
-    cellId,
-    workspaceId,
-    venueId,
-    runId: randomUUID(),
-    lifecycleEpoch: '0',
-    steps: [
-      { stepId: randomUUID(), first: 0 },
-      { stepId: randomUUID(), first: 1 },
-    ],
-    frames: frames.map(digest),
-    entries: [{ participantId, observationId: shot.id, allowedMode: 'sighting' }],
-  };
+  const { paper, frames, document: sheet } = replayPlan([1, 2], [0, 1]);
+  const { workspaceId, venueId, cellId, policyId, planId } = paper;
   const session = { dir: testDirectory(t, 'replay'), bootId: randomUUID() };
-  const sheet = { planId, sourceId: frame.sourceId, entries: paper.entries };
-  if (external) {
-    paper.sheet = { sourceId: sheet.sourceId, digest: digest(sheet), meetId: randomUUID() };
-    delete paper.entries;
-  }
-  const plan = { frames, paper, signature: sign(null, canonical(paper), privateKey).toString('base64') };
-  const register = () =>
-    createReplay(db, {
-      format: 'saika.score-replay.v1',
-      workspaceId,
-      venueId,
-      reviewerKey: encodedKey(publicKey),
-      plans: [plan],
-    });
+  if (external) externalSheet(paper, sheet);
+  const { plan, register } = signReplay(db, paper, frames);
   const request = (operation, payload, revision, targetId = cellId) => ({
     schemaVersion: '3.0',
     commandId: randomUUID(),
