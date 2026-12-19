@@ -534,6 +534,19 @@ describe('SqliteSessionRepository', () => {
     ];
     const storedRows = () => db.prepare('SELECT * FROM shots ORDER BY shotNumber').all();
 
+    it('fills missing series through the highest stored number but only scores match shots', async () => {
+      await repository.save(storedSession());
+      db.prepare('UPDATE shots SET seriesNumber = CASE shotNumber WHEN 1 THEN 5 WHEN 2 THEN 2 ELSE 4 END').run();
+      const restored = await repository.findById('session-rows');
+      expect(restored?.series.map((series) => [series.seriesNumber, series.count, series.total])).toEqual([
+        [1, 0, 0],
+        [2, 1, 0],
+        [3, 0, 0],
+        [4, 1, 98],
+        [5, 0, 0],
+      ]);
+    });
+
     it('writes every shot field to its column on a full save and reads the same shots back', async () => {
       const session = storedSession();
       await repository.save(session);
