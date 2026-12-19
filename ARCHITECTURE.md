@@ -450,6 +450,10 @@ Final declaration recorded, in one synchronous read transaction. Nothing in
 that chain awaits, from the result readers and `EventDefinitionReader` to the board,
 so result boards, Results Book sources, Vista snapshots and the publication and
 declaration status built from one read describe the same revision without re-reading.
+The Results Book needs only the recorded revision and approval. A board,
+a printable list or a status query uses the same verification and holds, then
+reads the journal or declaration once for the full status in that transaction.
+Reading the effective review settings skips the policy editor's permission check.
 A printed Qualification results list takes its results and the certification beneath
 them from `PrintableResultLists`, which reads them with that state in one transaction.
 `officialListState` alone decides whether the recorded Official revision is still the
@@ -465,8 +469,9 @@ definition declares (even series for older rows), or `finalSeriesLayout`.
 Only a Qualification result list is published; a Final is declared. `resultKindOf`
 decides from a competition type whether it files Qualification or Final results and
 whether its subjects are Mixed Team pairs; mqtt files a finished competition with
-`FileCompetitionResultsToken`, whose handler picks the filing by it, and both Finals
-check their placing ledger with `finalPlacings`. A verified result names its subject kind
+`FileCompetitionResultsToken`. Its handler resolves the event definition once
+and passes it to the selected filing. All filings index the relay assignments by
+participant. Both Finals check their placing ledger with `finalPlacings`. A verified result names its subject kind
 and the athlete's or pair's ID, so no consumer parses the stored `TEAM:` reference.
 Qualification results and Vista's live ranking rank ties with one rule,
 `rankWithTies`.
