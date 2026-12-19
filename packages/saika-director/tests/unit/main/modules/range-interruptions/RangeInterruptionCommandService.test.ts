@@ -238,6 +238,19 @@ describe('RangeInterruptionCommandService', () => {
       expect(entryRows(opened.id)).toEqual([]);
     });
 
+    it('checks for an affected Lane before looking up the competition or evaluating the transition', async () => {
+      const opened = await open();
+      await expect(
+        service.applyLaneCommand({
+          caseId: opened.id,
+          competitionId: '99999999-9999-4999-8999-999999999999',
+          operation: 'MATCH_RESUME',
+          officialName: 'Officer A',
+        }),
+      ).rejects.toThrow(/^This range interruption has no affected Lane$/);
+      expect(transport.lane).not.toHaveBeenCalled();
+    });
+
     it('sends nothing the ledger would not record', async () => {
       const opened = await open(LANE_A);
       const command = (operation: 'PAUSE' | 'RESUME' | 'MATCH_RESUME', competitionId = COMPETITION_ID) =>
@@ -335,6 +348,41 @@ describe('RangeInterruptionCommandService', () => {
           official_name: 'Officer A',
           rule_reference: 'ISSF 6.10.9 / 6.11.3',
           command_id: recorded.commandBatches[1]!.id,
+        },
+      ]);
+    });
+
+    it('records only audit fields and treats an empty acknowledgement timestamp as missing', async () => {
+      const opened = await open();
+      transport.range.mockResolvedValue({
+        commands: [
+          laneResult('pause-timer', [
+            {
+              laneId: LANE_A,
+              status: 'done',
+              acknowledgedAt: '',
+              warning: 'Operator alert',
+              data: { remainingSeconds: 123 },
+            },
+          ]),
+        ],
+      });
+      const recorded = await service.applyRangeCommand({
+        caseId: opened.id,
+        competitionId: COMPETITION_ID,
+        operation: 'PAUSE',
+        targetLaneIds: [LANE_A],
+        officialName: 'Officer A',
+      });
+      expect(recorded.commandBatches[0]!.outcomes).toEqual([
+        {
+          commandId: COMMAND_A,
+          action: 'pause-timer',
+          laneId: LANE_A,
+          status: 'done',
+          acknowledgedAt: null,
+          errorCode: null,
+          errorMessage: null,
         },
       ]);
     });
