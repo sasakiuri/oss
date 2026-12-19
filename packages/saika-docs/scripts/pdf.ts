@@ -64,18 +64,26 @@ try {
         .filter((element) => !element.closest('svg'))
         .map((element) => element.id),
     })),
-    links: [...document.querySelectorAll<HTMLAnchorElement>('.print-book a[href]')].map((link) => link.href),
+    links: [...document.querySelectorAll<HTMLAnchorElement>('.print-book a[href]')].map((link) => ({
+      href: link.href,
+      chapter: link.getAttribute('href')?.startsWith('#')
+        ? link.closest<HTMLElement>('[data-document-href]')?.dataset.documentHref
+        : undefined,
+    })),
   }));
-  const origin = new URL(server.url).origin;
+  const { origin, pathname: base } = new URL(server.url);
+  const prefix = base === '/' ? '' : base;
   const plan = {
     sections: printed.sections.map(({ href, ids }) => {
       const chapter = anchors.chapter(href);
       if (!chapter) throw new Error(`The printed document ${href} is not in the document catalog`);
       return { id: chapter, ids: ids.map((id) => anchors.heading(chapter, id)) };
     }),
-    links: printed.links.map((href) => {
+    links: printed.links.map(({ href, chapter }) => {
       const url = new URL(href);
-      return (url.origin === origin && anchors.link(url.pathname, url.hash)) || null;
+      if (chapter) return anchors.link(chapter, url.hash) ?? null;
+      if (url.origin !== origin || !url.pathname.startsWith(prefix + '/')) return null;
+      return anchors.link(url.pathname.slice(prefix.length), url.hash) ?? null;
     }),
   };
   await page.evaluate((book) => {
