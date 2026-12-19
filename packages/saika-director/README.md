@@ -63,7 +63,8 @@ renderer bridge is derived from `src/shared/ipc/directorBridgeContracts.ts`. The
 ordering; the [contribution guide](../../CONTRIBUTING.md#changing-application-code)
 covers changes and checks. Renderer tests can build Lane snapshots with
 `tests/helpers/renderer/laneSnapshot.ts` and override the fields relevant to the
-scenario.
+scenario. The receipt and ballot desk tests share typed service mocks and check
+the session and case data against their IPC contracts.
 
 From the repository root:
 

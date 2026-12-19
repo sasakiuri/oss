@@ -214,9 +214,10 @@ mark a draft as saved only if it still matches the submitted revision. The
 Range Incident Report workspace, which keeps the previous event's reports until the
 next ones arrive, the desk sessions and query-plus-event state (`useLiveSnapshot`)
 keep their own lifecycles. Commands run through `useAsyncAction`, one at a time
-where a screen needs that. Several screens share the championship store; its
-request numbers are shared too, so a selection on one screen makes another screen's
-older reply stale.
+where a screen needs that. Championship screens share a store and request numbers.
+`useChampionshipActions` checks that the caller is mounted, the request is current
+and the selected event still matches. Its `loadEventRoster` reads participants
+and assignments together. Each screen decides which failures to report.
 Another panel asks for a reload through a `refreshSignal` value instead of a
 remount, so forms keep their drafts with their case; dispatched commands continue
 after leaving a screen. Reopening reads persisted state. Command results and
