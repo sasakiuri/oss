@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { drawTarget } from '@/renderer/presentation/components/target/TargetRingRenderer';
+import { calculateFixedZoom } from '@/renderer/presentation/utils/zoomFixed';
 
 function createMockCanvas(width = 800, height = 800) {
   const ctx = {
@@ -55,6 +56,16 @@ describe('TargetRingRenderer', () => {
   });
 
   describe('AIR_RIFLE_10M ring drawing', () => {
+    it.each([180, 800])('keeps a positive stroke radius inside every ring at FULL zoom on a %i px canvas', (size) => {
+      const ctx = createMockCanvas(size, size);
+      const geometry = resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' });
+      const scale = calculateFixedZoom('FULL', geometry, size / 2) * 5;
+      drawTarget(ctx, size / 2, size / 2, scale, geometry);
+      const arcs = vi.mocked(ctx.arc).mock.calls;
+      for (const [, , radius] of arcs) expect(radius).toBeGreaterThan(0);
+      expect(arcs.at(-1)![2] + ctx.lineWidth / 2).toBeCloseTo(geometry.ringRadii[10]! * scale);
+      expect(ctx.lineWidth).toBeCloseTo(size === 800 ? 2 : geometry.ringRadii[10]! * scale);
+    });
     it('draws 10 rings (fill + stroke calls arc twice per ring)', () => {
       const ctx = createMockCanvas();
       drawTarget(ctx, 400, 400, 1, resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));

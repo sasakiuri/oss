@@ -84,7 +84,9 @@ export function drawTarget(
     }
 
     // Draw ring
-    const ringLineWidth = options?.ringLineWidth ?? RING_LINE_WIDTH;
+    const requestedWidth = options?.ringLineWidth ?? RING_LINE_WIDTH;
+    // A tiny ring may be narrower than the stroke. Keep its outside edge at the scoring radius.
+    const ringLineWidth = radius <= requestedWidth / 2 ? radius : requestedWidth;
     ctx.beginPath();
     ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
     // Skip fill for the 10-ring only
