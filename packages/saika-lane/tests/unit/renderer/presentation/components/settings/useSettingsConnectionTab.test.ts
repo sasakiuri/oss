@@ -113,3 +113,20 @@ it('keeps an unsupported saved profile disconnected even with one available devi
   act(() => result.current.handlePortChange('COM4'));
   expect(result.current.isConnectDisabled).toBe(true);
 });
+
+it.each(['success', 'failure'])('ignores a late initial %s after switching manufacturers', async (outcome) => {
+  const first = deferred<ReturnType<typeof listed>>();
+  api.usb.getDevicesByManufacturer.mockReturnValueOnce(first.promise).mockResolvedValue(listed(redDot));
+  const { result } = renderHook(() => useSettingsConnectionTab());
+  act(() => result.current.handleManufacturerChange('DISAG'));
+  await waitFor(() => expect(result.current.selectedDeviceId).toBe(redDot.id));
+  await act(async () => {
+    if (outcome === 'success') first.resolve(listed(kohto));
+    else first.reject(new Error('outdated'));
+  });
+  expect(result.current.selectedManufacturer).toBe('DISAG');
+  expect(result.current.deviceOptions).toEqual([redDot]);
+  expect(result.current.selectedDeviceId).toBe(redDot.id);
+  expect(result.current.deviceError).toBeNull();
+  expect(result.current.isLoadingDevices).toBe(false);
+});

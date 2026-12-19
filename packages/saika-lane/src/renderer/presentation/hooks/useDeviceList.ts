@@ -1,79 +1,34 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
+import { useLoadedValue } from '@/renderer/presentation/hooks/useLoadedValue';
 import { connectionService } from '@/renderer/services/connectionService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { TargetDeviceDto, TargetManufacturer } from '@/shared/ipc/contracts';
 
-/**
- * useDeviceList
- *
- * Sub-hook responsible for fetching and managing the device list for a given manufacturer.
- * Automatically re-fetches when the manufacturer changes. The running session keeps its discipline; main rejects a
- * connection to a device that does not support it.
- */
+const NO_DEVICES: TargetDeviceDto[] = [];
+
+/** A saved or manual choice is usable only while main lists it for this manufacturer. */
 export function useDeviceList(manufacturer: TargetManufacturer) {
-  const [deviceOptions, setDeviceOptions] = useState<TargetDeviceDto[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState('');
-  const [isLoadingDevices, setIsLoadingDevices] = useState(false);
-  const [deviceError, setDeviceError] = useState<string | null>(null);
-  const isInitialLoadRef = useRef(true);
+  const [desiredId, selectDevice] = useState('');
+  const list = useLoadedValue(async () => {
+    const { devices } = await connectionService.getDevicesByManufacturer({ manufacturer });
+    return { manufacturer, devices };
+  }, [manufacturer]);
 
-  const fetchDevices = useCallback(async (mfr: TargetManufacturer, signal?: AbortSignal, preserveSelection = false) => {
-    setIsLoadingDevices(true);
-    setDeviceError(null);
-    setDeviceOptions([]);
-
-    if (!preserveSelection) {
-      setSelectedDeviceId('');
-    }
-
-    try {
-      const { devices } = await connectionService.getDevicesByManufacturer({
-        manufacturer: mfr,
-      });
-      if (signal?.aborted) return;
-
-      setDeviceOptions(devices);
-      setSelectedDeviceId((current) => (devices.some((device) => device.id === current) ? current : ''));
-
-      if (devices.length === 1 && devices[0]) {
-        setSelectedDeviceId(devices[0].id);
-      }
-    } catch (err) {
-      if (signal?.aborted) return;
-      setDeviceError(errorMessage(err, 'Failed to fetch device list'));
-      setDeviceOptions([]);
-    } finally {
-      if (signal?.aborted) return;
-      setIsLoadingDevices(false);
-    }
-  }, []);
-
-  // Auto re-fetch when manufacturer changes (skip initial load)
-  useEffect(() => {
-    if (isInitialLoadRef.current) {
-      isInitialLoadRef.current = false;
-      return;
-    }
-
-    const controller = new AbortController();
-    fetchDevices(manufacturer, controller.signal, false);
-    return () => controller.abort();
-  }, [manufacturer, fetchDevices]);
-
-  /** Selects the device chosen by the user. */
-  const selectDevice = useCallback((deviceId: string) => {
-    setSelectedDeviceId(deviceId);
-  }, []);
-
+  const deviceOptions =
+    !list.loading && list.error === null && list.value?.manufacturer === manufacturer ? list.value.devices : NO_DEVICES;
+  const selectedDeviceId =
+    deviceOptions.length === 1
+      ? deviceOptions[0]!.id
+      : deviceOptions.some((device) => device.id === desiredId)
+        ? desiredId
+        : '';
   return {
     deviceOptions,
     selectedDeviceId,
-    setSelectedDeviceId,
     selectDevice,
-    isLoadingDevices,
-    deviceError,
-    fetchDevices,
+    isLoadingDevices: list.loading,
+    deviceError: list.error !== null ? errorMessage(list.error, 'Failed to fetch device list') : null,
   };
 }
