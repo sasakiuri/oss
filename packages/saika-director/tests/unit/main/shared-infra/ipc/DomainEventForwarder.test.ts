@@ -1,86 +1,68 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { nextLanePatchSequence } from '@/main/modules/lane-control/application/LaneControlUpdatedTransformer';
 import { DomainEventForwarder } from '@/main/shared-infra/ipc/DomainEventForwarder';
-import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
-import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
-import type { EventForwardingRule, TransformerForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
+import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
+import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import { laneControlModule } from '@/main/modules/lane-control/laneControl.module';
+import { mqttEventForwarding } from '@/main/modules/mqtt/application/mqttEventForwarding';
 import type { LaneTimerTick, LaneTimerExpired, LaneControlUpdated } from '@/main/modules/lane-control';
 import type { LaneConnected } from '@/main/modules/mqtt';
 import { eventsContract } from '@/shared/ipc/contracts';
-import { LaneControlUpdatedTransformer } from '@/main/modules/lane-control/application/LaneControlUpdatedTransformer';
+import { InMemoryLaneControlRepository } from '../../../../helpers/InMemoryLaneControlRepository';
 
-/**
- * Builds event-forwarding rules for tests.
- *
- * Production combines rules returned by each module and the Composition Root.
- * Tests build equivalent rules together here.
- */
-function buildTestRules(): (EventForwardingRule | TransformerForwardingRule)[] {
-  return [
-    // MQTT module rules
-    {
-      eventType: 'LaneConnected',
-      event: 'laneConnected',
-      extractPayload: (event: AnyDomainEvent) => {
-        const e = event as LaneConnected;
-        return { channel: e.channel };
-      },
-    },
-    // Lane-control module rules
-    {
-      eventType: 'LaneControlUpdated',
-      transformer: new LaneControlUpdatedTransformer(),
-    },
-    {
-      eventType: 'LaneTimerTick',
-      event: 'laneTimerTick',
-      extractPayload: (event: AnyDomainEvent) => {
-        const e = event as LaneTimerTick;
-        return {
-          laneId: e.laneId,
-          remainingTime: e.remainingTime,
-          phase: e.phase,
-        };
-      },
-    },
-    {
-      eventType: 'LaneTimerExpired',
-      event: 'laneTimerExpired',
-      extractPayload: (event: AnyDomainEvent) => {
-        const e = event as LaneTimerExpired;
-        return {
-          laneId: e.laneId,
-          phase: e.phase,
-        };
-      },
-    },
-  ];
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+
+function laneUpdate(overrides: Partial<LaneControlUpdated> = {}): LaneControlUpdated {
+  return {
+    type: 'LaneControlUpdated',
+    timestamp: Date.now(),
+    laneId: 'lane-1',
+    channel: 1,
+    playerName: 'Test Player',
+    affiliation: 'Test Affiliation',
+    phase: 'ACTIVE',
+    remainingTime: 2700,
+    shotNumber: 10,
+    lastScore: 10.5,
+    lastShotTime: Date.now(),
+    seriesScores: [100, 95.5, 0, 0, 0, 0],
+    totalScore: 195.5,
+    recentShots: [10.5, 10.0, 9.5],
+    matchShots: [],
+    stageIndex: 1,
+    seriesIndex: 0,
+    roundType: 'Qualification' as const,
+    unifiedPhase: 'ACTIVE',
+    stageName: 'Series 1',
+    stage1Total: 0,
+    stage2Total: 0,
+    eliminated: false,
+    eliminationRank: null,
+    ...overrides,
+  };
+}
+
+function forwardingRules() {
+  const output = laneControlModule.register({
+    laneControlRepository: new InMemoryLaneControlRepository(),
+    eventBus: new TypedEventBus(),
+    queryBus: new QueryBus(),
+    ipcRouter: new IpcRouter(),
+  });
+  if (!output?.eventForwarding) throw new Error('Missing Lane forwarding rules');
+  return [...mqttEventForwarding, ...output.eventForwarding];
 }
 
 describe('DomainEventForwarder', () => {
-  let mockEventBus: IEventBus;
-  let mockWindowManager: WindowManager;
+  let bus: TypedEventBus;
+  const broadcast = vi.fn<(channel: string, data: unknown) => void>();
   let forwarder: DomainEventForwarder;
-  let eventHandlers: Map<string, (event: unknown) => void>;
 
   beforeEach(() => {
-    eventHandlers = new Map();
-
-    mockEventBus = {
-      on: vi.fn((eventType: string, handler: (event: unknown) => void) => {
-        eventHandlers.set(eventType, handler);
-        return vi.fn(() => {
-          eventHandlers.delete(eventType);
-        });
-      }),
-      emit: vi.fn(),
-    } as unknown as IEventBus;
-
-    mockWindowManager = {
-      broadcast: vi.fn(),
-    } as unknown as WindowManager;
-
-    forwarder = new DomainEventForwarder(mockEventBus, mockWindowManager, buildTestRules());
+    bus = new TypedEventBus();
+    vi.spyOn(bus, 'on');
+    forwarder = new DomainEventForwarder(bus, { broadcast }, forwardingRules());
   });
 
   afterEach(() => {
@@ -91,29 +73,32 @@ describe('DomainEventForwarder', () => {
     it('should register listeners for all domain events on EventBus', () => {
       forwarder.start();
 
-      const expectedEventTypes = ['LaneConnected', 'LaneTimerTick', 'LaneTimerExpired', 'LaneControlUpdated'];
+      const expectedEventTypes = [
+        'LaneConnected',
+        'MqttConnectionError',
+        'MqttControlStateChanged',
+        'FiringWindowViolationDetected',
+        'ShotObservationEvidenceObserved',
+        'LaneTimerTick',
+        'LaneTimerExpired',
+        'LaneControlUpdated',
+      ];
 
-      expect(mockEventBus.on).toHaveBeenCalledTimes(expectedEventTypes.length);
+      expect(bus.on).toHaveBeenCalledTimes(expectedEventTypes.length);
 
       expectedEventTypes.forEach((eventType) => {
-        expect(mockEventBus.on).toHaveBeenCalledWith(eventType, expect.any(Function));
+        expect(bus.on).toHaveBeenCalledWith(eventType, expect.any(Function));
       });
-    });
-
-    it('should store unsubscribers for later cleanup', () => {
-      forwarder.start();
-      forwarder.stop();
-      expect(eventHandlers.size).toBe(0);
     });
 
     it('should prevent multiple start() calls (guard against duplicate listeners)', () => {
       const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       forwarder.start();
-      const firstCallCount = (mockEventBus.on as ReturnType<typeof vi.fn>).mock.calls.length;
+      const firstCallCount = vi.mocked(bus.on).mock.calls.length;
 
       forwarder.start();
-      const secondCallCount = (mockEventBus.on as ReturnType<typeof vi.fn>).mock.calls.length;
+      const secondCallCount = vi.mocked(bus.on).mock.calls.length;
 
       expect(secondCallCount).toBe(firstCallCount);
       expect(consoleWarnSpy).toHaveBeenCalledWith(
@@ -125,12 +110,12 @@ describe('DomainEventForwarder', () => {
 
     it('should allow start() after stop()', () => {
       forwarder.start();
-      const firstCallCount = (mockEventBus.on as ReturnType<typeof vi.fn>).mock.calls.length;
+      const firstCallCount = vi.mocked(bus.on).mock.calls.length;
 
       forwarder.stop();
       forwarder.start();
 
-      const secondCallCount = (mockEventBus.on as ReturnType<typeof vi.fn>).mock.calls.length;
+      const secondCallCount = vi.mocked(bus.on).mock.calls.length;
 
       expect(secondCallCount).toBe(firstCallCount * 2);
     });
@@ -140,38 +125,12 @@ describe('DomainEventForwarder', () => {
     it('should send full data on first LaneControlUpdated event', () => {
       forwarder.start();
 
-      const laneControlEvent: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber: 10,
-        lastScore: 10.5,
-        lastShotTime: Date.now(),
-        seriesScores: [100, 95.5, 0, 0, 0, 0],
-        totalScore: 195.5,
-        recentShots: [10.5, 10.0, 9.5],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      const laneControlEvent: LaneControlUpdated = laneUpdate();
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(laneControlEvent);
+      bus.emit(laneControlEvent);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(1);
-      expect(mockWindowManager.broadcast).toHaveBeenCalledWith(eventsContract.channels.laneControlUpdated, {
+      expect(broadcast).toHaveBeenCalledTimes(1);
+      expect(broadcast).toHaveBeenCalledWith(eventsContract.channels.laneControlUpdated, {
         laneId: 'lane-1',
         channel: 1,
         playerName: 'Test Player',
@@ -200,41 +159,11 @@ describe('DomainEventForwarder', () => {
     it('should send diff patch on subsequent LaneControlUpdated events with changes', () => {
       forwarder.start();
 
-      const firstEvent: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber: 10,
-        lastScore: 10.5,
+      const firstEvent: LaneControlUpdated = laneUpdate({
         lastShotTime: 1000,
-        seriesScores: [100, 95.5, 0, 0, 0, 0],
-        totalScore: 195.5,
-        recentShots: [10.5, 10.0, 9.5],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
-      const secondEvent: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
+      const secondEvent: LaneControlUpdated = laneUpdate({
         remainingTime: 2699,
         shotNumber: 11,
         lastScore: 9.5,
@@ -242,27 +171,16 @@ describe('DomainEventForwarder', () => {
         seriesScores: [100, 105.0, 0, 0, 0, 0],
         totalScore: 205.0,
         recentShots: [10.5, 10.0, 9.5, 9.5],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(firstEvent);
-      handler!(secondEvent);
+      bus.emit(firstEvent);
+      bus.emit(secondEvent);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(2);
+      expect(broadcast).toHaveBeenCalledTimes(2);
 
-      const secondCall = (mockWindowManager.broadcast as ReturnType<typeof vi.fn>).mock.calls[1]!;
+      const secondCall = broadcast.mock.calls[1]!;
       expect(secondCall[0]).toBe(eventsContract.channels.laneControlPatched);
-      expect(secondCall[1] as Record<string, unknown>).toMatchObject({
+      expect(secondCall[1]).toMatchObject({
         laneId: 'lane-1',
         seq: 1,
         patch: {
@@ -280,83 +198,40 @@ describe('DomainEventForwarder', () => {
     it('should not send anything when LaneControlUpdated has no changes', () => {
       forwarder.start();
 
-      const firstEvent: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber: 10,
-        lastScore: 10.5,
+      const firstEvent: LaneControlUpdated = laneUpdate({
         lastShotTime: 1000,
-        seriesScores: [100, 95.5, 0, 0, 0, 0],
-        totalScore: 195.5,
-        recentShots: [10.5, 10.0, 9.5],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
       const secondEvent: LaneControlUpdated = {
         ...firstEvent,
         timestamp: Date.now() + 1000,
       };
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(firstEvent);
-      handler!(secondEvent);
+      bus.emit(firstEvent);
+      bus.emit(secondEvent);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(1);
+      expect(broadcast).toHaveBeenCalledTimes(1);
     });
 
     it('should handle multiple lanes independently', () => {
       forwarder.start();
 
-      const lane1Event: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
+      const lane1Event: LaneControlUpdated = laneUpdate({
         playerName: 'Player 1',
         affiliation: 'Affiliation 1',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
         shotNumber: 5,
         lastScore: 10.0,
         lastShotTime: 1000,
         seriesScores: [50, 0, 0, 0, 0, 0],
         totalScore: 50,
         recentShots: [10.0],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
-      const lane2Event: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
+      const lane2Event: LaneControlUpdated = laneUpdate({
         laneId: 'lane-2',
         channel: 2,
         playerName: 'Player 2',
         affiliation: 'Affiliation 2',
-        phase: 'ACTIVE',
         remainingTime: 600,
         shotNumber: 0,
         lastScore: null,
@@ -364,68 +239,51 @@ describe('DomainEventForwarder', () => {
         seriesScores: [0, 0, 0, 0, 0, 0],
         totalScore: 0,
         recentShots: [],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(lane1Event);
-      handler!(lane2Event);
-
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(2);
+      bus.emit(lane1Event);
+      bus.emit(lane2Event);
+      expect(broadcast).toHaveBeenCalledTimes(2);
+      for (const event of [lane1Event, lane2Event]) {
+        bus.emit({ ...event, shotNumber: event.shotNumber + 1 });
+        expect(broadcast).toHaveBeenLastCalledWith(
+          eventsContract.channels.laneControlPatched,
+          expect.objectContaining({ laneId: event.laneId, seq: 1 }),
+        );
+      }
     });
 
     it('should increment sequence number for each patch', () => {
       forwarder.start();
 
-      const createEvent = (shotNumber: number): LaneControlUpdated => ({
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber,
-        lastScore: 10.0,
-        lastShotTime: 1000 + shotNumber,
-        seriesScores: [100, 0, 0, 0, 0, 0],
-        totalScore: 100,
-        recentShots: [10.0],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      });
+      const createEvent = (shotNumber: number): LaneControlUpdated =>
+        laneUpdate({
+          shotNumber,
+          lastScore: 10.0,
+          lastShotTime: 1000 + shotNumber,
+          seriesScores: [100, 0, 0, 0, 0, 0],
+          totalScore: 100,
+          recentShots: [10.0],
+        });
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(createEvent(1));
-      handler!(createEvent(2)); // seq: 1
-      handler!(createEvent(3)); // seq: 2
-      handler!(createEvent(4)); // seq: 3
+      bus.emit(createEvent(1));
+      bus.emit(createEvent(2)); // seq: 1
+      bus.emit(createEvent(3)); // seq: 2
+      bus.emit(createEvent(4)); // seq: 3
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(4);
+      expect(broadcast).toHaveBeenCalledTimes(4);
 
-      const calls = (mockWindowManager.broadcast as ReturnType<typeof vi.fn>).mock.calls;
-      expect((calls[1]![1] as Record<string, unknown>).seq).toBe(1);
-      expect((calls[2]![1] as Record<string, unknown>).seq).toBe(2);
-      expect((calls[3]![1] as Record<string, unknown>).seq).toBe(3);
+      const calls = broadcast.mock.calls;
+      expect(calls[1]![1]).toMatchObject({ seq: 1 });
+      expect(calls[2]![1]).toMatchObject({ seq: 2 });
+      expect(calls[3]![1]).toMatchObject({ seq: 3 });
     });
+  });
+
+  it('wraps the patch sequence at 0xffffffff', () => {
+    expect(nextLanePatchSequence(0xfffffffd)).toBe(0xfffffffe);
+    expect(nextLanePatchSequence(0xfffffffe)).toBe(0);
+    expect(nextLanePatchSequence(0)).toBe(1);
   });
 
   describe('Other event forwarding', () => {
@@ -439,20 +297,18 @@ describe('DomainEventForwarder', () => {
         channel: 3,
       };
 
-      const handler = eventHandlers.get('LaneConnected');
-      handler!(event);
+      bus.emit(event);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledWith(eventsContract.channels.laneConnected, { channel: 3 });
+      expect(broadcast).toHaveBeenCalledWith(eventsContract.channels.laneConnected, { channel: 3 });
     });
 
     it('should forward multiple LaneConnected events', () => {
       forwarder.start();
 
-      const handler = eventHandlers.get('LaneConnected');
-      handler!({ type: 'LaneConnected', timestamp: Date.now(), laneId: 'lane-1', channel: 1 } satisfies LaneConnected);
-      handler!({ type: 'LaneConnected', timestamp: Date.now(), laneId: 'lane-2', channel: 2 } satisfies LaneConnected);
+      bus.emit({ type: 'LaneConnected', timestamp: Date.now(), laneId: 'lane-1', channel: 1 } satisfies LaneConnected);
+      bus.emit({ type: 'LaneConnected', timestamp: Date.now(), laneId: 'lane-2', channel: 2 } satisfies LaneConnected);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(2);
+      expect(broadcast).toHaveBeenCalledTimes(2);
     });
 
     it('should forward LaneTimerTick event', () => {
@@ -466,10 +322,9 @@ describe('DomainEventForwarder', () => {
         phase: 'ACTIVE',
       };
 
-      const handler = eventHandlers.get('LaneTimerTick');
-      handler!(event);
+      bus.emit(event);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledWith(eventsContract.channels.laneTimerTick, {
+      expect(broadcast).toHaveBeenCalledWith(eventsContract.channels.laneTimerTick, {
         laneId: 'lane-1',
         remainingTime: 2699,
         phase: 'ACTIVE',
@@ -486,10 +341,9 @@ describe('DomainEventForwarder', () => {
         phase: 'ACTIVE',
       };
 
-      const handler = eventHandlers.get('LaneTimerExpired');
-      handler!(event);
+      bus.emit(event);
 
-      expect(mockWindowManager.broadcast).toHaveBeenCalledWith(eventsContract.channels.laneTimerExpired, {
+      expect(broadcast).toHaveBeenCalledWith(eventsContract.channels.laneTimerExpired, {
         laneId: 'lane-1',
         phase: 'ACTIVE',
       });
@@ -498,56 +352,34 @@ describe('DomainEventForwarder', () => {
 
   describe('stop()', () => {
     it('should call all unsubscribers', () => {
-      forwarder.start();
-
-      const initialHandlerCount = eventHandlers.size;
-      expect(initialHandlerCount).toBeGreaterThan(0);
-
-      forwarder.stop();
-
-      expect(eventHandlers.size).toBe(0);
+      const unsubscribe = vi.fn();
+      const rules = forwardingRules();
+      const tracked = new DomainEventForwarder({ on: () => unsubscribe, emit: vi.fn() }, { broadcast }, rules);
+      tracked.start();
+      tracked.stop();
+      expect(unsubscribe).toHaveBeenCalledTimes(rules.length);
+      tracked.stop();
+      expect(unsubscribe).toHaveBeenCalledTimes(rules.length);
     });
 
     it('should clear diff calculator state', () => {
       forwarder.start();
 
-      const event: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber: 10,
-        lastScore: 10.5,
+      const event: LaneControlUpdated = laneUpdate({
         lastShotTime: 1000,
         seriesScores: [100, 0, 0, 0, 0, 0],
         totalScore: 100,
         recentShots: [10.5],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(event);
+      bus.emit(event);
 
       forwarder.stop();
 
       forwarder.start();
-      const newHandler = eventHandlers.get('LaneControlUpdated');
-      newHandler!(event);
+      bus.emit(event);
 
-      const calls = (mockWindowManager.broadcast as ReturnType<typeof vi.fn>).mock.calls;
+      const calls = broadcast.mock.calls;
       const lastCall = calls[calls.length - 1]!;
       expect(lastCall[0]).toBe(eventsContract.channels.laneControlUpdated);
     });
@@ -555,46 +387,24 @@ describe('DomainEventForwarder', () => {
     it('should clear sequence numbers', () => {
       forwarder.start();
 
-      const event: LaneControlUpdated = {
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber: 10,
-        lastScore: 10.5,
+      const event: LaneControlUpdated = laneUpdate({
         lastShotTime: 1000,
         seriesScores: [100, 0, 0, 0, 0, 0],
         totalScore: 100,
         recentShots: [10.5],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
-      };
+      });
 
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(event);
-      handler!({ ...event, shotNumber: 11, lastShotTime: 2000 });
+      bus.emit(event);
+      bus.emit({ ...event, shotNumber: 11, lastShotTime: 2000 });
 
       forwarder.stop();
       forwarder.start();
 
-      const newHandler = eventHandlers.get('LaneControlUpdated');
-      newHandler!(event);
-      newHandler!({ ...event, shotNumber: 11, lastShotTime: 2000 });
+      bus.emit(event);
+      bus.emit({ ...event, shotNumber: 11, lastShotTime: 2000 });
 
-      const calls = (mockWindowManager.broadcast as ReturnType<typeof vi.fn>).mock.calls;
-      expect((calls[3]![1] as Record<string, unknown>).seq).toBe(1);
+      const calls = broadcast.mock.calls;
+      expect(calls[3]![1]).toMatchObject({ seq: 1 });
     });
 
     it('should be safe to call stop() without start()', () => {
@@ -609,87 +419,26 @@ describe('DomainEventForwarder', () => {
 
     it('should not broadcast events after stop()', () => {
       forwarder.start();
-      // Store handler reference to verify it's removed after stop
-      const handlerBeforeStop = eventHandlers.get('LaneConnected');
-      expect(handlerBeforeStop).toBeDefined();
-
+      const event: LaneConnected = { type: 'LaneConnected', timestamp: 1, laneId: 'lane-1', channel: 1 };
+      bus.emit(event);
       forwarder.stop();
-
-      expect(eventHandlers.has('LaneConnected')).toBe(false);
+      bus.emit(event);
+      expect(broadcast).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('error resilience', () => {
     it('should continue forwarding other events if broadcast throws', () => {
-      let callCount = 0;
-      mockWindowManager = {
-        broadcast: vi.fn(() => {
-          callCount++;
-          if (callCount === 1) {
-            throw new Error('Broadcast failed');
-          }
-        }),
-      } as unknown as WindowManager;
-
-      forwarder = new DomainEventForwarder(mockEventBus, mockWindowManager, buildTestRules());
-      forwarder.start();
-
-      const event1: LaneConnected = {
-        type: 'LaneConnected',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-      };
-
-      const handler = eventHandlers.get('LaneConnected');
-
-      expect(() => handler!(event1)).toThrow('Broadcast failed');
-
-      expect(() => handler!(event1)).not.toThrow();
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe('sequence number edge cases', () => {
-    it('should handle sequence number wrap-around at MAX_SEQ', () => {
-      // MAX_SEQ = 0xFFFFFFFF = 4294967295
-      forwarder.start();
-
-      const createEvent = (shotNumber: number): LaneControlUpdated => ({
-        type: 'LaneControlUpdated',
-        timestamp: Date.now(),
-        laneId: 'lane-1',
-        channel: 1,
-        playerName: 'Test Player',
-        affiliation: 'Test Affiliation',
-        phase: 'ACTIVE',
-        remainingTime: 2700,
-        shotNumber,
-        lastScore: 10.0,
-        lastShotTime: 1000 + shotNumber,
-        seriesScores: [100, 0, 0, 0, 0, 0],
-        totalScore: 100,
-        recentShots: [10.0],
-        matchShots: [],
-        stageIndex: 1,
-        seriesIndex: 0,
-        roundType: 'Qualification' as const,
-        unifiedPhase: 'ACTIVE',
-        stageName: 'Series 1',
-        stage1Total: 0,
-        stage2Total: 0,
-        eliminated: false,
-        eliminationRank: null,
+      broadcast.mockImplementationOnce(() => {
+        throw new Error('Broadcast failed');
       });
-
-      const handler = eventHandlers.get('LaneControlUpdated');
-      handler!(createEvent(1));
-      handler!(createEvent(2)); // seq: 1
-      handler!(createEvent(3)); // seq: 2
-
-      const calls = (mockWindowManager.broadcast as ReturnType<typeof vi.fn>).mock.calls;
-      expect((calls[1]![1] as Record<string, unknown>).seq).toBe(1);
-      expect((calls[2]![1] as Record<string, unknown>).seq).toBe(2);
+      forwarder.start();
+      const event: LaneConnected = { type: 'LaneConnected', timestamp: 1, laneId: 'lane-1', channel: 1 };
+      const subscription = vi.mocked(bus.on).mock.calls.find(([name]) => name === 'LaneConnected');
+      if (!subscription) throw new Error('LaneConnected was not subscribed');
+      expect(() => subscription[1](event)).toThrow('Broadcast failed');
+      expect(() => bus.emit(event)).not.toThrow();
+      expect(broadcast).toHaveBeenCalledTimes(2);
     });
   });
 });

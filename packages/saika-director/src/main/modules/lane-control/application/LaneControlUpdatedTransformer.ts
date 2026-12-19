@@ -7,6 +7,10 @@ import { DiffCalculator } from './DiffCalculator';
 
 const MAX_SEQ = 0xffffffff;
 
+export function nextLanePatchSequence(previous: number): number {
+  return (previous + 1) % MAX_SEQ;
+}
+
 /** Sends a Lane's full state once, then only the changed fields with a per-Lane sequence number. */
 export class LaneControlUpdatedTransformer implements EventTransformer<'LaneControlUpdated'> {
   private diffCalculator = new DiffCalculator<LaneState>();
@@ -37,7 +41,7 @@ export class LaneControlUpdatedTransformer implements EventTransformer<'LaneCont
   }
 
   private getNextSequenceNumber(laneId: string): number {
-    const seq = ((this.seqMap.get(laneId) ?? 0) + 1) % MAX_SEQ;
+    const seq = nextLanePatchSequence(this.seqMap.get(laneId) ?? 0);
     this.seqMap.set(laneId, seq);
     return seq;
   }
