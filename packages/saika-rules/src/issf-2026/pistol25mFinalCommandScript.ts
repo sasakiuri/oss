@@ -1,6 +1,7 @@
 import type {
   FinalCommandScriptCapability,
   RuleStage,
+  TimedTargetProgram,
   FinalRankingCheckpoint,
   RuleCommandParticipantSelection,
   RuleCommandScriptStep,
@@ -9,7 +10,16 @@ import type {
 
 import { checkpoint, step, withEffect } from './commandScriptSteps';
 
-function timedCourse(stages: readonly RuleStage[], checkpoints: readonly FinalRankingCheckpoint[]) {
+function timedCourse(
+  stages: readonly RuleStage[],
+  checkpoints: readonly FinalRankingCheckpoint[],
+  programs: readonly TimedTargetProgram[],
+) {
+  function timing(programId: string) {
+    const program = programs.find((item) => item.id === programId)!;
+    return { programId, loadPreparationSeconds: program.loadPreparationSeconds };
+  }
+  const shootOff = programs.find((item) => item.purpose === 'SHOOT_OFF')!;
   const stageIndex = stages.findIndex((stage) => stage.phase === 'MATCH');
   const stage = stages[stageIndex]!;
   let shots = 0;
@@ -17,7 +27,7 @@ function timedCourse(stages: readonly RuleStage[], checkpoints: readonly FinalRa
     shots += series.shots;
     return {
       target: { stageId: stage.id, stageIndex, seriesIndex },
-      programId: series.timedTargetProgramId!,
+      ...timing(series.timedTargetProgramId!),
       shotsPerParticipant: series.shots,
       checkpoint: checkpoints.find((point) => point.afterMatchShot === shots),
     };
@@ -25,18 +35,24 @@ function timedCourse(stages: readonly RuleStage[], checkpoints: readonly FinalRa
   // The sighting command addresses the first match series with the separate sighting program.
   const sighting = {
     target: matches[0]!.target,
-    programId: stage.sightingTimedTargetProgramId!,
+    ...timing(stage.sightingTimedTargetProgramId!),
     shotsPerParticipant: matches[0]!.shotsPerParticipant,
   };
-  return { sighting, matches, firstElimination: matches.findIndex((series) => series.checkpoint !== undefined) };
+  return {
+    sighting,
+    matches,
+    shootOff,
+    firstElimination: matches.findIndex((series) => series.checkpoint !== undefined),
+  };
 }
 
 /** Official February 2026 command order for the 25m Pistol Women Final. */
 export function buildIssf25mPistolWomenFinalCommandScript(
   stages: readonly RuleStage[],
   checkpoints: readonly FinalRankingCheckpoint[],
+  programs: readonly TimedTargetProgram[],
 ): FinalCommandScriptCapability {
-  const { sighting, matches, firstElimination } = timedCourse(stages, checkpoints);
+  const { sighting, matches, shootOff, firstElimination } = timedCourse(stages, checkpoints, programs);
   const prefix = 'issf.2026.p25-final';
   const reference = '6.17.5';
   const main: RuleCommandScriptStep[] = [
@@ -88,7 +104,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(
     }),
     step(prefix, 'sighting-attention', 'CRO', 'COMMAND', 'ATTENTION', reference, {
       mode: 'AFTER_PREVIOUS',
-      delaySeconds: 20,
+      delaySeconds: sighting.loadPreparationSeconds,
     }),
     step(prefix, 'sighting-stop', 'CRO', 'COMMAND', 'STOP', reference, {
       mode: 'TIME_OR_ALL_SHOTS',
@@ -117,7 +133,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(
         ruleReference: reference,
         timing:
           seriesNumber === 1
-            ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -20 }
+            ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -series.loadPreparationSeconds }
             : { mode: 'AFTER_PREVIOUS', delaySeconds: 15 },
         purpose: 'MATCH',
         ...series,
@@ -125,7 +141,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(
       }),
       step(prefix, `series-${seriesNumber}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
         mode: 'AFTER_PREVIOUS',
-        delaySeconds: 20,
+        delaySeconds: series.loadPreparationSeconds,
       }),
       withEffect(
         step(prefix, `series-${seriesNumber}-stop`, 'CRO', 'COMMAND', last ? 'STOP ... UNLOAD' : 'STOP', reference, {
@@ -180,7 +196,7 @@ export function buildIssf25mPistolWomenFinalCommandScript(
     'ISSF-2026-02-25m-pistol-women-conformance-2',
     'Commands and Announcements for Finals 2026 — 25m Pistol Women',
     main,
-    womenShootOffSteps(prefix, '6.17.5(h)'),
+    womenShootOffSteps(prefix, '6.17.5(h)', shootOff.id),
   );
 }
 
@@ -188,8 +204,9 @@ export function buildIssf25mPistolWomenFinalCommandScript(
 export function buildIssf25mRapidFirePistolMenFinalCommandScript(
   stages: readonly RuleStage[],
   checkpoints: readonly FinalRankingCheckpoint[],
+  programs: readonly TimedTargetProgram[],
 ): FinalCommandScriptCapability {
-  const { sighting, matches, firstElimination } = timedCourse(stages, checkpoints);
+  const { sighting, matches, shootOff, firstElimination } = timedCourse(stages, checkpoints, programs);
   const prefix = 'issf.2026.rfpm-final';
   const reference = '6.17.4';
   const main: RuleCommandScriptStep[] = [
@@ -279,7 +296,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
       }),
       step(prefix, `sighting-${group.suffix}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
         mode: 'AFTER_PREVIOUS',
-        delaySeconds: 20,
+        delaySeconds: sighting.loadPreparationSeconds,
       }),
       step(prefix, `sighting-${group.suffix}-stop`, 'CRO', 'COMMAND', 'STOP', reference, {
         mode: 'TIME_OR_ALL_SHOTS',
@@ -320,7 +337,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
           ruleReference: reference,
           timing:
             seriesIndex === 0 && pairIndex === 0
-              ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -20 }
+              ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -series.loadPreparationSeconds }
               : { mode: 'MANUAL' },
           purpose: 'MATCH',
           ...series,
@@ -328,7 +345,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
         }),
         step(prefix, `series-${seriesNumber}-pair-${pairNumber}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
           mode: 'AFTER_PREVIOUS',
-          delaySeconds: 20,
+          delaySeconds: series.loadPreparationSeconds,
         }),
         step(
           prefix,
@@ -411,7 +428,7 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
           reference,
           {
             mode: 'AFTER_PREVIOUS',
-            delaySeconds: 20,
+            delaySeconds: series.loadPreparationSeconds,
           },
         ),
         step(
@@ -454,11 +471,11 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
     'ISSF-2026-02-25m-rfpm-conformance-2',
     'Commands and Announcements for Finals 2026 — 25m Rapid Fire Pistol Men',
     main,
-    rapidFireShootOffSteps(prefix, '6.17.4(k)'),
+    rapidFireShootOffSteps(prefix, '6.17.4(k)', shootOff.id),
   );
 }
 
-function womenShootOffSteps(prefix: string, ruleReference: string): RuleCommandScriptStep[] {
+function womenShootOffSteps(prefix: string, ruleReference: string, programId: string): RuleCommandScriptStep[] {
   return [
     step(
       prefix,
@@ -474,7 +491,7 @@ function womenShootOffSteps(prefix: string, ruleReference: string): RuleCommandS
       suffix: 'shoot-off-ready',
       text: 'FOR THE SHOOT-OFF SERIES ... READY',
       ruleReference,
-      programId: 'P25_FINAL_SHOOT_OFF_RAPID_3_7',
+      programId,
       participantExecution: 'SIMULTANEOUS',
     }),
     withEffect(
@@ -509,7 +526,7 @@ function womenShootOffSteps(prefix: string, ruleReference: string): RuleCommandS
   ];
 }
 
-function rapidFireShootOffSteps(prefix: string, ruleReference: string): RuleCommandScriptStep[] {
+function rapidFireShootOffSteps(prefix: string, ruleReference: string, programId: string): RuleCommandScriptStep[] {
   return [
     step(
       prefix,
@@ -525,7 +542,7 @@ function rapidFireShootOffSteps(prefix: string, ruleReference: string): RuleComm
       suffix: 'shoot-off-ready',
       text: 'FOR EACH TIED FINALIST IN FINALS START NUMBER ORDER: READY',
       ruleReference,
-      programId: 'RFPM_FINAL_SHOOT_OFF_4',
+      programId,
       participantExecution: 'SEQUENTIAL',
       participantOrder: 'FINAL_START_NUMBER_ASCENDING',
     }),
