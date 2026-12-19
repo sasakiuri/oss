@@ -908,3 +908,20 @@ it('retries with the original official and statement and shows the most recent f
   expect(screen.getByLabelText('Adjudicating official')).toHaveAttribute('readonly');
   expect(screen.getByLabelText('Adjudication statement')).toHaveAttribute('readonly');
 });
+
+it('requires a new firing confirmation after switching recovery phase', async () => {
+  listByScope.mockResolvedValue(ok([qualificationFixture()]));
+  render(
+    <RangeInterruptionsPanel
+      primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+      competitionId={COMPETITION_ID}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Start extra sighting' }));
+  const confirmation = /I confirm the Lane is paused, clear and ready/i;
+  fireEvent.click(screen.getByLabelText(confirmation));
+  expect(screen.getByLabelText(confirmation)).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Start series recovery' }));
+  expect(screen.getByLabelText(confirmation)).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Start competition series recovery' })).toBeDisabled();
+});
