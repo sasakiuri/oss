@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
+import { assertSafetyStopCleared } from '@/main/modules/safety-stop';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { competitionContract } from '@/shared/ipc/contracts';
 
@@ -104,7 +105,9 @@ export const competitionModule = defineModule({
     );
 
     // 4. Register IPC handlers
-    const requireLocalProgress = async (create = false) => {
+    const requireLocalProgress = async (
+      action: 'startCompetition' | 'startStage' | 'startNextSeries' | 'advanceStage' | 'endStage',
+    ) => {
       // While joined, Director alone runs the competition; its commands do not pass through these handlers.
       if (membership.snapshot.competitionId !== null) {
         throw new Error('Competition progress is controlled by Director');
@@ -114,43 +117,45 @@ export const competitionModule = defineModule({
       const interruption = active ? competitionInterruptionControl.get(active.id) : null;
       if (
         ready.timingRecoveryRequired ||
-        (ready.status !== 'READY' && !(create && ready.canChooseType && !active)) ||
+        (ready.status !== 'READY' && !(action === 'startCompetition' && ready.canChooseType && !active)) ||
         interruption?.status === 'PAUSED' ||
         interruption?.status === 'RESUME_PENDING'
       ) {
         throw new Error('Restore or finish the saved run before starting again');
       }
+      if (action === 'startCompetition' || action === 'startStage' || action === 'startNextSeries')
+        assertSafetyStopCleared(safetyStopControl, action);
     };
     const readCompetitionState = createCompetitionStateReader(queryBus, timerService);
     const competitionHandlers: InferHandlers<typeof competitionContract> = {
       startCompetition: async (input) => {
-        await requireLocalProgress(true);
+        await requireLocalProgress('startCompetition');
         const result = await commandBus.execute(StartCompetitionToken, {
           competitionTypeId: input.competitionTypeId,
         });
         return { competitionId: result.competitionId, sessionId: result.sessionId };
       },
       startStage: async (input) => {
-        await requireLocalProgress();
+        await requireLocalProgress('startStage');
         const result = await commandBus.execute(StartStageToken, {
           competitionId: input.competitionId,
         });
         return { sessionId: result.sessionId };
       },
       startNextSeries: async (input) => {
-        await requireLocalProgress();
+        await requireLocalProgress('startNextSeries');
         await commandBus.execute(StartNextSeriesToken, {
           competitionId: input.competitionId,
         });
       },
       advanceStage: async (input) => {
-        await requireLocalProgress();
+        await requireLocalProgress('advanceStage');
         await commandBus.execute(AdvanceStageToken, {
           competitionId: input.competitionId,
         });
       },
       endStage: async (input) => {
-        await requireLocalProgress();
+        await requireLocalProgress('endStage');
         await commandBus.execute(EndStageToken, {
           competitionId: input.competitionId,
         });
