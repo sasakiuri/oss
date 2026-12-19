@@ -24,19 +24,17 @@ export type TransferRecord =
 
 /** Existing journal details are checked only when a workflow needs them. */
 export interface ReserveTransferEntry {
-  id: string;
-  transferId: string;
   operation: TransferRecord['operation'];
-  recordedAt: string;
   detail: unknown;
 }
+export type NewTransferEntry = TransferRecord & { id: string; transferId: string; recordedAt: string };
 export interface IReserveTransferRepository {
   create(request: ReserveLaneTransferRequest): void;
   find(id: string): ReserveLaneTransferRequest | null;
   list(competitionId: string): readonly ReserveLaneTransferRequest[];
   entriesByTransfer(ids: readonly string[]): ReadonlyMap<string, readonly ReserveTransferEntry[]>;
   entries(id: string): readonly ReserveTransferEntry[];
-  append(entry: ReserveTransferEntry & TransferRecord): void;
+  append(entry: NewTransferEntry): void;
   /** Grows with each target activation, so a reader can tell that a transfer completed since it last looked. */
   activationRevision(): number;
 }

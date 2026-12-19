@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
-import type { ReserveTransferGrant } from '@/shared/ipc/contracts';
 
 import { useReserveLaneTransfers } from './useReserveLaneTransfers';
 
@@ -104,13 +103,12 @@ export function ReserveLaneTransferPanel({
               Prepare source snapshot
             </button>
           </form>
-          {workspace.map(({ request: saved, bundle, operations, recordedGrant }) => {
+          {workspace.map(({ request: saved, bundle, operations, recordedGrant: grant }) => {
             const cancelled = operations.includes('CANCELLED');
             const sourceCancelled = operations.includes('SOURCE_CANCELLED');
             const retireAttempted = operations.includes('SOURCE_RETIRED');
             const complete = operations.includes('TARGET_ACTIVE');
             const resumed = operations.includes('RESUMED');
-            const grant = recordedGrant as ReserveTransferGrant | undefined;
             return (
               <div key={saved.id} className="space-y-2 border-t border-vscode-border pt-3">
                 <p>
@@ -121,6 +119,7 @@ export function ReserveLaneTransferPanel({
                   {saved.officialName}: {saved.statement}
                 </p>
                 <p className="text-xs">{operations.at(-1) ?? 'PREPARATION PENDING'}</p>
+                {grant === null && <p role="alert">Invalid recorded resume grant. This transfer cannot resume.</p>}
                 {!cancelled && !retireAttempted && (
                   <button
                     type="button"
@@ -162,7 +161,7 @@ export function ReserveLaneTransferPanel({
                         </button>
                       </>
                     )}
-                    {complete && !resumed && (
+                    {complete && !resumed && grant !== null && (
                       <>
                         <label className="block">
                           Additional time authorized by Jury (seconds){' '}
