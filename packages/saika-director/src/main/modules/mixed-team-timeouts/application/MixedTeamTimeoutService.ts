@@ -36,13 +36,15 @@ export class MixedTeamTimeoutService {
     if (!matchSeriesEndShots(this.competitionTypes.get(competitionTypeId)).includes(input.afterShot)) {
       throw new Error('A Mixed Team timeout must start immediately after a completed Final round');
     }
+    const requestingTeamId = input.requestingTeamId.trim();
     const courtesyTeamIds = [...new Set(input.courtesyTeamIds.map((id) => id.trim()))];
-    if (courtesyTeamIds.includes(input.requestingTeamId)) {
+    if (!requestingTeamId || courtesyTeamIds.includes('')) throw new Error('A team ID cannot be blank');
+    if (courtesyTeamIds.includes(requestingTeamId)) {
       throw new Error('The requesting team cannot also be listed as a courtesy team');
     }
     const sessions = this.repository.findByCompetition(input.competitionId);
-    if (sessions.some((session) => !isVoid(session) && session.requestingTeamId === input.requestingTeamId)) {
-      throw new Error(`Team ${input.requestingTeamId} has already used its one Final timeout`);
+    if (sessions.some((session) => !isVoid(session) && session.requestingTeamId === requestingTeamId)) {
+      throw new Error(`Team ${requestingTeamId} has already used its one Final timeout`);
     }
     if (sessions.some((session) => this.isActive(session))) {
       throw new Error('Another Mixed Team timeout is currently active');
@@ -52,7 +54,7 @@ export class MixedTeamTimeoutService {
     const session = {
       id: crypto.randomUUID(),
       competitionId: input.competitionId,
-      requestingTeamId: input.requestingTeamId.trim(),
+      requestingTeamId,
       courtesyTeamIds,
       requestedByRole: input.requestedByRole,
       requestedByName: input.requestedByName.trim(),
