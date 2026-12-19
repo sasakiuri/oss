@@ -1,3 +1,4 @@
+import { equipmentTestIssues } from '@/shared/equipmentControlStatus';
 import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
@@ -143,6 +144,13 @@ type EntryInput<T extends EquipmentControlEntry> = Omit<T, 'id' | 'occurredAt' |
   recordedAt?: Date;
 };
 
+const equipmentTestErrors = {
+  itemsRequired: 'A completed test requires at least one tested item',
+  itemsForbidden: 'A non-report outcome cannot include tested items',
+  judgeRequired: 'Clothing or taping checks require a same-gender judge to be available',
+  judgeNotApplicable: 'sameGenderJudgeAvailable applies only to clothing or taping checks',
+};
+
 export function createEquipmentControlEntry(
   input:
     | EntryInput<EquipmentControlNoticeEntry>
@@ -169,18 +177,8 @@ export function createEquipmentControlEntry(
     case 'TEST_RECORDED': {
       if (!EQUIPMENT_CONTROL_OUTCOMES.includes(input.outcome)) throw new Error('outcome is invalid');
       const testedItems = uniqueRequiredText(input.testedItems, 'testedItems');
-      if (input.outcome !== 'DID_NOT_REPORT' && testedItems.length === 0) {
-        throw new Error('A completed test requires at least one tested item');
-      }
-      if (input.outcome === 'DID_NOT_REPORT' && testedItems.length > 0) {
-        throw new Error('A non-report outcome cannot include tested items');
-      }
-      if (input.clothingOrTapingCheck && input.sameGenderJudgeAvailable !== true) {
-        throw new Error('Clothing or taping checks require a same-gender judge to be available');
-      }
-      if (!input.clothingOrTapingCheck && input.sameGenderJudgeAvailable !== null) {
-        throw new Error('sameGenderJudgeAvailable applies only to clothing or taping checks');
-      }
+      const [issue] = equipmentTestIssues({ ...input, testedItems });
+      if (issue) throw new Error(equipmentTestErrors[issue]);
       const attempts = input.attempts;
       if (attempts !== null && (!Number.isInteger(attempts) || attempts < 1 || attempts > 3)) {
         throw new Error('attempts must be between one and three');
