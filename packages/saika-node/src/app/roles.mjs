@@ -20,6 +20,7 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
  * @typedef {import('./auth.mjs').Principal} Principal
  * @typedef {import('./node-store.mjs').App} App
  * @typedef {import('@sasakiuri/saika-protocol/v3').Command} Command
+ * @typedef {import('@sasakiuri/saika-protocol/v3').CommandResult} CommandResult
  * @typedef {Command['operation']} Operation
  * @typedef {ReturnType<typeof resourceRef>} ResourceRef
  */
@@ -52,7 +53,7 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
  *   must be unchanged when each is filed.
  * @property {(venue: any, cmd: CommandFor<K>, ref: ResourceRef) => void} [replicate] Sends the filing to the venues.
  * @property {(app: App) => void} [afterCommit]
- * @property {(app: App, principal: Principal, result: any) => void} [resultAccess] Throws when the principal may no
+ * @property {(app: App, principal: Principal, result: CommandResult) => void} [resultAccess] Throws when the principal may no
  *   longer read the recorded result's resource.
  */
 /**
@@ -662,6 +663,7 @@ const definitions = {
 export const roles = Object.freeze(definitions);
 
 // A rejected archive import records its problem without a result reference; its job is the command target.
+/** @param {CommandResult} result */
 function archivedJobAccess(app, principal, result) {
   if (result.resultRef || result.problem?.code === 'INVALID_ARCHIVE_RESULT_MAP')
     app.archivedInputs.get(principal, 'jobs', result.resultRef?.id ?? result.targetId);

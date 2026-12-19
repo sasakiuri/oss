@@ -2,7 +2,10 @@
 // @ts-check
 // The commands table: one recorded outcome per command ID, created with the ledger (ledger-format.mjs).
 
-/** @typedef {{ status: number, result: any }} RecordedOutcome */
+/**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').CommandResult} CommandResult
+ * @typedef {{ status: number, result: CommandResult }} RecordedOutcome
+ */
 
 export class CommandLedger {
   #find;
