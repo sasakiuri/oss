@@ -70,6 +70,8 @@ export class FinalRecoveryService {
         if (JSON.stringify(value.allowanceSubject) === JSON.stringify(subject)) return this.project([value])[0]!;
         throw new Error('The recovery allowance identity is already bound');
       }
+      const entries = this.repository.findEntries([value.id]).get(value.id) ?? [];
+      assertTransition(finalRecoveryStatus(entries), 'NOTE');
       const note = FinalRecoveryEntry.create({
         caseId: value.id,
         type: 'NOTE',
