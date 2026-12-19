@@ -1,3 +1,4 @@
+import { getSeriesIndexForShot } from '@/shared/competitionTypes';
 import { FINAL_PAIRS, type FinalResultData } from '../finalResultRows';
 import { formatScore, formatScoreAdjustment, calculateStage1Series } from '../../shared/scoring';
 import { classificationSuppressesScore, formatClassificationCode } from '../policies/resultListDisplayPolicy';
@@ -6,6 +7,18 @@ const MAX_SHOT_ROWS = 5;
 
 interface FinalResultSheetRowProps {
   result: FinalResultData;
+}
+
+// A printed pair can be one two-shot series or two independently adjusted single-shot series.
+function pairScore(result: FinalResultData, offset: number, lastShot: number, seriesIndex: number) {
+  const { seriesShotCounts: counts, seriesScores: scores, stage2Shots: shots } = result;
+  const first = counts ? getSeriesIndexForShot(counts, lastShot - 2) : seriesIndex;
+  const second = counts ? getSeriesIndexForShot(counts, lastShot - 1) : seriesIndex;
+  if (first !== null && scores?.[first] !== undefined) {
+    if (second !== null && second !== first) return scores[first] + (scores[second] ?? shots[offset + 1] ?? 0);
+    return scores[first];
+  }
+  return (shots[offset] ?? 0) + (shots[offset + 1] ?? 0);
 }
 
 export function FinalResultSheetRow({ result }: FinalResultSheetRowProps) {
@@ -29,8 +42,7 @@ export function FinalResultSheetRow({ result }: FinalResultSheetRowProps) {
   let cumulative = result.stage1Total;
   const cumulatives = FINAL_PAIRS.map(({ offset, lastShot, seriesIndex }) => {
     if (afterElimination(lastShot)) return null;
-    cumulative +=
-      result.seriesScores?.[seriesIndex] ?? (result.stage2Shots[offset] || 0) + (result.stage2Shots[offset + 1] || 0);
+    cumulative += pairScore(result, offset, lastShot, seriesIndex);
     return cumulative;
   });
 
