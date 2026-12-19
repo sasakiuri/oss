@@ -2,43 +2,48 @@
 import { useEffect } from 'react';
 
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import { sessionService } from '@/renderer/services/sessionService';
 
-/**
- * Subscription to session-related IPC events
- *
- * - sessionStarted: Set session ID + transition to sighting mode
- * - modeSwitched: Switch mode
- * - sessionReset: Clear shooting data while preserving session context
- */
+/** Own the lifetime of every history query, including resets that keep the session ID. */
 export function useSessionEvents(): void {
-  const setSessionId = useSessionStore((s) => s.setSessionId);
-  const setMode = useSessionStore((s) => s.setMode);
-  const setDiscipline = useSessionStore((s) => s.setDiscipline);
-  const resetSessionStore = useSessionStore((s) => s.resetSession);
-  const clearSessionData = useSessionStore((s) => s.clearSessionData);
-
   useEffect(() => {
-    const unsubscribe = window.electronAPI.on.sessionStarted((event) => {
-      resetSessionStore();
-      setSessionId(event.sessionId);
-      if (event.discipline) {
-        setDiscipline(event.discipline);
+    let generation = 0;
+    const { getState } = useSessionStore;
+    async function refresh(sessionId: string) {
+      const started = generation;
+      try {
+        const history = await sessionService.getShotHistory({ sessionId });
+        if (generation === started) getState().applyShotHistory(sessionId, history);
+      } catch {
+        // A subsequent event can retry the history query. Live shots remain available.
       }
-    });
-    return () => unsubscribe();
-  }, [resetSessionStore, setSessionId, setDiscipline]);
+    }
 
-  useEffect(() => {
-    const unsubscribe = window.electronAPI.on.modeSwitched((event) => {
-      setMode(event.mode);
-    });
-    return () => unsubscribe();
-  }, [setMode]);
-
-  useEffect(() => {
-    const unsubscribe = window.electronAPI.on.sessionReset(() => {
-      clearSessionData();
-    });
-    return () => unsubscribe();
-  }, [clearSessionData]);
+    const on = window.electronAPI.on;
+    const unsubscribe = [
+      on.sessionStarted((event) => {
+        generation++;
+        const session = getState();
+        session.resetSession();
+        session.setSessionId(event.sessionId);
+        if (event.discipline) session.setDiscipline(event.discipline);
+        void refresh(event.sessionId);
+      }),
+      on.modeSwitched((event) => getState().setMode(event.mode)),
+      on.sessionReset(() => {
+        generation++;
+        getState().clearSessionData();
+      }),
+      on.positionExtraNullified((event) => {
+        if (event.sessionId === getState().currentSessionId) void refresh(event.sessionId);
+      }),
+    ];
+    // Startup restores ID and history together. A session already present on mount still needs a read.
+    const current = getState().currentSessionId;
+    if (current) void refresh(current);
+    return () => {
+      generation++;
+      unsubscribe.forEach((stop) => stop());
+    };
+  }, []);
 }

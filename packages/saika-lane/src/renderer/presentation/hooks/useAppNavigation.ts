@@ -38,6 +38,9 @@ export function useAppNavigation() {
       on.shotRecorded,
       on.positionExtraNullified,
     ].map((subscribe) => subscribe(markDirty));
+    const stopWatching = () => {
+      for (const stop of unsubscribe.splice(0)) stop();
+    };
     let splashTimer: ReturnType<typeof setTimeout>;
     const minimum = new Promise<void>((resolve) => {
       splashTimer = setTimeout(resolve, attempt === 0 ? 2000 : 0);
@@ -81,6 +84,7 @@ export function useAppNavigation() {
         }
         retryRequested = false;
       } while (dirty && !cancelled);
+      stopWatching();
       await minimum;
       if (!cancelled) {
         setView(state.status === 'READY' ? { screen: 'main' } : { screen: 'recovery', startup: state });
@@ -89,7 +93,7 @@ export function useAppNavigation() {
     return () => {
       cancelled = true;
       clearTimeout(splashTimer);
-      unsubscribe.forEach((stop) => stop());
+      stopWatching();
     };
   }, [attempt]);
 

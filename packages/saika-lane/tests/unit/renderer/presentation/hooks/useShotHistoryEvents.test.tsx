@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useShotHistoryEvents } from '@/renderer/presentation/hooks/useShotHistoryEvents';
+import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { ServiceError } from '@/renderer/services/createServiceMethod';
 import { sessionService } from '@/renderer/services/sessionService';
@@ -43,7 +43,7 @@ function delayedHistory() {
   return (history: History) => act(async () => resolve(history));
 }
 
-describe('useShotHistoryEvents', () => {
+describe('session history', () => {
   beforeEach(() => {
     useSessionStore.getState().resetSession();
     vi.clearAllMocks();
@@ -52,14 +52,23 @@ describe('useShotHistoryEvents', () => {
   it('merges a delayed history reply with live shot IDs', async () => {
     useSessionStore.getState().setSessionId('saved');
     const reply = delayedHistory();
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
     act(() => useSessionStore.getState().addShot(shot('live', 1)));
     await reply({ sessionId: 'saved', discipline: 'AIR_RIFLE_10M', nullifiedExtras: [], shots: [shot('live', 1)] });
     expect(useSessionStore.getState().shots).toEqual([shot('live', 1)]);
   });
 
+  it('drops a pending reply after unmount', async () => {
+    useSessionStore.getState().setSessionId('saved');
+    const reply = delayedHistory();
+    const { unmount } = renderHook(() => useSessionEvents());
+    unmount();
+    await reply({ sessionId: 'saved', discipline: 'AIR_RIFLE_10M', nullifiedExtras: [], shots: [shot('old', 1)] });
+    expect(useSessionStore.getState().shots).toEqual([]);
+  });
+
   it('reads nothing without a session', async () => {
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
     act(() => useSessionStore.getState().resetSession());
     await waitFor(() => expect(mockGetShotHistory).not.toHaveBeenCalled());
     expect(useSessionStore.getState().shots).toEqual([]);
@@ -74,7 +83,7 @@ describe('useShotHistoryEvents', () => {
       shots: [shot('shot-1', 1), shot('shot-2', 2)],
     });
 
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
 
     await waitFor(() => expect(useSessionStore.getState().shots).toEqual([shot('shot-1', 1), shot('shot-2', 2)]));
     expect(mockGetShotHistory).toHaveBeenCalledWith({ sessionId: 'session-123' });
@@ -87,7 +96,7 @@ describe('useShotHistoryEvents', () => {
     useSessionStore.getState().setSessionId('session-123');
     mockGetShotHistory.mockRejectedValue(error);
 
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
 
     await waitFor(() => expect(mockGetShotHistory).toHaveBeenCalled());
     expect(useSessionStore.getState().shots).toEqual([]);
@@ -100,9 +109,9 @@ describe('useShotHistoryEvents', () => {
       nullifiedExtras: [],
       shots: [shot('shot-1', 1)],
     });
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
 
-    act(() => useSessionStore.getState().setSessionId('session-new'));
+    act(() => emit('sessionStarted', { sessionId: 'session-new', discipline: 'AIR_RIFLE_10M' }));
 
     await waitFor(() => expect(mockGetShotHistory).toHaveBeenCalledWith({ sessionId: 'session-new' }));
   });
@@ -110,7 +119,7 @@ describe('useShotHistoryEvents', () => {
   it('drops a reply that arrives after a session reset or a session change', async () => {
     useSessionStore.getState().setSessionId('session-1');
     const resetReply = delayedHistory();
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
     act(() => emit('sessionReset', { sessionId: 'session-1' }));
     await resetReply({
       sessionId: 'session-1',
@@ -128,7 +137,7 @@ describe('useShotHistoryEvents', () => {
       nullifiedExtras: [],
       shots: [],
     });
-    act(() => useSessionStore.getState().setSessionId('session-2'));
+    act(() => emit('sessionStarted', { sessionId: 'session-2', discipline: 'AIR_RIFLE_10M' }));
     await changedReply({
       sessionId: 'session-1',
       discipline: 'AIR_RIFLE_10M',
@@ -146,7 +155,7 @@ describe('useShotHistoryEvents', () => {
       nullifiedExtras: [],
       shots: [],
     });
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
     await waitFor(() => expect(mockGetShotHistory).toHaveBeenCalledTimes(1));
     const extra: NullifiedExtraDto = {
       id: 'extra-1',
@@ -180,7 +189,7 @@ describe('useShotHistoryEvents', () => {
       nullifiedExtras: [],
       shots: [shot('shot-1', 1)],
     });
-    renderHook(() => useShotHistoryEvents());
+    renderHook(() => useSessionEvents());
     await waitFor(() => expect(useSessionStore.getState().shots).toEqual([shot('shot-1', 1)]));
 
     act(() => useSessionStore.getState().addShot(shot('shot-2', 2)));

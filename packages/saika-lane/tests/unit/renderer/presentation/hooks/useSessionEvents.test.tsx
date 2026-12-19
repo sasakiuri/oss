@@ -18,9 +18,10 @@ describe('useSessionEvents', () => {
   });
 
   describe('subscription registration', () => {
-    it('subscribes to 3 events on mount', () => {
+    it('subscribes to 4 events on mount', () => {
       renderHook(() => useSessionEvents());
 
+      expect(api.on.positionExtraNullified).toHaveBeenCalledTimes(1);
       expect(api.on.sessionStarted).toHaveBeenCalledTimes(1);
       expect(api.on.modeSwitched).toHaveBeenCalledTimes(1);
       expect(api.on.sessionReset).toHaveBeenCalledTimes(1);
