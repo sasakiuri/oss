@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { TimedTargetPurpose } from '@sasakiuri/saika-rules';
-
 import { requiredText } from '@/main/shared-infra/validation';
 
+import { evaluateTimedTargetShot } from '../domain/evaluateTimedTargetShot';
 import type { ITimedTargetCommandPause, UnloadObservationInput } from '../domain/ITimedTargetCommandPause';
 import type {
   ITimedTargetControl,
@@ -134,124 +133,25 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
         ? latest
         : null;
 
-    if (this.enforcementMode === 'DISABLED') {
-      return decision({
-        allowed: true,
-        purpose: contextual?.schedule.purpose ?? 'MATCH',
-        targetProfileId: contextual?.schedule.targetProfileId ?? input.targetProfileId,
-        sequenceId: contextual?.schedule.sequenceId ?? null,
-        exposureIndex: null,
-        warning: null,
-        reason: 'Timed target enforcement is disabled by local policy',
-        ...(contextual?.schedule.executionContext ? { executionContext: contextual.schedule.executionContext } : {}),
+    const { decision, acceptance } = evaluateTimedTargetShot(
+      input,
+      contextual,
+      this.enforcementMode,
+      this.shotTimingPolicy,
+    );
+    if (acceptance) {
+      this.repository.appendAcceptedShot({
+        id: crypto.randomUUID(),
+        sequenceId: acceptance.sequenceId,
+        observationId: input.observationId,
+        exposureIndex: acceptance.exposureIndex,
+        firedAt: input.firedAt,
+        recordedAt: this.clock.now(),
       });
+      const updated = this.repository.findBySequenceId(acceptance.sequenceId)!;
+      this.publish(this.toState(updated, this.clock.now()));
     }
-
-    if (!contextual || contextual.schedule.competitionId !== input.competitionId) {
-      const expectedProgramId = input.expectedShootOffProgramId ?? input.expectedMatchProgramId;
-      return this.outsideWindowDecision(
-        input.expectedShootOffProgramId ? 'SHOOT_OFF' : 'MATCH',
-        input.targetProfileId,
-        null,
-        null,
-        `No timed target sequence is available for program ${expectedProgramId ?? 'the current series'}`,
-      );
-    }
-
-    const expectedProgramId =
-      contextual.schedule.purpose === 'SIGHTING'
-        ? input.expectedSightingProgramId
-        : contextual.schedule.purpose === 'SHOOT_OFF'
-          ? input.expectedShootOffProgramId
-          : input.expectedMatchProgramId;
-    if (!expectedProgramId || contextual.schedule.programId !== expectedProgramId) {
-      return this.outsideWindowDecision(
-        contextual.schedule.purpose,
-        contextual.schedule.targetProfileId,
-        contextual.schedule.sequenceId,
-        null,
-        `Timed target program ${contextual.schedule.programId} does not match the expected ${expectedProgramId ?? 'sighting program'}`,
-        contextual.schedule.executionContext,
-      );
-    }
-
-    const timing = this.shotTimingPolicy?.assess(input, contextual.schedule);
-    if (timing?.requiresReview && contextual.terminalStatus !== 'CANCELLED') {
-      return decision({
-        allowed: false,
-        timingReviewRequired: true,
-        purpose: contextual.schedule.purpose,
-        targetProfileId: contextual.schedule.targetProfileId,
-        sequenceId: contextual.schedule.sequenceId,
-        exposureIndex: null,
-        warning: null,
-        reason: `${timing.reason}; sequenceId=${contextual.schedule.sequenceId}`,
-        ...(contextual.schedule.executionContext ? { executionContext: contextual.schedule.executionContext } : {}),
-      });
-    }
-    const projection = projectTimedTargetSchedule(contextual.schedule, input.firedAt);
-    if (!projection.shotWindowOpen || projection.exposureIndex === null || contextual.terminalStatus === 'CANCELLED') {
-      return this.outsideWindowDecision(
-        contextual.schedule.purpose,
-        contextual.schedule.targetProfileId,
-        contextual.schedule.sequenceId,
-        projection.exposureIndex,
-        contextual.terminalStatus === 'CANCELLED'
-          ? `Timed target sequence was cancelled: ${contextual.terminalReason ?? 'no reason recorded'}`
-          : `Shot was observed during timed target phase ${projection.phase}`,
-        contextual.schedule.executionContext,
-      );
-    }
-
-    const exposure = contextual.schedule.exposures[projection.exposureIndex]!;
-    const alreadyRecorded = contextual.acceptedShots.find((shot) => shot.observationId === input.observationId);
-    if (alreadyRecorded) {
-      return decision({
-        allowed: true,
-        purpose: contextual.schedule.purpose,
-        targetProfileId: contextual.schedule.targetProfileId,
-        sequenceId: contextual.schedule.sequenceId,
-        exposureIndex: alreadyRecorded.exposureIndex,
-        warning: null,
-        reason: 'Observation was already accepted in this timed target exposure',
-        ...(contextual.schedule.executionContext ? { executionContext: contextual.schedule.executionContext } : {}),
-      });
-    }
-    const acceptedCount = contextual.acceptedShots.filter(
-      (shot) => shot.exposureIndex === projection.exposureIndex,
-    ).length;
-    if (acceptedCount >= exposure.maximumShots) {
-      return this.outsideWindowDecision(
-        contextual.schedule.purpose,
-        contextual.schedule.targetProfileId,
-        contextual.schedule.sequenceId,
-        projection.exposureIndex,
-        `Exposure ${projection.exposureIndex + 1} already contains its maximum of ${exposure.maximumShots} shot(s)`,
-        contextual.schedule.executionContext,
-      );
-    }
-
-    this.repository.appendAcceptedShot({
-      id: crypto.randomUUID(),
-      sequenceId: contextual.schedule.sequenceId,
-      observationId: input.observationId,
-      exposureIndex: projection.exposureIndex,
-      firedAt: input.firedAt,
-      recordedAt: this.clock.now(),
-    });
-    const updated = this.repository.findBySequenceId(contextual.schedule.sequenceId)!;
-    this.publish(this.toState(updated, this.clock.now()));
-    return decision({
-      allowed: true,
-      purpose: contextual.schedule.purpose,
-      targetProfileId: contextual.schedule.targetProfileId,
-      sequenceId: contextual.schedule.sequenceId,
-      exposureIndex: projection.exposureIndex,
-      warning: null,
-      reason: 'Shot is inside the valid EST recording window',
-      ...(timing ? { timingEvidence: timing.reason } : {}),
-      ...(contextual.schedule.executionContext ? { executionContext: contextual.schedule.executionContext } : {}),
-    });
+    return decision;
   }
 
   restore(): void {
@@ -262,27 +162,6 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
 
   dispose(): void {
     this.clearTransitionTimer();
-  }
-
-  private outsideWindowDecision(
-    purpose: TimedTargetPurpose,
-    targetProfileId: string,
-    sequenceId: string | null,
-    exposureIndex: number | null,
-    reason: string,
-    executionContext?: TimedTargetState['executionContext'],
-  ): TimedTargetShotDecision {
-    const allowed = this.enforcementMode === 'ADVISORY';
-    return decision({
-      allowed,
-      purpose,
-      targetProfileId,
-      sequenceId,
-      exposureIndex,
-      warning: allowed ? reason : null,
-      reason,
-      ...(executionContext ? { executionContext } : {}),
-    });
   }
 
   private activate(record: TimedTargetSequenceRecord): void {
@@ -408,8 +287,4 @@ export function timedTargetEnforcementModeFromEnvironment(
   if (!value) return 'REQUIRED';
   if (value === 'DISABLED' || value === 'ADVISORY' || value === 'REQUIRED') return value;
   throw new Error('SAIKA_TIMED_TARGET_ENFORCEMENT must be DISABLED, ADVISORY, or REQUIRED');
-}
-
-function decision(input: Omit<TimedTargetShotDecision, 'governed'>): TimedTargetShotDecision {
-  return Object.freeze({ governed: true, ...input });
 }
