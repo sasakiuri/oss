@@ -95,26 +95,16 @@ jobs:
         with:
           enable-electron-cache: "true"
 
-      - name: Build Saika Lane artifacts
-        run: npm run build:${{ matrix.platform }} --workspace=@sasakiuri/saika-lane
+      - name: Build Saika applications
         env:
+          CI_PACKAGES_JSON: ${{ fromJSON(needs.preflight.outputs.artifacts).workspaces }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Saika Director artifacts
-        run: npm run build:${{ matrix.platform }} --workspace=@sasakiuri/saika-director
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Saika Vista artifacts
-        run: npm run build:${{ matrix.platform }} --workspace=@sasakiuri/saika-vista
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run ci:packages -- build:${{ matrix.platform }}
 
       - name: Verify packaged legal notices
-        run: |
-          npm run license-artifacts:check --workspace=@sasakiuri/saika-lane
-          npm run license-artifacts:check --workspace=@sasakiuri/saika-director
-          npm run license-artifacts:check --workspace=@sasakiuri/saika-vista
+        env:
+          CI_PACKAGES_JSON: ${{ fromJSON(needs.preflight.outputs.artifacts).workspaces }}
+        run: npm run ci:packages -- license-artifacts:check
 
       - name: Upload Saika Lane build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
