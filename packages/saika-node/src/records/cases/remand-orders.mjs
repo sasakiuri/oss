@@ -9,6 +9,15 @@ import { requireValue } from '../../wire.mjs';
 
 import { isReleased, latestCaseChange, procedureRecord } from './procedure-records.mjs';
 
+/**
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect, {kind:'SET_APPEAL_DISPOSITION'}>} AppealDisposition
+ * @typedef {NonNullable<AppealDisposition['payload']['remand']> & {
+ *   caseKind: string, policyPin: import('@sasakiuri/saika-protocol/v3').AuthorityPolicyPin,
+ *   decisionId: string, appealCaseId: string, originalCaseId: string, originalDecisionId: string,
+ *   admissionDecisionId?: string, excludedPeople: string[]
+ * }} FiledRemand
+ */
+/** @returns {FiledRemand | null} */
 export function filedRemand(db, workspace, caseId) {
   if (!hasTable(db, 'procedure_records')) return null;
   return procedureRecord(db, workspace, 'appeal-remands', caseId)?.value ?? null;

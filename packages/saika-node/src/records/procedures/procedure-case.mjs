@@ -94,7 +94,14 @@ export function assignedCase(store, w, actor, id) {
   return { owner: row.owner, current: store.entries.project(w, JSON.parse(row.record)) };
 }
 
-/** @param {DeliberationStore} store */
+/**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').RouteCaseCommand['payload'] & import('@sasakiuri/saika-protocol/v3').RoutingPolicyPin &
+ *   {issuedBy: string, appealReview?: import('@sasakiuri/saika-protocol/v3').AppealReview}} FiledRouting
+ */
+/**
+ * @param {DeliberationStore} store
+ * @returns {FiledRouting}
+ */
 export function currentRouting(store, w, caseId) {
   return requireRecord(store, w, 'routing', caseId).value;
 }
