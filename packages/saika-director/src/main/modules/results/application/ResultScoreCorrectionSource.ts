@@ -13,6 +13,7 @@ import type { Result } from '../domain/Result';
 
 import {
   applyQualificationScoreOverlays,
+  missingQualificationEvidence,
   type QualificationScoreOverlayHistory,
 } from './QualificationScoreOverlaySource';
 import { sha256Json } from '@/main/domain/sha256Json';
@@ -89,8 +90,6 @@ export function qualificationCorrectionBasis(
 ): ScoreCorrectionBasis {
   // An irregular row keeps its even share as its stored bases record it, and cannot be corrected.
   const seriesShotCounts = layout.irregular ? result.seriesScores.map(() => layout.evenShare) : layout.seriesShotCounts;
-  const seriesIndexOf = (index: number) =>
-    layout.irregular ? Math.floor(index / layout.evenShare) : seriesIndexOfShot(layout.seriesShotCounts, index);
   return {
     resultScope: 'QUALIFICATION',
     resultId: result.id.value,
@@ -102,13 +101,7 @@ export function qualificationCorrectionBasis(
     seriesShotCounts: [...seriesShotCounts],
     shots: base.shotsX10.map((scoreX10, index) => ({
       scoreX10,
-      ranking: base.rankingShots[index] ?? {
-        shotId: null,
-        ringScore: Math.floor(scoreX10 / 10),
-        decimalScore: null,
-        innerTen: null,
-        seriesIndex: seriesIndexOf(index),
-      },
+      ranking: base.rankingShots[index] ?? missingQualificationEvidence(layout, index, scoreX10),
     })),
     issues: [...base.issues, ...(layout.irregular ? ['Reconcile the source series layout'] : [])],
   };

@@ -9,6 +9,10 @@ import { Logger } from '@/shared/logging';
 
 const logger = Logger.create('SqliteResultRepository');
 
+// Re-filing a confirmed row reuses its immutable Result, even after deleting the old row.
+// Keep damaged JSON out of the domain record and write the original bytes back for that record only.
+const originalEvidence = new WeakMap<Result, string>();
+
 interface ResultRow {
   id: string;
   event_id: string;
@@ -83,7 +87,7 @@ export class SqliteResultRepository implements IResultRepository {
       series5: seriesScores[4] ?? 0,
       series6: seriesScores[5] ?? 0,
       shotsDetail: JSON.stringify(result.shots),
-      rankingShotsDetail: JSON.stringify(result.rankingShots),
+      rankingShotsDetail: originalEvidence.get(result) ?? JSON.stringify(result.rankingShots),
       seriesScoresJson: JSON.stringify(seriesScores),
       relayNumber: result.relayNumber,
       confirmedAt: result.confirmedAt.toISOString(),
@@ -247,7 +251,8 @@ export class SqliteResultRepository implements IResultRepository {
 
   private toEntity(row: ResultRow): Result {
     const extended = row.series_scores_json !== null;
-    return Result.reconstruct({
+    const evidence = parseRankingShots(row.ranking_shots_detail);
+    const result = Result.reconstruct({
       id: ResultId.create(row.id),
       eventId: EventId.create(row.event_id),
       participantId: ParticipantId.create(row.participant_id),
@@ -264,8 +269,10 @@ export class SqliteResultRepository implements IResultRepository {
       sourceCompetitionId: row.source_competition_id,
       familyName: row.family_name ?? row.player_name,
       sourceLaneId: row.source_lane_id,
-      rankingShots: parseRankingShots(row.ranking_shots_detail),
+      rankingShots: evidence ?? [],
     });
+    if (!evidence || evidence.includes(null)) originalEvidence.set(result, row.ranking_shots_detail);
+    return result;
   }
 }
 
@@ -302,15 +309,13 @@ function parseScoreArray(json: string, resultId: string, field: string): number[
   return value;
 }
 
-function parseRankingShots(value: string | null | undefined): RankingShotEvidence[] {
-  if (!value) return [];
+function parseRankingShots(value: string): (RankingShotEvidence | null)[] | null {
   try {
     const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isRankingShotEvidence).map((shot) => ({ ...shot }));
+    return Array.isArray(parsed) ? parsed.map((shot) => (isRankingShotEvidence(shot) ? shot : null)) : null;
   } catch {
     // Legacy/corrupt evidence must not prevent the effective result from loading.
-    return [];
+    return null;
   }
 }
 

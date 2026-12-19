@@ -57,6 +57,7 @@ function projected(
     new IssfStandardStrategy(),
     format,
     entryStatus,
+    evidence,
   );
 }
 
