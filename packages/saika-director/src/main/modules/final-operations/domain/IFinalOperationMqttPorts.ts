@@ -1,7 +1,7 @@
 import type { LaneCommandStatus } from '@/shared/laneCommandOutcome';
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
-import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
+import type { RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 
 /** The RESULTS ARE FINAL declaration a confirmed declaration step asks the result workflow to record. */
 export interface FinalResultDeclarationRequest {
@@ -19,7 +19,7 @@ export interface FinalScriptStepTransportInput {
   readonly confirmationEntryId: string;
   readonly branch: 'MAIN' | 'SHOOT_OFF';
   readonly iteration: number;
-  readonly step: FinalOperationScriptStepDto;
+  readonly step: RuleCommandScriptStep;
   readonly eligibleLaneIds: readonly string[];
   readonly acknowledgedRequirementIds: readonly string[];
   readonly declaration: FinalResultDeclarationRequest | null;

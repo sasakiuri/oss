@@ -6,7 +6,7 @@ import {
   shootOffUnitTotalX10,
 } from '@/shared/finalOperationRules';
 import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
-import { projectShotResult, type RulePackRegistry } from '@sasakiuri/saika-rules';
+import { projectShotResult, type RuleCommandScriptStep, type RulePackRegistry } from '@sasakiuri/saika-rules';
 
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
@@ -15,7 +15,6 @@ import type {
   ConfirmFinalOperationStepPayload,
   CreateFinalOperationRunPayload,
   FinalOperationRunDto,
-  FinalOperationScriptStepDto,
   FinalOperationShootOffOutcomeDto,
   SkipFinalOperationStepPayload,
   StartFinalOperationShootOffPayload,
@@ -62,7 +61,7 @@ export interface ExecutableFinalStep {
   readonly eventId: string | null;
   readonly branch: 'MAIN' | 'SHOOT_OFF';
   readonly iteration: number;
-  readonly step: FinalOperationScriptStepDto;
+  readonly step: RuleCommandScriptStep;
   readonly eligibleLaneIds: readonly string[];
   readonly confirmedBy: string;
 }
@@ -572,7 +571,7 @@ function toShootOffShotDto(shot: FinalOperationShootOffShot): FinalOperationRunD
 
 function assertNoRepeatedOfficialSelection(
   projection: FinalOperationProjection,
-  step: FinalOperationScriptStepDto,
+  step: RuleCommandScriptStep,
   selectedLaneIds: readonly string[],
 ): void {
   const targetEffect = step.effect;
