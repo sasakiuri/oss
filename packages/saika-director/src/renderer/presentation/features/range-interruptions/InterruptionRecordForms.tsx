@@ -5,6 +5,7 @@ import type { AppendRangeInterruptionEntryPayload, RangeInterruptionCaseDto } fr
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
+import { useEntryTypeSelection } from '../shared/cases/useEntryTypeSelection';
 import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
@@ -122,10 +123,17 @@ export function GenericEntryForm({
   onSubmitCommand,
 }: FormProps<'appendEntry'> & { allowFinalization: boolean }) {
   const options = entryOptions(interruption, allowFinalization);
-  const [type, setType] = useState<GenericEntryType>(options[0]!.value);
   const [statement, setStatement] = useState('');
   const [officialName, setOfficialName] = useState('');
   const [ruleReference, setRuleReference] = useState('');
+  const [type, setType] = useEntryTypeSelection<GenericEntryType>(
+    options.map(({ value }) => value),
+    'NOTE',
+    () => {
+      setStatement('');
+      setRuleReference('');
+    },
+  );
   return (
     <form
       className={spacedPanelClass}
