@@ -1,11 +1,13 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import {
   type IResultsBookQualificationTeamSource,
   type IResultsBookResultSnapshotSource,
   QualificationTeamRecordCandidateSource,
+  ResultsBookSource,
 } from '@/main/modules/results-books';
 
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../helpers/database';
@@ -63,10 +65,12 @@ describe('QualificationTeamRecordCandidateSource', () => {
       getQualification: vi.fn(() => [team]),
     };
     return {
-      source: new QualificationTeamRecordCandidateSource(
+      source: new ResultsBookSource(
         new SqliteChampionshipRecordReader(database),
-        teams,
+        new SqliteStartListScheduleReader(database),
+        { scopes: () => [], subjects: () => [] },
         snapshots,
+        [new QualificationTeamRecordCandidateSource(teams)],
       ),
       revisions,
       snapshots,
