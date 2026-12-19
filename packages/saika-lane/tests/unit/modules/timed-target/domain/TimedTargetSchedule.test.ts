@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildTimedTargetSchedule,
-  timedTargetProgramDurationMilliseconds,
+  timedTargetProgramTiming,
   projectTimedTargetSchedule,
 } from '@/main/modules/timed-target/domain/TimedTargetSchedule';
 
@@ -57,12 +57,12 @@ describe('TimedTargetSchedule', () => {
     expect(result.exposures[1]!.greenAt.toISOString()).toBe('2026-09-03T00:01:17.100Z');
     expect(result.completesAt.toISOString()).toBe('2026-09-03T00:01:19.300Z');
     expect(result.nextLoadAllowedAt.toISOString()).toBe('2026-09-03T00:02:19.300Z');
-    expect(timedTargetProgramDurationMilliseconds(program)).toBe(79300);
+    expect(timedTargetProgramTiming(program).durationMs).toBe(79300);
   });
 
   it('retains the preparation interval but cannot build a schedule without exposures', () => {
     const empty = { ...duelProgram, exposures: [] };
-    expect(timedTargetProgramDurationMilliseconds(empty)).toBe(67000);
+    expect(timedTargetProgramTiming(empty).durationMs).toBe(67000);
     expect(() => schedule(empty)).toThrow(TypeError);
   });
 

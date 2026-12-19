@@ -49,21 +49,25 @@ export interface TimedTargetProjection {
   readonly nextTransitionAt: Date | null;
 }
 
-/** Duration from the READY/LOAD boundary through the last valid EST after-time. */
-export function timedTargetProgramDurationMilliseconds(program: TimedTargetProgram): number {
-  const firingAndSignals = program.exposures.reduce(
-    (total, exposure) => total + exposure.nominalDurationMilliseconds + exposure.signalExtensionMilliseconds,
-    0,
-  );
-  const interveningRed = Math.max(0, program.exposures.length - 1) * program.betweenExposuresMilliseconds;
-  const finalAfterTime = program.exposures.at(-1)?.recordingAfterTimeMilliseconds ?? 0;
-  return (
-    program.loadPreparationSeconds * 1_000 +
-    program.attentionDelayMilliseconds +
-    firingAndSignals +
-    interveningRed +
-    finalAfterTime
-  );
+/** Millisecond offsets from READY/LOAD. Intermediate recording windows do not delay the next green. */
+export function timedTargetProgramTiming(program: TimedTargetProgram) {
+  const attentionMs = program.loadPreparationSeconds * 1_000;
+  const firstGreenMs = attentionMs + program.attentionDelayMilliseconds;
+  let nextGreenMs = firstGreenMs;
+  const exposures = program.exposures.map((exposure, index) => {
+    const greenMs = nextGreenMs;
+    const redMs = greenMs + exposure.nominalDurationMilliseconds + exposure.signalExtensionMilliseconds;
+    nextGreenMs = redMs + program.betweenExposuresMilliseconds;
+    return {
+      index,
+      greenMs,
+      redMs,
+      recordingClosesMs: redMs + exposure.recordingAfterTimeMilliseconds,
+      maximumShots: exposure.maximumShots,
+    };
+  });
+  const durationMs = exposures.at(-1)?.recordingClosesMs ?? firstGreenMs;
+  return { attentionMs, exposures, durationMs, nextLoadMs: durationMs + program.minimumPauseAfterSeconds * 1_000 };
 }
 
 export function buildTimedTargetSchedule(input: {
@@ -77,21 +81,15 @@ export function buildTimedTargetSchedule(input: {
   executionContext?: TimedTargetExecutionContext;
 }): TimedTargetSchedule {
   validDate(input.loadAt, 'loadAt');
-  const attentionAtMs = input.loadAt.getTime() + input.program.loadPreparationSeconds * 1_000;
-  let nextGreenAtMs = attentionAtMs + input.program.attentionDelayMilliseconds;
-  const exposures = input.program.exposures.map((exposure, index) => {
-    const greenAtMs = nextGreenAtMs;
-    const redAtMs = greenAtMs + exposure.nominalDurationMilliseconds + exposure.signalExtensionMilliseconds;
-    const recordingClosesAtMs = redAtMs + exposure.recordingAfterTimeMilliseconds;
-    nextGreenAtMs = redAtMs + input.program.betweenExposuresMilliseconds;
-    return Object.freeze({
-      index,
-      greenAt: new Date(greenAtMs),
-      redAt: new Date(redAtMs),
-      recordingClosesAt: new Date(recordingClosesAtMs),
-      maximumShots: exposure.maximumShots,
-    });
-  });
+  const origin = input.loadAt.getTime();
+  const timing = timedTargetProgramTiming(input.program);
+  const exposures = timing.exposures.map(({ index, greenMs, redMs, recordingClosesMs, maximumShots }) => ({
+    index,
+    greenAt: new Date(origin + greenMs),
+    redAt: new Date(origin + redMs),
+    recordingClosesAt: new Date(origin + recordingClosesMs),
+    maximumShots,
+  }));
   const completesAt = exposures.at(-1)!.recordingClosesAt;
   return freezeSchedule({
     sequenceId: input.sequenceId,
@@ -105,10 +103,10 @@ export function buildTimedTargetSchedule(input: {
     ruleReference: input.program.ruleReference,
     ...(input.program.unloadPause ? { unloadPause: { ...input.program.unloadPause } } : {}),
     loadAt: input.loadAt,
-    attentionAt: new Date(attentionAtMs),
+    attentionAt: new Date(origin + timing.attentionMs),
     exposures,
     completesAt,
-    nextLoadAllowedAt: new Date(completesAt.getTime() + input.program.minimumPauseAfterSeconds * 1_000),
+    nextLoadAllowedAt: new Date(origin + timing.nextLoadMs),
     ...(input.executionContext ? { executionContext: validateExecutionContext(input.executionContext) } : {}),
   });
 }
