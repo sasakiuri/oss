@@ -32,7 +32,7 @@ import { BlobStore } from '../evidence/blob-store.mjs';
 import { replayArchivedPublication } from './archive-publication.mjs';
 
 /** The snapshot's file names inside `ARCHIVE/snapshot`. */
-export const databaseName = 'ledger.sqlite3';
+const databaseName = 'ledger.sqlite3';
 const manifestName = 'manifest.json';
 
 function recordStatus(stored, independent) {
@@ -167,7 +167,8 @@ export async function createArchive(database, destination) {
   });
 }
 
-async function compareStorage(database, snapshot, { workspaceId, meetId }) {
+export async function compareStorage(database, archive, { workspaceId, meetId }) {
+  const snapshot = join(resolve(archive), 'snapshot', databaseName);
   const source = localLedgerPath(database);
   const [liveFile, archiveFile] = await Promise.all([stat(source, { bigint: true }), stat(snapshot, { bigint: true })]);
   checkLedgerFile({ database: source, workspaceId, meetId, mode: 'RECOVERY' });
@@ -265,11 +266,7 @@ export async function verifyArchive(
     if (row.status === 'DIFFERENT') throw new Error(kind + ' differs from the independent record: ' + id);
   }
   if (compareStorageWith !== undefined)
-    manifest.storageComparison = await compareStorage(
-      compareStorageWith,
-      join(resolve(archive), 'snapshot', databaseName),
-      manifest.metadata,
-    );
+    manifest.storageComparison = await compareStorage(compareStorageWith, archive, manifest.metadata);
   if (expectedReceipts.length) manifest.verifiedReceipts = expectedReceipts.map((record) => record.receiptNumber);
   if (expectedDecisions.length) manifest.verifiedDecisions = expectedDecisions.map((record) => record.decisionId);
   return manifest;
