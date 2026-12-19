@@ -33,6 +33,7 @@ import type { ICompetitionInterruptionControl } from '@/main/modules/competition
 import { DirectorMembership } from '@/main/modules/lane-assignment';
 import { competitionContract } from '@/shared/ipc/contracts';
 
+import { buildCompetitionState } from '../../../helpers/factories';
 import {
   createMockStartup,
   createSafetyLatch,
@@ -70,6 +71,7 @@ describe('competition.module', () => {
     startup = createMockStartup(),
     membership = new DirectorMembership(createMockStorage(), eventBus),
     safety = createSafetyLatch(),
+    stopped?: 'PAUSED' | 'RESUME_PENDING',
   ) {
     return competitionModule.register({
       startup,
@@ -82,7 +84,9 @@ describe('competition.module', () => {
       competitionRepository,
       ipcRouter,
       timerService,
-      competitionInterruptionControl: { get: () => null } as unknown as ICompetitionInterruptionControl,
+      competitionInterruptionControl: {
+        get: () => (stopped ? { status: stopped } : null),
+      } as unknown as ICompetitionInterruptionControl,
       competitionTypes: new CompetitionTypeRegistry(ALL_COMPETITION_TYPES),
     });
   }
@@ -203,7 +207,7 @@ describe('competition.module', () => {
       expect(commandBus.execute).toHaveBeenCalledWith(StartCompetitionToken, { competitionTypeId: 'AR60' });
     });
 
-    describe('local progress while joined to Director', () => {
+    describe('local progress permissions', () => {
       type ProgressHandlers = InferHandlers<typeof competitionContract>;
       const progress: Array<[keyof ProgressHandlers, (handlers: ProgressHandlers) => Promise<unknown>]> = [
         ['startCompetition', (h) => h.startCompetition({ competitionTypeId: 'AR60' })],
@@ -246,6 +250,24 @@ describe('competition.module', () => {
         await expect(run(handlers)).rejects.toThrow('Competition progress is controlled by Director');
         expect(commandBus.execute).not.toHaveBeenCalled();
       });
+
+      it.each(['PAUSED', 'RESUME_PENDING'] as const)(
+        'refuses local progress for a standalone run in %s',
+        async (status) => {
+          vi.mocked(competitionRepository.findActive).mockResolvedValue(buildCompetitionState().startStage());
+          registerModule(
+            createMockStartup(),
+            new DirectorMembership(createMockStorage(), eventBus),
+            createSafetyLatch(),
+            status,
+          );
+          const handlers = registeredHandlers(ipcRouter, competitionContract);
+          for (const [, run] of progress) {
+            await expect(run(handlers)).rejects.toThrow('Restore or finish the saved run before starting again');
+          }
+          expect(commandBus.execute).not.toHaveBeenCalled();
+        },
+      );
 
       it.each(progress)('runs %s when the Lane is not joined', async (_name, run) => {
         const handlers = registerJoined(null);
