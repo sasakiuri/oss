@@ -6,6 +6,7 @@ import {
   type DeskReceipt,
   type DeskReceiptSummary,
   type DeskSession,
+  type RosterCaseReview,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { ok } from '../../../../../helpers/renderer/serviceResponses';
 
@@ -67,4 +68,22 @@ export function receipt(overrides: Partial<DeskReceipt> = {}): DeskReceipt {
     enteredByPersonId: null,
     ...overrides,
   } satisfies DeskReceipt);
+}
+
+export const eligibilityCaseId = '22222222-2222-4222-8222-222222222222';
+export function rosterReview(receiptNumber: string): RosterCaseReview {
+  const review: RosterCaseReview = {
+    caseId: eligibilityCaseId,
+    receiptNumber,
+    caseRevision: '2',
+    lifecycle: 'OPEN',
+    admissibility: 'UNDECIDED',
+    documentDigest: 'sha256:' + 'a'.repeat(64),
+    originalReceiptDigest: 'sha256:' + 'b'.repeat(64),
+    evidenceEntryId: null,
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    decisionHeadId: null,
+  };
+  receiptDeskContract.procedures.reviewRosterCase.output.parse(ok(review));
+  return review;
 }
