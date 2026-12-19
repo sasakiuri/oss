@@ -62,6 +62,37 @@ describe('IssfTeamResultPolicy', () => {
     expect(evaluateMembers([...members, third])).toMatchObject({ eligible: true, totalScore: 15 });
   });
 
+  it.each(['ISSF_DECIMAL_RIFLE', 'ISSF_FULL_RING'] as const)(
+    'ignores addition order in totals, series and individual shots under %s',
+    (kind) => {
+      const policy = new IssfTeamResultPolicy();
+      const entries = [member('a', [9], false), member('b', [9.1], false), member('c', [9.1], false)];
+      const input = { teamId: 't', teamName: 'T', members: entries };
+      const left = evaluate(input, kind);
+      const right = evaluate({ ...input, members: [...entries].reverse() }, kind);
+      expect(policy.compare(left, right)).toBe(0);
+      expect(policy.compare(right, left)).toBe(0);
+      const higher = evaluate({ ...input, members: [member('a', [9.1], false), ...entries.slice(1)] }, kind);
+      expect(policy.compare(left, higher)).toBeGreaterThan(0);
+    },
+  );
+
+  it('advances to the last shot when equal totals have different binary representations', () => {
+    const policy = new IssfTeamResultPolicy();
+    const a = team('a', [9.1, 9], false);
+    const b = team('b', [9, 9.1], false);
+    const totals = [590.1, 600.1, 610.5];
+    const scored = (input: TeamResultCandidateInput, scores: number[]) =>
+      evaluate(
+        {
+          ...input,
+          members: input.members.map((m, i) => ({ ...m, totalScore: scores[i]!, seriesScores: [scores[i]!] })),
+        },
+        'ISSF_DECIMAL_RIFLE',
+      );
+    expect(policy.compare(scored(a, totals), scored(b, [...totals].reverse()))).toBeGreaterThan(0);
+  });
+
   it('skips inner tens and uses reverse decimal shots for decimal rifle teams', () => {
     const policy = new IssfTeamResultPolicy();
     const left = evaluate(team('left', [10.2, 10.0], true), 'ISSF_DECIMAL_RIFLE');
