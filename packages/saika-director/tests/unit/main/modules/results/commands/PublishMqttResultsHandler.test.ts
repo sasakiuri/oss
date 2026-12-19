@@ -803,6 +803,53 @@ describe('PublishMqttResultsHandler', () => {
     );
   });
 
+  it('does not attach swapped Lane sessions to confirmed results with unchanged scores', async () => {
+    const otherLane = '77777777-7777-4777-8777-777777777777';
+    const otherSession = '88888888-8888-4888-8888-888888888888';
+    function snapshot(laneId: string, sessionId: string, participantId: string) {
+      const lane = createLaneResultData({ participantId });
+      const assignedAt = lane.assignment!.assignedAt!;
+      return {
+        ...lane,
+        laneId,
+        assignment: { ...lane.assignment!, laneId },
+        score: {
+          ...lane.score!,
+          laneId,
+          sessionId,
+          sourceAssignment: { participantId, assignedAt, sessionStartedAt: assignedAt, registeredSessionId: sessionId },
+        },
+      };
+    }
+    const command = {
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      eventId: EVENT_ID,
+      relayNumber: 2,
+      lanes: [snapshot(LANE_ID, SESSION_ID, PARTICIPANT_ID), snapshot(otherLane, otherSession, SECOND_PARTICIPANT_ID)],
+    };
+    await expect(handler.execute(command)).resolves.toEqual({ savedCount: 2, errors: [] });
+    const replace = vi.mocked(repository.replaceByCompetitionId);
+    const confirmed = replace.mock.calls[0]![3].map(confirmedCopy);
+    vi.mocked(repository.findByParticipantId).mockImplementation(
+      (id) => confirmed.find((result) => result.participantId.value === id) ?? null,
+    );
+    vi.mocked(repository.findByCompetitionId).mockReturnValue(confirmed);
+    replace.mockClear();
+    const swapped = {
+      ...command,
+      lanes: [snapshot(LANE_ID, SESSION_ID, SECOND_PARTICIPANT_ID), snapshot(otherLane, otherSession, PARTICIPANT_ID)],
+    };
+    await expect(handler.execute(swapped)).resolves.toMatchObject({
+      savedCount: 0,
+      errors: [
+        expect.stringContaining('has a confirmed result that differs'),
+        expect.stringContaining('has a confirmed result that differs'),
+      ],
+    });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('does not overwrite a confirmed result with different Lane data', async () => {
     const originalCommand = {
       competitionId: COMPETITION_ID,
