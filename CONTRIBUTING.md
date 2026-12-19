@@ -94,6 +94,10 @@ and derives the recording flag from the shot mode. For Lane MQTT tests,
 `emitConnect`, `emitDisconnect` and `emitMessage` to current listeners. Exercise
 replay by publishing the initial state, then emitting a disconnect at a fixed
 time and reconnecting.
+In Lane renderer tests, `spyOnProgress` in `tests/helpers/progressActions.ts` tracks
+the four competition actions and session mode changes. Check athlete target
+selection separately. For connection settings, return the device list through
+`api.usb.getDevicesByManufacturer` on the mock Electron API.
 Director database tests take a migrated in-memory database from
 `migratedDatabase()` in `tests/helpers/database.ts`, which runs the migrations once
 per test file and returns an independent copy on each call. Director renderer tests

@@ -62,6 +62,9 @@ default protocol table checks implementation names against protocol IDs.
 such as the error catalog, the storage port and the field validators live in
 `src/main/shared-infra/`, and dependency-cruiser limits what renderer and
 preload code may import from `src/shared/`.
+The Connection tab uses the device selected by `useDeviceList` for both display
+and connection. The Lane IPC response carries the ID, manufacturer, display name
+and baud rate. The device definitions retain the supported disciplines.
 The renderer restores the saved shot history at startup. Session events refresh
 the history for a new session, a nullified extra shot or a recovery adjudication.
 See the [architecture guide](../../ARCHITECTURE.md) for composition, serial data
