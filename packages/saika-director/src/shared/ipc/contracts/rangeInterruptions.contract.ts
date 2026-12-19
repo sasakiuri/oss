@@ -196,27 +196,6 @@ const QualificationTimedTargetRecoveryDecisionDtoSchema = z.object({
   recordedAt: z.string().datetime(),
 });
 
-const QualificationRecoveryExecutionEventDtoSchema = z.object({
-  id: uuidSchema,
-  type: z.enum([
-    'START_RESULT',
-    'START_ERROR',
-    'LANE_STATE',
-    'LANE_STATE_REJECTED',
-    'SHOT',
-    'SHOT_REJECTED',
-    'CANCEL_REQUESTED',
-    'CANCEL_RESULT',
-    'CANCEL_ERROR',
-    'ADJUDICATION_REQUESTED',
-    'ADJUDICATION_RESULT',
-    'ADJUDICATION_ERROR',
-  ]),
-  payload: z.record(z.string(), z.unknown()),
-  occurredAt: z.string().datetime(),
-  recordedAt: z.string().datetime(),
-});
-
 const QualificationRecoveryExecutionDtoSchema = z.object({
   runId: uuidSchema,
   caseId: uuidSchema,
@@ -248,15 +227,8 @@ const QualificationRecoveryExecutionDtoSchema = z.object({
   ]),
   latestLaneState: QualificationRecoveryStatePayloadSchema.nullable(),
   shots: z.array(QualificationRecoveryShotPayloadSchema),
-  events: z.array(QualificationRecoveryExecutionEventDtoSchema),
-});
-
-const QualificationRecoverySettlementEventDtoSchema = z.object({
-  id: uuidSchema,
-  type: z.enum(['SETTLEMENT_RESULT', 'SETTLEMENT_ERROR']),
-  payload: z.record(z.string(), z.unknown()),
-  occurredAt: z.string().datetime(),
-  recordedAt: z.string().datetime(),
+  priorRequest: z.object({ appliedBy: z.string(), statement: z.string() }).nullable(),
+  latestError: z.string().nullable(),
 });
 
 const QualificationRecoverySettlementDtoSchema = z.object({
@@ -279,7 +251,7 @@ const QualificationRecoverySettlementDtoSchema = z.object({
   appliedAt: z.string().datetime(),
   requestedAt: z.string().datetime(),
   status: z.enum(['REQUESTED', 'COMMAND_FAILED', 'APPLIED']),
-  events: z.array(QualificationRecoverySettlementEventDtoSchema),
+  latestError: z.string().nullable(),
 });
 
 const RangeInterruptionCaseDtoSchema = z.object({

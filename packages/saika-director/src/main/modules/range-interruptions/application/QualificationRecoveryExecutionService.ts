@@ -9,10 +9,10 @@ import type { IQualificationRecoveryExecutionRepository } from '../domain/IQuali
 import type { IQualificationRecoveryExecutionTransport } from '../domain/IQualificationRecoveryExecutionTransport';
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
 import {
+  firstAdjudicationEvent,
   createQualificationRecoveryExecutionEvent,
   createQualificationRecoveryExecutionStart,
   type QualificationRecoveryAdjudicationRequest,
-  type QualificationRecoveryExecutionEvent,
   type QualificationRecoveryExecutionEventBody,
   type QualificationRecoveryExecutionPhase,
   type QualificationRecoveryExecutionRecord,
@@ -20,7 +20,7 @@ import {
 } from '../domain/QualificationRecoveryExecution';
 import { requireQualificationSighting } from '../domain/QualificationSightingReadiness';
 import { requiredText } from '@/main/domain/guards';
-import { authorizedRecoveryShotCount } from '@/shared/rangeInterruptionLifecycle';
+import { authorizedRecoveryShotCount, retryableRecoveryStart } from '@/shared/rangeInterruptionLifecycle';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import {
   assertCompetitionLinked,
@@ -122,7 +122,7 @@ export class QualificationRecoveryExecutionService {
     });
     const start = this.executionRepository.appendStart(requested);
     const current = this.requireExecution(start.runId);
-    if (current.status !== 'REQUESTED' && current.status !== 'COMMAND_FAILED') return current;
+    if (!retryableRecoveryStart(current.status)) return current;
 
     try {
       const command = await this.transport.start(toTransportStart(start));
@@ -210,10 +210,7 @@ export class QualificationRecoveryExecutionService {
       throw new Error('Extra sighting shots can never be adjudicated into the MATCH score');
     }
 
-    const requested = current.events.find(
-      (event): event is Extract<QualificationRecoveryExecutionEvent, { type: 'ADJUDICATION_REQUESTED' }> =>
-        event.type === 'ADJUDICATION_REQUESTED',
-    );
+    const requested = firstAdjudicationEvent(current);
     let adjudication: QualificationRecoveryAdjudicationRequest;
     if (requested) {
       adjudication = requested.payload.adjudication;

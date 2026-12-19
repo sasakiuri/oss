@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { qualificationRecoveryRefusal } from '@/shared/rangeInterruptionLifecycle';
 import { useState } from 'react';
 
 import type {
@@ -47,6 +48,7 @@ export function CreateInterruptionForm({
   const [details, setDetails] = useState('');
   const [openedBy, setOpenedBy] = useState('');
   const selectedLane = lanes.find((lane) => lane.laneId === laneId);
+  const canCapture = qualificationTimedTargetCompetitionTypeId && !qualificationRecoveryRefusal(cause, phase);
   const causeOption = CAUSE_OPTIONS.find((option) => option.value === cause)!;
 
   return (
@@ -67,10 +69,7 @@ export function CreateInterruptionForm({
           summary,
           details,
           openedBy,
-          ...(qualificationTimedTargetCompetitionTypeId &&
-          ['ATHLETE_NON_FAULT', 'ALL_TARGET_FAILURE', 'SINGLE_TARGET_FAILURE'].includes(cause) &&
-          phase === 'MATCH' &&
-          selectedLane?.seriesSnapshot
+          ...(canCapture && selectedLane?.seriesSnapshot
             ? {
                 qualificationTimedTargetContext: {
                   competitionTypeId: qualificationTimedTargetCompetitionTypeId,
@@ -186,15 +185,13 @@ export function CreateInterruptionForm({
       </CaseField>
       <div className="rounded-[3px] border border-vscode-border px-3 py-2 text-xs leading-5 text-vscode-text-muted">
         <p>{causeOption.ruleReference}</p>
-        {qualificationTimedTargetCompetitionTypeId &&
-          ['ATHLETE_NON_FAULT', 'ALL_TARGET_FAILURE', 'SINGLE_TARGET_FAILURE'].includes(cause) &&
-          phase === 'MATCH' && (
-            <p>
-              {selectedLane?.seriesSnapshot
-                ? `ISSF 8.8.1 series facts will be snapshotted from stage ${selectedLane.seriesSnapshot.stageIndex}, series ${selectedLane.seriesSnapshot.seriesIndex} (${selectedLane.seriesSnapshot.recordedShots}/${selectedLane.seriesSnapshot.maxShots} shots).`
-                : 'Select a Lane with a live series snapshot to enable the ISSF 8.8.1 recommendation.'}
-            </p>
-          )}
+        {canCapture && (
+          <p>
+            {selectedLane?.seriesSnapshot
+              ? `ISSF 8.8.1 series facts will be snapshotted from stage ${selectedLane.seriesSnapshot.stageIndex}, series ${selectedLane.seriesSnapshot.seriesIndex} (${selectedLane.seriesSnapshot.recordedShots}/${selectedLane.seriesSnapshot.maxShots} shots).`
+              : 'Select a Lane with a live series snapshot to enable the ISSF 8.8.1 recommendation.'}
+          </p>
+        )}
         <p className="text-vscode-warning">Opening this ledger activates a data hold but does not stop any Lane.</p>
       </div>
       <div className="flex justify-end gap-2">
