@@ -28,6 +28,56 @@ describe('evidence section catalog', () => {
     expect([...exported, ...outside].filter((table) => !tables.includes(table))).toEqual([]);
   });
 
+  it('selects production entries through each competition source independently', () => {
+    const db = (database = migratedDatabase());
+    interface SourceColumn {
+      tableName: string;
+      columnName: string;
+    }
+    const sources = db
+      .prepare<[], SourceColumn>(
+        `
+      SELECT t.name AS tableName, c.name AS columnName
+      FROM sqlite_schema AS t JOIN pragma_table_info(t.name) AS c
+      WHERE t.type = 'table' AND c.name IN ('competition_id','source_competition_id')
+        AND EXISTS (SELECT 1 FROM pragma_table_info(t.name) WHERE name = 'event_id')
+      ORDER BY t.name
+    `,
+      )
+      .all();
+    // Give each table its own competition so another source cannot hide a missing link.
+    const links = sources.map(
+      ({ tableName, columnName }) => `
+      ${tableName}(event_id, ${columnName}) AS (VALUES ('a', '${tableName}'), ('b', 'other'))
+    `,
+    );
+    const entries = sources.map(({ tableName }) => `('${tableName}')`);
+    const production = evidenceSectionQueries.find(({ table }) => table === 'production_operation_entries');
+    if (!production) throw new Error('Missing production entries');
+    const selected = db
+      .prepare<{ championshipId: string }, string>(
+        `
+      WITH events(id, championship_id) AS (VALUES ('a','selected'), ('b','other')),
+        ${links.join(',')},
+        production_operation_entries(competition_id) AS (VALUES ${entries.join(',')}, ('other'), (NULL))
+      ${production.sql}
+      ORDER BY competition_id
+    `,
+      )
+      .pluck()
+      .all({ championshipId: 'selected' });
+    expect(selected).toEqual([
+      'archived_result_holds',
+      'final_operation_runs',
+      'final_recovery_cases',
+      'irregular_shot_cases',
+      'mixed_team_final_results',
+      'qualification_malfunction_cases',
+      'results',
+      'scoring_decisions',
+    ]);
+  });
+
   it('exports the Final decisions, production entries and safety stops of the selected championship only', () => {
     const db = (database = migratedDatabase());
     const recordedAt = '2026-12-02T10:00:00.000Z';
