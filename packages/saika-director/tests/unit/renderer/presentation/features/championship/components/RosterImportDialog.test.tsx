@@ -138,6 +138,15 @@ describe('RosterImportDialog', () => {
     expect(screen.getByText('2026-12-16T10:00:00.000Z · 1 changed')).toBeInTheDocument();
   });
 
+  it('keeps a rejected import history message when the rejection is a string', async () => {
+    championship.getRosterImportHistory.mockRejectedValueOnce('History offline');
+    renderDialog();
+    const show = screen.getByRole('button', { name: 'Show import history' });
+    fireEvent.click(show);
+    expect(await screen.findByRole('alert')).toHaveTextContent('History offline');
+    expect(show).toBeEnabled();
+  });
+
   it('cannot be closed while a request runs', async () => {
     let answer!: (value: unknown) => void;
     championship.getRosterImportHistory.mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);

@@ -82,3 +82,17 @@ it('ignores an eligibility receipt that arrives after the operator changed', asy
 
   expect(screen.queryByText(/Receipt R-8/)).not.toBeInTheDocument();
 });
+
+it('reports a rejected eligibility check and drops the error when its input changes', async () => {
+  desk.connect.mockRejectedValueOnce('offline');
+  render(<FiledRosterReview caseId={CASE_ID} />);
+  const input = screen.getByLabelText('Eligibility case ID');
+  fireEvent.change(input, { target: { value: '22222222-2222-4222-8222-222222222222' } });
+  const submit = screen.getByRole('button', { name: 'Check eligibility receipt' });
+  fireEvent.click(submit);
+  expect(submit).toBeDisabled();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not verify the eligibility receipt');
+  expect(submit).toBeEnabled();
+  fireEvent.change(input, { target: { value: '' } });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
