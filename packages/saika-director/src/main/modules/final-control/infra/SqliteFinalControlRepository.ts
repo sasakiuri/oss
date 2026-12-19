@@ -1,4 +1,3 @@
-import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import type Database from 'better-sqlite3';
 import type { FinalControlDecisionDto } from '@/shared/ipc/contracts';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
@@ -20,17 +19,6 @@ interface DecisionRow {
   resolution_statement: string | null;
   official_name: string;
   rule_reference: string;
-  recorded_at: string;
-}
-
-interface EntryRow {
-  id: string;
-  decision_id: string;
-  entry_type: 'COMMAND_RESULT' | 'VOID';
-  command_id: string | null;
-  command_status: LaneCommandRecordStatus | null;
-  statement: string;
-  official_name: string;
   recorded_at: string;
 }
 
@@ -91,9 +79,12 @@ export class SqliteFinalControlRepository implements IFinalControlRepository {
       this.db,
       decisions.map((decision) => decision.id),
       (placeholders) =>
-        `SELECT * FROM final_control_entries WHERE decision_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
-      (row: EntryRow) => row.decision_id,
-      toEntry,
+        `SELECT id, decision_id AS decisionId, entry_type AS entryType,
+                command_id AS commandId, command_status AS commandStatus, statement, 
+                official_name AS officialName, recorded_at AS recordedAt
+           FROM final_control_entries WHERE decision_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (entry: FinalControlEntryInput) => entry.decisionId,
+      (entry) => entry,
     );
     return decisions.map((row) => ({
       id: row.id,
@@ -114,17 +105,4 @@ export class SqliteFinalControlRepository implements IFinalControlRepository {
       ...finalControlDecisionState(entries.get(row.id) ?? []),
     }));
   }
-}
-
-function toEntry(row: EntryRow): FinalControlEntryInput {
-  return {
-    id: row.id,
-    decisionId: row.decision_id,
-    entryType: row.entry_type,
-    commandId: row.command_id,
-    commandStatus: row.command_status,
-    statement: row.statement,
-    officialName: row.official_name,
-    recordedAt: row.recorded_at,
-  };
 }

@@ -18,8 +18,8 @@ export function finalControlDecisionState(entries: readonly FinalControlEntryInp
       ? [
           {
             id: entry.id,
-            commandId: entry.commandId!,
-            status: entry.commandStatus!,
+            commandId: entry.commandId,
+            status: entry.commandStatus,
             statement: entry.statement,
             officialName: entry.officialName,
             recordedAt: entry.recordedAt,
