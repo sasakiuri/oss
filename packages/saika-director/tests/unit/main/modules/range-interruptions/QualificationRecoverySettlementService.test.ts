@@ -54,6 +54,25 @@ describe('QualificationRecoverySettlementService', () => {
 
   afterEach(() => database.close());
 
+  it('returns only the requested settlements and their own evidence', async () => {
+    const first = await createRetainSeriesDecision(rangeService);
+    const second = await createRetainSeriesDecision(rangeService);
+    const apply = (record: typeof first) =>
+      settlementService.apply({
+        caseId: record.id,
+        decisionId: record.qualificationTimedTargetRecoveryDecisions[0]!.id,
+        competitionId: COMPETITION_ID,
+        appliedBy: 'Jury Member B',
+        statement: 'Retain series.',
+      });
+    const one = await apply(first);
+    const two = await apply(second);
+    const repository = new SqliteQualificationRecoverySettlementRepository(database);
+    const groups = repository.findByCaseIds([second.id, first.id]);
+    expect(groups.get(first.id)).toEqual([one]);
+    expect(groups.get(second.id)).toEqual([two]);
+    expect(repository.findByCaseIds([])).toEqual(new Map());
+  });
   it('applies a full retain-series decision through its separate immutable transport', async () => {
     const interruption = await createRetainSeriesDecision(rangeService);
     const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
