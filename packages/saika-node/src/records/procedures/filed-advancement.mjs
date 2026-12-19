@@ -123,6 +123,7 @@ export function advancementState(db, workspace, record, status) {
 /**
  * ConfirmAdvancement: an appointed official confirms the advancement filed under a withdrawal ruling.
  * @param {DeliberationStore} store
+ * @param {string} w
  */
 export function confirmAdvancement(store, w, actor, cmd, bytes) {
   const { operation: op, payload: x, commandId } = cmd;

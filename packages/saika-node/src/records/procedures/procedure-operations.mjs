@@ -24,6 +24,7 @@ import { individualDecision, openPanelDeliberation, panelVote } from './voting.m
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
 
 /**
+ * @typedef {import('./procedure-context.mjs').ProcedureContext} ProcedureContext
  * @typedef {object} CaseCommand A command on one case after the shared checks, as its handler receives it.
  * @property {string} w The workspace.
  * @property {any} actor
@@ -32,7 +33,7 @@ import { individualDecision, openPanelDeliberation, panelVote } from './voting.m
  * @property {string} op The operation.
  * @property {string} commandId
  * @property {string} id The case.
- * @property {any} ctx The procedure context (procedure-context.mjs).
+ * @property {ProcedureContext} ctx
  * @property {any} [deliberation] The deliberation a ballot command names.
  * @property {boolean} [handoff] RouteCase: the admitted appeal moves to its merits authority.
  * @property {(kind: string, id: string, version: any, body: any) => any} save Saves a record on the case.
@@ -40,24 +41,28 @@ import { individualDecision, openPanelDeliberation, panelVote } from './voting.m
  * @property {(kind: string, id: string) => any} get Reads the head of a record on the case.
  */
 /**
- * @typedef {object} ProcedureOperation
- * @property {'direct' | 'disposition' | 'routing' | 'hearing'} stage `direct` commands check their own case and
- *   receive `(store, w, actor, cmd, bytes)`. The others receive a CaseCommand after the shared checks:
+ * @typedef {DirectOperation | CaseOperation} ProcedureOperation
+ * @typedef {object} DirectOperation
+ * @property {'direct'} stage
+ * @property {(store: DeliberationStore, w:string, actor:any, cmd:any, bytes:Buffer)=>any} handle
+ *
+ * @typedef {object} CaseOperation
+ * @property {'disposition' | 'routing' | 'hearing'} stage Receives a CaseCommand after the shared checks:
  *   `disposition` on an open or decided case, `routing` also once the case is not referred and is ready for a
  *   ruling, `hearing` also once the case is admitted for a hearing.
  * @property {(store: DeliberationStore, w: string, x: any) => { id: string, deliberation?: any }} [caseOf] The case
  *   of a payload without a case ID. Default: the deliberation named by its ballot or proposal.
  * @property {boolean} [declaresConflict] The command may be filed by an official with an unresolved conflict.
  * @property {boolean} [pinnedByReconsideration] Unavailable while the case is reopened for reconsideration.
- * @property {(ctx: any) => boolean} [handoff] Whether the command hands an admitted appeal to its merits authority.
- * @property {Function} handle
+ * @property {(ctx: ProcedureContext) => boolean} [handoff] Whether the command hands an admitted appeal to its merits authority.
+ * @property {(store: DeliberationStore,c:CaseCommand)=>any} handle
  */
 
 /**
  * The case of the `kind` record that the payload's `field` names.
  * @param {string} kind
  * @param {string} field
- * @returns {ProcedureOperation['caseOf']}
+ * @returns {CaseOperation['caseOf']}
  */
 const recordCase = (kind, field) => (store, w, x) => ({ id: requireRecord(store, w, kind, x[field]).caseId });
 
