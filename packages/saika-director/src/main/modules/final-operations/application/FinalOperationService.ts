@@ -27,7 +27,7 @@ import { normalizeShootOffUnits } from '../domain/FinalOperationShootOffUnit';
 import { inferShootOffShotsPerLane } from '../domain/FinalOperationShootOffFormat';
 import type {
   FinalOperationEntry,
-  FinalOperationEntryFields,
+  FinalOperationStepFields,
   FinalOperationRun,
   FinalOperationShootOffShot,
   IFinalOperationRepository,
@@ -442,7 +442,7 @@ interface StepEntryInput {
 }
 
 /** The fields of an entry about one script step; the caller adds its type and metadata. */
-function stepEntry(input: StepEntryInput): FinalOperationEntryFields {
+function stepEntry(input: StepEntryInput): FinalOperationStepFields {
   return {
     id: crypto.randomUUID(),
     runId: input.runId,
@@ -545,7 +545,7 @@ function toStepDto(step: FinalOperationProjection['steps'][number]): FinalOperat
     eligibleLaneIds: [...step.eligibleLaneIds],
     executionAttempts: step.executionAttempts.map((entry) => ({
       id: entry.id,
-      status: entry.executionStatus!,
+      status: entry.executionStatus,
       commandId: entry.commandId,
       statement: entry.statement,
       officialName: entry.officialName,

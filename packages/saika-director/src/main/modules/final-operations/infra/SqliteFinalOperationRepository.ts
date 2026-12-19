@@ -11,9 +11,6 @@ import type {
 import type { FinalOperationShootOffUnit } from '../domain/FinalOperationShootOffUnit';
 import type {
   FinalOperationEntry,
-  FinalOperationEntryFields,
-  FinalOperationEntryType,
-  FinalOperationExecutionStatus,
   FinalOperationRun,
   FinalOperationShootOffShot,
   IFinalOperationRepository,
@@ -32,23 +29,28 @@ interface RunRow {
   created_at: string;
 }
 
-interface EntryRow {
+type EntryRow = {
   id: string;
   run_id: string;
-  entry_type: FinalOperationEntryType;
   branch: 'MAIN' | 'SHOOT_OFF';
   iteration: number;
-  step_id: string | null;
-  step_snapshot_json: string | null;
-  confirmation_entry_id: string | null;
-  execution_status: FinalOperationExecutionStatus | null;
   command_id: string | null;
   eligible_lane_ids_json: string;
   statement: string;
   official_name: string;
   recorded_at: string;
   metadata_json: string | null;
-}
+} & StoredStep<FinalOperationEntry>;
+
+type StoredStep<T extends FinalOperationEntry> = T extends FinalOperationEntry
+  ? {
+      entry_type: T['entryType'];
+      step_id: T['stepId'];
+      step_snapshot_json: T['stepSnapshot'] extends null ? null : string;
+      confirmation_entry_id: T['confirmationEntryId'];
+      execution_status: T['executionStatus'];
+    }
+  : never;
 
 interface ShootOffShotRow {
   id: string;
@@ -173,17 +175,11 @@ function toRun(row: RunRow): FinalOperationRun {
 }
 
 function toEntry(row: EntryRow): FinalOperationEntry {
-  const fields: FinalOperationEntryFields = {
+  const fields = {
     id: row.id,
     runId: row.run_id,
     branch: row.branch,
     iteration: row.iteration,
-    stepId: row.step_id,
-    stepSnapshot: row.step_snapshot_json
-      ? (JSON.parse(row.step_snapshot_json) as NonNullable<FinalOperationEntry['stepSnapshot']>)
-      : null,
-    confirmationEntryId: row.confirmation_entry_id,
-    executionStatus: row.execution_status,
     commandId: row.command_id,
     eligibleLaneIds: JSON.parse(row.eligible_lane_ids_json) as string[],
     statement: row.statement,
@@ -191,21 +187,47 @@ function toEntry(row: EntryRow): FinalOperationEntry {
     recordedAt: row.recorded_at,
   };
   const metadata: unknown = row.metadata_json ? JSON.parse(row.metadata_json) : null;
+  if (row.entry_type === 'ABORTED') {
+    return {
+      ...fields,
+      entryType: row.entry_type,
+      stepId: null,
+      stepSnapshot: null,
+      confirmationEntryId: null,
+      executionStatus: null,
+      metadata: null,
+    };
+  }
+  const step = {
+    ...fields,
+    stepId: row.step_id,
+    stepSnapshot: JSON.parse(row.step_snapshot_json) as NonNullable<FinalOperationEntry['stepSnapshot']>,
+  };
+  if (row.entry_type === 'EXECUTION_RESULT') {
+    return {
+      ...step,
+      entryType: row.entry_type,
+      confirmationEntryId: row.confirmation_entry_id,
+      executionStatus: row.execution_status,
+      metadata: null,
+    };
+  }
+  const pending = { ...step, confirmationEntryId: row.confirmation_entry_id, executionStatus: row.execution_status };
   switch (row.entry_type) {
     case 'SHOOT_OFF_STARTED':
       return {
-        ...fields,
+        ...pending,
         entryType: row.entry_type,
         metadata: metadata === null ? null : readShootOffStarted(metadata),
       };
     case 'SHOOT_OFF_ROUND_CLOSED':
       return {
-        ...fields,
+        ...pending,
         entryType: row.entry_type,
         metadata: metadata === null ? null : readShootOffRoundClosed(metadata),
       };
     default:
-      return { ...fields, entryType: row.entry_type, metadata: null };
+      return { ...pending, entryType: row.entry_type, metadata: null };
   }
 }
 
