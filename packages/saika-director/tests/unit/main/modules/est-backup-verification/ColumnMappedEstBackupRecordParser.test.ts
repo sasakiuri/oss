@@ -7,6 +7,9 @@ import {
   type EstBackupColumnMapping,
 } from '@/main/modules/est-backup-verification';
 
+import { EstBackupColumnMappingSchema } from '@/shared/ipc/contracts/estBackupVerification.contract';
+import { EstBackupParserReferences } from '@/main/modules/est-backup-capture/application/EstBackupParserReferences';
+
 const mapping: EstBackupColumnMapping = {
   delimiter: ';',
   decimalSeparator: ',',
@@ -21,6 +24,38 @@ const parse = (source: string, overrides: Partial<EstBackupColumnMapping> = {}) 
   );
 
 describe('Column-mapped EST backups', () => {
+  it('preserves the saved options and description at the IPC and parser limits', () => {
+    const names = Array.from({ length: 1000 }, (_, i) => `shot ${i}`);
+    const keyColumn = 'k'.repeat(100);
+    const input = { ...mapping, keyColumn: ` ${keyColumn} `, shotScoreColumns: names, seriesScoreColumns: [] };
+    expect(EstBackupColumnMappingSchema.parse(input)).toEqual({ ...input, keyColumn });
+    const parser = new ColumnMappedEstBackupRecordParser(input);
+    const options = { ...mapping, keyColumn, shotScoreColumns: names };
+    const refs = new EstBackupParserReferences();
+    expect(refs.describe(parser)).toStrictEqual({ adapter: 'MAPPED_DELIMITED_V1', options });
+    expect(Object.isFrozen(parser.mapping)).toBe(true);
+    expect(Object.isFrozen(parser.mapping.shotScoreColumns)).toBe(true);
+    expect(refs.restore(refs.describe(parser)).sourceDescription).toBe(`Mapping ${JSON.stringify(options)}`);
+  });
+
+  it.each([
+    [{ rankColumn: '    ' }, 'Column names must contain 1 to 100 characters'],
+    [{ keyColumn: 'k'.repeat(101) }, 'Column names must contain 1 to 100 characters'],
+    [
+      { seriesScoreColumns: Array.from({ length: 1001 }, (_, i) => String(i)) },
+      'At most 1000 detail columns are supported',
+    ],
+    [
+      { shotScoreColumns: [' 1st '], seriesScoreColumns: ['1st'] },
+      'Select different columns for key, total score, and rank',
+    ],
+    [{ shotScoreColumns: [' Total '] }, 'Select different columns for key, total score, and rank'],
+  ] as const)('rejects invalid column selections at both boundaries (%#)', (overrides, message) => {
+    const input = { ...mapping, ...overrides };
+    expect(EstBackupColumnMappingSchema.safeParse(input).success).toBe(false);
+    expect(() => new ColumnMappedEstBackupRecordParser(input)).toThrow(message);
+  });
+
   it('preserves string keys, handles quoted fields and decimal commas, and records the exact mapping', () => {
     const parsed = parse(
       '\uFEFFName;Total;Place;Bib\r\n"Athlete; A";"630,1";1;00101\r\n"Athlete ""B""";629,0;;00102\r\n',
