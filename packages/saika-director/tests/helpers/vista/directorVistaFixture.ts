@@ -513,7 +513,7 @@ export function useDirectorVistaFixture() {
           scoring: definition.laneProtocol!.acc,
         }),
       },
-      { list: () => [], revision: () => 'jury-v1' },
+      { load: () => ({ options: [], select: () => ({ revision: () => 'jury-v1' }) }) },
     );
     const events = eventsOf(registry.get(eventCode));
     const decisions = new SqliteScoringDecisionRepository(db);

@@ -78,10 +78,19 @@ export interface ScoreCorrectionCaseOption {
   readonly decisionId: string;
   readonly decision: string;
 }
+export interface ScoreCorrectionEvidence {
+  readonly option: ScoreCorrectionCaseOption;
+  revision(): string;
+  validate?(request: ScoreCorrectionRequest): void;
+}
+
+/** One view of the available rulings. Only a selected ruling has its evidence digested. */
+export interface ScoreCorrectionCases {
+  readonly options: readonly ScoreCorrectionCaseOption[];
+  select(caseId: string, decisionId: string): Pick<ScoreCorrectionEvidence, 'revision' | 'validate'>;
+}
 export interface IScoreCorrectionCaseSource {
-  validate?(request: ScoreCorrectionRequest, basis: ScoreCorrectionBasis): void;
-  list(basis: ScoreCorrectionBasis): readonly ScoreCorrectionCaseOption[];
-  revision(caseId: string, decisionId: string, basis: ScoreCorrectionBasis): string;
+  load(basis: ScoreCorrectionBasis): ScoreCorrectionCases;
 }
 
 export type ScoreCorrectionScoring = ReturnType<IScoreCorrectionTargetSource['resolve']>['scoring'];

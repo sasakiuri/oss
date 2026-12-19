@@ -14,7 +14,7 @@ import {
 } from '@/main/modules/results';
 import { getTargetExaminationState, type ITargetExaminationRepository } from '@/main/modules/target-examinations';
 
-import type { IScoreCorrectionTargetSource, IScoreCorrectionCaseSource } from '../domain/ScoreCorrection';
+import type { IScoreCorrectionTargetSource, ScoreCorrectionEvidence } from '../domain/ScoreCorrection';
 import { sha256Json } from '@/main/domain/sha256Json';
 
 export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTargetSource {
@@ -55,33 +55,32 @@ export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTarget
 }
 
 /** Uses explicit scope links and an immutable Jury decision, never athlete-name matching. */
-export class ExaminationScoreCorrectionCaseSource implements IScoreCorrectionCaseSource {
+export class ExaminationScoreCorrectionCaseSource {
   constructor(private readonly examinations: ITargetExaminationRepository) {}
-  list(basis: ScoreCorrectionBasis) {
+  list(basis: ScoreCorrectionBasis): ScoreCorrectionEvidence[] {
     const cases = new Map(
       this.examinations.findCasesByScope({ scopeType: 'EVENT', scopeId: basis.eventId }).map((item) => [item.id, item]),
     );
     if (basis.competitionId)
       for (const item of this.examinations.findCasesByScope({ scopeType: 'COMPETITION', scopeId: basis.competitionId }))
         cases.set(item.id, item);
+    const byCase = this.examinations.findEntriesByCaseIds([...cases.keys()]);
     return [...cases.values()].flatMap((item) => {
-      const entries = this.examinations.findEntriesByCaseIds([item.id]).get(item.id) ?? [];
+      const entries = byCase.get(item.id) ?? [];
       if (getTargetExaminationState(entries).status === 'VOID') return [];
       const decision = entries.filter((entry) => entry.type === 'DECISION').at(-1);
-      return decision
-        ? [{ id: item.id, summary: item.summary, decisionId: decision.id, decision: decision.statement }]
-        : [];
-    });
-  }
-  revision(caseId: string, decisionId: string, basis: ScoreCorrectionBasis) {
-    const option = this.list(basis).find((item) => item.id === caseId && item.decisionId === decisionId);
-    if (!option)
-      throw new Error('Select the current Jury decision from an examination linked to this event or competition');
-    const entries = this.examinations.findEntriesByCaseIds([caseId]).get(caseId) ?? [];
-    return sha256Json({
-      case: this.examinations.findCaseById(caseId),
-      decision: entries.find((entry) => entry.id === decisionId),
-      evidence: this.examinations.findEvidenceByCaseIds([caseId]).get(caseId) ?? [],
+      if (!decision) return [];
+      return [
+        {
+          option: { id: item.id, summary: item.summary, decisionId: decision.id, decision: decision.statement },
+          revision: () =>
+            sha256Json({
+              case: item,
+              decision,
+              evidence: this.examinations.findEvidenceByCaseIds([item.id]).get(item.id) ?? [],
+            }),
+        },
+      ];
     });
   }
 }

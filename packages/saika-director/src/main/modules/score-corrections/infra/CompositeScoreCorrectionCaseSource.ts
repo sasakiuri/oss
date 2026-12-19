@@ -1,23 +1,21 @@
+// SPDX-License-Identifier: MIT
 import type { ScoreCorrectionBasis } from '@/main/modules/results';
-import type { IScoreCorrectionCaseSource, ScoreCorrectionRequest } from '../domain/ScoreCorrection';
+import type { IScoreCorrectionCaseSource, ScoreCorrectionEvidence } from '../domain/ScoreCorrection';
 
-/** Each evidence source owns its validation and revision; correction projection uses the common port. */
+/** Each provider supplies its own evidence and validation, bound to the decision it offered. */
 export class CompositeScoreCorrectionCaseSource implements IScoreCorrectionCaseSource {
-  constructor(private readonly sources: readonly IScoreCorrectionCaseSource[]) {}
-  list(basis: ScoreCorrectionBasis) {
-    return this.sources.flatMap((source) => source.list(basis));
-  }
-  revision(caseId: string, decisionId: string, basis: ScoreCorrectionBasis) {
-    return this.source(caseId, decisionId, basis).revision(caseId, decisionId, basis);
-  }
-  validate(request: ScoreCorrectionRequest, basis: ScoreCorrectionBasis) {
-    this.source(request.caseId, request.decisionId, basis).validate?.(request, basis);
-  }
-  private source(caseId: string, decisionId: string, basis: ScoreCorrectionBasis) {
-    const sources = this.sources.filter((source) =>
-      source.list(basis).some((item) => item.id === caseId && item.decisionId === decisionId),
-    );
-    if (sources.length !== 1) throw new Error('Select one current Jury decision linked to this result');
-    return sources[0]!;
+  constructor(
+    private readonly sources: readonly { list(basis: ScoreCorrectionBasis): readonly ScoreCorrectionEvidence[] }[],
+  ) {}
+  load(basis: ScoreCorrectionBasis) {
+    const candidates = this.sources.flatMap((source) => source.list(basis));
+    return {
+      options: candidates.map((item) => item.option),
+      select(caseId: string, decisionId: string) {
+        const matches = candidates.filter(({ option }) => option.id === caseId && option.decisionId === decisionId);
+        if (matches.length !== 1) throw new Error('Select one current Jury decision linked to this result');
+        return matches[0]!;
+      },
+    };
   }
 }
