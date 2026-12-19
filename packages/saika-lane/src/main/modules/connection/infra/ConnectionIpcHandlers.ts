@@ -3,10 +3,10 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { ITargetConnectionSupport } from '@/main/modules/target/domain/TargetConnectionSupport';
-import { TargetDevice } from '@/main/modules/target/domain/TargetDevice';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { connectionContract } from '@/shared/ipc/contracts';
+import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
 import { ConnectToTargetToken, DisconnectFromTargetToken } from '../application/tokens';
 
@@ -50,17 +50,19 @@ export function createConnectionIpcHandlers(deps: ConnectionIpcHandlersDeps): In
 
     getDevicesByManufacturer: async (input) => {
       const manufacturer = TargetManufacturer.fromValue(input.manufacturer);
-      const devices = TargetDevice.getByManufacturer(manufacturer).filter(
-        (device) => targetConnectionSupport.unavailableReason(manufacturer.value, device.id) === null,
+      const devices = DEVICE_DEFINITIONS.filter(
+        (device) =>
+          device.manufacturer === manufacturer.value &&
+          targetConnectionSupport.unavailableReason(manufacturer.value, device.id) === null,
       );
 
       return {
         devices: devices.map((device) => ({
           id: device.id,
-          manufacturer: device.manufacturer.value,
+          manufacturer: device.manufacturer,
           displayName: device.displayName,
-          baudRate: device.baudRate,
-          supportedDisciplines: device.supportedDisciplines.map((d) => d.value),
+          baudRate: device.serialConfig.baudRate,
+          supportedDisciplines: [...device.supportedDisciplines],
         })),
       };
     },
