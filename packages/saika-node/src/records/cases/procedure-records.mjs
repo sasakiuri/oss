@@ -17,23 +17,26 @@ import { ApiError, requireValue, resourceRef, validateRecord } from '../../wire.
 
 const maxRevision = 9223372036854775807n;
 
-/** Procedure record kinds served as resources. */
-export const publicProcedureKinds = [
-  'advancements',
-  'cases',
-  'application-receipts',
-  'evidence-cuts',
-  'panels',
-  'decision-proposals',
-  'deliberations',
-  'ballot-cuts',
-  'individual-reviews',
-  'decisions',
-  'external-verifications',
-  'decision-status',
-  'consultations',
-  'notices',
-];
+/**
+ * Resources in capability order. A stored record can have a different schema from its public projection.
+ * @type {Readonly<Record<string,{ revisions?: boolean, storageSchema?: string, storedKind?:string }>>}
+ */
+export const publicProcedureKinds = Object.freeze({
+  cases: {},
+  'evidence-cuts': {},
+  panels: { revisions: true },
+  'decision-proposals': {},
+  deliberations: { storageSchema: 'DeliberationRecord' },
+  'ballot-cuts': { storageSchema: 'SealedBallotCut' },
+  'individual-reviews': { storedKind: 'decision-proposals' },
+  advancements: { revisions: true },
+  decisions: {},
+  'external-verifications': {},
+  'decision-status': {},
+  consultations: {},
+  notices: {},
+  'application-receipts': {},
+});
 
 /** @param {bigint} revision */
 function checkRevision(revision) {
@@ -87,14 +90,8 @@ export function saveProcedureRecord(
   const head = procedureRecord(db, workspace, kind, id);
   if (head && !(head.caseId === previousCaseId && BigInt(head.version) + 1n === revision))
     throw new ApiError(409, 'RECORD_VERSION_CONFLICT');
-  const ref = publicProcedureKinds.includes(kind) ? resourceRef(kind, id) : null;
-  if (ref)
-    validateRecord(
-      /** @type {any} */ (
-        kind === 'deliberations' ? 'DeliberationRecord' : kind === 'ballot-cuts' ? 'SealedBallotCut' : ref.schemaId
-      ),
-      record,
-    );
+  const ref = Object.hasOwn(publicProcedureKinds, kind) ? resourceRef(kind, id) : null;
+  if (ref) validateRecord(/** @type {any} */ (publicProcedureKinds[kind].storageSchema ?? ref.schemaId), record);
   db.prepare('INSERT INTO procedure_records VALUES (?,?,?,?,?,?,?,?)').run(
     workspace,
     caseId,

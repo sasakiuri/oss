@@ -10,6 +10,7 @@
 // - available: which of these operations its current assignment offers;
 // - resources: the resource kinds it can list and read.
 import { effectOwnerBindings } from '../records/authority/effect-owners.mjs';
+import { publicProcedureKinds } from '../records/cases/procedure-records.mjs';
 import { appliesEffect } from '../records/procedures/decision-effects.mjs';
 import { procedureOperations } from '../records/procedures/procedure-operations.mjs';
 import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
@@ -184,6 +185,9 @@ const authorityResource = (kind, revisions = true) => ({
   list: (app, principal, after, limit) => app.authority.list(principal.workspaceId, principal, kind, after, limit),
   get: (app, principal, id, revision) => app.authority.get(principal.workspaceId, principal, kind, id, revision),
   revisions,
+  ...(kind === 'cases'
+    ? { caseDesk: (app, principal, id) => app.deliberations.caseDesk(principal.workspaceId, principal, id) }
+    : {}),
 });
 
 /** @type {CommandSpec} */
@@ -204,6 +208,9 @@ const deliberationResource = (kind, revisions = false) => ({
   list: (app, principal, after, limit) => app.deliberations.list(principal.workspaceId, principal, kind, after, limit),
   get: (app, principal, id, revision) => app.deliberations.get(principal.workspaceId, principal, kind, id, revision),
   revisions,
+  ...(kind === 'cases'
+    ? { caseDesk: (app, principal, id) => app.deliberations.caseDesk(principal.workspaceId, principal, id) }
+    : {}),
 });
 
 /** @type {CommandSpec} */
@@ -518,25 +525,12 @@ export const roles = Object.freeze({
         );
       });
     },
-    resources: {
-      cases: {
-        ...deliberationResource('cases'),
-        caseDesk: (app, principal, id) => app.deliberations.caseDesk(principal.workspaceId, principal, id),
-      },
-      'evidence-cuts': deliberationResource('evidence-cuts'),
-      panels: deliberationResource('panels', true),
-      'decision-proposals': deliberationResource('decision-proposals'),
-      deliberations: deliberationResource('deliberations'),
-      'ballot-cuts': deliberationResource('ballot-cuts'),
-      'individual-reviews': deliberationResource('individual-reviews'),
-      advancements: deliberationResource('advancements', true),
-      decisions: deliberationResource('decisions'),
-      'external-verifications': deliberationResource('external-verifications'),
-      'decision-status': deliberationResource('decision-status'),
-      consultations: deliberationResource('consultations'),
-      notices: deliberationResource('notices'),
-      'application-receipts': deliberationResource('application-receipts'),
-    },
+    resources: Object.fromEntries(
+      Object.entries(publicProcedureKinds).map(([kind, { revisions }]) => [
+        kind,
+        deliberationResource(kind, revisions),
+      ]),
+    ),
   },
   'meeting-recorder': {
     terms: appointedTerms,
