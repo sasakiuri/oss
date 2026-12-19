@@ -5,37 +5,49 @@ import { verifyEvidenceFileContent } from '@/main/infrastructure/database/Eviden
 
 import type { EventEvidenceOriginal, IEventEvidenceOriginals } from '../domain/EventEvidenceOriginals';
 
-const columns = `f.id AS fileId, e.case_id AS caseId, f.snapshot_json ->> '$.fileName' AS fileName,
-  f.snapshot_json ->> '$.sha256' AS sha256, f.snapshot_json ->> '$.sizeBytes' AS sizeBytes`;
-// The file's custody snapshot must name the evidence it is attached to, and match that evidence's recorded hash.
-const custodyMatches = `f.snapshot_json ->> '$.caseId' = e.case_id AND f.snapshot_json ->> '$.evidenceId' = e.id
-  AND (e.content_hash_sha256 IS NULL OR e.content_hash_sha256 = f.snapshot_json ->> '$.sha256')`;
-const eventOriginals = `FROM evidence_files f
-  JOIN target_examination_evidence e ON e.id = f.evidence_id
-  JOIN target_examination_scope_links s ON s.case_id = e.case_id AND s.scope_type = 'EVENT'
-  WHERE s.scope_id = ? AND ${custodyMatches}`;
+import type { ITargetEvidenceReferences } from '@/main/modules/target-examinations';
+
+// Bind the complete reference list once. Originals without a recorded digest still require both custody IDs.
+const originals = `SELECT f.id AS fileId, ref.value ->> '$.caseId' AS caseId, f.snapshot_json ->> '$.fileName' AS fileName,
+  f.snapshot_json ->> '$.sha256' AS sha256, f.snapshot_json ->> '$.sizeBytes' AS sizeBytes
+  FROM json_each(?) ref JOIN evidence_files f ON f.evidence_id=ref.value ->> '$.evidenceId'
+  WHERE f.snapshot_json ->> '$.caseId'=ref.value ->> '$.caseId'
+    AND f.snapshot_json ->> '$.evidenceId'=f.evidence_id
+    AND (ref.value ->> '$.sha256' IS NULL OR ref.value ->> '$.sha256'=f.snapshot_json ->> '$.sha256')`;
 
 export class SqliteEventEvidenceOriginals implements IEventEvidenceOriginals {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly references: ITargetEvidenceReferences,
+  ) {}
 
   list(eventId: string): EventEvidenceOriginal[] {
-    return this.db
-      .prepare(`SELECT ${columns} ${eventOriginals} ORDER BY fileName, f.id`)
-      .all(eventId) as EventEvidenceOriginal[];
+    return this.db.transaction(
+      () =>
+        this.db
+          .prepare(`${originals} ORDER BY fileName, f.id`)
+          .all(JSON.stringify(this.references.forEvent(eventId))) as EventEvidenceOriginal[],
+    )();
   }
 
   find(eventId: string, fileId: string): EventEvidenceOriginal | undefined {
-    return this.db.prepare(`SELECT ${columns} ${eventOriginals} AND f.id = ?`).get(eventId, fileId) as
-      EventEvidenceOriginal | undefined;
+    return this.db.transaction(
+      () =>
+        this.db.prepare(`${originals} AND f.id=?`).get(JSON.stringify(this.references.forEvent(eventId)), fileId) as
+          EventEvidenceOriginal | undefined,
+    )();
   }
 
   findInCase(caseId: string, sha256: string): EventEvidenceOriginal | undefined {
-    return this.db
-      .prepare(
-        `SELECT ${columns} FROM target_examination_evidence e JOIN evidence_files f ON f.evidence_id = e.id
-        WHERE e.case_id = ? AND f.snapshot_json ->> '$.sha256' = ? AND ${custodyMatches} LIMIT 1`,
-      )
-      .get(caseId, sha256) as EventEvidenceOriginal | undefined;
+    return this.db.transaction(
+      () =>
+        this.db
+          .prepare(
+            `${originals} AND f.snapshot_json ->> '$.sha256'=?
+     ORDER BY ref.key,f.rowid LIMIT 1`,
+          )
+          .get(JSON.stringify(this.references.forCase(caseId)), sha256) as EventEvidenceOriginal | undefined,
+    )();
   }
 
   content(original: EventEvidenceOriginal): Buffer | null {
