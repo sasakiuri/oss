@@ -53,6 +53,17 @@ describe('calculateFixedZoom', () => {
     expect(zoom).toBeCloseTo(1.62, 1);
   });
 
+  it.each(['ISSF_PISTOL_25M_RAPID_FIRE_2026', 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026'] as const)(
+    'fits the entire %s face including padding',
+    (targetProfileId) => {
+      const target = resolveTargetGeometry({ discipline: 'PISTOL_25M', targetProfileId });
+      const zoom = calculateFixedZoom('FULL', target, 400);
+      expect(target.ringRadii[5]).toBe(250);
+      expect(zoom * 5 * 250).toBeCloseTo(400 / 1.1);
+      expect(calculateFixedZoom('RING_4', target)).toBe(1.5);
+    },
+  );
+
   it('clamps to MIN or above even for very large radii', () => {
     const hugeRadii = { ...standardRadii, 8: 100000 };
     const zoom = calculateFixedZoom('RING_8', geometry('AIR_RIFLE_10M', hugeRadii), 400);
@@ -67,6 +78,7 @@ describe('calculateFixedZoom', () => {
 
   it('falls back to initial zoom for all disciplines', () => {
     const emptyRadii = {};
+    expect(calculateFixedZoom('FULL', geometry('PISTOL_25M', emptyRadii))).toBe(1.5);
     expect(calculateFixedZoom('RING_4', geometry('AIR_RIFLE_10M', emptyRadii))).toBe(3.0);
     expect(calculateFixedZoom('RING_4', geometry('AIR_PISTOL_10M', emptyRadii))).toBe(3.0);
     expect(calculateFixedZoom('RING_4', geometry('RIFLE_50M', emptyRadii))).toBe(2.0);
