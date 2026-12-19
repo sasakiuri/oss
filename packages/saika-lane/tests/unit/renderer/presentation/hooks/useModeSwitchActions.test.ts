@@ -9,25 +9,9 @@ import { useDirectorMembershipStore } from '@/renderer/presentation/stores/direc
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
-const mockSwitchMode = vi.fn().mockResolvedValue(undefined);
-const mockStartStage = vi.fn().mockResolvedValue({ sessionId: 'session-1' });
-const mockStartNextSeries = vi.fn().mockResolvedValue(undefined);
-const mockAdvanceStage = vi.fn().mockResolvedValue(undefined);
-const mockEndStage = vi.fn().mockResolvedValue(undefined);
+import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
 
-// The service mocks record only the mode or the competition ID the actions pass.
-vi.mock('@/renderer/services/sessionService', () => ({
-  sessionService: { switchMode: ({ mode }: { mode: string }) => mockSwitchMode(mode) },
-}));
-
-vi.mock('@/renderer/services/competitionService', () => ({
-  competitionService: {
-    startStage: ({ competitionId }: { competitionId: string }) => mockStartStage(competitionId),
-    startNextSeries: ({ competitionId }: { competitionId: string }) => mockStartNextSeries(competitionId),
-    advanceStage: ({ competitionId }: { competitionId: string }) => mockAdvanceStage(competitionId),
-    endStage: ({ competitionId }: { competitionId: string }) => mockEndStage(competitionId),
-  },
-}));
+const progress = spyOnProgress('session-1');
 
 function setCompetitionState(overrides: Partial<{ competitionId: string | null; phase: string; scored: boolean }>) {
   const state = useCompetitionStore.getState();
@@ -64,8 +48,8 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handlePreparationClick();
       });
 
-      expect(mockStartStage).toHaveBeenCalledWith('comp-1');
-      expect(mockSwitchMode).not.toHaveBeenCalled();
+      expect(progress.startStage).toHaveBeenCalledWith({ competitionId: 'comp-1' });
+      expect(progress.switchMode).not.toHaveBeenCalled();
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([0]);
     });
 
@@ -76,8 +60,8 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handlePreparationClick();
       });
 
-      expect(mockSwitchMode).toHaveBeenCalledWith('SIGHTING');
-      expect(mockStartStage).not.toHaveBeenCalled();
+      expect(progress.switchMode).toHaveBeenCalledWith({ sessionId: 'session-1', mode: 'SIGHTING' });
+      expect(progress.startStage).not.toHaveBeenCalled();
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([0]);
     });
 
@@ -90,14 +74,14 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handlePreparationClick();
       });
 
-      expect(mockSwitchMode).not.toHaveBeenCalled();
-      expect(mockStartStage).not.toHaveBeenCalled();
+      expect(progress.switchMode).not.toHaveBeenCalled();
+      expect(progress.startStage).not.toHaveBeenCalled();
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([]);
     });
 
     it('does not throw when startStage fails', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'ACTIVE' });
-      mockStartStage.mockRejectedValueOnce(new Error('fail'));
+      progress.startStage.mockRejectedValueOnce(new Error('fail'));
 
       const { result } = renderHook(() => useModeSwitchActions());
 
@@ -111,7 +95,7 @@ describe('useModeSwitchActions (3-button model)', () => {
 
     it('reports a failed Preparation and clears the report on the next attempt', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'ACTIVE' });
-      mockStartStage.mockRejectedValueOnce(new Error('Restore or finish the saved run before starting again.'));
+      progress.startStage.mockRejectedValueOnce(new Error('Restore or finish the saved run before starting again.'));
       const { result } = renderHook(() => useModeSwitchActions());
 
       await act(async () => {
@@ -136,7 +120,7 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockStartNextSeries).toHaveBeenCalledWith('comp-1');
+      expect(progress.startNextSeries).toHaveBeenCalledWith({ competitionId: 'comp-1' });
     });
 
     it('calls startNextSeries when phase is SERIES_ENTERED', async () => {
@@ -148,7 +132,7 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockStartNextSeries).toHaveBeenCalledWith('comp-1');
+      expect(progress.startNextSeries).toHaveBeenCalledWith({ competitionId: 'comp-1' });
     });
 
     it('calls startNextSeries when phase is STAGE_ENTERED', async () => {
@@ -160,7 +144,7 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockStartNextSeries).toHaveBeenCalledWith('comp-1');
+      expect(progress.startNextSeries).toHaveBeenCalledWith({ competitionId: 'comp-1' });
     });
 
     it('calls switchMode("MATCH") when not in competition', async () => {
@@ -170,13 +154,13 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockSwitchMode).toHaveBeenCalledWith('MATCH');
-      expect(mockStartNextSeries).not.toHaveBeenCalled();
+      expect(progress.switchMode).toHaveBeenCalledWith({ sessionId: 'session-1', mode: 'MATCH' });
+      expect(progress.startNextSeries).not.toHaveBeenCalled();
     });
 
     it('reports a failed Match series start', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'SERIES_COMPLETE' });
-      mockStartNextSeries.mockRejectedValueOnce(new Error('An error occurred while starting the match series'));
+      progress.startNextSeries.mockRejectedValueOnce(new Error('An error occurred while starting the match series'));
       const { result } = renderHook(() => useModeSwitchActions());
 
       await act(async () => {
@@ -195,14 +179,14 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockEndStage).toHaveBeenCalledWith('comp-1');
-      expect(mockAdvanceStage).toHaveBeenCalledWith('comp-1');
-      expect(mockStartNextSeries).toHaveBeenCalledWith('comp-1');
+      expect(progress.endStage).toHaveBeenCalledWith({ competitionId: 'comp-1' });
+      expect(progress.advanceStage).toHaveBeenCalledWith({ competitionId: 'comp-1' });
+      expect(progress.startNextSeries).toHaveBeenCalledWith({ competitionId: 'comp-1' });
 
       // Verify call order
-      const endStageOrder = mockEndStage.mock.invocationCallOrder[0]!;
-      const advanceOrder = mockAdvanceStage.mock.invocationCallOrder[0]!;
-      const startNextSeriesOrder = mockStartNextSeries.mock.invocationCallOrder[0]!;
+      const endStageOrder = progress.endStage.mock.invocationCallOrder[0]!;
+      const advanceOrder = progress.advanceStage.mock.invocationCallOrder[0]!;
+      const startNextSeriesOrder = progress.startNextSeries.mock.invocationCallOrder[0]!;
       expect(endStageOrder).toBeLessThan(advanceOrder);
       expect(advanceOrder).toBeLessThan(startNextSeriesOrder);
     });
@@ -216,10 +200,10 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockStartNextSeries).not.toHaveBeenCalled();
-      expect(mockEndStage).not.toHaveBeenCalled();
-      expect(mockAdvanceStage).not.toHaveBeenCalled();
-      expect(mockSwitchMode).not.toHaveBeenCalled();
+      expect(progress.startNextSeries).not.toHaveBeenCalled();
+      expect(progress.endStage).not.toHaveBeenCalled();
+      expect(progress.advanceStage).not.toHaveBeenCalled();
+      expect(progress.switchMode).not.toHaveBeenCalled();
     });
 
     it('does nothing after the competition finished, like the disabled button', async () => {
@@ -231,8 +215,8 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(mockSwitchMode).not.toHaveBeenCalled();
-      expect(mockStartNextSeries).not.toHaveBeenCalled();
+      expect(progress.switchMode).not.toHaveBeenCalled();
+      expect(progress.startNextSeries).not.toHaveBeenCalled();
     });
   });
 
@@ -246,7 +230,7 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleNextStageClick();
       });
 
-      expect(mockEndStage).toHaveBeenCalledWith('comp-1');
+      expect(progress.endStage).toHaveBeenCalledWith({ competitionId: 'comp-1' });
     });
 
     it('calls advanceStage when phase is SERIES_COMPLETE', async () => {
@@ -258,7 +242,7 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleNextStageClick();
       });
 
-      expect(mockAdvanceStage).toHaveBeenCalledWith('comp-1');
+      expect(progress.advanceStage).toHaveBeenCalledWith({ competitionId: 'comp-1' });
     });
 
     it('does nothing when not in competition', async () => {
@@ -268,8 +252,8 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleNextStageClick();
       });
 
-      expect(mockEndStage).not.toHaveBeenCalled();
-      expect(mockAdvanceStage).not.toHaveBeenCalled();
+      expect(progress.endStage).not.toHaveBeenCalled();
+      expect(progress.advanceStage).not.toHaveBeenCalled();
     });
 
     it('does nothing when phase is IDLE', async () => {
@@ -281,8 +265,8 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleNextStageClick();
       });
 
-      expect(mockEndStage).not.toHaveBeenCalled();
-      expect(mockAdvanceStage).not.toHaveBeenCalled();
+      expect(progress.endStage).not.toHaveBeenCalled();
+      expect(progress.advanceStage).not.toHaveBeenCalled();
     });
 
     it('does nothing when phase is ACTIVE + scored true', async () => {
@@ -294,8 +278,8 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleNextStageClick();
       });
 
-      expect(mockEndStage).not.toHaveBeenCalled();
-      expect(mockAdvanceStage).not.toHaveBeenCalled();
+      expect(progress.endStage).not.toHaveBeenCalled();
+      expect(progress.advanceStage).not.toHaveBeenCalled();
     });
 
     it('does nothing when phase is FINISHED', async () => {
@@ -307,13 +291,13 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleNextStageClick();
       });
 
-      expect(mockEndStage).not.toHaveBeenCalled();
-      expect(mockAdvanceStage).not.toHaveBeenCalled();
+      expect(progress.endStage).not.toHaveBeenCalled();
+      expect(progress.advanceStage).not.toHaveBeenCalled();
     });
 
     it('does not throw when endStage fails', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'ACTIVE', scored: false });
-      mockEndStage.mockRejectedValueOnce(new Error('fail'));
+      progress.endStage.mockRejectedValueOnce(new Error('fail'));
 
       const { result } = renderHook(() => useModeSwitchActions());
 
@@ -326,7 +310,7 @@ describe('useModeSwitchActions (3-button model)', () => {
 
     it('reports a failed Next Stage until it is dismissed', async () => {
       setCompetitionState({ competitionId: 'comp-1', phase: 'ACTIVE', scored: false });
-      mockEndStage.mockRejectedValueOnce(new Error('An error occurred while ending sighting'));
+      progress.endStage.mockRejectedValueOnce(new Error('An error occurred while ending sighting'));
       const { result } = renderHook(() => useModeSwitchActions());
 
       await act(async () => {
@@ -381,13 +365,13 @@ describe('mode change confirmation rules', () => {
       await result.current.handlePreparationClick();
     });
     expect(result.current.confirmation?.message).toBe(message);
-    expect(mockStartStage).not.toHaveBeenCalled();
+    expect(progress.startStage).not.toHaveBeenCalled();
     expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([]);
 
     await act(async () => {
       await result.current.confirm();
     });
-    expect(mockStartStage).toHaveBeenCalledExactlyOnceWith('comp-1');
+    expect(progress.startStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
     expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([1]);
     expect(result.current.confirmation).toBeNull();
   });
@@ -401,7 +385,7 @@ describe('mode change confirmation rules', () => {
         await result.current.handlePreparationClick();
       });
       expect(result.current.confirmation).toBeNull();
-      expect(mockStartStage).toHaveBeenCalledExactlyOnceWith('comp-1');
+      expect(progress.startStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
     },
   );
 
@@ -413,7 +397,7 @@ describe('mode change confirmation rules', () => {
       await result.current.handlePreparationClick();
     });
     expect(result.current.confirmation).toBeNull();
-    expect(mockStartStage).toHaveBeenCalledExactlyOnceWith('comp-1');
+    expect(progress.startStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
   });
 
   it('confirms Match when ending preparation with shots', async () => {
@@ -424,15 +408,19 @@ describe('mode change confirmation rules', () => {
       await result.current.handleMatchClick();
     });
     expect(result.current.confirmation?.message).toBe('End preparation and start the match?');
-    expect(mockEndStage).not.toHaveBeenCalled();
+    expect(progress.endStage).not.toHaveBeenCalled();
     await act(async () => {
       await result.current.confirm();
     });
-    expect(mockEndStage).toHaveBeenCalledExactlyOnceWith('comp-1');
-    expect(mockAdvanceStage).toHaveBeenCalledExactlyOnceWith('comp-1');
-    expect(mockStartNextSeries).toHaveBeenCalledExactlyOnceWith('comp-1');
-    expect(mockEndStage.mock.invocationCallOrder[0]).toBeLessThan(mockAdvanceStage.mock.invocationCallOrder[0]!);
-    expect(mockAdvanceStage.mock.invocationCallOrder[0]).toBeLessThan(mockStartNextSeries.mock.invocationCallOrder[0]!);
+    expect(progress.endStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+    expect(progress.advanceStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+    expect(progress.startNextSeries).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+    expect(progress.endStage.mock.invocationCallOrder[0]).toBeLessThan(
+      progress.advanceStage.mock.invocationCallOrder[0]!,
+    );
+    expect(progress.advanceStage.mock.invocationCallOrder[0]).toBeLessThan(
+      progress.startNextSeries.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('starts Match immediately when only an earlier preparation has shots', async () => {
@@ -444,7 +432,7 @@ describe('mode change confirmation rules', () => {
       await result.current.handleMatchClick();
     });
     expect(result.current.confirmation).toBeNull();
-    expect(mockEndStage).toHaveBeenCalledExactlyOnceWith('comp-1');
+    expect(progress.endStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
   });
 
   it.each(['SERIES_COMPLETE', 'SERIES_ENTERED', 'STAGE_ENTERED'])(
@@ -457,8 +445,8 @@ describe('mode change confirmation rules', () => {
         await result.current.handleMatchClick();
       });
       expect(result.current.confirmation).toBeNull();
-      expect(mockStartNextSeries).toHaveBeenCalledExactlyOnceWith('comp-1');
-      expect(mockEndStage).not.toHaveBeenCalled();
+      expect(progress.startNextSeries).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+      expect(progress.endStage).not.toHaveBeenCalled();
     },
   );
 
@@ -473,9 +461,9 @@ describe('mode change confirmation rules', () => {
       await result.current.handleMatchClick();
     });
     expect(result.current.confirmation).toBeNull();
-    expect(mockStartNextSeries).not.toHaveBeenCalled();
-    expect(mockEndStage).not.toHaveBeenCalled();
-    expect(mockSwitchMode).not.toHaveBeenCalled();
+    expect(progress.startNextSeries).not.toHaveBeenCalled();
+    expect(progress.endStage).not.toHaveBeenCalled();
+    expect(progress.switchMode).not.toHaveBeenCalled();
   });
 
   it.each(['handlePreparationClick', 'handleMatchClick'] as const)(
@@ -487,7 +475,7 @@ describe('mode change confirmation rules', () => {
         await result.current[action]();
       });
       expect(result.current.confirmation?.message).toContain('Start a new');
-      expect(mockSwitchMode).not.toHaveBeenCalled();
+      expect(progress.switchMode).not.toHaveBeenCalled();
       act(() => {
         result.current.cancelConfirmation();
       });
@@ -496,9 +484,10 @@ describe('mode change confirmation rules', () => {
         await result.current[action]();
       });
       expect(result.current.confirmation).toBeNull();
-      expect(mockSwitchMode).toHaveBeenCalledExactlyOnceWith(
-        action === 'handlePreparationClick' ? 'SIGHTING' : 'MATCH',
-      );
+      expect(progress.switchMode).toHaveBeenCalledExactlyOnceWith({
+        sessionId: 'session-1',
+        mode: action === 'handlePreparationClick' ? 'SIGHTING' : 'MATCH',
+      });
     },
   );
 
@@ -513,12 +502,12 @@ describe('mode change confirmation rules', () => {
       });
       expect(result.current.confirmation).toBeNull();
       expect(result.current.progressError).toBeNull();
-      expect(mockSwitchMode).not.toHaveBeenCalled();
+      expect(progress.switchMode).not.toHaveBeenCalled();
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([]);
-      expect(mockStartStage).not.toHaveBeenCalled();
-      expect(mockEndStage).not.toHaveBeenCalled();
-      expect(mockAdvanceStage).not.toHaveBeenCalled();
-      expect(mockStartNextSeries).not.toHaveBeenCalled();
+      expect(progress.startStage).not.toHaveBeenCalled();
+      expect(progress.endStage).not.toHaveBeenCalled();
+      expect(progress.advanceStage).not.toHaveBeenCalled();
+      expect(progress.startNextSeries).not.toHaveBeenCalled();
     },
   );
 
@@ -532,7 +521,7 @@ describe('mode change confirmation rules', () => {
       await result.current.confirm();
     });
     expect(result.current.confirmation).toBeNull();
-    expect(mockStartStage).not.toHaveBeenCalled();
+    expect(progress.startStage).not.toHaveBeenCalled();
   });
 });
 
@@ -588,8 +577,7 @@ describe('Director local progress lock', () => {
         }
       });
       expect(result.current.confirmation).toBeNull();
-      for (const action of [mockStartStage, mockEndStage, mockAdvanceStage, mockStartNextSeries, mockSwitchMode])
-        expect(action).not.toHaveBeenCalled();
+      expectNoLocalProgress();
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([]);
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Numpad9' }));
@@ -616,24 +604,23 @@ describe('Director local progress lock', () => {
         await result.current.confirm();
       });
       expect(result.current.confirmation).toBeNull();
-      for (const command of [mockStartStage, mockEndStage, mockAdvanceStage, mockStartNextSeries, mockSwitchMode])
-        expect(command).not.toHaveBeenCalled();
+      expectNoLocalProgress();
     },
   );
 
   it('stops the remaining Match commands if join arrives during endStage', async () => {
     useSessionStore.getState().setCurrentSeriesStartIndex(1);
     useDirectorMembershipStore.getState().completeHydration({ competitionId: null, revision: 0 });
-    mockEndStage.mockImplementationOnce(async () => {
+    progress.endStage.mockImplementationOnce(async () => {
       useDirectorMembershipStore.getState().applyChange({ competitionId: 'remote-1', revision: 1 });
     });
     const { result } = renderHook(() => useModeSwitchActions());
     await act(async () => {
       await result.current.handleMatchClick();
     });
-    expect(mockEndStage).toHaveBeenCalledOnce();
-    expect(mockAdvanceStage).not.toHaveBeenCalled();
-    expect(mockStartNextSeries).not.toHaveBeenCalled();
+    expect(progress.endStage).toHaveBeenCalledOnce();
+    expect(progress.advanceStage).not.toHaveBeenCalled();
+    expect(progress.startNextSeries).not.toHaveBeenCalled();
   });
 });
 
@@ -676,7 +663,7 @@ describe('confirmation context for athlete series changes', () => {
         await result.current.confirm();
       });
       expect(result.current.confirmation).toBeNull();
-      expect(mockStartStage).not.toHaveBeenCalled();
+      expect(progress.startStage).not.toHaveBeenCalled();
     },
   );
 });

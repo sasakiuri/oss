@@ -15,15 +15,11 @@ import { competitionService } from '@/renderer/services/competitionService';
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
 import { emit } from '../../../../helpers/mockElectronAPI';
+import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
 
-const { restart, switchMode } = vi.hoisted(() => ({ restart: vi.fn(), switchMode: vi.fn() }));
-vi.mock('@/renderer/presentation/hooks/useCompetition', () => ({
-  useCompetition: () => ({ startStage: restart, startNextSeries: restart, advanceStage: restart, endStage: restart }),
-}));
-vi.mock('@/renderer/presentation/stores/sessionModeSwitch', () => ({ switchSessionMode: switchMode }));
-vi.mock('@/renderer/services/competitionService', () => ({
-  competitionService: { setAthleteTargetMode: vi.fn(), getCompetitionState: vi.fn() },
-}));
+spyOnProgress('session-1');
+vi.spyOn(competitionService, 'setAthleteTargetMode');
+vi.spyOn(competitionService, 'getCompetitionState');
 
 const control: NonNullable<CompetitionStateDto['athleteTargetControl']> = {
   officialSighting: false,
@@ -114,6 +110,7 @@ beforeEach(() => {
     mode: 'SIGHTING',
     isRecorded: false,
   });
+  vi.mocked(competitionService.getCompetitionState).mockResolvedValue(dto('MATCH'));
   vi.mocked(competitionService.setAthleteTargetMode).mockImplementation(async ({ mode }) => dto(mode));
 });
 
@@ -149,8 +146,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
         seriesIndex: 2,
         mode: 'SIGHTING',
       });
-      expect(restart).not.toHaveBeenCalled();
-      expect(switchMode).not.toHaveBeenCalled();
+      expectNoLocalProgress();
       expect(useSessionStore.getState()).toEqual(before);
       expect(useCompetitionStore.getState()).toMatchObject({
         stageIndex: 1,
@@ -178,7 +174,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       fireEvent.click(match);
     });
     expect(competitionService.setAthleteTargetMode).not.toHaveBeenCalled();
-    expect(restart).not.toHaveBeenCalled();
+    expectNoLocalProgress();
   });
 
   it('displays an unnumbered extra and the commanded reset status alongside raw device modes', () => {
@@ -239,7 +235,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       fireEvent.keyDown(window, { code: 'Numpad1' });
       fireEvent.click(sighting);
     });
-    expect(restart).not.toHaveBeenCalled();
+    expectNoLocalProgress();
     expect(competitionService.setAthleteTargetMode).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -256,7 +252,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       fireEvent.keyDown(window, { code: 'Numpad1' });
       fireEvent.keyDown(window, { code: 'Numpad2' });
     });
-    expect(restart).not.toHaveBeenCalled();
+    expectNoLocalProgress();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -287,8 +283,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       });
       expect(competitionService.getCompetitionState).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('button', { name: 'Sighting' })).toBeEnabled();
-      expect(restart).not.toHaveBeenCalled();
-      expect(switchMode).not.toHaveBeenCalled();
+      expectNoLocalProgress();
       expect(competitionService.setAthleteTargetMode).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await act(async () => {
@@ -301,7 +296,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
         seriesIndex: 2,
         mode: input.endsWith('1') ? 'SIGHTING' : 'MATCH',
       });
-      expect(restart).not.toHaveBeenCalled();
+      expectNoLocalProgress();
     },
   );
 
@@ -336,7 +331,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       fireEvent.click(screen.getByRole('button', { name: 'Match' }));
     });
     expect(competitionService.setAthleteTargetMode).not.toHaveBeenCalled();
-    expect(restart).not.toHaveBeenCalled();
+    expectNoLocalProgress();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -373,7 +368,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       fireEvent.keyDown(window, { code: 'Numpad2' });
     });
     expect(competitionService.setAthleteTargetMode).not.toHaveBeenCalled();
-    expect(restart).not.toHaveBeenCalled();
+    expectNoLocalProgress();
   });
 
   it('preserves Numpad3 restrictions during the athlete series', async () => {
@@ -382,6 +377,6 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
     await act(async () => {
       fireEvent.keyDown(window, { code: 'Numpad3' });
     });
-    expect(restart).not.toHaveBeenCalled();
+    expectNoLocalProgress();
   });
 });
