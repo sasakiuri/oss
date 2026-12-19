@@ -328,6 +328,22 @@ describe('IrregularShotCaseService', () => {
     );
   });
 
+  it.each([{ incidentReportId: 'report' }, { resolutionCode: 'NO_SCORE_CHANGE' }] as const)(
+    'refuses partial resolution data on a note before writing %j',
+    async (props) => {
+      const { fixture, value } = await openCase();
+      await expect(
+        fixture.service.appendEntry({
+          caseId: value.id,
+          type: 'NOTE',
+          statement: 'Not resolved',
+          officialName: 'RO',
+          ...props,
+        }),
+      ).rejects.toThrow('A resolution requires a resolution code and Range Incident Report');
+      expect(fixture.repository.entries).toEqual([]);
+    },
+  );
   it('requires current IR and scoring-decision artifacts before resolving a score-affecting case', async () => {
     const { fixture, value } = await openCase();
 

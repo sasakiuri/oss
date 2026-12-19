@@ -231,7 +231,8 @@ export class IrregularShotCaseEntry {
   }): IrregularShotCaseEntry {
     if (!CASE_ENTRY_TYPES.includes(props.type)) throw new Error('Irregular shot entry type is invalid');
     const resolution = props.type === 'RESOLVED';
-    if (resolution !== Boolean(props.resolutionCode && props.incidentReportId)) {
+    const incidentReportId = optionalText(props.incidentReportId);
+    if (resolution !== Boolean(props.resolutionCode) || resolution !== Boolean(incidentReportId)) {
       throw new Error('A resolution requires a resolution code and Range Incident Report');
     }
     const decisionIds = [
@@ -249,7 +250,7 @@ export class IrregularShotCaseEntry {
       requiredText(props.officialName, 'officialName'),
       optionalText(props.ruleReference),
       props.resolutionCode ?? null,
-      optionalText(props.incidentReportId),
+      incidentReportId,
       decisionIds,
       validDate(props.occurredAt ?? new Date(), 'occurredAt'),
       validDate(props.recordedAt ?? new Date(), 'recordedAt'),
