@@ -53,8 +53,6 @@ vi.mock('@/renderer/presentation/hooks/usePortList', () => ({
   usePortList: vi.fn(() => defaultPortListResult),
 }));
 
-const mockSetSelectedDeviceId = vi.fn();
-const mockFetchDevices = vi.fn();
 const mockSelectDevice = vi.fn();
 
 const defaultDeviceListResult = {
@@ -68,11 +66,9 @@ const defaultDeviceListResult = {
     },
   ] as TargetDeviceDto[],
   selectedDeviceId: '',
-  setSelectedDeviceId: mockSetSelectedDeviceId,
   selectDevice: mockSelectDevice,
   isLoadingDevices: false,
   deviceError: null,
-  fetchDevices: mockFetchDevices,
 };
 
 vi.mock('@/renderer/presentation/hooks/useDeviceList', () => ({
@@ -559,11 +555,11 @@ describe('SettingsConnectionTab', () => {
   });
 
   describe('initialization on mount', () => {
-    it('fetchDevices is called with KOHTO on mount', async () => {
+    it('requests KOHTO devices on mount', async () => {
       render(<SettingsConnectionTab />);
 
       await waitFor(() => {
-        expect(mockFetchDevices).toHaveBeenCalledWith('KOHTO', expect.any(AbortSignal), true);
+        expect(mockUseDeviceList).toHaveBeenCalledWith('KOHTO');
       });
     });
 
@@ -586,7 +582,7 @@ describe('SettingsConnectionTab', () => {
       });
       expect(screen.getByTestId('selected-manufacturer')).toHaveTextContent('KOHTO');
       await waitFor(() => {
-        expect(mockSetSelectedDeviceId).toHaveBeenCalledWith('MT201');
+        expect(mockSelectDevice).toHaveBeenCalledWith('MT201');
       });
     });
 
@@ -611,7 +607,7 @@ describe('SettingsConnectionTab', () => {
         serialNumber: 'DEF456',
       });
       render(<SettingsConnectionTab />);
-      await waitFor(() => expect(mockSetSelectedDeviceId).toHaveBeenCalledWith('BPT216'));
+      await waitFor(() => expect(mockSelectDevice).toHaveBeenCalledWith('BPT216'));
       expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
     });
 
@@ -639,7 +635,7 @@ describe('SettingsConnectionTab', () => {
         expect(screen.getByTestId('selected-manufacturer')).toHaveTextContent('DISAG');
       });
       await waitFor(() => {
-        expect(mockSetSelectedDeviceId).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_RIFLE');
+        expect(mockSelectDevice).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_RIFLE');
       });
     });
 
@@ -834,8 +830,8 @@ describe('SettingsConnectionTab', () => {
       });
 
       // discipline is not restored from connectionSettings
+      expect(mockSelectDevice).toHaveBeenCalledWith('MT201');
       expect(useSessionStore.getState().discipline).toBeNull();
-      expect(mockSelectDevice).not.toHaveBeenCalled();
     });
 
     it('does not error when saved settings are empty', async () => {
@@ -852,8 +848,8 @@ describe('SettingsConnectionTab', () => {
 
       // portName is empty so setSelectedPort is not called (remains default)
       expect(screen.getByTestId('selected-port')).toHaveTextContent('');
-      // deviceId is undefined so setSelectedDeviceId is not called
-      expect(mockSetSelectedDeviceId).not.toHaveBeenCalled();
+      // deviceId is undefined so selectDevice is not called
+      expect(mockSelectDevice).not.toHaveBeenCalled();
     });
 
     it('does not error when getConnectionSettings fails', async () => {

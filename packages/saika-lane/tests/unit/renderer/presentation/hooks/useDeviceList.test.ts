@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDeviceList } from '@/renderer/presentation/hooks/useDeviceList';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { connectionService } from '@/renderer/services/connectionService';
-import type { TargetDeviceDto } from '@/shared/ipc/contracts';
+import type { TargetDeviceDto, TargetManufacturer } from '@/shared/ipc/contracts';
 
 vi.mock('@/renderer/services/connectionService', () => ({ connectionService: { getDevicesByManufacturer: vi.fn() } }));
 const custom: TargetDeviceDto = {
@@ -28,7 +28,7 @@ describe('useDeviceList', () => {
       useSessionStore.getState().setDiscipline(discipline);
       vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({ devices: [custom] });
       const { result } = renderHook(() => useDeviceList('CUSTOM'));
-      await act(() => result.current.fetchDevices('CUSTOM'));
+      await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
       expect(result.current.selectedDeviceId).toBe('CUSTOM');
       expect(useSessionStore.getState().discipline).toBe(discipline);
     },
@@ -48,7 +48,7 @@ describe('useDeviceList', () => {
       ],
     });
     const { result } = renderHook(() => useDeviceList('KOHTO'));
-    await act(() => result.current.fetchDevices('KOHTO'));
+    await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
     expect(result.current.selectedDeviceId).toBe('MT201');
     expect(useSessionStore.getState().discipline).toBe('RIFLE_300M');
   });
@@ -57,10 +57,13 @@ describe('useDeviceList', () => {
     vi.mocked(connectionService.getDevicesByManufacturer)
       .mockResolvedValueOnce({ devices: [custom] })
       .mockResolvedValue({ devices: [] });
-    const { result } = renderHook(() => useDeviceList('CUSTOM'));
-    await act(() => result.current.fetchDevices('CUSTOM'));
-    expect(result.current.selectedDeviceId).toBe('CUSTOM');
-    await act(() => result.current.fetchDevices('CUSTOM', undefined, true));
+    const { result, rerender } = renderHook((manufacturer: TargetManufacturer) => useDeviceList(manufacturer), {
+      initialProps: 'CUSTOM' as TargetManufacturer,
+    });
+    await waitFor(() => expect(result.current.selectedDeviceId).toBe('CUSTOM'));
+    act(() => result.current.selectDevice('CUSTOM'));
+    rerender('KOHTO');
+    await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
     expect(result.current.selectedDeviceId).toBe('');
     expect(result.current.deviceOptions).toEqual([]);
   });
@@ -78,7 +81,7 @@ describe('useDeviceList', () => {
     async function listed(devices: TargetDeviceDto[]) {
       vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({ devices });
       const { result } = renderHook(() => useDeviceList('KOHTO'));
-      await act(() => result.current.fetchDevices('KOHTO'));
+      await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
       return result;
     }
 
