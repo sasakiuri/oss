@@ -861,6 +861,52 @@ it('does not resurrect a removed remote screen when an earlier poll finishes lat
   }
 });
 
+it('does not reopen the display port when shutdown overlaps a local revocation', async () => {
+  const display = await start();
+  await pausePolling(display);
+  const endpoint = `http://127.0.0.1:${display.state.document.port}`;
+  const owner = { controllerId: 'old-controller', controllerGeneration: 1 };
+  await requestVista(
+    endpoint,
+    display.view().pairingSecret,
+    'POST',
+    '/vista/v1/display/register',
+    owner,
+    display.identity.sourceId,
+  );
+
+  let release!: () => void;
+  let saving!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writing = new Promise<void>((resolve) => {
+    saving = resolve;
+  });
+  const write = AtomicStore.prototype.write;
+  vi.spyOn(AtomicStore.prototype, 'write').mockImplementationOnce(async function (this: AtomicStore<unknown>, value) {
+    saving();
+    await gate;
+    return write.call(this, value);
+  });
+  const revoke = display.command({ type: 'revokeController' });
+  await writing;
+  const stop = display.stop();
+  release();
+  await Promise.all([revoke, stop]);
+  expect(display.view().endpoints).toEqual([]);
+  await expect(
+    requestVista(
+      endpoint,
+      display.view().pairingSecret,
+      'GET',
+      '/vista/v1/display/state',
+      undefined,
+      display.identity.sourceId,
+    ),
+  ).rejects.toThrow();
+});
+
 it.each([false, true])(
   'keeps replacement control after a local revocation overlaps remote release, duplicate=%s',
   async (duplicate) => {

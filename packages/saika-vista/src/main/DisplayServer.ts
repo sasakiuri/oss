@@ -44,8 +44,10 @@ export class DisplayServer {
   }
 
   async listen(): Promise<void> {
+    if (this.stopped) return;
+    let server: VistaServer;
     try {
-      this.server = await createVistaHost({
+      server = await createVistaHost({
         identity: this.identity,
         secret: () => this.state.document.secret,
         port: this.state.document.port,
@@ -59,13 +61,16 @@ export class DisplayServer {
       this.listenerError = `Display connections are unavailable on TCP port ${this.state.document.port}: ${messageOf(error)}. Resolve the port conflict or access restriction, then restart Vista.`;
       return;
     }
+    if (this.stopped) {
+      await server.close();
+      return;
+    }
+    this.server = server;
     try {
-      if (this.state.document.port !== this.server.port)
-        await this.state.transact((document) => ({ ...document, port: this.server!.port }));
+      if (this.state.document.port !== server.port)
+        await this.state.transact((document) => ({ ...document, port: server.port }));
     } catch (error) {
-      const failed = this.server;
-      this.server = null;
-      await failed.close();
+      if (this.server === server) await this.close();
       throw error;
     }
     this.listenerError = null;
@@ -74,7 +79,13 @@ export class DisplayServer {
   async stop(): Promise<void> {
     this.stopped = true;
     await this.releaseTask;
-    await this.server?.close();
+    await this.close();
+  }
+
+  private async close(): Promise<void> {
+    const server = this.server;
+    this.server = null;
+    await server?.close();
   }
 
   /**
@@ -83,8 +94,7 @@ export class DisplayServer {
    */
   async revoke(): Promise<void> {
     await this.releaseTask;
-    await this.server?.close();
-    this.server = null;
+    await this.close();
     try {
       await this.state.transact(withoutController);
     } finally {
@@ -119,10 +129,9 @@ export class DisplayServer {
       this.releaseTask = persisted
         .then(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
         .then(async () => {
-          await this.server?.close();
-          this.server = null;
+          await this.close();
           await this.state.transact(withoutController);
-          if (!this.stopped) await this.listen();
+          await this.listen();
         })
         .catch((error) => {
           this.listenerError = messageOf(error);
