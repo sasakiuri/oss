@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import yaml from "js-yaml";
+
+const apps = ["lane", "director", "vista"];
+const binaries = ["*.exe", "*.zip", "*.AppImage", "*.deb"];
+const stable = {
+  lane: ["latest*.yml", "alpha*.yml", "beta*.yml", "rc*.yml", "*.blockmap"],
+  director: ["director-*.yml", "*.blockmap"],
+  vista: ["vista-*.yml", "*.blockmap"],
+};
+const canary = { lane: ["latest*.yml", "*.blockmap"], director: [], vista: [] };
+
+function jobs(channel) {
+  const path = new URL(`../.github/workflows/${channel}.yml`, import.meta.url);
+  return yaml.load(readFileSync(path, "utf8")).jobs;
+}
+function paths(value) {
+  return value.trim().split("\n");
+}
+for (const [channel, metadata] of Object.entries({ release: stable, canary })) {
+  test(`${channel} includes the expected installers and update files in order`, () => {
+    const workflow = jobs(channel);
+    const build = workflow.build.steps;
+    const uploads = build.filter(({ uses }) =>
+      uses?.startsWith("actions/upload-artifact@"),
+    );
+    assert.equal(uploads.length, apps.length);
+    const source = (name, pattern) =>
+      `packages/saika-${name}/release/${pattern}`;
+    apps.forEach((name, index) => {
+      assert.equal(
+        uploads[index].with.name,
+        channel + "-" + name + "-${{ matrix.os }}",
+      );
+      assert.deepEqual(
+        paths(uploads[index].with.path),
+        [...binaries, ...metadata[name]].map((pattern) =>
+          source(name, pattern),
+        ),
+      );
+    });
+    const attest = build.find(
+      (step) => step.name === "Attest build provenance",
+    );
+    if (channel === "release") {
+      assert.deepEqual(
+        paths(attest.with["subject-path"]),
+        apps.flatMap((name) =>
+          binaries.map((pattern) => source(name, pattern)),
+        ),
+      );
+    } else assert.equal(attest, undefined);
+    const publish = workflow["create-release"].steps.find(
+      (step) => step.name === "Create GitHub Release",
+    );
+    assert.deepEqual(paths(publish.with.files), [
+      ...[...binaries, ...metadata.lane].map(
+        (pattern) => "artifacts/lane/" + pattern,
+      ),
+      ...binaries.flatMap((pattern) => [
+        "artifacts/director/" + pattern,
+        "artifacts/vista/" + pattern,
+      ]),
+      ...metadata.director.map((pattern) => "artifacts/director/" + pattern),
+      ...metadata.vista.map((pattern) => "artifacts/vista/" + pattern),
+      ...(channel === "release" ? ["artifacts/SHA256SUMS.txt"] : []),
+    ]);
+  });
+}
+
+test("checksums use basenames and application then format order, skipping absent formats", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "saika-checksums-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const step = jobs("release")["create-release"].steps.find(
+    (step) => step.name === "Generate checksums",
+  );
+  const run = () =>
+    spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, ...step.env },
+    });
+  const expected = [];
+  for (const [name, files] of Object.entries({
+    lane: ["same.exe", "one.zip", "a.deb"],
+    director: ["same.exe", "two.AppImage"],
+    vista: ["a file.zip"],
+  })) {
+    const directory = join(root, "artifacts", name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "latest.yml"), "metadata");
+    writeFileSync(join(directory, "extra.blockmap"), "blockmap");
+    for (const file of files) {
+      const bytes = name + file;
+      writeFileSync(join(directory, file), bytes);
+      expected.push(
+        createHash("sha256").update(bytes).digest("hex") + "  " + file,
+      );
+    }
+  }
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    readFileSync(join(root, "artifacts/SHA256SUMS.txt"), "utf8"),
+    expected.join("\n") + "\n",
+  );
+  rmSync(join(root, "artifacts/vista/a file.zip"));
+  const missing = run();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /No Saika Vista release artifacts found/);
+});
