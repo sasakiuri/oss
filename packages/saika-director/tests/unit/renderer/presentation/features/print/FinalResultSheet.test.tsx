@@ -115,3 +115,42 @@ it('aligns every Final column with shot pairs, adjusted series and elimination',
   expect(texts('tbody .col-stage2-cumulative.after-elimination')).toHaveLength(5);
   expect(texts('tbody .col-remarks')).toEqual(['E14']);
 });
+
+it.each(['AR60_FINAL', 'AP60_FINAL', 'BR60S_FINAL', 'BP60_FINAL'])(
+  'counts both adjusted singles in every printed pair for %s',
+  (eventType) => {
+    const { container } = render(
+      <FinalResultSheet
+        championship={{ name: 'Cup', date: 'August 29, 2026', venue: 'Range' }}
+        event={{ name: 'Final', eventType }}
+        results={[
+          {
+            rank: 1,
+            firingPointNumber: 1,
+            playerName: 'Athlete',
+            affiliation: 'Club',
+            remarks: '',
+            stage1Shots: Array.from({ length: 10 }, () => 10),
+            stage1Total: 100,
+            stage2Shots: Array.from({ length: 14 }, () => 10),
+            stage2Total: 139,
+            totalScore: 239,
+            seriesShotCounts: [5, 5, ...Array.from({ length: 14 }, () => 1)],
+            seriesScores: [50, 50, 10, 9, ...Array.from({ length: 12 }, () => 10)],
+          },
+        ]}
+      />,
+    );
+    expect(Array.from(container.querySelectorAll('tbody .cumulative-cell'), (cell) => cell.textContent)).toEqual([
+      '50.0',
+      '100.0',
+      '119.0',
+      '139.0',
+      '159.0',
+      '179.0',
+      '199.0',
+      '219.0',
+      '239.0',
+    ]);
+  },
+);
