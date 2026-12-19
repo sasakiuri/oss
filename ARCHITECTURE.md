@@ -470,8 +470,10 @@ that chain awaits, from the result readers and `EventDefinitionReader` to the bo
 so result boards, Results Book sources, Vista snapshots and the publication and
 declaration status built from one read describe the same revision without re-reading.
 The Results Book needs only the recorded revision and approval. A board,
-a printable list or a status query uses the same verification and holds, then
-reads the journal or declaration once for the full status in that transaction.
+a printable list or a status query uses `ResultListStateReader.withSnapshot` to
+read the verification, holds and journal or declaration in that transaction.
+The publication status query reads the journal first. A relay printout also
+ranks the relay within the same snapshot.
 Reading the effective review settings skips the policy editor's permission check.
 A printed Qualification results list takes its results and the certification beneath
 them from `PrintableResultLists`, which reads them with that state in one transaction.
