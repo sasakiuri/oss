@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef } from 'react';
 
-import type { AppState, NodeState, ScreenConfig, ScreenStatus } from '../../shared/model';
-import { editorSummary, VIEW_LABEL } from '../viewModel';
+import {
+  EDITOR_VIEWS,
+  SCREEN_VIEWS,
+  type AppState,
+  type NodeState,
+  type ScreenConfig,
+  type ScreenStatus,
+} from '../../shared/model';
+import { editorSummary } from '../viewModel';
 
 import { ConfirmationDetails, DisplayStatus } from './DisplayConfirmation';
 import { ScreenActions } from './ScreenActions';
@@ -126,7 +133,7 @@ export function ScreenEditor({
             </label>
           </div>
           <div className="view-selector" role="group" aria-label="Display view">
-            {(['targets', 'focus', 'ranking', 'final'] as const).map((view) => (
+            {EDITOR_VIEWS.map((view) => (
               <button
                 key={view}
                 type="button"
@@ -134,7 +141,7 @@ export function ScreenEditor({
                 aria-pressed={draft.view === view}
                 onClick={() => change({ view, page: 0 })}
               >
-                {VIEW_LABEL[view]}
+                {SCREEN_VIEWS[view].label}
               </button>
             ))}
           </div>

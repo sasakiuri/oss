@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type { VistaCatalog, VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 
-import { findEntry, sameSubject, type ScreenConfig, type SnapshotEntry, type SubjectRef } from '../shared/model';
+import {
+  findEntry,
+  sameSubject,
+  SCREEN_VIEWS,
+  type ScreenConfig,
+  type SnapshotEntry,
+  type SubjectRef,
+} from '../shared/model';
 
 /** Subjects a screen can resume from standby: those with current data or a finished result. */
 export function resumableSubjects(entries: SnapshotEntry[]): SubjectRef[] {
@@ -45,7 +52,7 @@ export function assertSelectable(
     sourceIdentities.find((identity) => identity.sourceId === id)?.kind;
   const permitsDirectorSelection = (id?: string) =>
     kindOf(id) === 'director' || (kindOf(id) === undefined && preservesSubjects);
-  if (config.view === 'ranking' || config.view === 'final') {
+  if (SCREEN_VIEWS[config.view].directorSubject) {
     if (config.selections.length !== 1 || !permitsDirectorSelection(config.selections[0]?.sourceId))
       throw new Error('Rankings and final summaries require one Director subject');
   }

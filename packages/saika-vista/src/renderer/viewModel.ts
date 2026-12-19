@@ -4,6 +4,7 @@ import type { VistaDefinition, VistaParticipant, VistaSnapshot } from '@sasakiur
 import {
   findEntry,
   sameSubject,
+  SCREEN_VIEWS,
   SHOWN_LIVE_DATA_MAX_AGE_MS,
   type AppState,
   type ScreenConfig,
@@ -19,12 +20,6 @@ export const stateLabel: Record<SnapshotEntry['state'], string> = {
   missing: 'Waiting for data',
   unsupported: 'Display unavailable',
   syncing: 'Synchronizing',
-};
-export const VIEW_LABEL: Record<ScreenConfig['view'], string> = {
-  targets: 'Target grid',
-  focus: 'Athlete focus',
-  ranking: 'Ranking',
-  final: 'Final',
 };
 /** Whether the audience window acknowledged the current revision and the OS still lists its monitor. */
 export function renderConfirmed(status: ScreenStatus): boolean {
@@ -92,7 +87,7 @@ export function editorSummary(
   count: number | null;
   pages: number | null;
 } {
-  const rankView = draft.view === 'ranking' || draft.view === 'final';
+  const rankView = SCREEN_VIEWS[draft.view].directorSubject;
   const only = draft.selections.length === 1 ? draft.selections[0] : undefined;
   const savedFirst = saved?.selections[0];
   const rankAllowed =
@@ -118,7 +113,8 @@ export function editorSummary(
       : draft.selections.some((selection) => !selection.participantIds.length && !findEntry(state.snapshots, selection))
         ? null
         : selectedSlots(draft, state.snapshots).length;
-  const pages = count === null ? null : Math.max(1, Math.ceil(count / (draft.view === 'focus' ? 1 : draft.slots)));
+  const pages =
+    count === null ? null : Math.max(1, Math.ceil(count / (SCREEN_VIEWS[draft.view].singleSlot ? 1 : draft.slots)));
   return { rankView, rankAllowed, valid, resultRows, count, pages };
 }
 export function filteredShots(participant: VistaParticipant, config: ScreenConfig): VistaParticipant['shots'] {
@@ -140,7 +136,7 @@ export function pageAt(
   total: number,
   elapsedMs: number,
 ): { page: number; pages: number; start: number; slots: number } {
-  const slots = config.view === 'focus' ? 1 : Math.max(1, config.slots);
+  const slots = SCREEN_VIEWS[config.view].singleSlot ? 1 : Math.max(1, config.slots);
   const pages = Math.max(1, Math.ceil(total / slots));
   const advances = config.autoRotate ? Math.floor(Math.max(0, elapsedMs) / (config.pageSeconds * 1000)) : 0;
   const page = (config.page + advances) % pages;

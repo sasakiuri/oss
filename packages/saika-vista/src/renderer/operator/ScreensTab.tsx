@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { AppState, NodeState, ScreenConfig, ScreenStatus } from '../../shared/model';
-import { defaultConfig, renderConfirmed, VIEW_LABEL } from '../viewModel';
+import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenConfig, type ScreenStatus } from '../../shared/model';
+import { defaultConfig, renderConfirmed } from '../viewModel';
 
 import { RenderStatus } from './DisplayConfirmation';
 import { ScreenEditor } from './ScreenEditor';
@@ -130,7 +130,7 @@ export function ScreensTab({
                           {node.monitors.find((monitor) => monitor.id === screen.config.monitorId)?.name ||
                             'Disconnected monitor'}
                           {' · '}
-                          {screen.config.standby ? 'Standby' : VIEW_LABEL[screen.config.view]} ·{' '}
+                          {screen.config.standby ? 'Standby' : SCREEN_VIEWS[screen.config.view].label} ·{' '}
                           {screen.config.selections.length}{' '}
                           {screen.config.selections.length === 1 ? 'source' : 'sources'}
                         </p>
