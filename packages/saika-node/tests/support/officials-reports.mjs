@@ -115,6 +115,11 @@ export async function verifyOfficialsReports({
     generated.push({ id, cut, cutDigest, raw, actor, artifactDigest: report.artifactDigest });
   }
   const [technical, jury, incidentReport, appeals] = generated;
+  // The reports cover different parts of the same hearing history.
+  assert.deepEqual(
+    generated.map(({ cut }) => cut.cases.length),
+    [2, 9, 1, 6],
+  );
   const recordedIncident = incidentReport.cut.cases.find((item) => item.caseId === incidentId);
   assert.deepEqual(recordedIncident.scope, incidentFiling.scope);
   assert.equal(recordedIncident.incident.facts, incidentFiling.facts);
