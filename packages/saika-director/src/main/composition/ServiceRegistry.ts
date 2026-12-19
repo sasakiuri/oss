@@ -2,7 +2,8 @@
  * Each module receives only the ServiceRegistry entries listed in its deps array. Composition builds the registry
  * from its factories; modules import this type only.
  */
-import type { TeamRosterRequestService } from '@/main/modules/adjudication-cases';
+import type { IPostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control';
+import type { IAdjudicationCaseRepository, TeamRosterRequestService } from '@/main/modules/adjudication-cases';
 import type Database from 'better-sqlite3';
 
 import type { AppConfigService } from '@/main/infrastructure/config/AppConfigService';
@@ -26,7 +27,10 @@ import type {
   EstBackupResultCheckService,
   EstBackupVerificationService,
 } from '@/main/modules/est-backup-verification';
-import type { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
+import type {
+  EstChampionshipInspectionService,
+  EstInspectionStartService,
+} from '@/main/modules/est-championship-inspections';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { EvidenceFileService, IEventEvidenceOriginals } from '@/main/modules/evidence-files';
 import type { MqttRuntimeOptions } from '@/main/modules/mqtt';
@@ -111,6 +115,9 @@ export interface DirectorRuntimeOptions {
 // ---------------------------------------------------------------------------
 
 export interface ServiceRegistry {
+  readonly equipmentChecks: IPostCompetitionEquipmentCheckRepository;
+  readonly adjudicationCases: IAdjudicationCaseRepository;
+  readonly estInspectionService: EstChampionshipInspectionService;
   readonly estInspectionStartService: EstInspectionStartService;
   readonly competitionStartReadiness: ICompetitionStartReadiness;
   readonly relayReadinessService: RelayReadinessService;

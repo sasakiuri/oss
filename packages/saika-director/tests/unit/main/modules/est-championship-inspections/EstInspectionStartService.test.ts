@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   EstChampionshipInspectionService,
+  IssfEstChampionshipInspectionPolicy,
   EstInspectionStartService,
 } from '@/main/modules/est-championship-inspections';
 import { SqliteEstInspectionStartSettingsRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstInspectionStartSettingsRepository';
@@ -34,8 +35,9 @@ describe('EST inspection start checks', () => {
       'Range',
     );
     const inspections = new SqliteEstChampionshipInspectionRepository(db);
-    ledger = new EstChampionshipInspectionService(inspections);
-    service = new EstInspectionStartService(new SqliteEstInspectionStartSettingsRepository(db), inspections);
+    const policy = new IssfEstChampionshipInspectionPolicy();
+    ledger = new EstChampionshipInspectionService(inspections, policy);
+    service = new EstInspectionStartService(new SqliteEstInspectionStartSettingsRepository(db), inspections, policy);
     guard = new CompetitionStartReadiness([service]);
   });
   afterEach(() => db.close());
@@ -70,6 +72,7 @@ describe('EST inspection start checks', () => {
       new EstInspectionStartService(
         new SqliteEstInspectionStartSettingsRepository(db),
         new SqliteEstChampionshipInspectionRepository(db),
+        new IssfEstChampionshipInspectionPolicy(),
       ).getSettings(scope.competitionId),
     ).toEqual(settings);
     const revised = await plan();

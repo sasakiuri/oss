@@ -1,7 +1,10 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { EstChampionshipInspectionService } from '@/main/modules/est-championship-inspections';
+import {
+  IssfEstChampionshipInspectionPolicy,
+  EstChampionshipInspectionService,
+} from '@/main/modules/est-championship-inspections';
 import { SqliteEstChampionshipInspectionRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstChampionshipInspectionRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
@@ -19,7 +22,10 @@ describe('EstChampionshipInspectionService', () => {
     database
       .prepare('INSERT INTO championships (id, name, date, venue) VALUES (?, ?, ?, ?)')
       .run(CHAMPIONSHIP_ID, 'ISSF Championship', '2026-09-02', 'Range A');
-    return new EstChampionshipInspectionService(new SqliteEstChampionshipInspectionRepository(database));
+    return new EstChampionshipInspectionService(
+      new SqliteEstChampionshipInspectionRepository(database),
+      new IssfEstChampionshipInspectionPolicy(),
+    );
   }
 
   it('requires a current pass for every target under named Technical Delegate supervision', async () => {

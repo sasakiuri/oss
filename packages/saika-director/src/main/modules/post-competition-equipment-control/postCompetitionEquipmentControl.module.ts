@@ -3,14 +3,13 @@ import { postCompetitionEquipmentControlContract } from '@/shared/ipc/contracts'
 
 import { PostCompetitionEquipmentControlService } from './application/PostCompetitionEquipmentControlService';
 import { ChampionshipEquipmentControlSubjectSource } from './infra/ChampionshipEquipmentControlSubjectSource';
-import { SqlitePostCompetitionEquipmentCheckRepository } from './infra/SqlitePostCompetitionEquipmentCheckRepository';
 
 export const postCompetitionEquipmentControlModule = defineModule({
   name: 'postCompetitionEquipmentControl',
-  deps: ['database', 'ipcRouter', 'championshipRecordReader'],
-  register({ database, ipcRouter, championshipRecordReader }) {
+  deps: ['equipmentChecks', 'ipcRouter', 'championshipRecordReader'],
+  register({ equipmentChecks, ipcRouter, championshipRecordReader }) {
     const service = new PostCompetitionEquipmentControlService(
-      new SqlitePostCompetitionEquipmentCheckRepository(database),
+      equipmentChecks,
       new ChampionshipEquipmentControlSubjectSource(championshipRecordReader),
     );
     ipcRouter.register(postCompetitionEquipmentControlContract, {
