@@ -12,12 +12,14 @@ import { inferShootOffShotsPerLane } from './FinalOperationShootOffFormat';
 export type FinalOperationStepStatus =
   'PENDING' | 'AWAITING_CONFIRMATION' | 'AWAITING_EXECUTION' | 'COMPLETED' | 'SKIPPED';
 
+type ExecutionResult = Extract<FinalOperationEntry, { readonly entryType: 'EXECUTION_RESULT' }>;
+
 export interface FinalOperationStepProjection {
   readonly step: RuleCommandScriptStep;
   readonly status: FinalOperationStepStatus;
   readonly confirmationEntryId: string | null;
   readonly eligibleLaneIds: readonly string[];
-  readonly executionAttempts: readonly FinalOperationEntry[];
+  readonly executionAttempts: readonly ExecutionResult[];
   readonly scheduledFor: string | null;
 }
 
@@ -79,7 +81,7 @@ export function projectFinalOperation(
     const branchCurrent = findCurrent(branchSteps);
     const shootOff: FinalOperationShootOffProjection = {
       iteration: activeShootOffStart.iteration,
-      checkpointStepId: activeShootOffStart.stepId!,
+      checkpointStepId: activeShootOffStart.stepId,
       eligibleLaneIds: activeShootOffStart.eligibleLaneIds,
       units: normalizeShootOffUnits(activeShootOffStart.eligibleLaneIds, activeShootOffStart.metadata?.units),
       shotsPerLane: activeShootOffStart.metadata?.shotsPerLane ?? inferShootOffShotsPerLane(run.script.shootOff),
@@ -149,7 +151,8 @@ function projectSteps(
     }
 
     const executionAttempts = entries.filter(
-      (entry) => entry.entryType === 'EXECUTION_RESULT' && entry.confirmationEntryId === confirmation.id,
+      (entry): entry is ExecutionResult =>
+        entry.entryType === 'EXECUTION_RESULT' && entry.confirmationEntryId === confirmation.id,
     );
     if (!executionAttempts.some((entry) => entry.executionStatus === 'DONE')) {
       blocked = true;
