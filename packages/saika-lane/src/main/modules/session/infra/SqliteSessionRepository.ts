@@ -25,13 +25,13 @@ interface SessionRow {
 
 /** Stores sessions and shots in SQLite. A session leaves out the stored shots an official decision annulled. */
 export class SqliteSessionRepository implements ISessionRepository {
-  private readonly stmtUpsertSession: Database.Statement;
-  private readonly stmtSelectSession: Database.Statement;
-  private readonly stmtSelectAllSessions: Database.Statement;
-  private readonly stmtDeleteSession: Database.Statement;
-  private readonly stmtFindActiveSession: Database.Statement;
-  private readonly stmtUpsertResetEpoch: Database.Statement;
-  private readonly stmtReadResetEpoch: Database.Statement;
+  private readonly stmtUpsertSession: Database.Statement<[SessionRow]>;
+  private readonly stmtSelectSession: Database.Statement<[string], SessionRow>;
+  private readonly stmtSelectAllSessions: Database.Statement<[], SessionRow>;
+  private readonly stmtDeleteSession: Database.Statement<[string]>;
+  private readonly stmtFindActiveSession: Database.Statement<[], SessionRow>;
+  private readonly stmtUpsertResetEpoch: Database.Statement<[sessionId: string, epoch: string]>;
+  private readonly stmtReadResetEpoch: Database.Statement<[string], { epoch: string }>;
   private readonly shots: SqliteShotTable;
 
   constructor(
@@ -90,7 +90,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   async readResetEpoch(sessionId: string): Promise<string | null> {
     return withRepositoryErrorHandling(
       async () => {
-        const row = this.stmtReadResetEpoch.get(sessionId) as { epoch: string } | undefined;
+        const row = this.stmtReadResetEpoch.get(sessionId);
         return row?.epoch ?? null;
       },
       'REPOSITORY_ERROR',
@@ -156,7 +156,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   async findById(id: string): Promise<Session | null> {
     return withRepositoryErrorHandling(
       async () => {
-        const sessionRow = this.stmtSelectSession.get(id) as SessionRow | undefined;
+        const sessionRow = this.stmtSelectSession.get(id);
 
         if (!sessionRow) {
           return null;
@@ -172,7 +172,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   async findAll(): Promise<Session[]> {
     return withRepositoryErrorHandling(
       async () => {
-        const sessionRows = this.stmtSelectAllSessions.all() as SessionRow[];
+        const sessionRows = this.stmtSelectAllSessions.all();
         return sessionRows.map((row) => this.reconstructSession(row));
       },
       'REPOSITORY_ERROR',
@@ -194,7 +194,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   async findActive(): Promise<Session | null> {
     return withRepositoryErrorHandling(
       async () => {
-        const sessionRow = this.stmtFindActiveSession.get() as SessionRow | undefined;
+        const sessionRow = this.stmtFindActiveSession.get();
 
         if (!sessionRow) {
           return null;
