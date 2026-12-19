@@ -156,6 +156,24 @@ describe('ReserveLaneTransferPanel', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^The transfer is already retired$/));
   });
 
+  it('allows cancellation to finish but never offers completion after source cancellation', async () => {
+    workspace.mockResolvedValue(
+      ok([
+        {
+          request,
+          bundle,
+          entries: [{ operation: 'SOURCE_PREPARED' }, { operation: 'SOURCE_CANCELLED' }, { operation: 'FAILED' }],
+        },
+      ]),
+    );
+    renderOpen();
+    const retry = await screen.findByRole('button', { name: /Cancel preparation/ });
+    identifyOfficial();
+    expect(retry).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Complete or retry transfer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /confirm the athlete/ })).not.toBeInTheDocument();
+  });
+
   it('shows a failed completion as the response message, the response fallback or the command fallback', async () => {
     workspace.mockResolvedValue(ok([{ request, entries: [{ operation: 'SOURCE_PREPARED' }], bundle }]));
     complete.mockResolvedValue(fail('The snapshot digest changed'));

@@ -105,6 +105,7 @@ export function ReserveLaneTransferPanel({
           </form>
           {workspace.map(({ request: saved, bundle, entries }) => {
             const cancelled = entries.some((entry) => entry.operation === 'CANCELLED');
+            const sourceCancelled = entries.some((entry) => entry.operation === 'SOURCE_CANCELLED');
             const retireAttempted = entries.some((entry) => entry.operation === 'SOURCE_RETIRED');
             const complete = entries.some((entry) => entry.operation === 'TARGET_ACTIVE');
             const resumed = entries.some((entry) => entry.operation === 'RESUMED');
@@ -149,7 +150,7 @@ export function ReserveLaneTransferPanel({
                       {bundle.summary.athleteName} · {bundle.summary.matchShots} MATCH shots ·{' '}
                       {bundle.summary.totalScoreX10 / 10} points · {bundle.summary.remainingSeconds}s remaining
                     </p>
-                    {!complete && (
+                    {!complete && !sourceCancelled && (
                       <>
                         <label className="block">
                           <input
