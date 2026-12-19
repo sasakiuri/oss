@@ -1,3 +1,4 @@
+import { relayQueries } from './relayQueries';
 // SPDX-License-Identifier: MIT
 import { filingFor } from '../../../../../helpers/eventDefinitions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,7 +78,7 @@ describe('PublishMqttResultsHandler', () => {
   let competitionTypeRegistry: CompetitionTypeRegistry;
   let eventType: string;
   let events: Pick<IEventDefinitionReader, 'find'>;
-  let queryBusExecute: ReturnType<typeof vi.fn>;
+  let queryBus: ReturnType<typeof relayQueries>;
 
   beforeEach(() => {
     repository = {
@@ -91,28 +92,23 @@ describe('PublishMqttResultsHandler', () => {
       recordSourceHold: vi.fn(),
       transaction: vi.fn((file) => file()),
     };
-    queryBusExecute = vi.fn(async (token: { name: string }) => {
-      if (token.name === GetFiringPointAssignmentsByRelayToken.name) {
-        return [
-          {
-            firingPointNumber: 1,
-            participantId: PARTICIPANT_ID,
-            playerName: 'Canonical Athlete',
-            familyName: 'Athlete',
-            affiliation: 'Canonical Team',
-          },
-          {
-            firingPointNumber: 2,
-            participantId: SECOND_PARTICIPANT_ID,
-            playerName: 'Second Athlete',
-            familyName: 'Athlete',
-            affiliation: 'Second Team',
-          },
-        ];
-      }
-      throw new Error(`Unexpected query: ${token.name}`);
-    });
-    const queryBus = { execute: queryBusExecute };
+    queryBus = relayQueries([
+      {
+        firingPointNumber: 1,
+        participantId: PARTICIPANT_ID,
+        playerName: 'Canonical Athlete',
+        familyName: 'Athlete',
+        affiliation: 'Canonical Team',
+      },
+      {
+        firingPointNumber: 2,
+        participantId: SECOND_PARTICIPANT_ID,
+        playerName: 'Second Athlete',
+        familyName: 'Athlete',
+        affiliation: 'Second Team',
+      },
+    ]);
+    vi.spyOn(queryBus, 'execute');
     competitionTypeRegistry = new CompetitionTypeRegistry();
     competitionTypeRegistry.registerStrategy(new IssfStandardStrategy());
     competitionTypeRegistry.register(BR60S);
@@ -123,7 +119,7 @@ describe('PublishMqttResultsHandler', () => {
       events,
       'qualification',
       new PublishMqttResultsHandler(
-        queryBus as never,
+        queryBus,
         repository,
         { findByCompetition: () => [] },
         noReviews,
@@ -156,7 +152,7 @@ describe('PublishMqttResultsHandler', () => {
       events,
       'qualification',
       new PublishMqttResultsHandler(
-        { execute: queryBusExecute } as never,
+        queryBus,
         repository,
         { findByCompetition: () => archived } as never,
         noReviews,
@@ -189,7 +185,7 @@ describe('PublishMqttResultsHandler', () => {
       events,
       'qualification',
       new PublishMqttResultsHandler(
-        { execute: queryBusExecute } as never,
+        queryBus,
         repository,
         {
           findByCompetition: () => {
@@ -212,6 +208,20 @@ describe('PublishMqttResultsHandler', () => {
       savedCount: 0,
       errors: ['SQLITE_IOERR: disk I/O error'],
     });
+  });
+
+  it('does not replace results when the assignment query fails', async () => {
+    vi.mocked(queryBus.execute).mockRejectedValueOnce(new Error('Assignments could not be read'));
+    await expect(
+      handler.execute({
+        competitionId: COMPETITION_ID,
+        competitionTypeId: 'BR60S',
+        eventId: EVENT_ID,
+        relayNumber: 2,
+        lanes: [createLaneResultData()],
+      }),
+    ).rejects.toThrow('Assignments could not be read');
+    expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
   });
 
   it('refuses a completed original from a different entrant before the first result is filed', async () => {
@@ -534,7 +544,8 @@ describe('PublishMqttResultsHandler', () => {
       savedCount: 0,
       errors: [expect.stringContaining(`Participant ${staleParticipantId} on Lane ${LANE_ID} is not assigned`)],
     });
-    expect(queryBusExecute).toHaveBeenCalledWith(GetFiringPointAssignmentsByRelayToken, {
+    expect(queryBus.execute).toHaveBeenCalledTimes(1);
+    expect(queryBus.execute).toHaveBeenCalledWith(GetFiringPointAssignmentsByRelayToken, {
       eventId: EVENT_ID,
       relayNumber: 2,
     });
