@@ -62,7 +62,7 @@ export function useMixedTeamTimeouts(competitionId: string) {
       const response = await mixedTeamTimeoutsService.start({
         competitionId,
         requestingTeamId,
-        courtesyTeamIds: [...courtesyTeamIds],
+        courtesyTeamIds: [...courtesyTeamIds].filter((teamId) => teamId !== requestingTeamId),
         requestedByRole,
         requestedByName: requestedByName.trim(),
         afterShot,
