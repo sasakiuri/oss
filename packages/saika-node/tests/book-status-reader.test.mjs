@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
+import { readSnapshot, readUpdate } from '../src/book-status-reader.mjs';
 import { BookStatusView } from '../src/client/book-status-view.mjs';
 
 function publication(individual) {
@@ -89,4 +90,36 @@ for (const individual of [false, true])
     assert.equal(text('publication'), 'WITHDRAWN');
     frame({ ...view.heartbeat(), highWatermark: '0' });
     assert.equal(text('connection'), 'Revision missing · rechecking the publication register');
+  });
+
+for (const individual of [false, true])
+  test(`publication reader rejects inconsistent revisions and accepts changing freshness (individual=${individual})`, () => {
+    const { bookId, view, viewId } = publication(individual);
+    const target = { bookId, viewId };
+    const snapshot = view.snapshot();
+    const current = readSnapshot(target, snapshot);
+    assert.throws(() => readSnapshot({ ...target, bookId: randomUUID() }, snapshot));
+    assert.throws(() => readSnapshot({ ...target, viewId: randomUUID() }, snapshot));
+    assert.equal(readUpdate(target, current, view.heartbeat()), current);
+    const stale = view.update(null);
+    assert.throws(() => readUpdate(target, current, { ...stale, generation: randomUUID() }));
+    assert.throws(() => readUpdate(target, current, { ...stale, toCursor: '2' }));
+    assert.throws(() => readUpdate(target, current, view.heartbeat()));
+    const next = readUpdate(target, current, stale);
+    assert.equal(next.freshness, 'STALE');
+    assert.throws(() => readUpdate(target, next, stale));
+    const withdrawal = view.update(withdrawn);
+    function altered(patch) {
+      const delta = structuredClone(withdrawal);
+      Object.assign(delta.changes[0].data, patch);
+      return () => readUpdate(target, next, delta);
+    }
+    assert.throws(altered({ publicationRevision: '1' }));
+    assert.throws(altered({ publicationRevision: '1', currentPublicationStatus: 'CURRENT' }));
+    assert.throws(altered({ publicationRevision: '0' }));
+    if (individual) assert.throws(altered({ attempt: current.attempt }));
+    const last = readUpdate(target, next, withdrawal);
+    assert.equal(last.currentPublicationStatus, 'WITHDRAWN');
+    assert.equal(last.freshness, 'LIVE');
+    if (individual) assert.equal(last.attempt.totalScore, null);
   });
