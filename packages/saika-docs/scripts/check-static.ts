@@ -25,10 +25,10 @@ for (const page of html) {
   for (const node of document.querySelectorAll('a[href],script[src],img[src],link[rel=stylesheet]')) {
     const href = node.getAttribute('href') ?? node.getAttribute('src') ?? '';
     if (!href.startsWith('/') || href.startsWith('//')) continue;
-    const clean = decodeURIComponent(href.split(/[?#]/)[0] ?? '').replace(
-      new RegExp(`^${publicEnv.NEXT_PUBLIC_BASE_PATH}(?=/|$)`),
-      '',
-    );
+    const pathname = decodeURIComponent(href.split(/[?#]/)[0] ?? '');
+    const base = publicEnv.NEXT_PUBLIC_BASE_PATH;
+    assert(!base || pathname.startsWith(base + '/'), `${file}: outside base path ${href}`);
+    const clean = pathname.slice(base.length);
     const target = path.join('out', clean);
     assert(!path.relative('out', target).startsWith('..'), `${file}: escaped export root`);
     try {
