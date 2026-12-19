@@ -773,14 +773,13 @@ export function useDirectorVistaFixture() {
       ['SOURCE_PREPARED', prepared],
       ['TARGET_ACTIVE', active],
     ] as const)
-      if (detail !== null)
-        transfers.append({
-          id: randomUUID(),
-          transferId: bundle.request.id,
-          operation,
-          recordedAt: publishedAt,
-          detail,
-        });
+      if (detail !== null) {
+        // This fixture can intentionally store incomplete historical evidence.
+        const entry = { id: randomUUID(), transferId: bundle.request.id, operation, recordedAt: publishedAt, detail };
+        db.prepare(
+          'INSERT INTO reserve_lane_transfer_events (id, transfer_id, operation, entry_json) VALUES (?, ?, ?, ?)',
+        ).run(entry.id, entry.transferId, operation, JSON.stringify(entry));
+      }
   }
 
   return {

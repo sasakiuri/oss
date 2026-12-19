@@ -1,28 +1,32 @@
 // SPDX-License-Identifier: MIT
-import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
+import type { ReserveTransferGrant } from './IReserveTransferTransport';
+import type {
+  ReserveLaneTransferBundle,
+  ReserveLaneTransferRequest,
+} from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 
 /**
  * The journal of a transfer: each completed step once, and ATTEMPTED and FAILED for every try. A transfer is
  * settled once its target is active or it is cancelled.
  */
-export type ReserveTransferOperation =
-  | 'SOURCE_PREPARED'
-  | 'TARGET_STAGED'
-  | 'SOURCE_RETIRED'
-  | 'TARGET_ACTIVE'
-  | 'RESUME_AUTHORIZED'
-  | 'RESUMED'
-  | 'MATCH_RESUMED'
-  | 'SOURCE_CANCELLED'
-  | 'TARGET_CANCELLED'
-  | 'CANCELLED'
-  | 'ATTEMPTED'
-  | 'FAILED';
+export type BundleOperation =
+  'SOURCE_PREPARED' | 'TARGET_STAGED' | 'SOURCE_RETIRED' | 'TARGET_ACTIVE' | 'SOURCE_CANCELLED' | 'TARGET_CANCELLED';
+export type ResumeOperation = 'RESUMED' | 'MATCH_RESUMED';
+type TransferStep = BundleOperation | ResumeOperation;
 
+export type TransferRecord =
+  | { operation: BundleOperation; detail: ReserveLaneTransferBundle }
+  | { operation: ResumeOperation; detail: null }
+  | { operation: 'RESUME_AUTHORIZED'; detail: ReserveTransferGrant }
+  | { operation: 'CANCELLED'; detail: { id: string; officialName: string; statement: string } }
+  | { operation: 'ATTEMPTED'; detail: { operation: TransferStep } }
+  | { operation: 'FAILED'; detail: { operation: TransferStep; reason: string } };
+
+/** Existing journal details are checked only when a workflow needs them. */
 export interface ReserveTransferEntry {
   id: string;
   transferId: string;
-  operation: ReserveTransferOperation;
+  operation: TransferRecord['operation'];
   recordedAt: string;
   detail: unknown;
 }
@@ -31,7 +35,7 @@ export interface IReserveTransferRepository {
   find(id: string): ReserveLaneTransferRequest | null;
   list(competitionId: string): readonly ReserveLaneTransferRequest[];
   entries(id: string): readonly ReserveTransferEntry[];
-  append(entry: ReserveTransferEntry): void;
+  append(entry: ReserveTransferEntry & TransferRecord): void;
   /** Grows with each target activation, so a reader can tell that a transfer completed since it last looked. */
   activationRevision(): number;
 }
