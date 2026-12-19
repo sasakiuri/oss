@@ -9,6 +9,7 @@
 // - commands: the operations it may submit, in the order capabilities report them, and how each is executed;
 // - available: which of these operations its current assignment offers;
 // - resources: the resource kinds it can list and read.
+import { authorityOperations } from '../authority-registry.mjs';
 import { effectOwnerBindings } from '../records/authority/effect-owners.mjs';
 import { publicProcedureKinds } from '../records/cases/procedure-records.mjs';
 import { appliesEffect } from '../records/procedures/decision-effects.mjs';
@@ -200,7 +201,7 @@ const authorityResource = (kind, revisions = true) => ({
     : {}),
 });
 
-/** @satisfies {CommandSpec<'ConfirmRuleManifest'|'RegisterAuthorityPolicy'|'RegisterProcedureBundle'|'RegisterOfficialAppointment'|'EndOfficialAppointment'|'RecordDelegation'>} */
+/** @satisfies {CommandSpec<keyof typeof authorityOperations>} */
 const registerAuthority = {
   handle: (app, actor, cmd, bytes) => app.authority.apply(app.config.workspaceId, actor, cmd, bytes),
 };
@@ -478,12 +479,14 @@ const definitions = {
         resultAccess: (app, principal, result) => app.coverage.get(principal, result.targetId),
         reviewsPublications: 'coverage',
       },
-      ConfirmRuleManifest: { ...registerAuthority, reviewsPublications: 'rules' },
-      RegisterAuthorityPolicy: registerAuthority,
-      RegisterProcedureBundle: registerAuthority,
-      RegisterOfficialAppointment: registerAuthority,
-      EndOfficialAppointment: registerAuthority,
-      RecordDelegation: registerAuthority,
+      ...Object.fromEntries(
+        Object.keys(authorityOperations).map((operation) => [
+          operation,
+          operation === 'ConfirmRuleManifest'
+            ? { ...registerAuthority, reviewsPublications: 'rules' }
+            : registerAuthority,
+        ]),
+      ),
     },
     available(app, principal, operations) {
       const now = Date.now();
