@@ -14,7 +14,6 @@ import { SessionContextCache } from '@/main/modules/connection/infra/SessionCont
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
 import { DirectorMembership } from '@/main/modules/lane-assignment';
 import { RecordShotToken } from '@/main/modules/session';
-import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
 import { createGetShotHistoryHandler } from '@/main/modules/session/application/handlers/GetShotHistoryHandler';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
@@ -145,7 +144,6 @@ it.each([false, true])(
       new SqliteShotObservationRepository(db),
       restoredCompetitions,
     );
-    const queryScore = createGetSessionScoreHandler(restoredSessions);
     api.competition.getCompetitionState.mockImplementation(async (input) => ({
       success: true,
       data: await queryState(input),
@@ -154,7 +152,6 @@ it.each([false, true])(
       success: true,
       data: await queryHistory(input),
     }));
-    api.session.getSessionScore.mockImplementation(async (input) => ({ success: true, data: await queryScore(input) }));
     useSessionStore.getState().resetSession();
     useCompetitionStore.getState().resetCompetition();
     const view = render(<RestoredHistory />);

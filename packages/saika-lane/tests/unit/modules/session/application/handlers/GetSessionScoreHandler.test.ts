@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GetSessionScoreInput } from '@/main/modules/session';
 import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
+import type { SessionScore } from '@/main/modules/session/application/tokens';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -10,12 +11,11 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
-import type { SessionScoreDto } from '@/shared/ipc/contracts';
 
 import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createGetSessionScoreHandler', () => {
-  let handler: QueryHandler<GetSessionScoreInput, SessionScoreDto>;
+  let handler: QueryHandler<GetSessionScoreInput, SessionScore>;
   let mockSessionRepo: ISessionRepository;
 
   beforeEach(() => {
@@ -26,7 +26,7 @@ describe('createGetSessionScoreHandler', () => {
   });
 
   describe('Success cases', () => {
-    it('should return a SessionScoreDto when session is found', async () => {
+    it('should return a SessionScore when session is found', async () => {
       // Arrange: Create test session
       const discipline = Discipline.airRifle10m();
       const session = Session.create(discipline);

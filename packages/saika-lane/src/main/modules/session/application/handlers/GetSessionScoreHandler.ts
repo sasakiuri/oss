@@ -2,13 +2,12 @@
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import type { SessionScoreDto } from '@/shared/ipc/contracts';
 
-import type { GetSessionScoreInput } from '../tokens';
+import type { GetSessionScoreInput, SessionScore } from '../tokens';
 
 export function createGetSessionScoreHandler(
   sessionRepo: ISessionRepository,
-): QueryHandler<GetSessionScoreInput, SessionScoreDto> {
+): QueryHandler<GetSessionScoreInput, SessionScore> {
   return async (input) => {
     const session = await sessionRepo.findById(input.sessionId);
 
