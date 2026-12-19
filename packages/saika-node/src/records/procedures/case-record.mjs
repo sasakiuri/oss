@@ -17,7 +17,7 @@ import { activeAppointment, officialAppointments } from './procedure-mandates.mj
 /**
  * FreezeCaseRecord.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'FreezeCaseRecord'>} c
  */
 export function freezeCaseRecord(store, c) {
   const { w, x, commandId, id, ctx, save } = c;
@@ -73,14 +73,15 @@ export function freezeCaseRecord(store, c) {
 /**
  * ConstitutePanel and ReplacePanelMember.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'ConstitutePanel'|'ReplacePanelMember'>} c
  */
 export function panelCommand(store, c) {
   const { w, actor, x, op, id, ctx, save, get } = c;
   const { current, policy } = ctx;
-  const existing = op === 'ReplacePanelMember' ? get('panels', x.panelId) : null;
-  let p = x.snapshot;
-  if (existing) {
+  let p;
+  if (op === 'ConstitutePanel') p = x.snapshot;
+  else {
+    const existing = get('panels', x.panelId);
     requireValue(
       existing.panelRevision === x.expectedPanelRevision &&
         existing.memberAppointmentIds.includes(x.oldAppointmentId) &&
@@ -113,7 +114,7 @@ export function panelCommand(store, c) {
     p.panelDigest = hashRecord(p, 'panelDigest');
   }
   requireValue(!ctx.route.bodyId || p.panelId === ctx.route.bodyId, 'ROUTED_BODY_MISMATCH');
-  const evidence = x.constitutionEvidence ?? x.evidenceRefs;
+  const evidence = op === 'ConstitutePanel' ? x.constitutionEvidence : x.evidenceRefs;
   requireValue(evidence.length, 'PANEL_EVIDENCE_REQUIRED');
   for (const ref of evidence) store.blobs.content(w, actor.principalId, ref.digest, current.scope);
   const cut = store.db

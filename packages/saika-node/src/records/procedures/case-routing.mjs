@@ -30,7 +30,7 @@ export function routingPin(manifest, policy) {
 /**
  * ReferToExternalAuthority and CloseProcedureCase.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'ReferToExternalAuthority'|'CloseProcedureCase'>} c
  */
 export function disposeCase(store, c) {
   const { w, actor, cmd, commandId, id, ctx, get } = c;
@@ -54,7 +54,7 @@ export function disposeCase(store, c) {
 /**
  * RouteCase.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'RouteCase'>} c
  */
 export function routeCase(store, c) {
   const { w, actor, x, id, ctx, handoff } = c;
@@ -99,6 +99,7 @@ export function routeCase(store, c) {
 /**
  * @param {DeliberationStore} store
  * @param {string} w
+ * @param {import('./procedure-operations.mjs').CommandFor<'LinkCases'>} cmd
  */
 export function linkCases(store, w, actor, cmd, bytes) {
   const { caseIds, relation } = cmd.payload;
