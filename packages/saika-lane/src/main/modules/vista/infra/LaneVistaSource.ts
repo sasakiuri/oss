@@ -21,7 +21,7 @@ import type {
 } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
-import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import type { ICompetitionShootOffShotOutbox, ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Session } from '@/main/modules/session/domain/Session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
@@ -63,7 +63,7 @@ export class LaneVistaSource {
       readShotContexts: (competitionId: string, session: Session) => ReadonlyMap<string, LaneVistaShotContext>;
       interruptions: Pick<ICompetitionInterruptionControl, 'get'>;
       shootOffs: Pick<ICompetitionShootOffControl, 'getState'>;
-      readShootOffSeries: (competitionId: string, sessionId: string) => ReadonlyMap<string, number>;
+      shootOffShots: Pick<ICompetitionShootOffShotOutbox, 'iterationsByShot'>;
     },
   ) {
     mkdirSync(options.directory, { recursive: true, mode: 0o700 });
@@ -306,8 +306,11 @@ export class LaneVistaSource {
           if (shot.mode === 'shoot-off' && shot.series !== null) shootOffSeries.set(shot.id, shot.series);
         }
         for (const [shotId, context] of this.options.readShotContexts(id, linked)) shotContexts.set(shotId, context);
-        for (const [shotId, series] of this.options.readShootOffSeries(id, linked.id))
-          shootOffSeries.set(shotId, series);
+        const iterations = this.options.shootOffShots.iterationsByShot(
+          id,
+          linked.allShots.map((shot) => shot.id),
+        );
+        for (const [shotId, iteration] of iterations) shootOffSeries.set(shotId, iteration - 1);
         history.push({
           session: linked,
           stage: link.stage,

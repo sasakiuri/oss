@@ -49,6 +49,29 @@ describe('SqliteCompetitionShootOffShotOutbox', () => {
     database.close();
   });
 
+  it('limits published and pending shoot-off iterations to the competition and selected session shots', () => {
+    const database = createSqliteDb(':memory:');
+    try {
+      const outbox = new SqliteCompetitionShootOffShotOutbox(database);
+      const first = shot('44444444-4444-4444-8444-444444444444', 101, '2026-09-03T01:00:00.000Z');
+      const next = { ...shot('55555555-5555-4555-8555-555555555555', 102, '2026-09-03T01:00:01.000Z'), iteration: 2 };
+      outbox.enqueue(first);
+      outbox.enqueue(next);
+      outbox.markPublished(next.shotId, new Date());
+      expect(outbox.iterationsByShot(competitionId, [first.shotId, next.shotId])).toEqual(
+        new Map([
+          [first.shotId, 1],
+          [next.shotId, 2],
+        ]),
+      );
+      expect([...outbox.iterationsByShot(competitionId, [next.shotId])]).toEqual([[next.shotId, 2]]);
+      expect(outbox.iterationsByShot(competitionId, []).size).toBe(0);
+      expect(outbox.iterationsByShot(competitionId, ['other-session-shot']).size).toBe(0);
+      expect(outbox.iterationsByShot('other-competition', [first.shotId, next.shotId]).size).toBe(0);
+    } finally {
+      database.close();
+    }
+  });
   it('answers whether a shot was captured, also after publication', () => {
     const database = createSqliteDb(':memory:');
     const outbox = new SqliteCompetitionShootOffShotOutbox(database);

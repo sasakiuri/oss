@@ -96,7 +96,7 @@ function fixture() {
     epochs.set(session.id, randomUUID());
   });
   const shotContexts = new Map<string, LaneVistaShotContext>();
-  const shootOffSeries = new Map<string, number>();
+  const shootOffIterations = new Map<string, number>();
   vi.mocked(sessions.findById).mockImplementation(async (id) => sessionMap.get(id) ?? null);
   vi.mocked(sessions.save).mockImplementation(async (session) => {
     sessionMap.set(session.id, session);
@@ -118,7 +118,12 @@ function fixture() {
     readShotContexts: () => shotContexts,
     interruptions: { get: vi.fn<() => LaneInterruptionRecord | null>(() => null) },
     shootOffs: { getState: vi.fn<() => CompetitionShootOffWindow | null>(() => null) },
-    readShootOffSeries: () => shootOffSeries,
+    shootOffShots: {
+      iterationsByShot: vi.fn(
+        (_id: string, shotIds: readonly string[]) =>
+          new Map([...shootOffIterations].filter(([id]) => shotIds.includes(id))),
+      ),
+    },
   };
   return {
     options,
@@ -127,7 +132,7 @@ function fixture() {
     competitions,
     sessions: sessionMap,
     shotContexts,
-    shootOffSeries,
+    shootOffIterations,
     source: new LaneVistaSource(options),
   };
 }
@@ -948,7 +953,7 @@ describe('Lane spectator source', () => {
   });
 
   it('separates shoot-off shots and timing from match totals, then retains history after the window closes', async () => {
-    const { source, options, competitions, sessions, shotContexts, shootOffSeries } = fixture();
+    const { source, options, competitions, sessions, shotContexts, shootOffIterations } = fixture();
     let session = shot(Session.create(Discipline.airRifle10m()));
     const matchShot = session.allShots[0]!;
     const competition = CompetitionState.create('tie', session.id, AR60_FINAL.config)
@@ -980,9 +985,10 @@ describe('Lane spectator source', () => {
     const extra = session.allShots.at(-1)!;
     sessions.set(session.id, session);
     shotContexts.set(extra.id, { stage: 1, series: 0 });
-    shootOffSeries.set(extra.id, 0);
+    shootOffIterations.set(extra.id, 1);
     options.shootOffs.getState.mockReturnValue({ ...window, status: 'COMPLETE', recordedShotIds: [extra.id] });
     const complete = await read(source, 'tie');
+    expect(options.shootOffShots.iterationsByShot).toHaveBeenLastCalledWith(competition.id, [matchShot.id, extra.id]);
     expect(complete.participants[0]).toMatchObject({ mode: 'shoot-off', total: 10.4, shotCount: 1 });
     expect(complete.participants[0]?.series).toEqual(before.participants[0]?.series);
     expect(complete.participants[0]?.shots.at(-1)).toMatchObject({
@@ -998,7 +1004,7 @@ describe('Lane spectator source', () => {
     const extraSecond = session.allShots.at(-1)!;
     sessions.set(session.id, session);
     shotContexts.set(extraSecond.id, { stage: 1, series: 0 });
-    shootOffSeries.set(extraSecond.id, 1);
+    shootOffIterations.set(extraSecond.id, 2);
     options.shootOffs.getState.mockReturnValue({
       ...window,
       iteration: 2,
@@ -1015,7 +1021,7 @@ describe('Lane spectator source', () => {
         .map((shot) => shot.id),
     ).toEqual([extraSecond.id]);
     options.shootOffs.getState.mockReturnValue(null);
-    shootOffSeries.clear();
+    shootOffIterations.clear();
     const restored = await read(new LaneVistaSource(options), 'tie');
     expect(restored.participants[0]).toMatchObject({ mode: 'match', total: 10.4, shotCount: 1 });
     expect(restored.participants[0]?.shots).toEqual(secondComplete.participants[0]?.shots);

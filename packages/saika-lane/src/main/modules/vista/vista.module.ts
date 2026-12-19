@@ -18,13 +18,12 @@ import { vistaContract } from '@/shared/ipc/contracts/vista.contract';
 
 import { laneVistaShotContexts } from './application/LaneVistaProjection';
 import { readVistaLaneAlias } from './application/readVistaLaneAlias';
-import { LaneVistaShootOffSeriesReader } from './infra/LaneVistaShootOffSeriesReader';
 import { LaneVistaSource } from './infra/LaneVistaSource';
 
 export const vistaModule = defineModule({
   name: 'vista',
   deps: [
-    'database',
+    'competitionShootOffShotOutbox',
     'userDataPath',
     'storage',
     'laneIdentity',
@@ -38,7 +37,7 @@ export const vistaModule = defineModule({
     'eventBus',
   ],
   register({
-    database,
+    competitionShootOffShotOutbox,
     userDataPath,
     storage,
     laneIdentity,
@@ -63,7 +62,6 @@ export const vistaModule = defineModule({
         kind: 'lane',
         name: readVistaLaneAlias(laneIdentity) ?? `Saika Lane ${laneIdentity.laneNumber() ?? 1}`,
       };
-      const shootOffSeries = new LaneVistaShootOffSeriesReader(database);
       source = new LaneVistaSource({
         identity,
         directory: join(userDataPath, 'vista', 'snapshots'),
@@ -75,7 +73,7 @@ export const vistaModule = defineModule({
         readShotContexts: laneVistaShotContexts,
         interruptions: competitionInterruptionControl,
         shootOffs: competitionShootOffControl,
-        readShootOffSeries: (competitionId, sessionId) => shootOffSeries.read(competitionId, sessionId),
+        shootOffShots: competitionShootOffShotOutbox,
       });
     } catch (cause) {
       const error = errorMessage(cause, 'Vista source initialization failed');
