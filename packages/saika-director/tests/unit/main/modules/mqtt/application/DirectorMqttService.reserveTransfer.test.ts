@@ -8,6 +8,7 @@ import {
   COMPETITION_ID,
   SECOND_COMPETITION_ID,
   PARTICIPANT_ID,
+  COMMAND_TIMEOUT_MS,
   createService,
   createCompetitionGroup,
   SAFETY_STOP_ID,
@@ -222,6 +223,7 @@ describe('DirectorMqttService reserve Lane transfer', () => {
   });
 
   it('cancels a target without a safety STOP and waits behind other operations on the competition', async () => {
+    vi.useFakeTimers();
     const service = createService(transport);
     await startMatchCompetition(service, transport);
     const unloadTopic = `saika/competition/${COMPETITION_ID}/command/cancel-timed-target`;
@@ -231,16 +233,18 @@ describe('DirectorMqttService reserve Lane transfer', () => {
       reason: 'Hold',
       targetLaneIds: [LANE_ID],
     });
-    await waitForPublication(transport, unloadTopic);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(transport.publications.filter((entry) => entry.topic === unloadTopic)).toHaveLength(1);
 
     const cancelling = service.transferReserveLane({
       competitionId: COMPETITION_ID,
       laneId: SECOND_LANE_ID,
       transfer: { operation: 'CANCEL_TARGET', bundle: bundle() },
     });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS - 1);
     const topic = laneCompetitionCommandTopic(SECOND_LANE_ID, 'reserve-lane-transfer');
     expect(transport.publications.some((entry) => entry.topic === topic)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     await first;
 
     const { command } = await waitForPublication(transport, topic);

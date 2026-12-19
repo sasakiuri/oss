@@ -153,13 +153,15 @@ export function qualificationRecoveryShot() {
   };
 }
 
+export const COMMAND_TIMEOUT_MS = 50;
+
 export function createService(
   transport: FakeMqttTransport,
   onStateChanged = vi.fn(),
   callbacks: Omit<DirectorMqttCallbacks, 'onStateChanged'> = {},
 ) {
   return new DirectorMqttService(
-    { directorId: 'director-test', commandTimeoutMs: 50, startDelayMs: 0, resubscribeRetryMs: 10 },
+    { directorId: 'director-test', commandTimeoutMs: COMMAND_TIMEOUT_MS, startDelayMs: 0, resubscribeRetryMs: 10 },
     { ...callbacks, onStateChanged },
     transport,
   );
