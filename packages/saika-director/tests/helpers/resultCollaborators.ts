@@ -43,6 +43,7 @@ export const allowAllScoringDecisions: IScoringDecisionAdmissionPolicy = Object.
 
 /** Every participant is eligible. */
 export const allowAllParticipantEligibility: IParticipantEligibilityReader = Object.freeze({
+  blockedForEvent: () => new Map(),
   assess: (participantId: string) => ({
     participantId,
     eligible: true,

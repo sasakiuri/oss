@@ -161,6 +161,21 @@ export function getActiveSanctionDecisions(history: readonly SanctionDecision[])
   }).sort(compareDecisions);
 }
 
+/** Active sanctions by athlete in decision time and ID order. */
+export function groupApplicableDecisions(
+  decisions: readonly SanctionDecision[],
+  eventId: string,
+): ReadonlyMap<string, SanctionDecision[]> {
+  const grouped = new Map<string, SanctionDecision[]>();
+  for (const decision of getActiveSanctionDecisions(decisions)) {
+    if (!sanctionAppliesToEvent(decision, eventId)) continue;
+    const values = grouped.get(decision.athleteIdentityId) ?? [];
+    values.push(decision);
+    grouped.set(decision.athleteIdentityId, values);
+  }
+  return grouped;
+}
+
 export function selectEffectiveSanction(decisions: readonly SanctionDecision[]): SanctionDecision | null {
   return (
     [...decisions].sort((left, right) => {

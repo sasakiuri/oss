@@ -227,13 +227,22 @@ describe('StartListService', () => {
       new SqliteStartListRepository(database),
       championshipSources(database),
       {
-        assess: (participantId) => ({
-          participantId,
-          eligible: !blocked || participantId !== athleteA,
-          blockingCode: blocked && participantId === athleteA ? 'AD_DSQ' : null,
-          decisionIds: blocked && participantId === athleteA ? ['sanction-1'] : [],
-          reason: blocked && participantId === athleteA ? 'Championship disqualification' : null,
-        }),
+        ...allowAllParticipantEligibility,
+        blockedForEvent: (id, participantIds) =>
+          blocked && id === eventId && participantIds.includes(athleteA)
+            ? new Map([
+                [
+                  athleteA,
+                  {
+                    participantId: athleteA,
+                    eligible: false,
+                    blockingCode: 'AD_DSQ',
+                    decisionIds: ['sanction-1'],
+                    reason: 'Championship disqualification',
+                  },
+                ],
+              ])
+            : new Map(),
       },
     );
     const before = sanctionAwareService.createVersion({

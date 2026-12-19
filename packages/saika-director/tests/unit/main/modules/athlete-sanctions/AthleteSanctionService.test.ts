@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AthleteSanctionService } from '@/main/modules/athlete-sanctions';
 import { AthleteSanctionParticipantEligibilityReader } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionParticipantEligibilityReader';
@@ -23,6 +23,7 @@ const fixedNow = new Date('2026-09-04T01:00:00.000Z');
 
 describe('AthleteSanctionService', () => {
   let database: Database.Database;
+  let repository: SqliteAthleteSanctionRepository;
   let service: AthleteSanctionService;
   let projection: AthleteSanctionResultClassificationSource;
   let eligibility: AthleteSanctionParticipantEligibilityReader;
@@ -31,7 +32,7 @@ describe('AthleteSanctionService', () => {
     database = migratedDatabase();
     database.pragma('foreign_keys = ON');
     seedCompetition(database);
-    const repository = new SqliteAthleteSanctionRepository(database);
+    repository = new SqliteAthleteSanctionRepository(database);
     const entries = new ChampionshipAthleteEntryReferenceSource(new SqliteChampionshipRecordReader(database));
     service = new AthleteSanctionService(repository, entries, () => fixedNow);
     projection = new AthleteSanctionResultClassificationSource(repository, entries);
@@ -238,6 +239,21 @@ describe('AthleteSanctionService', () => {
       ruleReference: 'ISSF 6.12.6.2',
       publicRemark: 'DQB — serious rule violation',
     });
+    const assessment = eligibility.assess(participantA);
+    const linkReads = vi.spyOn(repository, 'findLinkEntriesByChampionship');
+    const decisionReads = vi.spyOn(repository, 'findDecisionsByChampionship');
+    expect(eligibility.blockedForEvent(eventA, []).size).toBe(0);
+    expect(linkReads).not.toHaveBeenCalled();
+    expect(eligibility.blockedForEvent(eventA, [participantA, 'unlinked'])).toEqual(
+      new Map([[participantA, assessment]]),
+    );
+    expect(linkReads).toHaveBeenCalledTimes(1);
+    expect(decisionReads).toHaveBeenCalledTimes(1);
+    expect(eligibility.blockedForEvent(eventA, ['unlinked']).size).toBe(0);
+    expect(decisionReads).toHaveBeenCalledTimes(1);
+    expect(eligibility.blockedForEvent(eventB, [participantB]).get(participantB)).toEqual(
+      eligibility.assess(participantB),
+    );
     expect(projection.findByEventId(eventA)[0]).toMatchObject({ classificationCode: 'DQB' });
     expect(projection.findByEventId(eventB)[0]).toMatchObject({
       participantId: participantB,
@@ -251,6 +267,8 @@ describe('AthleteSanctionService', () => {
       ruleReference: 'ISSF Jury correction',
       reason: 'DQB decision revoked after review',
     });
+    expect(eligibility.blockedForEvent(eventA, [participantA]).get(participantA)?.blockingCode).toBe('DSQ');
+    expect(eligibility.blockedForEvent(eventB, [participantB]).size).toBe(0);
     expect(projection.findByEventId(eventA)[0]?.classificationCode).toBe('DSQ');
     expect(projection.findByEventId(eventB)).toEqual([]);
   });
@@ -333,6 +351,8 @@ describe('AthleteSanctionService', () => {
       ruleReference: 'ISSF Jury correction',
       reason: 'DQB decision revoked after review',
     });
+    expect(eligibility.blockedForEvent(eventA, [participantA, thirdId]).size).toBe(0);
+    expect(eligibility.blockedForEvent(eventB, [participantB]).size).toBe(0);
     expect(eligibility.assess(participantB).eligible).toBe(true);
     expect(() =>
       service.unlinkParticipant({

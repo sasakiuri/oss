@@ -357,6 +357,7 @@ function registerModule(
       declare: declareFinalResults,
     } as never,
     participantEligibilityReader: {
+      blockedForEvent: () => new Map(),
       assess: (participantId: string) => ({
         participantId,
         eligible: true,
