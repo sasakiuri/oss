@@ -1,3 +1,4 @@
+import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type Database from 'better-sqlite3';
 
 import type { IPostCompetitionEquipmentCheckRepository } from '../domain/IPostCompetitionEquipmentCheckRepository';
@@ -97,15 +98,15 @@ export class SqlitePostCompetitionEquipmentCheckRepository implements IPostCompe
     ).map(toCheck);
   }
 
-  findEntries(checkId: string): EquipmentControlEntry[] {
-    return (
-      this.database
-        .prepare(
-          `SELECT * FROM post_competition_equipment_check_entries
-            WHERE check_id = ? ORDER BY occurred_at, recorded_at, rowid`,
-        )
-        .all(checkId) as EntryRow[]
-    ).map(toEntry);
+  findEntries(checkIds: readonly string[]): Map<string, EquipmentControlEntry[]> {
+    return selectGroupedBy(
+      this.database,
+      checkIds,
+      (ids) => `SELECT * FROM post_competition_equipment_check_entries
+ WHERE check_id IN (${ids}) ORDER BY occurred_at, recorded_at, rowid`,
+      (row: EntryRow) => row.check_id,
+      toEntry,
+    );
   }
 }
 

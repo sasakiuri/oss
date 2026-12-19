@@ -1,6 +1,10 @@
+import { isConfirmedFailure } from '@/shared/equipmentControlStatus';
 import type { IResultPublicationBlocker } from '@/main/modules/result-publication';
 
-import type { EquipmentControlCheckStatus } from '../domain/PostCompetitionEquipmentCheck';
+import {
+  equipmentControlAuthorityReference,
+  type EquipmentControlCheckStatus,
+} from '../domain/PostCompetitionEquipmentCheck';
 
 export interface EquipmentControlPublicationItem {
   readonly checkId: string;
@@ -21,10 +25,10 @@ export class EquipmentControlPublicationBlocker implements IResultPublicationBlo
   getIssues(eventId: string): readonly string[] {
     return this.source.load(eventId).flatMap((item) => {
       if (item.status === 'PASSED' || item.status === 'VOIDED') return [];
-      const confirmed = item.status === 'FAILED_CONFIRMED' || item.status === 'DID_NOT_REPORT_CONFIRMED';
+      const confirmed = isConfirmedFailure(item.status);
       if (confirmed && item.disposition !== 'UNRESOLVED') return [];
       const action = confirmed
-        ? `Record the Jury sanction for this athlete and event using authority reference EQUIPMENT-CONTROL:${item.checkId}.`
+        ? `Record the Jury sanction for this athlete and event using authority reference ${equipmentControlAuthorityReference(item.checkId)}.`
         : 'Complete the equipment check and any required Jury confirmation.';
       return [`Equipment check ${item.checkId}: ${item.athleteName} (${item.status}). ${action}`];
     });

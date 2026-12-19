@@ -1,3 +1,4 @@
+import { isConfirmedFailure } from '@/shared/equipmentControlStatus';
 import type {
   ConfirmEquipmentControlFailurePayload,
   IssueEquipmentControlNoticePayload,
@@ -9,6 +10,7 @@ import type {
 
 import type { IPostCompetitionEquipmentCheckRepository } from '../domain/IPostCompetitionEquipmentCheckRepository';
 import {
+  equipmentControlAuthorityReference,
   createEquipmentControlEntry,
   equipmentControlCheckStatus,
   PostCompetitionEquipmentCheck,
@@ -24,14 +26,18 @@ export class PostCompetitionEquipmentControlService {
   ) {}
 
   list(championshipId: string): PostCompetitionEquipmentCheckDto[] {
-    return this.repository.findByChampionship(championshipId).map((check) => this.project(check));
+    const checks = this.repository.findByChampionship(championshipId);
+    const histories = this.repository.findEntries(checks.map((check) => check.id));
+    return checks.map((check) => this.project(check, histories.get(check.id) ?? []));
   }
 
   select(input: SelectEquipmentControlAthletesPayload): PostCompetitionEquipmentCheckDto[] {
     const participantIds = [...new Set(input.participantIds)];
-    const existingActive = this.repository
-      .findByChampionship(input.championshipId)
-      .filter((check) => equipmentControlCheckStatus(this.repository.findEntries(check.id)) !== 'VOIDED');
+    const existing = this.repository.findByChampionship(input.championshipId);
+    const histories = this.repository.findEntries(existing.map((check) => check.id));
+    const existingActive = existing.filter(
+      (check) => equipmentControlCheckStatus(histories.get(check.id) ?? []) !== 'VOIDED',
+    );
     const checks = participantIds.map((participantId) => {
       const subject = this.subjects.find(input.eventId, participantId);
       if (!subject || subject.championshipId !== input.championshipId) {
@@ -57,7 +63,7 @@ export class PostCompetitionEquipmentControlService {
       });
     });
     this.repository.appendChecks(checks);
-    return checks.map((check) => this.project(check));
+    return checks.map((check) => this.project(check, []));
   }
 
   issueNotice(input: IssueEquipmentControlNoticePayload): PostCompetitionEquipmentCheckDto {
@@ -76,7 +82,7 @@ export class PostCompetitionEquipmentControlService {
         recordedAt: this.now(),
       }),
     );
-    return this.project(check);
+    return this.project(check, this.entriesFor(check.id));
   }
 
   recordTest(input: RecordEquipmentControlTestPayload): PostCompetitionEquipmentCheckDto {
@@ -101,7 +107,7 @@ export class PostCompetitionEquipmentControlService {
         recordedAt: this.now(),
       }),
     );
-    return this.project(check);
+    return this.project(check, this.entriesFor(check.id));
   }
 
   confirmFailure(input: ConfirmEquipmentControlFailurePayload): PostCompetitionEquipmentCheckDto {
@@ -123,7 +129,7 @@ export class PostCompetitionEquipmentControlService {
         recordedAt: this.now(),
       }),
     );
-    return this.project(check);
+    return this.project(check, this.entriesFor(check.id));
   }
 
   voidCheck(input: VoidEquipmentControlCheckPayload): PostCompetitionEquipmentCheckDto {
@@ -141,7 +147,7 @@ export class PostCompetitionEquipmentControlService {
         recordedAt: this.now(),
       }),
     );
-    return this.project(check);
+    return this.project(check, this.entriesFor(check.id));
   }
 
   private requireOpenCheck(checkId: string): {
@@ -150,13 +156,18 @@ export class PostCompetitionEquipmentControlService {
   } {
     const check = this.repository.findById(checkId);
     if (!check) throw new Error(`Post-competition equipment check ${checkId} not found`);
-    const entries = this.repository.findEntries(check.id);
+    const entries = this.entriesFor(check.id);
     if (equipmentControlCheckStatus(entries) === 'VOIDED') throw new Error('The equipment check is voided');
     return { check, entries };
   }
 
-  private project(check: PostCompetitionEquipmentCheck): PostCompetitionEquipmentCheckDto {
-    const entries = this.repository.findEntries(check.id);
+  private entriesFor(checkId: string): EquipmentControlEntry[] {
+    return this.repository.findEntries([checkId]).get(checkId) ?? [];
+  }
+  private project(
+    check: PostCompetitionEquipmentCheck,
+    entries: readonly EquipmentControlEntry[],
+  ): PostCompetitionEquipmentCheckDto {
     const status = equipmentControlCheckStatus(entries);
     return {
       id: check.id,
@@ -176,8 +187,8 @@ export class PostCompetitionEquipmentControlService {
       recordedAt: check.recordedAt.toISOString(),
       ruleReferences: [...check.ruleReferences],
       status,
-      separateDisqualificationActionRequired: status === 'FAILED_CONFIRMED' || status === 'DID_NOT_REPORT_CONFIRMED',
-      sanctionAuthorityReference: `EQUIPMENT-CONTROL:${check.id}`,
+      separateDisqualificationActionRequired: isConfirmedFailure(status),
+      sanctionAuthorityReference: equipmentControlAuthorityReference(check.id),
       entries: entries.map(toEntryDto),
     };
   }

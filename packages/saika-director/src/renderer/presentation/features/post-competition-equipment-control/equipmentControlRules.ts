@@ -1,3 +1,4 @@
+import { isConfirmedFailure } from '@/shared/equipmentControlStatus';
 import type { PostCompetitionEquipmentCheckDto } from '@/shared/ipc/contracts';
 
 export type SelectionBasis = PostCompetitionEquipmentCheckDto['selectionBasis'];
@@ -45,7 +46,7 @@ export function confirmationPending(check: PostCompetitionEquipmentCheckDto): bo
 
 /** A check can be voided until a failure or non-report is confirmed. */
 export function canVoid(check: PostCompetitionEquipmentCheckDto): boolean {
-  return !['FAILED_CONFIRMED', 'DID_NOT_REPORT_CONFIRMED', 'VOIDED'].includes(check.status);
+  return check.status !== 'VOIDED' && !isConfirmedFailure(check.status);
 }
 
 export function entryLabel(entry: PostCompetitionEquipmentCheckDto['entries'][number]): string {

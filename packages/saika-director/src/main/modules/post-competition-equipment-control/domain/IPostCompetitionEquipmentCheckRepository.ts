@@ -5,5 +5,5 @@ export interface IPostCompetitionEquipmentCheckRepository {
   appendEntry(entry: EquipmentControlEntry): void;
   findById(checkId: string): PostCompetitionEquipmentCheck | null;
   findByChampionship(championshipId: string): PostCompetitionEquipmentCheck[];
-  findEntries(checkId: string): EquipmentControlEntry[];
+  findEntries(checkIds: readonly string[]): Map<string, EquipmentControlEntry[]>;
 }
