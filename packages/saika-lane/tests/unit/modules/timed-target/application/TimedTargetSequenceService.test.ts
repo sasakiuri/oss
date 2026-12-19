@@ -188,6 +188,56 @@ describe('TimedTargetSequenceService', () => {
     ).toMatchObject({ allowed: true, purpose: 'SHOOT_OFF', targetProfileId: 'rapid-final' });
   });
 
+  it.each(['DISABLED', 'ADVISORY', 'REQUIRED'] as const)(
+    'keeps isolated context and only appends newly accepted shots in %s mode',
+    (mode) => {
+      const service = createService(mode);
+      const executionContext = {
+        shotDisposition: 'ISOLATED' as const,
+        owner: 'qualification-recovery',
+        referenceId: '00000000-0000-4000-8000-000000000099',
+      };
+      const state = service.start({
+        sequenceId: '00000000-0000-4000-8000-000000000001',
+        competitionId: '00000000-0000-4000-8000-000000000002',
+        program,
+        stageIndex: 1,
+        seriesIndex: 0,
+        targetProfileId: 'rapid',
+        loadAt: new Date('2026-09-03T00:00:03.000Z'),
+        executionContext,
+      });
+
+      const input = {
+        competitionId: state.competitionId,
+        stageIndex: state.stageIndex,
+        seriesIndex: state.seriesIndex,
+        targetProfileId: state.targetProfileId,
+        expectedMatchProgramId: state.programId,
+        observationId: 'isolated-observation',
+        firedAt: new Date('2026-09-03T00:01:10.100Z'),
+      };
+      const published = states.length;
+      const mismatch = service.tryAcceptShot({ ...input, expectedMatchProgramId: 'other' });
+      expect(mismatch).toMatchObject({ executionContext, allowed: mode !== 'REQUIRED', exposureIndex: null });
+      expect(mismatch.reason).toContain(mode === 'DISABLED' ? 'disabled' : 'does not match');
+      expect(states).toHaveLength(published);
+      const accepted = service.tryAcceptShot(input);
+      expect(accepted).toMatchObject({
+        allowed: true,
+        executionContext,
+        exposureIndex: mode === 'DISABLED' ? null : 0,
+      });
+      const repeated = service.tryAcceptShot(input);
+      expect(repeated).toMatchObject({ allowed: true, executionContext });
+      expect(repeated.reason).toContain(mode === 'DISABLED' ? 'disabled' : 'already accepted');
+      expect(states).toHaveLength(published + (mode === 'DISABLED' ? 0 : 1));
+      const record = new SqliteTimedTargetSequenceRepository(db).findBySequenceId(state.sequenceId);
+      expect(record?.acceptedShots).toHaveLength(mode === 'DISABLED' ? 0 : 1);
+      service.dispose();
+    },
+  );
+
   it('round-trips an opaque isolated-acquisition owner without interpreting it', () => {
     const service = createService();
     const executionContext = {
