@@ -43,7 +43,7 @@ v0.5.0 の接続対象は、表にある興東電子と DISAG RedDot の機器�
 | General / Lane Number        | 1以上の整数                                                 | 「Save」で保存し、次回起動時にも使用                                   |
 | General / Shot Sound Volume  | 0〜100の整数。0は無音                                       | 「Test sound」で確認し、「Save」で保存                                 |
 | General / Application Update | 更新状態を表示                                              | ダウンロード後の「Restart & Install」で適用                            |
-| General / Shot timing        | 受信遅延・時計の不確かさ。各 0〜60000 ms の整数、空欄は不明 | 競技終了後に「Save shot timing」または保存済みプロファイルの適用で反映 |
+| Connection / Shot timing     | 受信遅延・時計の不確かさ。各 0〜60000 ms の整数、空欄は不明 | 競技終了後に「Save shot timing」または保存済みプロファイルの適用で反映 |
 | Target                       | 登録済み競技種別から選択                                    | 選択時に新しい競技とセッションを作成し、最初のステージを開始           |
 | Connection                   | ポート、メーカー、装置                                      | 接続成功時の設定を保存し、次回起動時に再接続を試行                     |
 | MQTT                         | 有効化、Broker URL、Lane Alias、Auto Connect                | 「Save Settings」で保存。「Connect」・「Disconnect」で接続を操作       |
@@ -54,7 +54,7 @@ v0.5.0 の接続対象は、表にある興東電子と DISAG RedDot の機器�
 
 ### 計時測定データとプロファイル
 
-「Settings」→「General」の「Shot timing」で、標的時間制御に使う判定方法を選びます。
+「Settings」→「Connection」の「Shot timing」で、標的時間制御に使う判定方法を選びます。
 
 | Timing assessment          | 動作                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------ |
@@ -84,7 +84,7 @@ v0.5.0 の接続対象は、表にある興東電子と DISAG RedDot の機器�
 
 測定証拠を使う場合は、機器と時計の構成を確認し、次の順でプロファイルを作成・適用します。
 
-1. 「Settings」→「General」の「Shot timing」で「Load measured timing profiles」を押す。
+1. 「Settings」→「Connection」の「Shot timing」で「Load measured timing profiles」を押す。
 2. 「Timing official」に担当者を入力する。構成の初回登録や変更は「Record an equipment or clock setup change」を開き、内容を入力して「Record changed installation」で記録する。
 3. 「Save a new measured profile」を開く。「Profile bounds source」で「Measurement data with explicit margins」を選ぶ。
 4. 測定 JSON を読み込み、受信遅延と時計差の余裕を ms 単位で入力する。「Analyze timing measurements」を押し、サンプル数と計算値を確認する。
@@ -167,7 +167,7 @@ Sighting のリセット保存に失敗しても、同じ観測へ処理失敗�
 
 ### 起動時の復元
 
-メインプロセスが保存済みの active 競技を復元し、ない場合だけ保存した競技種別で開始します。画面は2秒以上の起動画面と復元完了を待ち、既存の競技・着弾・得点照会から表示を復元します。照会前に通知を購読し、処理中に競技・セッションが変われば再照会します。着弾は ID で統合し、保存設定の種目で復元結果を上書きしません。
+メインプロセスが保存済みの active 競技を復元し、ない場合だけ保存した競技種別で開始します。画面は起動から2秒以上が経過し、復元が完了するまで起動画面を表示します。競技の状態と着弾履歴を照会し、履歴に含まれるセッションの種目を使って表示を復元します。照会前に通知を購読し、処理中に競技・セッションが変われば再照会します。着弾は ID で統合し、保存設定の種目で復元結果を上書きしません。
 
 タイマーの所有サービスが開始時に競技 ID、絶対終了時刻、総時間、ステージ時計の位置を保存し、停止時に削除します。毎秒の書き込みは行いません。実行可否は競技状態が決め、古い時計キーは破棄します。再起動後は時計の世代が変わります。通常時計の保存期限が以前の世代に属する場合や、旧版の記録で世代が不明な場合は、最後に保存した残り時間を未確認のまま保持し、時計を停止します。実行中の単独時計に期限がない場合はエラーとし、保存した競技の終了を案内します。
 
