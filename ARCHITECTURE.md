@@ -240,6 +240,12 @@ Main announces the competition state the screen shows as one `competitionStateCh
 carrying the `CompetitionStateDto` that `getCompetitionState` answers, read after each
 change of it; the store applies it whole, startup restores the first one, and only the
 clock (`timerTick`, `timerExpired`) travels as its own events.
+Startup watches for changes until its joint competition and history read settles.
+`useSessionEvents` owns subsequent history reads. On `shotHistoryRevised` it
+discards older replies and takes the affected shots from storage, keeping
+unrelated live deliveries. `TargetControlRead` distinguishes an unavailable or
+pending read from a loaded value, including a loaded `null` for a series without
+athlete controls. The retry button and its command use the same eligibility check.
 Event and startup changes go through named store actions. Saved user
 preferences (lane number, volume, competition type) live in their own store, so
 competition and session resets never touch them. The progress policy decides

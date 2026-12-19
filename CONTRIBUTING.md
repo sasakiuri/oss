@@ -87,7 +87,9 @@ Reports include text, HTML, JSON, and a JSON summary.
 Lane, Director, and Vista run main-process tests in Node.js and renderer tests in
 jsdom. Lane and Director select the environment by Vitest project: tests under
 `tests/unit/renderer/` run in the `renderer` project, all others in the Node.js
-project (`main` in Lane, `node` in Director). Director database tests take a migrated in-memory database from
+project (`main` in Lane, `node` in Director). In Lane renderer tests, `rendererShot`
+from `tests/helpers/rendererShot.ts` checks the IPC shape, expects integer tenths
+and derives the recording flag from the shot mode. Director database tests take a migrated in-memory database from
 `migratedDatabase()` in `tests/helpers/database.ts`, which runs the migrations once
 per test file and returns an independent copy on each call. The receipt and ballot desk tests
 run against a local HTTPS Node from `tests/helpers/fakeDeskNode.ts`, which creates
