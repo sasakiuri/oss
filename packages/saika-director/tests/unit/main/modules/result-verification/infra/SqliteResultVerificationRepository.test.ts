@@ -82,7 +82,16 @@ describe('SqliteResultVerificationRepository', () => {
     repository.appendApprovalEntry(revocation);
 
     expect(repository.findChecksByEvent(check.eventId)).toEqual([check, laterCheckAtTheSameInstant]);
-    expect(repository.findApprovalEntryById(approval.id)).toEqual(approval);
+    const stored = repository.findApprovalEntryById(approval.id)!;
+    expect(stored).toEqual(approval);
+    for (const entry of [approval, stored, revocation]) {
+      expect(Object.isFrozen(entry)).toBe(true);
+      expect(Object.isFrozen(entry.checkIds)).toBe(true);
+    }
+    expect(revocation.checkIds).not.toBe(approval.checkIds);
+    expect(stored.signingEvidence).toEqual(approval.signingEvidence);
+    expect(Object.isFrozen(stored.signingEvidence)).toBe(true);
+    expect(Object.isFrozen(approval.signingEvidence)).toBe(true);
     expect(repository.findApprovalEntriesByEvent(check.eventId, 'QUALIFICATION')).toEqual([approval, revocation]);
     expect(database.prepare('SELECT COUNT(*) AS count FROM result_list_approval_entries').get()).toEqual({ count: 2 });
   });

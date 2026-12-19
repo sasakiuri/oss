@@ -100,3 +100,71 @@ describe('ResultsBookPolicy', () => {
     ).toBe('DRAFT');
   });
 });
+
+describe('record claim rules', () => {
+  function accepts(validate: () => void) {
+    try {
+      validate();
+      return true;
+    } catch (error) {
+      if (!(error instanceof Error) || !/record result basis|recognized non-Olympic/.test(error.message)) throw error;
+      return false;
+    }
+  }
+  const outcomes = {
+    TD_CONFIRMED: 'TD_CONFIRMED',
+    SUBMITTED: 'SUBMITTED',
+    TECHNICAL_COMMITTEE_VERIFIED: 'VERIFIED',
+    REJECTED: 'REJECTED',
+    REOPENED: 'DRAFT',
+    VOID: 'VOID',
+  } as const;
+  const entries = Object.keys(outcomes) as (keyof typeof outcomes)[];
+  it.each([
+    ['DRAFT', ['TD_CONFIRMED', 'VOID']],
+    ['TD_CONFIRMED', ['SUBMITTED', 'VOID']],
+    ['SUBMITTED', ['TECHNICAL_COMMITTEE_VERIFIED', 'REJECTED', 'VOID']],
+    ['REJECTED', ['REOPENED', 'VOID']],
+    ['VERIFIED', ['VOID']],
+    ['VOID', []],
+  ] as const)('accepts only the permitted transitions from %s', (status, allowed: readonly string[]) => {
+    for (const type of entries.filter((type) => allowed.includes(type))) {
+      expect(() => assertRecordTransition(status, type)).not.toThrow();
+      expect(recordClaimStatus([{ type }])).toBe(outcomes[type]);
+    }
+    for (const type of entries.filter((type) => !allowed.includes(type))) {
+      expect(() => assertRecordTransition(status, type)).toThrow(
+        status === 'VOID' || status === 'VERIFIED' ? /is final/ : /./,
+      );
+    }
+  });
+  it.each([
+    ['WR', 'EWR', false, true],
+    ['WRJ', 'EWRJ', false, true],
+    ['OR', 'EOR', false, false],
+    ['QWR', 'EQWR', true, false],
+    ['QWRJ', 'EQWRJ', true, false],
+    ['QOR', 'EQOR', true, false],
+  ] as const)('matches %s and %s to their result sources', (newRecord, equalRecord, qualification, withoutFinal) => {
+    for (const code of [newRecord, equalRecord]) {
+      for (const resultBasis of ['QUALIFICATION_OR_ELIMINATION', 'FINAL', 'RECOGNIZED_NO_FINAL_TOTAL'] as const) {
+        const validate = () =>
+          assertRecordCode({
+            code,
+            resultBasis,
+            resultScope: resultBasis === 'FINAL' ? 'FINAL' : 'QUALIFICATION',
+            scoreX10: code === newRecord ? 301 : 300,
+            benchmarkScoreX10: 300,
+            olympicGamesConfirmed: true,
+          });
+        const allowed =
+          resultBasis === 'QUALIFICATION_OR_ELIMINATION'
+            ? qualification
+            : resultBasis === 'FINAL'
+              ? !qualification
+              : withoutFinal;
+        expect(accepts(validate)).toBe(allowed);
+      }
+    }
+  });
+});
