@@ -15,13 +15,12 @@ const MANUFACTURER_OPTIONS: SelectOption[] = [
 ];
 
 const DEVICE_OPTIONS: TargetDeviceDto[] = [
-  { id: 'mt201', manufacturer: 'KOHTO', displayName: 'MT201', baudRate: 9600, supportedDisciplines: ['AIR_RIFLE_10M'] },
+  { id: 'mt201', manufacturer: 'KOHTO', displayName: 'MT201', baudRate: 9600 },
   {
     id: 'bpt216',
     manufacturer: 'KOHTO',
     displayName: 'BPT-216',
     baudRate: 115200,
-    supportedDisciplines: ['BEAM_PISTOL_10M'],
   },
 ];
 
