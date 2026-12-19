@@ -4,6 +4,7 @@ import type { IScoringDecisionRepository } from '@/main/modules/scoring-decision
 import type { IResultPublicationBlocker } from '@/main/modules/result-publication';
 import { caseStatus } from '@/shared/caseLifecycle';
 
+import type { IrregularShotCase, IrregularShotCaseEntry } from '../domain/IrregularShotCase';
 import type { IIrregularShotCaseRepository } from '../domain/IIrregularShotCaseRepository';
 import { activeScoringDecisionIds, irregularShotResolutionIssues } from './irregularShotResolution';
 
@@ -22,6 +23,15 @@ export class IrregularShotPublicationBlocker implements IResultPublicationBlocke
   getCaseIssues(eventId: string, resultScope: ResultScope): ReadonlyMap<string, readonly string[]> {
     const values = this.repository.findCasesByEvent(eventId, resultScope);
     const entries = this.repository.findEntries(values.map((value) => value.id));
+    return this.evaluateCases(eventId, resultScope, values, entries);
+  }
+
+  evaluateCases(
+    eventId: string,
+    resultScope: ResultScope,
+    values: readonly IrregularShotCase[],
+    entries: ReadonlyMap<string, readonly IrregularShotCaseEntry[]>,
+  ): ReadonlyMap<string, readonly string[]> {
     const activeDecisionIds = activeScoringDecisionIds(this.decisions, eventId, resultScope);
     const issues = new Map<string, string[]>();
     for (const value of values) {
