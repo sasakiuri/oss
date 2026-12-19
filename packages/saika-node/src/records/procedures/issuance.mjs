@@ -12,7 +12,14 @@ import { decisionEffect } from './decision-effects.mjs';
 import { pinNoticePolicy } from './decision-notices.mjs';
 import { checkPapersBeforeIssue, checkPinnedPapers, issuePapers } from './paper-extensions.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
-import { changeCase, meritsReady, requireRecord } from './procedure-case.mjs';
+import {
+  changeCase,
+  initialEffectStatus,
+  issuanceEvent,
+  meritsReady,
+  orderedEffectIds,
+  requireRecord,
+} from './procedure-case.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
 
@@ -99,9 +106,7 @@ export function publishDecision(store, w, current, policy, bundle, decision, sav
     saveStatus(old, { currentHeadId: decisionId, reviewStatus: 'SUPERSEDED' });
   }
   const ref = save('decisions', decisionId, 1, validateRecord('DecisionRecord', decision));
-  const effectStatus = proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY')
-    ? 'MANUAL_RECONCILIATION_REQUIRED'
-    : 'PENDING';
+  const effectStatus = initialEffectStatus(proposal);
   const noticePin = pinNoticePolicy(store.db, w, decision, current, policy, bundle);
   checkPinnedPapers(store, proposal, noticePin);
   save('decision-notice-policy', decisionId, 1, noticePin);
@@ -124,7 +129,7 @@ export function publishDecision(store, w, current, policy, bundle, decision, sav
   );
   save('decision-outbox', decisionId, 1, {
     decisionId,
-    effects: proposal.effects.map((e) => e.effectId),
+    effects: orderedEffectIds(proposal),
     noticePolicyId: proposal.noticePolicyId,
     reportState: 'PENDING_REVIEW',
     noticeState: 'PENDING',
@@ -136,11 +141,7 @@ export function publishDecision(store, w, current, policy, bundle, decision, sav
     w,
     current,
     { lifecycle: 'DECIDED', decisionHeadId: decisionId, reconsideration: undefined },
-    {
-      decisionId,
-      cutDigest: decision.authority.ballotCutDigest ?? proposal.evidenceCutDigest,
-      proposalDigest: proposal.proposalDigest,
-    },
+    issuanceEvent(decision),
   );
   return ref;
 }

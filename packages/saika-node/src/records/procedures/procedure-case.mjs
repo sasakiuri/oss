@@ -32,6 +32,30 @@ export function hashRecord(record, field) {
   const { [field]: _ignored, ...body } = record;
   return digest(body);
 }
+/** Fields committed to the case digest at issuance, in their original order. */
+export function issuanceEvent({ decisionId, authority, proposal }) {
+  return {
+    decisionId,
+    cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest,
+    proposalDigest: proposal.proposalDigest,
+  };
+}
+
+export function initialEffectStatus(proposal) {
+  return proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY') ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
+}
+
+export function orderedEffectIds(proposal) {
+  return proposal.effects.map((e) => e.effectId);
+}
+
+/** The outbox pins the order, not just membership of the effect set. */
+export function matchesDecisionOutbox(outbox, decision) {
+  return (
+    outbox.decisionId === decision.decisionId && isDeepStrictEqual(outbox.effects, orderedEffectIds(decision.proposal))
+  );
+}
+
 export function hasDecisionBasis(proposal) {
   return Boolean(
     proposal.findings.trim() &&

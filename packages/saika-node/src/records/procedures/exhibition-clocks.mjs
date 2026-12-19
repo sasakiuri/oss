@@ -13,7 +13,7 @@ import { effectOwnerBindings } from '../authority/effect-owners.mjs';
 import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
 import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
-import { recordConfirmedApplication } from './procedure-case.mjs';
+import { matchesDecisionOutbox, recordConfirmedApplication } from './procedure-case.mjs';
 
 function check(value, code) {
   if (!value) throw new ApiError(409, code);
@@ -256,14 +256,7 @@ class ExhibitionClocks {
         proposal.effects.every((e) => context.policy.permittedEffectKinds.includes(e.kind)),
       'EXHIBITION_CLOCK_DECISION_STALE',
     );
-    check(
-      outbox.decisionId === decisionId &&
-        isDeepStrictEqual(
-          outbox.effects,
-          proposal.effects.map((e) => e.effectId),
-        ),
-      'APPLICATION_OUTBOX_MISMATCH',
-    );
+    check(matchesDecisionOutbox(outbox, decision), 'APPLICATION_OUTBOX_MISMATCH');
     const rows = this.db
       .prepare('SELECT effect,receipt FROM exhibition_clock_credits WHERE decision=? ORDER BY rowid')
       .all(decisionId);
