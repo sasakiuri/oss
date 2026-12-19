@@ -16,6 +16,8 @@ interface CompetitionState {
   athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
   athleteTargetControlPending: boolean;
   athleteTargetControlLoaded: boolean;
+  /** A failed read can concern a run whose first full snapshot has not arrived yet. */
+  retryCompetitionId: string | null;
   phase: Phase;
   stageIndex: number;
   seriesIndex: number;
@@ -66,6 +68,7 @@ const initialState: CompetitionState = {
   athleteTargetControl: null,
   athleteTargetControlPending: false,
   athleteTargetControlLoaded: false,
+  retryCompetitionId: null,
   phase: 'IDLE',
   stageIndex: 0,
   seriesIndex: 0,
@@ -97,6 +100,7 @@ function competitionFields(competition: CompetitionStateDto) {
     interruption: competition.interruption,
     athleteTargetControl: competition.athleteTargetControl,
     athleteTargetControlLoaded: true,
+    retryCompetitionId: null,
     athleteTargetControlPending: false,
     targetProfileId: knownTargetProfileId(competition.targetProfileId),
     scoringGaugeProfileId: knownScoringGaugeProfileId(competition.scoringGaugeProfileId),

@@ -40,10 +40,24 @@ export function followCompetitionState(deps: {
 
   const publish = async (): Promise<void> => {
     readQueued = false;
-    const active = await competitions.findActive();
-    const competitionId = active?.id ?? lastNamed;
-    if (!competitionId) return;
-    const state = await readState(competitionId);
+    let active;
+    let competitionId: string | null = null;
+    let state: CompetitionStateDto;
+    try {
+      active = await competitions.findActive();
+      competitionId = active?.id ?? lastNamed;
+      if (!competitionId) return;
+      state = await readState(competitionId);
+    } catch (error) {
+      eventBus.emit({
+        type: 'CompetitionStateUnavailable',
+        timestamp: Date.now(),
+        aggregateId: competitionId ?? '',
+        competitionId,
+        activeSessionId: active?.phase === 'ACTIVE' ? active.sessionId : null,
+      });
+      throw error;
+    }
     // Without an active competition the screen keeps the one that finished.
     if (!active && state.phase !== 'FINISHED') return;
     eventBus.emit({ type: 'CompetitionStateChanged', timestamp: Date.now(), aggregateId: state.id, state });
