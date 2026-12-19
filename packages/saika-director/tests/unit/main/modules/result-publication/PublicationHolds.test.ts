@@ -1,3 +1,4 @@
+import { allPublicationReviews } from '../../../../helpers/resultCollaborators';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -24,7 +25,11 @@ describe('PublicationHolds', () => {
       getIssues: vi.fn().mockReturnValue(['Duplicate issue', 'Backup evidence unavailable']),
     };
 
-    const readiness = new PublicationHolds([firstBlocker, secondBlocker]).guard('event-1', 'FINAL', verified);
+    const readiness = new PublicationHolds([firstBlocker, secondBlocker], () => allPublicationReviews).guard(
+      'event-1',
+      'FINAL',
+      verified,
+    );
 
     expect(readiness).toEqual({
       supported: true,
@@ -40,7 +45,7 @@ describe('PublicationHolds', () => {
         'Backup evidence unavailable',
       ],
     });
-    expect(firstBlocker.getIssues).toHaveBeenCalledWith('event-1', 'FINAL');
-    expect(secondBlocker.getIssues).toHaveBeenCalledWith('event-1', 'FINAL');
+    expect(firstBlocker.getIssues).toHaveBeenCalledWith('event-1', 'FINAL', allPublicationReviews);
+    expect(secondBlocker.getIssues).toHaveBeenCalledWith('event-1', 'FINAL', allPublicationReviews);
   });
 });
