@@ -8,6 +8,8 @@ import {
   containsScope,
   isAdoptedRuleRef,
   manifestPoliciesMatch,
+  policyCitations,
+  procedurePolicyGroups,
 } from './procedure-validation.mjs';
 import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
 import { appointmentInTerm, effectiveAppointment } from './records/authority/delegations.mjs';
@@ -74,18 +76,7 @@ function checkAdoptedDocuments(manifest, policies, bundle) {
 
 /** Every rule an authority policy or procedure cites is an adopted document of the edition. */
 function checkCitedRules(adopted, policies, bundle) {
-  const procedures = [
-    ...bundle.deadlinePolicies,
-    ...bundle.appealPolicies,
-    ...bundle.noticePolicies,
-    ...bundle.publicationPolicies,
-    ...(bundle.feePolicies ?? []),
-    ...(bundle.reportPolicies ?? []),
-  ];
-  const ruleRefs = [...policies, ...procedures].flatMap((item) => [
-    ...(item.ruleRefs ?? item.finalityRuleRefs ?? []),
-    ...(item.waiverRuleRefs ?? []),
-  ]);
+  const ruleRefs = [...policies, ...procedurePolicyGroups(bundle).flat()].flatMap(policyCitations);
   for (const ref of ruleRefs) {
     const source = adopted.get(ref.documentId);
     requireVerified(

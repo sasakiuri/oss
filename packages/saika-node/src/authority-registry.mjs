@@ -3,7 +3,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { hasTable, writeTransaction } from './ledger/ledger-transaction.mjs';
-import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
+import {
+  authorityPayloadDigest,
+  containsScope,
+  policyCitations,
+  procedurePolicyGroups,
+} from './procedure-validation.mjs';
 import { checkDomesticAthleteReview } from './records/authority/athlete-appointment.mjs';
 import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
 import { appointmentInTerm, delegationRecord, effectiveAppointment } from './records/authority/delegations.mjs';
@@ -189,15 +194,9 @@ function draftBundle(bundle) {
     )
   )
     throw new ApiError(403, 'SCOPE_DENIED');
-  const policyDocuments = [
-    ...bundle.noticePolicies,
-    ...bundle.deadlinePolicies,
-    ...bundle.publicationPolicies,
-    ...bundle.appealPolicies,
-    ...(bundle.feePolicies ?? []),
-    ...(bundle.reportPolicies ?? []),
-  ]
-    .flatMap((policy) => [...(policy.ruleRefs ?? policy.finalityRuleRefs ?? []), ...(policy.waiverRuleRefs ?? [])])
+  const policyDocuments = procedurePolicyGroups(bundle)
+    .flat()
+    .flatMap(policyCitations)
     .map((ref) => ref.documentDigest);
   return policyDocuments.concat(
     (bundle.feeConflictResolutions ?? []).flatMap((r) => [r.authorityRule.documentDigest, r.decisionEvidence.digest]),
