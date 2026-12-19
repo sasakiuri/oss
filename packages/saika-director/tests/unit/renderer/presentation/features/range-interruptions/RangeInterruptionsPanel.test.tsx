@@ -875,3 +875,59 @@ describe('RangeInterruptionsPanel', () => {
 });
 
 import { fixture } from './fixtures';
+
+it('offers a Qualification snapshot only for the three safety and technical MATCH causes', async () => {
+  listByScope.mockResolvedValue(ok([]));
+  render(
+    <RangeInterruptionsPanel
+      primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+      competitionId={COMPETITION_ID}
+      qualificationTimedTargetCompetitionTypeId="P25"
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record' }));
+  const cause = screen.getByLabelText('Cause');
+  const phase = screen.getByLabelText('Firing phase');
+  const hint = /Select a Lane with a live series snapshot/;
+  for (const value of ['ATHLETE_NON_FAULT', 'SINGLE_TARGET_FAILURE', 'ALL_TARGET_FAILURE']) {
+    fireEvent.change(cause, { target: { value } });
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  }
+  fireEvent.change(phase, { target: { value: 'SIGHTING' } });
+  expect(screen.queryByText(hint)).toBeNull();
+  fireEvent.change(phase, { target: { value: 'MATCH' } });
+  for (const value of ['OTHER', 'FIRING_POINT_MOVE']) {
+    fireEvent.change(cause, { target: { value } });
+    expect(screen.queryByText(hint)).toBeNull();
+  }
+});
+
+it('retries with the original official and statement and shows the most recent failure', async () => {
+  const record = qualificationFixture('ADJUDICATION_FAILED');
+  const execution = record.qualificationRecoveryExecutions[0]!;
+  const base = { id: RUN_ID, occurredAt: execution.requestedAt, recordedAt: execution.requestedAt };
+  execution.events = [
+    { ...base, type: 'START_ERROR', payload: { error: 'Start failure' } },
+    {
+      ...base,
+      type: 'ADJUDICATION_REQUESTED',
+      payload: { adjudication: { appliedBy: 'Original official', statement: 'Original statement' } },
+    },
+    { ...base, type: 'ADJUDICATION_ERROR', payload: { error: 'Score failure' } },
+    { ...base, type: 'ADJUDICATION_REQUESTED', payload: { adjudication: { appliedBy: 'Other', statement: 'Other' } } },
+  ];
+  listByScope.mockResolvedValue(ok([record]));
+  render(
+    <RangeInterruptionsPanel
+      primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+      competitionId={COMPETITION_ID}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry score application' }));
+  expect(screen.queryByText('Start failure')).toBeNull();
+  expect(screen.getAllByText('Score failure').length).toBeGreaterThan(0);
+  expect(screen.getByLabelText('Adjudicating official')).toHaveValue('Original official');
+  expect(screen.getByLabelText('Adjudication statement')).toHaveValue('Original statement');
+  expect(screen.getByLabelText('Adjudicating official')).toHaveAttribute('readonly');
+  expect(screen.getByLabelText('Adjudication statement')).toHaveAttribute('readonly');
+});

@@ -69,3 +69,49 @@ describe('FinalResultSheet', () => {
     expect(screen.getAllByText('—')).not.toHaveLength(0);
   });
 });
+
+it('aligns every Final column with shot pairs, adjusted series and elimination', () => {
+  const { container } = render(
+    <FinalResultSheet
+      championship={{ name: 'Cup', date: 'August 29, 2026', venue: 'Range' }}
+      event={{ name: 'Final', eventType: 'BR60S_FINAL' }}
+      results={[
+        {
+          rank: 7,
+          firingPointNumber: 1,
+          playerName: 'Athlete',
+          affiliation: 'Club',
+          stage1Shots: Array.from({ length: 10 }, () => 10),
+          stage1Total: 100,
+          stage2Shots: [9, 8, 7, 6],
+          stage2Total: 29,
+          totalScore: 129,
+          seriesScores: [50, 50, 16],
+          eliminatedAtShot: 14,
+          remarks: '',
+        },
+      ]}
+    />,
+  );
+  const texts = (selector: string) => Array.from(container.querySelectorAll(selector), (cell) => cell.textContent);
+  expect(texts('thead .header-row-2 th')).toEqual(['5', '10', '12', '14', '16', '18', '20', '22', '24']);
+  expect(texts('tbody .cumulative-cell')).toEqual(['50.0', '100.0', '116.0', '129.0', '—', '—', '—', '—', '—']);
+  expect(texts('tbody .col-stage2-shot').slice(0, 14)).toEqual([
+    '9.0',
+    '7.0',
+    '—',
+    '—',
+    '—',
+    '—',
+    '—',
+    '8.0',
+    '6.0',
+    '—',
+    '—',
+    '—',
+    '—',
+    '—',
+  ]);
+  expect(texts('tbody .col-stage2-cumulative.after-elimination')).toHaveLength(5);
+  expect(texts('tbody .col-remarks')).toEqual(['E14']);
+});
