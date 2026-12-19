@@ -16,10 +16,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { NodeStore } from '../src/app/node-store.mjs';
+import { startSolo } from '../src/app/solo.mjs';
 import { bindServiceIdentity } from '../src/ledger/ledger-format.mjs';
 import { ledgerVersion } from '../src/ledger/schema.mjs';
 import { createArchive, restoreArchive } from '../src/records/archive/archive-snapshot.mjs';
-import { startSolo } from '../src/solo.mjs';
 import { openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { certificates } from './support/certificates.mjs';

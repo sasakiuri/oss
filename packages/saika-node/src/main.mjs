@@ -6,8 +6,8 @@ import { runCli } from './app/cli.mjs';
 import { readNodeConfig } from './app/node-config.mjs';
 import { NodeStore } from './app/node-store.mjs';
 import { requireOfficeProtocol } from './app/office-protocol.mjs';
+import { startSolo } from './app/solo.mjs';
 import { createNodeServer } from './http/server.mjs';
-import { startSolo } from './solo.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
 import { problem } from './wire.mjs';
 
