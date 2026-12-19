@@ -185,25 +185,27 @@ export class QualificationMalfunctionCase extends frozenRecord<QualificationMalf
   }
 }
 
-export class QualificationMalfunctionEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: QualificationMalfunctionEntryType,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly officialRole: QualificationMalfunctionOfficialRole,
-    readonly ruleReference: string | null,
-    readonly classification: QualificationMalfunctionClassification | null,
-    readonly causeCode: string | null,
-    readonly remedy: QualificationMalfunctionRemedy | null,
-    readonly shotsToFire: number | null,
-    readonly repairSeconds: number | null,
-    readonly artifactId: string | null,
-    readonly occurredAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+interface QualificationMalfunctionEntryFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly type: QualificationMalfunctionEntryType;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly officialRole: QualificationMalfunctionOfficialRole;
+  readonly ruleReference: string | null;
+  readonly classification: QualificationMalfunctionClassification | null;
+  readonly causeCode: string | null;
+  readonly remedy: QualificationMalfunctionRemedy | null;
+  readonly shotsToFire: number | null;
+  readonly repairSeconds: number | null;
+  readonly artifactId: string | null;
+  readonly occurredAt: Date;
+  readonly recordedAt: Date;
+}
+
+export class QualificationMalfunctionEntry extends frozenRecord<QualificationMalfunctionEntryFields>() {
+  private constructor(fields: QualificationMalfunctionEntryFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -265,23 +267,23 @@ export class QualificationMalfunctionEntry {
       throw new Error(`${props.type} requires an immutable artifact reference`);
     }
 
-    return new QualificationMalfunctionEntry(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      props.officialRole,
-      optionalText(props.ruleReference),
+    return new QualificationMalfunctionEntry({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      officialRole: props.officialRole,
+      ruleReference: optionalText(props.ruleReference),
       classification,
       causeCode,
       remedy,
       shotsToFire,
       repairSeconds,
       artifactId,
-      validDate(props.occurredAt ?? new Date(), 'occurredAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+      occurredAt: validDate(props.occurredAt ?? new Date(), 'occurredAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
   static reconstruct(
