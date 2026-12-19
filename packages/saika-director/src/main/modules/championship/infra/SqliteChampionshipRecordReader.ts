@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { RulePackIdentity } from '@sasakiuri/saika-rules';
 import { STARTING_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 import type Database from 'better-sqlite3';
 
@@ -27,6 +28,16 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
     return this.db
       .prepare(`${EVENT_RECORD} WHERE championship_id = ? ORDER BY sort_order, id`)
       .all(championshipId) as EventRecord[];
+  }
+
+  ruleEditionMatches(eventId: string, rulePack: RulePackIdentity): boolean {
+    return Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM events WHERE id = ? AND rule_pack_id = ? AND rule_pack_schema_version = ? AND rule_pack_fingerprint_sha256 = ?`,
+        )
+        .get(eventId, rulePack.id, rulePack.schemaVersion, rulePack.fingerprint.value),
+    );
   }
 
   event(eventId: string): EventRecord | undefined {

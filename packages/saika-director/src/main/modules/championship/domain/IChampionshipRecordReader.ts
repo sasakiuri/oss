@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { RulePackIdentity } from '@sasakiuri/saika-rules';
 import type { ParticipantEntryStatus } from './Participant';
 
 /** A championship's identity, name, date and venue as stored, in this key order. */
@@ -85,6 +86,7 @@ export interface EventLabels {
  * displays that copy them.
  */
 export interface IChampionshipRecordReader {
+  ruleEditionMatches(eventId: string, rulePack: RulePackIdentity): boolean;
   championship(championshipId: string): ChampionshipRecord | undefined;
   /** The championship's events by sort order, then ID. */
   events(championshipId: string): EventRecord[];
