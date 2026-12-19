@@ -40,6 +40,54 @@ test('the registry assigns every implemented operation a handler and only regist
   }
 });
 
+test('procedure resource order, revision selectors and desk access are stable', () => {
+  const { resources } = roles['procedure-official'];
+  assert.deepEqual(Object.keys(resources), [
+    'cases',
+    'evidence-cuts',
+    'panels',
+    'decision-proposals',
+    'deliberations',
+    'ballot-cuts',
+    'individual-reviews',
+    'advancements',
+    'decisions',
+    'external-verifications',
+    'decision-status',
+    'consultations',
+    'notices',
+    'application-receipts',
+  ]);
+  assert.deepEqual(
+    Object.keys(resources).filter((kind) => resources[kind].revisions),
+    ['panels', 'advancements'],
+  );
+  assert.deepEqual(
+    Object.keys(resources).filter((kind) => resources[kind].caseDesk),
+    ['cases'],
+  );
+});
+test('authority operations keep their offer order and publication dependencies', () => {
+  const { commands } = roles['authority-registrar'];
+  assert.deepEqual(Object.keys(commands), [
+    'ConfirmReceiptCoverage',
+    'ConfirmRuleManifest',
+    'RegisterAuthorityPolicy',
+    'RegisterProcedureBundle',
+    'RegisterOfficialAppointment',
+    'EndOfficialAppointment',
+    'RecordDelegation',
+  ]);
+  assert.deepEqual(
+    Object.entries(commands)
+      .filter(([, spec]) => spec.reviewsPublications)
+      .map(([operation, spec]) => [operation, spec.reviewsPublications]),
+    [
+      ['ConfirmReceiptCoverage', 'coverage'],
+      ['ConfirmRuleManifest', 'rules'],
+    ],
+  );
+});
 test('owner bindings name distinct grant fields and refusal codes', () => {
   const bindings = Object.values(effectOwnerBindings);
   assert.equal(new Set(bindings.map(({ field }) => field)).size, bindings.length);
