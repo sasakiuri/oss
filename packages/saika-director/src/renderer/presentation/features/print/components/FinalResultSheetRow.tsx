@@ -1,4 +1,4 @@
-import type { FinalResultData } from '../finalResultRows';
+import { FINAL_PAIRS, type FinalResultData } from '../finalResultRows';
 import { formatScore, formatScoreAdjustment, calculateStage1Series } from '../../shared/scoring';
 import { classificationSuppressesScore, formatClassificationCode } from '../policies/resultListDisplayPolicy';
 
@@ -6,10 +6,9 @@ const MAX_SHOT_ROWS = 5;
 
 interface FinalResultSheetRowProps {
   result: FinalResultData;
-  stage2Cumulatives: (number | null)[];
 }
 
-export function FinalResultSheetRow({ result, stage2Cumulatives }: FinalResultSheetRowProps) {
+export function FinalResultSheetRow({ result }: FinalResultSheetRowProps) {
   const isEliminated = result.eliminatedAtShot !== undefined;
   const classification = result.classificationCode ?? null;
   const suppressScores = classificationSuppressesScore(classification);
@@ -26,10 +25,14 @@ export function FinalResultSheetRow({ result, stage2Cumulatives }: FinalResultSh
     .filter(Boolean)
     .join('; ');
 
-  const stage2ShotPairs: Array<[number | undefined, number | undefined]> = [];
-  for (let i = 0; i < 14; i += 2) {
-    stage2ShotPairs.push([result.stage2Shots[i], result.stage2Shots[i + 1]]);
-  }
+  const afterElimination = (shot: number) => result.eliminatedAtShot !== undefined && shot > result.eliminatedAtShot;
+  let cumulative = result.stage1Total;
+  const cumulatives = FINAL_PAIRS.map(({ offset, lastShot, seriesIndex }) => {
+    if (afterElimination(lastShot)) return null;
+    cumulative +=
+      result.seriesScores?.[seriesIndex] ?? (result.stage2Shots[offset] || 0) + (result.stage2Shots[offset + 1] || 0);
+    return cumulative;
+  });
 
   const rows: React.JSX.Element[] = [];
 
@@ -54,21 +57,11 @@ export function FinalResultSheetRow({ result, stage2Cumulatives }: FinalResultSh
 
       <td className="col-stage1-cumulative cumulative-cell">{suppressScores ? '—' : formatScore(stage1_10shots)}</td>
 
-      {stage2Cumulatives.map((cumulative, idx) => {
-        const shotNumber = 12 + idx * 2;
-        const isAfterElimination =
-          isEliminated && result.eliminatedAtShot !== undefined && shotNumber > result.eliminatedAtShot;
-
-        return (
-          <td
-            key={idx}
-            className={`col-stage2-cumulative cumulative-cell ${isAfterElimination ? 'after-elimination' : ''}`}
-          >
-            {!suppressScores && cumulative !== null ? formatScore(cumulative) : '—'}
-          </td>
-        );
-      })}
-
+      {cumulatives.map((value, idx) => (
+        <td key={idx} className={`col-stage2-cumulative cumulative-cell ${value === null ? 'after-elimination' : ''}`}>
+          {!suppressScores && value !== null ? formatScore(value) : '—'}
+        </td>
+      ))}
       <td className="col-total" rowSpan={MAX_SHOT_ROWS + 1}>
         {suppressScores ? '—' : formatScore(result.totalScore)}
       </td>
@@ -92,35 +85,17 @@ export function FinalResultSheetRow({ result, stage2Cumulatives }: FinalResultSh
 
         <td className="col-stage1-shot shot-cell">{suppressScores ? '—' : formatScore(stage1Shot2)}</td>
 
-        {stage2ShotPairs.map((pair, pairIdx) => {
-          const shotNumber = 11 + pairIdx * 2 + shotRow;
-          const isAfterElimination =
-            isEliminated && result.eliminatedAtShot !== undefined && shotNumber > result.eliminatedAtShot;
-
-          if (shotRow < 2) {
-            const shotValue = pair[shotRow];
-            const actualShotNumber = 11 + pairIdx * 2 + shotRow;
-            const isThisShotAfterElimination =
-              isEliminated && result.eliminatedAtShot !== undefined && actualShotNumber > result.eliminatedAtShot;
-
-            return (
-              <td
-                key={pairIdx}
-                className={`col-stage2-shot shot-cell ${isThisShotAfterElimination ? 'after-elimination' : ''}`}
-              >
-                {suppressScores || isThisShotAfterElimination ? '—' : formatScore(shotValue)}
-              </td>
-            );
-          } else {
-            return (
-              <td
-                key={pairIdx}
-                className={`col-stage2-shot shot-cell ${isAfterElimination ? 'after-elimination' : ''}`}
-              >
-                &nbsp;
-              </td>
-            );
-          }
+        {FINAL_PAIRS.map(({ offset, lastShot }) => {
+          const past = afterElimination(lastShot - 1 + shotRow);
+          return (
+            <td key={lastShot} className={`col-stage2-shot shot-cell ${past ? 'after-elimination' : ''}`}>
+              {shotRow >= 2
+                ? '\u00a0'
+                : suppressScores || past
+                  ? '—'
+                  : formatScore(result.stage2Shots[offset + shotRow])}
+            </td>
+          );
         })}
       </tr>,
     );

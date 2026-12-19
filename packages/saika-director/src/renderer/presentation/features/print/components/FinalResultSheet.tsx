@@ -1,4 +1,4 @@
-import type { FinalResultData } from '../finalResultRows';
+import { FINAL_PAIRS, type FinalResultData } from '../finalResultRows';
 import { FinalResultSheetHeader } from './FinalResultSheetHeader';
 import { FinalResultSheetRow } from './FinalResultSheetRow';
 import { FinalResultSheetShootoff } from './FinalResultSheetShootoff';
@@ -24,29 +24,6 @@ export interface ShootoffData {
     scores: number[];
     result: 'winner' | 'loser';
   }>;
-}
-
-function calculateStage2Cumulatives(
-  stage1Total: number,
-  stage2Shots: number[],
-  seriesScores?: number[],
-  eliminatedAtShot?: number,
-): (number | null)[] {
-  const cumulatives: (number | null)[] = [];
-  let cumulative = stage1Total;
-
-  for (let i = 0; i < 14; i += 2) {
-    const shotNumber = 11 + i + 1; // 12, 14, 16, 18, 20, 22, 24
-
-    if (eliminatedAtShot !== undefined && shotNumber > eliminatedAtShot) {
-      cumulatives.push(null);
-    } else {
-      cumulative += seriesScores?.[i / 2 + 2] ?? (stage2Shots[i] || 0) + (stage2Shots[i + 1] || 0);
-      cumulatives.push(cumulative);
-    }
-  }
-
-  return cumulatives;
 }
 
 export function FinalResultSheet({ championship, event, results, shootoffs }: FinalResultSheetProps) {
@@ -76,7 +53,7 @@ export function FinalResultSheet({ championship, event, results, shootoffs }: Fi
             <th className="col-stage1" colSpan={2}>
               1st Stage
             </th>
-            <th className="col-stage2" colSpan={7}>
+            <th className="col-stage2" colSpan={FINAL_PAIRS.length}>
               2nd Stage - Elimination
             </th>
             <th className="col-total" rowSpan={2}>
@@ -89,33 +66,17 @@ export function FinalResultSheet({ championship, event, results, shootoffs }: Fi
           <tr className="header-row-2">
             <th className="col-stage1-sub">5</th>
             <th className="col-stage1-sub">10</th>
-            {/* Stage 2: 12, 14, 16, 18, 20, 22, 24 */}
-            <th className="col-stage2-cumulative">12</th>
-            <th className="col-stage2-cumulative">14</th>
-            <th className="col-stage2-cumulative">16</th>
-            <th className="col-stage2-cumulative">18</th>
-            <th className="col-stage2-cumulative">20</th>
-            <th className="col-stage2-cumulative">22</th>
-            <th className="col-stage2-cumulative">24</th>
+            {FINAL_PAIRS.map(({ lastShot }) => (
+              <th className="col-stage2-cumulative" key={lastShot}>
+                {lastShot}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {sortedResults.map((result) => {
-            const stage2Cumulatives = calculateStage2Cumulatives(
-              result.stage1Total,
-              result.stage2Shots,
-              result.seriesScores,
-              result.eliminatedAtShot,
-            );
-
-            return (
-              <FinalResultSheetRow
-                key={result.firingPointNumber}
-                result={result}
-                stage2Cumulatives={stage2Cumulatives}
-              />
-            );
-          })}
+          {sortedResults.map((result) => (
+            <FinalResultSheetRow key={result.firingPointNumber} result={result} />
+          ))}
         </tbody>
       </table>
 
