@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 
+import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { useLiveSnapshot } from '@/renderer/presentation/hooks/useLiveSnapshot';
 import { mqttService } from '@/renderer/services';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
@@ -15,9 +16,11 @@ const EMPTY_SNAPSHOT: MqttControlSnapshotDto = {
 };
 
 export function useMqttControlSnapshot() {
+  const addNotification = useNotificationStore((state) => state.addNotification);
   const [snapshot, setSnapshot] = useState<MqttControlSnapshotDto>(EMPTY_SNAPSHOT);
   const { refresh } = useLiveSnapshot('mqttControlStateChanged', () => mqttService.getControlState(), {
     apply: setSnapshot,
+    onError: (message) => addNotification('error', message),
   });
   return { snapshot, refresh };
 }
