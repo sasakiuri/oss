@@ -8,6 +8,8 @@ import {
   cleanUp,
   desktopPort,
   internals,
+  tickOnce,
+  pollOnce,
   pausePolling,
   secret,
   sourceServer,
@@ -24,16 +26,12 @@ afterEach(async () => {
 
 async function start(port: DesktopPort) {
   const app = await startApplication('vista-notify-', port);
-  const scheduled = await pausePolling(app);
-  /** One poll round without rescheduling the next; the polls it starts keep running. */
+  await pausePolling(app);
   const tick = async () => {
-    await scheduled.tick();
-    if (scheduled.timer) clearTimeout(scheduled.timer);
+    await tickOnce(app);
   };
-  /** One poll round, after the polls it started have stored their results. */
   const poll = async () => {
-    await tick();
-    await Promise.allSettled(scheduled.activePolls.values());
+    await pollOnce(app);
     await app.state.flush();
   };
   return { app, tick, poll };
