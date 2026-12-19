@@ -46,6 +46,7 @@ function fixture(t) {
     "pre-release-check.sh",
     "check-english-only.mjs",
     "saika-suite.json",
+    "saika-suite-version.mjs",
   ]) {
     copyFileSync(join(repoRoot, "scripts", file), join(root, "scripts", file));
   }
@@ -743,4 +744,44 @@ test("rejects malformed suite manifests", (t) => {
   const result = f.run();
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /FAIL +Versions \/ Suite versions/);
+});
+
+test("compares the tag and reports the original package names even without installed dependencies", (t) => {
+  const f = fixture(t);
+  const check = (...args) =>
+    spawnSync(process.execPath, ["scripts/saika-suite-version.mjs", ...args], {
+      cwd: f.root,
+      encoding: "utf8",
+    });
+  assert.equal(check().stdout, "0.4.0\n");
+  assert.equal(check("--tag", "v0.4.0").status, 0);
+  assert.equal(check("--tag", "0.4.0").status, 0);
+  const wrong = check("--tag", "v0.3.0");
+  assert.equal(wrong.status, 1);
+  assert.equal(
+    wrong.stderr.trim(),
+    "::error::Tag v0.3.0 does not match Saika Lane version 0.4.0",
+  );
+  f.pkg("saika-vista", { version: "0.3.0" });
+  assert.equal(
+    check("--tag", "v0.4.0").stderr.trim(),
+    "::error::Tag v0.4.0 does not match Saika Vista version 0.3.0",
+  );
+  const details = "Lane (0.4.0), Director (0.4.0), Docs (0.4.0), Vista (0.3.0)";
+  assert.equal(check().status, 1);
+  assert.equal(
+    check().stderr.trim(),
+    "::error::Saika suite versions must match: " + details,
+  );
+  assert.equal(
+    check("--canary").stderr.trim(),
+    "Saika suite versions do not match: " + details,
+  );
+  f.pkg("saika-vista", { version: "" });
+  assert.match(
+    check("--report").stdout,
+    /^FAIL[\s\S]*saika-vista: \(not set\)/,
+  );
+  rmSync(join(f.root, "packages/saika-docs"), { recursive: true });
+  assert.match(check("--report").stdout, /saika-docs: \(not found\)/);
 });

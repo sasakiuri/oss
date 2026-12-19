@@ -878,31 +878,7 @@ check_coc_contact() {
 
 check_suite_versions() {
   local result
-  result=$(node -e "
-    const fs = require('fs');
-    const path = require('path');
-    const configs = require('./scripts/saika-suite.json').applications.map((app) => path.basename(app.directory));
-    const versions = {};
-    for (const c of configs) {
-      const pkgPath = path.join('packages', c, 'package.json');
-      if (!fs.existsSync(pkgPath)) {
-        versions[c] = '(not found)';
-        continue;
-      }
-      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-      versions[c] = pkg.version || '(not set)';
-    }
-    const vals = Object.values(versions);
-    const unique = [...new Set(vals)];
-    if (unique.length > 1 || vals.some(v => v.startsWith('('))) {
-      console.log('FAIL');
-      for (const [k, v] of Object.entries(versions)) {
-        console.log(k + ': ' + v);
-      }
-    } else {
-      console.log('OK');
-    }
-  " 2>/dev/null) || {
+  result=$(node scripts/saika-suite-version.mjs --report 2>/dev/null) || {
     echo "Failed to read suite package versions"
     CHECK_STATUS="FAIL"
     return
