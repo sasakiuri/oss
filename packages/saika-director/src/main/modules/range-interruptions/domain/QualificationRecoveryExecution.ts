@@ -1,3 +1,4 @@
+import type { QualificationRecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import { deepFreeze, withCopiedPayload } from '@/main/domain/freeze';
 import {
   QualificationRecoveryFiringAuthorizationSchema,
@@ -32,18 +33,13 @@ export interface QualificationRecoveryCommandResult {
   readonly lanes: readonly LaneCommandOutcome[];
 }
 
-export interface QualificationRecoveryExecutionStart {
+export interface QualificationRecoveryExecutionStart extends QualificationRecoveryPosition {
   readonly runId: string;
   readonly caseId: string;
   readonly decisionId: string;
   readonly competitionId: string;
   readonly laneId: string;
   readonly phase: QualificationRecoveryExecutionPhase;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-  readonly expectedRecordedShots: number;
   readonly authorization: QualificationRecoveryFiringAuthorizationPayload;
   readonly officialName: string;
   readonly decisionRuleReference: string;

@@ -11,7 +11,7 @@ import type {
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
 import type { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
 import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
-import type { RangeCommandOperation } from '../domain/RangeInterruptionCommandBatch';
+import { RANGE_OPERATIONS, type RangeCommandOperation } from '../domain/RangeInterruptionCommandBatch';
 import { getRangeInterruptionState } from '../domain/RangeInterruptionEntry';
 import type { AppliedLaneCommandEntryInput, RangeInterruptionService } from './RangeInterruptionService';
 import { errorMessage } from './qualificationRecoveryPreconditions';
@@ -167,7 +167,7 @@ export class RangeInterruptionCommandService {
         const remainingSeconds = numericData(acknowledgement.data, 'remainingSeconds');
         const totalSeconds = numericData(acknowledgement.data, 'totalSeconds');
         return {
-          type: 'PAUSE_APPLIED',
+          type: RANGE_OPERATIONS[command.operation].entry,
           occurredAt: dateData(acknowledgement.data, 'capturedAt') ?? this.now().toISOString(),
           statement: `Lane STOP acknowledged; timer captured at ${formatDuration(remainingSeconds)} remaining of ${formatDuration(totalSeconds)}.`,
           ruleReference: LANE_COMMAND_RULE_REFERENCE,
@@ -175,14 +175,14 @@ export class RangeInterruptionCommandService {
       }
       case 'RESUME':
         return {
-          type: 'RESUME_APPLIED',
+          type: RANGE_OPERATIONS[command.operation].entry,
           occurredAt: acknowledgement.acknowledgedAt ?? this.now().toISOString(),
           statement: `Authorized timer resumed at ${formatDuration(command.authorizedRemainingSeconds)} in ${command.unlimitedSightingShots ? 'SIGHTING' : 'MATCH'} mode.`,
           ruleReference: LANE_COMMAND_RULE_REFERENCE,
         };
       case 'MATCH_RESUME':
         return {
-          type: 'MATCH_RESUMED',
+          type: RANGE_OPERATIONS[command.operation].entry,
           occurredAt: acknowledgement.acknowledgedAt ?? this.now().toISOString(),
           statement: 'MATCH fire resumed after the authorized unlimited sighting shots.',
           ruleReference: 'ISSF 6.10.9 / 6.11.3.2',

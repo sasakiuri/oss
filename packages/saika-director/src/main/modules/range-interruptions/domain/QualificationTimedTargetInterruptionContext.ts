@@ -1,3 +1,4 @@
+import type { QualificationRecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import { qualificationRecoveryRefusal } from '@/shared/rangeInterruptionLifecycle';
 import { deepFreeze, jsonCopy } from '@/main/domain/freeze';
 import { nonNegativeInteger, positiveInteger, requiredText } from '@/main/domain/guards';
@@ -120,4 +121,16 @@ export function createQualificationTimedTargetInterruptionContext(
     seriesComplete: value.seriesComplete,
   });
   return deepFreeze(value);
+}
+
+export function positionAtInterruption(
+  context: QualificationTimedTargetInterruptionContext,
+): QualificationRecoveryPosition {
+  return {
+    stageIndex: context.stageIndex,
+    seriesIndex: context.seriesIndex,
+    expectedMatchProgramId: context.timedTargetProgramId,
+    expectedSeriesShotLimit: context.seriesShotLimit,
+    expectedRecordedShots: context.recordedShots,
+  };
 }

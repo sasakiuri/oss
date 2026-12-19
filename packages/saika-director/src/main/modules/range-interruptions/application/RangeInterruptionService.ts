@@ -33,6 +33,7 @@ import {
 import {
   RangeInterruptionCommandBatch,
   type RangeCommandLaneOutcome,
+  RANGE_OPERATIONS,
   type RangeCommandOperation,
 } from '../domain/RangeInterruptionCommandBatch';
 import {
@@ -50,7 +51,7 @@ import { toRangeInterruptionCaseDto } from './RangeInterruptionDto';
 /** A Lane STOP, timer resume or MATCH resume that the Lane acknowledged. */
 export interface AppliedLaneCommandEntryInput {
   readonly caseId: string;
-  readonly type: 'PAUSE_APPLIED' | 'RESUME_APPLIED' | 'MATCH_RESUMED';
+  readonly type: (typeof RANGE_OPERATIONS)[RangeCommandOperation]['entry'];
   readonly occurredAt: string;
   readonly statement: string;
   readonly officialName: string;
@@ -202,7 +203,7 @@ export class RangeInterruptionService {
   }): void {
     const { interruption, state } = this.requireChangeableCase(input.caseId);
     assertCompetitionLinked(this.repository, input.caseId, input.competitionId);
-    const type = transitionForOperation(input.operation);
+    const type = RANGE_OPERATIONS[input.operation].entry;
     if (input.scope === 'LANE') assertLaneCommandEntryAllowed(interruption, type);
     refuse(rangeInterruptionTransitionRefusal(state, type));
   }
@@ -304,7 +305,7 @@ export class RangeInterruptionService {
 
   async recordCommandBatch(input: RangeCommandBatchInput): Promise<RangeInterruptionCaseDto> {
     const { state } = this.requireChangeableCase(input.caseId);
-    const transitionType = transitionForOperation(input.operation);
+    const transitionType = RANGE_OPERATIONS[input.operation].entry;
     refuse(rangeInterruptionTransitionRefusal(state, transitionType));
     const outcomes: RangeCommandLaneOutcome[] = input.commands.flatMap((command) =>
       command.lanes.map((lane) => ({
@@ -334,7 +335,7 @@ export class RangeInterruptionService {
           caseId: input.caseId,
           type: transitionType,
           occurredAt: batch.occurredAt,
-          statement: `Range ${formatOperation(batch.operation)} acknowledged by all ${batch.targetLaneIds.length} intended Lane(s); per-Lane outcomes are retained in batch ${batch.id}.`,
+          statement: `Range ${RANGE_OPERATIONS[batch.operation].label} acknowledged by all ${batch.targetLaneIds.length} intended Lane(s); per-Lane outcomes are retained in batch ${batch.id}.`,
           officialName: batch.officialName,
           ruleReference: 'ISSF 6.10.9 / 6.11.3',
           commandId: batch.id,
@@ -434,20 +435,6 @@ function defaultRuleReference(cause: RangeInterruptionCase['cause']): string {
   if (cause === 'ALL_TARGET_FAILURE') return 'ISSF 6.10.9.1';
   if (cause === 'SINGLE_TARGET_FAILURE') return 'ISSF 6.10.9.2';
   return 'ISSF 6.11.3';
-}
-
-function transitionForOperation(
-  operation: RangeCommandOperation,
-): 'PAUSE_APPLIED' | 'RESUME_APPLIED' | 'MATCH_RESUMED' {
-  if (operation === 'PAUSE') return 'PAUSE_APPLIED';
-  if (operation === 'RESUME') return 'RESUME_APPLIED';
-  return 'MATCH_RESUMED';
-}
-
-function formatOperation(operation: RangeCommandOperation): string {
-  if (operation === 'PAUSE') return 'STOP';
-  if (operation === 'RESUME') return 'timer resume';
-  return 'MATCH resume';
 }
 
 function unique(values: readonly string[]): string[] {

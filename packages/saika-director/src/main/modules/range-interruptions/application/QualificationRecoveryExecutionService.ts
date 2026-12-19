@@ -1,3 +1,5 @@
+import { positionAtInterruption } from '../domain/QualificationTimedTargetInterruptionContext';
+import { recoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type { QualificationTimedTargetSeriesRecoveryRecommendation } from '@sasakiuri/saika-rules';
 
 import type {
@@ -109,11 +111,7 @@ export class QualificationRecoveryExecutionService {
       competitionId: input.competitionId,
       laneId: interruption.laneId,
       phase: input.phase,
-      stageIndex: context.stageIndex,
-      seriesIndex: context.seriesIndex,
-      expectedMatchProgramId: context.timedTargetProgramId,
-      expectedSeriesShotLimit: context.seriesShotLimit,
-      expectedRecordedShots: context.recordedShots,
+      ...positionAtInterruption(context),
       authorization,
       officialName: decision.officialName,
       decisionRuleReference: decision.ruleReference,
@@ -343,11 +341,7 @@ function toTransportStart(start: QualificationRecoveryExecutionStart) {
     runId: start.runId,
     decisionId: start.decisionId,
     interruptionId: start.caseId,
-    stageIndex: start.stageIndex,
-    seriesIndex: start.seriesIndex,
-    expectedMatchProgramId: start.expectedMatchProgramId,
-    expectedSeriesShotLimit: start.expectedSeriesShotLimit,
-    expectedRecordedShots: start.expectedRecordedShots,
+    ...recoveryPosition(start),
     authorization: start.authorization,
     officialName: start.officialName,
     decisionRuleReference: start.decisionRuleReference,

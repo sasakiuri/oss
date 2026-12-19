@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { QualificationRecoveryPosition as RecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type {
   CompetitionStartPhase,
   CompetitionTypeDefinition,
@@ -16,14 +17,9 @@ export interface TimedTargetPosition {
   readonly seriesIndex: number;
 }
 
-export interface QualificationRecoveryPosition {
+type QualificationRecoveryPosition = Omit<RecoveryPosition, 'expectedRecordedShots'> & {
   readonly competitionId: string;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-}
-
+};
 /**
  * Checks a control against the definition its MQTT competition runs before a workflow sends anything.
  * The IPC handlers, the Final script port and the command-bus registrations use these checks; the

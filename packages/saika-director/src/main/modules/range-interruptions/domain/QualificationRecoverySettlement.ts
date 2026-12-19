@@ -1,21 +1,17 @@
+import type { QualificationRecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import { deepFreeze, withCopiedPayload } from '@/main/domain/freeze';
 import type { QualificationRecoveryCommandResult } from './QualificationRecoveryExecution';
 import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/domain/guards';
 
 export type QualificationRecoverySettlementStatus = 'REQUESTED' | 'COMMAND_FAILED' | 'APPLIED';
 
-export interface QualificationRecoverySettlementRequest {
+export interface QualificationRecoverySettlementRequest extends QualificationRecoveryPosition {
   readonly settlementId: string;
   readonly caseId: string;
   readonly decisionId: string;
   readonly competitionId: string;
   readonly laneId: string;
   readonly treatment: 'KEEP_RECORDED_SERIES';
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-  readonly expectedRecordedShots: number;
   readonly decisionOfficialName: string;
   readonly decisionRuleReference: string;
   readonly decidedAt: Date;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { recoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { DirectorCommandPort } from './DirectorCommandPort';
 import type {
@@ -100,11 +101,7 @@ export class QualificationRecoveryCommands {
       runId: input.runId,
       decisionId: input.decisionId,
       interruptionId: input.interruptionId,
-      stageIndex: input.stageIndex,
-      seriesIndex: input.seriesIndex,
-      expectedMatchProgramId: input.expectedMatchProgramId,
-      expectedSeriesShotLimit: input.expectedSeriesShotLimit,
-      expectedRecordedShots: input.expectedRecordedShots,
+      ...recoveryPosition(input),
       authorization: input.authorization,
       loadAt,
       officialName: input.officialName,
@@ -168,11 +165,7 @@ export class QualificationRecoveryCommands {
     const command = this.commands.command('settle-qualification-recovery', {
       decisionId: input.decisionId,
       interruptionId: input.interruptionId,
-      stageIndex: input.stageIndex,
-      seriesIndex: input.seriesIndex,
-      expectedMatchProgramId: input.expectedMatchProgramId,
-      expectedSeriesShotLimit: input.expectedSeriesShotLimit,
-      expectedRecordedShots: input.expectedRecordedShots,
+      ...recoveryPosition(input),
       treatment: input.treatment,
       decisionOfficialName: input.decisionOfficialName,
       decisionRuleReference: input.decisionRuleReference,

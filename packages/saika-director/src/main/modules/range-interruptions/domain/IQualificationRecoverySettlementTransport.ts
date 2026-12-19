@@ -1,17 +1,13 @@
+import type { QualificationRecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 
 import type { QualificationRecoveryCommandResult } from './QualificationRecoveryExecution';
 
-export interface ApplyQualificationRecoverySettlementTransportInput {
+export interface ApplyQualificationRecoverySettlementTransportInput extends QualificationRecoveryPosition {
   readonly competitionId: string;
   readonly laneId: string;
   readonly decisionId: string;
   readonly interruptionId: string;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-  readonly expectedRecordedShots: number;
   readonly treatment: 'KEEP_RECORDED_SERIES';
   readonly decisionOfficialName: string;
   readonly decisionRuleReference: string;

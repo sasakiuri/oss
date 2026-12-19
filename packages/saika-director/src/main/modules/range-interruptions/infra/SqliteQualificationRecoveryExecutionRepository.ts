@@ -117,7 +117,7 @@ export class SqliteQualificationRecoveryExecutionRepository implements IQualific
   }
 
   findByCaseIds(caseIds: readonly string[]): Map<string, QualificationRecoveryExecutionRecord[]> {
-    return selectGroupedBy(
+    const parents = selectGroupedBy(
       this.db,
       caseIds,
       (placeholders) =>
@@ -125,8 +125,11 @@ export class SqliteQualificationRecoveryExecutionRepository implements IQualific
          WHERE case_id IN (${placeholders})
          ORDER BY requested_at, rowid`,
       (row: StartRow) => row.case_id,
-      (row) => this.toRecord(row),
+      (row) => row,
     );
+    const rows = [...parents.values()].flat();
+    const events = this.eventsFor(rows.map((row) => row.run_id));
+    return new Map([...parents].map(([id, group]) => [id, group.map((row) => this.toRecord(row, events))]));
   }
 
   private findStartByDecisionPhase(
@@ -139,14 +142,18 @@ export class SqliteQualificationRecoveryExecutionRepository implements IQualific
     return row ? toStart(row) : null;
   }
 
-  private toRecord(row: StartRow): QualificationRecoveryExecutionRecord {
-    const eventRows = this.db
-      .prepare(
-        `SELECT * FROM qualification_recovery_execution_events
-         WHERE run_id = ? ORDER BY recorded_at, rowid`,
-      )
-      .all(row.run_id) as EventRow[];
-    return createQualificationRecoveryExecutionRecord(toStart(row), eventRows.map(toEvent));
+  private eventsFor(ids: readonly string[]) {
+    return selectGroupedBy(
+      this.db,
+      ids,
+      (placeholders) =>
+        `SELECT * FROM qualification_recovery_execution_events WHERE run_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (row: EventRow) => row.run_id,
+      toEvent,
+    );
+  }
+  private toRecord(row: StartRow, events = this.eventsFor([row.run_id])): QualificationRecoveryExecutionRecord {
+    return createQualificationRecoveryExecutionRecord(toStart(row), events.get(row.run_id) ?? []);
   }
 }
 
