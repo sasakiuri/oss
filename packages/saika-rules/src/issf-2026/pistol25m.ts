@@ -610,6 +610,8 @@ const rapidFireFinalCheckpoints = [
   { afterMatchShot: 40, rank: 2, tieResolution: shootOffTieResolution },
 ] as const satisfies readonly FinalRankingCheckpoint[];
 
+const rapidFireFinalTargets = rapidFireFinalPrograms();
+
 export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:RFPM:FINAL',
@@ -715,11 +717,15 @@ export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
       preparationAndSightingSeconds: 60,
       preparationWarningsAtRemainingSeconds: [],
       matchWarningsAtRemainingSeconds: [],
-      finalScript: buildIssf25mRapidFirePistolMenFinalCommandScript(rapidFireFinalStages, rapidFireFinalCheckpoints),
+      finalScript: buildIssf25mRapidFirePistolMenFinalCommandScript(
+        rapidFireFinalStages,
+        rapidFireFinalCheckpoints,
+        rapidFireFinalTargets,
+      ),
     },
     timedTarget: {
       signalSystem: 'EST_RED_GREEN_OR_TURNING_TARGETS',
-      programs: rapidFireFinalPrograms(),
+      programs: rapidFireFinalTargets,
       recovery: {
         procedure: 'FINAL',
         sightingMalfunctionClaimsAllowed: false,
@@ -766,6 +772,8 @@ const pistolFinalCheckpoints = [
   { afterMatchShot: 45, rank: 3, tieResolution: shootOffTieResolution },
   { afterMatchShot: 50, rank: 2, tieResolution: shootOffTieResolution },
 ] as const satisfies readonly FinalRankingCheckpoint[];
+
+const pistolWomenFinalTargets = pistolWomenFinalPrograms();
 
 export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
   schemaVersion: 1,
@@ -834,11 +842,15 @@ export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
       preparationAndSightingSeconds: 120,
       preparationWarningsAtRemainingSeconds: [],
       matchWarningsAtRemainingSeconds: [],
-      finalScript: buildIssf25mPistolWomenFinalCommandScript(pistolFinalStages, pistolFinalCheckpoints),
+      finalScript: buildIssf25mPistolWomenFinalCommandScript(
+        pistolFinalStages,
+        pistolFinalCheckpoints,
+        pistolWomenFinalTargets,
+      ),
     },
     timedTarget: {
       signalSystem: 'EST_RED_GREEN_OR_TURNING_TARGETS',
-      programs: pistolWomenFinalPrograms(),
+      programs: pistolWomenFinalTargets,
       recovery: {
         procedure: 'FINAL',
         sightingMalfunctionClaimsAllowed: false,
