@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { Contract, ProcedureMap, InferHandlers } from '@sasakiuri/saika-ipc';
+import type { Contract, ProcedureMap } from '@sasakiuri/saika-ipc';
 import { vi } from 'vitest';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
@@ -20,7 +20,7 @@ import type { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistr
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import type { IpcRouter, LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { AppSettingsSchema, type MqttSettings } from '@/shared/ipc/contracts';
 
@@ -57,10 +57,10 @@ export function createMockIpcRouter(): IpcRouter {
 export function registeredHandlers<C extends Contract<string, ProcedureMap>>(
   router: IpcRouter,
   contract: C,
-): InferHandlers<C> {
+): LaneHandlers<C> {
   const calls = vi.mocked(router.register).mock.calls.filter(([registered]) => registered === contract);
   if (calls.length !== 1) throw new Error(`Expected one registration for ${contract.namespace}, got ${calls.length}`);
-  return calls[0]![1] as InferHandlers<C>;
+  return calls[0]![1] as LaneHandlers<C>;
 }
 
 function mqttListeners<Args extends unknown[]>() {

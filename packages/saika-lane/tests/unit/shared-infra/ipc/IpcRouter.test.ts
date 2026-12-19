@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { command, CommandResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { DomainError } from '@/main/shared-infra/errors/DomainError';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import { IpcRouter, type LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
+import { settingsContract, type AppSettingsDto } from '@/shared/ipc/contracts';
 
 // ---------- hoisted mocks (vi.mock factories are hoisted, so use vi.hoisted) ----------
 
@@ -500,4 +501,15 @@ describe('IpcRouter', () => {
       expect(result).toEqual({ success: true, data: ['x', 'y'] });
     });
   });
+});
+
+it('requires Lane to supply settings defaults before forwarding them to the renderer', () => {
+  type ReadSettings = LaneHandlers<typeof settingsContract>['getAppSettings'];
+  type Incomplete = {
+    connection: Record<never, never>;
+    userPreferences: Record<never, never>;
+    mqtt: { laneId: string };
+  };
+  expectTypeOf<() => Promise<AppSettingsDto>>().toExtend<ReadSettings>();
+  expectTypeOf<() => Promise<Incomplete>>().not.toExtend<ReadSettings>();
 });

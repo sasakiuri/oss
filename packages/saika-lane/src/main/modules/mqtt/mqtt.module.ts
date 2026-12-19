@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
 
 import { DirectorProgression } from '@/main/modules/competition/application/DirectorProgression';
 import { DirectorShootOff } from '@/main/modules/competition/application/DirectorShootOff';
 import { DirectorTimedTarget } from '@/main/modules/competition/application/DirectorTimedTarget';
 import { currentLaneSafetyState } from '@/main/modules/safety-stop';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { mqttContract } from '@/shared/ipc/contracts';
 
@@ -348,7 +348,7 @@ export const mqttModule = defineModule({
       retainPublisher,
     });
     startup.afterReady(() => connection.afterReady());
-    const handlers: InferHandlers<typeof mqttContract> = {
+    const handlers: LaneHandlers<typeof mqttContract> = {
       connectMqtt: (input) => connection.connect(input),
       disconnectMqtt: () => connection.disconnect(),
       getMqttStatus: async () => connection.status(),

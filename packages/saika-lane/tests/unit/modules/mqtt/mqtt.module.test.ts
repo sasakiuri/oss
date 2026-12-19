@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import mqtt from 'mqtt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,7 +60,7 @@ import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import type { LaneHandlers, IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { mqttContract } from '@/shared/ipc/contracts';
@@ -997,7 +996,7 @@ describe('mqtt.module', () => {
       publishedAt: NOW,
     };
 
-    type SignalHandlers = InferHandlers<typeof mqttContract>;
+    type SignalHandlers = LaneHandlers<typeof mqttContract>;
 
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });

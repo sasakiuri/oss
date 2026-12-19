@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -31,6 +30,7 @@ import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/Compe
 import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import { DirectorMembership } from '@/main/modules/lane-assignment';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { competitionContract } from '@/shared/ipc/contracts';
 
 import { buildCompetitionState } from '../../../helpers/factories';
@@ -208,7 +208,7 @@ describe('competition.module', () => {
     });
 
     describe('local progress permissions', () => {
-      type ProgressHandlers = InferHandlers<typeof competitionContract>;
+      type ProgressHandlers = LaneHandlers<typeof competitionContract>;
       const progress: Array<[keyof ProgressHandlers, (handlers: ProgressHandlers) => Promise<unknown>]> = [
         ['startCompetition', (h) => h.startCompetition({ competitionTypeId: 'AR60' })],
         ['startStage', (h) => h.startStage({ competitionId: 'comp-1' })],

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { join } from 'node:path';
 
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { vistaModule } from '@/main/modules/vista/vista.module';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import type { vistaContract } from '@/shared/ipc/contracts/vista.contract';
 
 import { createMockEventBus } from '../../../../helpers/mockDependencies';
@@ -35,7 +35,7 @@ vi.mock('@/main/modules/vista/infra/LaneVistaSource', () => ({
   },
 }));
 
-type VistaHandlers = InferHandlers<typeof vistaContract>;
+type VistaHandlers = LaneHandlers<typeof vistaContract>;
 type HostOptions = { secret: () => string; port: number; handle: (method: string, path: string) => unknown };
 
 const CREDENTIALS_PATH = join('/unused', 'vista', 'credentials.json');

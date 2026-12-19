@@ -9,9 +9,11 @@ import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+export type LaneHandlers<C extends Contract<string, ProcedureMap>> = InferHandlers<C, 'received'>;
+
 /** Registers IPC handlers with Zod validation, response wrapping, and duplicate-channel checks. */
 export class IpcRouter {
-  private readonly registry = new IpcProcedureRegistry({
+  private readonly registry = new IpcProcedureRegistry<'received'>({
     missingHandler: (namespace, key) =>
       ErrorCatalog.createError('IPC_HANDLER_MISSING', {
         detail: `Missing handler for procedure "${key}" in contract "${namespace}"`,
@@ -26,7 +28,7 @@ export class IpcRouter {
   /**
    * Register all procedures from a contract with their handlers.
    */
-  register<C extends Contract<string, ProcedureMap>>(contract: C, handlers: InferHandlers<C>): void {
+  register<C extends Contract<string, ProcedureMap>>(contract: C, handlers: LaneHandlers<C>): void {
     this.registry.register(contract, handlers, ({ key, channel, proc, handler }) => {
       const isVoidInput = proc.input instanceof z.ZodVoid;
       return async (event, payload) => {
