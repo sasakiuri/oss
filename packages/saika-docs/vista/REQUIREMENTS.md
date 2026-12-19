@@ -79,7 +79,7 @@ Director の全体時計と Lane の個別時計を表示します。中断・�
 
 「Discover devices」は接続フォーム内にあり、取得先には Lane・Director、表示用 PC には Vista の候補を表示します。表示用 PC の接続情報は、その PC の「Display PCs」→「Control this PC from another Vista」で確認できます。
 
-1台の表示用 PC を管理できる操作用 PC は1台です。管理を移す場合は、元の操作用 PC で登録を解除するか、表示用 PC で操作権限を取り消します。通信断で解除を確認できない場合は、解除待ちとして表示します。
+1台の表示用 PC を管理できる操作用 PC は1台です。管理を移す場合は、元の操作用 PC で登録を解除するか、表示用 PC で操作権限を取り消します。通信断で解除を確認できない場合は、解除待ちとして表示します。操作権限の取り消し中に表示用 PC で Vista を終了した場合も、接続の待ち受けは停止します。
 
 設定する画面を確認し、編集欄上部の「Apply to screen」で適用します。「Settings saved on display PC」で保存完了、「Displaying」または「On standby」で実画面の表示状態を確認します。保存と描画の版番号は下部の「Settings and display confirmation」、データの受信状況は「Data reception」に表示します。
 

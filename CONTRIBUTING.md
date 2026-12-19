@@ -254,9 +254,9 @@ upgrades with existing records, rollback and reopening.
 
 Common additions touch a fixed set of places:
 
-- **MQTT topic or command**: add the builder to `mqttTopics` and its kind to
-  `ParsedMqttTopic` and `parseMqttTopic`, or the row to `MQTT_COMMAND_ACTIONS` and
-  its schema to `createCommandSchemas()`, in `saika-protocol`. Add the entry to the
+- **MQTT topics and commands** belong in `saika-protocol`. Add a fixed suffix and
+  its kind to the appropriate scope table in `topics.ts`. For a command, add a row
+  to `MQTT_COMMAND_ACTIONS` and a schema to `createCommandSchemas()`. Add the entry to the
   golden tests (`tests/topics.test.ts`, `tests/commands.test.ts`). On Lane, add the
   action's policy to the handler table for its topic scope.
 - **Director MQTT command**: after the protocol row, add a method to the workflow
@@ -491,8 +491,13 @@ Lane, Director, Vista, and Docs form a Changesets fixed group. A change to any s
 package advances all four to the same version. The shared `v<version>` release contains
 the three desktop applications and documentation. Shared configuration packages are
 versioned separately. The npm publish workflow selects public workspaces from their
-package manifests. Turbo builds their prerequisites before Changesets publishes. `scripts/saika-suite.json` lists the suite applications for the
-release scripts; `scripts/saika-suite.test.mjs` keeps it equal to the fixed group.
+package manifests. Turbo builds their prerequisites before Changesets publishes.
+
+Keep the applications in `scripts/saika-suite.json` aligned with the fixed group.
+`scripts/saika-suite.test.mjs` checks membership. Both the local pre-release check
+and CI use `scripts/saika-suite-version.mjs` to compare versions. The release and
+canary workflows use `scripts/saika-artifacts.mjs` to derive installer, update
+and checksum paths from the same manifest.
 
 ## Pull Request Process
 

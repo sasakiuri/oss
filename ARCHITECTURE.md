@@ -118,7 +118,9 @@ window in Lane and Director and reopens the operator window in Vista.
 capabilities for scoring, course of fire, ranking, commands, and adjudication.
 It has no application, UI, transport, or persistence dependencies. Lane and
 Director adapt supported capabilities into their own competition models;
-local definitions can supply fallback policies.
+local definitions can supply fallback policies. The ISSF and JRSF 10m finals
+build their match commands from the stages, series and timers in the course of
+fire.
 
 The target faces and scoring gauges a Rule Pack names by ID are also defined
 there (`TargetScoringProfile.ts`, `ScoringGaugeProfile.ts`): ring lines, the
@@ -172,8 +174,8 @@ check result, and keeps the busy flag and the failure to show.
 Vista defines its operator and audience procedures in `shared/ipc.ts` with
 `defineContract` and installs them with `IpcProcedureRegistry`. Their channels
 carry the value itself, with no response envelope, and a failure rejects the
-request; the preload checks every response against the procedure's output
-schema. Its update procedures answer with the envelope of `createUpdaterContract`,
+request. TypeScript checks handler results against the output schemas, and the
+preload validates each response at runtime. Its update procedures answer with the envelope of `createUpdaterContract`,
 which the preload turns into a value or a rejection.
 
 Lane uses `ContractEventForwarder` and Director uses `DomainEventForwarder` to
@@ -337,9 +339,10 @@ ordered work use `SerialQueue`, which runs operations one at a time in call orde
 listeners, timers, and pending work belong to the active connection or competition
 lifetime.
 
-Add message fields in the shared schema and test both endpoints. A new topic is a
-builder in `mqttTopics` with its kind in `parseMqttTopic`; a new command is a row
-in `MQTT_COMMAND_ACTIONS` with its schema in `createCommandSchemas()`. Topic
+Add message fields in the shared schema and test both endpoints. Each scope in
+`topics.ts` maps fixed suffixes to kinds. These tables supply the builders in
+`mqttTopics` and the kinds returned by `parseMqttTopic`. A new command needs a row
+in `MQTT_COMMAND_ACTIONS` and a schema in `createCommandSchemas()`. Topic
 strings and action names are a released contract pinned by golden tests, so each
 addition also needs its golden entry. Incompatible messages need a protocol
 version change. See the
@@ -534,7 +537,8 @@ from its page. Lane and Vista apply `protectWindow` from `saika-platform`, which
 also refuses webviews and permission requests. Renderer code accesses local
 services through the declared IPC bridge. The `electron` preset of
 `@sasakiuri/eslint-config` keeps Node.js builtins and main-process modules out of
-renderer and preload code in all three applications.
+renderer and preload code in all three applications. The applications also
+apply the renderer import restrictions to shared IPC code.
 
 Lane, Director and Vista write uncaught main-process failures to their log
 files. Lane and Vista record them with `recordCrashes` from `saika-platform` and

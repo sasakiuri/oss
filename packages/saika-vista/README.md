@@ -51,7 +51,7 @@ Enable **Open this audience screen automatically when Vista starts** for each mo
 
 When saved login startup is enabled, each launch registers the current application path again, including the new AppImage path after an update. A registration failure appears in the operator window while audience restoration and data reception continue. Resolve the operating system error and retry the setting in **Display PCs → This PC**.
 
-When the primary monitor restores an audience screen, Vista keeps the operator window closed so it cannot cover that display. A managed display PC keeps accepting its controller's connections even when all windows are closed, so screens can be added again remotely. Launch Vista again to open the operator window when settings need attention; use the application menu's Quit action to stop Vista on that PC.
+When the primary monitor restores an audience screen, Vista keeps the operator window closed so it cannot cover that display. A managed display PC keeps accepting its controller's connections even when all windows are closed, so screens can be added again remotely. Launch Vista again to open the operator window when settings need attention; use the application menu's Quit action to stop Vista on that PC. Quitting also stops incoming connections if you are revoking control.
 
 Vista saves settings, pairing and selected display data in `vista.json` in the application's data directory. Back up this directory with Vista stopped; it contains pairing secrets and athlete data.
 
