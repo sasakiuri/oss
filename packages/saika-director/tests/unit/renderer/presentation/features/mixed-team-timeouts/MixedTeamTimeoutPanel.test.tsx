@@ -75,6 +75,20 @@ describe('MixedTeamTimeoutPanel failures', () => {
     expect(await screen.findByText('Timeouts are unavailable')).toBeInTheDocument();
   });
 
+  it('excludes a checked courtesy team when it becomes the requester', async () => {
+    start.mockResolvedValueOnce(fail('Request checked'));
+    render(<MixedTeamTimeoutPanel competitionId={COMPETITION_ID} lanes={lanes} />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Team B' }));
+    fireEvent.change(screen.getByRole('combobox', { name: /Requesting team/ }), { target: { value: 'B' } });
+    expect(screen.queryByRole('checkbox', { name: 'Team B' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Team A' }));
+    fireEvent.change(screen.getByLabelText('Requester name'), { target: { value: 'Coach B' } });
+    fireEvent.change(screen.getByLabelText('Jury official'), { target: { value: 'Jury B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start 30-second timeout' }));
+    expect(await screen.findByText('Request checked')).toBeInTheDocument();
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ requestingTeamId: 'B', courtesyTeamIds: ['A'] }));
+  });
+
   it('shows a failed start as the response message and a rejected start as text', async () => {
     start.mockResolvedValueOnce(fail('Team A has used its request'));
     start.mockRejectedValueOnce('Director storage is busy');
