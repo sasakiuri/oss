@@ -850,8 +850,8 @@ describe('ChampionshipScreen', () => {
     const OTHER_EVENT_ID = '44444444-4444-4444-8444-444444444444';
 
     beforeEach(() => {
-      loadParticipants.mockReset();
-      loadFiringPointAssignments.mockReset();
+      loadParticipants.mockReset().mockResolvedValue(ok({ participants: [] }));
+      loadFiringPointAssignments.mockReset().mockResolvedValue(ok({ assignments: [] }));
       setSelectedEventId.mockReset();
     });
 
@@ -868,6 +868,18 @@ describe('ChampionshipScreen', () => {
       await screen.findByRole('button', { name: 'Edit details' });
       return view;
     }
+
+    it.each(['participants', 'assignments'])('reports a %s failure while selecting an event', async (kind) => {
+      loadParticipants.mockResolvedValue(ok({ participants: [] }));
+      loadFiringPointAssignments.mockResolvedValue(ok({ assignments: [] }));
+      const failed = kind === 'participants' ? loadParticipants : loadFiringPointAssignments;
+      failed.mockResolvedValueOnce(fail('Selected entries unavailable'));
+      await openDetail({ selectedEventId: null });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { pressed: false }));
+      });
+      expect(addNotification).toHaveBeenCalledWith('error', 'Selected entries unavailable');
+    });
 
     it('opens a selected event on its participants tab and loads its entries', async () => {
       await openDetail();
