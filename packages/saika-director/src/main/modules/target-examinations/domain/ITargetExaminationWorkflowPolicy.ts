@@ -1,8 +1,9 @@
+import type { TargetExaminationCaseDto } from '@/shared/ipc/contracts/targetExaminations.contract';
 import type { TargetExaminationCase } from './TargetExaminationCase';
 import type { TargetExaminationEntry } from './TargetExaminationEntry';
 import type { TargetExaminationEvidence } from './TargetExaminationEvidence';
 
-export type TargetExaminationWorkflowStepStatus = 'COMPLETE' | 'MISSING' | 'MANUAL_CONFIRMATION';
+export type TargetExaminationWorkflowStepStatus = TargetExaminationCaseDto['workflow']['steps'][number]['status'];
 
 export interface TargetExaminationWorkflowStep {
   readonly id: string;

@@ -1,8 +1,9 @@
+import type { OutdoorEliminationPlanDto } from '@/shared/ipc/contracts/eliminationPlanning.contract';
 import type { RulePackIdentity } from '@sasakiuri/saika-rules';
 
 import type { OutdoorEliminationPlan, OutdoorEliminationPlanInput } from './OutdoorEliminationPolicy';
 
-export type OutdoorEliminationPlanEntryType = 'APPROVED' | 'QUOTAS_ANNOUNCED' | 'VOID';
+export type OutdoorEliminationPlanEntryType = NonNullable<OutdoorEliminationPlanDto['approval']>['entryType'];
 
 export interface OutdoorEliminationPlanEntryRecord {
   readonly id: string;

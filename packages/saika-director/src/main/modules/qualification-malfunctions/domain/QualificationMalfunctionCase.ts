@@ -24,6 +24,7 @@ import {
   validDate,
 } from '@/main/domain/guards';
 import {
+  type QualificationMalfunctionCaseDto,
   QUALIFICATION_MALFUNCTION_REPORT_SOURCES,
   QUALIFICATION_MALFUNCTION_CLAIM_MODES,
   QUALIFICATION_MALFUNCTION_REMEDIES,
@@ -34,17 +35,7 @@ export type QualificationMalfunctionClaimMode = (typeof QUALIFICATION_MALFUNCTIO
 export type QualificationMalfunctionOfficialRole = (typeof QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES)[number];
 export type QualificationMalfunctionEntryType = (typeof QUALIFICATION_MALFUNCTION_ENTRY_TYPES)[number];
 export type QualificationMalfunctionRemedy = (typeof QUALIFICATION_MALFUNCTION_REMEDIES)[number];
-export type QualificationMalfunctionStatus =
-  | 'OPEN'
-  | 'INSPECTED'
-  | 'CLASSIFIED'
-  | 'REPAIRING'
-  | 'REPAIRED'
-  | 'RECOVERY_AUTHORIZED'
-  | 'EXECUTED'
-  | 'SETTLED'
-  | 'COMPLETED'
-  | 'VOID';
+export type QualificationMalfunctionStatus = QualificationMalfunctionCaseDto['status'];
 
 /** The recorded facts of a Qualification malfunction case. */
 interface QualificationMalfunctionCaseFields {
