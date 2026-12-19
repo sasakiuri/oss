@@ -308,7 +308,9 @@ Common additions touch a fixed set of places:
   `ElectronAPI` follow. A Lane contract is added to `laneBridgeContracts` the
   same way, without an access rule; its renderer service is
   `createLaneService(namespace)`, which `services.test.ts` requires for every
-  namespace. Lane's `shotInjection.recordShot`, which the
+  namespace. In Lane module tests, use `registeredHandlers(ipcRouter, contract)`
+  from `tests/helpers/mockDependencies.ts` to check a single registration and
+  infer the procedure signatures. Lane's `shotInjection.recordShot`, which the
   E2E specs use to record shots without a target, exists only in unpackaged runs
   (`npm run dev` and E2E); main serves it only when `app.isPackaged` is false. Lane's contracts barrel lists only the names
   imported through it, and the renderer imports schema values from their contract
