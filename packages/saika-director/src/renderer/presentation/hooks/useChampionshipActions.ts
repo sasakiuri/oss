@@ -39,8 +39,9 @@ export function useChampionshipActions() {
   }, []);
 
   const loadChampionships = useCallback(async () => {
+    const request = startRequest('list');
     const response = await championshipService.getAll();
-    if (response.success) {
+    if (response.success && mounted.current && request.isCurrent()) {
       useChampionshipStore.getState().setChampionships(response.data.championships);
     }
     return response;
