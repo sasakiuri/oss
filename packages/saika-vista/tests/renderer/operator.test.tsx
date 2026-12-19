@@ -580,31 +580,40 @@ describe('operator workflows', () => {
     fireEvent.change(screen.getByLabelText('Starting page'), { target: { value: '4' } });
     expect(screen.getByLabelText('Starting page')).toHaveValue(3);
   });
-  it('keeps the state loaded after a command when an older refresh finishes later', async () => {
-    let changed!: () => void;
-    vi.mocked(bridge.onChange).mockImplementation((callback) => {
-      changed = callback;
-      return () => undefined;
-    });
+  it.each(['resolves', 'rejects'])(
+    'keeps the state loaded after a command when an older refresh %s later',
+    async (outcome) => {
+      let changed!: () => void;
+      vi.mocked(bridge.onChange).mockImplementation((callback) => {
+        changed = callback;
+        return () => undefined;
+      });
+      render(<Operator />);
+      fireEvent.click(await screen.findByRole('button', { name: /Display PCs/ }));
+      const older = structuredClone(state);
+      let finishOlder!: (value: AppState) => void;
+      vi.mocked(bridge.getState).mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            finishOlder = outcome === 'resolves' ? resolve : () => reject(new Error('Superseded refresh'));
+          }),
+      );
+      act(() => changed());
+      vi.mocked(bridge.command).mockImplementationOnce(async () => {
+        state.loginStart = true;
+      });
+      const loginStart = screen.getByRole('checkbox', { name: 'Start Vista at login on this PC' });
+      fireEvent.click(loginStart);
+      await waitFor(() => expect(loginStart).toBeChecked());
+      await act(async () => finishOlder(older));
+      expect(screen.queryByText('Superseded refresh')).not.toBeInTheDocument();
+      expect(loginStart).toBeChecked();
+    },
+  );
+  it('reports the latest operator refresh error', async () => {
+    vi.mocked(bridge.getState).mockRejectedValueOnce(new Error('Latest refresh failed'));
     render(<Operator />);
-    fireEvent.click(await screen.findByRole('button', { name: /Display PCs/ }));
-    const older = structuredClone(state);
-    let finishOlder!: (value: AppState) => void;
-    vi.mocked(bridge.getState).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishOlder = resolve;
-        }),
-    );
-    act(() => changed());
-    vi.mocked(bridge.command).mockImplementationOnce(async () => {
-      state.loginStart = true;
-    });
-    const loginStart = screen.getByRole('checkbox', { name: 'Start Vista at login on this PC' });
-    fireEvent.click(loginStart);
-    await waitFor(() => expect(loginStart).toBeChecked());
-    await act(async () => finishOlder(older));
-    expect(loginStart).toBeChecked();
+    expect(await screen.findByText('Latest refresh failed')).toBeInTheDocument();
   });
   it('applies a valid fractional page duration without changing integer field constraints', async () => {
     render(<Operator />);
