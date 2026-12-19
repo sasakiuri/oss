@@ -239,6 +239,13 @@ describe('mqtt.module', () => {
   function moduleDeps(startup = createMockStartup()) {
     const timedTargetSequenceRepository = new SqliteTimedTargetSequenceRepository(database);
     const laneAssignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => null);
+    const signalSources = {
+      competitions: competitionRepository,
+      sessions: sessionRepository,
+      assignments: laneAssignments,
+      timedTargets: timedTargetControl,
+      interruptions: competitionInterruptionControl,
+    };
     const malfunctionFiringContext: IMalfunctionFiringContextSource = { prepare: vi.fn() };
     return {
       eventBus,
@@ -278,19 +285,9 @@ describe('mqtt.module', () => {
       qualificationMalfunctionSignalService: new QualificationMalfunctionSignalService(
         new SqliteQualificationMalfunctionSignalRepository(database),
       ),
-      qualificationMalfunctionContextSource: new LaneQualificationMalfunctionContextSource(
-        competitionRepository,
-        sessionRepository,
-        laneAssignments,
-        timedTargetControl,
-      ),
+      qualificationMalfunctionContextSource: new LaneQualificationMalfunctionContextSource(signalSources),
       estComplaintSignalService: new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(database)),
-      estComplaintContextSource: new LaneEstComplaintContextSource(
-        competitionRepository,
-        sessionRepository,
-        laneAssignments,
-        timedTargetControl,
-      ),
+      estComplaintContextSource: new LaneEstComplaintContextSource(signalSources),
       malfunctionFiringControl: new MalfunctionFiringService(
         new SqliteMalfunctionFiringRepository(database),
         malfunctionFiringContext,
