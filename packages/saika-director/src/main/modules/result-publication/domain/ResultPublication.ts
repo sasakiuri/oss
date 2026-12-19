@@ -122,6 +122,11 @@ export class ResultPublication {
     };
   }
 
+  canRegisterProtest(now: Date): boolean {
+    const { cycle } = this.journal;
+    return cycle !== null && protestWindowRefusal(cycle, now) === null;
+  }
+
   publishPreliminary(props: {
     rows?: PublicationRow[];
     snapshotRevision: string;
@@ -332,13 +337,19 @@ function deadlineRulingRefusal(cycle: PublicationCycle): string | null {
   return cycle.deadline || cycle.official ? 'This posting already has a deadline' : null;
 }
 
-function protestRegistrationRefusal(cycle: PublicationCycle, reference: string, registeredAt: Date): string | null {
+function protestWindowRefusal(cycle: PublicationCycle, registeredAt: Date): string | null {
   if (cycle.official) return 'Official results no longer accept score protests';
   if (registeredAt.getTime() < cycle.preliminary.postedAt.getTime()) {
     return 'A score protest cannot be registered before preliminary results are posted';
   }
   if (cycle.deadline && registeredAt.getTime() >= cycle.deadline.getTime())
     return 'The score protest window has closed';
+  return null;
+}
+
+function protestRegistrationRefusal(cycle: PublicationCycle, reference: string, registeredAt: Date): string | null {
+  const refusal = protestWindowRefusal(cycle, registeredAt);
+  if (refusal) return refusal;
   if (cycle.registeredProtests.has(reference)) return `Protest ${reference} is already registered`;
   return null;
 }

@@ -356,6 +356,19 @@ describe('ResultPublicationService', () => {
     expect(receipt.protestEndsAt).toBeNull();
   });
 
+  it('disables protest registration when the clock moves behind the posting', async () => {
+    const posted = new Date(now.getTime());
+    const initial = await service.publishPreliminary(confirmedPosting);
+    expect(initial.canRegisterProtest).toBe(true);
+    now = new Date(posted.getTime() - 1);
+    await expect(service.registerProtest({ ...confirmedPosting, protestReference: 'P-17' })).rejects.toThrow(
+      'A score protest cannot be registered before preliminary results are posted',
+    );
+    expect(service.getStatus(confirmedPosting.eventId, 'QUALIFICATION').canRegisterProtest).toBe(false);
+    now = posted;
+    expect(service.getStatus(confirmedPosting.eventId, 'QUALIFICATION').canRegisterProtest).toBe(true);
+  });
+
   it('starts the deadline at an earlier actual posting while retaining the later recording time', async () => {
     const view = await service.publishPreliminary({
       eventId: 'event-1',
