@@ -93,6 +93,20 @@ describe('SquaddingService', () => {
     );
   });
 
+  it('compares every draw in the history with the same current roster', () => {
+    const sources = championshipSources(database);
+    const service = new SquaddingService(repository, sources, registry);
+    expect(service.list(EVENT_ID)).toEqual([]);
+    const first = service.createDraw(createInput());
+    database.prepare('UPDATE participants SET nation_code = ? WHERE id = ?').run('CAN', PARTICIPANTS[0][0]);
+    const next = service.createDraw({ ...createInput(), seed: 'new-draw' });
+    expect(service.list(EVENT_ID)).toEqual([next, { ...first, stale: true }]);
+    sources.participants.findByEventId = () => {
+      throw new Error('roster unavailable');
+    };
+    expect(service.list(EVENT_ID).map((draw) => draw.stale)).toEqual([true, true]);
+  });
+
   it('rejects approval after official entry data changes', () => {
     const service = new SquaddingService(repository, championshipSources(database), registry);
     const draw = service.createDraw(createInput());
