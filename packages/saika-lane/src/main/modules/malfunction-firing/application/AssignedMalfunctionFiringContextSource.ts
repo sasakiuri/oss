@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { planQualificationMalfunctionFiring } from '@sasakiuri/saika-rules';
+import { planFinalRecoveryFiring, planQualificationMalfunctionFiring } from '@sasakiuri/saika-rules';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
@@ -14,42 +14,64 @@ export class AssignedMalfunctionFiringContextSource implements IMalfunctionFirin
   ) {}
 
   async prepare(request: MalfunctionFiringRequest) {
-    if (request.workflow) throw new Error('Qualification context cannot authorize Final firing');
+    const final = request.workflow === 'FINAL_RECOVERY';
+    if (request.workflow && !final) throw new Error('Qualification context cannot authorize Final firing');
     const competition = await this.competitions.findActive();
+    const incident = final ? request.finalIncident : undefined;
     if (
       !competition ||
       competition.id !== request.competitionId ||
       !['ACTIVE', 'SERIES_COMPLETE'].includes(competition.phase) ||
-      !competition.isQualification()
+      (final ? !incident || !competition.isFinal() : !competition.isQualification())
     )
-      throw new Error('Malfunction firing requires the active Qualification competition');
+      throw new Error(
+        final
+          ? 'Recovery firing requires the active Final competition'
+          : 'Malfunction firing requires the active Qualification competition',
+      );
     if (
       competition.sessionId !== request.sessionId ||
       competition.currentStageIndex !== request.stageIndex ||
       competition.currentSeriesIndex !== request.seriesIndex ||
       competition.seriesShotCount !== request.recordedShots
     )
-      throw new Error('Malfunction firing does not match the current Lane series and session');
-    const assignment = this.assignments.current(competition.id);
-    if (assignment?.athlete?.id !== request.participantId) throw new Error('The assigned athlete has changed');
+      throw new Error(
+        final
+          ? 'Recovery authorization differs from the current Final series'
+          : 'Malfunction firing does not match the current Lane series and session',
+      );
+    if (this.assignments.current(competition.id)?.athlete?.id !== request.participantId)
+      throw new Error(final ? 'The assigned finalist has changed' : 'The assigned athlete has changed');
     const config = competition.config;
     if (config.rulePackIdentity?.fingerprint.value !== request.rulePackFingerprint)
-      throw new Error('The Lane Rule Pack does not match the authorization');
+      throw new Error(
+        final ? 'The Final Rule Pack has changed' : 'The Lane Rule Pack does not match the authorization',
+      );
     const stage = competition.currentStageConfig;
-    const stageRule = config.qualificationMalfunction?.stages.find((rule) => rule.stageId === stage.id);
     const matchProgram = competition.timedTargetProgram(competition.currentSeriesConfig.timedTargetProgramId);
     const targetProfileId = competition.effectiveTargetProfileId;
-    if (!stage.scored || !stageRule || !matchProgram || !targetProfileId)
-      throw new Error('The Lane has no malfunction firing capability for this stage');
-    if (!this.mayFire()) throw new Error('Range safety STOP is active');
-    return {
-      targetProfileId,
-      plan: planQualificationMalfunctionFiring({
-        stageRule,
-        matchProgram,
-        seriesShotLimit: competition.currentSeriesConfig.maxShots,
-        recordedShots: request.recordedShots,
-      }),
+    const unavailable = final
+      ? 'This stage has no 25m Final recovery firing capability'
+      : 'The Lane has no malfunction firing capability for this stage';
+    if (!stage.scored || !matchProgram || !targetProfileId) throw new Error(unavailable);
+    const series = {
+      matchProgram,
+      seriesShotLimit: competition.currentSeriesConfig.maxShots,
+      recordedShots: request.recordedShots,
     };
+    if (incident) {
+      const recovery = config.timedTarget?.recovery;
+      if (recovery?.procedure !== 'FINAL') throw new Error(unavailable);
+      this.assertMayFire();
+      return { targetProfileId, plan: planFinalRecoveryFiring({ ...series, incidentType: incident, recovery }) };
+    }
+    const stageRule = config.qualificationMalfunction?.stages.find((rule) => rule.stageId === stage.id);
+    if (!stageRule) throw new Error(unavailable);
+    this.assertMayFire();
+    return { targetProfileId, plan: planQualificationMalfunctionFiring({ ...series, stageRule }) };
+  }
+
+  private assertMayFire(): void {
+    if (!this.mayFire()) throw new Error('Range safety STOP is active');
   }
 }

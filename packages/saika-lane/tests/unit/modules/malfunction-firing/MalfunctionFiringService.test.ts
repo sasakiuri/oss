@@ -7,7 +7,6 @@ import { CompetitionState } from '@/main/modules/competition/domain/CompetitionS
 import { P25, P25_FINAL } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import {
-  AssignedFinalRecoveryFiringContextSource,
   AssignedMalfunctionFiringContextSource,
   MalfunctionFiringService,
   type MalfunctionFiringRequest,
@@ -33,7 +32,7 @@ describe('isolated malfunction firing', () => {
     request: MalfunctionFiringRequest;
   let stopped = false,
     athleteId = '';
-  let source: AssignedMalfunctionFiringContextSource | AssignedFinalRecoveryFiringContextSource;
+  let source: AssignedMalfunctionFiringContextSource;
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-07T00:00:00Z'));
@@ -175,18 +174,6 @@ describe('isolated malfunction firing', () => {
       .startNextSeries()
       .recordShotInSeries()
       .recordShotInSeries();
-    const qualification = source;
-    source = new AssignedFinalRecoveryFiringContextSource(
-      { findActive: async () => competition } as ICompetitionRepository,
-      {
-        current: () => ({
-          competitionId: competition.id,
-          athlete: { id: athleteId, name: 'Finalist', startNumber: 1 },
-          assignedAt: null,
-        }),
-      },
-      () => !stopped,
-    );
     request = {
       ...request,
       workflow: 'FINAL_RECOVERY',
@@ -197,10 +184,9 @@ describe('isolated malfunction firing', () => {
       stageIndex: competition.currentStageIndex,
       seriesIndex: competition.currentSeriesIndex,
     };
-    service = makeService();
-    await expect(service.start({ ...request, workflow: undefined })).rejects.toThrow(/active Final/);
+    await expect(service.start({ ...request, finalIncident: undefined })).rejects.toThrow(/active Final/);
     // The Lane dispatches a request without a Final workflow to Qualification, even in a Final.
-    await expect(qualification.prepare({ ...request, workflow: undefined })).rejects.toThrow(
+    await expect(service.start({ ...request, workflow: undefined })).rejects.toThrow(
       'Malfunction firing requires the active Qualification competition',
     );
     stopped = true;
