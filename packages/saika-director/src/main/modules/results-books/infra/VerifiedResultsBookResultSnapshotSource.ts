@@ -12,7 +12,7 @@ export class VerifiedResultsBookResultSnapshotSource implements IResultsBookResu
 
   load(eventId: string, resultScope: ResultScope): ResultsBookResultSnapshot {
     // The readiness and the Official state derive from this verification, so all describe one revision.
-    const { verification: status, readiness, official } = this.states.read(eventId, resultScope);
+    const { verification: status, readiness, official, projections } = this.states.read(eventId, resultScope);
     if (status.eventId !== eventId || status.resultScope !== resultScope) {
       throw new Error('Result verification returned another event or result scope');
     }
@@ -24,6 +24,7 @@ export class VerifiedResultsBookResultSnapshotSource implements IResultsBookResu
       eventId,
       resultScope,
       snapshotRevision: status.snapshotRevision,
+      qualification: projections.qualification,
       officialPublicationRevision: official.revision,
       officialCurrent: official.current,
       publicationIssues: [...new Set(publicationIssues)],
