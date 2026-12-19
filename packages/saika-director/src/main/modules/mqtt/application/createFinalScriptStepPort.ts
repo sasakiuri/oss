@@ -59,24 +59,29 @@ export function createFinalScriptStepPort(
       return state?.competitionId !== competitionId || state.phase !== 'FINISHED';
     });
 
+  const openSighting: FinalScriptStepExecutionPort['openSighting'] = async (
+    durationSeconds,
+    acknowledgedRequirementIds,
+  ) => {
+    const competition = requireCompetition();
+    if (competition.phase === 'SIGHTING') {
+      const targetLaneIds = competition.pendingSightingLaneIds;
+      if (!targetLaneIds?.length) return null;
+      return mqttService.startSighting({ competitionId, durationSeconds, targetLaneIds });
+    }
+    preconditions.assertPhaseStartAcknowledged(
+      preconditions.definitionOf(competition),
+      'SIGHTING',
+      acknowledgedRequirementIds,
+    );
+    return mqttService.startSighting({ competitionId, durationSeconds });
+  };
+
   return {
     publishCue: async (cue) => {
       await mqttService.publishCompetitionCue(cue);
     },
-    openSighting: async (durationSeconds, acknowledgedRequirementIds) => {
-      const competition = requireCompetition();
-      if (competition.phase === 'SIGHTING') {
-        const targetLaneIds = competition.pendingSightingLaneIds;
-        if (!targetLaneIds?.length) return null;
-        return mqttService.startSighting({ competitionId, durationSeconds, targetLaneIds });
-      }
-      preconditions.assertPhaseStartAcknowledged(
-        preconditions.definitionOf(competition),
-        'SIGHTING',
-        acknowledgedRequirementIds,
-      );
-      return mqttService.startSighting({ competitionId, durationSeconds });
-    },
+    openSighting,
     closeSighting: async () => {
       const phase = requireCompetition().phase;
       if (phase === 'SIGHTING_COMPLETE' || phase === 'MATCH' || phase === 'MATCH_COMPLETE') return null;
@@ -171,16 +176,17 @@ export function createFinalScriptStepPort(
         throw new Error(`Final step ${step.id} targets an unavailable timed-target series`);
       }
 
-      if (competition.phase === 'NOT_STARTED') {
-        if (effect.purpose !== 'SIGHTING') {
-          throw new Error('The configured sighting sequence must run before MATCH timed-target firing');
-        }
-        preconditions.assertPhaseStartAcknowledged(definition, 'SIGHTING', acknowledgedRequirementIds);
+      if (competition.phase === 'NOT_STARTED' && effect.purpose !== 'SIGHTING') {
+        throw new Error('The configured sighting sequence must run before MATCH timed-target firing');
+      }
+      if (effect.purpose === 'SIGHTING' && (competition.phase === 'NOT_STARTED' || competition.phase === 'SIGHTING')) {
         const preparationDuration =
           definition.config.stages.find((candidate) => candidate.type === 'preparation')?.timer.durationSec ?? 1;
-        const sightingStart = await mqttService.startSighting({ competitionId, durationSeconds: preparationDuration });
-        assertCommandSucceeded(sightingStart, 'Preparing the Lane sighting stage');
-        competition = requireCompetition();
+        const sightingStart = await openSighting(preparationDuration, acknowledgedRequirementIds);
+        if (sightingStart) {
+          assertCommandSucceeded(sightingStart, 'Preparing the Lane sighting stage');
+          competition = requireCompetition();
+        }
       }
       if (competition.phase === 'SIGHTING') {
         const sightingEnd = await mqttService.endSighting({ competitionId });
