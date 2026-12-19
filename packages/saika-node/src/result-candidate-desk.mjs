@@ -69,12 +69,23 @@ async function exportDocument({ client }, options, published) {
 }
 
 /**
+ * @typedef {import('./client/office-client.mjs').Command} Command
+ * @typedef {Extract<Command, {operation:keyof typeof resultIssueFormats}>} IssueCommand
+ */
+/**
+ * @param {Command} cmd
+ * @returns {cmd is IssueCommand}
+ */
+function isIssueCommand(cmd) {
+  return Object.hasOwn(resultIssueFormats, cmd.operation);
+}
+
+/**
  * Uploads an original of a result command: for `attach`, the certification statement and the originals its
  * verifiers attest; for `attach-posting`, an original of the posting evidence.
  */
 async function attachEvidence({ client, caps }, options, action) {
   const cmd = await readReviewedCommand(options.command);
-  const format = resultIssueFormats[cmd.operation];
   const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
   if (
     caps.mode !== 'ACTIVE' ||
@@ -83,26 +94,30 @@ async function attachEvidence({ client, caps }, options, action) {
     scope.meetId !== client.meetId
   )
     throw new Error('Expected a command and an evidence submission enrollment for the active meet.');
-  let statementDigest, refs;
+  /** @type {{digest:string,authorityEvidenceId:string,mediaType:string}|undefined} */
+  let certificate;
+  let refs;
   if (action === 'attach-posting') {
     if (cmd.operation !== 'RecordOfficialPosting') throw new Error('Select the posting command for this original.');
     refs = cmd.payload.notice.fact.evidenceRefs;
   } else {
     const bytes = await readLocalRecord(options.statement);
     const statement = validateRecord('ResultAuthorityStatement', parseWireJson(bytes));
-    const { payload } = /** @type {any} The format check below requires an issuing command. */ (cmd);
     if (
-      !format ||
-      statement.candidateId !== payload.candidateId ||
-      statement.candidateDigest !== payload.candidateDigest
+      !isIssueCommand(cmd) ||
+      statement.candidateId !== cmd.payload.candidateId ||
+      statement.candidateDigest !== cmd.payload.candidateDigest
     )
       throw new Error('Expected a certification statement and command for the active meet.');
-    statementDigest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+    certificate = {
+      digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+      authorityEvidenceId: cmd.payload.authorityEvidenceId,
+      mediaType: resultIssueFormats[cmd.operation].mediaType,
+    };
     refs = statement.verifierAttestations.flatMap((a) => a.evidenceRefs);
   }
-  const { authorityEvidenceId } = /** @type {any} Present on the issuing commands `attach` takes. */ (cmd.payload);
   return attachOriginal(client, options.file, cmd, scope, (source) => {
-    const isStatement = statementDigest === source.expectedDigest;
+    const isStatement = certificate && certificate.digest === source.expectedDigest;
     if (!isStatement && !refs.some((r) => r.digest === source.expectedDigest))
       throw new Error(
         action === 'attach'
@@ -110,9 +125,9 @@ async function attachEvidence({ client, caps }, options, action) {
           : 'The original is not listed in the posting evidence.',
       );
     return {
-      mediaType: isStatement ? format.mediaType : 'application/octet-stream',
-      uploadId: isStatement ? authorityEvidenceId : undefined,
-      result: action === 'attach' ? { ...source, authorityEvidenceId } : source,
+      mediaType: isStatement ? certificate.mediaType : 'application/octet-stream',
+      uploadId: isStatement ? certificate.authorityEvidenceId : undefined,
+      result: certificate ? { ...source, authorityEvidenceId: certificate.authorityEvidenceId } : source,
     };
   });
 }
@@ -143,7 +158,11 @@ function candidateCommand(operation, send) {
   };
 }
 
-/** Sends an approval or an issue of the reviewed candidate, after reading its document, and checks the receipt. */
+/**
+ * Sends an approval or an issue of the reviewed candidate, after reading its document, and checks the receipt.
+ * @param {Desk} desk
+ * @param {IssueCommand | Extract<Command,{operation:'ApproveCandidate'}>} cmd
+ */
 async function recordAuthority({ client }, cmd) {
   const value = await readOfficeCandidate(client, cmd.payload.candidateId);
   if (value.candidateDigest !== cmd.payload.candidateDigest || value.artifacts.length !== 1)
@@ -155,16 +174,16 @@ async function recordAuthority({ client }, cmd) {
     expectedSize: artifact.sizeBytes,
     writeChunk: () => {},
   });
-  const approving = cmd.operation === 'ApproveCandidate';
-  const { kind, schema } = approving
-    ? { kind: 'candidate-approvals', schema: 'CandidateApprovalRecord' }
-    : resultIssueFormats[cmd.operation];
+  const { kind, schema } =
+    cmd.operation === 'ApproveCandidate'
+      ? /** @type {const} */ ({ kind: 'candidate-approvals', schema: 'CandidateApprovalRecord' })
+      : resultIssueFormats[cmd.operation];
   const id = await client.command(cmd, kind, cmd.targetId);
   const receipt = validateRecord(schema, await client.exchange('resources/' + kind + '/' + id));
   if (
     receipt.candidateDigest !== value.candidateDigest ||
     receipt.candidateId !== value.candidateId ||
-    (approving ? receipt.approvalId : receipt.publicationId) !== id
+    ('approvalId' in receipt ? receipt.approvalId : receipt.publicationId) !== id
   )
     throw new Error('Unexpected result authority receipt.');
   return receipt;
