@@ -61,6 +61,61 @@ describe('SqliteTargetExaminationRepository', () => {
     expect(Object.isFrozen(restored)).toBe(true);
   });
 
+  it('normalizes new evidence but restores only the original custody fields', () => {
+    const props = {
+      caseId: 'case-1',
+      type: 'CONTROL_SHEET',
+      description: ' Sheet ',
+      reference: ' Box 3 ',
+      contentHashSha256: 'AB'.repeat(32),
+      collectedBy: ' Clerk ',
+      collectedAt: new Date('2026-08-31T01:01:00Z'),
+      recordedAt: new Date('2026-08-31T01:02:00Z'),
+    } as const;
+    const created = TargetExaminationEvidence.create(props);
+    expect(created).toMatchObject({
+      ...props,
+      description: 'Sheet',
+      reference: 'Box 3',
+      contentHashSha256: 'ab'.repeat(32),
+      collectedBy: 'Clerk',
+    });
+    const stored = { id: created.id, ...props };
+    const input = { ...stored, extra: 'ignored' };
+    const restored = TargetExaminationEvidence.reconstruct(input);
+    expect(restored).toEqual(stored);
+    expect(restored.collectedAt).not.toBe(props.collectedAt);
+    expect(restored.recordedAt).not.toBe(props.recordedAt);
+    expect(Object.isFrozen(restored)).toBe(true);
+  });
+
+  it('rolls back a case on duplicate scope and reads equal-time links in insertion order', () => {
+    const examination = createCase();
+    const caseId = examination.id;
+    const link = (scopeId: string) =>
+      CaseScopeLink.create({
+        caseId,
+        scopeType: 'EVENT',
+        scopeId,
+        linkedAt: new Date('2026-08-31T01:00:01Z'),
+        linkedBy: 'Examiner',
+        note: 'Original',
+      });
+    const first = link('z');
+    const second = link('a');
+    expect(() => repository.appendCase(examination, [first, link('z')])).toThrow(/UNIQUE/);
+    expect(repository.findCaseById(caseId)).toBeNull();
+    repository.appendCase(examination, [first]);
+    repository.appendScope(second);
+    expect(repository.findScopesByCaseIds([]).size).toBe(0);
+    expect(repository.findScopesByCaseIds([caseId]).get(caseId)).toEqual([first, second]);
+    const input = { ...first, extra: 'ignored' };
+    const restored = CaseScopeLink.reconstruct(input);
+    expect(restored).toEqual(first);
+    expect(restored.linkedAt).not.toBe(first.linkedAt);
+    expect(Object.isFrozen(restored)).toBe(true);
+  });
+
   it('persists scoped cases, custody evidence, and same-instant entries in append order', () => {
     const examination = createCase();
     const scope = CaseScopeLink.create({

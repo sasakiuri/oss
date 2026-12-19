@@ -21,6 +21,27 @@ function entry(type: FinalRecoveryEntry['type'], statement: string): FinalRecove
 }
 
 describe('Final recovery decisions', () => {
+  it('preserves separate time and shot allowances with both timestamps', () => {
+    const props = {
+      id: 'remedy',
+      caseId: CASE_ID,
+      type: 'REMEDY_AUTHORIZED',
+      statement: 'Repeat',
+      officialName: 'Jury',
+      remedy: 'REPEAT_SERIES',
+      remainingTimeSeconds: 8,
+      grantedTimeSeconds: 12,
+      shotCount: 5,
+      occurredAt: new Date('2026-08-31T01:00:00Z'),
+      recordedAt: new Date('2026-08-31T01:01:00Z'),
+    } as const;
+    const recorded = FinalRecoveryEntry.reconstruct(props);
+    expect(recorded).toEqual({ ...props, classification: null, ruleReference: null });
+    expect(recorded.occurredAt).not.toBe(props.occurredAt);
+    expect(recorded.recordedAt).not.toBe(props.recordedAt);
+    expect(Object.isFrozen(recorded)).toBe(true);
+  });
+
   it('reads the latest ruling, authorization and completion of a case', () => {
     const entries = [
       entry('JURY_RULING', 'first ruling'),
