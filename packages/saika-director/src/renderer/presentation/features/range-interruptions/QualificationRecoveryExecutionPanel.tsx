@@ -138,6 +138,7 @@ export function QualificationRecoveryExecutionPanel({
 
       {action?.kind === 'START' && (
         <StartRecoveryForm
+          key={action.phase}
           phase={action.phase}
           decision={decision}
           saving={saving}
@@ -149,6 +150,7 @@ export function QualificationRecoveryExecutionPanel({
       )}
       {action?.kind === 'CANCEL' && (
         <CancelRecoveryForm
+          key={action.execution.runId}
           execution={action.execution}
           saving={saving}
           onCancel={() => setAction(null)}
