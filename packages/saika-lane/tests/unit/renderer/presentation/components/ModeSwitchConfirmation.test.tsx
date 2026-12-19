@@ -18,25 +18,13 @@ import { competitionService } from '@/renderer/services/competitionService';
 import { sessionService } from '@/renderer/services/sessionService';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
+import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
+
 const { onZoom } = vi.hoisted(() => ({ onZoom: vi.fn() }));
 
 vi.mock('@/renderer/presentation/hooks/useAppNavigation', () => ({ useAppNavigation: () => ({ screen: 'main' }) }));
 vi.mock('@/renderer/presentation/hooks/useEventSubscriptions', () => ({ useEventSubscriptions: vi.fn() }));
 vi.mock('@/renderer/presentation/hooks/useSavedSettingsRestore', () => ({ useSavedSettingsRestore: vi.fn() }));
-vi.mock('@/renderer/services/competitionService', () => ({
-  competitionService: {
-    startCompetition: vi.fn(),
-    startStage: vi.fn(),
-    startNextSeries: vi.fn(),
-    endStage: vi.fn(),
-    advanceStage: vi.fn(),
-    finishCompetition: vi.fn(),
-  },
-}));
-vi.mock('@/renderer/services/sessionService', () => ({
-  sessionService: { switchMode: vi.fn() },
-}));
-
 // Keep the real side-menu buttons and shortcut hooks while omitting unrelated screen contents.
 vi.mock('@/renderer/presentation/screens/MainScreen', () => ({
   MainScreen: ({ modeSwitchActions }: MainScreenProps) => {
@@ -95,14 +83,6 @@ async function click(name: string) {
   });
 }
 
-function expectNoAction() {
-  expect(competitionService.startStage).not.toHaveBeenCalled();
-  expect(competitionService.endStage).not.toHaveBeenCalled();
-  expect(competitionService.advanceStage).not.toHaveBeenCalled();
-  expect(competitionService.startNextSeries).not.toHaveBeenCalled();
-  expect(sessionService.switchMode).not.toHaveBeenCalled();
-}
-
 function startCompetition(scored = false) {
   useCompetitionStore.setState({
     competitionId: 'comp-1',
@@ -123,11 +103,7 @@ describe('Preparation and Match confirmation through App', () => {
     useSessionStore.getState().resetSession();
     useSessionStore.getState().setSessionId('session-1');
     useSessionStore.getState().addShot(shot);
-    vi.mocked(sessionService.switchMode).mockResolvedValue(undefined);
-    vi.mocked(competitionService.startStage).mockResolvedValue({ sessionId: 'session-2' });
-    vi.mocked(competitionService.endStage).mockResolvedValue(undefined);
-    vi.mocked(competitionService.advanceStage).mockResolvedValue(undefined);
-    vi.mocked(competitionService.startNextSeries).mockResolvedValue(undefined);
+    spyOnProgress('session-2');
   });
 
   afterEach(() => {
@@ -142,10 +118,10 @@ describe('Preparation and Match confirmation through App', () => {
     await click(label);
     expect(screen.getAllByRole('dialog', { name: 'Confirm mode change' })).toHaveLength(1);
     expect(screen.getByText(`Start a new ${label} series?`)).toBeVisible();
-    expectNoAction();
+    expectNoLocalProgress();
     await press(code);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expectNoAction();
+    expectNoLocalProgress();
 
     await press(code);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -171,7 +147,7 @@ describe('Preparation and Match confirmation through App', () => {
     render(<App />);
     await click('Preparation');
     expect(screen.getByRole('dialog')).toBeVisible();
-    expectNoAction();
+    expectNoLocalProgress();
     await click('Confirm');
     expect(competitionService.startStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
   });
@@ -181,7 +157,7 @@ describe('Preparation and Match confirmation through App', () => {
     render(<App />);
     await click('Match');
     expect(screen.getByRole('dialog')).toBeVisible();
-    expectNoAction();
+    expectNoLocalProgress();
     await click('Confirm');
     expect(competitionService.endStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
     expect(competitionService.advanceStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
@@ -192,7 +168,7 @@ describe('Preparation and Match confirmation through App', () => {
     startCompetition(true);
     render(<App />);
     await press('Numpad1');
-    expectNoAction();
+    expectNoLocalProgress();
     await press(code, 'Enter');
     expect(competitionService.startStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -316,7 +292,7 @@ describe('Preparation and Match confirmation through App', () => {
     });
     expect(event.defaultPrevented).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expectNoAction();
+    expectNoLocalProgress();
     expect(onPrint).not.toHaveBeenCalled();
     expect(onZoom).not.toHaveBeenCalled();
     expect(window.electronAPI.window.toggleFullscreen).not.toHaveBeenCalled();
@@ -335,12 +311,12 @@ describe('Preparation and Match confirmation through App', () => {
       });
       await press(code, code === 'Escape' ? 'Escape' : code.includes('Enter') ? 'Enter' : 'a', true);
       expect(screen.getByRole('dialog')).toBeVisible();
-      expectNoAction();
+      expectNoLocalProgress();
       act(() => {
         vi.advanceTimersByTime(1000);
       });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expectNoAction();
+      expectNoLocalProgress();
       expect(onPrint).not.toHaveBeenCalled();
     },
   );
@@ -355,7 +331,7 @@ describe('Preparation and Match confirmation through App', () => {
       else fireEvent.click(screen.getByRole('dialog'));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await press('Enter', 'Enter');
-      expectNoAction();
+      expectNoLocalProgress();
     },
   );
 
@@ -371,7 +347,7 @@ describe('Preparation and Match confirmation through App', () => {
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await press('Enter', 'Enter');
-    expectNoAction();
+    expectNoLocalProgress();
   });
 
   it.each(['competition ID', 'session ID', 'phase'])(
@@ -387,7 +363,7 @@ describe('Preparation and Match confirmation through App', () => {
       });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await press('Enter', 'Enter');
-      expectNoAction();
+      expectNoLocalProgress();
     },
   );
 
@@ -441,7 +417,7 @@ describe('Preparation and Match confirmation through App', () => {
     act(() => {
       vi.advanceTimersByTime(5000);
     });
-    expectNoAction();
+    expectNoLocalProgress();
   });
   it.each(['Preparation', 'Match'])('closes a pending %s confirmation when joining Director', async (label) => {
     startCompetition();
@@ -454,7 +430,7 @@ describe('Preparation and Match confirmation through App', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: label })).toBeDisabled();
     await press('Enter', 'Enter');
-    expectNoAction();
+    expectNoLocalProgress();
   });
 
   it.each(['unknown', 'joined', 'failed'])(
@@ -477,7 +453,7 @@ describe('Preparation and Match confirmation through App', () => {
         expect(event.defaultPrevented).toBe(true);
       }
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expectNoAction();
+      expectNoLocalProgress();
       await press('Numpad6');
       expect(onZoom).toHaveBeenCalledOnce();
       await press('Numpad9');
