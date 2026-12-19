@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TargetDisplay } from '@/renderer/presentation/components/TargetDisplay';
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
 
+import { rendererShot } from '../../../../helpers/rendererShot';
+
 /**
  * Canvas API mock
  */
@@ -58,18 +60,8 @@ beforeEach(() => {
 /**
  * Helper to create test shot data
  */
-const createMockShot = (overrides?: Partial<ShotDto>): ShotDto => ({
-  id: 'shot-1',
-  shotNumber: 1,
-  x: 0.5,
-  y: 0.3,
-  score: 10.5,
-  innerTen: false,
-  timestamp: '2026-01-15T10:00:00.000Z',
-  mode: 'MATCH',
-  isRecorded: true,
-  ...overrides,
-});
+const createMockShot = (overrides?: Partial<ShotDto>) =>
+  rendererShot({ x: 0.5, y: 0.3, timestamp: '2026-01-15T10:00:00.000Z', ...overrides });
 
 describe('TargetDisplay', () => {
   describe('basic rendering', () => {

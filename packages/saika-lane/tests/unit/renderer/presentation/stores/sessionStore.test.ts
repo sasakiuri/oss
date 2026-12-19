@@ -5,6 +5,8 @@ import { useConnectionStore } from '@/renderer/presentation/stores/connectionSto
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { SessionMode, ShotDto } from '@/shared/ipc/contracts';
 
+import { rendererShot } from '../../../../helpers/rendererShot';
+
 describe('sessionStore', () => {
   beforeEach(() => {
     // Reset the store before each test
@@ -100,17 +102,7 @@ describe('sessionStore', () => {
   describe('addShot', () => {
     it('can add a shot', () => {
       const { addShot } = useSessionStore.getState();
-      const shot: ShotDto = {
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
+      const shot: ShotDto = rendererShot({ x: 1.5, y: 2.0 });
 
       addShot(shot);
 
@@ -121,28 +113,14 @@ describe('sessionStore', () => {
 
     it('can add multiple shots', () => {
       const { addShot } = useSessionStore.getState();
-      const shot1: ShotDto = {
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
-      const shot2: ShotDto = {
-        id: 'shot-2',
+      const shot1: ShotDto = rendererShot({ x: 1.5, y: 2.0 });
+      const shot2: ShotDto = rendererShot({
         shotNumber: 2,
+        score: 108,
         x: 0.5,
         y: 1.0,
-        score: 10.8,
         timestamp: '2026-01-14T10:01:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
+      });
 
       addShot(shot1);
       addShot(shot2);
@@ -155,17 +133,7 @@ describe('sessionStore', () => {
 
     it('does not mutate existing shots array when adding (immutability)', () => {
       const { addShot, shots: initialShots } = useSessionStore.getState();
-      const shot: ShotDto = {
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
+      const shot: ShotDto = rendererShot({ x: 1.5, y: 2.0 });
 
       addShot(shot);
 
@@ -180,17 +148,7 @@ describe('sessionStore', () => {
     it('records the current shot index', () => {
       const { addShot, markPreparationShotNumberReset } = useSessionStore.getState();
 
-      addShot({
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'SIGHTING',
-        isRecorded: false,
-        innerTen: false,
-      });
+      addShot(rendererShot({ mode: 'SIGHTING', x: 1.5, y: 2.0 }));
       markPreparationShotNumberReset();
 
       expect(useSessionStore.getState().preparationShotNumberResetIndices).toEqual([1]);
@@ -212,17 +170,7 @@ describe('sessionStore', () => {
       setSessionId('test-session-123');
       setMode('MATCH');
       setDiscipline('AIR_RIFLE_10M');
-      addShot({
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      });
+      addShot(rendererShot({ x: 1.5, y: 2.0 }));
       useSessionStore.getState().setCurrentSeriesStartIndex(1);
 
       clearSessionData();
@@ -243,17 +191,7 @@ describe('sessionStore', () => {
       // Change state
       setSessionId('test-session-123');
       setMode('MATCH');
-      addShot({
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      });
+      addShot(rendererShot({ x: 1.5, y: 2.0 }));
 
       useSessionStore.getState().setCurrentSeriesStartIndex(1);
       // Execute reset
@@ -275,17 +213,7 @@ describe('sessionStore', () => {
       useConnectionStore.getState().setConnection('conn-1', 'MT201');
       setSessionId('test-session-123');
       setMode('MATCH');
-      addShot({
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      });
+      addShot(rendererShot({ x: 1.5, y: 2.0 }));
 
       // Execute reset
       resetSession();
@@ -321,28 +249,14 @@ describe('sessionStore', () => {
       setMode('MATCH');
 
       // Add shots
-      const shot1: ShotDto = {
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
-      const shot2: ShotDto = {
-        id: 'shot-2',
+      const shot1: ShotDto = rendererShot({ x: 1.5, y: 2.0 });
+      const shot2: ShotDto = rendererShot({
         shotNumber: 2,
+        score: 108,
         x: 0.5,
         y: 1.0,
-        score: 10.8,
         timestamp: '2026-01-14T10:01:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
+      });
       addShot(shot1);
       addShot(shot2);
 
@@ -370,34 +284,20 @@ describe('sessionStore', () => {
       setMode('SIGHTING');
 
       // Add sighting shot
-      const sightingShot: ShotDto = {
-        id: 'shot-sighting',
-        shotNumber: 1,
-        x: 2.0,
-        y: 1.5,
-        score: 10.2,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'SIGHTING',
-        isRecorded: false,
-        innerTen: false,
-      };
+      const sightingShot: ShotDto = rendererShot({ id: 'shot-sighting', mode: 'SIGHTING', score: 102, x: 2.0, y: 1.5 });
       addShot(sightingShot);
 
       // Switch to match mode
       setMode('MATCH');
 
       // Add match shot
-      const matchShot: ShotDto = {
+      const matchShot: ShotDto = rendererShot({
         id: 'shot-match',
-        shotNumber: 1,
+        score: 107,
         x: 1.0,
         y: 0.5,
-        score: 10.7,
         timestamp: '2026-01-14T10:05:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
+      });
       addShot(matchShot);
 
       // Verify state
@@ -426,17 +326,7 @@ describe('sessionStore', () => {
     it('ShotDto has all required properties', () => {
       const { addShot } = useSessionStore.getState();
 
-      const validShot: ShotDto = {
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 1.5,
-        y: 2.0,
-        score: 10.5,
-        timestamp: '2026-01-14T10:00:00Z',
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      };
+      const validShot: ShotDto = rendererShot({ x: 1.5, y: 2.0 });
 
       // Type-checked at TypeScript compile time
       addShot(validShot);

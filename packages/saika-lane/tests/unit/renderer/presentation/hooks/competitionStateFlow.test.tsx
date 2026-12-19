@@ -15,6 +15,7 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { CompetitionStateDto, ShotDto } from '@/shared/ipc/contracts';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererShot } from '../../../../helpers/rendererShot';
 import { stubShotAudio } from '../../../../helpers/shotAudio';
 
 vi.mock('@/assets/sounds/shot.wav', () => ({ default: 'mock-shot-sound.wav' }));
@@ -56,17 +57,7 @@ const MATCH = {
 let shotNumber = 0;
 function shot(mode: 'SIGHTING' | 'MATCH'): ShotDto {
   shotNumber += 1;
-  return {
-    id: `shot-${shotNumber}`,
-    shotNumber,
-    x: 0,
-    y: 0,
-    score: 100,
-    innerTen: false,
-    timestamp: '2026-12-18T00:00:00Z',
-    mode,
-    isRecorded: true,
-  };
+  return rendererShot({ shotNumber, score: 100, timestamp: '2026-12-18T00:00:00Z', mode });
 }
 
 /** What the views read: stage label inputs, the clock, the progress buttons, the face and the session notices. */
