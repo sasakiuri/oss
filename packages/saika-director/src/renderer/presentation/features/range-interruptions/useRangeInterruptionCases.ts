@@ -6,11 +6,9 @@ import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/co
 import { caseScopeKey } from '../shared/cases/caseScopes';
 import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 
-import type { RangeInterruptionCommands } from './interruptionPresentationTypes';
-
 /** Owns one scope's queries, selection, commands and mutation recovery. */
 export function useRangeInterruptionCases(primaryScope?: CaseScopePayload) {
-  const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, runMutation } =
+  const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, caseCommand } =
     useCaseWorkspace(caseScopeKey(primaryScope), {
       load: async (): Promise<readonly RangeInterruptionCaseDto[]> =>
         unwrap(
@@ -24,28 +22,22 @@ export function useRangeInterruptionCases(primaryScope?: CaseScopePayload) {
       mutationFailure: 'Failed to update the interruption record',
     });
 
-  const commands: RangeInterruptionCommands = {
-    create: (input) => runMutation(async () => unwrap(await rangeInterruptionsService.create(input))),
-    appendEntry: (input) => runMutation(async () => unwrap(await rangeInterruptionsService.appendEntry(input))),
-    linkScope: (input) => runMutation(async () => unwrap(await rangeInterruptionsService.linkScope(input))),
-    recordTargetRecovery: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.recordTargetRecovery(input))),
-    recordQualificationDecision: (input) =>
-      runMutation(async () =>
-        unwrap(await rangeInterruptionsService.recordQualificationTimedTargetRecoveryDecision(input)),
-      ),
-    startQualificationRecovery: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.startQualificationRecoveryExecution(input))),
-    cancelQualificationRecovery: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.cancelQualificationRecoveryExecution(input))),
-    adjudicateQualificationRecovery: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.adjudicateQualificationRecoveryExecution(input))),
-    applyQualificationSettlement: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.applyQualificationRecoverySettlement(input))),
-    applyLaneCommand: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.applyLaneCommand(input))),
-    applyRangeCommand: (input) =>
-      runMutation(async () => unwrap(await rangeInterruptionsService.applyRangeCommand(input))),
+  const commands = {
+    create: caseCommand(() => rangeInterruptionsService.create),
+    appendEntry: caseCommand(() => rangeInterruptionsService.appendEntry),
+    linkScope: caseCommand(() => rangeInterruptionsService.linkScope),
+    recordTargetRecovery: caseCommand(() => rangeInterruptionsService.recordTargetRecovery),
+    recordQualificationDecision: caseCommand(
+      () => rangeInterruptionsService.recordQualificationTimedTargetRecoveryDecision,
+    ),
+    startQualificationRecovery: caseCommand(() => rangeInterruptionsService.startQualificationRecoveryExecution),
+    cancelQualificationRecovery: caseCommand(() => rangeInterruptionsService.cancelQualificationRecoveryExecution),
+    adjudicateQualificationRecovery: caseCommand(
+      () => rangeInterruptionsService.adjudicateQualificationRecoveryExecution,
+    ),
+    applyQualificationSettlement: caseCommand(() => rangeInterruptionsService.applyQualificationRecoverySettlement),
+    applyLaneCommand: caseCommand(() => rangeInterruptionsService.applyLaneCommand),
+    applyRangeCommand: caseCommand(() => rangeInterruptionsService.applyRangeCommand),
   };
 
   return {

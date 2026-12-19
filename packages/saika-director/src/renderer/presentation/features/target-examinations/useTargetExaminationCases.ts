@@ -5,14 +5,12 @@ import type { TargetExaminationCaseDto, CaseScopePayload } from '@/shared/ipc/co
 import { caseScopeKey } from '../shared/cases/caseScopes';
 import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 
-import type { TargetExaminationCommands } from './examinationTypes';
-
 /**
  * Owns queries and commands for one workspace visit, independently of its forms. A new `refreshSignal` value reloads
  * the cases.
  */
 export function useTargetExaminationCases(primaryScope?: CaseScopePayload, refreshSignal?: number) {
-  const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, runMutation } =
+  const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, caseCommand } =
     useCaseWorkspace(caseScopeKey(primaryScope), {
       load: async (): Promise<readonly TargetExaminationCaseDto[]> =>
         unwrap(
@@ -27,11 +25,11 @@ export function useTargetExaminationCases(primaryScope?: CaseScopePayload, refre
       refreshSignal,
     });
 
-  const commands: TargetExaminationCommands = {
-    create: (input) => runMutation(async () => unwrap(await targetExaminationsService.create(input))),
-    addEvidence: (input) => runMutation(async () => unwrap(await targetExaminationsService.addEvidence(input))),
-    appendEntry: (input) => runMutation(async () => unwrap(await targetExaminationsService.appendEntry(input))),
-    linkScope: (input) => runMutation(async () => unwrap(await targetExaminationsService.linkScope(input))),
+  const commands = {
+    create: caseCommand(() => targetExaminationsService.create),
+    addEvidence: caseCommand(() => targetExaminationsService.addEvidence),
+    appendEntry: caseCommand(() => targetExaminationsService.appendEntry),
+    linkScope: caseCommand(() => targetExaminationsService.linkScope),
   };
 
   return {

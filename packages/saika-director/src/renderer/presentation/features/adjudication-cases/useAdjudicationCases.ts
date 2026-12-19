@@ -10,7 +10,6 @@ import {
 import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type {
   AppendAdjudicationCaseEntryPayload,
-  CreateAdjudicationCasePayload,
   LinkAdjudicationArtifactPayload,
   UnlinkAdjudicationArtifactPayload,
 } from '@/shared/ipc/contracts';
@@ -25,12 +24,7 @@ const noCandidates: readonly ArtifactCandidate[] = [];
  * Commands of the adjudication case workspace. One busy flag and one error cover the queries and every command. Each
  * resolves `true` when the command succeeded in the current workspace visit; a form then clears its draft.
  */
-export interface AdjudicationCaseCommands {
-  readonly create: (payload: CreateAdjudicationCasePayload) => Promise<boolean>;
-  readonly linkArtifact: (payload: LinkAdjudicationArtifactPayload) => Promise<boolean>;
-  readonly unlinkArtifact: (payload: UnlinkAdjudicationArtifactPayload) => Promise<boolean>;
-  readonly appendEntry: (payload: AppendAdjudicationCaseEntryPayload) => Promise<boolean>;
-}
+export type AdjudicationCaseCommands = Readonly<ReturnType<typeof useAdjudicationCases>['commands']>;
 
 /**
  * Owns an event's adjudication cases and the official records they can link on the shared case workspace: the
@@ -79,16 +73,19 @@ export function useAdjudicationCases(eventId: string) {
     casesOf: (data) => data.cases,
     isDefaultCandidate: () => true,
   });
-  const { runMutation } = workspace;
+  const { caseCommand, runMutation } = workspace;
 
   const change = (request: () => ReturnType<typeof adjudicationCasesService.appendEntry>) =>
     runMutation(async () => unwrapData(await request(), 'Case operation failed'));
 
-  const commands: AdjudicationCaseCommands = {
-    create: (payload) => runMutation(async () => unwrap(await adjudicationCasesService.create(payload))),
-    linkArtifact: (payload) => change(() => adjudicationCasesService.linkArtifact(payload)),
-    unlinkArtifact: (payload) => change(() => adjudicationCasesService.unlinkArtifact(payload)),
-    appendEntry: (payload) => change(() => adjudicationCasesService.appendEntry(payload)),
+  const commands = {
+    create: caseCommand(() => adjudicationCasesService.create),
+    linkArtifact: (payload: LinkAdjudicationArtifactPayload) =>
+      change(() => adjudicationCasesService.linkArtifact(payload)),
+    unlinkArtifact: (payload: UnlinkAdjudicationArtifactPayload) =>
+      change(() => adjudicationCasesService.unlinkArtifact(payload)),
+    appendEntry: (payload: AppendAdjudicationCaseEntryPayload) =>
+      change(() => adjudicationCasesService.appendEntry(payload)),
   };
 
   return { ...workspace, candidates: workspace.data?.candidates ?? noCandidates, commands };
