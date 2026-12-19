@@ -18,7 +18,7 @@ import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
-import { PrintSettingsSchema, type AppSettingsDto } from '@/shared/ipc/contracts';
+import { AppSettingsSchema, type MqttSettings } from '@/shared/ipc/contracts';
 
 export function createMockCommandBus(): CommandBus {
   return {
@@ -195,113 +195,22 @@ export function createMockStorage(entries: Record<string, unknown> = {}): ILocal
 }
 
 export function createMockSettingsStore(): IAppSettingsStore {
-  let settings: AppSettingsDto = {
-    printing: PrintSettingsSchema.parse({}),
-    connection: {
-      portName: '',
-      manufacturer: 'KOHTO' as const,
-      deviceId: '',
-      serialNumber: '',
-      vendorId: '',
-      productId: '',
-    },
-    userPreferences: {
-      laneNumber: 1,
-      discipline: null,
-      competitionTypeId: '',
-      audioVolume: 50,
-    },
-    mqtt: {
-      enabled: false,
-      brokerUrl: '',
-      laneAlias: '',
-      autoConnect: false,
-      laneId: '550e8400-e29b-41d4-a716-446655440000',
-    },
-  };
-
+  const settings = AppSettingsSchema.parse({
+    connection: {},
+    userPreferences: {},
+    mqtt: { laneId: '550e8400-e29b-41d4-a716-446655440000' },
+  });
+  // Only MQTT startup uses this spy as state. Settings round trips use AppSettingsStore.
   return {
     getAll: vi.fn(() => settings),
-    replaceAll: vi.fn((nextSettings) => {
-      settings = {
-        printing: PrintSettingsSchema.parse(nextSettings.printing ?? {}),
-        connection: {
-          portName: nextSettings.connection.portName ?? '',
-          manufacturer: nextSettings.connection.manufacturer ?? 'KOHTO',
-          deviceId: nextSettings.connection.deviceId ?? '',
-          serialNumber: nextSettings.connection.serialNumber ?? '',
-          vendorId: nextSettings.connection.vendorId ?? '',
-          productId: nextSettings.connection.productId ?? '',
-        },
-        userPreferences: {
-          laneNumber: nextSettings.userPreferences.laneNumber ?? 1,
-          discipline: nextSettings.userPreferences.discipline ?? null,
-          competitionTypeId: nextSettings.userPreferences.competitionTypeId ?? '',
-          audioVolume: nextSettings.userPreferences.audioVolume ?? 50,
-        },
-        mqtt: {
-          enabled: nextSettings.mqtt.enabled ?? false,
-          brokerUrl: nextSettings.mqtt.brokerUrl ?? '',
-          laneAlias: nextSettings.mqtt.laneAlias ?? '',
-          autoConnect: nextSettings.mqtt.autoConnect ?? false,
-          laneId: nextSettings.mqtt.laneId ?? settings.mqtt.laneId,
-        },
-      };
-      return settings;
-    }),
-    getConnectionSettings: vi.fn(() =>
-      settings.connection.portName
-        ? {
-            portName: settings.connection.portName,
-            manufacturer: settings.connection.manufacturer,
-            ...(settings.connection.deviceId ? { deviceId: settings.connection.deviceId } : {}),
-            ...(settings.connection.serialNumber ? { serialNumber: settings.connection.serialNumber } : {}),
-            ...(settings.connection.vendorId ? { vendorId: settings.connection.vendorId } : {}),
-            ...(settings.connection.productId ? { productId: settings.connection.productId } : {}),
-          }
-        : null,
-    ),
-    saveConnectionSettings: vi.fn((connection) => {
-      settings = {
-        ...settings,
-        connection: {
-          portName: connection.portName,
-          manufacturer: connection.manufacturer,
-          deviceId: connection.deviceId ?? '',
-          serialNumber: connection.serialNumber ?? '',
-          vendorId: connection.vendorId ?? '',
-          productId: connection.productId ?? '',
-        },
-      };
-      return settings;
-    }),
-    getUserPreferences: vi.fn(() => ({
-      ...(settings.userPreferences.laneNumber !== 1 ? { laneNumber: settings.userPreferences.laneNumber } : {}),
-      ...(settings.userPreferences.audioVolume !== 50 ? { audioVolume: settings.userPreferences.audioVolume } : {}),
-      ...(settings.userPreferences.discipline ? { discipline: settings.userPreferences.discipline } : {}),
-      ...(settings.userPreferences.competitionTypeId
-        ? { competitionTypeId: settings.userPreferences.competitionTypeId }
-        : {}),
-    })),
-    saveUserPreferences: vi.fn((preferences) => {
-      settings = {
-        ...settings,
-        userPreferences: {
-          ...settings.userPreferences,
-          ...(preferences.laneNumber !== undefined ? { laneNumber: preferences.laneNumber } : {}),
-          ...(preferences.audioVolume !== undefined ? { audioVolume: preferences.audioVolume } : {}),
-          ...(preferences.discipline !== undefined ? { discipline: preferences.discipline } : {}),
-          ...(preferences.competitionTypeId !== undefined ? { competitionTypeId: preferences.competitionTypeId } : {}),
-        },
-      };
-      return settings;
-    }),
+    replaceAll: vi.fn(() => settings),
+    getConnectionSettings: vi.fn(() => null),
+    saveConnectionSettings: vi.fn(() => settings),
+    getUserPreferences: vi.fn(() => ({})),
+    saveUserPreferences: vi.fn(() => settings),
     getMqttSettings: vi.fn(() => settings.mqtt),
-    saveMqttSettings: vi.fn((mqttSettings) => {
-      settings = {
-        ...settings,
-        mqtt: mqttSettings,
-      };
+    saveMqttSettings: vi.fn((mqtt: MqttSettings) => {
+      settings.mqtt = mqtt;
       return settings;
     }),
     getFilePath: vi.fn(() => '/tmp/settings.json'),
