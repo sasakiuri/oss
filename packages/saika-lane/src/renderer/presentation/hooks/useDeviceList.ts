@@ -18,15 +18,12 @@ export function useDeviceList(manufacturer: TargetManufacturer) {
 
   const deviceOptions =
     !list.loading && list.error === null && list.value?.manufacturer === manufacturer ? list.value.devices : NO_DEVICES;
-  const selectedDeviceId =
-    deviceOptions.length === 1
-      ? deviceOptions[0]!.id
-      : deviceOptions.some((device) => device.id === desiredId)
-        ? desiredId
-        : '';
+  const candidate =
+    deviceOptions.length === 1 ? deviceOptions[0] : deviceOptions.find((device) => device.id === desiredId);
+  const selectedDevice = candidate?.manufacturer === manufacturer ? candidate : null;
   return {
     deviceOptions,
-    selectedDeviceId,
+    selectedDevice,
     selectDevice,
     isLoadingDevices: list.loading,
     deviceError: list.error !== null ? errorMessage(list.error, 'Failed to fetch device list') : null,

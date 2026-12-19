@@ -29,7 +29,7 @@ describe('useDeviceList', () => {
       vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({ devices: [custom] });
       const { result } = renderHook(() => useDeviceList('CUSTOM'));
       await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
-      expect(result.current.selectedDeviceId).toBe('CUSTOM');
+      expect(result.current.selectedDevice?.id).toBe('CUSTOM');
       expect(useSessionStore.getState().discipline).toBe(discipline);
     },
   );
@@ -49,7 +49,7 @@ describe('useDeviceList', () => {
     });
     const { result } = renderHook(() => useDeviceList('KOHTO'));
     await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
-    expect(result.current.selectedDeviceId).toBe('MT201');
+    expect(result.current.selectedDevice?.id).toBe('MT201');
     expect(useSessionStore.getState().discipline).toBe('RIFLE_300M');
   });
 
@@ -60,11 +60,11 @@ describe('useDeviceList', () => {
     const { result, rerender } = renderHook((manufacturer: TargetManufacturer) => useDeviceList(manufacturer), {
       initialProps: 'CUSTOM' as TargetManufacturer,
     });
-    await waitFor(() => expect(result.current.selectedDeviceId).toBe('CUSTOM'));
+    await waitFor(() => expect(result.current.selectedDevice?.id).toBe('CUSTOM'));
     act(() => result.current.selectDevice('CUSTOM'));
     rerender('KOHTO');
     await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
-    expect(result.current.selectedDeviceId).toBe('');
+    expect(result.current.selectedDevice).toBeNull();
     expect(result.current.deviceOptions).toEqual([]);
   });
 
@@ -78,9 +78,9 @@ describe('useDeviceList', () => {
     };
     const unsupported: TargetDeviceDto = { ...mt201, id: 'CUSTOM1', supportedDisciplines: [] };
 
-    async function listed(devices: TargetDeviceDto[]) {
+    async function listed(devices: TargetDeviceDto[], manufacturer: TargetManufacturer = 'KOHTO') {
       vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({ devices });
-      const { result } = renderHook(() => useDeviceList('KOHTO'));
+      const { result } = renderHook(() => useDeviceList(manufacturer));
       await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
       return result;
     }
@@ -91,17 +91,17 @@ describe('useDeviceList', () => {
 
       act(() => result.current.selectDevice('MT201'));
 
-      expect(result.current.selectedDeviceId).toBe('MT201');
+      expect(result.current.selectedDevice?.id).toBe('MT201');
       expect(useSessionStore.getState().discipline).toBe('BEAM_PISTOL_10M');
     });
 
     it.each(['RIFLE_300M', 'PISTOL_50M'] as const)('preserves %s when choosing Custom input', async (discipline) => {
-      const result = await listed([custom, mt201]);
+      const result = await listed([custom, { ...custom, id: 'CUSTOM2' }], 'CUSTOM');
       useSessionStore.getState().setDiscipline(discipline);
 
       act(() => result.current.selectDevice('CUSTOM'));
 
-      expect(result.current.selectedDeviceId).toBe('CUSTOM');
+      expect(result.current.selectedDevice?.id).toBe('CUSTOM');
       expect(useSessionStore.getState().discipline).toBe(discipline);
     });
 
@@ -110,7 +110,7 @@ describe('useDeviceList', () => {
 
       act(() => result.current.selectDevice('CUSTOM1'));
 
-      expect(result.current.selectedDeviceId).toBe('CUSTOM1');
+      expect(result.current.selectedDevice?.id).toBe('CUSTOM1');
       expect(useSessionStore.getState().discipline).toBeNull();
     });
   });
