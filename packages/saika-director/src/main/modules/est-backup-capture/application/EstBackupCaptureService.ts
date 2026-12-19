@@ -57,9 +57,11 @@ export class EstBackupCaptureService {
   ) {}
 
   status(eventId: string): EstBackupCaptureStatusDto {
-    const plan = this.persistence.plans.find(eventId);
+    // A pending feed or chooser may settle after shutdown closes the database.
+    const status = this.runs.get(eventId)?.status;
+    const plan = this.disposed ? null : this.persistence.plans.find(eventId);
     return {
-      ...(this.runs.get(eventId)?.status ?? {
+      ...(status ?? {
         eventId,
         runId: null,
         state: this.resumeErrors.has(eventId) ? 'ERROR' : 'STOPPED',
@@ -76,7 +78,7 @@ export class EstBackupCaptureService {
       ...(this.resumeErrors.has(eventId)
         ? { state: 'ERROR' as const, runId: null, error: this.resumeErrors.get(eventId)! }
         : {}),
-      canResume: !!plan,
+      canResume: this.disposed ? (status?.canResume ?? false) : !!plan,
     };
   }
 
