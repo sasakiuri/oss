@@ -12,6 +12,7 @@ import type {
   IResultsBookSource,
   RecordClaim,
   ResultsBookBuildResult,
+  ResultsBookResultSnapshot,
   ResultsBookProjectedResult,
 } from '../domain/ResultsBookModels';
 import {
@@ -45,7 +46,8 @@ export class ResultsBookSource implements IResultsBookSource {
     const events = this.championships.events(championshipId);
     const participants = this.championships.participantEntries(championshipId);
     const schedule = this.schedule(events);
-    const projections = events.map((event) => this.eventProjection(event));
+    const results = this.eventResults(events);
+    const projections = results.map((event) => this.eventProjection(event));
     return composeResultsBook({
       championship,
       participants,
@@ -53,48 +55,50 @@ export class ResultsBookSource implements IResultsBookSource {
       projections,
       officials,
       claims,
-      currentRecordResults: claims.length === 0 ? [] : this.eligibleRecordResults(championshipId),
+      currentRecordResults: claims.length === 0 ? [] : this.recordCandidates(results),
     });
   }
 
   eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[] {
-    const events = this.championships.events(championshipId);
-    const inputs = events.flatMap((event) =>
-      this.resultRows.scopes(event.id).map((resultScope) => ({ event, resultScope })),
+    return this.recordCandidates(this.eventResults(this.championships.events(championshipId)));
+  }
+
+  private eventResults(events: readonly EventRecord[]) {
+    return events.map((event) => new BookEventResults(event, this.resultRows, this.snapshots));
+  }
+
+  private recordCandidates(results: readonly BookEventResults[]) {
+    const projected = results.flatMap((input) =>
+      input.scopes.flatMap((resultScope) => {
+        const { event } = input;
+        const { snapshot } = input.load(resultScope);
+        if (!snapshot?.officialCurrent) return [];
+        const metadata = input.metadata(resultScope);
+        return snapshot.results
+          .filter((result) => result.rank > 0 && result.classificationCode === null)
+          .map((result) => {
+            const subject = resultView(result, metadata.get(result.resultId));
+            return {
+              eventId: event.id,
+              eventName: event.name,
+              resultScope,
+              resultId: result.resultId,
+              subjectKind: subject.subjectKind,
+              subjectId: subject.participantId,
+              subjectName: subject.name,
+              nationCode: subject.nationCode,
+              entryStatus: subject.entryStatus,
+              scoreX10: Math.round(result.totalScore * 10),
+              snapshotRevision: snapshot.snapshotRevision,
+            } satisfies EligibleRecordResult;
+          });
+      }),
     );
-    const loaded = inputs.map(({ event, resultScope }) => {
-      try {
-        return { event, resultScope, snapshot: this.snapshots.load(event.id, resultScope) };
-      } catch {
-        // A failed event projection must not hide appointments or other record workflows.
-        // The same failure is reported as a blocking finding when a book is generated.
-        return { event, resultScope, snapshot: null };
-      }
-    });
-    const projected = loaded.flatMap(({ event, resultScope, snapshot }) => {
-      if (!snapshot?.officialCurrent) return [];
-      const metadata = this.resultMetadata(event.id, resultScope);
-      return snapshot.results
-        .filter((result) => result.rank > 0 && result.classificationCode === null)
-        .map((result) => {
-          const detail = metadata.get(result.resultId);
-          return {
-            eventId: event.id,
-            eventName: event.name,
-            resultScope,
-            resultId: result.resultId,
-            subjectKind: detail?.subjectKind ?? result.subjectKind,
-            subjectId: detail?.subjectId ?? result.participantId,
-            subjectName: detail?.officialName ?? result.playerName,
-            nationCode: detail?.nationCode ?? null,
-            entryStatus: detail?.entryStatus ?? 'COMPETING',
-            scoreX10: Math.round(result.totalScore * 10),
-            snapshotRevision: snapshot.snapshotRevision,
-          } satisfies EligibleRecordResult;
-        });
-    });
     const additional = this.additionalRecordCandidates.flatMap((source) =>
-      source.eligibleRecordResults(championshipId),
+      results.flatMap((input) => {
+        const { snapshot } = input.load('QUALIFICATION');
+        return snapshot?.officialCurrent ? source.eligibleRecordResults(input.event, snapshot.snapshotRevision) : [];
+      }),
     );
     return uniqueRecordCandidates([...projected, ...additional]);
   }
@@ -108,11 +112,15 @@ export class ResultsBookSource implements IResultsBookSource {
     }));
   }
 
-  private eventProjection(event: EventRecord): ResultsBookEventProjection {
-    const scope = this.eventResultScope(event);
+  private eventProjection(input: BookEventResults): ResultsBookEventProjection {
+    const { event } = input;
+    const scope =
+      event.round.toUpperCase().includes('FINAL') || input.scopes.includes('FINAL') ? 'FINAL' : 'QUALIFICATION';
     try {
-      const snapshot = this.snapshots.load(event.id, scope);
-      const metadata = this.resultMetadata(event.id, scope);
+      const loaded = input.load(scope);
+      if (!loaded.snapshot) throw loaded.error;
+      const { snapshot } = loaded;
+      const metadata = input.metadata(scope);
       return {
         eventId: event.id,
         eventName: event.name,
@@ -145,15 +153,41 @@ export class ResultsBookSource implements IResultsBookSource {
       };
     }
   }
+}
 
-  private eventResultScope(event: EventRecord): ResultScope {
-    return event.round.toUpperCase().includes('FINAL') || this.resultRows.scopes(event.id).includes('FINAL')
-      ? 'FINAL'
-      : 'QUALIFICATION';
+type LoadedList = { snapshot: ResultsBookResultSnapshot } | { snapshot: null; error: unknown };
+
+/** Scoped to one book or claim lookup. The book reports a failed list and candidates skip it. */
+class BookEventResults {
+  private readonly lists = new Map<ResultScope, LoadedList>();
+  private readonly subjects = new Map<ResultScope, Map<string, EventResultSubject>>();
+  private filed?: ResultScope[];
+  constructor(
+    readonly event: EventRecord,
+    private readonly rows: Pick<IEventResultRows, 'scopes' | 'subjects'>,
+    private readonly snapshots: IResultsBookResultSnapshotSource,
+  ) {}
+  get scopes() {
+    return (this.filed ??= this.rows.scopes(this.event.id));
   }
-
-  private resultMetadata(eventId: string, scope: ResultScope): Map<string, EventResultSubject> {
-    return new Map(this.resultRows.subjects(eventId, scope).map((row) => [row.resultId, row]));
+  load(scope: ResultScope): LoadedList {
+    const existing = this.lists.get(scope);
+    if (existing) return existing;
+    let loaded: LoadedList;
+    try {
+      loaded = { snapshot: this.snapshots.load(this.event.id, scope) };
+    } catch (error) {
+      loaded = { snapshot: null, error };
+    }
+    this.lists.set(scope, loaded);
+    return loaded;
+  }
+  metadata(scope: ResultScope) {
+    const existing = this.subjects.get(scope);
+    if (existing) return existing;
+    const subjects = new Map(this.rows.subjects(this.event.id, scope).map((row) => [row.resultId, row]));
+    this.subjects.set(scope, subjects);
+    return subjects;
   }
 }
 

@@ -169,7 +169,10 @@ export interface IResultsBookResultSnapshotSource {
 
 /** Optional provider of record candidates derived outside the individual result projection. */
 export interface IResultsBookRecordCandidateSource {
-  eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[];
+  eligibleRecordResults(
+    event: { id: string; name: string },
+    qualificationRevision: string,
+  ): readonly EligibleRecordResult[];
 }
 
 export interface ResultsBookQualificationTeamResult {

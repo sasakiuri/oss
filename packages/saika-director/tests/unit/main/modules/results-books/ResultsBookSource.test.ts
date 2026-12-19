@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { IResultsBookResultSnapshotSource, ResultsBookProjectedResult } from '@/main/modules/results-books';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
@@ -155,6 +155,47 @@ describe('Results Book source', () => {
     startList.run('s4', FINAL, 1, 'FINAL', '2026-04-01T15:00:00.000Z', 'h4', '2026-03-31');
     return db;
   }
+
+  it('reads each result scope once per edition across claims and Team candidates, including unavailable projections', () => {
+    const db = championshipDatabase();
+    const championships = new SqliteChampionshipRecordReader(db);
+    const rows = new SqliteEventResultRows(db);
+    const load = vi.fn(snapshots.load);
+    const source = new ResultsBookSource(championships, new SqliteStartListScheduleReader(db), rows, { load }, [
+      { eligibleRecordResults: () => [] },
+    ]);
+    const record = source.eligibleRecordResults(CHAMPIONSHIP_ID).find((item) => item.eventId === QUALIFICATION)!;
+    expect(record).toBeDefined();
+    load.mockClear();
+    const subjects = vi.spyOn(rows, 'subjects');
+    const events = vi.spyOn(championships, 'events');
+    const claim = {
+      id: 'claim',
+      championshipId: CHAMPIONSHIP_ID,
+      source: record,
+      code: 'QWR' as const,
+      resultBasis: 'QUALIFICATION_OR_ELIMINATION' as const,
+      benchmarkScoreX10: 5000,
+      ruleReference: '6.14.9',
+      claimedBy: 'Jury',
+      achievedAt: new Date(),
+      createdAt: new Date(),
+    };
+    const book = source.build(CHAMPIONSHIP_ID, [], [claim]);
+    expect(book.findings).not.toContain(
+      'Record claim QWR for ' + record.subjectName + ' is not based on the current Official result',
+    );
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls).toContainEqual([EMPTY, 'QUALIFICATION']);
+    expect(load.mock.calls).toContainEqual([ELIMINATION, 'FINAL']);
+    expect(load.mock.calls).toContainEqual([ELIMINATION, 'QUALIFICATION']);
+    for (const calls of [subjects.mock.calls, load.mock.calls]) {
+      expect(new Set(calls.map(([id, scope]) => id + ':' + scope)).size).toBe(calls.length);
+    }
+    const count = load.mock.calls.length;
+    source.build(CHAMPIONSHIP_ID, [], [claim]);
+    expect(load).toHaveBeenCalledTimes(count * 2);
+  });
 
   it('composes the book from the events in order, their result scopes, entries and start lists', () => {
     const source = resultsBookSource(championshipDatabase());

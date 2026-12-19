@@ -773,26 +773,31 @@ describe('results books', () => {
       classificationCode: null,
       decisionCount: 0,
     });
-    const source = new QualificationTeamRecordCandidateSource(
-      new SqliteChampionshipRecordReader(rangeDatabase()),
-      {
-        getQualification: () => [
-          {
-            rank: 1,
-            teamId: 'JPN-WOMEN-A',
-            teamName: 'Japan',
-            nationCode: 'JPN',
-            eligible: true,
-            totalScore: 1888.6,
-            members: [
-              member('33333333-3333-4333-8333-333333333332', 'Mei Ito', 629.1),
-              member('33333333-3333-4333-8333-333333333331', 'Aiko Sato', 632.4),
-              member('33333333-3333-4333-8333-333333333333', 'Yui Abe', 627.1),
-            ],
-          },
-        ],
-      },
+    const database = rangeDatabase();
+    const source = new ResultsBookSource(
+      new SqliteChampionshipRecordReader(database),
+      new SqliteStartListScheduleReader(database),
+      { scopes: () => [], subjects: () => [] },
       snapshots,
+      [
+        new QualificationTeamRecordCandidateSource({
+          getQualification: () => [
+            {
+              rank: 1,
+              teamId: 'JPN-WOMEN-A',
+              teamName: 'Japan',
+              nationCode: 'JPN',
+              eligible: true,
+              totalScore: 1888.6,
+              members: [
+                member('33333333-3333-4333-8333-333333333332', 'Mei Ito', 629.1),
+                member('33333333-3333-4333-8333-333333333331', 'Aiko Sato', 632.4),
+                member('33333333-3333-4333-8333-333333333333', 'Yui Abe', 627.1),
+              ],
+            },
+          ],
+        }),
+      ],
     );
 
     const candidates = await source.eligibleRecordResults(CHAMPIONSHIP_ID);

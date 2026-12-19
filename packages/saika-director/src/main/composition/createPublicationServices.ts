@@ -229,13 +229,7 @@ export function createPublicationServices({
     startListScheduleReader,
     eventResultRows,
     resultsBookResultSnapshots,
-    [
-      new QualificationTeamRecordCandidateSource(
-        championshipRecordReader,
-        teamResultsService,
-        resultsBookResultSnapshots,
-      ),
-    ],
+    [new QualificationTeamRecordCandidateSource(teamResultsService)],
   );
   const championshipOfficials = new ChampionshipOfficials(championshipOfficialLedger, officialSigningPolicy);
   const resultsBookEditionRepository = new SqliteResultsBookEditionRepository(database);
