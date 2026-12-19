@@ -66,6 +66,7 @@ if (!hasSingleInstanceLock) {
   }
   let mainWindow: BrowserWindow | null = null;
   let lifecycleStarted = false;
+  let startup: Promise<void> | null = null;
   let isQuitting = false;
   let shutdownComplete = false;
   let shutdownPromise: Promise<void> | null = null;
@@ -143,6 +144,7 @@ if (!hasSingleInstanceLock) {
     if (shutdownPromise) return shutdownPromise;
     isQuitting = true;
     shutdownPromise = (async () => {
+      if (startup) await startup;
       if (lifecycleStarted) {
         lifecycleStarted = false;
         await services.lifecycle.stopAll();
@@ -157,6 +159,7 @@ if (!hasSingleInstanceLock) {
     isQuitting = true;
     if (shutdownComplete) return;
     event.preventDefault();
+    if (shutdownPromise) return;
     void shutdown().then(() => {
       // The installer owns quitting after its requested cleanup has finished.
       if (!install.preparing) app.quit();
@@ -164,24 +167,36 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on('second-instance', () => {
-    if (!lifecycleStarted) return;
+    if (isQuitting || !lifecycleStarted) return;
     if (!mainWindow) createWindow();
     if (mainWindow?.isMinimized()) mainWindow.restore();
     mainWindow?.focus();
   });
 
-  void app.whenReady().then(async () => {
+  async function startServices(): Promise<void> {
     try {
       await services.lifecycle.startAll();
       lifecycleStarted = true;
     } catch (err) {
+      // A failed start has already rolled back. A pending quit owns the final flush and exit.
+      if (isQuitting) {
+        crashLogger.logError('Startup failed during shutdown', err);
+        return;
+      }
       const message = err instanceof Error ? err.message : String(err);
       dialog.showErrorBox('Startup Error', `Failed to start application services:\n${message}`);
       isQuitting = true;
       shutdownComplete = true;
       app.quit();
-      return;
     }
+  }
+
+  void app.whenReady().then(async () => {
+    if (isQuitting) return;
+    startup = startServices();
+    await startup;
+    startup = null;
+    if (isQuitting) return;
     createWindow();
     void services.updater.checkForUpdates().catch((error: unknown) => {
       crashLogger.logError('Failed to check for application updates', error);
@@ -195,6 +210,6 @@ if (!hasSingleInstanceLock) {
   app.on('activate', () => {
     // Board windows can remain after the main window closes on macOS.
     // Recreate the main window based on its own presence rather than the total window count.
-    if (lifecycleStarted && !mainWindow) createWindow();
+    if (!isQuitting && lifecycleStarted && !mainWindow) createWindow();
   });
 }

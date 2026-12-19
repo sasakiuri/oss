@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   windowHandlers: new Map<string, (event: { preventDefault: () => void }) => void>(),
   beforeInstall: null as null | (() => Promise<void>),
   onInstallError: null as null | ((message: string) => void),
+  startAll: vi.fn(),
   stopAll: vi.fn(),
   checkForUpdates: vi.fn(),
   quit: vi.fn(),
@@ -18,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: {
     isPackaged: false,
-    getPath: () => '/tmp/director-update-test',
+    getPath: () => 'director-update-test',
     requestSingleInstanceLock: () => true,
     commandLine: { getSwitchValue: () => '' },
     whenReady: () => Promise.resolve(),
@@ -45,7 +46,9 @@ vi.mock('@/shared/logging', () => ({
 vi.mock('@/main/infrastructure/logging/FileTransport', () => ({ FileTransport: class {} }));
 vi.mock('@/main/infrastructure/window/hardenBrowserWindow', () => ({ hardenBrowserWindow: vi.fn() }));
 vi.mock('@/main/infrastructure/window/resolveDevServerUrl', () => ({ resolveDevServerUrl: () => null }));
-vi.mock('@/main/modules/operational-archives', () => ({ applyPendingDatabaseRestoreSync: () => ({ applied: false }) }));
+vi.mock('@/main/modules/operational-archives/infra/PendingDatabaseRestoreCoordinator', () => ({
+  applyPendingDatabaseRestoreSync: () => ({ applied: false }),
+}));
 vi.mock('@/main/composition/createContainer', () => ({
   directorDatabasePath: (userDataPath: string) => `${userDataPath}/saika.db`,
   createApp: (
@@ -56,25 +59,57 @@ vi.mock('@/main/composition/createContainer', () => ({
     mocks.onInstallError = updateLifecycle.onInstallError;
     return {
       windowManager: { registerMainWindow: vi.fn() },
-      lifecycle: { startAll: async () => {}, stopAll: mocks.stopAll },
+      lifecycle: { startAll: mocks.startAll, stopAll: mocks.stopAll },
       updater: { checkForUpdates: mocks.checkForUpdates },
     };
   },
 }));
 
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  mocks.handlers.clear();
+  mocks.windowHandlers.clear();
+  mocks.startAll.mockResolvedValue(undefined);
+  mocks.stopAll.mockResolvedValue(undefined);
+  mocks.checkForUpdates.mockResolvedValue(undefined);
+  vi.spyOn(process, 'on').mockReturnValue(process);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('Director shutdown during startup', () => {
+  it.each(['success', 'rollback'])('waits for pending startup and its %s before quitting once', async (outcome) => {
+    let finish!: () => void;
+    mocks.startAll.mockReturnValueOnce(
+      new Promise<void>((resolve, reject) => {
+        finish = () => (outcome === 'success' ? resolve() : reject(new Error('startup failed')));
+      }),
+    );
+    await import('@/main/main');
+    await vi.waitFor(() => expect(mocks.startAll).toHaveBeenCalledOnce());
+    const event = { preventDefault: vi.fn() };
+    mocks.handlers.get('before-quit')!(event);
+    mocks.handlers.get('before-quit')!(event);
+    await Promise.resolve();
+    expect(mocks.flush).not.toHaveBeenCalled();
+    expect(mocks.quit).not.toHaveBeenCalled();
+    expect(mocks.stopAll).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalledTimes(2);
+    finish();
+    await vi.waitFor(() => expect(mocks.quit).toHaveBeenCalledOnce());
+    expect(mocks.flush).toHaveBeenCalledOnce();
+    expect(mocks.stopAll).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0);
+    expect(mocks.showErrorBox).not.toHaveBeenCalled();
+    expect(mocks.windowHandlers.size).toBe(0);
+    expect(mocks.checkForUpdates).not.toHaveBeenCalled();
+  });
+});
+
 describe('Director update shutdown', () => {
   beforeEach(async () => {
-    vi.resetModules();
-    vi.clearAllMocks();
-    mocks.handlers.clear();
-    mocks.windowHandlers.clear();
-    mocks.stopAll.mockResolvedValue(undefined);
-    mocks.checkForUpdates.mockResolvedValue(undefined);
-    vi.spyOn(process, 'on').mockReturnValue(process);
     await import('@/main/main');
     await vi.waitFor(() => expect(mocks.windowHandlers.has('close')).toBe(true));
   });
-  afterEach(() => vi.restoreAllMocks());
 
   it('checks at startup without quitting', () => {
     expect(mocks.checkForUpdates).toHaveBeenCalledOnce();
