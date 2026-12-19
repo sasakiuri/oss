@@ -87,7 +87,14 @@ export class SqliteResultPublicationRepository implements IResultPublicationRepo
   }
 }
 
-function toPayload(entry: ResultPublicationEntry): Record<string, unknown> {
+type StoredValue<T> = T extends Date ? string : T;
+
+// Common fields (including the entry type) have dedicated columns.
+type StoredPayload<Entry extends ResultPublicationEntry> = {
+  [K in keyof Entry as K extends keyof ResultPublicationEntry ? never : K]: StoredValue<Entry[K]>;
+};
+
+function toPayload(entry: ResultPublicationEntry) {
   switch (entry.type) {
     case 'PRELIMINARY_PUBLISHED':
       return {
@@ -98,7 +105,7 @@ function toPayload(entry: ResultPublicationEntry): Record<string, unknown> {
         officialName: entry.officialName,
         ...(entry.postingLocation !== undefined ? { postingLocation: entry.postingLocation } : {}),
         ...(entry.postingReference !== undefined ? { postingReference: entry.postingReference } : {}),
-      };
+      } satisfies StoredPayload<typeof entry>;
     case 'DEADLINE_RULING_RECORDED':
       return {
         protestEndsAt: entry.protestEndsAt.toISOString(),
@@ -108,21 +115,21 @@ function toPayload(entry: ResultPublicationEntry): Record<string, unknown> {
         evidenceReference: entry.evidenceReference,
         recordedBy: entry.recordedBy,
         recorderActorId: entry.recorderActorId,
-      };
+      } satisfies StoredPayload<typeof entry>;
     case 'PROTEST_REGISTERED':
-      return { protestReference: entry.protestReference };
+      return { protestReference: entry.protestReference } satisfies StoredPayload<typeof entry>;
     case 'PROTEST_RESOLVED':
       return {
         protestReference: entry.protestReference,
         resolution: entry.resolution,
         officialName: entry.officialName,
-      };
+      } satisfies StoredPayload<typeof entry>;
     case 'OFFICIAL_PUBLISHED':
       return {
         snapshotRevision: entry.snapshotRevision,
         approvalId: entry.approvalId,
         officialName: entry.officialName,
-      };
+      } satisfies StoredPayload<typeof entry>;
   }
 }
 
@@ -136,57 +143,62 @@ function toEntry(row: ResultPublicationEntryRow): ResultPublicationEntry {
     recordedAt: parseDate(row.recorded_at, 'recorded_at'),
   };
   switch (row.entry_type) {
-    case 'PRELIMINARY_PUBLISHED':
+    case 'PRELIMINARY_PUBLISHED': {
+      const field = stringField<typeof row.entry_type>(payload);
       return reconstructResultPublicationEntry({
         ...base,
         type: row.entry_type,
         ...(payload.rows !== undefined ? { rows: publicationRowsSchema.parse(payload.rows) } : {}),
-        snapshotRevision: requiredString(payload, 'snapshotRevision'),
-        postedAt: parseDate(requiredString(payload, 'postedAt'), 'postedAt'),
-        protestEndsAt:
-          payload.protestEndsAt === null ? null : parseDate(requiredString(payload, 'protestEndsAt'), 'protestEndsAt'),
-        officialName: requiredString(payload, 'officialName'),
-        ...(payload.postingLocation !== undefined
-          ? { postingLocation: requiredString(payload, 'postingLocation') }
-          : {}),
-        ...(payload.postingReference !== undefined
-          ? { postingReference: requiredString(payload, 'postingReference') }
-          : {}),
+        snapshotRevision: field('snapshotRevision'),
+        postedAt: parseDate(field('postedAt'), 'postedAt'),
+        protestEndsAt: payload.protestEndsAt === null ? null : parseDate(field('protestEndsAt'), 'protestEndsAt'),
+        officialName: field('officialName'),
+        ...(payload.postingLocation !== undefined ? { postingLocation: field('postingLocation') } : {}),
+        ...(payload.postingReference !== undefined ? { postingReference: field('postingReference') } : {}),
       });
-    case 'DEADLINE_RULING_RECORDED':
+    }
+    case 'DEADLINE_RULING_RECORDED': {
+      const field = stringField<typeof row.entry_type>(payload);
       return reconstructResultPublicationEntry({
         ...base,
         type: row.entry_type,
-        protestEndsAt: parseDate(requiredString(payload, 'protestEndsAt'), 'protestEndsAt'),
-        issuedBy: requiredString(payload, 'issuedBy'),
-        ruleReference: requiredString(payload, 'ruleReference'),
-        reason: requiredString(payload, 'reason'),
-        evidenceReference: requiredString(payload, 'evidenceReference'),
-        recordedBy: requiredString(payload, 'recordedBy'),
-        recorderActorId: payload.recorderActorId === null ? null : requiredString(payload, 'recorderActorId'),
+        protestEndsAt: parseDate(field('protestEndsAt'), 'protestEndsAt'),
+        issuedBy: field('issuedBy'),
+        ruleReference: field('ruleReference'),
+        reason: field('reason'),
+        evidenceReference: field('evidenceReference'),
+        recordedBy: field('recordedBy'),
+        recorderActorId: payload.recorderActorId === null ? null : field('recorderActorId'),
       });
-    case 'PROTEST_REGISTERED':
+    }
+    case 'PROTEST_REGISTERED': {
+      const field = stringField<typeof row.entry_type>(payload);
       return reconstructResultPublicationEntry({
         ...base,
         type: row.entry_type,
-        protestReference: requiredString(payload, 'protestReference'),
+        protestReference: field('protestReference'),
       });
-    case 'PROTEST_RESOLVED':
+    }
+    case 'PROTEST_RESOLVED': {
+      const field = stringField<typeof row.entry_type>(payload);
       return reconstructResultPublicationEntry({
         ...base,
         type: row.entry_type,
-        protestReference: requiredString(payload, 'protestReference'),
-        resolution: requiredString(payload, 'resolution'),
-        officialName: requiredString(payload, 'officialName'),
+        protestReference: field('protestReference'),
+        resolution: field('resolution'),
+        officialName: field('officialName'),
       });
-    case 'OFFICIAL_PUBLISHED':
+    }
+    case 'OFFICIAL_PUBLISHED': {
+      const field = stringField<typeof row.entry_type>(payload);
       return reconstructResultPublicationEntry({
         ...base,
         type: row.entry_type,
-        snapshotRevision: requiredString(payload, 'snapshotRevision'),
-        approvalId: requiredString(payload, 'approvalId'),
-        officialName: requiredString(payload, 'officialName'),
+        snapshotRevision: field('snapshotRevision'),
+        approvalId: field('approvalId'),
+        officialName: field('officialName'),
       });
+    }
   }
 }
 
@@ -203,12 +215,15 @@ function parsePayload(value: string): Record<string, unknown> {
   }
 }
 
-function requiredString(payload: Record<string, unknown>, key: string): string {
-  const value = payload[key];
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new Error(`Invalid result publication payload field ${key}`);
-  }
-  return value;
+function stringField<Type extends ResultPublicationEntry['type']>(payload: Record<string, unknown>) {
+  type Fields = StoredPayload<Extract<ResultPublicationEntry, { type: Type }>>;
+  return (key: keyof Fields & string): string => {
+    const value = payload[key];
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      throw new Error(`Invalid result publication payload field ${key}`);
+    }
+    return value;
+  };
 }
 
 function parseDate(value: string, name: string): Date {
