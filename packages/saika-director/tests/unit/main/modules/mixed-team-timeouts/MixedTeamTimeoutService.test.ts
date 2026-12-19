@@ -106,6 +106,18 @@ describe('MixedTeamTimeoutService', () => {
     ).resolves.toMatchObject({ requestingTeamId: 'JPN-A', durationSeconds: 30 });
   });
 
+  it.each(['ARMIX30', 'AR60_FINAL'])('rejects a timeout after a completed series in %s', async (id) => {
+    expect(matchSeriesEndShots(competitionTypes.get(id))).toContain(request.afterShot);
+    const service = new MixedTeamTimeoutService(
+      new MemoryRepository(),
+      competitionTypes,
+      { competitionTypeOf: async () => id },
+      () => now,
+    );
+    await expect(service.start(request)).rejects.toThrow('requires a Mixed Team Final');
+    expect(await service.list(competitionId)).toHaveLength(0);
+  });
+
   it('rejects requests that are not at a completed round boundary', async () => {
     const service = new MixedTeamTimeoutService(new MemoryRepository(), competitionTypes, mixedTeamFinal, () => now);
     await expect(
