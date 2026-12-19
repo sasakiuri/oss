@@ -13,6 +13,7 @@ import {
   RECOVERY_DECISION_ID,
   activeTimedLaneState,
   completedTimedTargetState,
+  COMMAND_TIMEOUT_MS,
   createService,
   createCompetitionGroup,
   startMatchCompetition,
@@ -431,6 +432,7 @@ describe('DirectorMqttService Final commands', () => {
   });
 
   it('runs Final commands behind an earlier operation on the same competition', async () => {
+    vi.useFakeTimers();
     const service = createService(transport);
     await startMatchCompetition(service, transport, 'Final');
     const first = service.cancelTimedTarget({
@@ -438,7 +440,10 @@ describe('DirectorMqttService Final commands', () => {
       sequenceId: '99999999-9999-4999-8999-999999999991',
       reason: 'Hold',
     });
-    await waitForPublication(transport, competitionCommandTopic('cancel-timed-target'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      transport.publications.filter((entry) => entry.topic === competitionCommandTopic('cancel-timed-target')),
+    ).toHaveLength(1);
 
     const retiring = service.retireFinalist({
       competitionId: COMPETITION_ID,
@@ -447,11 +452,13 @@ describe('DirectorMqttService Final commands', () => {
       rank: 8,
       afterShot: 12,
     });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS - 1);
     const topic = laneCompetitionCommandTopic(LANE_ID, 'retire-finalist');
     expect(transport.publications.some((entry) => entry.topic === topic)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     await first;
-    await waitForPublication(transport, topic);
+    expect(transport.publications.filter((entry) => entry.topic === topic)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
     await expect(retiring).resolves.toMatchObject({ action: 'retire-finalist' });
     await service.disconnect();
   });

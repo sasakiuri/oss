@@ -10,6 +10,7 @@ import {
   SECOND_COMPETITION_ID,
   activeTimedLaneState,
   completedTimedTargetState,
+  COMMAND_TIMEOUT_MS,
   createService,
   createCompetitionGroup,
   startMatchCompetition,
@@ -247,6 +248,7 @@ describe('DirectorMqttService timed target commands', () => {
   });
 
   it('runs a timed start behind an earlier operation on the same competition', async () => {
+    vi.useFakeTimers();
     const service = createService(transport);
     await startMatchCompetition(service, transport);
     emitLaneStates();
@@ -256,15 +258,26 @@ describe('DirectorMqttService timed target commands', () => {
       laneId: LANE_ID,
       transfer: { operation: 'CANCEL_SOURCE', id: SEQUENCE_ID, digest: 'b'.repeat(64) },
     });
-    await waitForPublication(transport, laneCompetitionCommandTopic(LANE_ID, 'reserve-lane-transfer'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      transport.publications.filter(
+        (entry) => entry.topic === laneCompetitionCommandTopic(LANE_ID, 'reserve-lane-transfer'),
+      ),
+    ).toHaveLength(1);
 
     const starting = service.startTimedTarget({ ...startInput, targetLaneIds: [SECOND_LANE_ID] });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS - 1);
     expect(transport.publications.some((entry) => entry.topic === competitionCommandTopic('start-timed-target'))).toBe(
       false,
     );
-    await expect(transferring).rejects.toThrow('Reserve transfer was not acknowledged');
-    await waitForPublication(transport, competitionCommandTopic('start-timed-target'));
+    await Promise.all([
+      expect(transferring).rejects.toThrow('Reserve transfer was not acknowledged'),
+      vi.advanceTimersByTimeAsync(1),
+    ]);
+    expect(
+      transport.publications.filter((entry) => entry.topic === competitionCommandTopic('start-timed-target')),
+    ).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
     await expect(starting).resolves.toMatchObject({ action: 'start-timed-target' });
     await service.disconnect();
   });
