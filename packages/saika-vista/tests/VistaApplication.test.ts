@@ -819,6 +819,37 @@ it('ignores a snapshot response that arrives after its source was disconnected',
   }
 });
 
+it.each([false, true])(
+  'uses the display configuration at registration when pairing after revocation=%s',
+  async (revoked) => {
+    const controller = await start();
+    const display = await start();
+    const { peers } = stopScheduling(controller);
+    stopScheduling(display);
+    const endpoint = display.view().endpoints.find((value) => value.includes('127.0.0.1'))!;
+    const nodeId = display.identity.sourceId;
+    const config = { ...screenConfig(), selections: [] };
+    if (revoked) {
+      await controller.command({ type: 'connectPeer', endpoint, secret: display.view().pairingSecret });
+      await display.command({ type: 'revokeController' });
+    } else {
+      await display.command({ type: 'apply', nodeId, config });
+    }
+    const register = display.state.register.bind(display.state);
+    vi.spyOn(display.state, 'register').mockImplementationOnce(async (input, secret) => {
+      // A local edit after the initial GET is part of the configuration handed to the controller.
+      if (revoked) await display.command({ type: 'apply', nodeId, config });
+      else await display.command({ type: 'removeScreen', nodeId, screenId: config.id });
+      return register(input, secret);
+    });
+    await controller.command({ type: 'connectPeer', endpoint, secret: display.view().pairingSecret });
+    const expected = revoked ? [config] : [];
+    expect(controller.state.document.peers[0]?.desired).toEqual(expected);
+    await peers.sync(nodeId);
+    expect(display.state.document.screens).toEqual(expected);
+  },
+);
+
 it('finishes a pending display delivery before registering a new connection to the same display PC', async () => {
   const controller = await start();
   const display = await start();
