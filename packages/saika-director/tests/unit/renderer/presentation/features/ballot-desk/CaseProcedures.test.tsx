@@ -315,3 +315,22 @@ it('forgets the shown case when the official refreshes the assigned cases', asyn
   expect(screen.queryByText('Case revision 2')).toBeNull();
   expect(await screen.findByRole('button', { name: record.caseId })).toBeVisible();
 });
+
+it('discards the next cursor if reloading the first page fails', async () => {
+  const first = id();
+  service.cases
+    .mockResolvedValueOnce(ok({ items: [first], next: id() }))
+    .mockResolvedValueOnce(fail('List unavailable'))
+    .mockResolvedValueOnce(ok({ items: [first], next: null }));
+  render(<CaseProcedures session={session} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+  await screen.findByRole('button', { name: 'More cases' });
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh assigned cases' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('List unavailable');
+  expect(screen.queryByRole('button', { name: first })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'More cases' })).not.toBeInTheDocument();
+  expect(screen.queryByText('No cases are visible for this account.')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+  await screen.findByRole('button', { name: first });
+  expect(service.cases).toHaveBeenLastCalledWith({ context, after: null });
+});
