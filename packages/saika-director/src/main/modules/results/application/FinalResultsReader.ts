@@ -1,3 +1,4 @@
+import { affectsFinalPlacement } from '@/shared/scoringDecisionTargets';
 import type { IEventDefinitionReader } from '@/main/modules/championship';
 import {
   findPlacementViolation,
@@ -44,7 +45,6 @@ export interface FinalResultsSnapshot {
   readonly results: readonly FinalRankedResultDto[];
 }
 
-const PLACEMENT_AFFECTING_DECISIONS = new Set(['DEDUCTION', 'ANNUL_SHOT', 'MARK_MISS', 'DISQUALIFICATION']);
 export const PLACEMENT_REVIEW_ISSUE = 'Final placement must be reviewed after a score or classification intervention';
 
 /** Public Final read port. Source rank history stays immutable while decisions are projected for publication. */
@@ -162,9 +162,7 @@ export class FinalResultsReader implements IFinalResultsReader {
     const stage2TotalX10 = projection.seriesScoresX10.slice(stage1SeriesCount).reduce((sum, score) => sum + score, 0);
     const activeDecisions = getActiveScoringDecisions(history);
     const placementIntervention =
-      overlay !== undefined ||
-      correction.ids.length > 0 ||
-      activeDecisions.some((decision) => PLACEMENT_AFFECTING_DECISIONS.has(decision.type));
+      overlay !== undefined || correction.ids.length > 0 || activeDecisions.some(affectsFinalPlacement);
     const held = filedIssues.length > 0;
     const projectedShots = held ? sourceShots : projection.shotsX10.map((score) => score / 10);
     const total = held ? result.totalScore : projection.totalScoreX10 / 10;
@@ -299,7 +297,7 @@ function calculateResultScoringRevision(
       status: result.status,
     },
     placementDecisions: activeDecisions
-      .filter((decision) => PLACEMENT_AFFECTING_DECISIONS.has(decision.type))
+      .filter(affectsFinalPlacement)
       .sort(compareDecisionOrder)
       .map((decision) => ({
         id: decision.id,

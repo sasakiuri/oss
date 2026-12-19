@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { AddScoringDecisionPayload, RevokeScoringDecisionPayload } from '@/shared/ipc/contracts';
-import { isAggregateDeduction, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
+import {
+  scoringDecisionEffect,
+  isAggregateDeduction,
+  type ScoringApplicationPolicy,
+} from '@/shared/scoringDecisionTargets';
 
 export type AddDecisionType = AddScoringDecisionPayload['type'];
 export type DeductionPolicy = Exclude<ScoringApplicationPolicy, 'NONE'>;
@@ -58,15 +62,16 @@ export function initialDraft(resultScope: ResultScope): ScoringDecisionDraft {
 
 /** The targets a decision names, and the application policy it is recorded with. */
 export function decisionTargets(type: AddDecisionType, policy: DeductionPolicy) {
-  const isShotDecision = type === 'ANNUL_SHOT' || type === 'MARK_MISS';
+  const effect = scoringDecisionEffect(type);
+  const isShotDecision = effect === 'ZERO_SHOT';
   const applicationPolicy: AddScoringDecisionPayload['applicationPolicy'] = isShotDecision
     ? 'SPECIFIC_SHOT'
-    : type === 'DEDUCTION'
+    : effect === 'DEDUCTION'
       ? policy
       : 'NONE';
   return {
-    showSeries: (type === 'DEDUCTION' && policy !== 'RESULT_TOTAL') || isShotDecision,
-    showShot: isShotDecision || (type === 'DEDUCTION' && policy === 'SPECIFIC_SHOT'),
+    showSeries: (effect === 'DEDUCTION' && policy !== 'RESULT_TOTAL') || isShotDecision,
+    showShot: isShotDecision || (effect === 'DEDUCTION' && policy === 'SPECIFIC_SHOT'),
     applicationPolicy,
   };
 }
@@ -106,7 +111,9 @@ export function decisionPayload(
     officialName: draft.officialName,
     ...(draft.incidentReportNumber.trim() ? { incidentReportNumber: draft.incidentReportNumber } : {}),
     ...(draft.internalNote.trim() ? { internalNote: draft.internalNote } : {}),
-    ...(draft.type === 'DEDUCTION' ? { pointsX10: Math.round(Number.parseFloat(draft.points) * 10) } : {}),
+    ...(scoringDecisionEffect(draft.type) === 'DEDUCTION'
+      ? { pointsX10: Math.round(Number.parseFloat(draft.points) * 10) }
+      : {}),
     ...(showSeries ? { seriesIndex: Number.parseInt(draft.seriesNumber, 10) - 1 } : {}),
     ...(showShot ? { shotIndex: Number.parseInt(draft.shotNumber, 10) - 1 } : {}),
   };
