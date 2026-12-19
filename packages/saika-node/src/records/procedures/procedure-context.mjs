@@ -24,19 +24,17 @@ export function hearingEligible({ current, finalityReview, ordinaryAdmission }) 
 }
 
 /**
- * @typedef {object} ProcedureContext An official's command or read on one case, after its checks.
- * @property {any} current The case as projected (receipt, entries and procedure revisions).
+ * @typedef {import('../../rule-manifest.mjs').ResolvedProcedure & CaseContext} ProcedureContext
+ * @typedef {object} CaseContext An official's command or read on one case, after its checks.
+ * @property {import('@sasakiuri/saika-protocol/v3').ProcedureCase} current The case as projected (receipt, entries and procedure revisions).
  * @property {string} owner The principal that filed the case; its uploads hold the filed papers.
- * @property {any} manifest The rule edition of the routing (or `RouteCase`'s chosen policy).
- * @property {any} policy The authority policy.
- * @property {any} bundle The procedure bundle of the edition.
- * @property {any} route The current routing, or null for `RouteCase`.
- * @property {any} appeal The appeal basis (appeal-jurisdiction.mjs), or null for other cases.
+ * @property {ReturnType<typeof currentRouting> | null} route The current routing, or null for `RouteCase`.
+ * @property {ReturnType<typeof appealReview>['appeal']} appeal The appeal basis, or null for other cases.
  * @property {boolean} finalityReview The appeal is reviewed for finality only.
  * @property {boolean} ordinaryAdmission The appeal is reviewed for admission to an ordinary hearing.
  * @property {boolean} appealMerits The admitted appeal is before its merits authority.
  * @property {string | null | undefined} admissionId The released admission of an appeal before its merits authority.
- * @property {any} remand The reserved rehearing order of a remitted case, if any.
+ * @property {ReturnType<typeof filedRemand> | undefined} remand The reserved rehearing order of a remitted case, if any.
  */
 /**
  * Checks an official's mandate for `operation` on a case and returns its procedure context. `operation` is a
