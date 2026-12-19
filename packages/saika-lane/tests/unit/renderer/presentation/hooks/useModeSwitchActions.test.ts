@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppKeyboardShortcuts } from '@/renderer/presentation/hooks/useAppKeyboardShortcuts';
 import { useModeSwitchActions } from '@/renderer/presentation/hooks/useModeSwitchActions';
+import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
+import { emit, installMockElectronAPI } from '../../../../helpers/mockElectronAPI';
 import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
 
 const progress = spyOnProgress('session-1');
@@ -344,6 +346,30 @@ describe('mode change confirmation rules', () => {
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
     useSessionStore.getState().setSessionId('session-1');
+  });
+
+  it('dismisses a pending confirmation even if main starts a session with the same id', async () => {
+    installMockElectronAPI();
+    useSessionStore.getState().addShot(shot);
+    const { result } = renderHook(() => {
+      useSessionEvents();
+      return useModeSwitchActions();
+    });
+    await act(async () => {
+      await result.current.handlePreparationClick();
+    });
+    expect(result.current.confirmation).not.toBeNull();
+    await act(async () => {
+      emit('sessionStarted', { sessionId: 'session-1', discipline: 'PISTOL_25M' });
+    });
+    expect(result.current.confirmation).toBeNull();
+    expect(useSessionStore.getState()).toMatchObject({
+      currentSessionId: 'session-1',
+      discipline: 'PISTOL_25M',
+      shots: [],
+      mode: 'SIGHTING',
+    });
+    expectNoLocalProgress();
   });
 
   it.each([
