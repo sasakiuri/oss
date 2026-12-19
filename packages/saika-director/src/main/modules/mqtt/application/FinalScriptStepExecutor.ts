@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { FinalScriptStepTransportInput } from '@/main/modules/final-operations';
 import { finalStepSelectionIssue } from '@/shared/finalOperationRules';
-import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
+import type { RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 import type { CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 
 import type { CommandExecutionResult } from './DirectorMqttTypes';
@@ -17,11 +17,11 @@ export interface FinalScriptStepExecutionPort {
   ): Promise<CommandExecutionResult | null>;
   closeSighting(): Promise<CommandExecutionResult | null>;
   openMatch(
-    step: FinalOperationScriptStepDto,
+    step: RuleCommandScriptStep,
     acknowledgedRequirementIds: readonly string[],
   ): Promise<CommandExecutionResult | null>;
   runTimedTarget(
-    step: FinalOperationScriptStepDto,
+    step: RuleCommandScriptStep,
     acknowledgedRequirementIds: readonly string[],
     eligibleLaneIds: readonly string[],
   ): Promise<CommandExecutionResult | null>;
@@ -111,19 +111,30 @@ async function executeEffect(
   port: FinalScriptStepExecutionPort,
 ): Promise<CommandExecutionResult | null> {
   const effect = input.step.effect;
-  if (effect.type === 'RUN_TIMED_TARGET') {
-    const selectionIssue = finalStepSelectionIssue(input.step, input.eligibleLaneIds.length);
-    if (selectionIssue === 'OFFICIAL_SELECTION_COUNT') {
-      throw new Error(
-        `Timed-target step requires exactly ${effect.requiredParticipantCount ?? 0} officially selected Lanes`,
-      );
+  switch (effect.type) {
+    case 'NONE':
+    case 'LOAD':
+    case 'CHECKPOINT':
+    case 'DECLARE_RESULTS':
+      return null;
+    case 'RUN_TIMED_TARGET': {
+      const selectionIssue = finalStepSelectionIssue(input.step, input.eligibleLaneIds.length);
+      if (selectionIssue === 'OFFICIAL_SELECTION_COUNT') {
+        throw new Error(
+          `Timed-target step requires exactly ${effect.requiredParticipantCount ?? 0} officially selected Lanes`,
+        );
+      }
+      if (selectionIssue === 'TIED_TOO_FEW') {
+        throw new Error('A tied-only timed-target step requires at least two eligible Lanes');
+      }
+      return port.runTimedTarget(input.step, input.acknowledgedRequirementIds, input.eligibleLaneIds);
     }
-    if (selectionIssue === 'TIED_TOO_FEW') {
-      throw new Error('A tied-only timed-target step requires at least two eligible Lanes');
-    }
-    return port.runTimedTarget(input.step, input.acknowledgedRequirementIds, input.eligibleLaneIds);
+    case 'OPEN_FIRING':
+    case 'CLOSE_FIRING':
+      break;
+    default:
+      return unrecognizedEffect(effect);
   }
-  if (effect.type !== 'OPEN_FIRING' && effect.type !== 'CLOSE_FIRING') return null;
 
   if (effect.purpose === 'SIGHTING') {
     return effect.type === 'OPEN_FIRING'
@@ -145,4 +156,9 @@ async function executeEffect(
     return port.openShootOff(effect.durationSeconds, effect.shotsPerParticipant, input.eligibleLaneIds);
   }
   return port.closeShootOff(input.eligibleLaneIds);
+}
+
+// Keep the no-command fallback for an unknown stored value while checking every Rule Pack variant at compile time.
+function unrecognizedEffect(_effect: never): null {
+  return null;
 }
