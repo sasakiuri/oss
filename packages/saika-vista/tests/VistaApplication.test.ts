@@ -214,6 +214,36 @@ it.each([false, true])(
   },
 );
 
+it.each(['monitors', 'changed'] as const)(
+  'keeps the committed login setting and retries a failed %s notification',
+  async (failure) => {
+    const directory = await temporaryDirectory('vista-login-notification-');
+    const port = desktopPort({ loginStart: vi.fn(async () => undefined) });
+    const app = await VistaApplication.start(directory, port);
+    afterTest(() => app.stop());
+    const scheduled = await pausePolling(app);
+    const monitors = port.monitors;
+    const changed = vi.fn();
+    const fail = (): never => {
+      throw new Error('Display notification failed');
+    };
+    port.changed = changed;
+    if (failure === 'monitors') port.monitors = fail;
+    else port.changed = fail;
+    await expect(app.command({ type: 'setLoginStart', enabled: true })).resolves.toBeUndefined();
+    expect(port.loginStart).toHaveBeenCalledExactlyOnceWith(true);
+    expect(app.state.document.loginStart).toBe(true);
+    expect(JSON.parse(await readFile(join(directory, 'vista.json'), 'utf8')).loginStart).toBe(true);
+    port.monitors = monitors;
+    port.changed = changed;
+    expect(app.view().error).toBe('Display notification failed');
+    await scheduled.tick();
+    await pausePolling(app);
+    expect(changed).toHaveBeenCalledOnce();
+    expect(app.view().error).toBeNull();
+  },
+);
+
 it.each([false, true])('restores OS login startup after a save failure (previous=%s)', async (previous) => {
   const directory = await temporaryDirectory('vista-login-');
   let osEnabled = false;

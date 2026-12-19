@@ -254,15 +254,15 @@ export class VistaApplication {
   }
 
   /**
-   * Asks the operator and audience windows to refetch when the state they read differs from the state they were
-   * last asked to refetch. That is view() and each screen's audience(), whose entries are a subset of view().
+   * Tracks the state read by the operator and audience windows. Each screen's audience() reads a subset
+   * of the entries returned by view().
    * DisplayState replaces an entry's snapshot only at a higher revision or with the same content, so the revision
    * stands for the content. The renderers judge freshness against their own clock from receivedAt, so a poll that
    * only refreshes an unchanged entry's freshness notifies once that time reaches a new second, not on every poll.
    */
-  private notifyIfChanged(): void {
+  private renderSignature(): string {
     const view = this.view();
-    const signature = JSON.stringify({
+    return JSON.stringify({
       ...view,
       snapshots: view.snapshots.map(({ snapshot, state, error, receivedAt }) => [
         Math.floor(receivedAt / 1000),
@@ -275,9 +275,18 @@ export class VistaApplication {
       ]),
       identifyUntil: this.state.document.screens.map((config) => this.state.identifyUntil(config.id)),
     });
-    if (signature === this.notified) return;
-    this.notified = signature;
-    this.desktop.changed();
+  }
+
+  private notifyIfChanged(): void {
+    try {
+      const signature = this.renderSignature();
+      if (signature === this.notified) return;
+      this.desktop.changed();
+      this.notified = signature;
+    } catch (error) {
+      // A renderer notification cannot undo a committed preference. Retry on the next poll.
+      this.pollErrors.set('round', messageOf(error));
+    }
   }
 
   /** Starts one poll per source and display PC unless its previous poll is still running; repeats every 200 ms. */
@@ -313,7 +322,7 @@ export class VistaApplication {
       }
       this.notifyIfChanged();
     } catch (error) {
-      // A failed round or notification is reported to the operator and must not end polling.
+      // A failed round is reported to the operator and must not end polling.
       this.pollErrors.set('round', messageOf(error));
     } finally {
       if (!this.stopped) this.timer = setTimeout(() => void this.tick(), 200);
