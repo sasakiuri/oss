@@ -1,3 +1,4 @@
+import { type MalfunctionScoringRole, isMalfunctionScoringRole } from '@/shared/qualificationMalfunctionEntries';
 import { requiredText } from '@/main/domain/guards';
 import {
   settleQualificationMalfunctionRepeat,
@@ -26,7 +27,7 @@ export interface MalfunctionScoreSheetInput {
   readonly recovery: readonly MalfunctionScoreEvidence[];
   readonly secondMalfunction?: { readonly zeroFillRow: 'ORIGINAL' | 'REPEAT'; readonly evidenceReference: string };
   readonly officialName: string;
-  readonly officialRole: 'RTS_OFFICER' | 'JURY_MEMBER';
+  readonly officialRole: MalfunctionScoringRole;
   readonly statement: string;
 }
 
@@ -77,7 +78,7 @@ export function calculateMalfunctionScoreSheet(
   if (value.claimMode !== 'CLAIM' || value.phase !== 'MATCH' || value.seriesShotLimit !== 5) {
     throw new Error('Malfunction score sheets require a five-shot Qualification MATCH claim');
   }
-  if (!['RTS_OFFICER', 'JURY_MEMBER'].includes(input.officialRole)) {
+  if (!isMalfunctionScoringRole(input.officialRole)) {
     throw new Error('Score evidence must be confirmed by RTS or a Jury member');
   }
   requiredText(input.officialName, 'Confirming official');
