@@ -176,6 +176,32 @@ export function useChampionshipScreenCommands({
     ],
   );
 
+  const loadEventEntries = useCallback(
+    async (eventId: string) => {
+      try {
+        const [participantsLoaded, assignmentsLoaded] = await Promise.all([
+          loadParticipants(eventId),
+          loadFiringPointAssignments(eventId),
+        ]);
+        unwrap(participantsLoaded);
+        unwrap(assignmentsLoaded);
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    },
+    [loadParticipants, loadFiringPointAssignments],
+  );
+
+  const openEvent = useCallback(
+    async (eventId: string) => {
+      setSelectedEventId(eventId);
+      const failure = await loadEventEntries(eventId);
+      if (failure !== null) notifyError(failure);
+    },
+    [setSelectedEventId, loadEventEntries, notifyError],
+  );
+
   const submitNewEvent = useCallback(
     async (data: EventFields) => {
       if (!selectedChampionship) return;
@@ -199,18 +225,7 @@ export function useChampionshipScreenCommands({
         return;
       }
       // The event exists by now: a failed load of its entries is reported on its own.
-      let loadFailure: string | null;
-      try {
-        const [participantsLoaded, assignmentsLoaded] = await Promise.all([
-          loadParticipants(eventId),
-          loadFiringPointAssignments(eventId),
-        ]);
-        unwrap(participantsLoaded);
-        unwrap(assignmentsLoaded);
-        loadFailure = null;
-      } catch (error) {
-        loadFailure = error instanceof Error ? error.message : String(error);
-      }
+      const loadFailure = await loadEventEntries(eventId);
       if (loadFailure !== null) {
         addNotification('error', `The event was added, but loading its entries failed: ${loadFailure}`);
       }
@@ -222,8 +237,7 @@ export function useChampionshipScreenCommands({
       notifyError,
       hideEventForm,
       setSelectedEventId,
-      loadParticipants,
-      loadFiringPointAssignments,
+      loadEventEntries,
     ],
   );
 
@@ -342,6 +356,7 @@ export function useChampionshipScreenCommands({
   return {
     exportingEvidence,
     openChampionship,
+    openEvent,
     submitNewChampionship,
     submitChampionshipEdit,
     submitNewEvent,
