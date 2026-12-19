@@ -134,3 +134,50 @@ export function attestation(appointment, refs) {
     evidenceRefs: refs,
   };
 }
+
+export async function registerSpecialist(register, policy, refs) {
+  const specialist = {
+    ...policy,
+    policyId: randomUUID(),
+    decisionKind: 'SAFEGUARDING_REFERRAL',
+    method: 'EXTERNAL_RECORD_ONLY',
+    referralAuthorities: ['Independent review office'],
+  };
+  await register('RegisterAuthorityPolicy', { policy: specialist, approvalEvidence: refs }, specialist.policyId);
+  return specialist;
+}
+
+/** Confirm a subsequent edition, preserving any unchanged policies and bundle. */
+export async function reviseEdition(
+  { manifest, register, appointment },
+  refs,
+  { specialist = undefined, bundle = undefined, impact },
+) {
+  const updated = {
+    ...manifest,
+    revision: String(BigInt(manifest.revision) + 1n),
+    procedureBundleDigest: bundle?.bundleDigest ?? manifest.procedureBundleDigest,
+    authorityPolicyPins: specialist
+      ? [...manifest.authorityPolicyPins, authorityPin(specialist)].sort((a, b) => a.policyId.localeCompare(b.policyId))
+      : manifest.authorityPolicyPins,
+  };
+  await register(
+    'ConfirmRuleManifest',
+    { manifest: updated, expectedManifestRevision: manifest.revision },
+    updated.manifestId,
+    {
+      verifierAttestations: [
+        {
+          ...attestation(appointment, refs),
+          ruleChangeReview: {
+            previousManifestDigest: digest(manifest),
+            proposedManifestDigest: digest(updated),
+            impact,
+            evidenceRef: refs[0],
+          },
+        },
+      ],
+    },
+  );
+  return updated;
+}
