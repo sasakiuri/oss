@@ -218,6 +218,11 @@ const directorDocumentWindowSource = [
   "",
 ];
 
+const mqttClient =
+  "packages/saika-lane/src/main/modules/mqtt/infra/MqttClientService.ts";
+const mqttSchema =
+  "packages/saika-director/src/shared/config/AppConfigSchema.ts";
+
 function securityFixture(t) {
   const f = fixture(t);
   f.write(".gitignore", ".local/\n.next/\nout/\n");
@@ -235,6 +240,8 @@ function securityFixture(t) {
   ]) {
     f.write(file, `${windowOptions}protectWindow(window);\n`);
   }
+  f.write(mqttClient, "sanitizeBrokerUrl(options.brokerUrl);");
+  f.write(mqttSchema, "if (url.username || url.password) throw new Error();");
   f.write(guard, guardSource.join("\n"));
   f.write(directorDocumentWindow, directorDocumentWindowSource.join("\n"));
   const bin = join(f.root, ".local/bin");
@@ -252,6 +259,17 @@ function securityFixture(t) {
     run: () =>
       f.run({ security: true, env: { PATH: `${bin}:${process.env.PATH}` } }),
   };
+}
+
+for (const file of [mqttClient, mqttSchema]) {
+  test(`rejects a missing MQTT credential check input: ${file}`, (t) => {
+    const f = securityFixture(t);
+    rmSync(join(f.root, file));
+    const result = f.run();
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /FAIL +Security \/ MQTT credential leak/);
+    assert.ok(result.output.includes(file), result.output);
+  });
 }
 
 test("accepts guarded Vista windows with secure options", (t) => {

@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const readJson = (path) =>
   JSON.parse(readFileSync(join(repoRoot, path), "utf8"));
-const { applications } = readJson("scripts/saika-suite.json");
+const { applications, mqttCredentialFiles } = readJson(
+  "scripts/saika-suite.json",
+);
 const electronApplications = applications.filter(({ electron }) => electron);
 
 test("the changeset fixed group releases the manifest applications in order", () => {
@@ -81,5 +83,14 @@ test("every Electron window, document window and guard file named for the securi
         electron.windowGuard,
       );
     }
+  }
+});
+
+test("the MQTT credential checks have both source files", () => {
+  for (const file of [
+    mqttCredentialFiles.laneClient,
+    mqttCredentialFiles.directorSchema,
+  ]) {
+    assert.ok(existsSync(join(repoRoot, file)), file);
   }
 });
