@@ -25,6 +25,38 @@ describe('SqliteTargetExaminationRepository', () => {
 
   afterEach(() => database.close());
 
+  it('restores the recorded fields without normalizing them as a new report', () => {
+    const occurredAt = new Date('2026-12-10T18:34:00Z');
+    const recorded = {
+      ...createCase(),
+      occurredAt,
+      athleteName: ' Original ',
+      summary: ' Initial report ',
+      relayNumber: 3,
+      shotId: 'shot-id',
+    };
+    const input = { ...recorded, extra: 'not recorded' };
+    const restored = TargetExaminationCase.reconstruct(input);
+    expect(restored).toEqual(recorded);
+    expect(Object.keys(restored)).toEqual([
+      'id',
+      'issueKind',
+      'occurredAt',
+      'laneId',
+      'firingPointNumber',
+      'relayNumber',
+      'athleteName',
+      'shotId',
+      'summary',
+      'details',
+      'ruleReferences',
+      'openedBy',
+      'createdAt',
+    ]);
+    expect(restored.occurredAt).not.toBe(occurredAt);
+    expect(Object.isFrozen(restored)).toBe(true);
+  });
+
   it('persists scoped cases, custody evidence, and same-instant entries in append order', () => {
     const examination = createCase();
     const scope = CaseScopeLink.create({
