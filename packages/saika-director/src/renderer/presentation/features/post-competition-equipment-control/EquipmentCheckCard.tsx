@@ -6,7 +6,8 @@ import { Button } from '../shared/common/Button';
 import { sectionClass } from '../shared/common/formClasses';
 
 import { ConfirmationForm, NoticeForm, TestForm, VoidForm } from './EquipmentControlForms';
-import { canRecordTest, canVoid, confirmationPending, entryLabel, selectionLabel } from './equipmentControlRules';
+import { equipmentControlRefusals } from '@/shared/equipmentControlStatus';
+import { entryLabel, selectionLabel } from './equipmentControlRules';
 import type { EquipmentControlCommands } from './usePostCompetitionEquipmentChecks';
 
 /** One selected athlete's check with its next action forms and audit history. */
@@ -19,6 +20,7 @@ export function EquipmentCheckCard({
   disabled: boolean;
   commands: EquipmentControlCommands;
 }) {
+  const refusals = equipmentControlRefusals(check.status);
   return (
     <article className={sectionClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -57,13 +59,9 @@ export function EquipmentCheckCard({
       )}
 
       <div className="mt-3 grid gap-3 xl:grid-cols-2">
-        {check.status === 'SELECTED' && (
-          <NoticeForm check={check} disabled={disabled} onSubmit={commands.issueNotice} />
-        )}
-        {canRecordTest(check) && <TestForm check={check} disabled={disabled} onSubmit={commands.recordTest} />}
-        {confirmationPending(check) && (
-          <ConfirmationForm check={check} disabled={disabled} onSubmit={commands.confirmFailure} />
-        )}
+        {!refusals.notice && <NoticeForm check={check} disabled={disabled} onSubmit={commands.issueNotice} />}
+        {!refusals.test && <TestForm check={check} disabled={disabled} onSubmit={commands.recordTest} />}
+        {!refusals.confirm && <ConfirmationForm check={check} disabled={disabled} onSubmit={commands.confirmFailure} />}
       </div>
 
       <details className="mt-3 border-t border-vscode-border pt-2">
@@ -80,7 +78,7 @@ export function EquipmentCheckCard({
             ))}
           </ol>
         )}
-        {canVoid(check) && <VoidForm check={check} disabled={disabled} onSubmit={commands.voidCheck} />}
+        {!refusals.voidCheck && <VoidForm check={check} disabled={disabled} onSubmit={commands.voidCheck} />}
       </details>
     </article>
   );

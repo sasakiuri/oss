@@ -1,4 +1,3 @@
-import { isConfirmedFailure } from '@/shared/equipmentControlStatus';
 import type { PostCompetitionEquipmentCheckDto } from '@/shared/ipc/contracts';
 
 export type SelectionBasis = PostCompetitionEquipmentCheckDto['selectionBasis'];
@@ -32,21 +31,6 @@ export const selectionOptions: ReadonlyArray<{ value: SelectionBasis; label: str
 
 export function selectionLabel(basis: SelectionBasis): string {
   return selectionOptions.find((option) => option.value === basis)?.label ?? basis;
-}
-
-/** A test or non-report can be recorded until a result exists. */
-export function canRecordTest(check: PostCompetitionEquipmentCheckDto): boolean {
-  return check.status === 'SELECTED' || check.status === 'NOTIFIED';
-}
-
-/** A failed test or a non-report waits for a Jury confirmation. */
-export function confirmationPending(check: PostCompetitionEquipmentCheckDto): boolean {
-  return check.status === 'FAILED_PENDING_CONFIRMATION' || check.status === 'DID_NOT_REPORT_PENDING_CONFIRMATION';
-}
-
-/** A check can be voided until a failure or non-report is confirmed. */
-export function canVoid(check: PostCompetitionEquipmentCheckDto): boolean {
-  return check.status !== 'VOIDED' && !isConfirmedFailure(check.status);
 }
 
 export function entryLabel(entry: PostCompetitionEquipmentCheckDto['entries'][number]): string {
