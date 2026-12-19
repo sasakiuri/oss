@@ -214,6 +214,7 @@ export function InterruptionDetail({
       {latestQualificationDecision && (
         <>
           <QualificationRecoveryExecutionPanel
+            key={latestQualificationDecision.id}
             interruption={interruption}
             competitionId={competitionId}
             saving={saving}
@@ -229,6 +230,7 @@ export function InterruptionDetail({
             }
           />
           <QualificationRecoverySettlementPanel
+            key={latestQualificationDecision.id}
             interruption={interruption}
             competitionId={competitionId}
             saving={saving}
