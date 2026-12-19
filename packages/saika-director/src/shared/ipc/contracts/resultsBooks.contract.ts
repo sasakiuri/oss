@@ -73,9 +73,17 @@ const eligibleResult = z.object({
   snapshotRevision: pdfDigest,
   members: z.array(eligibleRecordMember).optional(),
 });
+const claimEntryType = z.enum([
+  'TD_CONFIRMED',
+  'SUBMITTED',
+  'TECHNICAL_COMMITTEE_VERIFIED',
+  'REJECTED',
+  'REOPENED',
+  'VOID',
+]);
 const claimEntry = z.object({
   id: uuid,
-  type: z.enum(['TD_CONFIRMED', 'SUBMITTED', 'TECHNICAL_COMMITTEE_VERIFIED', 'REJECTED', 'REOPENED', 'VOID']),
+  type: claimEntryType,
   statement: z.string().min(1),
   officialName: z.string().min(1),
   appointmentId: uuid.nullable(),
@@ -326,7 +334,7 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     z.object({
       championshipId: uuid,
       claimId: uuid,
-      type: z.enum(['TD_CONFIRMED', 'SUBMITTED', 'TECHNICAL_COMMITTEE_VERIFIED', 'REJECTED', 'REOPENED', 'VOID']),
+      type: claimEntryType,
       statement: z.string().trim().min(1).max(5000),
       officialName: z.string().trim().min(1).max(200),
       appointmentId: uuid.optional(),

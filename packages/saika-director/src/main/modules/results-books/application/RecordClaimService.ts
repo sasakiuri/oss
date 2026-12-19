@@ -7,6 +7,7 @@ import type { IRecordClaimRepository } from '../domain/IRecordClaimRepository';
 import type { IResultsBookSource, RecordClaim, RecordClaimEntry } from '../domain/ResultsBookModels';
 import {
   assertRecordCode,
+  RECORD_RULES,
   assertRecordTransition,
   bookRecordClaims,
   recordClaimStatus,
@@ -84,7 +85,7 @@ export class RecordClaimService {
       code: input.code,
       resultBasis: input.resultBasis,
       benchmarkScoreX10: input.benchmarkScoreX10,
-      ruleReference: recordRule(input.code),
+      ruleReference: RECORD_RULES[input.code].reference,
       claimedBy: requiredText(input.claimedBy, 'claimedBy'),
       achievedAt: validDate(new Date(input.achievedAt), 'achievedAt'),
       createdAt: this.now(),
@@ -131,13 +132,4 @@ export class RecordClaimService {
       recordedAt: this.now(),
     });
   }
-}
-
-function recordRule(code: RecordCode): string {
-  if (['OR', 'EOR', 'QOR', 'EQOR'].includes(code)) return 'ISSF 3.10.2.1, 6.14.9.1, 6.14.9.4, Annex R';
-  if (['QWR', 'EQWR', 'QWRJ', 'EQWRJ'].includes(code)) {
-    return 'ISSF 3.10.2.3, 6.14.9.3, 6.14.9.4, Annex R';
-  }
-  if (['WRJ', 'EWRJ'].includes(code)) return 'ISSF 3.10.2.2, 6.14.9.2, 6.14.9.4, Annex R';
-  return 'ISSF 3.10.2.2, 6.14.9, 6.14.9.4, Annex R';
 }
