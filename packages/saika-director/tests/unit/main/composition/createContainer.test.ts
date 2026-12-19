@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp, resetAppInitialization, type AppServices } from '@/main/composition/createContainer';
 import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-capture/infra/SqliteEstBackupCapturePlanRepository';
+import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
+import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication/infra/SqliteFinalResultDeclarationRepository';
 import { MqttTransport } from '@/main/modules/mqtt/infra/MqttTransport';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
@@ -180,9 +182,14 @@ describe('Director application composition', () => {
 
   it('keeps the displayed, printed and queried status consistent with each result list', async () => {
     const { eventId } = await createEvent();
+    const journal = vi.spyOn(SqliteResultPublicationRepository.prototype, 'findByEvent');
+    const declarations = vi.spyOn(SqliteFinalResultDeclarationRepository.prototype, 'findByEvent');
     const status = registry.resultPublicationService.getStatus(eventId, 'QUALIFICATION');
     const board = registry.resultBoardSnapshotService.getSnapshot(eventId, 'QUALIFICATION');
     const print = registry.printableResultLists.read(eventId);
+    expect(journal.mock.calls).toEqual(Array(3).fill([eventId, 'QUALIFICATION']));
+    expect(declarations).not.toHaveBeenCalled();
+    journal.mockClear();
     expect(status.status).toBe('DRAFT');
     expect(board.state).toBe(status.status);
     expect(board.snapshotRevision).toBe(status.currentSnapshotRevision);
@@ -191,6 +198,8 @@ describe('Director application composition', () => {
     const final = await createEvent('BR60S_FINAL');
     const declaration = registry.finalResultDeclarationService.getStatus(final.eventId);
     const finalBoard = registry.resultBoardSnapshotService.getSnapshot(final.eventId, 'FINAL');
+    expect(declarations.mock.calls).toEqual([[final.eventId], [final.eventId]]);
+    expect(journal).not.toHaveBeenCalled();
     expect(declaration.declaration).toBeNull();
     expect(finalBoard.state).toBe('DRAFT');
     expect(finalBoard.snapshotRevision).toBe(declaration.currentSnapshotRevision);

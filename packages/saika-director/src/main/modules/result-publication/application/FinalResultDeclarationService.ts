@@ -1,3 +1,4 @@
+import { directRead, type ReadTransaction } from './ResultPublicationPorts';
 import type {
   DeclareFinalResultsPayload,
   FinalResultDeclarationDto,
@@ -14,10 +15,13 @@ export class FinalResultDeclarationService {
   constructor(
     private readonly repository: IFinalResultDeclarationRepository,
     private readonly readiness: IResultPublicationReadiness,
+    private readonly readTransaction: ReadTransaction = directRead,
   ) {}
 
   getStatus(eventId: string): FinalResultDeclarationStatusDto {
-    return this.statusWith(eventId, this.readiness.getCurrent(eventId, 'FINAL'));
+    return this.readTransaction(() => {
+      return this.statusWith(eventId, this.readiness.getCurrent(eventId, 'FINAL'));
+    });
   }
 
   /** The declaration status against a Final readiness the caller has read. */
