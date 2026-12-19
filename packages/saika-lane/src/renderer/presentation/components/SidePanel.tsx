@@ -32,20 +32,12 @@ export const SidePanel: React.FC<SidePanelProps> = ({ className = '' }) => {
   const nullificationMessage = useSessionStore((s) => s.nullificationMessage);
   const preparationShotNumberResetIndices = useSessionStore((s) => s.preparationShotNumberResetIndices);
   const phase = useCompetitionStore((s) => s.phase);
-  const athleteTargetControl = useCompetitionStore((s) => s.athleteTargetControl);
-  const athleteTargetControlLoaded = useCompetitionStore((s) => s.athleteTargetControlLoaded);
-  const athleteTargetControlPending = useCompetitionStore((s) => s.athleteTargetControlPending);
+  const targetControl = useCompetitionStore((s) => s.targetControl);
+  const athleteTargetControl = targetControl.value;
   const scored = useCompetitionStore((s) => s.scored);
   const scoreMode = scored ? 'MATCH' : mode;
   const membership = useDirectorMembershipStore();
-  const retryCompetitionId = useCompetitionStore((s) => s.retryCompetitionId);
-  const targetModeContext = {
-    retryCompetitionId,
-    phase,
-    athleteTargetControl,
-    athleteTargetControlLoaded,
-    athleteTargetControlPending,
-  };
+  const targetModeContext = { phase, targetControl };
   const targetModeReason =
     (athleteTargetControl || targetControlUnavailable(targetModeContext)) &&
     (localProgressControls(membership, 'sighting', targetModeContext).reason ??

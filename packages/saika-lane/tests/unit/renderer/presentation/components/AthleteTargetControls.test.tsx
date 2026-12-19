@@ -89,8 +89,7 @@ beforeEach(() => {
     totalSeconds: 1000,
     acc: 'DECIMAL',
     interruption: null,
-    athleteTargetControl: control,
-    athleteTargetControlLoaded: true,
+    targetControl: { status: 'loaded', value: control },
   });
   useSessionStore.setState({ currentSessionId: 'session-1', mode: 'SIGHTING' });
   useSessionStore.getState().addShot({
@@ -164,7 +163,10 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
 
   it('requires Sighting before Match and keeps Numpad2 inert', async () => {
     useCompetitionStore.setState({
-      athleteTargetControl: { ...control, matchAllowed: false, matchUnavailableReason: 'SIGHTING_REQUIRED' },
+      targetControl: {
+        status: 'loaded',
+        value: { ...control, matchAllowed: false, matchUnavailableReason: 'SIGHTING_REQUIRED' },
+      },
     });
     render(<Harness />);
     const match = screen.getByRole('button', { name: 'Match' });
@@ -218,7 +220,9 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
   });
 
   it('keeps Numpad1 inert after the cutoff and shows why Sighting is disabled', async () => {
-    useCompetitionStore.setState({ athleteTargetControl: { ...control, sightingAllowed: false } });
+    useCompetitionStore.setState({
+      targetControl: { status: 'loaded', value: { ...control, sightingAllowed: false } },
+    });
     render(<Harness />);
     const sighting = screen.getByRole('button', { name: 'Sighting' });
     expect(sighting).toBeDisabled();
@@ -244,9 +248,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
     useCompetitionStore.setState({
       acc: 'DECIMAL',
       interruption: null,
-      athleteTargetControl: null,
-      athleteTargetControlLoaded: false,
-      athleteTargetControlPending: true,
+      targetControl: { status: 'loading', retryCompetitionId: null },
     });
     render(<Harness />);
     expect(screen.getByRole('button', { name: 'Preparation' })).toHaveAttribute('aria-disabled', 'true');
@@ -305,15 +307,17 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
 
   it('keeps both athlete modes unavailable during official sighting', async () => {
     useCompetitionStore.setState({
-      athleteTargetControlLoaded: true,
-      athleteTargetControl: {
-        ...control,
-        officialSighting: true,
-        sightingAllowed: false,
-        matchAllowed: false,
-        matchUnavailableReason: null,
-        selected: 'MATCH',
-        effective: 'SIGHTING',
+      targetControl: {
+        status: 'loaded',
+        value: {
+          ...control,
+          officialSighting: true,
+          sightingAllowed: false,
+          matchAllowed: false,
+          matchUnavailableReason: null,
+          selected: 'MATCH',
+          effective: 'SIGHTING',
+        },
       },
     });
     render(<Harness />);
@@ -338,13 +342,15 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
 
   it('does not infer official sighting solely from two disallowed choices', () => {
     useCompetitionStore.setState({
-      athleteTargetControlLoaded: true,
-      athleteTargetControl: {
-        ...control,
-        officialSighting: false,
-        sightingAllowed: false,
-        matchAllowed: false,
-        matchUnavailableReason: null,
+      targetControl: {
+        status: 'loaded',
+        value: {
+          ...control,
+          officialSighting: false,
+          sightingAllowed: false,
+          matchAllowed: false,
+          matchUnavailableReason: null,
+        },
       },
     });
     render(<Harness />);
@@ -355,7 +361,9 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
   });
 
   it('disables Match in the final sighting-only changeover', async () => {
-    useCompetitionStore.setState({ athleteTargetControl: { ...control, matchAllowed: false, effective: 'SIGHTING' } });
+    useCompetitionStore.setState({
+      targetControl: { status: 'loaded', value: { ...control, matchAllowed: false, effective: 'SIGHTING' } },
+    });
     render(<Harness />);
     const match = screen.getByRole('button', { name: 'Match' });
     expect(match).toBeDisabled();

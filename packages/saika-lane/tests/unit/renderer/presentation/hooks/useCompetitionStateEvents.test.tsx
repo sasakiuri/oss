@@ -90,7 +90,7 @@ describe('useCompetitionStateEvents', () => {
       stageIndex: 1,
       seriesIndex: 2,
       scored: true,
-      athleteTargetControlLoaded: true,
+      targetControl: { status: 'loaded' },
     });
     unmount();
     expect(api.on.competitionStateChanged).toHaveBeenCalledTimes(1);
@@ -165,19 +165,18 @@ describe('competition state reads', () => {
     const fail = (competitionId: string | null) =>
       act(() => emit('competitionStateUnavailable', { competitionId, activeSessionId: null }));
     fail('other');
-    expect(useCompetitionStore.getState().athleteTargetControlLoaded).toBe(true);
+    expect(useCompetitionStore.getState().targetControl.status).toBe('loaded');
     fail(null);
     expect(useCompetitionStore.getState()).toMatchObject({
       remainingSeconds: 45,
       stageIndex: 1,
       seriesIndex: 2,
-      athleteTargetControlLoaded: false,
-      athleteTargetControl: null,
+      targetControl: { status: 'unavailable', retryCompetitionId: 'comp-1' },
     });
     act(() => emit('competitionStateChanged', dto()));
     unmount();
     fail('comp-1');
-    expect(useCompetitionStore.getState().athleteTargetControlLoaded).toBe(true);
+    expect(useCompetitionStore.getState().targetControl.status).toBe('loaded');
   });
   it('can retry a new active run for this session before its first projection arrives', async () => {
     renderHook(() => useCompetitionStateEvents());
@@ -189,17 +188,20 @@ describe('competition state reads', () => {
     expect(useCompetitionStore.getState()).toMatchObject({
       phase: 'ACTIVE',
       competitionId: 'comp-1',
-      retryCompetitionId: null,
-      athleteTargetControlLoaded: true,
+      targetControl: { status: 'loaded' },
     });
   });
   it('retries an unloaded running series, showing it as loading and dropping a reply older than an announcement', async () => {
     renderHook(() => useCompetitionStateEvents());
-    useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'ACTIVE', athleteTargetControlLoaded: false });
+    useCompetitionStore.setState({
+      competitionId: 'comp-1',
+      phase: 'ACTIVE',
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
+    });
     const reply = deferred<CompetitionStateDto>();
     vi.mocked(competitionService.getCompetitionState).mockReturnValueOnce(reply.promise);
     const retry = retryAthleteTargetControl();
-    expect(useCompetitionStore.getState().athleteTargetControlPending).toBe(true);
+    expect(useCompetitionStore.getState().targetControl.status).toBe('loading');
     await retryAthleteTargetControl();
     expect(competitionService.getCompetitionState).toHaveBeenCalledTimes(1);
     act(() => emit('competitionStateChanged', dto({ seriesShotCount: 4 })));
@@ -207,18 +209,22 @@ describe('competition state reads', () => {
       reply.resolve(dto({ seriesShotCount: 3 }));
       await retry;
     });
-    expect(useCompetitionStore.getState()).toMatchObject({ seriesShotCount: 4, athleteTargetControlPending: false });
+    expect(useCompetitionStore.getState()).toMatchObject({ seriesShotCount: 4, targetControl: { status: 'loaded' } });
   });
 
   it('keeps failed controls unavailable after a failed retry until main announces the state', async () => {
     renderHook(() => useCompetitionStateEvents());
-    useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'ACTIVE', athleteTargetControlLoaded: false });
+    useCompetitionStore.setState({
+      competitionId: 'comp-1',
+      phase: 'ACTIVE',
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
+    });
     vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('unavailable'));
     await act(async () => {
       await retryAthleteTargetControl();
     });
     const competition = useCompetitionStore.getState();
-    expect(competition.athleteTargetControlPending).toBe(false);
+    expect(competition.targetControl.status).not.toBe('loading');
     expect(localProgressControls(STANDALONE, 'sighting', competition)).toEqual({
       allowed: false,
       reason: 'Target controls are unavailable. Press either mode button to retry.',
@@ -270,7 +276,7 @@ describe('competition state reads', () => {
     await act(async () => {
       await selectAthleteTargetMode('SIGHTING');
     });
-    expect(useCompetitionStore.getState().athleteTargetControl?.effective).toBe('SIGHTING');
+    expect(useCompetitionStore.getState().targetControl.value?.effective).toBe('SIGHTING');
 
     const answer = deferred<CompetitionStateDto>();
     vi.mocked(competitionService.setAthleteTargetMode).mockReturnValueOnce(answer.promise);
@@ -290,15 +296,12 @@ describe('competition state reads', () => {
     vi.mocked(competitionService.getCompetitionState).mockRejectedValueOnce(new Error('read failed'));
     await act(async () => selectAthleteTargetMode('SIGHTING'));
     expect(useCompetitionStore.getState()).toMatchObject({
-      athleteTargetControl: null,
-      athleteTargetControlLoaded: false,
-      athleteTargetControlPending: false,
+      targetControl: { status: 'unavailable', retryCompetitionId: 'comp-1' },
     });
     vi.mocked(competitionService.getCompetitionState).mockResolvedValueOnce(dto({ athleteTargetControl: null }));
     await act(async () => retryAthleteTargetControl());
     expect(useCompetitionStore.getState()).toMatchObject({
-      athleteTargetControl: null,
-      athleteTargetControlLoaded: true,
+      targetControl: { status: 'loaded', value: null },
     });
   });
 
@@ -315,7 +318,7 @@ describe('competition state reads', () => {
       await pending;
     });
     expect(competitionService.getCompetitionState).not.toHaveBeenCalled();
-    expect(useCompetitionStore.getState().athleteTargetControlLoaded).toBe(true);
+    expect(useCompetitionStore.getState().targetControl.status).toBe('loaded');
   });
 
   it('reads the state again after a refused selection, since the series may have moved on', async () => {
@@ -330,13 +333,17 @@ describe('competition state reads', () => {
     await act(async () => {
       await selectAthleteTargetMode('SIGHTING');
     });
-    expect(useCompetitionStore.getState().athleteTargetControl).toMatchObject({ sightingAllowed: false });
-    expect(useCompetitionStore.getState().athleteTargetControlPending).toBe(false);
+    expect(useCompetitionStore.getState().targetControl.value).toMatchObject({ sightingAllowed: false });
+    expect(useCompetitionStore.getState().targetControl.status).not.toBe('loading');
   });
 
   it('drops a reply that arrives after the subscription ended', async () => {
     const { unmount } = renderHook(() => useCompetitionStateEvents());
-    useCompetitionStore.setState({ competitionId: 'comp-1', phase: 'ACTIVE', athleteTargetControlLoaded: false });
+    useCompetitionStore.setState({
+      competitionId: 'comp-1',
+      phase: 'ACTIVE',
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
+    });
     const reply = deferred<CompetitionStateDto>();
     vi.mocked(competitionService.getCompetitionState).mockReturnValueOnce(reply.promise);
     const retry = retryAthleteTargetControl();
@@ -346,8 +353,7 @@ describe('competition state reads', () => {
       await retry;
     });
     expect(useCompetitionStore.getState()).toMatchObject({
-      athleteTargetControlLoaded: false,
-      athleteTargetControlPending: false,
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
     });
   });
 });

@@ -12,12 +12,10 @@ import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 import type { ScoringAcc } from '@/shared/ipc/schemas/common';
 import type { Phase } from '@/shared/types/Phase';
 
+import type { TargetControlRead } from '../policies/localProgressControls';
+
 interface CompetitionState {
-  athleteTargetControl: CompetitionStateDto['athleteTargetControl'];
-  athleteTargetControlPending: boolean;
-  athleteTargetControlLoaded: boolean;
-  /** A failed read can concern a run whose first full snapshot has not arrived yet. */
-  retryCompetitionId: string | null;
+  targetControl: TargetControlRead;
   phase: Phase;
   stageIndex: number;
   seriesIndex: number;
@@ -37,6 +35,7 @@ interface CompetitionState {
 }
 
 interface CompetitionActions {
+  targetControlFailed: (competitionId: string) => void;
   setAthleteTargetControlPending: (pending: boolean) => void;
   /** Restores the competition main runs after startup, with its stored clock. */
   restore: (competition: CompetitionStateDto) => void;
@@ -65,10 +64,7 @@ export function isSameCompetitionPosition(a: CompetitionPosition, b: Competition
 }
 
 const initialState: CompetitionState = {
-  athleteTargetControl: null,
-  athleteTargetControlPending: false,
-  athleteTargetControlLoaded: false,
-  retryCompetitionId: null,
+  targetControl: { status: 'unavailable', retryCompetitionId: null },
   phase: 'IDLE',
   stageIndex: 0,
   seriesIndex: 0,
@@ -98,10 +94,7 @@ function competitionFields(competition: CompetitionStateDto) {
     shotsPerSeries: competition.shotsPerSeries,
     acc: competition.acc,
     interruption: competition.interruption,
-    athleteTargetControl: competition.athleteTargetControl,
-    athleteTargetControlLoaded: true,
-    retryCompetitionId: null,
-    athleteTargetControlPending: false,
+    targetControl: { status: 'loaded', value: competition.athleteTargetControl } satisfies TargetControlRead,
     targetProfileId: knownTargetProfileId(competition.targetProfileId),
     scoringGaugeProfileId: knownScoringGaugeProfileId(competition.scoringGaugeProfileId),
   };
@@ -110,7 +103,14 @@ function competitionFields(competition: CompetitionStateDto) {
 export const useCompetitionStore = create<CompetitionState & CompetitionActions>((set) => ({
   ...initialState,
 
-  setAthleteTargetControlPending: (athleteTargetControlPending) => set({ athleteTargetControlPending }),
+  targetControlFailed: (retryCompetitionId) => set({ targetControl: { status: 'unavailable', retryCompetitionId } }),
+  setAthleteTargetControlPending: (pending) =>
+    set((state) => {
+      const { targetControl } = state;
+      const status = pending ? 'loading' : 'unavailable';
+      if (targetControl.status === 'loaded' || targetControl.status === status) return state;
+      return { targetControl: { status, retryCompetitionId: targetControl.retryCompetitionId } };
+    }),
 
   restore: (competition) =>
     set({

@@ -40,27 +40,13 @@ export const SideMenu: React.FC<SideMenuProps> = ({
 }) => {
   // Subscribe only to the fields the progress buttons read, not to every timer tick.
   const competition = useCompetitionStore(
-    useShallow(
-      ({
-        competitionId,
-        phase,
-        scored,
-        interruption,
-        athleteTargetControl,
-        athleteTargetControlPending,
-        athleteTargetControlLoaded,
-        retryCompetitionId,
-      }) => ({
-        competitionId,
-        phase,
-        scored,
-        interruption,
-        athleteTargetControl,
-        athleteTargetControlPending,
-        athleteTargetControlLoaded,
-        retryCompetitionId,
-      }),
-    ),
+    useShallow(({ competitionId, phase, scored, interruption, targetControl }) => ({
+      competitionId,
+      phase,
+      scored,
+      interruption,
+      targetControl,
+    })),
   );
   const membershipState = useDirectorMembershipStore();
   const { sighting, match, nextStage } = localProgressButtons(membershipState, competition);

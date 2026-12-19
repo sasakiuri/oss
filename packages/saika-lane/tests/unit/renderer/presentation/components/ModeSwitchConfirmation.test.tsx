@@ -110,8 +110,7 @@ function startCompetition(scored = false) {
     stageIndex: 0,
     seriesIndex: 0,
     scored,
-    athleteTargetControl: null,
-    athleteTargetControlLoaded: true,
+    targetControl: { status: 'loaded', value: null },
   });
 }
 

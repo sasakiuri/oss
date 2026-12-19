@@ -28,7 +28,7 @@ function defaultProps(overrides: Partial<SideMenuProps> = {}): SideMenuProps {
 
 beforeEach(() => {
   useCompetitionStore.getState().resetCompetition();
-  useCompetitionStore.setState({ athleteTargetControlLoaded: true });
+  useCompetitionStore.setState({ targetControl: { status: 'loaded', value: null } });
 });
 
 describe('SideMenu', () => {
