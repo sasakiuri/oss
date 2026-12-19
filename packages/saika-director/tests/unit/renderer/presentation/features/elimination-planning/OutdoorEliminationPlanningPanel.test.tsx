@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { OutdoorEliminationPlanningPanel } from '@/renderer/presentation/features/elimination-planning/OutdoorEliminationPlanningPanel';
@@ -35,6 +35,14 @@ const plan: OutdoorEliminationPlanDto = {
   voidEntry: null,
 };
 
+const approval = {
+  id: 'approval',
+  entryType: 'APPROVED' as const,
+  officialName: 'TD',
+  statement: 'Approved',
+  recordedAt: '2026-09-09T09:00:00.000Z',
+};
+
 describe('OutdoorEliminationPlanningPanel', () => {
   it('keeps the listed plans after a failed read and the read error after a later successful read', async () => {
     vi.mocked(eliminationPlanningService.list)
@@ -68,6 +76,26 @@ describe('OutdoorEliminationPlanningPanel', () => {
     expect(await screen.findByText('Bridge closed')).toBeVisible();
   });
 
+  it('keeps an approval if a list requested before approval arrives later', async () => {
+    let finish!: (page: ReturnType<typeof ok<OutdoorEliminationPlanDto[]>>) => void;
+    vi.mocked(eliminationPlanningService.list)
+      .mockResolvedValueOnce(ok([plan]))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+    vi.mocked(eliminationPlanningService.approve).mockResolvedValueOnce(ok({ ...plan, approval }));
+    render(<OutdoorEliminationPlanningPanel eventId="event" />);
+    fireEvent.change(await screen.findByLabelText('Official / Technical Delegate'), { target: { value: 'TD' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'TD approve' }));
+    expect(await screen.findByText('TD APPROVED')).toBeVisible();
+    await act(async () => finish(ok([plan])));
+    expect(screen.getByText('TD APPROVED')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'TD approve' })).toBeDisabled();
+  });
+
   it('shows failed approvals, quota announcements and voids as their messages', async () => {
     vi.mocked(eliminationPlanningService.list).mockResolvedValueOnce(ok([plan]));
     vi.mocked(eliminationPlanningService.approve).mockResolvedValueOnce(fail('The source changed'));
@@ -80,13 +108,6 @@ describe('OutdoorEliminationPlanningPanel', () => {
     expect(await screen.findByText('The plan is already void')).toBeVisible();
     unmount();
 
-    const approval = {
-      id: 'approval',
-      entryType: 'APPROVED' as const,
-      officialName: 'TD',
-      statement: 'Approved',
-      recordedAt: '2026-09-09T09:00:00.000Z',
-    };
     vi.mocked(eliminationPlanningService.list).mockResolvedValueOnce(ok([{ ...plan, approval }]));
     vi.mocked(eliminationPlanningService.announceQuotas).mockResolvedValueOnce(fail('Quotas were already announced'));
     render(<OutdoorEliminationPlanningPanel eventId="event" />);
