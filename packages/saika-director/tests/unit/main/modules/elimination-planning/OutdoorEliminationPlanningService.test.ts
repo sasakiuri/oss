@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OutdoorEliminationPlanningService } from '@/main/modules/elimination-planning';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
@@ -121,7 +121,10 @@ describe('OutdoorEliminationPlanningService', () => {
     assignAll(database, eventId, 7);
     const next = service.create(input);
     const approved = service.approve({ planId: next.id, officialName: 'TD A', statement: 'Reviewed' });
+    const read = vi.spyOn(ChampionshipEliminationPlanningSource.prototype, 'get');
     expect(service.list(eventId)).toEqual([{ ...first, stale: true }, approved]);
+    expect(read).toHaveBeenCalledExactlyOnceWith(eventId);
+    read.mockRestore();
   });
 
   it('marks an immutable plan stale when the start-list source changes', () => {

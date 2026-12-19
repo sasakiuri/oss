@@ -33,7 +33,10 @@ export class SquaddingService {
   ) {}
 
   list(eventId: string): SquaddingDrawDto[] {
-    return this.repository.findByEvent(eventId).map((draw) => this.toDto(draw));
+    const records = this.repository.findByEvent(eventId);
+    if (!records.length) return [];
+    const currentHash = this.currentHash(eventId);
+    return records.map((draw) => this.toDto(draw, currentHash));
   }
 
   createDraw(input: CreateSquaddingDrawPayload): SquaddingDrawDto {
@@ -86,7 +89,8 @@ export class SquaddingService {
     const draw = this.requireDraw(input.drawId);
     if (entry(draw, 'VOID')) throw new Error('A voided draw cannot be approved');
     if (entry(draw, 'APPROVED')) throw new Error('This draw already has Technical Delegate approval');
-    if (this.isStale(draw)) throw new Error('The participant entry data changed after this draw was created');
+    if (this.currentHash(draw.eventId) !== draw.participantSnapshotHash)
+      throw new Error('The participant entry data changed after this draw was created');
     this.repository.appendEntry(this.newEntry(draw.id, 'APPROVED', input));
     return this.toDto(this.requireDraw(draw.id));
   }
@@ -96,7 +100,8 @@ export class SquaddingService {
     if (entry(draw, 'VOID')) throw new Error('A voided draw cannot be applied');
     if (!entry(draw, 'APPROVED')) throw new Error('Technical Delegate approval is required before applying a draw');
     if (entry(draw, 'APPLIED')) throw new Error('This draw has already been applied');
-    if (this.isStale(draw)) throw new Error('The participant entry data changed after this draw was created');
+    if (this.currentHash(draw.eventId) !== draw.participantSnapshotHash)
+      throw new Error('The participant entry data changed after this draw was created');
     if (this.requireEventType(draw.eventId) !== draw.competitionTypeId) {
       throw new Error('The event competition type changed after this draw was created');
     }
@@ -136,7 +141,7 @@ export class SquaddingService {
     };
   }
 
-  private toDto(draw: SquaddingDrawRecord): SquaddingDrawDto {
+  private toDto(draw: SquaddingDrawRecord, currentHash = this.currentHash(draw.eventId)): SquaddingDrawDto {
     return {
       id: draw.id,
       eventId: draw.eventId,
@@ -156,7 +161,7 @@ export class SquaddingService {
       approval: toLedgerEntry(entry(draw, 'APPROVED')),
       application: toLedgerEntry(entry(draw, 'APPLIED')),
       voidEntry: toLedgerEntry(entry(draw, 'VOID')),
-      stale: this.isStale(draw),
+      stale: currentHash !== draw.participantSnapshotHash,
     };
   }
 
@@ -185,11 +190,11 @@ export class SquaddingService {
       .sort((left, right) => left.id.localeCompare(right.id));
   }
 
-  private isStale(draw: SquaddingDrawRecord): boolean {
+  private currentHash(eventId: string): string | null {
     try {
-      return sha256Json(this.participantSnapshot(draw.eventId)) !== draw.participantSnapshotHash;
+      return sha256Json(this.participantSnapshot(eventId));
     } catch {
-      return true;
+      return null;
     }
   }
 }

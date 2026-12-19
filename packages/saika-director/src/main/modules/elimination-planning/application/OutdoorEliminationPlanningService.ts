@@ -24,7 +24,10 @@ export class OutdoorEliminationPlanningService {
   ) {}
 
   list(eventId: string): OutdoorEliminationPlanDto[] {
-    return this.repository.findByEvent(eventId).map((plan) => this.toDto(plan));
+    const records = this.repository.findByEvent(eventId);
+    if (!records.length) return [];
+    const currentHash = this.currentHash(eventId);
+    return records.map((plan) => this.toDto(plan, currentHash));
   }
 
   create(input: CreateOutdoorEliminationPlanPayload): OutdoorEliminationPlanDto {
@@ -89,7 +92,8 @@ export class OutdoorEliminationPlanningService {
   private requireCurrent(planId: string): OutdoorEliminationPlanRecord {
     const plan = this.requirePlan(planId);
     if (entry(plan, 'VOID')) throw new Error('This Elimination plan is void');
-    if (this.isStale(plan)) throw new Error('The event entries or firing-point assignments changed; create a new plan');
+    if (this.currentHash(plan.eventId) !== plan.sourceHash)
+      throw new Error('The event entries or firing-point assignments changed; create a new plan');
     return plan;
   }
 
@@ -105,8 +109,8 @@ export class OutdoorEliminationPlanningService {
     return source;
   }
 
-  private isStale(plan: OutdoorEliminationPlanRecord): boolean {
-    return this.source.get(plan.eventId)?.sourceHash !== plan.sourceHash;
+  private currentHash(eventId: string): string | null {
+    return this.source.get(eventId)?.sourceHash ?? null;
   }
 
   private newEntry(
@@ -124,7 +128,10 @@ export class OutdoorEliminationPlanningService {
     };
   }
 
-  private toDto(plan: OutdoorEliminationPlanRecord): OutdoorEliminationPlanDto {
+  private toDto(
+    plan: OutdoorEliminationPlanRecord,
+    currentHash = this.currentHash(plan.eventId),
+  ): OutdoorEliminationPlanDto {
     const toEntry = (value: OutdoorEliminationPlanEntryRecord | null) =>
       value
         ? {
@@ -154,7 +161,7 @@ export class OutdoorEliminationPlanningService {
       waiver: plan.projection.waiver ? { ...plan.projection.waiver } : null,
       createdBy: plan.createdBy,
       createdAt: plan.createdAt,
-      stale: this.isStale(plan),
+      stale: currentHash !== plan.sourceHash,
       approval: toEntry(entry(plan, 'APPROVED')),
       quotaAnnouncement: toEntry(entry(plan, 'QUOTAS_ANNOUNCED')),
       voidEntry: toEntry(entry(plan, 'VOID')),

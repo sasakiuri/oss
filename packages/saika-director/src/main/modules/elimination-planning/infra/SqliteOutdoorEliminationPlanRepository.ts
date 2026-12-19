@@ -1,3 +1,4 @@
+import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type Database from 'better-sqlite3';
 
 import type {
@@ -74,20 +75,31 @@ export class SqliteOutdoorEliminationPlanRepository implements IOutdoorEliminati
     const rows = this.db
       .prepare('SELECT * FROM outdoor_elimination_plans WHERE event_id = ? ORDER BY created_at, rowid')
       .all(eventId) as PlanRow[];
-    return rows.map((row) => this.toRecord(row));
+    return this.hydrate(rows);
   }
 
   findById(planId: string): OutdoorEliminationPlanRecord | null {
     const row = this.db.prepare('SELECT * FROM outdoor_elimination_plans WHERE id = ?').get(planId) as
       PlanRow | undefined;
-    return row ? this.toRecord(row) : null;
+    return row ? this.hydrate([row])[0]! : null;
   }
 
-  private toRecord(row: PlanRow): OutdoorEliminationPlanRecord {
-    const entries = this.db
-      .prepare('SELECT * FROM outdoor_elimination_plan_entries WHERE plan_id = ? ORDER BY recorded_at, rowid')
-      .all(row.id) as EntryRow[];
-    return {
+  private hydrate(rows: PlanRow[]): OutdoorEliminationPlanRecord[] {
+    const entries = selectGroupedBy(
+      this.db,
+      rows.map((row) => row.id),
+      (ids) => `SELECT * FROM outdoor_elimination_plan_entries WHERE plan_id IN (${ids}) ORDER BY recorded_at, rowid`,
+      (entry: EntryRow) => entry.plan_id,
+      (entry): OutdoorEliminationPlanEntryRecord => ({
+        id: entry.id,
+        planId: entry.plan_id,
+        entryType: entry.entry_type,
+        officialName: entry.official_name,
+        statement: entry.statement,
+        recordedAt: entry.recorded_at,
+      }),
+    );
+    return rows.map((row) => ({
       id: row.id,
       eventId: row.event_id,
       competitionTypeId: row.competition_type_id,
@@ -101,14 +113,7 @@ export class SqliteOutdoorEliminationPlanRepository implements IOutdoorEliminati
       projection: JSON.parse(row.projection_json) as OutdoorEliminationPlan,
       createdBy: row.created_by,
       createdAt: row.created_at,
-      entries: entries.map((entry) => ({
-        id: entry.id,
-        planId: entry.plan_id,
-        entryType: entry.entry_type,
-        officialName: entry.official_name,
-        statement: entry.statement,
-        recordedAt: entry.recorded_at,
-      })),
-    };
+      entries: entries.get(row.id) ?? [],
+    }));
   }
 }
