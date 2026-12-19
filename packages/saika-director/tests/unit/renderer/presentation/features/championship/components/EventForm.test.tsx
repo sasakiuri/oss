@@ -12,16 +12,18 @@ vi.mock('@/renderer/services', async () =>
 );
 
 const championship = vi.mocked(championshipService);
-const types = [
+import type { CompetitionTypeDto, EventDto } from '@/shared/ipc/contracts/championship.contract';
+const types: CompetitionTypeDto[] = [
   { id: 'AR60', name: 'Air Rifle 60', scoringPrecision: 1, totalSeries: 6, rulePackId: null },
   { id: 'AP60', name: 'Air Pistol 60', scoringPrecision: 0, totalSeries: 6, rulePackId: null },
 ];
-const event = {
+const event: EventDto = {
   id: '11111111-1111-4111-8111-111111111111',
-  championshipId: '22222222-2222-4222-8222-222222222222',
+  round: 'Final',
+  sortOrder: 0,
   name: 'Pistol Final',
   eventType: 'AP60',
-} as never;
+};
 
 function typeSelect() {
   return screen.getByLabelText('Type') as HTMLSelectElement;
@@ -33,7 +35,7 @@ describe('EventForm', () => {
   });
 
   it('lists the competition types, selects the first for a new event and submits the trimmed name', async () => {
-    championship.getCompetitionTypes.mockResolvedValue(ok({ types }) as never);
+    championship.getCompetitionTypes.mockResolvedValue(ok({ types }));
     const onSubmit = vi.fn();
     render(<EventForm onSubmit={onSubmit} onCancel={vi.fn()} />);
 
@@ -54,7 +56,7 @@ describe('EventForm', () => {
   });
 
   it("keeps the edited event's type and name", async () => {
-    championship.getCompetitionTypes.mockResolvedValue(ok({ types }) as never);
+    championship.getCompetitionTypes.mockResolvedValue(ok({ types }));
     const onSubmit = vi.fn();
     render(<EventForm event={event} onSubmit={onSubmit} onCancel={vi.fn()} />);
 
@@ -66,7 +68,7 @@ describe('EventForm', () => {
   });
 
   it('offers no type and cannot add an event when the types cannot be read', async () => {
-    championship.getCompetitionTypes.mockResolvedValue(fail('Unavailable') as never);
+    championship.getCompetitionTypes.mockResolvedValue(fail('Unavailable'));
     const onSubmit = vi.fn();
     render(<EventForm onSubmit={onSubmit} onCancel={vi.fn()} />);
     await waitFor(() => expect(championship.getCompetitionTypes).toHaveBeenCalled());
@@ -78,7 +80,7 @@ describe('EventForm', () => {
   });
 
   it('cancels without submitting', async () => {
-    championship.getCompetitionTypes.mockResolvedValue(ok({ types }) as never);
+    championship.getCompetitionTypes.mockResolvedValue(ok({ types }));
     const onSubmit = vi.fn();
     const onCancel = vi.fn();
     render(<EventForm onSubmit={onSubmit} onCancel={onCancel} />);
