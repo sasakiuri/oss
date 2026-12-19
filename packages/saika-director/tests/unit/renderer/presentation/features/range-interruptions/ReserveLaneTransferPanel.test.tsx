@@ -2,21 +2,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { reserveLaneTransfersService } from '@/renderer/services';
+import type { ReserveLaneTransferBundle } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { ReserveLaneTransferPanel } from '@/renderer/presentation/features/range-interruptions/ReserveLaneTransferPanel';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { workspace, prepare, cancel, complete, resume, resumeMatch } = vi.hoisted(() => ({
-  workspace: vi.fn(),
-  prepare: vi.fn(),
-  cancel: vi.fn(),
-  complete: vi.fn(),
-  resume: vi.fn(),
-  resumeMatch: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  reserveLaneTransfersService: { workspace, prepare, cancel, complete, resume, resumeMatch },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { workspace, prepare, cancel, complete, resume, resumeMatch } = vi.mocked(reserveLaneTransfersService, true);
 
 const request = {
   id: 'transfer',
@@ -26,10 +21,23 @@ const request = {
   officialName: 'Jury',
   statement: 'IR 12',
 };
-const bundle = {
+const bundle: ReserveLaneTransferBundle = {
+  version: 1,
+  sourceSafetyStopId: '55555555-5555-4555-8555-555555555555',
+  capturedAt: '2026-09-07T00:00:00Z',
+  sessionJson: '{}',
+  assignmentJson: '{}',
+  competitionJson: '{}',
   request,
   digest: 'snapshot-digest',
-  summary: { athleteName: 'Alex', matchShots: 14, totalScoreX10: 1437, remainingSeconds: 240 },
+  summary: {
+    athleteId: 'athlete',
+    rulePackFingerprint: 'a'.repeat(64),
+    athleteName: 'Alex',
+    matchShots: 14,
+    totalScoreX10: 1437,
+    remainingSeconds: 240,
+  },
 };
 const grant = {
   id: 'grant',
@@ -62,7 +70,7 @@ describe('ReserveLaneTransferPanel', () => {
 
   it('shows the frozen evidence and requires confirmation before completing a prepared transfer', async () => {
     workspace.mockResolvedValue(ok([{ request, operations: ['SOURCE_PREPARED'], recordedGrant: undefined, bundle }]));
-    complete.mockResolvedValue({ success: true });
+    complete.mockResolvedValue(ok(bundle));
     renderOpen();
     const apply = await screen.findByRole('button', { name: 'Complete or retry transfer' });
     expect(apply).toBeDisabled();
@@ -81,6 +89,7 @@ describe('ReserveLaneTransferPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Transfer ledger unavailable$/);
     unmount();
 
+    // @ts-expect-error Exercise the fallback for a malformed failure with no error.
     workspace.mockResolvedValue({ success: false });
     const second = renderOpen();
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Reserve transfer failed$/);
@@ -186,6 +195,7 @@ describe('ReserveLaneTransferPanel', () => {
     fireEvent.click(apply);
     expect(await screen.findByRole('alert')).toHaveTextContent(/^The snapshot digest changed$/);
 
+    // @ts-expect-error Exercise the fallback for a malformed failure with no error.
     complete.mockResolvedValue({ success: false });
     await waitFor(() => expect(apply).toBeEnabled());
     fireEvent.click(apply);
