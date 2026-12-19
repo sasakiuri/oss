@@ -50,8 +50,8 @@ export function useGeneralSettingsTab(isOpen: boolean) {
    * successful save. Resolves whether the preferences were saved.
    */
   const save = async (): Promise<boolean> => {
-    const parsedValue = parseInt(laneNumberInput, 10);
-    const isValidLaneNumber = !isNaN(parsedValue) && parsedValue > 0;
+    const parsedValue = Number(laneNumberInput);
+    const isValidLaneNumber = Number.isInteger(parsedValue) && parsedValue > 0;
     const preferences = { ...(isValidLaneNumber ? { laneNumber: parsedValue } : {}), audioVolume: volume };
     try {
       setSaveError(null);
