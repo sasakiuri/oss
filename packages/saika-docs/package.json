@@ -25,7 +25,7 @@
     "build": "next build",
     "build:static": "npm run content:generate && npm run assets:generate && cross-env DOCS_OUTPUT=export next build && tsx scripts/hosting-headers.ts && tsx scripts/static-enhancements.ts && node scripts/seal-static.mjs",
     "start": "next start --port 5175",
-    "preview": "serve out --listen 4175",
+    "preview": "node scripts/serve-static.mjs --preview out 4175",
     "analyze": "npm run content:generate && cross-env ANALYZE=true next build --webpack",
     "typecheck": "npm run content:generate && next typegen && tsc --noEmit",
     "lint": "run-p lint:eslint lint:prettier lint:styles lint:text",
