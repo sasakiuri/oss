@@ -1,3 +1,11 @@
+import { CaseScopeLink } from '@/main/domain/caseScope';
+import { sha256Json } from '@/main/domain/sha256Json';
+import { TargetExaminationCase } from '@/main/modules/target-examinations/domain/TargetExaminationCase';
+import { TargetExaminationEntry } from '@/main/modules/target-examinations/domain/TargetExaminationEntry';
+import { TargetExaminationEvidence } from '@/main/modules/target-examinations/domain/TargetExaminationEvidence';
+import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
+import { CompositeScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/CompositeScoreCorrectionCaseSource';
+import { ExaminationScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/StoredScoreCorrectionSources';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -195,4 +203,67 @@ describe('ScoreCorrectionService', () => {
       expect(() => f.service.preview(request)).toThrow(/tenth/);
     }
   });
+});
+
+it('uses the latest decision and ordered evidence once per linked examination, refusing ambiguous and void cases', () => {
+  const f = fixture();
+  const basis = { ...f.basis(), eventId: crypto.randomUUID(), competitionId: crypto.randomUUID() };
+  const repository = new SqliteTargetExaminationRepository(f.db);
+  const examination = TargetExaminationCase.create({
+    issueKind: 'NO_SHOT_INDICATION',
+    occurredAt: new Date(),
+    summary: 'No shot',
+    details: 'Check the control sheet',
+    ruleReferences: '6.10.8',
+    openedBy: 'RTS',
+  });
+  const caseId = examination.id;
+  repository.appendCase(examination, [
+    CaseScopeLink.create({ caseId, scopeType: 'EVENT', scopeId: basis.eventId, linkedBy: 'RTS' }),
+    CaseScopeLink.create({ caseId, scopeType: 'COMPETITION', scopeId: basis.competitionId, linkedBy: 'RTS' }),
+  ]);
+  const evidence = ['First', 'Second'].map((description) =>
+    TargetExaminationEvidence.create({
+      caseId,
+      type: 'CONTROL_SHEET',
+      description,
+      collectedBy: 'RTS',
+      collectedAt: new Date(),
+    }),
+  );
+  for (const item of evidence) repository.appendEvidence(item);
+  const add = (type: 'DECISION' | 'VOID', statement: string) => {
+    const entry = TargetExaminationEntry.create({
+      caseId,
+      type,
+      statement,
+      officialName: 'RTS',
+      ruleReference: '6.10.8',
+    });
+    repository.appendEntry(entry);
+    return entry;
+  };
+  const former = add('DECISION', 'First');
+  const decision = add('DECISION', 'Second');
+  const source = new ExaminationScoreCorrectionCaseSource(repository);
+  const service = new ScoreCorrectionService(
+    f.repository,
+    { resolve: () => ({ basis, scoring: 'RING' }) },
+    new CompositeScoreCorrectionCaseSource([source]),
+  );
+  const request = { ...f.request, caseId, decisionId: decision.id };
+  expect(service.workspace(request).cases).toEqual([
+    { id: caseId, summary: examination.summary, decisionId: decision.id, decision: decision.statement },
+  ]);
+  expect(service.preview(request).caseRevision).toBe(sha256Json({ case: examination, decision, evidence }));
+  expect(() => service.preview({ ...request, decisionId: former.id })).toThrow('Select one current Jury decision');
+  const ambiguous = new ScoreCorrectionService(
+    f.repository,
+    { resolve: () => ({ basis, scoring: 'RING' }) },
+    new CompositeScoreCorrectionCaseSource([source, source]),
+  );
+  expect(() => ambiguous.preview(request)).toThrow('Select one current Jury decision');
+  add('VOID', 'Withdrawn');
+  expect(service.workspace(request).cases).toEqual([]);
+  expect(() => service.preview(request)).toThrow('Select one current Jury decision');
 });
