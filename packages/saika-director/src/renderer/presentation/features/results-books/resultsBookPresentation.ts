@@ -1,6 +1,6 @@
+import { RECORD_RESULT_BASES as bases } from '@/shared/ipc/contracts/resultsBooks.contract';
 import type {
   ChampionshipOfficialRoleDto,
-  RecordCodeDto,
   RecordResultBasisDto,
   ResultsBookWorkspaceDto,
 } from '@/shared/ipc/contracts';
@@ -9,39 +9,16 @@ export type EligibleRecordResult = ResultsBookWorkspaceDto['eligibleRecordResult
 export type RecordClaim = ResultsBookWorkspaceDto['recordClaims'][number];
 export type RecordEntryType = RecordClaim['entries'][number]['type'];
 
-export const OFFICIAL_ROLES: readonly ChampionshipOfficialRoleDto[] = [
-  'TECHNICAL_DELEGATE',
-  'RTS_JURY_CHAIR',
-  'COMPETITION_JURY_CHAIR',
-  'EQUIPMENT_CONTROL_JURY_CHAIR',
-  'RANGE_JURY_CHAIR',
-  'RTS_OFFICER',
-  'RANGE_OFFICER',
-  'ORGANIZING_COMMITTEE',
-  'OTHER',
-];
-
-export const RECORD_CODES: readonly RecordCodeDto[] = [
-  'WR',
-  'QWR',
-  'EWR',
-  'EQWR',
-  'WRJ',
-  'QWRJ',
-  'EWRJ',
-  'EQWRJ',
-  'OR',
-  'EOR',
-  'QOR',
-  'EQOR',
-];
-
-export const RECORD_RESULT_BASES: readonly { value: RecordResultBasisDto; label: string }[] = [
-  { value: 'QUALIFICATION_OR_ELIMINATION', label: 'Qualification / Elimination total' },
-  { value: 'FINAL', label: 'Final result' },
-  { value: 'RECOGNIZED_NO_FINAL_TOTAL', label: 'Recognized non-Olympic event total (no Final)' },
-];
-
+export {
+  CHAMPIONSHIP_OFFICIAL_ROLES as OFFICIAL_ROLES,
+  RECORD_CODES,
+} from '@/shared/ipc/contracts/resultsBooks.contract';
+const BASIS_LABELS: Record<RecordResultBasisDto, string> = {
+  QUALIFICATION_OR_ELIMINATION: 'Qualification / Elimination total',
+  FINAL: 'Final result',
+  RECOGNIZED_NO_FINAL_TOTAL: 'Recognized non-Olympic event total (no Final)',
+};
+export const RECORD_RESULT_BASES = bases.map((value) => ({ value, label: BASIS_LABELS[value] }));
 /** Identifies an eligible result across the Qualification and Final scopes. */
 export function recordResultKey(result: EligibleRecordResult): string {
   return `${result.resultScope}:${result.resultId}`;
@@ -66,5 +43,5 @@ export function roleLabel(role: ChampionshipOfficialRoleDto): string {
 }
 
 export function recordBasisLabel(basis: RecordResultBasisDto): string {
-  return RECORD_RESULT_BASES.find((item) => item.value === basis)?.label ?? basis;
+  return BASIS_LABELS[basis] ?? basis;
 }

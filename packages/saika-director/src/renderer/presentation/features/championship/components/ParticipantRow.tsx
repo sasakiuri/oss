@@ -2,7 +2,7 @@ import { GripVertical, Trash2 } from 'lucide-react';
 import { useIMEInput } from '@/renderer/presentation/hooks/useIMEInput';
 import { PARTICIPANT_ENTRY_STATUSES, type PARTICIPANT_GENDERS } from '@/shared/ipc/contracts/championship.contract';
 
-interface ParticipantRow {
+export interface ParticipantDraft {
   id?: string;
   tempId: string;
   playerName: string;
@@ -17,12 +17,17 @@ interface ParticipantRow {
   teamName: string;
 }
 
+export type UpdateParticipant = <K extends Exclude<keyof ParticipantDraft, 'id' | 'tempId'>>(
+  index: number,
+  field: K,
+  value: ParticipantDraft[K],
+) => void;
 interface ParticipantRowProps {
-  row: ParticipantRow;
+  row: ParticipantDraft;
   index: number;
   isDragging: boolean;
   isDragOver: boolean;
-  onUpdate: (index: number, field: keyof ParticipantRow, value: string) => void;
+  onUpdate: UpdateParticipant;
   onRemove: (index: number) => void;
   onDragStart: (index: number) => void;
   onDragOver: (e: React.DragEvent, index: number) => void;
@@ -104,7 +109,7 @@ export function ParticipantRow({
         <select
           aria-label="Gender"
           value={row.gender}
-          onChange={(event) => onUpdate(index, 'gender', event.target.value)}
+          onChange={(event) => onUpdate(index, 'gender', event.target.value as ParticipantDraft['gender'])}
           className={compactClass}
         >
           <option value="UNSPECIFIED">—</option>
@@ -117,7 +122,7 @@ export function ParticipantRow({
         <select
           aria-label="Entry status"
           value={row.entryStatus}
-          onChange={(event) => onUpdate(index, 'entryStatus', event.target.value)}
+          onChange={(event) => onUpdate(index, 'entryStatus', event.target.value as ParticipantDraft['entryStatus'])}
           className={compactClass}
         >
           {PARTICIPANT_ENTRY_STATUSES.map((status) => (
