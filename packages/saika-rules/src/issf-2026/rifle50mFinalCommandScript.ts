@@ -1,12 +1,27 @@
-import type { FinalCommandScriptCapability, RuleCommandScriptStep, RuleCommandSeriesTarget } from '../RulePack';
+import type {
+  RuleStage,
+  FinalRankingCheckpoint,
+  FinalCommandScriptCapability,
+  RuleCommandScriptStep,
+  RuleCommandSeriesTarget,
+} from '../RulePack';
 
 import { checkpoint, step, withEffect } from './commandScriptSteps';
 
 const PREFIX = 'issf.2026.r3p-final';
 
 /** Official February 2026 command order for the 50m Rifle 3 Positions Final. */
-export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScriptCapability {
-  const firstBlock = target('KNEELING_PRONE_CHANGEOVER', 1, 0, 2);
+export function buildIssf50mThreePositionsFinalCommandScript(
+  stages: readonly [RuleStage, RuleStage, RuleStage, RuleStage],
+  checkpoints: readonly FinalRankingCheckpoint[],
+): FinalCommandScriptCapability {
+  const [preparation, opening, standing, singles] = stages;
+  const scored = opening.series.filter((series) => series.shots > 0);
+  const firstBlock = target(opening.id, stages.indexOf(opening), 0, scored.length);
+  const matchDuration = opening.timer.durationSeconds;
+  const preparationStop = -65;
+  const eighth = checkpoints[0]!;
+  const seventh = checkpoints[1]!;
   const main: RuleCommandScriptStep[] = [
     step(PREFIX, 'reporting', 'OFFICIAL', 'CHECK', 'Finalists must report to the Preparation Area.', '6.17.1.3', {
       mode: 'SCHEDULED_START_OFFSET',
@@ -39,14 +54,14 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
         '6.17.3(d)',
         {
           mode: 'SCHEDULED_START_OFFSET',
-          offsetSeconds: -365,
+          offsetSeconds: preparationStop - preparation.timer.durationSeconds,
         },
       ),
       {
         type: 'OPEN_FIRING',
         purpose: 'SIGHTING',
         participantSelection: 'ALL_ACTIVE',
-        durationSeconds: 300,
+        durationSeconds: preparation.timer.durationSeconds,
       },
     ),
     step(
@@ -60,12 +75,12 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
     ),
     step(PREFIX, 'preparation-warning', 'CRO', 'COMMAND', '30 SECONDS', '6.17.3(d)', {
       mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: -95,
+      offsetSeconds: preparationStop - 30,
     }),
     withEffect(
       step(PREFIX, 'preparation-stop', 'CRO', 'COMMAND', 'STOP', '6.17.3(d)', {
         mode: 'SCHEDULED_START_OFFSET',
-        offsetSeconds: -65,
+        offsetSeconds: preparationStop,
       }),
       { type: 'CLOSE_FIRING', purpose: 'SIGHTING' },
     ),
@@ -105,8 +120,8 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
         type: 'OPEN_FIRING',
         purpose: 'MATCH',
         participantSelection: 'ALL_ACTIVE',
-        durationSeconds: 1320,
-        shotsPerParticipant: 20,
+        durationSeconds: matchDuration,
+        shotsPerParticipant: scored.reduce((count, series) => count + series.shots, 0),
         target: firstBlock,
       },
     ),
@@ -121,16 +136,16 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
     ),
     step(PREFIX, 'five-minutes', 'CRO', 'COMMAND', 'FIVE MINUTES', '6.17.3(f)', {
       mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: 1020,
+      offsetSeconds: matchDuration - 300,
     }),
     step(PREFIX, 'thirty-seconds', 'CRO', 'COMMAND', '30 SECONDS', '6.17.3(f)', {
       mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: 1290,
+      offsetSeconds: matchDuration - 30,
     }),
     withEffect(
       step(PREFIX, 'stop-kneeling-prone', 'CRO', 'COMMAND', 'STOP', '6.17.3(f)', {
         mode: 'SCHEDULED_START_OFFSET',
-        offsetSeconds: 1320,
+        offsetSeconds: matchDuration,
       }),
       { type: 'CLOSE_FIRING', purpose: 'MATCH', target: firstBlock },
     ),
@@ -145,8 +160,9 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
     ),
   ];
 
-  for (let seriesIndex = 0; seriesIndex < 2; seriesIndex += 1) {
-    const seriesTarget = target('STANDING_SERIES', 2, seriesIndex);
+  for (const [seriesIndex, series] of standing.series.entries()) {
+    const seriesTarget = target(standing.id, stages.indexOf(standing), seriesIndex);
+    const firingWindow = { durationSeconds: standing.timer.durationSeconds, shotsPerParticipant: series.shots };
     main.push(
       withEffect(
         step(
@@ -169,16 +185,14 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
           type: 'OPEN_FIRING',
           purpose: 'MATCH',
           participantSelection: 'ALL_ACTIVE',
-          durationSeconds: 250,
-          shotsPerParticipant: 5,
+          ...firingWindow,
           target: seriesTarget,
         },
       ),
       withEffect(
         step(PREFIX, `stop-standing-series-${seriesIndex + 1}`, 'CRO', 'COMMAND', 'STOP', '6.17.3(g)', {
           mode: 'TIME_OR_ALL_SHOTS',
-          durationSeconds: 250,
-          shotsPerParticipant: 5,
+          ...firingWindow,
         }),
         { type: 'CLOSE_FIRING', purpose: 'MATCH', target: seriesTarget },
       ),
@@ -199,21 +213,21 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
   main.push(
     checkpoint(
       PREFIX,
-      'checkpoint-30-rank-8',
-      30,
-      'Confirm rank 8, resolving the special countback or a shoot-off before retiring the finalist.',
+      `checkpoint-${eighth.afterMatchShot}-rank-${eighth.rank}`,
+      eighth.afterMatchShot,
+      `Confirm rank ${eighth.rank}, resolving the special countback or a shoot-off before retiring the finalist.`,
       '6.17.3(h)-(i)',
     ),
     checkpoint(
       PREFIX,
-      'checkpoint-30-rank-7',
-      30,
-      'Confirm rank 7 after rank 8 is recorded, resolving the special countback or a shoot-off as required.',
+      `checkpoint-${seventh.afterMatchShot}-rank-${seventh.rank}`,
+      seventh.afterMatchShot,
+      `Confirm rank ${seventh.rank} after rank ${eighth.rank} is recorded, resolving the special countback or a shoot-off as required.`,
       '6.17.3(h)-(i)',
     ),
     step(
       PREFIX,
-      'safety-30',
+      `safety-${seventh.afterMatchShot}`,
       'OFFICIAL',
       'CHECK',
       'Confirm both eliminated finalists have unloaded, opened the actions, inserted safety flags, and stepped back.',
@@ -222,10 +236,11 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
     ),
   );
 
-  for (let seriesIndex = 0; seriesIndex < 5; seriesIndex += 1) {
-    const shotNumber = 31 + seriesIndex;
-    const singleTarget = target('STANDING_SINGLE_SHOTS', 3, seriesIndex);
-    const last = shotNumber === 35;
+  for (const [seriesIndex, series] of singles.series.entries()) {
+    const { afterMatchShot: shotNumber, rank } = checkpoints[seriesIndex + 2]!;
+    const singleTarget = target(singles.id, stages.indexOf(singles), seriesIndex);
+    const last = seriesIndex === singles.series.length - 1;
+    const firingWindow = { durationSeconds: singles.timer.durationSeconds, shotsPerParticipant: series.shots };
     main.push(
       withEffect(
         step(
@@ -250,16 +265,14 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
           type: 'OPEN_FIRING',
           purpose: 'MATCH',
           participantSelection: 'ALL_ACTIVE',
-          durationSeconds: 50,
-          shotsPerParticipant: 1,
+          ...firingWindow,
           target: singleTarget,
         },
       ),
       withEffect(
         step(PREFIX, `stop-shot-${shotNumber}`, 'CRO', 'COMMAND', last ? 'STOP ... UNLOAD' : 'STOP', '6.17.3(h)', {
           mode: 'TIME_OR_ALL_SHOTS',
-          durationSeconds: 50,
-          shotsPerParticipant: 1,
+          ...firingWindow,
         }),
         { type: 'CLOSE_FIRING', purpose: 'MATCH', target: singleTarget },
       ),
@@ -269,7 +282,7 @@ export function buildIssf50mThreePositionsFinalCommandScript(): FinalCommandScri
         shotNumber,
         last
           ? 'Confirm the gold and silver medal positions and resolve any tie before Final completion.'
-          : `Confirm the finalist in rank ${37 - shotNumber}, resolving any tie before retiring that finalist.`,
+          : `Confirm the finalist in rank ${rank}, resolving any tie before retiring that finalist.`,
         '6.17.3(h)-(i)',
       ),
       step(
