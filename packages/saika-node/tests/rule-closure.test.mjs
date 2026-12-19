@@ -152,6 +152,15 @@ function ruledPolicy(office, deadline, fields, { cited = [], ...changes } = {}) 
   return office.policy({ ...policy, ...changes });
 }
 
+test('adoption requires the exact notice and appeal policies named by each authority', (t) => {
+  const office = procedureOffice(t);
+  for (const field of ['noticePolicyId', 'appealPolicyId']) {
+    const authority = office.policy({ [field]: randomUUID() });
+    assert.deepEqual(adoptionRefusal(office, [authority], {}), { status: 409, code: 'RULE_REFERENCES_INCOMPLETE' });
+  }
+  office.adopt([office.policy()]);
+});
+
 for (const { field, code } of optionalRules) {
   test(`${field} is confirmed on an adopted clause the policy cites and refused with ${code} otherwise`, (t) => {
     const office = procedureOffice(t);
