@@ -26,8 +26,8 @@ class MemoryRepository implements IFinalControlRepository {
               ...decision.commandAttempts,
               {
                 id: input.id,
-                commandId: input.commandId!,
-                status: input.commandStatus!,
+                commandId: input.commandId,
+                status: input.commandStatus,
                 statement: input.statement,
                 officialName: input.officialName,
                 recordedAt: input.recordedAt,

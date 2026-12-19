@@ -22,7 +22,7 @@ export function mixedTeamFinalDecisionState(
       ? [
           {
             id: entry.id,
-            laneResults: entry.commandResults!,
+            laneResults: entry.commandResults,
             statement: entry.statement,
             officialName: entry.officialName,
             recordedAt: entry.recordedAt,

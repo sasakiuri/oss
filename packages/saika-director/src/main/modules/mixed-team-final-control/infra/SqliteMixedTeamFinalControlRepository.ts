@@ -27,12 +27,12 @@ type DecisionRow = {
 type EntryRow = {
   id: string;
   decision_id: string;
-  entry_type: 'COMMAND_BATCH' | 'VOID';
-  command_results_json: string | null;
   statement: string;
   official_name: string;
   recorded_at: string;
-};
+} & (
+  { entry_type: 'COMMAND_BATCH'; command_results_json: string } | { entry_type: 'VOID'; command_results_json: null }
+);
 
 export class SqliteMixedTeamFinalControlRepository implements IMixedTeamFinalControlRepository {
   constructor(private readonly db: Database.Database) {}
@@ -120,15 +120,18 @@ export class SqliteMixedTeamFinalControlRepository implements IMixedTeamFinalCon
 }
 
 function toEntry(row: EntryRow): MixedTeamFinalEntryInput {
-  return {
+  const fields = {
     id: row.id,
     decisionId: row.decision_id,
-    entryType: row.entry_type,
-    commandResults: row.command_results_json
-      ? (JSON.parse(row.command_results_json) as NonNullable<MixedTeamFinalEntryInput['commandResults']>)
-      : null,
     statement: row.statement,
     officialName: row.official_name,
     recordedAt: row.recorded_at,
   };
+  return row.entry_type === 'VOID'
+    ? { ...fields, entryType: row.entry_type, commandResults: null }
+    : {
+        ...fields,
+        entryType: row.entry_type,
+        commandResults: JSON.parse(row.command_results_json) as NonNullable<MixedTeamFinalEntryInput['commandResults']>,
+      };
 }
