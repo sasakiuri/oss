@@ -15,25 +15,15 @@ export function createAdvanceStageHandler(
   eventBus: IEventBus,
 ): CommandHandler<AdvanceStageInput> {
   return async (input) => {
-    let state = await requireCompetition(competitionRepository, input.competitionId);
+    const state = await requireCompetition(competitionRepository, input.competitionId);
 
     const previousPhase = state.phase;
 
-    // Rotation check only when crossing stage boundaries
-    const nextSeriesIndex = state.currentSeriesIndex + 1;
-    const isStageTransition =
-      nextSeriesIndex >= state.currentStageConfig.series.length || (state.usesStageTimer && state.timer.isExpired);
-
-    if (isStageTransition) {
-      const nextStageIndex = state.currentStageIndex + 1;
-      const nextStage = state.config.stages[nextStageIndex];
-      if (nextStage?.requiresNewSession) {
-        const newSessionId = await sessionLifecycle.rotateSession(state.sessionId);
-        state = state.withSessionId(newSessionId);
-      }
+    let newState = state.advanceToNextStage();
+    if (newState.phase === 'STAGE_ENTERED' && newState.currentStageConfig.requiresNewSession) {
+      const sessionId = await sessionLifecycle.rotateSession(state.sessionId);
+      newState = newState.withSessionId(sessionId);
     }
-
-    const newState = state.advanceToNextStage();
     await competitionRepository.save(newState);
 
     // Emit event when stage has changed (determined directly by Phase)
