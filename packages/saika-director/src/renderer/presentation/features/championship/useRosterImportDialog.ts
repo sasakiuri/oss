@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useState } from 'react';
 
 import { championshipService } from '@/renderer/services';
@@ -25,26 +26,17 @@ function readFileBase64(file: File): Promise<string> {
  * `pending`; a failure shows its message. An applied import reloads the entries through `onReload`.
  */
 export function useRosterImportDialog(eventId: string, onReload: () => Promise<void>) {
-  const [pending, setPending] = useState(false);
+  const { busy: pending, error, setError, run: perform } = useAsyncAction();
   const [review, setReview] = useState<{ input: RosterImportInput; preview: RosterPreview } | null>(null);
   const [history, setHistory] = useState<RosterHistory | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
   function clearReview() {
     setReview(null);
     setMessage('');
-    setError('');
+    setError(null);
   }
   async function run(work: () => Promise<void>) {
-    setPending(true);
-    setError('');
-    try {
-      await work();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setPending(false);
-    }
+    await perform(work);
   }
   async function preview(file: File | null, encoding: RosterEncoding) {
     if (!file) return;
@@ -67,7 +59,7 @@ export function useRosterImportDialog(eventId: string, onReload: () => Promise<v
     review,
     history,
     message,
-    error,
+    error: error ?? '',
     /** Forgets the preview, the message and the error, as when the file or its encoding changes. */
     clearReview,
     preview: (file: File | null, encoding: RosterEncoding) => run(() => preview(file, encoding)),
