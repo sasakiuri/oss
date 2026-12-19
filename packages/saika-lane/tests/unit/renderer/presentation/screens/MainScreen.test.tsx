@@ -9,6 +9,8 @@ import { useConnectionStore } from '@/renderer/presentation/stores/connectionSto
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
+import { rendererShot } from '../../../../helpers/rendererShot';
+
 // Mock useTitleBar to prevent async state updates from windowService.getWindowState()
 vi.mock('@/renderer/presentation/hooks/useTitleBar', () => ({
   useTitleBar: () => ({
@@ -278,19 +280,7 @@ describe('MainScreen', () => {
     });
 
     it('passes shots to TargetDisplay', () => {
-      const mockShots: ShotDto[] = [
-        {
-          id: 'shot-1',
-          shotNumber: 1,
-          score: 10.5,
-          x: 0.5,
-          y: 0.3,
-          timestamp: new Date().toISOString(),
-          mode: 'MATCH',
-          isRecorded: true,
-          innerTen: false,
-        },
-      ];
+      const mockShots: ShotDto[] = [rendererShot({ x: 0.5, y: 0.3, timestamp: new Date().toISOString() })];
 
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
       useSessionStore.setState({ shots: mockShots });
@@ -401,17 +391,9 @@ describe('MainScreen', () => {
     });
 
     it('displays correctly with many shots', () => {
-      const mockShots: ShotDto[] = Array.from({ length: 60 }, (_, i) => ({
-        id: `shot-${i + 1}`,
-        shotNumber: i + 1,
-        score: 10.0,
-        x: 0,
-        y: 0,
-        timestamp: new Date().toISOString(),
-        mode: 'MATCH',
-        isRecorded: true,
-        innerTen: false,
-      }));
+      const mockShots: ShotDto[] = Array.from({ length: 60 }, (_, i) =>
+        rendererShot({ shotNumber: i + 1, id: `shot-${i + 1}`, score: 100, timestamp: new Date().toISOString() }),
+      );
 
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'MATCH' });
       useSessionStore.setState({ shots: mockShots });
@@ -423,39 +405,16 @@ describe('MainScreen', () => {
 
     it('displays correctly with mixed sighting and match shots', () => {
       const mockShots: ShotDto[] = [
-        {
-          id: 'shot-1',
-          shotNumber: 1,
-          score: 10.5,
-          x: 0.5,
-          y: 0.3,
-          timestamp: new Date().toISOString(),
-          mode: 'SIGHTING',
-          isRecorded: false, // sighting
-          innerTen: false,
-        },
-        {
-          id: 'shot-2',
+        rendererShot({ mode: 'SIGHTING', x: 0.5, y: 0.3, timestamp: new Date().toISOString() }),
+        rendererShot({
           shotNumber: 2,
-          score: 9.8,
+          mode: 'SIGHTING',
+          score: 98,
           x: 0.2,
           y: 0.1,
           timestamp: new Date().toISOString(),
-          mode: 'SIGHTING',
-          isRecorded: false, // sighting
-          innerTen: false,
-        },
-        {
-          id: 'shot-3',
-          shotNumber: 3,
-          score: 10.2,
-          x: 0.1,
-          y: 0.2,
-          timestamp: new Date().toISOString(),
-          mode: 'MATCH',
-          isRecorded: true, // match
-          innerTen: false,
-        },
+        }),
+        rendererShot({ shotNumber: 3, score: 102, x: 0.1, y: 0.2, timestamp: new Date().toISOString() }),
       ];
 
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'MATCH' });
@@ -700,19 +659,7 @@ describe('MainScreen', () => {
       expect(targetDisplay).toHaveTextContent('0 shots');
 
       // Add shots
-      const mockShots: ShotDto[] = [
-        {
-          id: 'shot-1',
-          shotNumber: 1,
-          score: 10.5,
-          x: 0.5,
-          y: 0.3,
-          timestamp: new Date().toISOString(),
-          mode: 'MATCH',
-          isRecorded: true,
-          innerTen: false,
-        },
-      ];
+      const mockShots: ShotDto[] = [rendererShot({ x: 0.5, y: 0.3, timestamp: new Date().toISOString() })];
       useSessionStore.setState({ shots: mockShots });
       rerender(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
