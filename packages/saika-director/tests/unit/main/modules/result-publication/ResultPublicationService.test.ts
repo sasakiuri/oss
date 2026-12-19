@@ -354,6 +354,10 @@ describe('ResultPublicationService', () => {
     const receipt = await service.registerProtest({ ...confirmedPosting, protestReference: 'P-17' });
     expect(receipt.openProtestReferences).toEqual(['P-17']);
     expect(receipt.protestEndsAt).toBeNull();
+    expect(receipt.issues).toEqual([
+      'The revised posting deadline requires review',
+      'At least one score protest is unresolved',
+    ]);
   });
 
   it('disables protest registration when the clock moves behind the posting', async () => {
@@ -472,6 +476,20 @@ describe('ResultPublicationService', () => {
     expect(view.status).toBe('OFFICIAL');
     expect(view.approvalId).toBe('approval-1');
     expect(view.canRegisterProtest).toBe(false);
+  });
+
+  it('lists the open window before unresolved protests and drops only the time hold at the deadline', async () => {
+    const first = await service.publishPreliminary(confirmedPosting);
+    readiness = { ...readiness, approvalId: 'approval', approvalSnapshotRevision: REVISION, verificationIssues: [] };
+    const filed = await service.registerProtest({ ...confirmedPosting, protestReference: 'P-17' });
+    expect(filed.issues).toEqual([
+      'The score protest window is still open',
+      'At least one score protest is unresolved',
+    ]);
+    now = new Date(first.protestEndsAt!.getTime());
+    expect((await service.getStatus('event-1', 'QUALIFICATION')).issues).toEqual([
+      'At least one score protest is unresolved',
+    ]);
   });
 
   it('keeps an approved preliminary bulletin available while its sole remaining blocker is the unresolved filing', async () => {
