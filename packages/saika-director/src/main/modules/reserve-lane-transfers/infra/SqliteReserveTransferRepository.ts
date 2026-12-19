@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type Database from 'better-sqlite3';
 
 import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
@@ -27,11 +28,18 @@ export class SqliteReserveTransferRepository implements IReserveTransferReposito
       .all(competitionId)
       .map((row) => JSON.parse((row as { request_json: string }).request_json) as ReserveLaneTransferRequest);
   }
+  entriesByTransfer(ids: readonly string[]) {
+    return selectGroupedBy(
+      this.db,
+      ids,
+      (keys) =>
+        `SELECT transfer_id,entry_json FROM reserve_lane_transfer_events WHERE transfer_id IN (${keys}) ORDER BY rowid`,
+      (row: { transfer_id: string; entry_json: string }) => row.transfer_id,
+      (row) => JSON.parse(row.entry_json) as ReserveTransferEntry,
+    );
+  }
   entries(id: string): ReserveTransferEntry[] {
-    return this.db
-      .prepare('SELECT entry_json FROM reserve_lane_transfer_events WHERE transfer_id = ? ORDER BY rowid')
-      .all(id)
-      .map((row) => JSON.parse((row as { entry_json: string }).entry_json) as ReserveTransferEntry);
+    return this.entriesByTransfer([id]).get(id) ?? [];
   }
   append(entry: ReserveTransferEntry & TransferRecord) {
     this.db
