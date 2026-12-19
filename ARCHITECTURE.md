@@ -508,6 +508,10 @@ through one queue per PC, and `DisplayServer`, which serves this PC's screens to
 its controller. Local and remote requests to apply or remove a screen use
 `LocalScreens` to persist the change before opening or closing its audience window. `OutputWindows`
 owns the windows. Renderers refetch when the state they display changes.
+Vista's screen schema, selection policy, editor and paging code use
+`SCREEN_VIEWS` in `src/shared/model.ts` for each view's label, ordering,
+source requirement and single-slot layout. Main checks the actual source
+when applying a selection. The editor can also recognize a saved ranking.
 
 State changes are serialized and published after persistence. Source updates arriving
 during a save are collected into the next write, with validation and authority checks
