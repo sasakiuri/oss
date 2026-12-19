@@ -9,16 +9,22 @@ export interface EvidenceSectionQuery {
 const championshipRows = 'championship_id = @championshipId';
 const eventIds = `SELECT id FROM events WHERE ${championshipRows}`;
 const eventRows = `event_id IN (${eventIds})`;
-const runtimeCompetitionIds = `
-  SELECT source_competition_id FROM results WHERE ${eventRows} AND source_competition_id IS NOT NULL
-  UNION SELECT source_competition_id FROM scoring_decisions WHERE ${eventRows} AND source_competition_id IS NOT NULL
-  UNION SELECT source_competition_id FROM mixed_team_final_results WHERE ${eventRows}
-  UNION SELECT competition_id FROM final_operation_runs WHERE ${eventRows}
-  UNION SELECT competition_id FROM final_recovery_cases WHERE ${eventRows}
-  UNION SELECT competition_id FROM archived_result_holds WHERE ${eventRows}
-  UNION SELECT competition_id FROM irregular_shot_cases WHERE ${eventRows}
-  UNION SELECT competition_id FROM qualification_malfunction_cases WHERE ${eventRows}
-`;
+export const competitionSources = [
+  { table: 'results', column: 'source_competition_id', nullable: true },
+  { table: 'scoring_decisions', column: 'source_competition_id', nullable: true },
+  { table: 'mixed_team_final_results', column: 'source_competition_id', nullable: false },
+  { table: 'final_operation_runs', column: 'competition_id', nullable: false },
+  { table: 'final_recovery_cases', column: 'competition_id', nullable: false },
+  { table: 'archived_result_holds', column: 'competition_id', nullable: false },
+  { table: 'irregular_shot_cases', column: 'competition_id', nullable: false },
+  { table: 'qualification_malfunction_cases', column: 'competition_id', nullable: false },
+] as const;
+const runtimeCompetitionIds = competitionSources
+  .map(({ table, column, nullable }) => {
+    const present = nullable ? ` AND ${column} IS NOT NULL` : '';
+    return `SELECT ${column} FROM ${table} WHERE ${eventRows}${present}`;
+  })
+  .join('\n  UNION ');
 const competitionRows = `competition_id IN (${runtimeCompetitionIds})`;
 const eventScope = `scope_type = 'EVENT' AND scope_id IN (${eventIds})`;
 const eventOrCompetitionScope = `${eventScope} OR scope_type = 'COMPETITION' AND scope_id IN (${runtimeCompetitionIds})`;
