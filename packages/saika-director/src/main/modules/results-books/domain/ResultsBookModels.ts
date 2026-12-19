@@ -5,6 +5,7 @@ import type {
   ResultsBookWithdrawal,
   ResultScope,
 } from '@/shared/ipc/contracts';
+import type { RecordClaimEntryType } from '@/shared/recordClaimLifecycle';
 import type { ChampionshipOfficialRole, RecordCode, RecordResultBasis } from './ResultsBookPolicy';
 import type { OfficialSigningEvidence } from '../../official-signing';
 
@@ -66,7 +67,7 @@ export interface RecordClaim {
 export interface RecordClaimEntry {
   readonly id: string;
   readonly claimId: string;
-  readonly type: 'TD_CONFIRMED' | 'SUBMITTED' | 'TECHNICAL_COMMITTEE_VERIFIED' | 'REJECTED' | 'REOPENED' | 'VOID';
+  readonly type: RecordClaimEntryType;
   readonly statement: string;
   readonly officialName: string;
   readonly appointmentId: string | null;

@@ -1,9 +1,12 @@
+import { lifecycleStatus, lifecycleAllows } from '@/shared/procedureLifecycle';
+import { RECORD_CLAIM_LIFECYCLE, type RecordClaimStatus } from '@/shared/recordClaimLifecycle';
 import { withoutReversed } from '@/main/domain/withoutReversed';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type {
   ChampionshipOfficialEntry,
   EligibleRecordResult,
   RecordClaim,
+  RecordClaimEntry,
   ResultsBookVersion,
 } from './ResultsBookModels';
 import {
@@ -16,8 +19,6 @@ export type ChampionshipOfficialRole = (typeof CHAMPIONSHIP_OFFICIAL_ROLES)[numb
 
 export type RecordCode = (typeof RECORD_CODES)[number];
 export type RecordResultBasis = (typeof RECORD_RESULT_BASES)[number];
-export type RecordClaimStatus = 'DRAFT' | 'TD_CONFIRMED' | 'SUBMITTED' | 'VERIFIED' | 'REJECTED' | 'VOID';
-
 export interface ActiveChampionshipOfficial {
   readonly appointmentId: string;
   readonly role: ChampionshipOfficialRole;
@@ -26,10 +27,7 @@ export interface ActiveChampionshipOfficial {
   readonly organization: string | null;
 }
 
-export interface RecordClaimEntryLike {
-  readonly type: 'TD_CONFIRMED' | 'SUBMITTED' | 'TECHNICAL_COMMITTEE_VERIFIED' | 'REJECTED' | 'REOPENED' | 'VOID';
-}
-
+type RecordClaimEntryLike = Pick<RecordClaimEntry, 'type'>;
 export function isJuryChair(role: ChampionshipOfficialRole): boolean {
   return role.endsWith('_JURY_CHAIR');
 }
@@ -77,16 +75,7 @@ export function signerAppointmentsCurrent(
 }
 
 export function recordClaimStatus(entries: readonly RecordClaimEntryLike[]): RecordClaimStatus {
-  let status: RecordClaimStatus = 'DRAFT';
-  for (const entry of entries) {
-    if (entry.type === 'TD_CONFIRMED') status = 'TD_CONFIRMED';
-    else if (entry.type === 'SUBMITTED') status = 'SUBMITTED';
-    else if (entry.type === 'TECHNICAL_COMMITTEE_VERIFIED') status = 'VERIFIED';
-    else if (entry.type === 'REJECTED') status = 'REJECTED';
-    else if (entry.type === 'REOPENED') status = 'DRAFT';
-    else if (entry.type === 'VOID') status = 'VOID';
-  }
-  return status;
+  return lifecycleStatus(RECORD_CLAIM_LIFECYCLE, 'DRAFT', entries);
 }
 
 /** The verified claims a Results Book lists, and the claims still open: draft, TD confirmed or submitted. */
@@ -106,6 +95,26 @@ export function bookRecordClaims(
   };
 }
 
+const world = { qualification: false, olympic: false, reference: 'ISSF 3.10.2.2, 6.14.9, 6.14.9.4, Annex R' };
+const junior = { ...world, reference: 'ISSF 3.10.2.2, 6.14.9.2, 6.14.9.4, Annex R' };
+const qualifying = { qualification: true, olympic: false, reference: 'ISSF 3.10.2.3, 6.14.9.3, 6.14.9.4, Annex R' };
+const olympic = { qualification: false, olympic: true, reference: 'ISSF 3.10.2.1, 6.14.9.1, 6.14.9.4, Annex R' };
+const olympicQualifying = { ...olympic, qualification: true };
+export const RECORD_RULES = {
+  WR: world,
+  EWR: world,
+  WRJ: junior,
+  EWRJ: junior,
+  QWR: qualifying,
+  EQWR: qualifying,
+  QWRJ: qualifying,
+  EQWRJ: qualifying,
+  OR: olympic,
+  EOR: olympic,
+  QOR: olympicQualifying,
+  EQOR: olympicQualifying,
+} satisfies Record<RecordCode, { qualification: boolean; olympic: boolean; reference: string }>;
+
 export function assertRecordCode(input: {
   code: RecordCode;
   resultScope: ResultScope;
@@ -114,8 +123,8 @@ export function assertRecordCode(input: {
   benchmarkScoreX10: number;
   olympicGamesConfirmed: boolean;
 }): void {
-  const qualificationCode = ['QWR', 'EQWR', 'QWRJ', 'EQWRJ', 'QOR', 'EQOR'].includes(input.code);
-  if (qualificationCode !== (input.resultBasis === 'QUALIFICATION_OR_ELIMINATION')) {
+  const rule = RECORD_RULES[input.code];
+  if (rule.qualification !== (input.resultBasis === 'QUALIFICATION_OR_ELIMINATION')) {
     throw new Error(`${input.code} does not match the selected ISSF record result basis`);
   }
   if (input.resultBasis === 'QUALIFICATION_OR_ELIMINATION' && input.resultScope !== 'QUALIFICATION') {
@@ -128,12 +137,11 @@ export function assertRecordCode(input: {
     if (input.resultScope !== 'QUALIFICATION') {
       throw new Error('A recognized event total without a Final requires the complete non-Final result source');
     }
-    if (!['WR', 'EWR', 'WRJ', 'EWRJ'].includes(input.code)) {
+    if (rule.olympic) {
       throw new Error(`${input.code} cannot be used for a recognized non-Olympic event total without a Final`);
     }
   }
-  const olympicCode = ['OR', 'EOR', 'QOR', 'EQOR'].includes(input.code);
-  if (olympicCode && !input.olympicGamesConfirmed) {
+  if (rule.olympic && !input.olympicGamesConfirmed) {
     throw new Error('Olympic record codes require explicit confirmation that this is the Olympic Games');
   }
   const equalled = input.code.startsWith('E');
@@ -178,15 +186,7 @@ export function currentRecordClaimIds(
 }
 
 export function assertRecordTransition(status: RecordClaimStatus, next: RecordClaimEntryLike['type']): void {
-  if (status === 'VOID' || (status === 'VERIFIED' && next !== 'VOID')) {
-    throw new Error(`A ${status.toLowerCase()} record claim is final`);
-  }
-  if (next === 'TD_CONFIRMED' && status !== 'DRAFT') throw new Error('Only a draft claim can be confirmed by a TD');
-  if (next === 'SUBMITTED' && status !== 'TD_CONFIRMED')
-    throw new Error('TD confirmation is required before submission');
-  if (next === 'TECHNICAL_COMMITTEE_VERIFIED' && status !== 'SUBMITTED') {
-    throw new Error('Only a submitted record claim can be verified');
-  }
-  if (next === 'REJECTED' && status !== 'SUBMITTED') throw new Error('Only a submitted record claim can be rejected');
-  if (next === 'REOPENED' && status !== 'REJECTED') throw new Error('Only a rejected record claim can be reopened');
+  if (lifecycleAllows(RECORD_CLAIM_LIFECYCLE, status, next)) return;
+  if (status === 'VOID' || status === 'VERIFIED') throw new Error(`A ${status.toLowerCase()} record claim is final`);
+  throw new Error(RECORD_CLAIM_LIFECYCLE[next].refusal);
 }

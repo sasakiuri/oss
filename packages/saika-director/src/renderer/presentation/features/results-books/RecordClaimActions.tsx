@@ -1,3 +1,5 @@
+import { lifecycleEntryTypes } from '@/shared/procedureLifecycle';
+import { RECORD_CLAIM_LIFECYCLE } from '@/shared/recordClaimLifecycle';
 import { Button } from '../shared/common/Button';
 
 import type { RecordClaim, RecordEntryType } from './resultsBookPresentation';
@@ -29,16 +31,21 @@ export function RecordClaimActions({
       {label}
     </Button>
   );
-  const actions = [];
-  if (claim.status === 'DRAFT') actions.push(action('TD_CONFIRMED', 'TD confirm', hasDelegate));
-  if (claim.status === 'TD_CONFIRMED') actions.push(action('SUBMITTED', 'Record submission', hasActor));
-  if (claim.status === 'SUBMITTED') {
-    actions.push(action('TECHNICAL_COMMITTEE_VERIFIED', 'Verify', hasTechnicalReference));
-    actions.push(action('REJECTED', 'Reject', hasActor, true));
-  }
-  if (claim.status === 'REJECTED') actions.push(action('REOPENED', 'Reopen', hasActor));
-  if (claim.status !== 'VOID') {
-    actions.push(action('VOID', 'Void', claim.status === 'VERIFIED' ? hasTechnicalReference : hasActor, true));
-  }
+  const actions = lifecycleEntryTypes(RECORD_CLAIM_LIFECYCLE, claim.status).map((type) => {
+    switch (type) {
+      case 'TD_CONFIRMED':
+        return action(type, 'TD confirm', hasDelegate);
+      case 'SUBMITTED':
+        return action(type, 'Record submission', hasActor);
+      case 'TECHNICAL_COMMITTEE_VERIFIED':
+        return action(type, 'Verify', hasTechnicalReference);
+      case 'REJECTED':
+        return action(type, 'Reject', hasActor, true);
+      case 'REOPENED':
+        return action(type, 'Reopen', hasActor);
+      case 'VOID':
+        return action(type, 'Void', claim.status === 'VERIFIED' ? hasTechnicalReference : hasActor, true);
+    }
+  });
   return <div className="flex flex-wrap gap-2">{actions}</div>;
 }
