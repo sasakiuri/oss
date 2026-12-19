@@ -100,11 +100,7 @@ export class ResultPublicationService {
       openProtestReferences: state.openProtestReferences,
       officialPublishedAt: state.officialPublishedAt,
       approvalId: state.approvalId,
-      canRegisterProtest:
-        state.preliminaryId !== null &&
-        state.status !== 'OFFICIAL' &&
-        (state.status === 'DEADLINE_REVIEW' ||
-          (state.protestEndsAt !== null && now.getTime() < state.protestEndsAt.getTime())),
+      canRegisterProtest: publication.canRegisterProtest(now),
       canPublishOfficial: state.status !== 'OFFICIAL' && issues.length === 0,
       issues,
       currentRows: readiness.rows,
