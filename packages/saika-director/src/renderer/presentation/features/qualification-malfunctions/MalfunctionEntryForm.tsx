@@ -1,3 +1,7 @@
+import {
+  malfunctionEntryRequirements,
+  QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES as OFFICIAL_ROLES,
+} from '@/shared/qualificationMalfunctionEntries';
 import { useEffect, useState } from 'react';
 
 import { sentenceCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
@@ -12,8 +16,6 @@ import { paddedInputClass, stackedMediumLabelClass } from '../shared/common/form
 
 import { Fact, NumberField } from './MalfunctionFields';
 import { availableEntryTypes, requiredRemedy } from './malfunctionRules';
-
-const OFFICIAL_ROLES = ['RANGE_OFFICER', 'CRO', 'JURY_MEMBER', 'RTS_OFFICER', 'TECHNICAL_OFFICER'] as const;
 
 /** The form that appends an official entry to a case. It owns its draft. */
 export function MalfunctionEntryForm({
@@ -38,6 +40,7 @@ export function MalfunctionEntryForm({
   const [repairSeconds, setRepairSeconds] = useState('');
   const [artifactId, setArtifactId] = useState('');
   const remedy = requiredRemedy(value);
+  const required = malfunctionEntryRequirements(type);
 
   useEffect(() => {
     if (!causes.some((cause) => cause.code === causeCode)) setCauseCode(causes[0]?.code ?? '');
@@ -55,10 +58,10 @@ export function MalfunctionEntryForm({
       statement,
       officialName,
       officialRole,
-      ...(type === 'CLASSIFIED' ? { classification, causeCode } : {}),
-      ...(type === 'REMEDY_AUTHORIZED' && remedy ? { remedy: remedy.remedy, shotsToFire: remedy.shotsToFire } : {}),
-      ...(type === 'REPAIR_EXTENDED' ? { repairSeconds: Number(repairSeconds) } : {}),
-      ...(type === 'EXECUTION_RECORDED' || type === 'SCORE_SETTLED' ? { artifactId } : {}),
+      ...(required.classification ? { classification, causeCode } : {}),
+      ...(required.remedy && remedy ? { remedy: remedy.remedy, shotsToFire: remedy.shotsToFire } : {}),
+      ...(required.repair ? { repairSeconds: Number(repairSeconds) } : {}),
+      ...(required.artifact ? { artifactId } : {}),
     });
     if (saved) {
       setStatement('');
@@ -68,10 +71,10 @@ export function MalfunctionEntryForm({
   };
 
   const conditionalValid =
-    (type !== 'CLASSIFIED' || Boolean(causeCode)) &&
-    (type !== 'REMEDY_AUTHORIZED' || remedy !== null) &&
-    (type !== 'REPAIR_EXTENDED' || (Number.isInteger(Number(repairSeconds)) && Number(repairSeconds) > 0)) &&
-    (type !== 'EXECUTION_RECORDED' && type !== 'SCORE_SETTLED' ? true : Boolean(artifactId.trim()));
+    (!required.classification || Boolean(causeCode)) &&
+    (!required.remedy || remedy !== null) &&
+    (!required.repair || (Number.isInteger(Number(repairSeconds)) && Number(repairSeconds) > 0)) &&
+    (!required.artifact || Boolean(artifactId.trim()));
 
   return (
     <div className="border-t border-vscode-border pt-3">
@@ -122,7 +125,7 @@ export function MalfunctionEntryForm({
           />
         </label>
 
-        {type === 'CLASSIFIED' && (
+        {required.classification && (
           <>
             <label className={stackedMediumLabelClass}>
               Official classification
@@ -151,7 +154,7 @@ export function MalfunctionEntryForm({
             </label>
           </>
         )}
-        {type === 'REMEDY_AUTHORIZED' && remedy && (
+        {required.remedy && remedy && (
           <div className="md:col-span-2">
             <Fact
               label="Rule-required remedy"
@@ -159,10 +162,10 @@ export function MalfunctionEntryForm({
             />
           </div>
         )}
-        {type === 'REPAIR_EXTENDED' && (
+        {required.repair && (
           <NumberField label="Extension seconds" value={repairSeconds} onChange={setRepairSeconds} minimum={1} />
         )}
-        {(type === 'EXECUTION_RECORDED' || type === 'SCORE_SETTLED') && (
+        {required.artifact && (
           <label className={`${stackedMediumLabelClass} md:col-span-2`}>
             Saved evidence reference
             <input

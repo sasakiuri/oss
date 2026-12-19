@@ -1,3 +1,4 @@
+import { isMalfunctionScoringRole } from '@/shared/qualificationMalfunctionEntries';
 import {
   calculateMalfunctionScoreSheet,
   qualificationMalfunctionStatus,
@@ -144,10 +145,6 @@ export class MalfunctionScoreApplicationService {
   }
 }
 function assertOfficial(input: { officialName: string; officialRole: string; statement: string }) {
-  if (
-    !['RTS_OFFICER', 'JURY_MEMBER'].includes(input.officialRole) ||
-    !input.officialName.trim() ||
-    !input.statement.trim()
-  )
+  if (!isMalfunctionScoringRole(input.officialRole) || !input.officialName.trim() || !input.statement.trim())
     throw new Error('RTS or Jury identity and a confirmation statement are required');
 }

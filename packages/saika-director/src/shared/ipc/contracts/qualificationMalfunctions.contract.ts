@@ -1,3 +1,9 @@
+import {
+  QUALIFICATION_MALFUNCTION_ENTRY_TYPES,
+  QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES,
+  MALFUNCTION_SCORING_ROLES,
+  malfunctionEntryRequirements,
+} from '@/shared/qualificationMalfunctionEntries';
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
@@ -10,29 +16,6 @@ export const QUALIFICATION_MALFUNCTION_REMEDIES = [
   'COMPLETE_REMAINING_SHOTS',
   'SCORE_UNFIRED_AS_MISS',
   'NO_FURTHER_ACTION',
-] as const;
-
-export const QUALIFICATION_MALFUNCTION_ENTRY_TYPES = [
-  'NOTE',
-  'INSPECTION_RECORDED',
-  'CLASSIFIED',
-  'REPAIR_STARTED',
-  'REPAIR_EXTENDED',
-  'REPAIR_COMPLETED',
-  'REMEDY_AUTHORIZED',
-  'EXECUTION_RECORDED',
-  'SCORE_SETTLED',
-  'SCORE_REOPENED',
-  'COMPLETED',
-  'VOID',
-] as const;
-
-export const QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES = [
-  'RANGE_OFFICER',
-  'CRO',
-  'JURY_MEMBER',
-  'RTS_OFFICER',
-  'TECHNICAL_OFFICER',
 ] as const;
 
 export const QUALIFICATION_MALFUNCTION_CLAIM_MODES = ['CLAIM', 'DOCUMENTATION_ONLY'] as const;
@@ -262,21 +245,22 @@ const appendEntry = z
     occurredAt: z.string().datetime().optional(),
   })
   .superRefine((value, context) => {
-    if (value.type === 'CLASSIFIED' && (!value.classification || !value.causeCode)) {
+    const required = malfunctionEntryRequirements(value.type);
+    if (required.classification && (!value.classification || !value.causeCode)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['classification'],
         message: 'A classification entry requires classification and causeCode',
       });
     }
-    if (value.type === 'REMEDY_AUTHORIZED' && (!value.remedy || value.shotsToFire === undefined)) {
+    if (required.remedy && (!value.remedy || value.shotsToFire === undefined)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['remedy'],
         message: 'A remedy authorization requires remedy and shotsToFire',
       });
     }
-    if (value.type === 'REPAIR_EXTENDED' && value.repairSeconds === undefined) {
+    if (required.repair && value.repairSeconds === undefined) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['repairSeconds'],
@@ -308,7 +292,7 @@ const MalfunctionScoreSheetInputSchema = z.object({
     })
     .optional(),
   officialName: z.string().trim().min(1).max(200),
-  officialRole: z.enum(['RTS_OFFICER', 'JURY_MEMBER']),
+  officialRole: z.enum(MALFUNCTION_SCORING_ROLES),
   statement: z.string().trim().min(1).max(2000),
 });
 const countedShot = z.object({

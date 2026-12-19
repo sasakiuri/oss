@@ -1,3 +1,9 @@
+import {
+  QUALIFICATION_MALFUNCTION_ENTRY_TYPES,
+  QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES,
+  malfunctionEntryRequirements,
+  isMalfunctionScoringRole,
+} from '@/shared/qualificationMalfunctionEntries';
 import { frozenRecord } from '@/main/domain/frozenRecord';
 import { lifecycleStatus } from '@/shared/procedureLifecycle';
 import { QUALIFICATION_MALFUNCTION_LIFECYCLE } from '@/shared/qualificationMalfunctionLifecycle';
@@ -20,8 +26,6 @@ import {
 import {
   QUALIFICATION_MALFUNCTION_REPORT_SOURCES,
   QUALIFICATION_MALFUNCTION_CLAIM_MODES,
-  QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES,
-  QUALIFICATION_MALFUNCTION_ENTRY_TYPES,
   QUALIFICATION_MALFUNCTION_REMEDIES,
 } from '@/shared/ipc/contracts/qualificationMalfunctions.contract';
 
@@ -234,36 +238,34 @@ export class QualificationMalfunctionEntry extends frozenRecord<QualificationMal
     if (props.remedy && !QUALIFICATION_MALFUNCTION_REMEDIES.includes(props.remedy)) {
       throw new Error('Qualification malfunction remedy is invalid');
     }
+    const required = malfunctionEntryRequirements(props.type);
     const classification = props.classification ?? null;
     const causeCode = optionalText(props.causeCode);
     const remedy = props.remedy ?? null;
     const shotsToFire = optionalNonNegativeInteger(props.shotsToFire, 'shotsToFire');
     const repairSeconds = optionalPositiveInteger(props.repairSeconds, 'repairSeconds');
-    if (props.type === 'CLASSIFIED' && (!classification || !causeCode)) {
+    if (required.classification && (!classification || !causeCode)) {
       throw new Error('A classification entry requires a classification and cause code');
     }
-    if (props.type !== 'CLASSIFIED' && (classification || causeCode)) {
+    if (!required.classification && (classification || causeCode)) {
       throw new Error('Only a classification entry may include a classification and cause code');
     }
-    if (props.type === 'REMEDY_AUTHORIZED' && (!remedy || shotsToFire === null)) {
+    if (required.remedy && (!remedy || shotsToFire === null)) {
       throw new Error('A remedy authorization requires a remedy and shots-to-fire value');
     }
-    if (props.type !== 'REMEDY_AUTHORIZED' && (remedy || shotsToFire !== null)) {
+    if (!required.remedy && (remedy || shotsToFire !== null)) {
       throw new Error('Only a remedy authorization may include a remedy and shots-to-fire value');
     }
-    if (props.type === 'REPAIR_EXTENDED' && repairSeconds === null) {
+    if (required.repair && repairSeconds === null) {
       throw new Error('A repair extension requires a positive duration');
     }
-    if (props.type !== 'REPAIR_EXTENDED' && repairSeconds !== null) {
+    if (!required.repair && repairSeconds !== null) {
       throw new Error('Only a repair extension may include repair seconds');
     }
     const artifactId = optionalText(props.artifactId);
-    if (props.type === 'SCORE_REOPENED' && !['RTS_OFFICER', 'JURY_MEMBER'].includes(props.officialRole))
+    if (props.type === 'SCORE_REOPENED' && !isMalfunctionScoringRole(props.officialRole))
       throw new Error('Only RTS or Jury may reopen settled scoring');
-    if (
-      (props.type === 'EXECUTION_RECORDED' || props.type === 'SCORE_SETTLED' || props.type === 'SCORE_REOPENED') &&
-      !artifactId
-    ) {
+    if (required.artifact && !artifactId) {
       throw new Error(`${props.type} requires an immutable artifact reference`);
     }
 

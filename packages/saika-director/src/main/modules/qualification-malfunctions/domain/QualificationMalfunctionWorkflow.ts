@@ -1,3 +1,4 @@
+import { malfunctionEntryRequirements, isMalfunctionScoringRole } from '@/shared/qualificationMalfunctionEntries';
 import { lifecycleAllows } from '@/shared/procedureLifecycle';
 import { QUALIFICATION_MALFUNCTION_LIFECYCLE } from '@/shared/qualificationMalfunctionLifecycle';
 import { qualificationMalfunctionRemedy } from '@/shared/qualificationMalfunctionRemedy';
@@ -92,16 +93,11 @@ export function assertQualificationMalfunctionPolicyEntry(
       throw new Error(`The policy requires ${expected.remedy} with ${expected.shotsToFire} shots to fire`);
     }
   }
-  if (
-    (input.type === 'EXECUTION_RECORDED' || input.type === 'SCORE_SETTLED' || input.type === 'SCORE_REOPENED') &&
-    !input.artifactId
-  ) {
+  const required = malfunctionEntryRequirements(input.type);
+  if (required.artifact && !input.artifactId) {
     throw new Error(`${input.type} requires an immutable artifact reference`);
   }
-  if (
-    (input.type === 'SCORE_SETTLED' || input.type === 'SCORE_REOPENED') &&
-    !['RTS_OFFICER', 'JURY_MEMBER'].includes(input.officialRole)
-  ) {
+  if (required.scoring && !isMalfunctionScoringRole(input.officialRole)) {
     throw new Error('Score settlement must be recorded by RTS or a Jury member');
   }
 }

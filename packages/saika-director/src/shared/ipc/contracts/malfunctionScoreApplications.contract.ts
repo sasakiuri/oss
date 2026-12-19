@@ -1,10 +1,11 @@
+import { MALFUNCTION_SCORING_ROLES } from '@/shared/qualificationMalfunctionEntries';
 import { z } from 'zod';
 import { defineContract, query, command, queryResponseSchema, commandDataResponseSchema } from '@sasakiuri/saika-ipc';
 import { uuidSchema as uuid, sha256HexSchema as digest } from './primitives.schema';
 
 const official = {
   officialName: z.string().trim().min(1).max(200),
-  officialRole: z.enum(['RTS_OFFICER', 'JURY_MEMBER']),
+  officialRole: z.enum(MALFUNCTION_SCORING_ROLES),
   statement: z.string().trim().min(1).max(2000),
 };
 const request = z.object({ sheetId: uuid, innerTens: z.array(z.boolean()).length(5), ...official });
