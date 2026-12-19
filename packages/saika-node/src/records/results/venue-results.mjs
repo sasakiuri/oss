@@ -8,15 +8,12 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable, readSnapshot, writeTransaction } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { ApiError, requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { maxOfficialResultBytes, readOfficialResult, registeredExport } from './official-result-xml.mjs';
 import { readAttemptTimetable } from './venue-attempt-timetable.mjs';
 
 const sheetType = 'application/vnd.saika.venue-results+json';
-function requireValue(valid, code, status = 409) {
-  if (!valid) throw new ApiError(status, code);
-}
 function sameIds(actual, expected) {
   return (
     actual.length === expected.size && new Set(actual).size === actual.length && actual.every((id) => expected.has(id))
