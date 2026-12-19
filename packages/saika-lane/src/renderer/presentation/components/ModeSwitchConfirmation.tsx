@@ -5,12 +5,20 @@ import { Button } from '@/renderer/presentation/components/common/Button';
 import { Modal } from '@/renderer/presentation/components/common/Modal';
 
 interface ModeSwitchConfirmationProps {
+  purpose?: 'mode' | 'finish' | 'set-aside';
   message: string | null;
   onConfirm: () => Promise<void>;
   onCancel: () => void;
 }
 
-export function ModeSwitchConfirmation({ message, onConfirm, onCancel }: ModeSwitchConfirmationProps) {
+const titles = { mode: 'Confirm mode change', finish: 'Finish saved run', 'set-aside': 'Set aside saved run' };
+
+export function ModeSwitchConfirmation({
+  purpose = 'mode',
+  message,
+  onConfirm,
+  onCancel,
+}: ModeSwitchConfirmationProps) {
   const confirmedKeyCode = useRef<string | null>(null);
 
   useEffect(() => {
@@ -38,9 +46,13 @@ export function ModeSwitchConfirmation({ message, onConfirm, onCancel }: ModeSwi
   }, [message, onConfirm, onCancel]);
 
   return (
-    <Modal isOpen={message !== null} onClose={onCancel} title="Confirm mode change">
+    <Modal isOpen={message !== null} onClose={onCancel} title={titles[purpose]}>
       <p>{message}</p>
-      <p className="mt-2 text-sm">Press Enter to confirm. Any other key or 5 seconds without an answer cancels.</p>
+      <p className="mt-2 text-sm">
+        {purpose === 'mode'
+          ? 'Press Enter to confirm. Any other key or 5 seconds without an answer cancels.'
+          : 'Press Enter to confirm. Any other key cancels.'}
+      </p>
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="secondary" onClick={onCancel}>
           Cancel

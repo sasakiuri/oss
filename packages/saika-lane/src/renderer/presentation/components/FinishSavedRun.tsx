@@ -23,6 +23,7 @@ export function FinishSavedRun({
       </button>
       {error && <p role="alert">{error}</p>}
       <ModeSwitchConfirmation
+        purpose="finish"
         message={confirming ? 'Finish the saved run? Recorded shots will be preserved.' : null}
         onConfirm={finish}
         onCancel={() => setConfirming(false)}
