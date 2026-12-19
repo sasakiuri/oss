@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
-
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { mqttContract } from '@/shared/ipc/contracts';
 
-type MqttHandlers = InferHandlers<typeof mqttContract>;
+type MqttHandlers = LaneHandlers<typeof mqttContract>;
 type MqttProcedure = keyof MqttHandlers;
 type ProcedureInput<P extends MqttProcedure> = Parameters<MqttHandlers[P]>[0];
 type ProcedureResult<P extends MqttProcedure> = Awaited<ReturnType<MqttHandlers[P]>>;

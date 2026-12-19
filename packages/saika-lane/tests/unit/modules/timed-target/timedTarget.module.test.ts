@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
@@ -8,6 +7,7 @@ import { timedTargetModule } from '@/main/modules/timed-target/timedTarget.modul
 import { TimingProfileService } from '@/main/modules/timing-profiles';
 import { DEFAULT_TIMED_TARGET_TIMING_SETTINGS } from '@/main/modules/timing-profiles/domain/DefaultTimingSettings';
 import { StoredTimingProfiles } from '@/main/modules/timing-profiles/infra/StoredTimingProfiles';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import type { timedTargetContract } from '@/shared/ipc/contracts/timedTarget.contract';
 
 import {
@@ -29,7 +29,7 @@ describe('shot timing settings', () => {
       }),
       timedTargetControl: { getState: vi.fn(), cancel: vi.fn() } as unknown as ITimedTargetControl,
     });
-    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as InferHandlers<typeof timedTargetContract>;
+    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as LaneHandlers<typeof timedTargetContract>;
     return { storage, competitionRepository, handlers, output };
   }
 

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Registers settings handlers using the AppSettingsStore supplied by ServiceRegistry. */
 
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
-
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { settingsContract } from '@/shared/ipc/contracts';
 
@@ -19,7 +18,7 @@ export const settingsModule = defineModule({
       () => settingsStore.getAll().connection,
     );
     // Register IPC handlers via IpcRouter
-    const settingsHandlers: InferHandlers<typeof settingsContract> = {
+    const settingsHandlers: LaneHandlers<typeof settingsContract> = {
       savePrintSettings: async (input) => {
         settingsStore.replaceAll({ ...settingsStore.getAll(), printing: input.settings });
       },

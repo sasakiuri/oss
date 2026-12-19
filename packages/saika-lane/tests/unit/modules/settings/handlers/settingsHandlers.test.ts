@@ -3,17 +3,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { settingsModule } from '@/main/modules/settings/settings.module';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { settingsContract } from '@/shared/ipc/contracts';
 
 import { createMockStorage, createMockIpcRouter, registeredHandlers } from '../../../../helpers/mockDependencies';
 
-type CapturedHandlers = InferHandlers<typeof settingsContract>;
+type CapturedHandlers = LaneHandlers<typeof settingsContract>;
 
 describe('settings module handlers', () => {
   let directory: string;

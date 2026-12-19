@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
-
 import { assertSafetyStopCleared } from '@/main/modules/safety-stop';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { competitionContract } from '@/shared/ipc/contracts';
 
@@ -127,7 +126,7 @@ export const competitionModule = defineModule({
         assertSafetyStopCleared(safetyStopControl, action);
     };
     const readCompetitionState = createCompetitionStateReader(queryBus, timerService);
-    const competitionHandlers: InferHandlers<typeof competitionContract> = {
+    const competitionHandlers: LaneHandlers<typeof competitionContract> = {
       startCompetition: async (input) => {
         await requireLocalProgress('startCompetition');
         const result = await commandBus.execute(StartCompetitionToken, {

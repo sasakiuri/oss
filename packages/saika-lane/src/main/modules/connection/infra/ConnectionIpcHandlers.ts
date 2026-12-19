@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { ITargetConnectionSupport } from '@/main/modules/target/domain/TargetConnectionSupport';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { connectionContract } from '@/shared/ipc/contracts';
 import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
@@ -16,7 +16,7 @@ export interface ConnectionIpcHandlersDeps {
   targetConnectionSupport: ITargetConnectionSupport;
 }
 
-export function createConnectionIpcHandlers(deps: ConnectionIpcHandlersDeps): InferHandlers<typeof connectionContract> {
+export function createConnectionIpcHandlers(deps: ConnectionIpcHandlersDeps): LaneHandlers<typeof connectionContract> {
   const { commandBus, usbManager, targetConnectionSupport } = deps;
 
   return {

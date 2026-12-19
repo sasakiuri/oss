@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import type { IpcMainInvokeEvent } from 'electron';
 
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { reportContract } from '@/shared/ipc/contracts';
 
@@ -35,7 +35,7 @@ export const reportModule = defineModule({
       createOpenPrintWindowHandler(printWindowService, sessionRepository, competitionRepository),
     );
 
-    const reportHandlers: InferHandlers<typeof reportContract> = {
+    const reportHandlers: LaneHandlers<typeof reportContract> = {
       listPrinters: async () => printWindowService.listPrinters(),
       printReady: async (input, event) => {
         const { sender, senderFrame } = event as IpcMainInvokeEvent;

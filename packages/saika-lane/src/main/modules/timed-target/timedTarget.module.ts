@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
-
+import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { timedTargetContract } from '@/shared/ipc/contracts/timedTarget.contract';
 
@@ -11,7 +10,7 @@ export const timedTargetModule = defineModule({
   name: 'timed-target',
   deps: ['ipcRouter', 'timedTargetControl', 'timingProfileService'],
   register({ ipcRouter, timedTargetControl, timingProfileService }) {
-    const handlers: InferHandlers<typeof timedTargetContract> = {
+    const handlers: LaneHandlers<typeof timedTargetContract> = {
       analyzeMeasurements: async (input) => timingProfileService.analyzeMeasurements(input),
       getTimingProfiles: async () => timingProfileService.status(),
       recordTimingInstallation: (input) => timingProfileService.recordInstallation(input),
