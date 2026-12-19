@@ -331,6 +331,13 @@ STOP and resume, Final and Mixed Team retirement, Final script steps, Qualificat
 recovery, Final recovery firing and reserve Lane transfers. The module's application
 service checks its ledger, sends the command and records the Lane outcome. The
 renderer calls one procedure of the module and never reports a Lane outcome itself.
+`RangeInterruptionService` prepares a command from the same ledger state used
+to validate it. A range retry addresses only the Lanes still awaiting confirmation.
+Before recording the reply, the service reads the current state again.
+The reserve transfer workspace groups the histories of all requests in one query.
+It returns the requests, operation names, prepared summaries and digests, and the first
+recorded resume grant. Full snapshots stay in the journal until a transfer needs them.
+Each command rechecks the journal before sending the next step.
 In Final operations, the entry type determines which step and execution fields
 are required. Only execution results refer to a confirmation. Individual and
 Mixed Team retirement entries carry command outcomes, and a void carries none.
