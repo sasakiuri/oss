@@ -40,6 +40,16 @@ export class SqliteCompetitionShootOffShotOutbox implements ICompetitionShootOff
     );
   }
 
+  iterationsByShot(competitionId: string, shotIds: readonly string[]): ReadonlyMap<string, number> {
+    if (!shotIds.length) return new Map();
+    const rows = this.db
+      .prepare(
+        `SELECT shot_id,iteration FROM competition_shoot_off_shot_outbox
+WHERE competition_id=? AND shot_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(competitionId, JSON.stringify(shotIds)) as { shot_id: string; iteration: number }[];
+    return new Map(rows.map((row) => [row.shot_id, row.iteration]));
+  }
   findByRound(runId: string, iteration: number, laneId: string): CompetitionShootOffShotPayload[] {
     const rows = this.db
       .prepare(
