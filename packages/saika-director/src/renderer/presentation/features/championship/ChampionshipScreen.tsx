@@ -62,14 +62,10 @@ export function ChampionshipScreen() {
     navigation,
   });
 
-  const handleEventSelect = useCallback(
-    async (eventId: string) => {
-      setSelectedEventId(eventId);
-      setEventTab('participants');
-      await Promise.all([loadParticipants(eventId), loadFiringPointAssignments(eventId)]);
-    },
-    [loadParticipants, loadFiringPointAssignments, setSelectedEventId],
-  );
+  const handleEventSelect = (eventId: string) => {
+    setEventTab('participants');
+    void commands.openEvent(eventId);
+  };
 
   const handleEventEdit = useCallback((event: EventDto) => {
     setEditEventTarget(event);
