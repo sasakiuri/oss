@@ -33,6 +33,11 @@ export class OperatorSessionNotifier {
     this.windows.set(senderId, { shown: shownState(status), cancelExpiryCheck: this.checkAtExpiry(senderId, status) });
   }
 
+  unfollow(senderId: number): void {
+    this.windows.get(senderId)?.cancelExpiryCheck?.();
+    this.windows.delete(senderId);
+  }
+
   /** Sends each followed window whose status changed its new status, and checks again when its session expires. */
   changed(): void {
     for (const senderId of [...this.windows.keys()]) this.check(senderId);
@@ -47,7 +52,7 @@ export class OperatorSessionNotifier {
     const shown = shownState(status);
     if (shown !== window.shown) {
       if (!this.ports.send(senderId, status)) {
-        this.windows.delete(senderId);
+        this.unfollow(senderId);
         return;
       }
       window.shown = shown;

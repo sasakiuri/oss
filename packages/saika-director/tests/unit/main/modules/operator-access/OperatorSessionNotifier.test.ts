@@ -113,6 +113,14 @@ describe('OperatorSessionNotifier', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('cancels the pending expiry check when the window closes', () => {
+    const { notifier, pending } = setup();
+    notifier.follow(1, signedIn(START + 1000));
+    expect(pending()).toEqual([1000]);
+    notifier.unfollow(1);
+    expect(pending()).toEqual([]);
+  });
+
   it('replaces the expiry check when a window reads its status again', () => {
     const { notifier, pending } = setup();
     notifier.follow(1, signedIn(START + 1_800_000));
