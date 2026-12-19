@@ -25,7 +25,7 @@ import { reconsiderationSource } from './reconsideration.mjs';
 /**
  * DraftDecision and VerifyExternalDecision.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'DraftDecision'|'VerifyExternalDecision'>} c
  */
 export function draftDecision(store, c) {
   const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;
@@ -187,7 +187,7 @@ export function draftDecision(store, c) {
 /**
  * RecordConsultation.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'RecordConsultation'>} c
  */
 export function recordConsultation(store, c) {
   const { w, actor, x, op, commandId, id, ctx, save, get } = c;

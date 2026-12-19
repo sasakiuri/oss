@@ -236,10 +236,12 @@ export function copyCorrectionAuthority(store, w, actor, current, decision) {
 /**
  * @param {DeliberationStore} store
  * @param {string} w
+ * @param {import('./procedure-operations.mjs').CommandFor<'RecordDecisionNotice'>} cmd
  */
 export function recordNotice(store, w, actor, cmd, bytes) {
   const notice = cmd.payload.notice,
-    { caseId, decisionId, service } = notice;
+    { caseId, decisionId } = notice,
+    service = 'service' in notice ? notice.service : undefined;
   requireValue(caseId && decisionId && service, 'NOTICE_SERVICE_REQUIRED', 422);
   requireValue([caseId, decisionId, notice.noticeId].includes(cmd.targetId), 'COMMAND_TARGET_MISMATCH', 422);
   const { decision, pin, current, recorders } = noticeContext(store, w, actor, caseId, decisionId);
