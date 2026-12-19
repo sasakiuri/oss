@@ -76,6 +76,9 @@ Director MQTT service tests share publication and acknowledgement helpers in
 `tests/helpers/mqtt/directorMqttFixtures.ts`. Use the competition, Lane or
 competition-specific Lane topic for the command under test.
 
+The application composition tests compare board, printable and publication
+status reads against one migrated database.
+
 Validation commands:
 
 ```bash

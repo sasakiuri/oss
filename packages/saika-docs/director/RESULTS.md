@@ -94,6 +94,8 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 同じ射座で選手が交代した場合、Director は予選成績の初回保存時にも、元のセッションと選手の対応を確認します。Lane が記録した割り当て先と名簿の選手が異なる場合や、交代前後の資料で帰属を確認できない場合は、成績の保存を保留します。元の割り当て記録は大会証跡に含まれます。
 
+予選成績を再び取り込むとき、確定済みの成績に記録された Lane と今回の送信元が異なる場合は、得点が同じでも保存しません。選手と射座の対応を確認してください。
+
 ### 公表した成績の配布を記録する
 
 予選は「Publication」、決勝は「Results final」で「Result distribution notices」を開きます。「Published edition」で公表した版、「Distribution channel」で連絡手段を選んでください。その経路での配布を大会が公式掲示と定めている場合は「Official posting on the designated channel」を選び、指定の根拠を入力します。選手への参考メールや観客に渡す控えには「Information copy」と表示されます。

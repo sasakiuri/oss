@@ -334,6 +334,9 @@ Common additions touch a fixed set of places:
   `features/shared/competition/supportedCompetitionTypes.ts` where Director should
   offer it. `supportedCompetitionTypes.test.ts` fails until every built-in type is
   listed.
+- **Director scoring decision**. Add the decision and classify its effect in
+  `src/shared/scoringDecisionTargets.ts`. Check the input fields, projected score,
+  revocation and whether the change requires a Final placement review.
 - **Director result publication hold**: implement `IResultPublicationBlocker` in the
   owning module and add it to the `PublicationHolds` list in
   `createPublicationServices`. Boards, Results Books and the publication and
