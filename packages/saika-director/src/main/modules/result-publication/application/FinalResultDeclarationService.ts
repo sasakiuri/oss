@@ -1,4 +1,3 @@
-import { directRead, type ReadTransaction } from './ResultPublicationPorts';
 import type {
   DeclareFinalResultsPayload,
   FinalResultDeclarationDto,
@@ -6,7 +5,7 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import { officialListState } from './OfficialResultLists';
-import type { IResultPublicationReadiness, ResultPublicationReadiness } from './ResultPublicationPorts';
+import type { PublicationReadinessSource, ResultPublicationReadiness } from './ResultPublicationPorts';
 import { FinalResultDeclaration } from '../domain/FinalResultDeclaration';
 import type { IFinalResultDeclarationRepository } from '../domain/IFinalResultDeclarationRepository';
 
@@ -14,13 +13,12 @@ import type { IFinalResultDeclarationRepository } from '../domain/IFinalResultDe
 export class FinalResultDeclarationService {
   constructor(
     private readonly repository: IFinalResultDeclarationRepository,
-    private readonly readiness: IResultPublicationReadiness,
-    private readonly readTransaction: ReadTransaction = directRead,
+    private readonly readiness: PublicationReadinessSource,
   ) {}
 
   getStatus(eventId: string): FinalResultDeclarationStatusDto {
-    return this.readTransaction(() => {
-      return this.statusWith(eventId, this.readiness.getCurrent(eventId, 'FINAL'));
+    return this.readiness.withSnapshot((source) => {
+      return this.statusWith(eventId, source.getCurrent(eventId, 'FINAL'));
     });
   }
 

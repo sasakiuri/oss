@@ -1,3 +1,4 @@
+import { snapshotOf } from '../../../../helpers/resultListSnapshot';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -62,7 +63,12 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
     publication,
     finals,
     declaration,
-    service: new ResultBoardSnapshotService(source, qualifications, finals, () => new Date('2026-09-09T03:00:00Z')),
+    service: new ResultBoardSnapshotService(
+      snapshotOf(source),
+      qualifications,
+      finals,
+      () => new Date('2026-09-09T03:00:00Z'),
+    ),
   };
 }
 

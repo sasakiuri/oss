@@ -1,3 +1,4 @@
+import { readinessSource } from '../../../../helpers/resultListSnapshot';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { resultPublicationContract } from '@/shared/ipc/contracts/resultPublication.contract';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -75,7 +76,13 @@ describe('ResultPublicationService', () => {
       resolve: () => ({ scoreProtestWindowMs: 600_000 }),
     };
     const clock: PublicationClock = { now: () => new Date(now.getTime()) };
-    service = new ResultPublicationService(repository, readinessPort, policyPort, manualSigning(), clock);
+    service = new ResultPublicationService(
+      repository,
+      readinessSource(readinessPort),
+      policyPort,
+      manualSigning(),
+      clock,
+    );
   });
 
   it.each(['publishPreliminary', 'publishOfficial'] as const)(
@@ -117,7 +124,7 @@ describe('ResultPublicationService', () => {
     const otherRevision = 'b'.repeat(64);
     const other = new ResultPublicationService(
       repository,
-      { getCurrent: () => ({ ...readiness, snapshotRevision: otherRevision }) },
+      readinessSource({ getCurrent: () => ({ ...readiness, snapshotRevision: otherRevision }) }),
       { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
       { now: () => now },

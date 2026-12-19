@@ -1,3 +1,4 @@
+import { readinessSource } from '../../../../helpers/resultListSnapshot';
 import { describe, expect, it } from 'vitest';
 
 import { FinalResultDeclarationService } from '@/main/modules/result-publication';
@@ -28,7 +29,7 @@ describe('FinalResultDeclarationService', () => {
       findByEvent: () => stored,
     };
     const readinessPort: IResultPublicationReadiness = { getCurrent: () => readiness };
-    const service = new FinalResultDeclarationService(repository, readinessPort);
+    const service = new FinalResultDeclarationService(repository, readinessSource(readinessPort));
 
     expect(await service.getStatus(EVENT_ID)).toMatchObject({ canDeclare: false, declaration: null });
     readiness = {
@@ -101,7 +102,7 @@ describe('FinalResultDeclarationService', () => {
         verificationIssues: [],
       }),
     };
-    const service = new FinalResultDeclarationService(repository, readiness);
+    const service = new FinalResultDeclarationService(repository, readinessSource(readiness));
     await service.declare({
       eventId: EVENT_ID,
       finalProtestsResolved: true,

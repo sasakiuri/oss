@@ -1,8 +1,7 @@
-import { directRead, type ReadTransaction } from './ResultPublicationPorts';
 import type { ResultListProjections } from '@/main/modules/results';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
-import type { ResultPublicationReadiness } from './ResultPublicationPorts';
+import type { ResultListSnapshot, ResultPublicationReadiness } from './ResultPublicationPorts';
 
 type Scope = ResultBoardSnapshotDto['resultScope'];
 type BoardRow = ResultBoardSnapshotDto['results'][number];
@@ -69,22 +68,21 @@ export interface IResultBoardDeclaration {
  */
 export class ResultBoardSnapshotService {
   constructor(
-    private readonly source: IResultBoardSource,
+    private readonly source: ResultListSnapshot<IResultBoardSource>,
     private readonly publication: IResultBoardPublication,
     private readonly declaration: IResultBoardDeclaration,
     private readonly now: () => Date = () => new Date(),
-    private readonly readTransaction: ReadTransaction = directRead,
   ) {}
 
   getSnapshot(eventId: string, scope: Scope): ResultBoardSnapshotDto {
     return this.read(eventId, scope).board;
   }
   read(eventId: string, scope: Scope) {
-    return this.readTransaction(() => this.snapshot(eventId, scope));
+    return this.source.withSnapshot((source) => this.snapshot(source, eventId, scope));
   }
 
-  private snapshot(eventId: string, scope: Scope) {
-    const { verification: current, readiness, projections } = this.source.read(eventId, scope);
+  private snapshot(source: IResultBoardSource, eventId: string, scope: Scope) {
+    const { verification: current, readiness, projections } = source.read(eventId, scope);
     if (current.eventId !== eventId || current.resultScope !== scope) {
       throw new Error('The board source returned another event or result scope');
     }

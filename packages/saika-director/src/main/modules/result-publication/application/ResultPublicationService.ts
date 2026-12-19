@@ -1,4 +1,3 @@
-import { directRead, type ReadTransaction } from './ResultPublicationPorts';
 import { sha256Json } from '@/main/domain/sha256Json';
 import { toPublicationSummary } from './ResultPublicationDto';
 import { DomainError, ErrorCatalog } from '@/shared/errors';
@@ -21,7 +20,7 @@ import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
 import { officialListState, type OfficialRecord } from './OfficialResultLists';
 import type {
   IResultPublicationPolicyResolver,
-  IResultPublicationReadiness,
+  PublicationReadinessSource,
   PublicationClock,
   ResultPublicationReadiness,
 } from './ResultPublicationPorts';
@@ -52,18 +51,17 @@ export interface ResultPublicationView {
 export class ResultPublicationService {
   constructor(
     private readonly repository: IResultPublicationRepository,
-    private readonly readiness: IResultPublicationReadiness,
+    private readonly readiness: PublicationReadinessSource,
     private readonly policies: IResultPublicationPolicyResolver,
     private readonly signing: IOfficialSigningPolicy,
     private readonly clock: PublicationClock = { now: () => new Date() },
-    private readonly readTransaction: ReadTransaction = directRead,
   ) {}
 
   getStatus(eventId: string, resultScope: ResultScope): ResultPublicationView {
-    return this.readTransaction(() => {
+    return this.readiness.withSnapshot((source) => {
       const now = this.clock.now();
       const publication = this.load(eventId, resultScope);
-      const readiness = this.readiness.getCurrent(eventId, resultScope);
+      const readiness = source.getCurrent(eventId, resultScope);
       return this.describe(publication, readiness, now);
     });
   }

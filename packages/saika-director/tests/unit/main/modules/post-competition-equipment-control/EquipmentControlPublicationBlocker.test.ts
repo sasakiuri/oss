@@ -1,3 +1,4 @@
+import { readinessSource } from '../../../../helpers/resultListSnapshot';
 import { allPublicationReviews } from '../../../../helpers/resultCollaborators';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
@@ -236,7 +237,7 @@ describe('Equipment publication review', () => {
     };
     const publication = new ResultPublicationService(
       new SqliteResultPublicationRepository(db),
-      readiness,
+      readinessSource(readiness),
       { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
       { now: () => publicationNow },

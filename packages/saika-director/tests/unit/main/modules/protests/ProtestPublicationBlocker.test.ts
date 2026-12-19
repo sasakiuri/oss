@@ -1,3 +1,4 @@
+import { readinessSource } from '../../../../helpers/resultListSnapshot';
 import { createResultStorage } from '@/main/composition/createResultStorage';
 import { allPublicationReviews } from '../../../../helpers/resultCollaborators';
 import type { ResultScope } from '@/shared/ipc/contracts';
@@ -107,7 +108,7 @@ describe('Protest publication review', () => {
     };
     const service = new ResultPublicationService(
       new SqliteResultPublicationRepository(db),
-      readiness,
+      readinessSource(readiness),
       { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
       { now: () => now },

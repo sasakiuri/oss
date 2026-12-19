@@ -8,7 +8,11 @@ import type {
 
 /** Executes a synchronous projection against one database snapshot. */
 export type ReadTransaction = <T>(read: () => T) => T;
-export const directRead: ReadTransaction = (read) => read();
+
+/** Reads a list and any related records in a single synchronous snapshot. */
+export interface ResultListSnapshot<Source> {
+  withSnapshot<T>(read: (source: Source) => T): T;
+}
 
 export interface ResultPublicationReadiness {
   readonly supported: boolean;
@@ -20,6 +24,8 @@ export interface ResultPublicationReadiness {
   readonly preliminaryHolds?: readonly string[];
   readonly verificationIssues: readonly string[];
 }
+
+export type PublicationReadinessSource = IResultPublicationReadiness & ResultListSnapshot<IResultPublicationReadiness>;
 
 export interface IResultPublicationReadiness {
   getCurrent(eventId: string, resultScope: ResultScope): ResultPublicationReadiness;

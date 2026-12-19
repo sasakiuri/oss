@@ -1,3 +1,4 @@
+import { snapshotOf } from '../../../../helpers/resultListSnapshot';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PrintableResultLists } from '@/main/modules/result-publication/application/PrintableResultLists';
@@ -45,7 +46,7 @@ function lists(publication: Record<string, unknown>, approval: { officialName: s
     return value;
   };
   return {
-    lists: new PrintableResultLists(states, { statusWith }, rows, readTransaction),
+    lists: new PrintableResultLists(snapshotOf(states, readTransaction), { statusWith }, rows),
     states,
     statusWith,
     rows,

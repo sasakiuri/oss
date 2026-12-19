@@ -1,3 +1,4 @@
+import { snapshotOf } from '../../helpers/resultListSnapshot';
 import type { ResultDisplayProjection } from '@/main/modules/results';
 import { createResultStorage } from '@/main/composition/createResultStorage';
 // SPDX-License-Identifier: MIT
@@ -14,6 +15,7 @@ import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-place
 import { type CompetitionShotObservation } from '@/main/modules/mqtt';
 import { SqliteCompetitionShotJournal } from '@/main/modules/mqtt/infra/SqliteCompetitionShotJournal';
 import { SqliteReserveTransferRepository } from '@/main/modules/reserve-lane-transfers/infra/SqliteReserveTransferRepository';
+import type { IResultBoardSource } from '@/main/modules/result-publication/application/ResultBoardSnapshotService';
 import { ResultBoardSnapshotService } from '@/main/modules/result-publication';
 import {
   Result,
@@ -541,7 +543,7 @@ export function useDirectorVistaFixture() {
         );
     const readProjection = vi.fn((rows: ResultDisplayProjection[]) => rows);
     const boards = new ResultBoardSnapshotService(
-      {
+      snapshotOf<IResultBoardSource>({
         read: (_, scope) => {
           const projected =
             reader instanceof FinalResultsReader
@@ -579,7 +581,7 @@ export function useDirectorVistaFixture() {
             },
           };
         },
-      },
+      }),
       {
         statusWith: (_, resultScope) => ({
           eventId,

@@ -1,3 +1,4 @@
+import { snapshotOf } from '../../../../../helpers/resultListSnapshot';
 import { describe, expect, it } from 'vitest';
 
 import { EventId, Participant, ParticipantId, type ParticipantEntryStatus } from '@/main/modules/championship';
@@ -209,7 +210,7 @@ describe('Qualification entry status projection', () => {
   it('carries entry classification and the recorded score through the saved board snapshot', async () => {
     const f = setup();
     const boards = new ResultBoardSnapshotService(
-      new VerifiedResultPublicationReadiness(f.verification, () => null),
+      snapshotOf(new VerifiedResultPublicationReadiness(f.verification, () => null)),
       {
         statusWith: () => ({
           eventId: f.eventId,
