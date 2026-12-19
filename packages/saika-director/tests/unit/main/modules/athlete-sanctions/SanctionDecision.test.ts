@@ -40,6 +40,8 @@ describe('Sanction decisions', () => {
     const last = decision('z', 'DSQ', 'EVENT', 'POST_COMPETITION_CHECK', 'EQUIPMENT_CONTROL_JURY');
     const barred = decision('b', 'DQB', 'CHAMPIONSHIP', 'JURY_MAJORITY', 'JURY_MEMBER');
     const doping = decision('c', 'AD_DSQ', 'CHAMPIONSHIP', 'ANTI_DOPING_DECISION', 'ANTI_DOPING_AUTHORITY');
+    expect(Object.isFrozen(first.authorization)).toBe(true);
+    expect(Object.isFrozen(first)).toBe(true);
     expect(selectEffectiveSanction([last, first])).toBe(last);
     expect(selectEffectiveSanction([last, first, barred])).toBe(barred);
     expect(selectEffectiveSanction([barred, last, doping])).toBe(doping);
