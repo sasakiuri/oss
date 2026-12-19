@@ -33,7 +33,10 @@ function migrate(db) {
     .split(/;\n\n/)
     .filter((sql) => !sql.startsWith('CREATE TABLE sqlite_sequence'));
   const kind = (/** @type {string} */ sql) => (/^CREATE TABLE/.test(sql) ? 0 : /^CREATE VIEW/.test(sql) ? 1 : 2);
+  // File-backed fixtures should flush the schema once, before the reader opens its own connection.
+  db.exec('BEGIN');
   for (const sql of statements.toSorted((a, b) => kind(a) - kind(b))) db.exec(sql.replace(/;$/, '') + ';');
+  db.exec('COMMIT');
 }
 
 test("every Director query of the publication source prepares against Director's migrated schema", (t) => {
