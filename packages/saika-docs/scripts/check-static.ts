@@ -10,7 +10,7 @@ import { publicEnv } from '../src/shared/config/env';
 import { files } from './lib/artifact.mjs';
 import { readDocumentCatalog } from './lib/document-catalog';
 
-const exported = (await files('out')) as string[];
+const exported = await files('out');
 const errorPages = new Set(['404.html', '404/index.html', '_not-found.html', '_not-found/index.html']);
 const html = new Set(exported.filter((file) => file.endsWith('.html') && !errorPages.has(file)));
 const documents = await readDocumentCatalog();

@@ -16,7 +16,7 @@ await writeFile(
   `if('serviceWorker' in navigator){const worker=new URL('sw.js',document.currentScript.src);window.addEventListener('load',()=>navigator.serviceWorker.register(worker.href,{scope:new URL('./',worker).pathname}));}\n`,
 );
 const serverEnv = readServerEnv();
-for (const file of ((await files(root)) as string[]).filter((name) => name.endsWith('.html'))) {
+for (const file of (await files(root)).filter((name) => name.endsWith('.html'))) {
   const dom = new JSDOM(await readFile(`${root}/${file}`, 'utf8'));
   const document = dom.window.document;
   const registration = document.createElement('script');
@@ -36,7 +36,7 @@ for (const file of ((await files(root)) as string[]).filter((name) => name.endsW
   await writeFile(`${root}/${file}`, dom.serialize());
   dom.window.close();
 }
-const entries = (await inventory(root)) as { file: string; bytes: number; sha256: string }[];
+const entries = await inventory(root);
 // Only public static documents/assets. No authenticated server routes or runtime responses are cached.
 const assets = entries.filter(
   ({ file, bytes }) =>
