@@ -6,14 +6,12 @@ export const kohto: TargetDeviceDto = {
   manufacturer: 'KOHTO',
   displayName: 'MT201',
   baudRate: 9600,
-  supportedDisciplines: ['BEAM_RIFLE_10M'],
 };
 export const pistol: TargetDeviceDto = {
   ...kohto,
   baudRate: 115200,
   id: 'BPT216',
   displayName: 'BPT-216',
-  supportedDisciplines: ['BEAM_PISTOL_10M'],
 };
 export const redDot: TargetDeviceDto = {
   ...kohto,
