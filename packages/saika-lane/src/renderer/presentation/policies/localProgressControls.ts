@@ -43,19 +43,6 @@ export function localProgressControls(
     interruption?: { status: InterruptionStatus } | null;
   },
 ): { allowed: boolean; reason: string | undefined } {
-  if (
-    action === 'progress' &&
-    (competition?.interruption?.status === 'PAUSED' || competition?.interruption?.status === 'RESUME_PENDING')
-  ) {
-    const membership = loadedMembership(membershipState);
-    if (typeof membership === 'string') return { allowed: false, reason: membership };
-    return {
-      allowed: false,
-      reason: membership.competitionId
-        ? 'Await Director instruction'
-        : 'Finish the stopped saved run before starting again',
-    };
-  }
   if (competition && targetControlUnavailable(competition) && action !== 'progress') {
     return {
       allowed: false,
@@ -83,6 +70,16 @@ export function localProgressControls(
   }
   const membership = loadedMembership(membershipState);
   if (typeof membership === 'string') return { allowed: false, reason: membership };
+  const stopped =
+    competition?.interruption?.status === 'PAUSED' || competition?.interruption?.status === 'RESUME_PENDING';
+  if (stopped && (action === 'progress' || membership.competitionId === null)) {
+    return {
+      allowed: false,
+      reason: membership.competitionId
+        ? 'Await Director instruction'
+        : 'Finish the stopped saved run before starting again',
+    };
+  }
   if (membership.competitionId !== null) {
     return { allowed: false, reason: 'Competition progress is controlled by Director' };
   }
