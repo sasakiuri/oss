@@ -9,6 +9,7 @@ import { sessionService } from '@/renderer/services/sessionService';
 import type { NullifiedExtraDto, ShotDto, ShotHistoryDto } from '@/shared/ipc/contracts';
 
 import { emit } from '../../../../helpers/mockElectronAPI';
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 vi.mock('@/renderer/services/sessionService', () => ({
   sessionService: {
@@ -18,17 +19,16 @@ vi.mock('@/renderer/services/sessionService', () => ({
 
 const mockGetShotHistory = vi.mocked(sessionService.getShotHistory);
 
-const shot = (id: string, shotNumber: number): ShotDto => ({
-  id,
-  shotNumber,
-  x: 10.5,
-  y: 20.3,
-  score: 102,
-  timestamp: '2026-01-15T10:00:00Z',
-  mode: 'MATCH',
-  isRecorded: true,
-  innerTen: false,
-});
+const shot = (id: string, shotNumber: number, mode: ShotDto['mode'] = 'MATCH') =>
+  rendererShot({
+    id,
+    shotNumber,
+    x: 10.5,
+    y: 20.3,
+    score: 102,
+    timestamp: '2026-01-15T10:00:00Z',
+    mode,
+  });
 
 type History = ShotHistoryDto;
 
@@ -73,7 +73,8 @@ describe('session history', () => {
     const original = shot('original', 1);
     const credited = shot('recovery', 2);
     const miss = { ...shot('miss', 3), x: null, y: null, score: 0 };
-    useSessionStore.setState({ shots: [original, { ...credited, mode: 'SIGHTING', isRecorded: false }] });
+    useSessionStore.setState({ shots: [original, shot('recovery', 2, 'SIGHTING')] });
+    expect(useSessionStore.getState().shots[1]).toMatchObject({ id: 'recovery', mode: 'SIGHTING', isRecorded: false });
     const stale = delayedHistory();
     renderHook(() => useSessionEvents());
     const revised = delayedHistory();
@@ -85,6 +86,7 @@ describe('session history', () => {
     await revised({ sessionId: 'saved', discipline: 'PISTOL_25M', nullifiedExtras: [], shots: [credited, miss] });
     await stale({ sessionId: 'saved', discipline: 'PISTOL_25M', nullifiedExtras: [], shots: [original] });
     expect(useSessionStore.getState().shots).toEqual([credited, miss, live]);
+    expect(useSessionStore.getState().shots[0]).toMatchObject({ id: 'recovery', mode: 'MATCH', isRecorded: true });
   });
 
   it('reads nothing without a session', async () => {

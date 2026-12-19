@@ -5,7 +5,8 @@ import { switchSessionMode } from '@/renderer/presentation/stores/sessionModeSwi
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { ServiceError } from '@/renderer/services/createServiceMethod';
 import { sessionService } from '@/renderer/services/sessionService';
-import type { ShotDto } from '@/shared/ipc/contracts';
+
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 vi.mock('@/renderer/services/sessionService', () => ({
   sessionService: {
@@ -22,25 +23,17 @@ describe('switchSessionMode', () => {
   });
 
   it.each(['SIGHTING', 'MATCH'] as const)('starts an empty %s series without discarding history', async (mode) => {
-    const shot: ShotDto = {
-      id: 'shot-1',
-      shotNumber: 1,
-      x: 0,
-      y: 0,
-      score: 100,
-      innerTen: false,
-      timestamp: '2026-10-29T00:00:00Z',
-      mode: 'SIGHTING',
-      isRecorded: false,
-    };
+    const shotInput = { score: 100, timestamp: '2026-10-29T00:00:00Z' };
+    const shot = rendererShot({ ...shotInput, mode: 'SIGHTING' });
     useSessionStore.setState({ currentSessionId: 'session-1' });
     useSessionStore.getState().addShot(shot);
     mockSwitchMode.mockImplementationOnce(async () => {
-      useSessionStore.getState().addShot({ ...shot, id: 'shot-2', shotNumber: 2, mode });
+      useSessionStore.getState().addShot(rendererShot({ ...shotInput, shotNumber: 2, mode }));
     });
     await switchSessionMode(mode);
     expect(useSessionStore.getState().currentSeriesStartIndex).toBe(1);
     expect(useSessionStore.getState().shots).toHaveLength(2);
+    expect(useSessionStore.getState().shots[1]).toMatchObject({ mode, isRecorded: mode === 'MATCH' });
     expect(useSessionStore.getState().mode).toBe(mode);
   });
 

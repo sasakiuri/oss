@@ -8,6 +8,7 @@ import { useConnectionStore } from '@/renderer/presentation/stores/connectionSto
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererShot } from '../../../../helpers/rendererShot';
 import { stubShotAudio } from '../../../../helpers/shotAudio';
 
 // Mock shot sound asset
@@ -135,17 +136,7 @@ describe('useShotEvents', () => {
 
       emit('shotRecorded', {
         sessionId: 'sess-1',
-        shot: {
-          id: 'shot-1',
-          shotNumber: 1,
-          x: 0.5,
-          y: -0.3,
-          score: 102,
-          timestamp: '2026-02-15T10:00:00Z',
-          mode: 'MATCH',
-          isRecorded: true,
-          innerTen: false,
-        },
+        shot: rendererShot({ x: 0.5, y: -0.3, score: 102, timestamp: '2026-02-15T10:00:00Z' }),
       });
 
       const state = useSessionStore.getState();
@@ -163,17 +154,7 @@ describe('useShotEvents', () => {
 
       emit('shotRecorded', {
         sessionId: 'sess-1',
-        shot: {
-          id: 'shot-1',
-          shotNumber: 1,
-          x: 0,
-          y: 0,
-          score: 109,
-          timestamp: '2026-02-15T10:00:00Z',
-          mode: 'MATCH',
-          isRecorded: true,
-          innerTen: false,
-        },
+        shot: rendererShot({ score: 109, timestamp: '2026-02-15T10:00:00Z' }),
       });
 
       expect(audio.start).not.toHaveBeenCalled();
