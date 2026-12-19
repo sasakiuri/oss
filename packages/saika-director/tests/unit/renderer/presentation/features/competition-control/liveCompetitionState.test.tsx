@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventBusProvider } from '@/renderer/events/EventBusProvider';
-import { ok } from '../../../../../helpers/renderer/serviceResponses';
+import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
+import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 import { TestEventBus } from '../../../../../helpers/renderer/TestEventBus';
 import { useCompetitionEvidence } from '@/renderer/presentation/features/competition-control/useCompetitionEvidence';
 import { useMqttControlSnapshot } from '@/renderer/presentation/features/competition-control/useMqttControlSnapshot';
@@ -56,6 +57,7 @@ const wrapper = ({ children }: { children: ReactNode }) => <EventBusProvider bus
 
 beforeEach(() => {
   vi.resetAllMocks();
+  useNotificationStore.setState({ notifications: [] });
   bus = new TestEventBus();
   getControlState.mockResolvedValue(ok(snapshot(null)));
   getFiringWindowViolations.mockResolvedValue(ok([]));
@@ -63,6 +65,37 @@ beforeEach(() => {
 });
 
 describe('MQTT control snapshot ownership', () => {
+  it.each(['failure', 'rejection'])('reports a refresh %s once and keeps the last known state', async (kind) => {
+    getControlState.mockResolvedValueOnce(ok(snapshot('mqtt://current')));
+    const { result } = renderHook(useMqttControlSnapshot, { wrapper });
+    await waitFor(() => expect(result.current.snapshot.brokerUrl).toBe('mqtt://current'));
+    if (kind === 'failure') getControlState.mockResolvedValueOnce(fail('Refresh rejected'));
+    else getControlState.mockRejectedValueOnce(new Error('Refresh rejected'));
+    await act(() => result.current.refresh());
+    expect(useNotificationStore.getState().notifications).toMatchObject([
+      { type: 'error', message: 'Refresh rejected' },
+    ]);
+    expect(result.current.snapshot.brokerUrl).toBe('mqtt://current');
+  });
+
+  it('ignores a rejected refresh after a newer live event', async () => {
+    const { result } = renderHook(useMqttControlSnapshot, { wrapper });
+    let reject!: (reason: Error) => void;
+    getControlState.mockReturnValueOnce(
+      new Promise((_, failRequest) => {
+        reject = failRequest;
+      }),
+    );
+    await act(async () => {
+      const pending = result.current.refresh();
+      bus.emit('mqttControlStateChanged', snapshot('mqtt://live'));
+      reject(new Error('Refresh rejected'));
+      await pending;
+    });
+    expect(result.current.snapshot.brokerUrl).toBe('mqtt://live');
+    expect(useNotificationStore.getState().notifications).toEqual([]);
+  });
+
   it('keeps a live broker update when an older refresh returns', async () => {
     const pending = deferred<ReturnType<typeof ok<MqttControlSnapshotDto>>>();
     getControlState.mockReturnValueOnce(pending.promise);
