@@ -42,7 +42,9 @@ resources), `http/routes.mjs` lists the HTTP API in matching order, and `app/com
 builds the stores on the ledger, each with the stores it uses. Procedure-official commands are
 entries of `records/procedures/procedure-operations.mjs`, decision effects entries of
 `decision-effects.mjs`, the papers of a manual outcome entries of `paper-extensions.mjs`, and
-`records/cases/procedure-records.mjs` owns the procedure tables.
+`records/cases/procedure-records.mjs` owns the procedure tables, readable procedure
+resources and case closure checks. The personal service in `app/solo.mjs` uses
+`records/personal/` for simulator registration and original records.
 `ledger/schema.mjs` declares the ledger's numbered migrations, applied when a writer opens it. Its library modules are
 layered as `http/`, `app/`, `records/` and `ledger/`, each importing only the layers below it,
 and dependency-cruiser checks the direction. Command-line tools stay at the top of `src/`
