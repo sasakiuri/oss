@@ -488,6 +488,10 @@ the Jury correction's shots, then the scoring decisions and a wider-scoped
 classification; each reader keeps its own ranking and revision. Every reader of a
 filed result takes its series from `qualificationSeriesLayout`, the series its
 definition declares (even series for older rows), or `finalSeriesLayout`.
+A damaged item of the filed Qualification ranking evidence keeps its position.
+Readers use the score and series at that position, leaving the shot ID, decimal
+evidence and inner ten unknown. Re-filing the same immutable result retains the
+original evidence JSON.
 Only a Qualification result list is published; a Final is declared. `resultKindOf`
 decides from a competition type whether it files Qualification or Final results and
 whether its subjects are Mixed Team pairs; mqtt files a finished competition with

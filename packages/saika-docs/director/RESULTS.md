@@ -96,6 +96,8 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 予選成績を再び取り込むとき、確定済みの成績に記録された Lane と今回の送信元が異なる場合は、得点が同じでも保存しません。選手と射座の対応を確認してください。
 
+予選の順位判定に使う着弾記録の一部が破損している場合、Director はその位置の着弾 ID、小数得点、内十点の情報を欠測として扱います。元の記録と各発の得点は残り、後続の着弾の位置も変わりません。破損した記録を含む成績の版が変わった場合は、原票と得点修正の内容を照合し直してください。
+
 ### 公表した成績の配布を記録する
 
 予選は「Publication」、決勝は「Results final」で「Result distribution notices」を開きます。「Published edition」で公表した版、「Distribution channel」で連絡手段を選んでください。その経路での配布を大会が公式掲示と定めている場合は「Official posting on the designated channel」を選び、指定の根拠を入力します。選手への参考メールや観客に渡す控えには「Information copy」と表示されます。
