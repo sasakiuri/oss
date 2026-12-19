@@ -3,6 +3,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { useAppNavigation } from '@/renderer/presentation/hooks/useAppNavigation';
+import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents';
+import { useShotHistoryEvents } from '@/renderer/presentation/hooks/useShotHistoryEvents';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { CompetitionStateDto, StartupStateDto } from '@/shared/ipc/contracts';
@@ -222,4 +224,30 @@ it('shows recovery when the saved session cannot be loaded', async () => {
   });
   expect(result.current.screen).toBe('recovery');
   expect(api.startup.getStartupState).toHaveBeenCalledTimes(1);
+});
+
+it('restores the saved run with live subscriptions and reads the next session on its start', async () => {
+  const { result } = renderHook(() => {
+    useSessionEvents();
+    useShotHistoryEvents();
+    return useAppNavigation();
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1999);
+  });
+  expect(result.current.screen).toBe('splash');
+  expect(useSessionStore.getState().currentSessionId).toBe('session');
+  expect(api.session.getShotHistory).toHaveBeenCalledWith({ sessionId: 'session' });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(result.current.screen).toBe('main');
+  api.session.getShotHistory.mockResolvedValue(
+    data({ sessionId: 'reserve', discipline: 'AIR_RIFLE_10M', shots: [], nullifiedExtras: [] }),
+  );
+  await act(async () => {
+    emit('sessionStarted', { sessionId: 'reserve', discipline: 'AIR_RIFLE_10M' });
+  });
+  expect(useSessionStore.getState().currentSessionId).toBe('reserve');
+  expect(api.session.getShotHistory).toHaveBeenLastCalledWith({ sessionId: 'reserve' });
 });
