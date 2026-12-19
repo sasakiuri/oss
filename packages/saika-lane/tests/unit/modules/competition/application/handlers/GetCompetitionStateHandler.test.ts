@@ -8,19 +8,13 @@ import { Score } from '@/main/modules/session/domain/Score';
 
 import { athleteCompetition } from '../../../../../helpers/athleteCompetition';
 import { buildCompetitionState, buildSession } from '../../../../../helpers/factories';
-import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+import { createMockCompetitionRepository, createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createGetCompetitionStateHandler', () => {
   let mockCompetitionRepo: ICompetitionRepository;
 
   beforeEach(() => {
-    mockCompetitionRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockCompetitionRepo = createMockCompetitionRepository('unconfigured');
   });
 
   it('projects only observations in the current series, then selection and cutoff take precedence', async () => {

@@ -27,7 +27,11 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { flushPromises } from '../../../../helpers/flushPromises';
-import { createMockStorage } from '../../../../helpers/mockDependencies';
+import {
+  createMockCompetitionRepository,
+  createMockSessionRepository,
+  createMockStorage,
+} from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -174,23 +178,9 @@ describe('RetainPublisher', () => {
     };
     storage = createMockStorage();
     laneIdentity = { laneId: () => 'lane-uuid' };
-    competitionRepository = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(mockCompetition),
-      delete: vi.fn(),
-    };
-    sessionRepository = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn().mockResolvedValue(null),
-      findAll: vi.fn().mockResolvedValue([]),
-      delete: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(null),
-    };
+    competitionRepository = createMockCompetitionRepository('unconfigured');
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(mockCompetition);
+    sessionRepository = createMockSessionRepository();
     hardwarePublisher = {
       publishState: vi.fn(),
     } as unknown as HardwareStatePublisher;

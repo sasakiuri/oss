@@ -11,6 +11,8 @@ import { Session } from '@/main/modules/session/domain/Session';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+
 describe('createSwitchModeHandler', () => {
   let handler: CommandHandler<SwitchModeInput>;
   let mockSessionRepository: ISessionRepository;
@@ -19,16 +21,7 @@ describe('createSwitchModeHandler', () => {
 
   beforeEach(() => {
     // Create mock repository
-    mockSessionRepository = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepository = createMockSessionRepository('unconfigured');
 
     // Create mock event bus
     mockEventBus = {

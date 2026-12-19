@@ -12,22 +12,15 @@ import { Session } from '@/main/modules/session/domain/Session';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import type { SessionScoreDto } from '@/shared/ipc/contracts';
 
+import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+
 describe('createGetSessionScoreHandler', () => {
   let handler: QueryHandler<GetSessionScoreInput, SessionScoreDto>;
   let mockSessionRepo: ISessionRepository;
 
   beforeEach(() => {
     // Create mock repository
-    mockSessionRepo = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepo = createMockSessionRepository('unconfigured');
 
     handler = createGetSessionScoreHandler(mockSessionRepo);
   });

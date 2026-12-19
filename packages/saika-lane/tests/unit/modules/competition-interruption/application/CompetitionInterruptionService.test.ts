@@ -16,6 +16,7 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { athleteCompetition, selectAthlete } from '../../../../helpers/athleteCompetition';
 import { buildSession } from '../../../../helpers/factories';
 import {
+  createMockCompetitionRepository,
   createMockCommandBus,
   createMockEventBus,
   createMockSessionRepository,
@@ -50,13 +51,9 @@ describe('CompetitionInterruptionService', () => {
         stored = null;
       }),
     };
-    competitionRepository = {
-      save: vi.fn(),
-      findById: vi.fn().mockResolvedValue(activeCompetition),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(activeCompetition),
-      delete: vi.fn(),
-    };
+    competitionRepository = createMockCompetitionRepository('unconfigured');
+    vi.mocked(competitionRepository.findById).mockResolvedValue(activeCompetition);
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(activeCompetition);
     timerService = {
       stop: vi.fn(),
       pause: vi.fn().mockResolvedValue({ remainingSeconds: 240, totalSeconds: 600 }),

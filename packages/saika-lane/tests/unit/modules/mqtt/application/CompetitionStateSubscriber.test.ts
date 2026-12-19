@@ -11,7 +11,7 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import { CompetitionStateSubscriber } from '@/main/modules/mqtt/application/CompetitionStateSubscriber';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 
-import { createMockCommandBus } from '../../../../helpers/mockDependencies';
+import { createMockCompetitionRepository, createMockCommandBus } from '../../../../helpers/mockDependencies';
 
 const COMPETITION_ID = 'b2222222-2222-4222-a222-222222222222';
 const LANE_ID = 'a1111111-1111-4111-a111-111111111111';
@@ -88,13 +88,7 @@ describe('CompetitionStateSubscriber', () => {
       competitionId: COMPETITION_ID,
       sessionId: 'd4444444-4444-4444-a444-444444444444',
     });
-    competitionRepository = {
-      save: vi.fn(),
-      findById: vi.fn().mockResolvedValue(null),
-      findBySessionId: vi.fn().mockResolvedValue(null),
-      findActive: vi.fn().mockResolvedValue(null),
-      delete: vi.fn(),
-    };
+    competitionRepository = createMockCompetitionRepository();
     subscriber = new CompetitionStateSubscriber(mqttClient, commandBus, competitionRepository, 10);
   });
 

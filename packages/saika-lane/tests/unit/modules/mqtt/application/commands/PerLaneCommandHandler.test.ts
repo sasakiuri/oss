@@ -30,7 +30,11 @@ import type {
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 
 import { flushPromises } from '../../../../../helpers/flushPromises';
-import { createMockCommandBus, createMockMqttClient } from '../../../../../helpers/mockDependencies';
+import {
+  createMockCompetitionRepository,
+  createMockCommandBus,
+  createMockMqttClient,
+} from '../../../../../helpers/mockDependencies';
 
 const LANE_ID = 'a1111111-1111-4111-a111-111111111111';
 const COMPETITION_ID = 'b2222222-2222-4222-a222-222222222222';
@@ -41,10 +45,9 @@ const RECOVERY_DECISION_ID = 'a7777777-7777-4777-a777-777777777777';
 
 function createMockCompetitionRepo(): ICompetitionRepository {
   return {
+    ...createMockCompetitionRepository(),
     save: vi.fn().mockResolvedValue(undefined),
     findById: vi.fn().mockResolvedValue({ sessionId: SESSION_ID, phase: 'IDLE' }),
-    findBySessionId: vi.fn().mockResolvedValue(null),
-    findActive: vi.fn().mockResolvedValue(null),
     delete: vi.fn().mockResolvedValue(undefined),
   };
 }
