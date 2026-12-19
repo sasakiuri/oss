@@ -393,7 +393,6 @@ export class DisplayState {
       config,
       entries,
       identifyUntil: this.identifyUntil(screenId),
-      saved: entries.some((entry) => entry.state !== 'live'),
     };
   }
 }

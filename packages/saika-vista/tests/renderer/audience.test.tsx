@@ -20,7 +20,6 @@ beforeEach(() => {
     config: { ...screenConfig(), view: 'final' },
     entries: [{ snapshot: publishedSnapshot(), state: 'live', receivedAt: Date.now(), error: null }],
     identifyUntil: 0,
-    saved: false,
   };
   window.vista = {
     getState: vi.fn(),

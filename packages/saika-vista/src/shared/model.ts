@@ -126,7 +126,6 @@ export const AudienceStateSchema = z.object({
   config: ScreenConfigSchema,
   entries: z.array(SnapshotEntrySchema),
   identifyUntil: z.number(),
-  saved: z.boolean(),
 });
 export type AudienceState = z.infer<typeof AudienceStateSchema>;
 /** A device found by discovery. */
