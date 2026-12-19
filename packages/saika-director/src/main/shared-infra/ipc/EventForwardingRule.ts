@@ -39,9 +39,10 @@ interface TransformerForwardingRuleFor<N extends EventName> {
  *
  * Modules declare how domain events map to renderer events; DomainEventForwarder processes them together.
  */
-export type EventForwardingRule = {
-  [N in EventName]: { [K in RendererEventName]: EventForwardingRuleFor<N, K> }[RendererEventName];
-}[EventName];
+export type EventForwardingRule<N extends EventName = EventName, K extends RendererEventName = RendererEventName> = {
+  [Name in N]: { [Key in K]: EventForwardingRuleFor<Name, Key> }[K];
+}[N];
 
-/** Rules with an EventTransformer use transformer.forward() instead of extractPayload. */
-export type TransformerForwardingRule = { [N in EventName]: TransformerForwardingRuleFor<N> }[EventName];
+export type TransformerForwardingRule<N extends EventName = EventName> = {
+  [Name in N]: TransformerForwardingRuleFor<Name>;
+}[N];

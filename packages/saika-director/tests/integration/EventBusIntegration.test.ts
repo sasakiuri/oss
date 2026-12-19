@@ -10,6 +10,20 @@ describe('EventBusIntegration', () => {
     eventBus = new TypedEventBus();
   });
 
+  it('infers the subscribed event on both bus types', () => {
+    const concrete = new TypedEventBus();
+    const subscribed: IEventBus = concrete;
+    const observed: number[] = [];
+    subscribed.on('LaneConnected', (event) => observed.push(event.channel));
+    concrete.emit({ type: 'LaneConnected', timestamp: 1, channel: 3, laneId: 'lane-1' });
+    expect(observed).toEqual([3]);
+
+    // @ts-expect-error A name outside the registry cannot be subscribed to.
+    concrete.on('LaneConnect', () => {});
+    // @ts-expect-error LaneConnected does not carry a timer tick.
+    subscribed.on('LaneConnected', (_event: LaneTimerTick) => {});
+  });
+
   describe('Event Emission', () => {
     it('should call registered handler when event is emitted', () => {
       const handler = vi.fn();
