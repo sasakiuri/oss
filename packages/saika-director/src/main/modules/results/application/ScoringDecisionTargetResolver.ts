@@ -11,8 +11,8 @@ import type { IResultRepository } from '../domain/IResultRepository';
 export class ScoringDecisionTargetResolver implements IScoringDecisionTargetResolver {
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
-    private readonly qualificationResults: IResultRepository,
-    private readonly finalResults: IFinalResultRepository,
+    private readonly qualificationResults: Pick<IResultRepository, 'findById'>,
+    private readonly finalResults: Pick<IFinalResultRepository, 'findById'>,
   ) {}
 
   async resolve(resultId: string, resultScope: ResultScope): Promise<ScoringDecisionTargetSnapshot | null> {

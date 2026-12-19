@@ -51,9 +51,9 @@ export const PLACEMENT_REVIEW_ISSUE = 'Final placement must be reviewed after a 
 export class FinalResultsReader implements IFinalResultsReader {
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
-    private readonly results: IFinalResultRepository,
-    private readonly decisions: IScoringDecisionRepository,
-    private readonly placementReviews: IFinalPlacementReviewRepository,
+    private readonly results: Pick<IFinalResultRepository, 'findByEventId'>,
+    private readonly decisions: Pick<IScoringDecisionRepository, 'findByEventId'>,
+    private readonly placementReviews: Pick<IFinalPlacementReviewRepository, 'findByEventId'>,
     private readonly classificationOverlays: IResultClassificationOverlaySource,
     private readonly corrections: IResultScoreCorrectionSource,
   ) {}

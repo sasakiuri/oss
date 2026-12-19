@@ -2,13 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import { FinalPlacementReviewEntry } from '@/main/modules/final-placement-review/domain/FinalPlacementReviewEntry';
-import type { IFinalPlacementReviewRepository } from '@/main/modules/final-placement-review/domain/IFinalPlacementReviewRepository';
 import type { IResultScoreCorrectionSource, ResultClassificationOverlay } from '@/main/modules/results';
 import { FinalResultsReader } from '@/main/modules/results/application/FinalResultsReader';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
-import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
-import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
@@ -53,17 +50,14 @@ describe('FinalResultsReader', () => {
     ];
     const results = {
       findByEventId: vi.fn(() => [result]),
-    } as unknown as IFinalResultRepository;
-    const decisions: IScoringDecisionRepository = {
-      append: vi.fn(),
-      findById: vi.fn(() => null),
-      findByTarget: vi.fn(() => [...history]),
+    };
+    const decisions = {
       findByEventId: vi.fn(() => [...history]),
     };
     const reviews: FinalPlacementReviewEntry[] = [];
     const placementReviews = {
       findByEventId: vi.fn(() => [...reviews]),
-    } as unknown as IFinalPlacementReviewRepository;
+    };
     const overlays: ResultClassificationOverlay[] = [];
     let correction: IResultScoreCorrectionSource['project'] = (basis) => ({
       shots: basis.shots,
@@ -238,13 +232,13 @@ describe('FinalResultsReader', () => {
         officialName: 'Final Jury',
       }),
     ];
-    const results = { findByEventId: vi.fn(() => [result]) } as unknown as IFinalResultRepository;
+    const results = { findByEventId: vi.fn(() => [result]) };
     const decisions = {
       findByEventId: vi.fn(() => history),
-    } as unknown as IScoringDecisionRepository;
+    };
     const placementReviews = {
       findByEventId: vi.fn(() => []),
-    } as unknown as IFinalPlacementReviewRepository;
+    };
 
     const projected = (
       await new FinalResultsReader(
