@@ -1,21 +1,17 @@
-import type { FinalCommandScriptCapability, RuleCommandScriptStep, RuleCommandSeriesTarget } from '../RulePack';
+import type {
+  FinalCommandScriptCapability,
+  RuleCommandScriptStep,
+  RuleCommandSeriesTarget,
+  RuleStage,
+} from '../RulePack';
 
 import { checkpoint, step, withEffect } from './commandScriptSteps';
-
-interface FinalStageSpec {
-  readonly stageId: string;
-  readonly stageIndex: number;
-  readonly shotsPerSeries: number;
-  readonly seriesCount: number;
-  readonly durationSeconds: number;
-  readonly checkpointEverySeries?: number;
-}
 
 interface Issf10mFinalCommandScriptOptions {
   readonly idPrefix: string;
   readonly callToLineLeadSeconds: number;
   readonly takePositionsLeadSeconds: number;
-  readonly stages: readonly FinalStageSpec[];
+  readonly stages: readonly RuleStage[];
   readonly ruleReferences: {
     readonly reporting: string;
     readonly callToLine: string;
@@ -120,13 +116,16 @@ export function buildIssf10mFinalCommandScript(
     ),
   ];
 
+  const lastMatch = options.stages.map((stage) => stage.phase).lastIndexOf('MATCH');
   let cumulativeMatchShots = 0;
   let previousTarget: RuleCommandSeriesTarget | null = null;
   for (const [stageIndex, stage] of options.stages.entries()) {
-    for (let seriesIndex = 0; seriesIndex < stage.seriesCount; seriesIndex += 1) {
-      const target = { stageId: stage.stageId, stageIndex: stage.stageIndex, seriesIndex } as const;
-      const firstSeries = stageIndex === 0 && seriesIndex === 0;
-      const singleShot = stage.shotsPerSeries === 1;
+    if (stage.phase !== 'MATCH') continue;
+    const { durationSeconds } = stage.timer;
+    for (const [seriesIndex, { shots }] of stage.series.entries()) {
+      const target = { stageId: stage.id, stageIndex, seriesIndex } as const;
+      const firstSeries = previousTarget === null;
+      const singleShot = shots === 1;
       const seriesNumber = seriesIndex + 1;
       const loadText = firstSeries
         ? 'FOR THE FIRST COMPETITION SERIES ... LOAD'
@@ -137,7 +136,7 @@ export function buildIssf10mFinalCommandScript(
         withEffect(
           step(
             prefix,
-            `load-${stage.stageId}-${seriesNumber}`,
+            `load-${stage.id}-${seriesNumber}`,
             'CRO',
             'COMMAND',
             loadText,
@@ -156,7 +155,7 @@ export function buildIssf10mFinalCommandScript(
         withEffect(
           step(
             prefix,
-            `start-${stage.stageId}-${seriesNumber}`,
+            `start-${stage.id}-${seriesNumber}`,
             'CRO',
             'COMMAND',
             'START',
@@ -169,35 +168,37 @@ export function buildIssf10mFinalCommandScript(
             type: 'OPEN_FIRING',
             purpose: 'MATCH',
             participantSelection: 'ALL_ACTIVE',
-            durationSeconds: stage.durationSeconds,
-            shotsPerParticipant: stage.shotsPerSeries,
+            durationSeconds: durationSeconds,
+            shotsPerParticipant: shots,
             target,
           },
         ),
       );
 
-      cumulativeMatchShots += stage.shotsPerSeries;
-      const lastSeries = stageIndex === options.stages.length - 1 && seriesIndex === stage.seriesCount - 1;
+      cumulativeMatchShots += shots;
+      const lastSeries = stageIndex === lastMatch && seriesIndex === stage.series.length - 1;
       main.push(
         withEffect(
           step(
             prefix,
-            `stop-${stage.stageId}-${seriesNumber}`,
+            `stop-${stage.id}-${seriesNumber}`,
             'CRO',
             'COMMAND',
             lastSeries ? 'STOP ... UNLOAD' : 'STOP',
             singleShot ? options.ruleReferences.singleShot : options.ruleReferences.multiShot,
             {
               mode: 'TIME_OR_ALL_SHOTS',
-              durationSeconds: stage.durationSeconds,
-              shotsPerParticipant: stage.shotsPerSeries,
+              durationSeconds: durationSeconds,
+              shotsPerParticipant: shots,
             },
           ),
           { type: 'CLOSE_FIRING', purpose: 'MATCH', target },
         ),
       );
 
-      if (stage.checkpointEverySeries && (seriesIndex + 1) % stage.checkpointEverySeries === 0) {
+      const eliminationCheckpoint =
+        stage.elimination !== undefined && seriesNumber % (stage.elimination.checkpointEverySeries ?? 1) === 0;
+      if (eliminationCheckpoint) {
         const finalCheckpoint = lastSeries;
         main.push(
           checkpoint(
@@ -225,16 +226,13 @@ export function buildIssf10mFinalCommandScript(
         );
       }
 
-      const firstFiveShotSeries = stage.shotsPerSeries > 1 && seriesIndex === 0;
-      const lastFiveShotSeries = stage.shotsPerSeries > 1 && seriesIndex === stage.seriesCount - 1;
-      const eliminationCheckpoint = Boolean(
-        stage.checkpointEverySeries && (seriesIndex + 1) % stage.checkpointEverySeries === 0,
-      );
+      const firstFiveShotSeries = shots > 1 && seriesIndex === 0;
+      const lastFiveShotSeries = shots > 1 && seriesIndex === stage.series.length - 1;
       if (!lastSeries) {
         main.push(
           step(
             prefix,
-            `commentary-${stage.stageId}-${seriesNumber}`,
+            `commentary-${stage.id}-${seriesNumber}`,
             'ANNOUNCER',
             'ANNOUNCEMENT',
             firstFiveShotSeries

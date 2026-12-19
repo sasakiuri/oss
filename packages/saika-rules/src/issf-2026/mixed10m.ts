@@ -181,17 +181,7 @@ function mixedFinal(eventCode: 'ARMIX_FINAL' | 'APMIX_FINAL', discipline: string
           idPrefix: `issf.2026.${eventCode.toLowerCase()}`,
           callToLineLeadSeconds: 510,
           takePositionsLeadSeconds: rifle ? 395 : 375,
-          stages: [
-            { stageId: 'FIRST_STAGE', stageIndex: 1, shotsPerSeries: 5, seriesCount: 3, durationSeconds: 250 },
-            {
-              stageId: 'ELIMINATION_STAGE',
-              stageIndex: 2,
-              shotsPerSeries: 1,
-              seriesCount: 9,
-              durationSeconds: 50,
-              checkpointEverySeries: 3,
-            },
-          ],
+          stages: finalCourse.stages,
           ruleReferences: {
             reporting: '6.18.3.4',
             callToLine: '6.18.3.8',
