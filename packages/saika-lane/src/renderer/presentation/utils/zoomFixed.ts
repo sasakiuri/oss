@@ -22,7 +22,7 @@ import type { ZoomMode } from './zoomModes';
  * Calculation logic:
  * - `zoom = canvasRadius / (target ring radius in mm * margin coefficient) / 5`
  * - A margin coefficient of 1.1 provides 10% padding
- * - RING_8: 8-ring, RING_6: 6-ring, RING_4: 4-ring, FULL: 1-ring (entire target)
+ * - RING_8: 8-ring, RING_6: 6-ring, RING_4: 4-ring, FULL: outermost scoring ring
  */
 export function calculateFixedZoom(mode: ZoomMode, geometry: TargetGeometry, canvasRadius: number = 400): number {
   // For AUTO mode, the caller uses calculateAutoZoom()
@@ -30,16 +30,10 @@ export function calculateFixedZoom(mode: ZoomMode, geometry: TargetGeometry, can
     return 0;
   }
 
-  // Get the scoring ring corresponding to the mode
-  const ringScoreMap: Record<Exclude<ZoomMode, 'AUTO'>, number> = {
-    RING_8: 8,
-    RING_6: 6,
-    RING_4: 4,
-    FULL: 1, // 1-ring = entire target
-  };
-
-  const ringScore = ringScoreMap[mode];
-  const radiusMm = geometry.ringRadii[ringScore];
+  const ringScoreMap = { RING_8: 8, RING_6: 6, RING_4: 4 } as const;
+  // Rapid-fire targets start at the 5-ring.
+  const radii = geometry.ringRadii;
+  const radiusMm = mode === 'FULL' ? outerRadius(radii) : radii[ringScoreMap[mode]];
 
   // If radius data does not exist, return the discipline-specific initial zoom
   if (radiusMm === undefined || radiusMm === null) {
@@ -53,4 +47,9 @@ export function calculateFixedZoom(mode: ZoomMode, geometry: TargetGeometry, can
 
   // Clamp zoom to allowed range
   return Math.max(ZOOM_LIMITS.MIN, Math.min(ZOOM_LIMITS.MAX, zoom));
+}
+
+function outerRadius(radii: TargetGeometry['ringRadii']) {
+  const values = Object.values(radii);
+  return values.length ? Math.max(...values) : undefined;
 }
