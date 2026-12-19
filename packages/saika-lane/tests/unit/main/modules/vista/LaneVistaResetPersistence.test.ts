@@ -71,7 +71,7 @@ function fixture() {
       readShotContexts: () => new Map(),
       interruptions: { get: () => null },
       shootOffs: { getState: () => null },
-      readShootOffSeries: () => new Map(),
+      shootOffShots: { iterationsByShot: () => new Map() },
     });
   const blockEpochWrite = (): (() => void) => {
     database!.exec(`CREATE TRIGGER fail_reset_epoch BEFORE INSERT ON session_reset_epochs
