@@ -8,18 +8,11 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { checkDayReview } from '../src/records/replay/score-replay-day.mjs';
 
+import { dayWindow, dayReview } from './support/replay-plan.mjs';
+
 test('an archived deferral is tied to its next-day credentials and score source', () => {
   const id = randomUUID;
-  const window = {
-    interruptedAt: '2026-01-01T15:00:00Z',
-    decisionId: id(),
-    grantId: id(),
-    appointmentId: id(),
-    appointmentGeneration: '1',
-    manifestDigest: digest(['rules']),
-    manifestId: id(),
-    principalId: id(),
-  };
+  const window = dayWindow();
   const paper = {
     workspaceId: id(),
     runId: id(),
@@ -28,36 +21,7 @@ test('an archived deferral is tied to its next-day credentials and score source'
     sheet: { sourceId: id(), digest: digest(['sheet']), meetId: id() },
     window,
   };
-  const review = {
-    mode: 'CONTINUE',
-    oldRunId: paper.runId,
-    planId: paper.planId,
-    source: paper.sheet,
-    manifestId: window.manifestId,
-    grant: {
-      workspaceId: paper.workspaceId,
-      meetId: paper.sheet.meetId,
-      grantId: window.grantId,
-      state: 'ACTIVE',
-      principalId: window.principalId,
-      permission: 'schedule-organizer',
-      validFrom: '2026-01-01T00:00:00Z',
-      validUntil: '2026-01-06T00:00:00Z',
-      requiredUntil: '2026-01-04T16:00:00Z',
-      plannedEnd: '2026-01-03T16:00:00Z',
-      postponement: {
-        decisionId: window.decisionId,
-        appointmentId: window.appointmentId,
-        appointmentGeneration: '1',
-        appointmentCheckedAt: '2026-01-02T10:00:00Z',
-        postponedUntil: '2026-01-02T09:00:00Z',
-        issuedManifestDigest: window.manifestDigest,
-        currentManifestDigest: window.manifestDigest,
-        revisedTimetableDigest: digest(['day2']),
-        suppliedDigest: digest(['day2']),
-      },
-    },
-  };
+  const review = dayReview(paper);
   assert.equal(checkDayReview(paper, review).mode, 'CONTINUE');
   for (const alter of [
     (v) => {
