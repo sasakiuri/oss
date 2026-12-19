@@ -8,15 +8,13 @@ import { errorMessage } from '@/shared/errors/errorMessage';
 
 /** Restores the saved user preferences into the preferences store on mount. */
 export function useSavedSettingsRestore(): void {
-  useEffect(() => {
-    const loadSavedSettings = async () => {
-      try {
-        usePreferencesStore.getState().applyUserPreferences(await settingsService.getUserPreferences());
-      } catch (error) {
-        logRendererError('settings-restore-error', `Failed to load user preferences: ${errorMessage(error)}`);
-      }
-    };
-
-    loadSavedSettings();
-  }, []);
+  useEffect(
+    () =>
+      usePreferencesStore
+        .getState()
+        .restoreUserPreferences(settingsService.getUserPreferences, (error) =>
+          logRendererError('settings-restore-error', `Failed to load user preferences: ${errorMessage(error)}`),
+        ),
+    [],
+  );
 }

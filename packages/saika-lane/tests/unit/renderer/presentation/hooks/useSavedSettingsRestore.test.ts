@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSavedSettingsRestore } from '@/renderer/presentation/hooks/useSavedSettingsRestore';
@@ -21,6 +21,43 @@ describe('useSavedSettingsRestore', () => {
     vi.clearAllMocks();
     useSessionStore.getState().resetSession();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
+  });
+
+  function pendingRead() {
+    let resolve!: (prefs: { laneNumber: number; audioVolume: number; competitionTypeId?: string }) => void;
+    let reject!: (reason: Error) => void;
+    mockGetUserPreferences.mockReturnValueOnce(
+      new Promise((ok, fail) => {
+        resolve = ok;
+        reject = fail;
+      }),
+    );
+    return { resolve, reject };
+  }
+
+  it.each(['resolve', 'reject'])('ignores an earlier mount after a newer restore succeeds (%s)', async (outcome) => {
+    useLogStore.getState().clearEntries();
+    const old = pendingRead();
+    const { unmount } = renderHook(() => useSavedSettingsRestore());
+    unmount();
+    mockGetUserPreferences.mockResolvedValueOnce({ laneNumber: 3, audioVolume: 75 });
+    renderHook(() => useSavedSettingsRestore());
+    await waitFor(() => expect(usePreferencesStore.getState().laneNumber).toBe(3));
+    await act(async () => {
+      if (outcome === 'resolve') old.resolve({ laneNumber: 8, audioVolume: 90 });
+      else old.reject(new Error('stale read'));
+    });
+    expect(usePreferencesStore.getState()).toMatchObject({ laneNumber: 3, audioVolume: 75 });
+    expect(useLogStore.getState().entries).toHaveLength(0);
+  });
+
+  it('restores only untouched preferences when settings were saved during the read', async () => {
+    const load = pendingRead();
+    renderHook(() => useSavedSettingsRestore());
+    // A successful save can explicitly choose the initial lane number.
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1, audioVolume: 24 });
+    await act(async () => load.resolve({ laneNumber: 12, audioVolume: 50, competitionTypeId: 'P25' }));
+    expect(usePreferencesStore.getState()).toMatchObject({ laneNumber: 1, audioVolume: 24, competitionTypeId: 'P25' });
   });
 
   it('does not overwrite the hydrated discipline with a saved preference', async () => {

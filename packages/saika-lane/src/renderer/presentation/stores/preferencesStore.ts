@@ -12,22 +12,52 @@ interface PreferencesState {
   competitionTypeId: string | null;
 }
 
+type SavedPreferences = Pick<UserPreferencesDto, keyof PreferencesState>;
+
 interface PreferencesActions {
   /** Applies the given saved preferences; an empty competition type means none is saved. */
-  applyUserPreferences: (
-    preferences: Pick<UserPreferencesDto, 'laneNumber' | 'audioVolume' | 'competitionTypeId'>,
-  ) => void;
+  applyUserPreferences: (preferences: SavedPreferences) => void;
+  restoreUserPreferences: (load: () => Promise<SavedPreferences>, onError: (error: unknown) => void) => () => void;
 }
 
-export const usePreferencesStore = create<PreferencesState & PreferencesActions>((set) => ({
-  laneNumber: 1,
-  audioVolume: 50,
-  competitionTypeId: null,
+function preferenceValues({ laneNumber, audioVolume, competitionTypeId }: SavedPreferences): Partial<PreferencesState> {
+  return {
+    ...(laneNumber !== undefined ? { laneNumber } : {}),
+    ...(audioVolume !== undefined ? { audioVolume: Math.max(0, Math.min(100, Math.round(audioVolume))) } : {}),
+    ...(competitionTypeId !== undefined ? { competitionTypeId: competitionTypeId || null } : {}),
+  };
+}
 
-  applyUserPreferences: ({ laneNumber, audioVolume, competitionTypeId }) =>
-    set({
-      ...(laneNumber !== undefined ? { laneNumber } : {}),
-      ...(audioVolume !== undefined ? { audioVolume: Math.max(0, Math.min(100, Math.round(audioVolume))) } : {}),
-      ...(competitionTypeId !== undefined ? { competitionTypeId: competitionTypeId || null } : {}),
-    }),
-}));
+export const usePreferencesStore = create<PreferencesState & PreferencesActions>((set) => {
+  // Even saving the current value takes precedence over an older startup read.
+  let savedDuringRestore: Partial<PreferencesState> | undefined;
+  return {
+    laneNumber: 1,
+    audioVolume: 50,
+    competitionTypeId: null,
+    applyUserPreferences: (preferences) => {
+      const values = preferenceValues(preferences);
+      if (savedDuringRestore) Object.assign(savedDuringRestore, values);
+      set(values);
+    },
+    restoreUserPreferences: (load, onError) => {
+      const saved: Partial<PreferencesState> = {};
+      savedDuringRestore = saved;
+      function cancel() {
+        if (savedDuringRestore === saved) savedDuringRestore = undefined;
+      }
+      async function restore() {
+        try {
+          const preferences = await load();
+          if (savedDuringRestore === saved) set({ ...preferenceValues(preferences), ...saved });
+        } catch (error) {
+          if (savedDuringRestore === saved) onError(error);
+        } finally {
+          cancel();
+        }
+      }
+      void restore();
+      return cancel;
+    },
+  };
+});
