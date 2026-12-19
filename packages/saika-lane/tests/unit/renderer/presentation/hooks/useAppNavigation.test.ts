@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAppNavigation } from '@/renderer/presentation/hooks/useAppNavigation';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import type { StartupStateDto } from '@/shared/ipc/contracts';
+import type { CompetitionStateDto, StartupStateDto } from '@/shared/ipc/contracts';
 
 import { createMockElectronAPI } from '../../../../helpers/mockElectronAPI';
 
@@ -18,7 +18,7 @@ const ready: StartupStateDto = {
   canFinish: true,
 };
 let api: ReturnType<typeof createMockElectronAPI>;
-const data = <T>(value: T) => ({ success: true, data: value });
+const data = <T>(value: T) => ({ success: true as const, data: value });
 const competition = {
   id: 'saved',
   sessionId: 'session',
@@ -27,6 +27,7 @@ const competition = {
   currentSeriesIndex: 0,
   currentStageName: 'Match',
   scored: true,
+  seriesShotCount: 10,
   shotsPerSeries: 10,
   acc: 'RING',
   athleteTargetControl: null,
@@ -38,21 +39,28 @@ const competition = {
     unlimitedSightingShots: false,
     restartHold: true,
   },
-  timer: { remainingSeconds: 4000, totalSeconds: 4500, isExpired: false },
-};
+  timer: { remainingSeconds: 4000, totalSeconds: 4500, formattedRemaining: '66:40', isExpired: false },
+} satisfies CompetitionStateDto;
 
 beforeEach(() => {
   vi.useFakeTimers();
   useSessionStore.getState().resetSession();
   useCompetitionStore.getState().resetCompetition();
   api = createMockElectronAPI();
-  window.electronAPI = api as unknown as typeof window.electronAPI;
+  window.electronAPI = api;
   api.startup.getStartupState.mockResolvedValue(data(ready));
   api.startup.retryStartup.mockResolvedValue(data(ready));
   api.competition.getCompetitionState.mockResolvedValue(data(competition));
-  api.session.getShotHistory.mockResolvedValue(data({ shots: [], nullifiedExtras: [] }));
+  api.session.getShotHistory.mockResolvedValue(data({ sessionId: 'session', shots: [], nullifiedExtras: [] }));
   api.session.getSessionScore.mockResolvedValue(
-    data({ discipline: 'AIR_RIFLE_10M', mode: 'MATCH', totalScore: 1000, seriesScores: [1000] }),
+    data({
+      sessionId: 'session',
+      shotCount: 10,
+      discipline: 'AIR_RIFLE_10M',
+      mode: 'MATCH',
+      totalScore: 1000,
+      seriesScores: [1000],
+    }),
   );
 });
 afterEach(() => vi.useRealTimers());
@@ -99,7 +107,7 @@ it("restores the session mode main records the next shot in, also during an offi
 });
 
 it('waits for main readiness even after two seconds', async () => {
-  let resolve!: (value: unknown) => void;
+  let resolve!: (value: Awaited<ReturnType<typeof api.startup.getStartupState>>) => void;
   api.startup.getStartupState.mockImplementation(
     () =>
       new Promise((done) => {
@@ -133,8 +141,8 @@ it.each([false, true])(
 
 it('subscribes before queries and re-queries once when a competition state races hydration', async () => {
   let competitionStateChanged!: () => void;
-  api.on.competitionStateChanged.mockImplementation((listener: () => void) => {
-    competitionStateChanged = listener;
+  api.on.competitionStateChanged.mockImplementation((listener) => {
+    competitionStateChanged = () => listener(competition);
     return vi.fn();
   });
   api.competition.getCompetitionState
@@ -142,14 +150,14 @@ it('subscribes before queries and re-queries once when a competition state races
       competitionStateChanged();
       return data(competition);
     })
-    .mockResolvedValue(data({ ...competition, phase: 'STAGE_COMPLETE' }));
+    .mockResolvedValue(data({ ...competition, phase: 'STAGE_ENTERED' }));
   const { result } = renderHook(() => useAppNavigation());
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2000);
   });
   expect(result.current.screen).toBe('main');
   expect(api.competition.getCompetitionState).toHaveBeenCalledTimes(2);
-  expect(useCompetitionStore.getState().phase).toBe('STAGE_COMPLETE');
+  expect(useCompetitionStore.getState().phase).toBe('STAGE_ENTERED');
   expect(api.on.competitionStateChanged.mock.invocationCallOrder[0]).toBeLessThan(
     api.startup.getStartupState.mock.invocationCallOrder[0]!,
   );
