@@ -51,6 +51,13 @@ describe('Rule Pack compatibility', () => {
     },
   );
 
+  it('freezes descendants of an already frozen pack and course', () => {
+    const pack = Object.freeze(structuredClone(ISSF_2026_AR60));
+    Object.freeze(pack.capabilities.courseOfFire);
+    expect(defineRulePack(pack)).toBe(pack);
+    expectDeeplyFrozen(pack);
+  });
+
   it('preserves the existing definition import path', () => {
     expect(defineFromLegacyPath).toBe(defineRulePack);
   });
