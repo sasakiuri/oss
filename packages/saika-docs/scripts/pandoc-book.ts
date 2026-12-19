@@ -8,6 +8,7 @@ import { bookAnchors } from '../src/entities/document/book-anchors';
 import { codeMeta, diagramFormats } from '../src/entities/document/code-meta';
 import { resolveDocLink, siteLinkUrl } from '../src/entities/document/links';
 import { markdownParser } from '../src/entities/document/parse';
+import { readServerEnv } from '../src/shared/config/env';
 
 import { diagramAssetStem } from './lib/artifact.mjs';
 import { readDocumentCatalog } from './lib/document-catalog';
@@ -15,6 +16,7 @@ import { readDocumentCatalog } from './lib/document-catalog';
 const directory = 'dist/docs';
 await mkdir(`${directory}/diagrams`, { recursive: true });
 const documents = await readDocumentCatalog();
+const { DOCS_SOURCE_REF } = readServerEnv();
 const anchors = bookAnchors(documents.map((doc) => doc.href));
 const processor = markdownParser().use(remarkStringify);
 const chapters: string[] = [];
@@ -34,9 +36,11 @@ for (const document of documents) {
       node.children.push({ type: 'html', value: ` {#${anchors.heading(prefix, headings.next().value!.id)}}` });
     }
     if (node.type === 'link' || node.type === 'definition') {
-      const url = siteLinkUrl(resolveDocLink(node.url, document.sourcePath), document.href);
+      const resolved = resolveDocLink(node.url, document.sourcePath, DOCS_SOURCE_REF);
+      const url = siteLinkUrl(resolved, document.href);
       const target = url && anchors.link(url.pathname, url.hash);
       if (target) node.url = target;
+      else if (!url) node.url = resolved;
     }
   });
   chapters.push(`[]{#${prefix}}\n\n${processor.stringify(tree)}`);
