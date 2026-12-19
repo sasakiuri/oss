@@ -10,6 +10,7 @@ import type {
   FinalControlLaneSnapshotDto,
 } from '@/shared/ipc/contracts';
 
+import { pendingRetirement, retireAtCheckpoint } from '@/renderer/services/finalRetirement';
 import { laneName } from '../shared/lanes/laneLabels';
 
 type FinalResolution = 'CLEAR_LOWEST' | 'COUNTBACK' | 'FINAL_START_NUMBER' | 'SHOOT_OFF' | 'JURY_DECISION';
@@ -91,8 +92,7 @@ export function useFinalControl(
   });
   const assessment = checkpoint.data?.assessment ?? null;
   const decisions = checkpoint.data?.decisions ?? noDecisions;
-  const pendingDecision =
-    [...decisions].reverse().find((decision) => !decision.voided && !decision.commandCompleted) ?? null;
+  const pendingDecision = pendingRetirement(decisions);
   const canDecide = assessment?.status === 'READY' || assessment?.status === 'TIE';
 
   /**
@@ -102,20 +102,17 @@ export function useFinalControl(
   const retire = ({ officialName, statement }: FinalControlEntry, onSaved: () => void) =>
     run(async () => {
       try {
-        let decision = pendingDecision;
-        if (!decision) {
+        await retireAtCheckpoint(pendingDecision, officialName, finalControlService, (name) => {
           if (!canDecide || !selectedLaneId) throw new Error('No Final checkpoint is ready');
-          const recorded = await finalControlService.recordDecision({
+          return finalControlService.recordDecision({
             ...input,
             ...(eventId ? { eventId } : {}),
             selectedLaneId,
             resolution,
             ...(statement.trim() ? { resolutionStatement: statement.trim() } : {}),
-            officialName: officialName.trim(),
+            officialName: name,
           });
-          decision = unwrap(recorded);
-        }
-        unwrap(await finalControlService.retire({ decisionId: decision.id, officialName: officialName.trim() }));
+        });
         onSaved();
         await checkpoint.reload();
       } catch (caught) {
