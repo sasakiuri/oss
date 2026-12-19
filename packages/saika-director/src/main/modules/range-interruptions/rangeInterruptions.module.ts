@@ -47,7 +47,7 @@ export const rangeInterruptionsModule = defineModule({
       executionRepository,
       settlementRepository,
     );
-    const commandService = new RangeInterruptionCommandService(rangeInterruptionRepository, service, {
+    const commandService = new RangeInterruptionCommandService(service, {
       lane: (input) => commandBus.execute(LaneInterruptionCommandToken, input),
       range: (input) => commandBus.execute(RangeInterruptionCommandToken, input),
     });
