@@ -26,8 +26,7 @@ const fields = { name: 'Cup', venue: 'Tokyo', date: '2026-03-01' };
 const actions = {
   loadChampionships: vi.fn(),
   loadChampionshipDetail: vi.fn(),
-  loadParticipants: vi.fn(),
-  loadFiringPointAssignments: vi.fn(),
+  loadEventRoster: vi.fn(),
   saveParticipants: vi.fn(),
   saveFiringPointAssignments: vi.fn(),
   setSelectedEventId: vi.fn(),
@@ -120,8 +119,7 @@ describe('useChampionshipScreenCommands', () => {
 
     it('reads the championship after an added event', async () => {
       vi.mocked(championshipService.createEvent).mockResolvedValue(ok('event-new'));
-      actions.loadParticipants.mockResolvedValue(ok({ participants: [] }));
-      actions.loadFiringPointAssignments.mockResolvedValue(ok({ assignments: [] }));
+      actions.loadEventRoster.mockResolvedValue([ok({ participants: [] }), ok({ assignments: [] })]);
       const commands = renderCommands();
 
       await act(() => commands.current.submitNewEvent({ name: 'BR60S', eventType: 'BR60S' }));

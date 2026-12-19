@@ -19,8 +19,7 @@ type ChampionshipScreenActions = Pick<
   ReturnType<typeof useChampionshipActions>,
   | 'loadChampionships'
   | 'loadChampionshipDetail'
-  | 'loadParticipants'
-  | 'loadFiringPointAssignments'
+  | 'loadEventRoster'
   | 'saveParticipants'
   | 'saveFiringPointAssignments'
   | 'setSelectedEventId'
@@ -102,8 +101,7 @@ export function useChampionshipScreenCommands({
   const {
     loadChampionships,
     loadChampionshipDetail,
-    loadParticipants,
-    loadFiringPointAssignments,
+    loadEventRoster,
     saveParticipants,
     saveFiringPointAssignments,
     setSelectedEventId,
@@ -179,10 +177,7 @@ export function useChampionshipScreenCommands({
   const loadEventEntries = useCallback(
     async (eventId: string) => {
       try {
-        const [participantsLoaded, assignmentsLoaded] = await Promise.all([
-          loadParticipants(eventId),
-          loadFiringPointAssignments(eventId),
-        ]);
+        const [participantsLoaded, assignmentsLoaded] = await loadEventRoster(eventId);
         unwrap(participantsLoaded);
         unwrap(assignmentsLoaded);
         return null;
@@ -190,7 +185,7 @@ export function useChampionshipScreenCommands({
         return error instanceof Error ? error.message : String(error);
       }
     },
-    [loadParticipants, loadFiringPointAssignments],
+    [loadEventRoster],
   );
 
   const openEvent = useCallback(

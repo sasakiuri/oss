@@ -22,8 +22,7 @@ export function useChampionshipAssignment() {
   const {
     loadChampionships,
     loadChampionshipDetail,
-    loadParticipants,
-    loadFiringPointAssignments,
+    loadEventRoster,
     setSelectedChampionship,
     setSelectedEventId,
     setParticipants,
@@ -84,24 +83,14 @@ export function useChampionshipAssignment() {
 
       setLoadingSelection(true);
       try {
-        const [participantResponse, assignmentResponse] = await Promise.all([
-          loadParticipants(eventId),
-          loadFiringPointAssignments(eventId),
-        ]);
+        const [participantResponse, assignmentResponse] = await loadEventRoster(eventId);
         if (!participantResponse.success) addNotification('error', participantResponse.error.message);
         if (!assignmentResponse.success) addNotification('error', assignmentResponse.error.message);
       } finally {
         setLoadingSelection(false);
       }
     },
-    [
-      addNotification,
-      loadFiringPointAssignments,
-      loadParticipants,
-      setFiringPointAssignments,
-      setParticipants,
-      setSelectedEventId,
-    ],
+    [addNotification, loadEventRoster, setFiringPointAssignments, setParticipants, setSelectedEventId],
   );
 
   return {
