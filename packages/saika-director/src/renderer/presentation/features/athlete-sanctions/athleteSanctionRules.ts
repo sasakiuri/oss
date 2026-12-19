@@ -1,3 +1,4 @@
+import { sanctionRules, sanctionAuthorities } from '@/shared/sanctionRules';
 import { normalizeIssfId } from '@/shared/utils/issfId';
 import type { AthleteSanctionWorkspaceDto } from '@/shared/ipc/contracts';
 
@@ -46,9 +47,6 @@ export function sanctionAuthority(
   code: ClassificationCode,
   dsqBasis: DsqBasis,
 ): { basis: AuthorityBasis; role: OfficialRole } {
-  if (code === 'AD_DSQ') return { basis: 'ANTI_DOPING_DECISION', role: 'ANTI_DOPING_AUTHORITY' };
-  if (code === 'DQB') return { basis: 'JURY_MAJORITY', role: 'JURY_MEMBER' };
-  return dsqBasis === 'POST_COMPETITION_CHECK'
-    ? { basis: dsqBasis, role: 'EQUIPMENT_CONTROL_JURY' }
-    : { basis: dsqBasis, role: 'JURY_MEMBER' };
+  const basis = code === 'DSQ' ? dsqBasis : sanctionRules[code].bases[0];
+  return { basis, role: sanctionAuthorities[basis].role };
 }
