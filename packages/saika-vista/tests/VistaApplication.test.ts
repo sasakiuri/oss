@@ -819,6 +819,47 @@ it('ignores a snapshot response that arrives after its source was disconnected',
   }
 });
 
+it('finishes a pending display delivery before registering a new connection to the same display PC', async () => {
+  const controller = await start();
+  const display = await start();
+  const { peers } = stopScheduling(controller);
+  stopScheduling(display);
+  const endpoint = display.view().endpoints.find((value) => value.includes('127.0.0.1'))!;
+  const secret = display.view().pairingSecret;
+  await controller.command({ type: 'connectPeer', endpoint, secret });
+  const node = controller.view().peers[0]!.node!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let entered!: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const request = vi
+    .spyOn(peers, 'request')
+    .mockImplementationOnce(async () => {
+      entered();
+      await gate;
+      throw new Error('Previous connection failed');
+    })
+    .mockResolvedValueOnce(node);
+  const pending = peers.sync(display.identity.sourceId);
+  await started;
+  const pairing = peers.connect(endpoint, secret);
+  // Identifying the display can proceed. Registration must wait for the in-flight push.
+  await Promise.resolve();
+  try {
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1]?.[1]).toBe('GET');
+  } finally {
+    release();
+    await Promise.all([pending, pairing]);
+  }
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(controller.view().peers[0]?.error).toBeNull();
+});
+
 it('does not resurrect a removed remote screen when an earlier poll finishes late', async () => {
   const controller = await start();
   const display = await start();
