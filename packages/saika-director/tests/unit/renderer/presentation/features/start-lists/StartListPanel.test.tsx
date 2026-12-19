@@ -113,6 +113,27 @@ describe('StartListPanel', () => {
     expect(screen.queryByRole('combobox', { name: 'Stored Start List version' })).not.toBeInTheDocument();
   });
 
+  it('shows Start List options in their filing order', async () => {
+    await renderWith([
+      startList({ listKind: 'FINAL', status: 'APPROVED', contentApproval: entry('CONTENT_APPROVED') }),
+    ]);
+    const options = (name: string) =>
+      Array.from(screen.getByLabelText<HTMLSelectElement>(name).options, (o) => o.value);
+    expect(options('List kind')).toEqual(['PRE_EVENT_TRAINING', 'ELIMINATION', 'QUALIFICATION', 'FINAL', 'OTHER']);
+    expect(options('Discipline')).toEqual(['RIFLE_PISTOL', 'SHOTGUN', 'OTHER']);
+    expect(options('Distribution')).toEqual(['PRINTED', 'PAPERLESS']);
+    expect(options('Acting role')).toEqual([
+      'TECHNICAL_DELEGATE',
+      'RTS_JURY',
+      'RTS_OFFICER',
+      'ORGANIZING_COMMITTEE',
+      'OTHER',
+    ]);
+    expect(options('Final release basis · ISSF 6.8.12')).toEqual(['PROTESTS_CLEARED', 'NO_QUALIFICATION_IMPACT']);
+    expect(screen.getByRole('option', { name: 'Protests affecting qualification cleared' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Open protest cannot affect Final qualification' })).toBeVisible();
+  });
+
   it('defaults the list kind from the round and the times from the clock', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 8, 8, 9, 30, 15));

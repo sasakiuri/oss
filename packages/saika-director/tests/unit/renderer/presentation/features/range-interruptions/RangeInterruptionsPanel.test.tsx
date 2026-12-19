@@ -297,6 +297,17 @@ describe('RangeInterruptionsPanel', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Open record' }));
+    const cause = screen.getByLabelText<HTMLSelectElement>('Cause');
+    expect(Array.from(cause.options, (option) => [option.value, option.text])).toEqual([
+      ['ATHLETE_NON_FAULT', 'Athlete interruption — no fault'],
+      ['ALL_TARGET_FAILURE', 'All targets failed'],
+      ['SINGLE_TARGET_FAILURE', 'Single target failed'],
+      ['FIRING_POINT_MOVE', 'Moved to another firing point'],
+      ['OTHER', 'Other / manual review'],
+    ]);
+    fireEvent.change(cause, { target: { value: 'SINGLE_TARGET_FAILURE' } });
+    expect(screen.getByText('ISSF 6.10.9.2')).toBeVisible();
+    fireEvent.change(cause, { target: { value: 'ATHLETE_NON_FAULT' } });
     fireEvent.change(screen.getByLabelText('Summary'), { target: { value: 'Target carrier interruption' } });
     fireEvent.change(screen.getByLabelText('Observed facts'), { target: { value: 'Carrier stopped.' } });
     fireEvent.change(screen.getByLabelText('Opened by'), { target: { value: 'Officer B' } });
@@ -684,6 +695,17 @@ describe('RangeInterruptionsPanel', () => {
     expect(await screen.findByText('The event is already linked')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open record' }));
+    const cause = screen.getByLabelText<HTMLSelectElement>('Cause');
+    expect(Array.from(cause.options, (option) => [option.value, option.text])).toEqual([
+      ['ATHLETE_NON_FAULT', 'Athlete interruption — no fault'],
+      ['ALL_TARGET_FAILURE', 'All targets failed'],
+      ['SINGLE_TARGET_FAILURE', 'Single target failed'],
+      ['FIRING_POINT_MOVE', 'Moved to another firing point'],
+      ['OTHER', 'Other / manual review'],
+    ]);
+    fireEvent.change(cause, { target: { value: 'SINGLE_TARGET_FAILURE' } });
+    expect(screen.getByText('ISSF 6.10.9.2')).toBeVisible();
+    fireEvent.change(cause, { target: { value: 'ATHLETE_NON_FAULT' } });
     fireEvent.change(screen.getByLabelText('Summary'), { target: { value: 'Target carrier interruption' } });
     fireEvent.change(screen.getByLabelText('Observed facts'), { target: { value: 'Carrier stopped.' } });
     fireEvent.change(screen.getByLabelText('Opened by'), { target: { value: 'Officer B' } });
