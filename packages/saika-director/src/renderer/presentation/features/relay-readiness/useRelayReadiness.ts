@@ -32,7 +32,7 @@ export function useRelayReadiness(
   const [error, setError] = useState<string | null>(null);
   const laneIds = useMemo(() => lanes.map((lane) => lane.laneId), [lanes]);
 
-  const readiness = useScopedQuery(competitionId, {
+  const readiness = useScopedQuery(JSON.stringify([competitionId, relayNumber, phase, laneIds]), {
     fetch: async () => {
       const [assessed, settings] = await Promise.all([
         relayReadinessService.assess({ competitionId, relayNumber, phase, laneIds }),
@@ -41,7 +41,7 @@ export function useRelayReadiness(
       return { settings: unwrap(settings), assessed };
     },
     setError,
-    refreshSignal: JSON.stringify([relayNumber, phase, laneIds, refreshSignal]),
+    refreshSignal,
     onData: ({ settings, assessed }) => {
       setMode(settings.mode);
       if (assessed.success) setAssessment(assessed.data);
