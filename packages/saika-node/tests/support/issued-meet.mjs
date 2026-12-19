@@ -50,7 +50,7 @@ const correctedD = { totalX10: 965, innerTens: 6, seriesTotalsX10: [480, 485] };
  * final rounds, and an eligibility policy that rules on withdrawals from the first of them.
  * @param {{ scope: any, manifestId: string }} office
  */
-function composeEdition({ scope, manifestId }) {
+function composeEdition({ scope, manifestId }, posting) {
   const meetId = scope.meetId;
   const ids = {
     nodeId: randomUUID(),
@@ -184,6 +184,33 @@ function composeEdition({ scope, manifestId }) {
     noticePolicies: [noticePolicy],
     publicationPolicies: [finals],
   });
+  if (posting) {
+    const window = {
+      ...deadline,
+      policyId: randomUUID(),
+      trigger: 'OFFICIAL_POSTING',
+      durationSeconds: '60',
+      fixedAt: null,
+      ruleRefs: [rankingClause],
+    };
+    const notice = {
+      policyId: randomUUID(),
+      purpose: 'OFFICIAL_POSTING',
+      allowedChannels: ['OFFICIAL_BOARD'],
+      deadlinePolicyId: window.policyId,
+      ruleRefs: [rankingClause],
+    };
+    const { archivedSelection: _selection, ...common } = finals;
+    bundle.deadlinePolicies.push(window);
+    bundle.noticePolicies.push(notice);
+    bundle.publicationPolicies.push({
+      ...common,
+      policyId: randomUUID(),
+      purpose: 'PRELIMINARY_RESULTS',
+      ruleRefs: [rankingClause],
+      postingNoticePolicyId: notice.policyId,
+    });
+  }
   seal(bundle, 'bundleDigest');
   const { manifest } = example('ConfirmRuleManifest');
   Object.assign(manifest, {
@@ -252,13 +279,13 @@ const fingerprint = () => randomBytes(32).toString('hex').toUpperCase().match(/.
  * Opens an office with a registered venue, adopted procedures and receipt coverage.
  * @param {import('node:test').TestContext} t
  */
-export function resultOffice(t) {
+export function resultOffice(t, { posting = false } = {}) {
   /** @type {ReturnType<typeof composeEdition>} */
   let edition;
   let grantsFile = '';
   const office = procedureOffice(t, {
     config: (opened) => {
-      edition = composeEdition(opened);
+      edition = composeEdition(opened, posting);
       // The enrollment register is read when a result official submits; its lock file sits beside it.
       grantsFile = join(testDirectory(t, 'issued-meet-grants'), 'grants.json');
       return {
@@ -322,7 +349,11 @@ export function resultOffice(t) {
   // publishes.
   const venueOfficial = office.appoint({ eligibleFunctions: ['SubmitVenueResult'] });
   const deskClerk = office.appoint({ role: 'CLERK', eligibleFunctions: ['ConfirmReceiptCoverage'] });
-  const certifier = office.appoint({ eligibleFunctions: ['CertifyFinalResults'] });
+  const certifier = office.appoint({
+    eligibleFunctions: posting
+      ? ['IssuePreliminaryResults', 'RecordOfficialPosting', 'CertifyFinalResults']
+      : ['CertifyFinalResults'],
+  });
 
   // The receiving desk confirms that no filing is outstanding for the qualification round.
   const coverageFacts = {
@@ -480,9 +511,9 @@ export function resultOffice(t) {
     };
   }
 
-  /** Reserves a FINAL_RESULTS candidate, waits for its rendering, approves it and certifies it. */
-  async function certify() {
-    const { dependencyRevision } = office.store.candidates.input(preparer, scopeId, 'FINAL_RESULTS', coverageId);
+  /** @param {'PRELIMINARY_RESULTS' | 'FINAL_RESULTS'} purpose */
+  async function approveCandidate(purpose) {
+    const { dependencyRevision } = office.store.candidates.input(preparer, scopeId, purpose, coverageId);
     const candidateId = randomUUID(),
       publicationId = randomUUID();
     const job = office.submit(
@@ -490,7 +521,7 @@ export function resultOffice(t) {
       'CreateResultCandidate',
       {
         scopeId,
-        purpose: 'FINAL_RESULTS',
+        purpose,
         expectedDependencyRevision: dependencyRevision,
         caseCoverageId: coverageId,
         plannedPublicationId: publicationId,
@@ -506,6 +537,17 @@ export function resultOffice(t) {
     const candidate = office.read(reviewer, 'result-candidates', candidateId);
     office.submit(reviewer, 'ApproveCandidate', { candidateId, candidateDigest: candidate.candidateDigest });
 
+    return { candidateId, publicationId, candidate, artifact: candidate.artifacts[0] };
+  }
+
+  /** Prepare one signed statement and approval that the publisher can retry unchanged.
+   * @param {Awaited<ReturnType<typeof approveCandidate>>} approved
+   */
+  function prepareIssue(approved) {
+    const { candidateId, publicationId, candidate } = approved;
+    const operation =
+      candidate.publicationPurpose === 'PRELIMINARY_RESULTS' ? 'IssuePreliminaryResults' : 'CertifyFinalResults';
+    const format = resultIssueFormats[operation];
     // The certifying jury member signs an original; the statement names it and the candidate.
     const signed = upload(publisher.principalId, Buffer.from('Signed certification ' + candidateId));
     const verifierAttestations = [
@@ -520,7 +562,7 @@ export function resultOffice(t) {
     const statement = upload(
       publisher.principalId,
       json({ scopeId, candidateId, candidateDigest: candidate.candidateDigest, verifierAttestations }),
-      resultIssueFormats.CertifyFinalResults.mediaType,
+      format.mediaType,
       authorityEvidenceId,
     );
     const payload = {
@@ -537,7 +579,7 @@ export function resultOffice(t) {
       meetId,
       principalId: publisher.principalId,
       authorityId: randomUUID(),
-      operation: 'CertifyFinalResults',
+      operation,
       payloadDigest: digest(payload),
       validFrom,
       validUntil,
@@ -546,9 +588,18 @@ export function resultOffice(t) {
       evidenceRefs: [{ kind: 'DOCUMENT', digest: statement }],
       verifierAttestations,
     });
-    office.submit(publisher, 'CertifyFinalResults', payload, publicationId);
-    const receipt = office.read(publisher, 'final-certifications', publicationId);
-    return { publicationId, candidateId, candidate, receipt, artifact: candidate.artifacts[0] };
+    return {
+      refusal: () => office.refusal(publisher, operation, payload, publicationId),
+      issue() {
+        office.submit(publisher, operation, payload, publicationId);
+        const receipt = office.read(publisher, format.kind, publicationId);
+        return { ...approved, receipt };
+      },
+    };
+  }
+
+  async function certify() {
+    return prepareIssue(await approveCandidate('FINAL_RESULTS')).issue();
   }
 
   async function publishFirst() {
@@ -582,6 +633,11 @@ export function resultOffice(t) {
     upload,
     publishFirst,
     publishCorrection,
+    submitVenueEdition,
+    approveCandidate,
+    prepareIssue,
+    publisher,
+    certifier,
   };
 }
 
