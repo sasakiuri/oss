@@ -12,12 +12,8 @@ export interface DomainEvent {
   readonly aggregateId: string;
 }
 
-/** Union of all registered events */
-export type AnyDomainEvent = EventRegistry[keyof EventRegistry];
-
-export type EventName = keyof EventRegistry & string;
-
-/** Mapped type for event name → event type lookup */
-export type EventMap = {
-  [E in AnyDomainEvent as E['type']]: E;
-};
+/** A registry entry must be a domain event whose type matches its subscription name. */
+type CheckedRegistry<T extends { [Name in keyof T]: DomainEvent & { readonly type: Name } }> = T;
+export type EventMap = CheckedRegistry<EventRegistry>;
+export type EventName = keyof EventMap & string;
+export type AnyDomainEvent = EventMap[EventName];
