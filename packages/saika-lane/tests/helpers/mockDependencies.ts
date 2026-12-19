@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { Contract, ProcedureMap, InferHandlers } from '@sasakiuri/saika-ipc';
 import { vi } from 'vitest';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
@@ -47,6 +48,16 @@ export function createMockIpcRouter(): IpcRouter {
   return {
     register: vi.fn(),
   } as unknown as IpcRouter;
+}
+
+/** Recover the registration by its contract identity, independent of module registration order. */
+export function registeredHandlers<C extends Contract<string, ProcedureMap>>(
+  router: IpcRouter,
+  contract: C,
+): InferHandlers<C> {
+  const calls = vi.mocked(router.register).mock.calls.filter(([registered]) => registered === contract);
+  if (calls.length !== 1) throw new Error(`Expected one registration for ${contract.namespace}, got ${calls.length}`);
+  return calls[0]![1] as InferHandlers<C>;
 }
 
 export function createMockMqttClient(): IMqttClientService {
