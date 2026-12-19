@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { VistaSourceHistory } from '@/main/modules/vista/application/VistaSourceHistory';
+import { describe, expect, it, vi } from 'vitest';
 import { migration088VistaRankingScopes } from '@/main/infrastructure/database/migrations/088_vista_ranking_scopes';
 import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
 import { DirectorVistaSource } from '@/main/modules/vista/application/DirectorVistaSource';
@@ -86,7 +87,16 @@ describe('Director Vista source', () => {
     snapshot.competitions[0]!.finishedAt = publishedAt;
     vista.source.observe(snapshot);
     const finishedRelay = await vista.source.snapshot(relayId);
+    const links = vi.spyOn(VistaSourceHistory.prototype, 'resultLinks');
+    const observations = vi.spyOn(VistaSourceHistory.prototype, 'observations');
+    const operations = vi.spyOn(VistaSourceHistory.prototype, 'operations');
     const finishedEvent = await vista.source.snapshot(eventSubjectId);
+    expect(links).toHaveBeenCalledTimes(1);
+    expect(observations).toHaveBeenCalledTimes(1);
+    expect(operations).toHaveBeenCalledTimes(1);
+    links.mockRestore();
+    observations.mockRestore();
+    operations.mockRestore();
     expect(finishedRelay).toMatchObject({
       subjectId: relayId,
       generation: relay.generation,

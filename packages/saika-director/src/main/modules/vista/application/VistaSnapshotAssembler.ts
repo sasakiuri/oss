@@ -62,7 +62,8 @@ export class VistaSnapshotAssembler {
         : null;
     const resultProjections =
       board?.results.length && source.eventId ? this.projectResults(source.eventId, board.resultScope) : [];
-    const { participants, shootOffActive } = this.projector.projectParticipants(source);
+    const inputs = this.projector.readInputs(source);
+    const { participants, shootOffActive } = this.projector.projectParticipants(inputs);
     const currentParticipantIds = new Set(participants.map((participant) => participant.id));
     const eventResults = this.history.resultLinks(source);
     const linkedResults = eventResults.filter(
@@ -96,12 +97,12 @@ export class VistaSnapshotAssembler {
       if (archived) return archived;
     }
     if (usePublishedResults && board)
-      this.projector.applyPublishedResults(participants, source, board, linkedResults, resultProjections);
+      this.projector.applyPublishedResults(participants, inputs, board, linkedResults, resultProjections);
     const capturedAt = this.history.now();
     const competition = source.competition;
     const ranking = this.projector.liveRanking(
       participants,
-      source,
+      inputs,
       usePublishedResults
         ? resultProjections.filter((projection) => linkedResults.some((link) => link.id === projection.resultId))
         : [],
@@ -126,7 +127,7 @@ export class VistaSnapshotAssembler {
         participants,
         clock: shootOffActive ? null : this.projector.rangeClock(source, capturedAt),
         ranking,
-        eventRanking: board && board.results.length ? this.projector.ranking(board, source) : null,
+        eventRanking: board && board.results.length ? this.projector.ranking(board, source, eventResults) : null,
       }),
     );
     if (previous) {
