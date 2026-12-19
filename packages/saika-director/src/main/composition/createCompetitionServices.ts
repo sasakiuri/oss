@@ -62,7 +62,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const malfunctionScoreSheetRepository = new SqliteMalfunctionScoreSheetRepository(database);
   const protestRepository = new SqliteProtestRepository(database);
   const championshipOfficialLedger = new SqliteChampionshipOfficialLedger(database);
-  const eventEvidenceOriginals = new SqliteEventEvidenceOriginals(database);
+  const eventEvidenceOriginals = new SqliteEventEvidenceOriginals(database, targetExaminationRepository);
   const reserveTransferRepository = new SqliteReserveTransferRepository(database);
   const reserveTransferDataGuard = new ReserveTransferDataGuard(reserveTransferRepository);
   const competitionDataGuard = new CompositeCompetitionDataGuard([
