@@ -6,10 +6,8 @@ import { AthleteSanctionResultClassificationSource } from '@/main/modules/athlet
 import { ChampionshipAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/ChampionshipAthleteEntryReferenceSource';
 import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 import { EventDefinitionReader } from '@/main/modules/championship';
-import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
-import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
 import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacementReviewRepository';
 import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
 import { SqliteFinalFiringRepository } from '@/main/modules/final-recovery-firing/infra/SqliteFinalFiringRepository';
@@ -18,11 +16,9 @@ import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualificat
 import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
 import { SqliteEventEvidenceOriginals } from '@/main/modules/evidence-files/infra/SqliteEventEvidenceOriginals';
-import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import { SqliteRangeIncidentReportRepository } from '@/main/modules/incident-reports/infra/SqliteRangeIncidentReportRepository';
 import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases/infra/SqliteIrregularShotCaseRepository';
 import { SqliteLaneControlRepository } from '@/main/modules/lane-control/infra/SqliteLaneControlRepository';
-import { SqliteMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control/infra/SqliteMixedTeamFinalControlRepository';
 import { SqliteFiringWindowJournal } from '@/main/modules/mqtt/infra/SqliteFiringWindowJournal';
 import { SqliteShotObservationEvidenceJournal } from '@/main/modules/mqtt/infra/SqliteShotObservationEvidenceJournal';
 import { InterruptionCompetitionDataGuard } from '@/main/modules/range-interruptions';
@@ -38,7 +34,6 @@ import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decision
 import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import { EvidenceHoldCompetitionDataGuard, TargetExaminationService } from '@/main/modules/target-examinations';
 import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
-import { SqliteMixedTeamFinalResultRepository } from '@/main/modules/team-results/infra/SqliteMixedTeamFinalResultRepository';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { CompositeCompetitionDataGuard } from '@/main/shared-infra/operations/CompositeCompetitionDataGuard';
 
@@ -50,10 +45,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const laneControlRepository = new SqliteLaneControlRepository(database);
   const resultStorage = createResultStorage(database);
   const finalResultRepository = new SqliteFinalResultRepository(database);
-  const eventResultRows = new SqliteEventResultRows(database);
-  const mixedTeamFinalResultRepository = new SqliteMixedTeamFinalResultRepository(database);
   const participantRepository = new SqliteParticipantRepository(database);
-  const championshipRecordReader = new SqliteChampionshipRecordReader(database);
   const startListScheduleReader = new SqliteStartListScheduleReader(database);
   const eventDefinitionReader = new EventDefinitionReader(eventRepository, competitionTypeRegistry);
   const scoringDecisionRepository = new SqliteScoringDecisionRepository(database);
@@ -64,8 +56,6 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const targetExaminationRepository = new SqliteTargetExaminationRepository(database);
   const targetExaminationService = new TargetExaminationService(targetExaminationRepository);
   const rangeInterruptionRepository = new SqliteRangeInterruptionRepository(database);
-  const finalControlRepository = new SqliteFinalControlRepository(database);
-  const mixedTeamFinalControlRepository = new SqliteMixedTeamFinalControlRepository(database);
   const finalRecoveryRepository = new SqliteFinalRecoveryRepository(database);
   const finalFiringRepository = new SqliteFinalFiringRepository(database);
   const qualificationMalfunctionRepository = new SqliteQualificationMalfunctionRepository(database);
@@ -87,7 +77,9 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const officialResultLists = new OfficialResultLists(resultPublicationRepository, finalResultDeclarationRepository);
   const irregularShotCaseRepository = new SqliteIrregularShotCaseRepository(database);
   const athleteSanctionRepository = new SqliteAthleteSanctionRepository(database);
-  const athleteEntryReferenceSource = new ChampionshipAthleteEntryReferenceSource(championshipRecordReader);
+  const athleteEntryReferenceSource = new ChampionshipAthleteEntryReferenceSource(
+    resultStorage.championshipRecordReader,
+  );
   const athleteSanctionService = new AthleteSanctionService(athleteSanctionRepository, athleteEntryReferenceSource);
   const sanctionResultClassificationSource = new AthleteSanctionResultClassificationSource(
     athleteSanctionRepository,
@@ -108,10 +100,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     eventEvidenceOriginals,
     laneControlRepository,
     finalResultRepository,
-    eventResultRows,
-    mixedTeamFinalResultRepository,
     participantRepository,
-    championshipRecordReader,
     startListScheduleReader,
     eventDefinitionReader,
     scoringDecisionRepository,
@@ -122,8 +111,6 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     targetExaminationRepository,
     targetExaminationService,
     rangeInterruptionRepository,
-    finalControlRepository,
-    mixedTeamFinalControlRepository,
     finalRecoveryRepository,
     finalFiringRepository,
     reserveTransferRepository,

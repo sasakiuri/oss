@@ -10,7 +10,6 @@ import { AppConfigService } from '@/main/infrastructure/config/AppConfigService'
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import { FinalOperationService } from '@/main/modules/final-operations';
-import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
 import { LaneTimerService } from '@/main/modules/lane-control/infra/LaneTimerService';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import {
@@ -113,9 +112,8 @@ export function createApp(
   const evidence = createEvidenceServices({ ...competition, userDataPath, database, appVersion, dbPath });
 
   const rulePackRegistry = new RulePackRegistry([...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS]);
-  const finalOperationRepository = new SqliteFinalOperationRepository(database);
   const finalOperationService = new FinalOperationService(
-    finalOperationRepository,
+    competition.finalOperationRepository,
     competitionTypeRegistry,
     rulePackRegistry,
   );
@@ -171,7 +169,6 @@ export function createApp(
     appConfigService,
     competitionTypeRegistry,
     finalOperationService,
-    finalOperationRepository,
     operationalSettingTargets: createOperationalSettingTargets({ ...operator, ...publication, appConfigService }),
     backupCaptureSources: { plans: backup.estBackupCapturePlans, events: competition.eventRepository },
     runtimeOptions: readDirectorRuntimeOptions(process.env, process.argv),

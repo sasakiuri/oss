@@ -23,7 +23,7 @@ import {
   qualificationSeriesLayout,
   finalCorrectionBasis,
 } from '@/main/modules/results';
-import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
+
 import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
@@ -70,7 +70,7 @@ export function vistaRecordSources(database: Database.Database) {
     finalOperations: new SqliteFinalOperationRepository(database),
     finalControls: new SqliteFinalControlRepository(database),
     reserveTransfers: new SqliteReserveTransferRepository(database),
-    results: new SqliteEventResultRows(database),
+    results: createResultStorage(database).eventResultRows,
     championships: new SqliteChampionshipRecordReader(database),
   };
 }

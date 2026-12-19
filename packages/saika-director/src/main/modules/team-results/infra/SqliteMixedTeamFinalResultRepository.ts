@@ -25,6 +25,25 @@ type Row = {
 
 export class SqliteMixedTeamFinalResultRepository implements IMixedTeamFinalResultRepository {
   constructor(private readonly db: Database.Database) {}
+  hasResults(eventId: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM mixed_team_final_results WHERE event_id=? LIMIT 1').get(eventId));
+  }
+  subjectsForEvent(eventId: string) {
+    return this.db
+      .prepare(
+        `SELECT id,team_id AS teamId,team_name AS teamName,nation_code AS nationCode,remarks
+     FROM mixed_team_final_results WHERE event_id=?`,
+      )
+      .all(eventId) as { id: string; teamId: string; teamName: string; nationCode: string | null; remarks: string }[];
+  }
+
+  competitionIdsForEvent(eventId: string): string[] {
+    const rows = this.db
+      .prepare('SELECT DISTINCT source_competition_id AS id FROM mixed_team_final_results WHERE event_id=?')
+      .all(eventId) as { id: string }[];
+    return rows.map((row) => row.id);
+  }
+
   replaceByEvent(eventId: string, results: readonly MixedTeamFinalResultRecord[]): void {
     const insert = this.db.prepare(`INSERT INTO mixed_team_final_results (
       id, event_id, source_competition_id, team_id, team_name, nation_code, member_results_json,

@@ -66,6 +66,12 @@ interface ShootOffShotRow {
 
 export class SqliteFinalOperationRepository implements IFinalOperationRepository {
   constructor(private readonly db: Database.Database) {}
+  competitionIdsForEvent(eventId: string): string[] {
+    const rows = this.db
+      .prepare('SELECT DISTINCT competition_id AS id FROM final_operation_runs WHERE event_id=?')
+      .all(eventId) as { id: string }[];
+    return rows.map((row) => row.id);
+  }
 
   insertRun(run: FinalOperationRun): void {
     assertSupportedFinalCommandScript(run.script);
