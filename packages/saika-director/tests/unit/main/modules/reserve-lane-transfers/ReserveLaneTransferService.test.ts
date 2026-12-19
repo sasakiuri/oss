@@ -106,6 +106,21 @@ describe('ReserveLaneTransferService', () => {
     await f.service.resumeMatch(request.id);
     await f.service.resumeMatch(request.id);
     expect(f.transport.resumeMatch).toHaveBeenCalledOnce();
+    const entries = f.repository.entries(request.id);
+    expect(
+      entries
+        .filter((entry) => entry.operation === 'RESUMED' || entry.operation === 'MATCH_RESUMED')
+        .map(({ operation, detail }) => ({ operation, detail })),
+    ).toEqual([
+      { operation: 'RESUMED', detail: null },
+      { operation: 'MATCH_RESUMED', detail: null },
+    ]);
+    expect(entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED')?.detail).toEqual(grant);
+    expect(entries.find((entry) => entry.operation === 'FAILED')?.detail).toEqual({
+      operation: 'SOURCE_RETIRED',
+      reason: 'ACK lost',
+    });
+
     expect(() => f.db.exec('DELETE FROM reserve_lane_transfer_events')).toThrow(/append-only/);
   });
 
