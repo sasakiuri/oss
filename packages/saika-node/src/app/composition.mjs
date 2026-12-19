@@ -71,7 +71,7 @@ export function composeStores(db, config, readOnly, { commitDelivery, clock = ()
   const scheduledRuns = new ScheduledRuns(db, { config, readOnly, clock });
   const collectionSeals = new ArchivedCollectionSeals(db, { venueResults });
   const scheduleProposals = new ScheduleProposals(db, { blobs, clock });
-  const authority = new AuthorityRegistry(db, { readOnly, blobs });
+  const authority = new AuthorityRegistry(db, { readOnly, blobs, clock });
   const reports = new OfficialsReports(db, { entries, blobs, clock });
   const deliberations = new DeliberationStore(db, {
     venueResults,
