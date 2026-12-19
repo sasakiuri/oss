@@ -25,11 +25,7 @@ import { EstComplaintSignalService, LaneEstComplaintContextSource } from '@/main
 import { SqliteEstComplaintSignalRepository } from '@/main/modules/est-complaint-signal/infra/SqliteEstComplaintSignalRepository';
 import { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
 import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
-import {
-  AssignedFinalRecoveryFiringContextSource,
-  AssignedMalfunctionFiringContextSource,
-  MalfunctionFiringService,
-} from '@/main/modules/malfunction-firing';
+import { AssignedMalfunctionFiringContextSource, MalfunctionFiringService } from '@/main/modules/malfunction-firing';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
 import {
   LaneQualificationMalfunctionContextSource,
@@ -258,25 +254,13 @@ export function createLaneServices(
     laneAssignments,
     timedTargetControl,
   );
-  const mayFire = () => !safetyStopControl.isStopped();
-  const finalRecoveryFiringContext = new AssignedFinalRecoveryFiringContextSource(
-    competitionRepository,
-    laneAssignments,
-    mayFire,
-  );
-  const malfunctionFiringContext = new AssignedMalfunctionFiringContextSource(
-    competitionRepository,
-    laneAssignments,
-    mayFire,
-  );
   const malfunctionFiringControl = new MalfunctionFiringService(
     new SqliteMalfunctionFiringRepository(db),
-    {
-      prepare: (request) =>
-        request.workflow === 'FINAL_RECOVERY'
-          ? finalRecoveryFiringContext.prepare(request)
-          : malfunctionFiringContext.prepare(request),
-    },
+    new AssignedMalfunctionFiringContextSource(
+      competitionRepository,
+      laneAssignments,
+      () => !safetyStopControl.isStopped(),
+    ),
     timedTargetControl,
     eventBus,
     undefined,
