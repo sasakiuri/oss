@@ -33,6 +33,38 @@ registerBuiltinCompetitionTypes(competitionTypes);
 const mixedTeamFinal = { competitionTypeOf: async () => 'ARMIX_FINAL' };
 
 describe('MixedTeamTimeoutService', () => {
+  const request = {
+    competitionId,
+    requestingTeamId: 'USA-A',
+    courtesyTeamIds: [],
+    requestedByRole: 'COACH' as const,
+    requestedByName: 'Coach USA',
+    afterShot: 10,
+    officialName: 'Jury',
+    statement: 'Started',
+  };
+
+  it('checks repeat requests against the trimmed team ID', async () => {
+    const service = new MixedTeamTimeoutService(new MemoryRepository(), competitionTypes, mixedTeamFinal, () => now);
+    const first = await service.start(request);
+    await service.close({ timeoutId: first.id, officialName: 'Jury', statement: 'Time' });
+    await expect(service.start({ ...request, requestingTeamId: ' USA-A ', afterShot: 15 })).rejects.toThrow(
+      'already used',
+    );
+    expect(await service.list(competitionId)).toHaveLength(1);
+  });
+  it.each([
+    [' USA-A ', ['USA-A'], 'courtesy team'],
+    [' ', [], 'team ID'],
+    ['USA-A', [' '], 'team ID'],
+  ] as const)('rejects inconsistent team IDs for "%s" and %j', async (requestingTeamId, courtesyTeamIds, error) => {
+    const service = new MixedTeamTimeoutService(new MemoryRepository(), competitionTypes, mixedTeamFinal, () => now);
+    await expect(
+      service.start({ ...request, requestingTeamId, courtesyTeamIds: [...courtesyTeamIds] }),
+    ).rejects.toThrow(error);
+    expect(await service.list(competitionId)).toHaveLength(0);
+  });
+
   it('limits the requesting team to one 30-second timeout but preserves courtesy teams rights', async () => {
     const repository = new MemoryRepository();
     const service = new MixedTeamTimeoutService(repository, competitionTypes, mixedTeamFinal, () => now);
