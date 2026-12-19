@@ -55,7 +55,7 @@ function setup(eventCode = 'BR60S') {
 }
 
 function project(projector: VistaSnapshotProjector, source: SavedSource): VistaParticipant[] {
-  return projector.projectParticipants(source).participants;
+  return projector.projectParticipants(projector.readInputs(source)).participants;
 }
 
 const matchShot = (id: string, sequence: number, score: number, overrides: Partial<Shot> = {}): Shot => ({
@@ -227,7 +227,7 @@ describe('VistaSnapshotProjector', () => {
       readers.journal.push(third!, sighting, first!, second!);
       readers.time = Date.parse(at(61));
 
-      expect(projector.projectParticipants(source)).toEqual({
+      expect(projector.projectParticipants(projector.readInputs(source))).toEqual({
         shootOffActive: false,
         participants: [
           {
@@ -648,7 +648,7 @@ describe('VistaSnapshotProjector', () => {
       const source = savedSource(registry, 'BR60S', [vistaLane(definition, 1)], { frozenShotIds: [] });
       if (kind === 'absent') delete source.frozenOperations;
 
-      expect(() => projector.projectParticipants(source)).toThrow(missingResetOperations);
+      expect(() => projector.projectParticipants(projector.readInputs(source))).toThrow(missingResetOperations);
     });
 
     it('shows the Final elimination decision of each Lane unless its registration withdrew the athlete', () => {
@@ -696,7 +696,7 @@ describe('VistaSnapshotProjector', () => {
           series: iteration - 1,
         });
 
-      const { participants, shootOffActive } = projector.projectParticipants(source);
+      const { participants, shootOffActive } = projector.projectParticipants(projector.readInputs(source));
       expect(shootOffActive).toBe(true);
       const [first, second, third] = participants;
       // The current series is the zero-based active round; the Final ledger keeps no timer for it.
@@ -1036,6 +1036,7 @@ describe('VistaSnapshotProjector', () => {
             boardRow(3, 0, 575, { classificationCode: 'DSQ' }),
           ]),
           source,
+          readers.links,
         ),
       ).toEqual({
         scope: 'Event · QUALIFICATION · all relays',
@@ -1077,7 +1078,7 @@ describe('VistaSnapshotProjector', () => {
     ])('labels an unnamed event by its ID and maps %s', (_, overrides, expected) => {
       const { definition, projector } = setup('BR60S_FINAL');
       const source = savedSource(registry, 'BR60S_FINAL', [vistaLane(definition, 1)], { eventId });
-      expect(projector.ranking(board('FINAL', [], overrides), source)).toEqual({
+      expect(projector.ranking(board('FINAL', [], overrides), source, [])).toEqual({
         scope: `${eventId} · FINAL · all relays`,
         revision: 'board-revision',
         rows: [],
@@ -1121,7 +1122,7 @@ describe('VistaSnapshotProjector', () => {
 
       projector.applyPublishedResults(
         participants,
-        source,
+        projector.readInputs(source),
         board('QUALIFICATION', [boardRow(1, 1, 29.5), boardRow(2, 0, 20, { classificationCode: 'DSQ' })]),
         readers.links,
         [resultProjection(1, [sourceShot(1, 1, 10.4), sourceShot(1, 2, 9, true), sourceShot(1, 3, 10.1)], [29.5])],
@@ -1152,7 +1153,7 @@ describe('VistaSnapshotProjector', () => {
       readers.link(1);
       projector.applyPublishedResults(
         participants,
-        source,
+        projector.readInputs(source),
         board('QUALIFICATION', [boardRow(1, 0, 30.3, { classificationCode: 'DQB' })]),
         readers.links,
         [resultProjection(1, [sourceShot(1, 1, 10.4), sourceShot(1, 2, 9.8), sourceShot(1, 3, 10.1)], [30.3])],
@@ -1362,7 +1363,7 @@ describe('VistaSnapshotProjector', () => {
       readers.register(5, { entryStatus: 'RPO' });
       const source = savedSource(registry, 'BR60S', lanes);
 
-      const ranking = projector.liveRanking(project(projector, source), source);
+      const ranking = projector.liveRanking(project(projector, source), projector.readInputs(source));
       // The tie at 30.3 lacks the series countback, so it stays unranked in display order.
       const expected = {
         scope: '10m Beam Rifle 60 Shots Standing · Qualification · c0ffee00 · current competition only',
@@ -1399,7 +1400,7 @@ describe('VistaSnapshotProjector', () => {
         vistaLane(definition, 4, all),
       ]);
 
-      expect(rows(projector.liveRanking(project(projector, source), source))).toEqual([
+      expect(rows(projector.liveRanking(project(projector, source), projector.readInputs(source)))).toEqual([
         [athleteId(4), 1, 600],
         [athleteId(1), 2, 599],
         [athleteId(3), 2, 599],
@@ -1414,7 +1415,7 @@ describe('VistaSnapshotProjector', () => {
         vistaLane(definition, 1, scoresX10),
         vistaLane(definition, 2, scoresX10),
       ]);
-      expect(rows(projector.liveRanking(project(projector, source), source))).toEqual([
+      expect(rows(projector.liveRanking(project(projector, source), projector.readInputs(source)))).toEqual([
         [athleteId(1), null, 600],
         [athleteId(2), null, 600],
       ]);
@@ -1423,7 +1424,7 @@ describe('VistaSnapshotProjector', () => {
         ...laneShots(definition, 1, scoresX10).map((shot, index) => ({ ...shot, innerTen: index < 1 })),
         ...laneShots(definition, 2, scoresX10).map((shot, index) => ({ ...shot, innerTen: index < 2 })),
       );
-      expect(rows(projector.liveRanking(project(projector, source), source))).toEqual([
+      expect(rows(projector.liveRanking(project(projector, source), projector.readInputs(source)))).toEqual([
         [athleteId(2), 1, 600],
         [athleteId(1), 2, 600],
       ]);
@@ -1439,7 +1440,7 @@ describe('VistaSnapshotProjector', () => {
 
       expect(
         rows(
-          projector.liveRanking(participants, source, [
+          projector.liveRanking(participants, projector.readInputs(source), [
             resultProjection(1, [], [5, 5, 5, 5, 5, 5.3]),
             resultProjection(2, [], [5.3, 5, 5, 5, 5, 5]),
           ]),
@@ -1451,7 +1452,7 @@ describe('VistaSnapshotProjector', () => {
       // An undecided tie is shown in the order of the result family names.
       expect(
         rows(
-          projector.liveRanking(participants, source, [
+          projector.liveRanking(participants, projector.readInputs(source), [
             resultProjection(1, [], [30.3], { familyName: 'Aaron' }),
             resultProjection(2, [], [30.3], { familyName: 'Zoe' }),
           ]),
@@ -1474,7 +1475,7 @@ describe('VistaSnapshotProjector', () => {
         decisions: [finalDecision(3, 3, 12, true), finalDecision(2, 2, 14, false)],
       };
 
-      expect(rows(projector.liveRanking(project(projector, source), source))).toEqual([
+      expect(rows(projector.liveRanking(project(projector, source), projector.readInputs(source)))).toEqual([
         [athleteId(1), null, 145.6],
         [athleteId(2), null, 140],
         [athleteId(3), 3, 118.8],

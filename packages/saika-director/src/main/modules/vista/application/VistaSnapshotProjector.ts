@@ -25,7 +25,11 @@ export interface VistaProjectionReaders {
   observations(source: SavedSource): CompetitionShotObservation[];
   operations(competitionId: string): VistaOperations;
   participant(id: string): ParticipantRecord | null;
-  resultLinks(source: SavedSource): EventResultLink[];
+}
+interface VistaInputs {
+  source: SavedSource;
+  observations: CompetitionShotObservation[];
+  operations: VistaOperations;
 }
 
 /** Projects a saved competition source into Vista participants, rankings and clocks. */
@@ -167,9 +171,15 @@ export class VistaSnapshotProjector {
     ].map((shot, index) => ({ ...shot, sequence: index + 1 }));
   }
 
-  projectParticipants(source: SavedSource): { participants: VistaParticipant[]; shootOffActive: boolean } {
-    const observations = this.readers.observations(source);
-    const { completedTransfers: completed, decisions, shootOff, shootOffShots } = this.operationsOf(source);
+  readInputs(source: SavedSource): VistaInputs {
+    return { source, observations: this.readers.observations(source), operations: this.operationsOf(source) };
+  }
+
+  projectParticipants({ source, observations, operations }: VistaInputs): {
+    participants: VistaParticipant[];
+    shootOffActive: boolean;
+  } {
+    const { completedTransfers: completed, decisions, shootOff, shootOffShots } = operations;
     const retired = new Set(completed.map((request) => request.sourceLaneId));
     const participants: VistaParticipant[] = source.lanes
       .filter((lane) => source.competition.laneIds.includes(lane.laneId) && !retired.has(lane.laneId))
@@ -337,14 +347,19 @@ export class VistaSnapshotProjector {
     return { participants, shootOffActive: shootOff !== null };
   }
 
-  ranking(board: ResultBoardSnapshotDto, source: SavedSource): VistaSnapshot['ranking'] {
+  ranking(
+    board: ResultBoardSnapshotDto,
+    source: SavedSource,
+    links: readonly EventResultLink[],
+  ): VistaSnapshot['ranking'] {
+    const participants = new Map(links.map((link) => [link.id, link.participantId]));
     return {
       scope: `${source.eventName ?? source.eventId} · ${board.resultScope} · all relays`,
       kind: board.referenceOnly ? 'reference' : 'competition',
       revision: board.snapshotRevision,
       state: board.state === 'DEADLINE_REVIEW' ? 'REVIEW_REQUIRED' : board.state,
       rows: board.results.map((row) => ({
-        id: this.readers.resultLinks(source).find((link) => link.id === row.resultId)?.participantId ?? row.resultId,
+        id: participants.get(row.resultId) ?? row.resultId,
         rank: row.rank > 0 ? row.rank : null,
         name: row.playerName,
         affiliation: row.affiliation,
@@ -357,12 +372,12 @@ export class VistaSnapshotProjector {
   /** Shows the published totals, classifications and official shots of the results this subject filed. */
   applyPublishedResults(
     participants: VistaParticipant[],
-    source: SavedSource,
+    { source, observations: shots }: VistaInputs,
     board: ResultBoardSnapshotDto,
     linkedResults: readonly EventResultLink[],
     resultProjections: readonly DirectorVistaResultProjection[],
   ): void {
-    const observations = new Map(this.readers.observations(source).map((shot) => [shot.shotId, shot]));
+    const observations = new Map(shots.map((shot) => [shot.shotId, shot]));
     for (const participant of participants) {
       const link = linkedResults.find((result) => result.participantId === participant.id);
       const row = board.results.find((result) => result.resultId === link?.id);
@@ -409,14 +424,13 @@ export class VistaSnapshotProjector {
   /** Director owns the comparison and its live scope; no persisted official ranking is changed. */
   liveRanking(
     participants: VistaParticipant[],
-    source: SavedSource,
+    { source, observations, operations }: VistaInputs,
     projections: DirectorVistaResultProjection[] = [],
   ): VistaSnapshot['ranking'] {
     const definition = this.readers.registry.get(source.competition.competitionTypeId);
     const strategy = this.readers.registry.getStrategyFor(definition);
-    const observations = this.readers.observations(source);
     const final = definition.config.name === 'Final';
-    const decisions = final ? this.operationsOf(source).decisions : [];
+    const decisions = final ? operations.decisions : [];
     /** The rank of an acknowledged elimination whose status the participant still shows; a published status replaces it. */
     const eliminatedRank = (participant: VistaParticipant) => {
       const decision = laneDecision(decisions, participant.laneId);
