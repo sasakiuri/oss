@@ -2,32 +2,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PartySubmissions } from '@/renderer/presentation/features/receipt-desk/PartySubmissions';
-import type {
-  DeskReceipt,
-  DeskSession,
-  PartyCommand,
-  ReceiptHistoryEntry,
-} from '@/shared/ipc/contracts/receiptDesk.contract';
+import type { PartyCommand, ReceiptHistoryEntry } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { receiptDeskService } from '@/renderer/services';
+import { ok } from '../../../../../helpers/renderer/serviceResponses';
+import { context, deskSession, id, receipt } from './fixtures';
 
-const service = vi.hoisted(() => ({ get: vi.fn(), history: vi.fn(), recordSubmission: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ receiptDeskService: service }));
-const id = '11111111-1111-4111-8111-111111111111';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const service = vi.mocked(receiptDeskService);
 const party = '22222222-2222-4222-8222-222222222222';
-const context = { origin: 'https://local.test', principalId: id, meetId: id, workspaceId: id };
-const session: DeskSession = {
-  context,
-  profileId: id,
-  canReceive: true,
-  canLinkAppeal: true,
-  canRecordSubmission: true,
-  mode: 'ACTIVE',
-  expiresAt: new Date(Date.now() + 60000).toISOString(),
-};
+const session = deskSession('ACTIVE');
 function setup(caseRevision = '1', access = session) {
-  const receipt = { caseId: id, caseRevision } as DeskReceipt;
-  render(<PartySubmissions session={access} receipt={receipt} />);
+  render(<PartySubmissions session={access} receipt={receipt({ caseRevision })} />);
 }
-const success = <T,>(data: T) => ({ success: true, data });
 function fill(text: string, kind: string) {
   fireEvent.change(screen.getByLabelText('Party ID'), { target: { value: party } });
   fireEvent.change(screen.getByLabelText('Submission kind'), { target: { value: kind } });
@@ -50,8 +38,8 @@ function historyEntry(submission: PartyCommand, revision: string): ReceiptHistor
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  service.get.mockResolvedValue(success({ caseId: id, caseRevision: '2' }));
-  service.history.mockResolvedValue(success({ items: [], next: null }));
+  service.get.mockResolvedValue(ok(receipt({ caseRevision: '2' })));
+  service.history.mockResolvedValue(ok({ items: [], next: null }));
 });
 it('keeps the same command, original time and facts on retries and suppresses double submission', async () => {
   setup();
@@ -66,7 +54,7 @@ it('keeps the same command, original time and facts on retries and suppresses do
   fireEvent.click(button);
   fireEvent.click(button);
   expect(service.recordSubmission).toHaveBeenCalledTimes(1);
-  const original = service.recordSubmission.mock.calls[0]![0].submission as PartyCommand;
+  const original = service.recordSubmission.mock.calls[0]![0].submission;
   expect(original.payload).toMatchObject({
     expectedCaseRevision: '1',
     partyId: party,
@@ -76,8 +64,8 @@ it('keeps the same command, original time and facts on retries and suppresses do
   });
   rejectFirst!(new Error('Connection interrupted'));
   await screen.findByText('Connection interrupted');
-  service.recordSubmission.mockResolvedValueOnce(success({ status: 'RECORDED', entryId: original.commandId }));
-  service.history.mockResolvedValueOnce(success({ items: [historyEntry(original, '2')], next: null }));
+  service.recordSubmission.mockResolvedValueOnce(ok({ status: 'RECORDED', entryId: original.commandId }));
+  service.history.mockResolvedValueOnce(ok({ items: [historyEntry(original, '2')], next: null }));
   fireEvent.click(screen.getByRole('button', { name: 'Retry original submission' }));
   await screen.findByText('Request to withdraw');
   expect(service.recordSubmission.mock.calls[1]![0].submission).toEqual(original);
@@ -87,10 +75,10 @@ it('keeps the same command, original time and facts on retries and suppresses do
 it('preserves the draft and requires an explicit retry after the newer revision has been reviewed', async () => {
   setup();
   fill('Response from a party', 'RESPONSE');
-  service.recordSubmission.mockResolvedValueOnce(success({ status: 'REVISION_CHANGED' }));
+  service.recordSubmission.mockResolvedValueOnce(ok({ status: 'REVISION_CHANGED' }));
   service.history
-    .mockResolvedValueOnce(success({ items: [], next: party }))
-    .mockResolvedValueOnce(success({ items: [], next: null }));
+    .mockResolvedValueOnce(ok({ items: [], next: party }))
+    .mockResolvedValueOnce(ok({ items: [], next: null }));
   fireEvent.click(screen.getByRole('button', { name: 'Record submission' }));
   const retry = await screen.findByRole('button', { name: 'Record against revision 2' });
   expect(retry).toBeDisabled();
@@ -98,11 +86,11 @@ it('preserves the draft and requires an explicit retry after the newer revision 
   fireEvent.click(screen.getByRole('button', { name: 'Load more history' }));
   await waitFor(() => expect(retry).toBeEnabled());
   expect(service.recordSubmission).toHaveBeenCalledTimes(1);
-  const first = service.recordSubmission.mock.calls[0]![0].submission as PartyCommand;
-  service.recordSubmission.mockResolvedValueOnce(success({ status: 'RECORDED', entryId: id }));
+  const first = service.recordSubmission.mock.calls[0]![0].submission;
+  service.recordSubmission.mockResolvedValueOnce(ok({ status: 'RECORDED', entryId: id }));
   fireEvent.click(retry);
   await screen.findByText('Submission recorded for review.');
-  const updated = service.recordSubmission.mock.calls[1]![0].submission as PartyCommand;
+  const updated = service.recordSubmission.mock.calls[1]![0].submission;
   expect(updated.commandId).not.toBe(first.commandId);
   expect(updated.payload).toEqual({ ...first.payload, expectedCaseRevision: '2' });
 });
@@ -115,33 +103,36 @@ it('allows history only in recovery', async () => {
 
 it('shows contradictory accounts of an external decision as separate unverified evidence in recovery', async () => {
   const claimedAt = '2026-12-01T03:00:00Z';
-  const entries = ['The request was granted.', 'The request was deferred.'].map((summary, index) => ({
-    revision: String(index + 2),
-    recordDigest: 'sha256:' + String(index + 3).repeat(64),
-    record: {
-      operation: 'RecordExternalDecisionEvidence',
-      workspaceId: id,
-      caseId: id,
-      entryId: index ? party : id,
-      recordedByPrincipalId: id,
-      recordedByPersonId: null,
-      enteredAt: '2026-12-01T05:00:00Z',
-      summary,
-      claimedDeciders: [party],
-      claimedDecisionTime: {
-        occurredAt: index ? null : claimedAt,
-        recordedAt: claimedAt,
-        ...(index === 1 && {
-          recordedSource: { localTime: '2026-12-01T12:00', timeZone: 'Asia/Tokyo', offset: '+09:00' },
-        }),
-        basis: 'DOCUMENT',
-        uncertaintyMs: null,
-        evidenceRefs: [],
-      },
-      documentDigest: 'sha256:' + String(index + 1).repeat(64),
-    },
-  }));
-  service.history.mockResolvedValue(success({ items: entries, next: null }));
+  const entries = ['The request was granted.', 'The request was deferred.'].map(
+    (summary, index) =>
+      ({
+        revision: String(index + 2),
+        recordDigest: 'sha256:' + String(index + 3).repeat(64),
+        record: {
+          operation: 'RecordExternalDecisionEvidence' as const,
+          workspaceId: id,
+          caseId: id,
+          entryId: index ? party : id,
+          recordedByPrincipalId: id,
+          recordedByPersonId: null,
+          enteredAt: '2026-12-01T05:00:00Z',
+          summary,
+          claimedDeciders: [party],
+          claimedDecisionTime: {
+            occurredAt: index ? null : claimedAt,
+            recordedAt: claimedAt,
+            ...(index === 1 && {
+              recordedSource: { localTime: '2026-12-01T12:00', timeZone: 'Asia/Tokyo', offset: '+09:00' },
+            }),
+            basis: 'DOCUMENT' as const,
+            uncertaintyMs: null,
+            evidenceRefs: [],
+          },
+          documentDigest: 'sha256:' + String(index + 1).repeat(64),
+        },
+      }) satisfies ReceiptHistoryEntry,
+  );
+  service.history.mockResolvedValue(ok({ items: entries, next: null }));
   setup('3', { ...session, mode: 'RECOVERY', canRecordSubmission: false });
   for (const { record } of entries) {
     expect(await screen.findByText(record.summary)).toBeInTheDocument();
@@ -198,7 +189,7 @@ it('shows the information shared, opportunity to respond and authority for a doc
     },
     '2',
   );
-  service.history.mockResolvedValueOnce(success({ items: [entry], next: null }));
+  service.history.mockResolvedValueOnce(ok({ items: [entry], next: null }));
   setup('2');
   expect(await screen.findByText('Information disclosed · Redacted witness statement')).toBeInTheDocument();
   expect(screen.getByText('Opportunity to respond · Written response at the registry')).toBeInTheDocument();
@@ -212,7 +203,7 @@ it('shows the information shared, opportunity to respond and authority for a doc
 });
 
 it('keeps the desk busy while the first history page of a later revision loads', async () => {
-  let answer!: (page: unknown) => void;
+  let answer!: (page: Awaited<ReturnType<typeof service.history>>) => void;
   service.history.mockReturnValueOnce(
     new Promise((resolve) => {
       answer = resolve;
@@ -220,7 +211,7 @@ it('keeps the desk busy while the first history page of a later revision loads',
   );
   setup('2');
   expect(screen.getByRole('button', { name: 'Refresh case history' })).toBeDisabled();
-  answer(success({ items: [], next: null }));
+  answer(ok({ items: [], next: null }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh case history' })).toBeEnabled());
   expect(screen.getByText('No entries on this page.')).toBeInTheDocument();
 });
