@@ -121,12 +121,12 @@ export function policyCitations(policy) {
   return [...(policy.ruleRefs ?? policy.finalityRuleRefs ?? []), ...(policy.waiverRuleRefs ?? [])];
 }
 
-function validBundleReferences(bundle, requireClosure = bundle.activation !== 'UNVERIFIED') {
+function validBundleReferences(bundle) {
   const { noticePolicies, deadlinePolicies, appealPolicies } = bundle;
   for (const policies of procedurePolicyGroups(bundle)) {
     if (new Set(policies.map((policy) => policy.policyId)).size !== policies.length) return false;
   }
-  if (!requireClosure) return true;
+  if (bundle.activation === 'UNVERIFIED') return true;
   const deadlines = new Set(deadlinePolicies.map((policy) => policy.policyId));
   return [...noticePolicies, ...appealPolicies, ...(bundle.reportPolicies ?? [])].every(
     ({ deadlinePolicyId }) => deadlinePolicyId === null || deadlines.has(deadlinePolicyId),
@@ -166,28 +166,6 @@ export const procedureInvariants = {
   RecordDecisionNoticeCommand: ({ payload }) => payload.notice.purpose !== 'OFFICIAL_POSTING',
   RecordOfficialPostingCommand: ({ payload }) => payload.notice.purpose === 'OFFICIAL_POSTING',
 };
-
-/** Check the references between previously validated records from the event's adopted procedure. */
-export function decisionPoliciesMatch(proposal, authorityPolicy, bundle, manifest) {
-  const contextualAdoption =
-    manifest.activation === 'VERIFIED_FOR_EVENT' &&
-    bundle.activation === 'UNVERIFIED' &&
-    authorityPolicy.activation === 'UNVERIFIED' &&
-    bundle.bundleDigest === manifest.procedureBundleDigest;
-  return (
-    orderedPolicyPins(manifest.authorityPolicyPins) &&
-    proposal.ruleManifestDigest === authorityPayloadDigest(manifest) &&
-    policyMatchesPin(manifest, authorityPolicy) &&
-    (contextualAdoption || bundle.activation !== 'UNVERIFIED') &&
-    authorityPolicy.activation === bundle.activation &&
-    validBundleReferences(bundle, true) &&
-    proposal.procedurePolicyId === authorityPolicy.policyId &&
-    proposal.noticePolicyId === authorityPolicy.noticePolicyId &&
-    proposal.appealPolicyId === authorityPolicy.appealPolicyId &&
-    bundle.noticePolicies.some(({ policyId }) => policyId === proposal.noticePolicyId) &&
-    bundle.appealPolicies.some(({ policyId }) => policyId === proposal.appealPolicyId)
-  );
-}
 
 export const resultIssueFormats = {
   IssuePreliminaryResults: {
