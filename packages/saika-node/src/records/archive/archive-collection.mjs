@@ -15,8 +15,8 @@ const planType = 'application/vnd.saika.collection-plan+json';
 const recordType = 'application/vnd.saika.capture-record+json';
 
 /**
- * Runs `read` on a collection plan registered for a scheduled run, inside a live command or read. A registered
- * plan that no longer reads as filed is refused with 409 COLLECTION_PLAN_REVIEW_REQUIRED.
+ * Runs `read` on a collection plan registered for a scheduled run, inside a live command or read. A failed filing integrity
+ * check gives 409 COLLECTION_PLAN_REVIEW_REQUIRED. Storage and parsing errors keep their own codes.
  * @template T
  * @param {() => T} read
  * @returns {T}
