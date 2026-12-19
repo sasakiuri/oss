@@ -25,12 +25,11 @@ import { individualDecision, openPanelDeliberation, panelVote } from './voting.m
 
 /**
  * @typedef {import('./procedure-context.mjs').ProcedureContext} ProcedureContext
- * @typedef {object} CaseCommand A command on one case after the shared checks, as its handler receives it.
+ * @typedef {import('@sasakiuri/saika-protocol/v3').Command} Command
+ * @typedef {Command['operation']} Operation
+ * @typedef {object} CheckedCase The case and its services after the shared checks.
  * @property {string} w The workspace.
  * @property {any} actor
- * @property {any} cmd
- * @property {any} x The command payload.
- * @property {string} op The operation.
  * @property {string} commandId
  * @property {string} id The case.
  * @property {ProcedureContext} ctx
@@ -41,28 +40,43 @@ import { individualDecision, openPanelDeliberation, panelVote } from './voting.m
  * @property {(kind: string, id: string) => any} get Reads the head of a record on the case.
  */
 /**
- * @typedef {DirectOperation | CaseOperation} ProcedureOperation
+ * @template {Operation} K
+ * @typedef {Extract<Command,{operation:K}>} CommandFor
+ */
+/**
+ * @template {Operation} K
+ * @typedef {K extends Operation ? CheckedCase & {op:K,cmd:CommandFor<K>,x:CommandFor<K>['payload']} : never} CaseCommand
+ */
+/**
+ * @template {Operation} K
+ * @typedef {DirectOperation<K> | CaseOperation<K>} ProcedureOperation
+ */
+/**
+ * @template {Operation} K
  * @typedef {object} DirectOperation
  * @property {'direct'} stage
- * @property {(store: DeliberationStore, w:string, actor:any, cmd:any, bytes:Buffer)=>any} handle
- *
+ * @property {(store: DeliberationStore, w:string, actor:any, cmd:CommandFor<K>, bytes:Buffer)=>any} handle
+ */
+/**
+ * @template {Operation} K
  * @typedef {object} CaseOperation
  * @property {'disposition' | 'routing' | 'hearing'} stage Receives a CaseCommand after the shared checks:
  *   `disposition` on an open or decided case, `routing` also once the case is not referred and is ready for a
  *   ruling, `hearing` also once the case is admitted for a hearing.
- * @property {(store: DeliberationStore, w: string, x: any) => { id: string, deliberation?: any }} [caseOf] The case
+ * @property {(store: DeliberationStore, w: string, x:CommandFor<K>['payload']) => { id: string, deliberation?: any }} [caseOf] The case
  *   of a payload without a case ID. Default: the deliberation named by its ballot or proposal.
  * @property {boolean} [declaresConflict] The command may be filed by an official with an unresolved conflict.
  * @property {boolean} [pinnedByReconsideration] Unavailable while the case is reopened for reconsideration.
  * @property {(ctx: ProcedureContext) => boolean} [handoff] Whether the command hands an admitted appeal to its merits authority.
- * @property {(store: DeliberationStore,c:CaseCommand)=>any} handle
+ * @property {(store: DeliberationStore,c:CaseCommand<K>)=>any} handle
  */
 
 /**
  * The case of the `kind` record that the payload's `field` names.
  * @param {string} kind
- * @param {string} field
- * @returns {CaseOperation['caseOf']}
+ * @template {'declarationId'|'panelId'|'proposalId'} F
+ * @param {F} field
+ * @returns {(store: DeliberationStore,w:string,x: Record<F,string>)=>{id:string}}
  */
 const recordCase = (kind, field) => (store, w, x) => ({ id: requireRecord(store, w, kind, x[field]).caseId });
 
@@ -84,16 +98,17 @@ function deliberationCase(store, w, x) {
 }
 
 /**
- * A handler that decides an individual policy's command itself and passes a panel's command to `panel`.
- * @param {(store: DeliberationStore, c: CaseCommand) => any} panel
- * @returns {(store: DeliberationStore, c: CaseCommand) => any}
+ * @param {DeliberationStore} store
+ * @param {CaseCommand<'OpenDeliberation'|'IssueDecision'>} c
  */
-const individualOrPanel = (panel) => (store, c) =>
-  c.ctx.policy.method === 'INDIVIDUAL' ? individualDecision(store, c) : panel(store, c);
+function openOrIssue(store, c) {
+  if (c.ctx.policy.method === 'INDIVIDUAL') return individualDecision(store, c);
+  return c.op === 'OpenDeliberation' ? openPanelDeliberation(store, c) : panelVote(store, c);
+}
 
 /**
  * The operations of a procedure official, in the order of the roles registry.
- * @satisfies {Partial<Record<import('@sasakiuri/saika-protocol/v3').Command['operation'],ProcedureOperation>>}
+ * @satisfies {{[K in Operation]?:ProcedureOperation<K>}}
  */
 export const procedureOperations = Object.freeze({
   ConfirmAdvancement: { stage: 'direct', handle: confirmAdvancement },
@@ -124,56 +139,72 @@ export const procedureOperations = Object.freeze({
   ConstitutePanel: { stage: 'hearing', handle: panelCommand },
   ReplacePanelMember: { stage: 'hearing', caseOf: recordCase('panels', 'panelId'), handle: panelCommand },
   DraftDecision: { stage: 'hearing', handle: draftDecision },
-  OpenDeliberation: { stage: 'hearing', handle: individualOrPanel(openPanelDeliberation) },
+  OpenDeliberation: { stage: 'hearing', handle: openOrIssue },
   RecordBallot: { stage: 'hearing', handle: panelVote },
   CloseBallot: { stage: 'hearing', handle: panelVote },
   RecordCastingVote: { stage: 'hearing', handle: panelVote },
   IssueDecision: {
     stage: 'hearing',
     caseOf: recordCase('decision-proposals', 'proposalId'),
-    handle: individualOrPanel(panelVote),
+    handle: openOrIssue,
   },
   VerifyExternalDecision: { stage: 'hearing', pinnedByReconsideration: true, handle: draftDecision },
 });
 
 /**
+ * @template T
+ * @typedef {T extends unknown ? keyof T : never} PayloadKeys
+ */
+/**
+ * @template T
+ * @typedef {{[K in PayloadKeys<T>]?: T extends Record<K,infer V>?V:never}} AddressFields
+ */
+/**
+ * @typedef {keyof typeof procedureOperations} ProcedureName
+ * @typedef {AddressFields<ProcedureCommand['payload']>} CaseAddress
+ * @typedef {CommandFor<ProcedureName>} ProcedureCommand
+ */
+/**
  * Executes a procedure official's command in the caller's transaction and returns its result reference.
  * @param {DeliberationStore} store
+ * @param {ProcedureCommand} cmd
  */
 export function executeProcedureCommand(store, w, actor, cmd, bytes) {
   validateRecord(/** @type {any} */ (cmd.operation + 'Command'), cmd);
   requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
   const { operation: op, payload: x, commandId } = cmd;
-  /** @type {ProcedureOperation} */
-  const operation = procedureOperations[op];
+  const operation = /** @type {ProcedureOperation<ProcedureName>} */ (procedureOperations[op]);
   requireValue(operation, 'CAPABILITY_UNAVAILABLE', 503);
   if (operation.stage === 'direct') return operation.handle(store, w, actor, cmd, bytes);
-  const named = x.caseId ?? x.snapshot?.caseId ?? x.proposal?.caseId;
+  // Read only the addressing fields a given payload supplies. The handler still receives its exact payload.
+  const address = /** @type {CaseAddress} */ (x);
+  const named = address.caseId ?? address.snapshot?.caseId ?? address.proposal?.caseId;
   const { id, deliberation } = named ? { id: named } : (operation.caseOf ?? deliberationCase)(store, w, x);
   requireValue(
     [
       id,
-      x.panelId,
-      x.proposalId,
-      x.proposedDecisionId,
-      x.externalRecordId,
-      x.declarationId,
-      x.snapshot?.panelId,
-      x.proposal?.proposalId,
-      x.ballot?.panelId,
-      x.castingVote?.panelId,
+      address.panelId,
+      address.proposalId,
+      address.proposedDecisionId,
+      address.externalRecordId,
+      address.declarationId,
+      address.snapshot?.panelId,
+      address.proposal?.proposalId,
+      address.ballot?.panelId,
+      address.castingVote?.panelId,
     ].includes(cmd.targetId),
     'COMMAND_TARGET_MISMATCH',
     422,
   );
-  const ctx = procedureContext(store, w, actor, id, op, x.policyId);
+  const ctx = procedureContext(store, w, actor, id, op, address.policyId);
   const { current } = ctx;
   recordCommand(store, w, id, actor, commandId, bytes);
   if (!operation.declaresConflict)
     requireValue(!unresolvedConflict(store, w, id, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
   requireValue(current.lifecycle !== 'CLOSED', 'CASE_CLOSED');
-  /** @type {CaseCommand} */
-  const c = {
+  // The registry checks each handler against its operation. The dynamic lookup
+  // loses the correlation, but all three fields come from the same validated command.
+  const c = /** @type {CaseCommand<ProcedureName>} */ ({
     w,
     actor,
     cmd,
@@ -190,7 +221,7 @@ export function executeProcedureCommand(store, w, actor, cmd, bytes) {
       requireValue(row.caseId === id, 'NOT_FOUND', 404);
       return row.value;
     },
-  };
+  });
   if (operation.stage === 'disposition') return operation.handle(store, c);
   requireValue(current.lifecycle !== 'REFERRED', 'CASE_REFERRED');
   const handoff = Boolean(operation.handoff?.(ctx));

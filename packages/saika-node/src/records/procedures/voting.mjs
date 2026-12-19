@@ -19,7 +19,7 @@ import { requiredAdvice } from './proposals.mjs';
 /**
  * OpenDeliberation and IssueDecision under an individual policy.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'OpenDeliberation'|'IssueDecision'>} c
  */
 export function individualDecision(store, c) {
   const { w, actor, cmd, x, op, ctx, save, saveStatus, get } = c;
@@ -70,7 +70,7 @@ export function individualDecision(store, c) {
 /**
  * OpenDeliberation of a panel.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'OpenDeliberation'>} c
  */
 export function openPanelDeliberation(store, c) {
   const { w, x, id, ctx, save, get } = c;
@@ -96,7 +96,7 @@ export function openPanelDeliberation(store, c) {
 /**
  * RecordBallot, CloseBallot, RecordCastingVote and IssueDecision of a panel.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand} c
+ * @param {import('./procedure-operations.mjs').CaseCommand<'RecordBallot'|'CloseBallot'|'RecordCastingVote'|'IssueDecision'>} c
  */
 export function panelVote(store, c) {
   const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;
@@ -107,17 +107,19 @@ export function panelVote(store, c) {
   const active = present.find((a) => a.personId === actor.personId);
   if (op === 'RecordBallot' || op === 'RecordCastingVote')
     requireValue(active?.eligibleFunctions.includes(op), 'NOT_PRESENT_ELIGIBLE', 403);
-  const b = x.ballot ?? x.castingVote ?? x;
-  if (op !== 'IssueDecision')
+  if (op !== 'IssueDecision') {
+    const b = op === 'RecordBallot' ? x.ballot : op === 'RecordCastingVote' ? x.castingVote : x;
     requireValue(
       b.panelId === panel.panelId &&
         b.panelRevision === panel.panelRevision &&
-        (b.proposalDigest ?? b.decisionProposalDigest) === proposal.proposalDigest &&
+        ('decisionProposalDigest' in b ? b.decisionProposalDigest : b.proposalDigest) === proposal.proposalDigest &&
         b.evidenceCutDigest === panel.evidenceCutDigest,
       'BALLOT_CUT_STALE',
     );
+  }
   const votes = ballotsOf(store, w, deliberation);
   if (op === 'RecordBallot') {
+    const b = x.ballot;
     requireValue(!deliberation.closedCutId, 'VOTING_CLOSED');
     const previous = votes.get(actor.personId);
     requireValue(
@@ -197,6 +199,7 @@ export function panelVote(store, c) {
     'BALLOT_CUT_STALE',
   );
   if (op === 'RecordCastingVote') {
+    const b = x.castingVote;
     requireValue(
       b.ballotCutId === cut.cutId &&
         b.ballotCutDigest === cut.cutDigest &&

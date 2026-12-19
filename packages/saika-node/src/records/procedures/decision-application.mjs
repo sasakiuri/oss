@@ -373,9 +373,10 @@ function manualOutcome(
 /**
  * @param {DeliberationStore} store
  * @param {string} w
+ * @param {import('./procedure-operations.mjs').CommandFor<'RecordDecisionApplication'|'ConfirmDecisionApplication'>} cmd
  */
 export function applyDecision(store, w, actor, cmd, bytes) {
-  const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
+  const rid = cmd.operation === 'RecordDecisionApplication' ? cmd.payload.receipt.decisionId : cmd.payload.decisionId;
   const { caseId, value: decision } = requireRecord(store, w, 'decisions', rid);
   requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
   const ctx = procedureContext(store, w, actor, caseId, cmd.operation);
@@ -415,7 +416,7 @@ export function applyDecision(store, w, actor, cmd, bytes) {
     'AUTOMATIC_STAY_REVIEW_REQUIRED',
   );
   const now = new Date(store.clock()).toISOString();
-  if (cmd.payload.receipt?.officeCopyInspection)
+  if (cmd.operation === 'RecordDecisionApplication' && cmd.payload.receipt.officeCopyInspection)
     verifyOfficeCopyInspection(store.db, store.blobs, w, actor, decision, cmd.payload.receipt, now);
   const application = { w, actor, cmd, bytes, rid, caseId, owner: ctx.owner, decision, current, policy, get, now };
   return (decisionEffect(decision.proposal).apply ?? applyRecordedEffects)(store, application);

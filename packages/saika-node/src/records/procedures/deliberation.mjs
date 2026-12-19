@@ -77,7 +77,10 @@ export class DeliberationStore {
       this.appointments = undefined;
     }
   }
-  /** @param {Buffer} [bytes] The command as received. */
+  /**
+   * @param {import('./procedure-operations.mjs').ProcedureCommand} cmd
+   * @param {Buffer} [bytes] The command as received.
+   */
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
     return this.#call(() => writeTransaction(this.db, () => executeProcedureCommand(this, w, actor, cmd, bytes)));
