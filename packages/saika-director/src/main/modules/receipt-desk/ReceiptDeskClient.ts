@@ -23,11 +23,8 @@ import {
   type DeskReceiptCommand,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 
-import { DeskConnection, NodeProblem, resourcePath, resourceRef } from './DeskConnection';
-const resource = resourceRef('cases', 'ProcedureCase');
-const ledgerRef = resourceRef('ledger-outcomes', 'LedgerOutcome');
-const page = z.object({ items: z.array(resource).max(8), next: receiptDeskId.nullable() });
-const ledgerPage = page.extend({ items: z.array(ledgerRef).max(8) });
+import { DeskConnection, NodeProblem, resourcePath, resourceCollection, caseCollection } from './DeskConnection';
+const outcomes = resourceCollection('ledger-outcomes', 'LedgerOutcome');
 /** The receipt desk follows ledger outcomes that relate to cases only. */
 const ledgerOutcome = readsWire<v3.LedgerOutcome, 'relatedRefs'>()(
   z.object({
@@ -36,7 +33,7 @@ const ledgerOutcome = readsWire<v3.LedgerOutcome, 'relatedRefs'>()(
     revision: wireCounter,
     recordDigest: wireDigest,
     state: z.string(),
-    relatedRefs: z.array(resource),
+    relatedRefs: z.array(caseCollection.ref),
   }),
 );
 export class ReceiptDeskClient {
@@ -59,8 +56,8 @@ export class ReceiptDeskClient {
     };
   }
   async list(after: string | null) {
-    const result = page.parse(await this.connection.exchange(resourcePath('cases', undefined, { limit: '8', after })));
-    const items = await Promise.all(result.items.map(async (ref) => receiptSummary.parse(await this.get(ref.id))));
+    const result = await caseCollection.page(this.connection, after);
+    const items = await Promise.all(result.items.map(async (id) => receiptSummary.parse(await this.get(id))));
     return { items, next: result.next };
   }
   get(id: string) {
@@ -104,7 +101,7 @@ export class ReceiptDeskClient {
     const mismatch = 'The Node returned a different receipt acknowledgement.';
     let result;
     try {
-      result = await this.connection.submit(command, resource, mismatch);
+      result = await this.connection.submit(command, caseCollection.ref, mismatch);
     } catch (error) {
       if (error instanceof NodeProblem && error.status === 410 && error.code === 'COMMAND_EXPIRED')
         throw new Error(
@@ -117,10 +114,8 @@ export class ReceiptDeskClient {
   }
 
   async history(caseId: string, after: string | null) {
-    const refs = ledgerPage.parse(
-      await this.connection.exchange(resourcePath('ledger-outcomes', undefined, { caseId, limit: '8', after })),
-    );
-    const entries = await Promise.all(refs.items.map((ref) => this.historyEntry(caseId, ref.id)));
+    const refs = await outcomes.page(this.connection, after, caseId);
+    const entries = await Promise.all(refs.items.map((id) => this.historyEntry(caseId, id)));
     return { items: entries.filter((entry) => entry !== null), next: refs.next };
   }
 
@@ -231,7 +226,7 @@ export class ReceiptDeskClient {
     try {
       const entry = await this.connection.submit(
         command,
-        ledgerRef,
+        outcomes.ref,
         'The Node returned a different submission acknowledgement.',
       );
       return { status: 'RECORDED', entryId: entry.id };

@@ -2,7 +2,7 @@
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
-import { acceptedCaseWithdrawal, deskReceipt, receiptDeskContext } from './receiptDesk.contract';
+import { acceptedCaseWithdrawal, deskReceipt, receiptDeskContext, DESK_PAGE_SIZE } from './receiptDesk.contract';
 import { procedureRequest, procedureView } from './caseProcedure.schema';
 import {
   readsWire,
@@ -180,7 +180,7 @@ const hearing = z.object({
   evidence: evidenceDetails,
 });
 const summary = hearingState.pick({ proposalId: true, caseId: true, closedCutId: true });
-const page = z.object({ items: z.array(summary).max(8), next: id.nullable() });
+const page = z.object({ items: z.array(summary).max(DESK_PAGE_SIZE), next: id.nullable() });
 /** A vote or closure carries its command identity, so that sending the same request again is one command. */
 const ballotCommand = z.object({ context: ballotContext, commandId: id, expiresAt: wireTimestamp, pins: ballotPins });
 const vote = ballotCommand.extend({ ballotId: id, choice, replacesBallotId: id.nullable() });
@@ -257,13 +257,13 @@ export type IndividualIssue = z.infer<typeof issueIndividual>;
 export const ballotDeskContract = defineContract('ballotDesk', {
   individualProposals: query(
     z.object({ context: ballotContext, after: id.nullable() }),
-    queryResponseSchema(z.object({ items: z.array(id).max(8), next: id.nullable() })),
+    queryResponseSchema(z.object({ items: z.array(id).max(DESK_PAGE_SIZE), next: id.nullable() })),
   ),
   individualReview: query(z.object({ context: ballotContext, proposalId: id }), queryResponseSchema(individualDetail)),
   issueIndividual: command(issueIndividual, commandDataResponseSchema(id)),
   cases: query(
     z.object({ context: ballotContext, after: id.nullable() }),
-    queryResponseSchema(z.object({ items: z.array(id).max(8), next: id.nullable() })),
+    queryResponseSchema(z.object({ items: z.array(id).max(DESK_PAGE_SIZE), next: id.nullable() })),
   ),
   procedure: query(
     z.object({ context: ballotContext, caseId: id, noticeId: id.optional() }),
