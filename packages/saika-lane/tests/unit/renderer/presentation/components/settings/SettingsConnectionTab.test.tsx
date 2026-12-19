@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsConnectionTab } from '@/renderer/presentation/components/settings/SettingsConnectionTab';
 import type { UseConnectionResult } from '@/renderer/presentation/hooks/useConnection';
 import { useConnection } from '@/renderer/presentation/hooks/useConnection';
-import { useDeviceList } from '@/renderer/presentation/hooks/useDeviceList';
 import { usePortList } from '@/renderer/presentation/hooks/usePortList';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
-import type { ConnectionSettingsDto, TargetDeviceDto, TargetManufacturer } from '@/shared/ipc/contracts';
+import type { ConnectionSettingsDto, TargetDeviceDto } from '@/shared/ipc/contracts';
+
+import { kohto, pistol, redDot, listed } from '../../../../../helpers/connectionDevices';
+import { installMockElectronAPI } from '../../../../../helpers/mockElectronAPI';
 
 // ============================================================
 // Mocks
@@ -53,28 +55,7 @@ vi.mock('@/renderer/presentation/hooks/usePortList', () => ({
   usePortList: vi.fn(() => defaultPortListResult),
 }));
 
-const mockSelectDevice = vi.fn();
-
-const defaultDeviceListResult = {
-  deviceOptions: [
-    {
-      id: 'MT201',
-      manufacturer: 'KOHTO' as TargetManufacturer,
-      displayName: 'MT201',
-      baudRate: 9600,
-      supportedDisciplines: ['AIR_RIFLE_10M'],
-    },
-  ] as TargetDeviceDto[],
-  selectedDeviceId: '',
-  selectDevice: mockSelectDevice,
-  isLoadingDevices: false,
-  deviceError: null,
-};
-
-vi.mock('@/renderer/presentation/hooks/useDeviceList', () => ({
-  useDeviceList: vi.fn(() => defaultDeviceListResult),
-}));
-
+let api: ReturnType<typeof installMockElectronAPI>;
 const mockGetConnectionSettings = vi.hoisted(() =>
   vi.fn<() => Promise<ConnectionSettingsDto>>(() => new Promise<never>(() => {})),
 );
@@ -137,12 +118,16 @@ const mockSaveUserPreferences = vi.mocked(settingsService.saveUserPreferences);
 
 const mockUseConnection = vi.mocked(useConnection);
 const mockUsePortList = vi.mocked(usePortList);
-const mockUseDeviceList = vi.mocked(useDeviceList);
+
 let portListState: ReturnType<typeof usePortList> = { ...defaultPortListResult };
 
 // ============================================================
 // Tests
 // ============================================================
+
+async function renderTab() {
+  return act(async () => render(<SettingsConnectionTab />));
+}
 
 describe('SettingsConnectionTab', () => {
   beforeEach(() => {
@@ -150,64 +135,73 @@ describe('SettingsConnectionTab', () => {
     mockUseConnection.mockReturnValue({ ...defaultConnectionResult });
     portListState = { ...defaultPortListResult };
     mockUsePortList.mockImplementation(() => portListState);
-    mockUseDeviceList.mockReturnValue({ ...defaultDeviceListResult });
+    api = installMockElectronAPI();
+    api.usb.getDevicesByManufacturer.mockImplementation(async ({ manufacturer }) =>
+      manufacturer === 'DISAG' ? listed(redDot) : listed(kohto),
+    );
     useSessionStore.getState().resetSession();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   describe('rendering', () => {
-    it('displays PortSelector', () => {
-      render(<SettingsConnectionTab />);
+    it('displays PortSelector', async () => {
+      await renderTab();
       expect(screen.getByTestId('port-selector')).toBeInTheDocument();
     });
 
-    it('displays DeviceSelector', () => {
-      render(<SettingsConnectionTab />);
+    it('displays DeviceSelector', async () => {
+      await renderTab();
       expect(screen.getByTestId('device-selector')).toBeInTheDocument();
     });
 
-    it('offers only Kohto and DISAG RedDot connections', () => {
-      render(<SettingsConnectionTab />);
+    it('offers only Kohto and DISAG RedDot connections', async () => {
+      await renderTab();
 
       expect(screen.getByTestId('manufacturer-options').textContent).toBe('KOHTO:Kohto Electronics,DISAG:DISAG RedDot');
     });
 
-    it('displays the Connect button by default (disconnected state)', () => {
-      render(<SettingsConnectionTab />);
+    it('displays the Connect button by default (disconnected state)', async () => {
+      await renderTab();
       expect(screen.getByText('Connect')).toBeInTheDocument();
     });
   });
 
   describe('connection', () => {
-    it.each([
-      { deviceOptions: [] },
-      { isLoadingDevices: true },
-      { deviceError: 'Device query failed' },
-      { selectedDeviceId: 'removed-profile' },
-    ])('disables connection until an available profile is resolved: %j', (override) => {
-      mockUseDeviceList.mockReturnValue({ ...defaultDeviceListResult, ...override });
-      render(<SettingsConnectionTab />);
-      fireEvent.click(screen.getByTestId('port-select-trigger'));
-      expect(screen.getByText('Connect')).toBeDisabled();
-      fireEvent.click(screen.getByText('Connect'));
-      expect(mockConnect).not.toHaveBeenCalled();
-    });
+    it.each(['empty', 'pending', 'failure', 'removed'])(
+      'disables connection until an available profile is resolved: %s',
+      async (state) => {
+        const list = api.usb.getDevicesByManufacturer;
+        if (state === 'empty') list.mockResolvedValue(listed());
+        if (state === 'pending') list.mockReturnValue(new Promise(() => {}));
+        if (state === 'failure') list.mockRejectedValue(new Error('Device query failed'));
+        if (state === 'removed') {
+          list.mockResolvedValue(listed(pistol, { ...pistol, id: 'BPT216_RS232' }));
+          mockGetConnectionSettings.mockResolvedValueOnce({
+            portName: '/dev/ttyUSB0',
+            manufacturer: 'KOHTO',
+            deviceId: 'MT201',
+          });
+        }
+        await renderTab();
+        fireEvent.click(screen.getByTestId('port-select-trigger'));
+        expect(screen.getByText('Connect')).toBeDisabled();
+        fireEvent.click(screen.getByText('Connect'));
+        expect(mockConnect).not.toHaveBeenCalled();
+      },
+    );
 
-    it('does not connect a stale device profile while the manufacturer changes', () => {
-      render(<SettingsConnectionTab />);
+    it('does not connect a stale device profile while the manufacturer changes', async () => {
+      api.usb.getDevicesByManufacturer.mockResolvedValueOnce(listed(kohto)).mockReturnValue(new Promise(() => {}));
+      await renderTab();
       fireEvent.click(screen.getByTestId('port-select-trigger'));
-      fireEvent.click(screen.getByTestId('manufacturer-select-trigger'));
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('manufacturer-select-trigger'));
+      });
       expect(screen.getByText('Connect')).toBeDisabled();
     });
 
     it('clicking Connect calls connect with the correct arguments', async () => {
-      // Simulate a state where selectedDeviceId is set
-      mockUseDeviceList.mockReturnValue({
-        ...defaultDeviceListResult,
-        selectedDeviceId: 'MT201',
-      });
-
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       // Select a port
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -220,20 +214,20 @@ describe('SettingsConnectionTab', () => {
       });
     });
 
-    it('Connect button is disabled when no port is selected', () => {
-      render(<SettingsConnectionTab />);
+    it('Connect button is disabled when no port is selected', async () => {
+      await renderTab();
 
       const connectButton = screen.getByText('Connect');
       expect(connectButton).toBeDisabled();
     });
 
-    it('Connect button is disabled when isConnecting=true', () => {
+    it('Connect button is disabled when isConnecting=true', async () => {
       mockUseConnection.mockReturnValue({
         ...defaultConnectionResult,
         isConnecting: true,
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       // Select a port (button remains disabled due to isConnecting)
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -242,29 +236,9 @@ describe('SettingsConnectionTab', () => {
       expect(connectButton).toBeDisabled();
     });
 
-    it('Connect button is disabled when multiple devices exist and none is selected', () => {
-      mockUseDeviceList.mockReturnValue({
-        ...defaultDeviceListResult,
-        deviceOptions: [
-          {
-            id: 'MT201',
-            manufacturer: 'KOHTO',
-            displayName: 'MT201',
-            baudRate: 9600,
-            supportedDisciplines: ['AIR_RIFLE_10M'],
-          },
-          {
-            id: 'BPT216',
-            manufacturer: 'KOHTO',
-            displayName: 'BPT-216',
-            baudRate: 115200,
-            supportedDisciplines: ['BEAM_PISTOL_10M'],
-          },
-        ],
-        selectedDeviceId: '',
-      });
-
-      render(<SettingsConnectionTab />);
+    it('Connect button is disabled when multiple devices exist and none is selected', async () => {
+      api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto, pistol));
+      await renderTab();
 
       // Select a port
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -273,22 +247,8 @@ describe('SettingsConnectionTab', () => {
       expect(connectButton).toBeDisabled();
     });
 
-    it('Connect button is enabled when only one device exists even without device selection', () => {
-      mockUseDeviceList.mockReturnValue({
-        ...defaultDeviceListResult,
-        deviceOptions: [
-          {
-            id: 'MT201',
-            manufacturer: 'KOHTO',
-            displayName: 'MT201',
-            baudRate: 9600,
-            supportedDisciplines: ['AIR_RIFLE_10M'],
-          },
-        ],
-        selectedDeviceId: '',
-      });
-
-      render(<SettingsConnectionTab />);
+    it('Connect button is enabled when only one device exists even without device selection', async () => {
+      await renderTab();
 
       // Select a port
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -297,8 +257,8 @@ describe('SettingsConnectionTab', () => {
       expect(connectButton).not.toBeDisabled();
     });
 
-    it('keeps Connect enabled for a user-selected port after a later port scan returns empty', () => {
-      const { rerender } = render(<SettingsConnectionTab />);
+    it('keeps Connect enabled for a user-selected port after a later port scan returns empty', async () => {
+      const { rerender } = await renderTab();
 
       fireEvent.click(screen.getByTestId('port-select-trigger'));
       expect(screen.getByText('Connect')).not.toBeDisabled();
@@ -320,7 +280,7 @@ describe('SettingsConnectionTab', () => {
         deviceId: 'MT201',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
@@ -331,13 +291,13 @@ describe('SettingsConnectionTab', () => {
   });
 
   describe('disconnection', () => {
-    it('displays the Disconnect button in connected state', () => {
+    it('displays the Disconnect button in connected state', async () => {
       mockUseConnection.mockReturnValue({
         ...defaultConnectionResult,
         status: 'connected',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       expect(screen.getByText('Disconnect')).toBeInTheDocument();
       expect(screen.queryByText('Connect')).not.toBeInTheDocument();
@@ -349,7 +309,7 @@ describe('SettingsConnectionTab', () => {
         status: 'connected',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       fireEvent.click(screen.getByText('Disconnect'));
 
@@ -358,14 +318,14 @@ describe('SettingsConnectionTab', () => {
       });
     });
 
-    it('Disconnect button is disabled when isDisconnecting=true', () => {
+    it('Disconnect button is disabled when isDisconnecting=true', async () => {
       mockUseConnection.mockReturnValue({
         ...defaultConnectionResult,
         status: 'connected',
         isDisconnecting: true,
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       const disconnectButton = screen.getByText('Disconnecting...');
       expect(disconnectButton).toBeDisabled();
@@ -373,57 +333,59 @@ describe('SettingsConnectionTab', () => {
   });
 
   describe('error display', () => {
-    it('displays an error message when there is an error', () => {
+    it('displays an error message when there is an error', async () => {
       mockUseConnection.mockReturnValue({
         ...defaultConnectionResult,
         error: 'Connection failed',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       const errorElement = screen.getByRole('alert');
       expect(errorElement).toBeInTheDocument();
       expect(errorElement).toHaveTextContent('Connection failed');
     });
 
-    it('error display has aria-live="polite"', () => {
+    it('error display has aria-live="polite"', async () => {
       mockUseConnection.mockReturnValue({
         ...defaultConnectionResult,
         error: 'Connection error',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       const errorElement = screen.getByRole('alert');
       expect(errorElement).toHaveAttribute('aria-live', 'polite');
     });
 
-    it('error display is hidden when there is no error', () => {
-      render(<SettingsConnectionTab />);
+    it('error display is hidden when there is no error', async () => {
+      await renderTab();
 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('clearError is called when port changes', () => {
-      render(<SettingsConnectionTab />);
+    it('clearError is called when port changes', async () => {
+      await renderTab();
 
       fireEvent.click(screen.getByTestId('port-select-trigger'));
 
       expect(mockClearError).toHaveBeenCalledTimes(1);
     });
 
-    it('clearError is called when manufacturer changes', () => {
-      render(<SettingsConnectionTab />);
+    it('clearError is called when manufacturer changes', async () => {
+      await renderTab();
 
-      fireEvent.click(screen.getByTestId('manufacturer-select-trigger'));
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('manufacturer-select-trigger'));
+      });
 
       expect(mockClearError).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId('selected-manufacturer')).toHaveTextContent('DISAG');
-      expect(mockUseDeviceList).toHaveBeenLastCalledWith('DISAG');
+      expect(api.usb.getDevicesByManufacturer).toHaveBeenLastCalledWith({ manufacturer: 'DISAG' });
     });
 
-    it('clearError is called when device changes', () => {
-      render(<SettingsConnectionTab />);
+    it('clearError is called when device changes', async () => {
+      await renderTab();
 
       fireEvent.click(screen.getByTestId('device-select-trigger'));
 
@@ -433,7 +395,7 @@ describe('SettingsConnectionTab', () => {
 
   describe('settings persistence', () => {
     it('settingsService.saveConnectionSettings is called after successful connection (discipline not included)', async () => {
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       // Select a port
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -458,7 +420,7 @@ describe('SettingsConnectionTab', () => {
     it('discipline is saved to userPreferences after successful connection', async () => {
       useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       // Select a port
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -475,7 +437,7 @@ describe('SettingsConnectionTab', () => {
 
     it('userPreferences is not saved when discipline is not set', async () => {
       // discipline is null by default after resetSession
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       fireEvent.click(screen.getByTestId('port-select-trigger'));
       fireEvent.click(screen.getByText('Connect'));
@@ -491,7 +453,7 @@ describe('SettingsConnectionTab', () => {
       mockConnect.mockResolvedValueOnce(false);
       useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       fireEvent.click(screen.getByTestId('port-select-trigger'));
       fireEvent.click(screen.getByText('Connect'));
@@ -505,7 +467,7 @@ describe('SettingsConnectionTab', () => {
     it('does not error when settings save fails (non-critical)', async () => {
       mockSaveConnectionSettings.mockRejectedValueOnce(new Error('Save failed'));
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       // Select a port
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -528,7 +490,7 @@ describe('SettingsConnectionTab', () => {
       ['DISAG', 'DISAG_DEFAULT'],
     ] as const)('leaves the old %s port unselected and retains saved settings', async (manufacturer, deviceId) => {
       mockGetConnectionSettings.mockResolvedValueOnce({ portName: '/dev/ttyUSB0', manufacturer, deviceId });
-      render(<SettingsConnectionTab />);
+      await renderTab();
       expect(await screen.findByRole('alert')).toHaveTextContent(`${manufacturer} / ${deviceId}`);
       expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -539,31 +501,33 @@ describe('SettingsConnectionTab', () => {
 
     it('reports an unsupported saved profile even when it has no port', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({ portName: '', manufacturer: 'SIUS', deviceId: 'UNVERIFIED' });
-      render(<SettingsConnectionTab />);
+      await renderTab();
       expect(await screen.findByRole('alert')).toHaveTextContent('SIUS / UNVERIFIED has no supported connection');
       expect(screen.getByText('Connect')).toBeDisabled();
       expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
     });
 
-    it('selects the chosen device through the device list', () => {
-      render(<SettingsConnectionTab />);
+    it('selects the chosen device through the device list', async () => {
+      api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto, pistol));
+      await renderTab();
 
       fireEvent.click(screen.getByTestId('device-select-trigger'));
 
-      expect(mockSelectDevice).toHaveBeenCalledWith('MT201');
+      expect(screen.getByTestId('selected-device')).toHaveTextContent('MT201');
     });
   });
 
   describe('initialization on mount', () => {
     it('requests KOHTO devices on mount', async () => {
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
-        expect(mockUseDeviceList).toHaveBeenCalledWith('KOHTO');
+        expect(api.usb.getDevicesByManufacturer).toHaveBeenCalledWith({ manufacturer: 'KOHTO' });
       });
     });
 
     it('saved settings are restored on mount (port, manufacturer, deviceId)', async () => {
+      api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto, pistol));
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
         serialNumber: 'DEF456',
@@ -571,7 +535,7 @@ describe('SettingsConnectionTab', () => {
         deviceId: 'MT201',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -582,60 +546,37 @@ describe('SettingsConnectionTab', () => {
       });
       expect(screen.getByTestId('selected-manufacturer')).toHaveTextContent('KOHTO');
       await waitFor(() => {
-        expect(mockSelectDevice).toHaveBeenCalledWith('MT201');
+        expect(screen.getByTestId('selected-device')).toHaveTextContent('MT201');
       });
     });
 
     it('restores the current Kohto model from its saved BP216 alias', async () => {
-      mockUseDeviceList.mockReturnValue({
-        ...defaultDeviceListResult,
-        deviceOptions: [
-          ...defaultDeviceListResult.deviceOptions,
-          {
-            id: 'BPT216',
-            manufacturer: 'KOHTO',
-            displayName: 'BPT-216',
-            baudRate: 115200,
-            supportedDisciplines: ['BEAM_PISTOL_10M'],
-          },
-        ],
-      });
+      api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto, pistol));
       mockGetConnectionSettings.mockResolvedValueOnce({
         manufacturer: 'KOHTO',
         deviceId: 'BP216',
         portName: '/dev/ttyUSB1',
         serialNumber: 'DEF456',
       });
-      render(<SettingsConnectionTab />);
-      await waitFor(() => expect(mockSelectDevice).toHaveBeenCalledWith('BPT216'));
+      await renderTab();
+      await waitFor(() => expect(screen.getByTestId('selected-device')).toHaveTextContent('BPT216'));
       expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
     });
 
     it('restores a saved DISAG RedDot selection after loading DISAG devices', async () => {
-      const redDotDevice: TargetDeviceDto = {
-        id: 'DISAG_KT_RDT_ZIE_1_RIFLE',
-        manufacturer: 'DISAG',
-        displayName: 'DISAG RedDot Rifle',
-        baudRate: 9600,
-        supportedDisciplines: ['AIR_RIFLE_10M'],
-      };
-      mockUseDeviceList.mockImplementation((manufacturer) => ({
-        ...defaultDeviceListResult,
-        deviceOptions: manufacturer === 'DISAG' ? [redDotDevice] : defaultDeviceListResult.deviceOptions,
-      }));
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
         manufacturer: 'DISAG',
         deviceId: 'DISAG_KT_RDT_ZIE_1_RIFLE',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(screen.getByTestId('selected-manufacturer')).toHaveTextContent('DISAG');
       });
       await waitFor(() => {
-        expect(mockSelectDevice).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_RIFLE');
+        expect(screen.getByTestId('selected-device')).toHaveTextContent('DISAG_KT_RDT_ZIE_1_RIFLE');
       });
     });
 
@@ -647,7 +588,7 @@ describe('SettingsConnectionTab', () => {
         serialNumber: 'DEF456',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -671,7 +612,7 @@ describe('SettingsConnectionTab', () => {
         portOptions: [],
       };
 
-      const { rerender } = render(<SettingsConnectionTab />);
+      const { rerender } = await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -700,7 +641,7 @@ describe('SettingsConnectionTab', () => {
         isLoadingPorts: true,
       };
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -724,7 +665,7 @@ describe('SettingsConnectionTab', () => {
         isLoadingPorts: true,
       };
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -750,7 +691,7 @@ describe('SettingsConnectionTab', () => {
         portError: 'Failed to fetch port list' as string | null,
       };
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -771,7 +712,7 @@ describe('SettingsConnectionTab', () => {
         deviceId: 'MT201',
       });
 
-      const { rerender } = render(<SettingsConnectionTab />);
+      const { rerender } = await renderTab();
 
       await waitFor(() => {
         expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
@@ -806,7 +747,7 @@ describe('SettingsConnectionTab', () => {
         deviceId: 'MT201',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -817,30 +758,32 @@ describe('SettingsConnectionTab', () => {
     });
 
     it('discipline is not restored from connectionSettings on mount (userPreferences is the single source)', async () => {
+      api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto, pistol));
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB0',
         manufacturer: 'KOHTO',
         deviceId: 'MT201',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
       });
 
       // discipline is not restored from connectionSettings
-      expect(mockSelectDevice).toHaveBeenCalledWith('MT201');
+      expect(screen.getByTestId('selected-device')).toHaveTextContent('MT201');
       expect(useSessionStore.getState().discipline).toBeNull();
     });
 
     it('does not error when saved settings are empty', async () => {
+      api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto, pistol));
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '',
         manufacturer: 'KOHTO',
       });
 
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
@@ -849,14 +792,14 @@ describe('SettingsConnectionTab', () => {
       // portName is empty so setSelectedPort is not called (remains default)
       expect(screen.getByTestId('selected-port')).toHaveTextContent('');
       // deviceId is undefined so selectDevice is not called
-      expect(mockSelectDevice).not.toHaveBeenCalled();
+      expect(screen.getByTestId('selected-device')).toBeEmptyDOMElement();
     });
 
     it('does not error when getConnectionSettings fails', async () => {
       mockGetConnectionSettings.mockRejectedValueOnce(new Error('Storage error'));
 
       // Verify no error is thrown
-      render(<SettingsConnectionTab />);
+      await renderTab();
 
       await waitFor(() => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();

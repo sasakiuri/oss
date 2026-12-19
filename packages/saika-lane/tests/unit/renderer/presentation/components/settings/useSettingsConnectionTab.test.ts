@@ -5,6 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { useSettingsConnectionTab } from '@/renderer/presentation/components/settings/useSettingsConnectionTab';
 import type { TargetDeviceDto } from '@/shared/ipc/contracts';
 
+import { kohto, pistol, redDot, listed } from '../../../../../helpers/connectionDevices';
 import { installMockElectronAPI } from '../../../../../helpers/mockElectronAPI';
 
 function deferred<T>() {
@@ -16,26 +17,6 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
-const kohto: TargetDeviceDto = {
-  id: 'MT201',
-  manufacturer: 'KOHTO',
-  displayName: 'MT201',
-  baudRate: 9600,
-  supportedDisciplines: ['BEAM_RIFLE_10M'],
-};
-const pistol: TargetDeviceDto = {
-  ...kohto,
-  id: 'BPT216',
-  displayName: 'BPT-216',
-  supportedDisciplines: ['BEAM_PISTOL_10M'],
-};
-const redDot: TargetDeviceDto = {
-  ...kohto,
-  id: 'DISAG_KT_RDT_ZIE_1_RIFLE',
-  manufacturer: 'DISAG',
-  displayName: 'RedDot',
-};
-const listed = (...devices: TargetDeviceDto[]) => ({ success: true as const, data: { devices } });
 let api: ReturnType<typeof installMockElectronAPI>;
 beforeEach(() => {
   api = installMockElectronAPI();
