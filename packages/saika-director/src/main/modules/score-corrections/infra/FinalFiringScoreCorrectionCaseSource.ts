@@ -7,29 +7,32 @@ import {
 import type { IFinalFiringRepository } from '@/main/modules/final-recovery-firing';
 import { type ScoreCorrectionBasis } from '@/main/modules/results';
 
-import type { IScoreCorrectionCaseSource, ScoreCorrectionRequest } from '../domain/ScoreCorrection';
+import type { ScoreCorrectionEvidence, ScoreCorrectionRequest } from '../domain/ScoreCorrection';
 import { sha256Json } from '@/main/domain/sha256Json';
 
 /** Adapts completed Final recovery evidence to score review without making the firing executor own scores. */
-export class FinalFiringScoreCorrectionCaseSource implements IScoreCorrectionCaseSource {
+export class FinalFiringScoreCorrectionCaseSource {
   constructor(
     private readonly recoveries: IFinalRecoveryRepository,
     private readonly firings: IFinalFiringRepository,
   ) {}
-  list(basis: ScoreCorrectionBasis) {
-    return this.eligible(basis).map(({ value, ruling }) => ({
-      id: value.id,
-      summary: `Final recovery: ${value.summary}`,
-      decisionId: ruling.id,
-      decision: ruling.statement,
+  list(basis: ScoreCorrectionBasis): ScoreCorrectionEvidence[] {
+    return this.eligible(basis).map((source) => ({
+      option: {
+        id: source.value.id,
+        summary: 'Final recovery: ' + source.value.summary,
+        decisionId: source.ruling.id,
+        decision: source.ruling.statement,
+      },
+      revision: () => sha256Json(source),
+      validate: (request) => this.validate(request, basis, source),
     }));
   }
-  revision(caseId: string, decisionId: string, basis: ScoreCorrectionBasis) {
-    const source = this.require(caseId, decisionId, basis);
-    return sha256Json(source);
-  }
-  validate(request: ScoreCorrectionRequest, basis: ScoreCorrectionBasis) {
-    const { run, value } = this.require(request.caseId, request.decisionId, basis);
+  private validate(
+    request: ScoreCorrectionRequest,
+    basis: ScoreCorrectionBasis,
+    { run, value }: ReturnType<FinalFiringScoreCorrectionCaseSource['eligible']>[number],
+  ) {
     const firing = run.request;
     const series = firing.seriesIndex;
     if (basis.seriesShotCounts[series] !== 5)
@@ -57,16 +60,12 @@ export class FinalFiringScoreCorrectionCaseSource implements IScoreCorrectionCas
         throw new Error('Final completion can only replace the original missing-shot zero slots');
     }
   }
-  private require(caseId: string, decisionId: string, basis: ScoreCorrectionBasis) {
-    const source = this.eligible(basis).find(({ value, ruling }) => value.id === caseId && ruling.id === decisionId);
-    if (!source)
-      throw new Error('Completed recovery evidence and the current Jury ruling must match this finalist and event');
-    return source;
-  }
   private eligible(basis: ScoreCorrectionBasis) {
     if (basis.resultScope !== 'FINAL') return [];
-    return this.recoveries.findCasesByEvent(basis.eventId).flatMap((value) => {
-      const entries = this.recoveries.findEntries([value.id]).get(value.id) ?? [];
+    const cases = this.recoveries.findCasesByEvent(basis.eventId);
+    const byCase = this.recoveries.findEntries(cases.map((item) => item.id));
+    return cases.flatMap((value) => {
+      const entries = byCase.get(value.id) ?? [];
       if (finalRecoveryStatus(entries) !== 'COMPLETED') return [];
       const { ruling, authorization, completion } = finalRecoveryDecisions(entries);
       if (!ruling || !authorization || !completion) return [];

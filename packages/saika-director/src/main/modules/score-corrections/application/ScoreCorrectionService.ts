@@ -13,6 +13,7 @@ import {
   type IScoreCorrectionRepository,
   type IScoreCorrectionTargetSource,
   type IScoreCorrectionCaseSource,
+  type ScoreCorrectionCases,
   type ScoreCorrectionRequest,
   type ScoreCorrectionPreview,
   type ScoreCorrectionWithdrawal,
@@ -30,12 +31,9 @@ export class ScoreCorrectionService implements IResultScoreCorrectionSource {
 
   workspace(input: Pick<ScoreCorrectionRequest, 'resultId' | 'resultScope'>) {
     const target = this.targets.resolve(input.resultId, input.resultScope);
-    return {
-      ...target,
-      cases: this.cases.list(target.basis),
-      history: this.history(target.basis),
-      projection: this.project(target.basis),
-    };
+    const cases = this.cases.load(target.basis);
+    const history = this.history(target.basis);
+    return { ...target, cases: cases.options, history, projection: this.projection(target.basis, history, cases) };
   }
 
   preview(request: ScoreCorrectionRequest): ScoreCorrectionPreview {
@@ -45,8 +43,9 @@ export class ScoreCorrectionService implements IResultScoreCorrectionSource {
     if (this.repository.list(basis).some((item) => !this.repository.withdrawal(item.id))) {
       throw new Error('Withdraw the active correction before confirming a replacement');
     }
-    const caseRevision = this.cases.revision(request.caseId, request.decisionId, basis);
-    this.cases.validate?.(request, basis);
+    const selected = this.cases.load(basis).select(request.caseId, request.decisionId);
+    const caseRevision = selected.revision();
+    selected.validate?.(request);
     const shots = correctShots(basis.shots, request.changes, scoring);
     const corrected = shots.map((shot, index) => ({
       ...shot,
@@ -98,7 +97,13 @@ export class ScoreCorrectionService implements IResultScoreCorrectionSource {
   }
 
   project(basis: ScoreCorrectionBasis): ScoreCorrectionProjection {
-    const history = this.history(basis);
+    return this.projection(basis, this.history(basis));
+  }
+  private projection(
+    basis: ScoreCorrectionBasis,
+    history: ReturnType<ScoreCorrectionService['history']>,
+    cases?: ScoreCorrectionCases,
+  ): ScoreCorrectionProjection {
     const active = history.filter((item) => !item.withdrawal).map((item) => item.application);
     const result = {
       shots: basis.shots,
@@ -114,7 +119,9 @@ export class ScoreCorrectionService implements IResultScoreCorrectionSource {
     try {
       if (
         sha256Json(correction.basis) !== sha256Json(basis) ||
-        this.cases.revision(correction.request.caseId, correction.request.decisionId, basis) !== correction.caseRevision
+        (cases ?? this.cases.load(basis))
+          .select(correction.request.caseId, correction.request.decisionId)
+          .revision() !== correction.caseRevision
       ) {
         throw new Error('Source result or Jury evidence changed; withdraw and review the correction');
       }
