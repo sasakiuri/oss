@@ -105,16 +105,25 @@ export function manifestPoliciesMatch(manifest, policies) {
   );
 }
 
-function validBundleReferences(bundle, requireClosure = bundle.activation !== 'UNVERIFIED') {
-  const { noticePolicies, deadlinePolicies, appealPolicies, publicationPolicies } = bundle;
-  for (const policies of [
-    noticePolicies,
-    deadlinePolicies,
-    appealPolicies,
-    publicationPolicies,
+/** Policy groups in the order in which registration reads their supporting documents. */
+export function procedurePolicyGroups(bundle) {
+  return [
+    bundle.noticePolicies,
+    bundle.deadlinePolicies,
+    bundle.publicationPolicies,
+    bundle.appealPolicies,
     bundle.feePolicies ?? [],
     bundle.reportPolicies ?? [],
-  ]) {
+  ];
+}
+
+export function policyCitations(policy) {
+  return [...(policy.ruleRefs ?? policy.finalityRuleRefs ?? []), ...(policy.waiverRuleRefs ?? [])];
+}
+
+function validBundleReferences(bundle, requireClosure = bundle.activation !== 'UNVERIFIED') {
+  const { noticePolicies, deadlinePolicies, appealPolicies } = bundle;
+  for (const policies of procedurePolicyGroups(bundle)) {
     if (new Set(policies.map((policy) => policy.policyId)).size !== policies.length) return false;
   }
   if (!requireClosure) return true;
