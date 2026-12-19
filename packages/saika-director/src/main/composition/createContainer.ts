@@ -12,10 +12,7 @@ import { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import { FinalOperationService } from '@/main/modules/final-operations';
 import { LaneTimerService } from '@/main/modules/lane-control/infra/LaneTimerService';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
-import {
-  CommandLoggingMiddleware,
-  QueryLoggingMiddleware,
-} from '@/main/shared-infra/cqrs/middleware/LoggingMiddleware';
+import { LoggingMiddleware } from '@/main/shared-infra/cqrs/middleware/LoggingMiddleware';
 import { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { DomainEventForwarder } from '@/main/shared-infra/ipc/DomainEventForwarder';
@@ -102,9 +99,9 @@ export function createApp(
 
   // CQRS
   const commandBus = new CommandBus();
-  commandBus.use(new CommandLoggingMiddleware());
+  commandBus.use(new LoggingMiddleware(commandBus.kind));
   const queryBus = new QueryBus();
-  queryBus.use(new QueryLoggingMiddleware());
+  queryBus.use(new LoggingMiddleware(queryBus.kind));
 
   // Each factory builds its services once; later factories and the registry take them from its result.
   const competition = createCompetitionServices({ database, competitionTypeRegistry });

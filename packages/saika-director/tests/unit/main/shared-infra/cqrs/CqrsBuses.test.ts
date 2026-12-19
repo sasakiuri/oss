@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: MIT
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { CommandBus, defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
-import {
-  CommandLoggingMiddleware,
-  QueryLoggingMiddleware,
-} from '@/main/shared-infra/cqrs/middleware/LoggingMiddleware';
+import { LoggingMiddleware } from '@/main/shared-infra/cqrs/middleware/LoggingMiddleware';
 import { defineQuery, QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { Logger } from '@/shared/logging';
 
 describe('CQRS buses', () => {
   it.each([
-    ['Command', new CommandLoggingMiddleware()],
-    ['Query', new QueryLoggingMiddleware()],
+    ['Command', new LoggingMiddleware('Command')],
+    ['Query', new LoggingMiddleware('Query')],
   ] as const)('logs a failed %s without copying the request or error to diagnostics', async (kind, middleware) => {
     const error = new Error('Private case reference');
     const output = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
@@ -73,6 +70,15 @@ describe('CQRS buses', () => {
     await expect(new CommandBus().execute(defineCommand<void>('Missing'), undefined)).rejects.toThrow(
       'No handler registered for command: Missing',
     );
+  });
+
+  it('rejects a token for the other bus at compile time, even with matching names and signatures', () => {
+    const command = defineCommand<number, string>('Example');
+    const query = defineQuery<number, string>('Example');
+    expectTypeOf(command).not.toMatchTypeOf<Parameters<QueryBus['register']>[0]>();
+    expectTypeOf(command).not.toMatchTypeOf<Parameters<QueryBus['execute']>[0]>();
+    expectTypeOf(query).not.toMatchTypeOf<Parameters<CommandBus['register']>[0]>();
+    expectTypeOf(query).not.toMatchTypeOf<Parameters<CommandBus['execute']>[0]>();
   });
 
   it('allows a command and a query to share a name', async () => {
