@@ -4,10 +4,7 @@ import type {
   ICompetitionStartReadinessSource,
 } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 
-import {
-  IssfEstChampionshipInspectionPolicy,
-  type IEstChampionshipInspectionPolicy,
-} from '../domain/EstChampionshipInspection';
+import type { IEstChampionshipInspectionPolicy } from '../domain/EstChampionshipInspection';
 import type { IEstChampionshipInspectionRepository } from '../domain/IEstChampionshipInspectionRepository';
 import type {
   EstInspectionStartSettings,
@@ -19,7 +16,7 @@ export class EstInspectionStartService implements ICompetitionStartReadinessSour
   constructor(
     private readonly settings: IEstInspectionStartSettingsRepository,
     private readonly inspections: IEstChampionshipInspectionRepository,
-    private readonly policy: IEstChampionshipInspectionPolicy = new IssfEstChampionshipInspectionPolicy(),
+    private readonly policy: IEstChampionshipInspectionPolicy,
   ) {}
   getSettings(competitionId: string): EstInspectionStartSettings {
     return (

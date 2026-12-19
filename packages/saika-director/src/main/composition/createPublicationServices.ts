@@ -3,7 +3,11 @@ import type { RulePackRegistry } from '@sasakiuri/saika-rules';
 import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness';
 import { SqliteBackupCaptureReadinessSettingsRepository } from '@/main/modules/backup-capture-readiness/infra/SqliteBackupCaptureReadinessSettingsRepository';
 import { EstBackupResultCheckService } from '@/main/modules/est-backup-verification';
-import { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
+import {
+  EstChampionshipInspectionService,
+  IssfEstChampionshipInspectionPolicy,
+  EstInspectionStartService,
+} from '@/main/modules/est-championship-inspections';
 import { SqliteEstChampionshipInspectionRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstChampionshipInspectionRepository';
 import { SqliteEstInspectionStartSettingsRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstInspectionStartSettingsRepository';
 import { FinalRecoveryPublicationBlocker } from '@/main/modules/final-recoveries';
@@ -160,9 +164,14 @@ export function createPublicationServices({
     new SqliteRelayReadinessRepository(database),
     new SqliteRelayStartSettingsRepository(database),
   );
+  const equipmentChecks = new SqlitePostCompetitionEquipmentCheckRepository(database);
+  const inspections = new SqliteEstChampionshipInspectionRepository(database);
+  const inspectionPolicy = new IssfEstChampionshipInspectionPolicy();
+  const estInspectionService = new EstChampionshipInspectionService(inspections, inspectionPolicy);
   const estInspectionStartService = new EstInspectionStartService(
     new SqliteEstInspectionStartSettingsRepository(database),
-    new SqliteEstChampionshipInspectionRepository(database),
+    inspections,
+    inspectionPolicy,
   );
   const backupCaptureReadinessService = new BackupCaptureReadinessService(
     new SqliteBackupCaptureReadinessSettingsRepository(database),
@@ -184,7 +193,7 @@ export function createPublicationServices({
       new OptionalResultPublicationBlocker(
         new EquipmentControlPublicationBlocker(
           new StoredEquipmentControlPublicationSource(
-            new SqlitePostCompetitionEquipmentCheckRepository(database),
+            equipmentChecks,
             athleteSanctionRepository,
             athleteEntryReferenceSource,
           ),
@@ -289,6 +298,8 @@ export function createPublicationServices({
   );
 
   return {
+    equipmentChecks,
+    estInspectionService,
     resultVerificationService,
     estBackupResultCheckService,
     relayReadinessService,

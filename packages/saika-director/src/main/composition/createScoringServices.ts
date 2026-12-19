@@ -145,7 +145,9 @@ export function createScoringServices({
     new CompetitionTypeTeamTieBreakPolicyResolver(eventDefinitionReader),
   );
 
+  const adjudicationCases = new SqliteAdjudicationCaseRepository(database);
   return {
+    adjudicationCases,
     malfunctionScoreApplicationService,
     scoreCorrectionService,
     observationReviewService,
@@ -157,7 +159,7 @@ export function createScoringServices({
     participantRosterRequests: new SqliteParticipantRosterRequests(database),
     teamRosterRequests: new TeamRosterRequestService(
       new SqliteTeamRosterRequestRepository(database),
-      new SqliteAdjudicationCaseRepository(database),
+      adjudicationCases,
       participantRepository,
       filedTeamEntries,
       events,
