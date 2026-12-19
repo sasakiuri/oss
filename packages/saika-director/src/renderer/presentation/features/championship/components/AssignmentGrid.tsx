@@ -1,20 +1,11 @@
-interface GridState {
-  relayCount: number;
-  firingPointCount: number;
-  grid: (string | null)[][];
-}
-
-interface DragOverCell {
-  relayIdx: number;
-  fpIdx: number;
-}
+import type { GridCell, GridState } from '../../../hooks/useGridDragDrop';
 
 interface AssignmentGridProps {
   gridState: GridState;
-  dragOverCell: DragOverCell | null;
+  dragOverCell: GridCell | null;
   dragOverValid: boolean;
   getParticipantName: (id: string) => string;
-  onDragStart: (e: React.DragEvent, participantId: string, source: { relayIdx: number; fpIdx: number }) => void;
+  onDragStart: (e: React.DragEvent, participantId: string, source: GridCell) => void;
   onDragEnd: () => void;
   onDragOver: (e: React.DragEvent, relayIdx: number, fpIdx: number) => void;
   onDragEnter: (e: React.DragEvent, relayIdx: number, fpIdx: number) => void;
@@ -27,7 +18,7 @@ function getCellClassName(
   relayIdx: number,
   fpIdx: number,
   filled: boolean,
-  dragOverCell: DragOverCell | null,
+  dragOverCell: GridCell | null,
   dragOverValid: boolean,
 ): string {
   const isOver = dragOverCell?.relayIdx === relayIdx && dragOverCell?.fpIdx === fpIdx;
