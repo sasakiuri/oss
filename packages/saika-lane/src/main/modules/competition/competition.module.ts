@@ -78,7 +78,7 @@ export const competitionModule = defineModule({
     );
     commandBus.register(
       FinishCompetitionToken,
-      createFinishCompetitionHandler(competitionRepository, sessionRepository, eventBus),
+      createFinishCompetitionHandler(competitionRepository, sessionLifecycle, eventBus),
     );
     commandBus.register(EndStageToken, createEndStageHandler(competitionRepository, eventBus));
     commandBus.register(

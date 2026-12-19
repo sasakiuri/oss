@@ -26,8 +26,9 @@ export function createAdvanceStageHandler(
     }
     await competitionRepository.save(newState);
 
-    // Emit event when stage has changed (determined directly by Phase)
-    if (newState.phase === 'STAGE_ENTERED') {
+    if (newState.phase === 'FINISHED') {
+      await sessionLifecycle.finishCompetition(newState);
+    } else if (newState.phase === 'STAGE_ENTERED') {
       eventBus.emit({
         type: 'StageAdvanced',
         timestamp: Date.now(),
@@ -39,7 +40,7 @@ export function createAdvanceStageHandler(
       });
     }
 
-    // PhaseChanged is emitted after SessionStarted (preserve order)
+    // Publish the phase after the session lifecycle event.
     emitPhaseChanged(eventBus, newState, previousPhase);
   };
 }
