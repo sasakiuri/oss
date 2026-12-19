@@ -109,6 +109,34 @@ describe('Rule Pack compatibility', () => {
     },
   );
 
+  it('aligns the preparation timer, warning and firing window in all six 10m finals', () => {
+    const finals = [...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS].filter(
+      (pack) => pack.round === 'FINAL' && pack.discipline.endsWith('_10M'),
+    );
+    expect(finals).toHaveLength(6);
+    for (const {
+      capabilities: { courseOfFire, commands },
+    } of finals) {
+      const preparation = courseOfFire.stages[0]!;
+      expect(preparation.phase).toBe('PREPARATION');
+      expect(preparation.timer.durationSeconds).toBe(300);
+      expect(commands?.preparationAndSightingSeconds).toBe(preparation.timer.durationSeconds);
+      expect(commands?.preparationWarningsAtRemainingSeconds).toEqual([30]);
+      const steps = commands!.finalScript!.main;
+      const find = (suffix: string) => steps.find((step) => step.id.endsWith('.preparation-' + suffix));
+      const offset = (offsetSeconds: number) => ({ mode: 'SCHEDULED_START_OFFSET', offsetSeconds });
+      expect(find('start')).toMatchObject({
+        timing: offset(-365),
+        effect: { type: 'OPEN_FIRING', purpose: 'SIGHTING', durationSeconds: 300 },
+      });
+      expect(find('warning')).toMatchObject({ timing: offset(-95), text: '30 SECONDS' });
+      expect(find('stop')).toMatchObject({
+        timing: offset(-65),
+        effect: { type: 'CLOSE_FIRING', purpose: 'SIGHTING' },
+      });
+    }
+  });
+
   it('retains the identity of both JRSF beam finals', () => {
     expect(JRSF_2026_RULE_PACKS.map(identifyRulePack)).toEqual([
       {
