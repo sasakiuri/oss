@@ -206,7 +206,9 @@ node packages/saika-node/src/enrollment.mjs status --config node.json --request 
 issue request with the same ID and a new token-file path if the first path was
 created. For `ACTIVE` or `SCHEDULED`, confirm the returned account, permission
 and validity period. Repeat the original issue command with the original token
-file to verify it against the saved grant. `REVOKED` and `EXPIRED` identify
+file to verify it against the saved grant. Include the original role assignment,
+including candidate preparation or an appointment when granted. Omitting either
+changes the terms and the Node refuses the request. `REVOKED` and `EXPIRED` identify
 credentials that require a new approved grant for future access.
 
 Before opening the records desk, check the local clock against the event time
@@ -2339,9 +2341,10 @@ paths do not change. The library modules are in layers:
   lease.
 - `records/<area>/`: stores, procedures and archive readers by area (`cases`,
   `evidence`, `authority`, `procedures`, `archive`, `results`, `office`, `personal`
-  and `replay`). `venue-sync/` holds the venue exchange.
+  and `replay`). Personal profiles, simulator registration and original records
+  live in `records/personal/`. `venue-sync/` holds the venue exchange.
 - `app/`: the roles registry, store composition, `NodeStore`, the configuration and
-  request identity.
+  request identity. `app/solo.mjs` starts the personal service and handles inbox delivery and retries.
 - `http/`: the HTTPS server and its route table.
 - `client/`: the office client used by the desk tools, including the step that
   attaches a desk's local original (`office-upload.mjs` `attachOriginal`) and the
