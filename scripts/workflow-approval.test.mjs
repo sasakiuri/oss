@@ -513,10 +513,23 @@ test("mutation jobs require the latest run immediately after checkout", () => {
     LATEST_RUN_ID: "${{ github.run_id }}",
   });
   assert.ok(
-    ci.jobs.repository.steps.some((item) =>
-      item.run?.includes("scripts/require-latest-run.test.mjs"),
-    ),
+    existsSync(new URL("./require-latest-run.test.mjs", import.meta.url)),
   );
+});
+
+test("repository checks always cover tooling, boundaries and contracts", () => {
+  const repository = ci.jobs.repository;
+  assert.equal(repository.if, undefined);
+  const commands = repository.steps
+    .filter((step) => !step.if)
+    .flatMap((step) => step.run?.trim().split("\n") ?? []);
+  for (const name of ["test:tooling", "boundaries", "contracts:check"]) {
+    assert.ok(commands.includes(`npm run ${name}`), name);
+  }
+  const { scripts } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  assert.match(scripts["test:tooling"], /^node --test scripts\/\*\.test\.mjs /);
 });
 
 test("cache cleanup is manual and passes its PR input through the environment", () => {

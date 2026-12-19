@@ -135,6 +135,7 @@ test("shared libraries select their transitive consumers", () => {
   assert.deepEqual(names(select(["packages/saika-protocol/src/index.ts"])), [
     "saika-director",
     "saika-lane",
+    "saika-node",
     "saika-protocol",
     "saika-vista",
   ]);
@@ -284,7 +285,7 @@ test("text and policy tooling changes do not rebuild applications", () => {
   assert.equal(select(["scripts/pre-release-check.sh"]).infrastructure, true);
 });
 
-test("suite manifest inputs run the release checks of the text job", () => {
+test("suite configuration changes also run text lint", () => {
   const changesets = select([".changeset/config.json"]);
   assert.equal(changesets.text, true);
   assert.deepEqual(changesets.packages, []);

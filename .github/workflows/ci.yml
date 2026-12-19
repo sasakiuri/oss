@@ -37,12 +37,12 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           ignore-install-scripts: "true"
-      - name: Verify workflow approval policy
-        run: node --test scripts/workflow-approval.test.mjs
-      - name: Validate shared tooling
-        run: node --test packages/repo-tooling/tests/*.test.mjs packages/eslint-config/tests/*.test.mjs scripts/run-e2e-ci.test.mjs
-      - name: Test npm bootstrap and latest-run guard
-        run: node --test scripts/npm-runtime.test.mjs scripts/require-latest-run.test.mjs
+      - name: Check repository boundaries and contracts
+        run: |
+          npm run boundaries
+          npm run contracts:check
+      - name: Run repository and documentation tooling tests
+        run: npm run test:tooling
       - name: Check formatting, styles, and repository documentation
         run: npm run lint:repository
       - name: Check spelling
@@ -85,7 +85,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Verify CI selection and gate behavior
-        run: node --test scripts/select-ci-packages.test.mjs scripts/run-package-ci.test.mjs scripts/check-required-ci.test.mjs scripts/install-ci-dependencies.test.mjs scripts/install-windows-browser-deps.test.mjs
+        run: node --test scripts/select-ci-packages.test.mjs
       - name: Select affected packages and runners
         id: plan
         run: node scripts/select-ci-packages.mjs
@@ -104,12 +104,6 @@ jobs:
           persist-credentials: false
       - name: Setup environment
         uses: ./.github/actions/setup-node
-      - name: Verify text spacing rules
-        run: npm run test:text
-      - name: Verify release checks
-        run: npm run test:pre-release
-      - name: Verify dependency update policy
-        run: node --test scripts/dependabot-policy.test.mjs
       - name: Lint documentation
         run: npm run lint:text
 
@@ -172,16 +166,8 @@ jobs:
       - name: Type check
         run: npm run ci:packages -- typecheck
 
-      - name: Test changed-code coverage gate
-        run: node --test scripts/coverage-diff-check.test.mjs
-
-      - name: Test dependency security regressions
-        run: node --test scripts/dependency-security.test.mjs
-
       - name: Check dependency tree
-        run: |
-          node --test scripts/check-dependency-tree.test.mjs
-          npm run dependency-tree:check
+        run: npm run dependency-tree:check
 
       - name: Lint
         run: npm run ci:packages -- lint
