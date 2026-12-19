@@ -394,7 +394,9 @@ Common additions touch a fixed set of places:
   `@sasakiuri/saika-protocol/v3-node/wire-digest`. Append its entry (version, name,
   file, SHA-256) to `tests/ledger-migrations.json` and refresh the schema snapshot by
   running `tests/ledger-schema.test.mjs` with `--test-update-snapshots`. Never edit a
-  published migration.
+  published migration. Use `createVersionOneLedger` from
+  `tests/support/version-one-ledger.mjs` for upgrade tests from version 1. Compare
+  the upgraded database with a separate ledger created by the current `NodeStore`.
 - **Saika Node command or resource**: declare the operation in the protocol's
   `operation-registry.json` (or the kind in `resource-registry.json`), its wire
   schema and its OpenAPI path. In `packages/saika-node/src/app/roles.mjs`, add the
@@ -404,7 +406,9 @@ Common additions touch a fixed set of places:
   `src/http/routes.mjs` only for a path other than `/commands` and
   `/resources/{kind}/{id}`. `tests/roles.test.mjs` and `tests/routes.test.mjs`
   check both tables against the protocol; refresh the capability snapshot for the
-  intended change. A procedure-official command is an entry in
+  intended change. Check `resultAccess` on both lookup and replay. A recorded
+  rejection has a problem and a null result reference.
+  A procedure-official command is an entry in
   `src/records/procedures/procedure-operations.mjs` instead; the roles registry lists
   those entries (see the Node README, "Procedure modules"). For a public procedure
   resource, declare the kind, revision support and any storage schema override in
