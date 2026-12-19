@@ -1,5 +1,7 @@
 import {
   defineRulePack,
+  type RuleStage,
+  type FinalRankingCheckpoint,
   type RulePack,
   type QualificationTimedTargetRecoveryCapability,
   type RuleSeries,
@@ -576,6 +578,38 @@ const finalsStartNumberTieResolution = {
 
 const shootOffTieResolution = { type: 'SHOOT_OFF' } as const;
 
+const rapidFireFinalStages = [
+  {
+    id: 'PREPARATION',
+    name: 'Preparation',
+    phase: 'PREPARATION',
+    series: [{ shots: 0 }],
+    timer: { mode: 'stage', durationSeconds: 60 },
+    requiresNewSession: false,
+  },
+  {
+    id: 'FINAL_SERIES',
+    name: 'Four-Second Final Series',
+    phase: 'MATCH',
+    series: Array.from({ length: 8 }, (_, index) => timedSeries('RFPM_FINAL_MATCH_4', `Final series ${index + 1}`)),
+    timer: { mode: 'series', durationSeconds: 4 },
+    requiresNewSession: true,
+    seriesTransition: 'OFFICIAL_COMMAND',
+    targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
+    sightingTimedTargetProgramId: 'RFPM_FINAL_SIGHTING_4',
+  },
+] as const satisfies readonly RuleStage[];
+
+const rapidFireFinalCheckpoints = [
+  { afterMatchShot: 15, rank: 8, tieResolution: finalsStartNumberTieResolution },
+  { afterMatchShot: 15, rank: 7, tieResolution: finalsStartNumberTieResolution },
+  { afterMatchShot: 20, rank: 6, tieResolution: finalsStartNumberTieResolution },
+  { afterMatchShot: 25, rank: 5, tieResolution: finalsStartNumberTieResolution },
+  { afterMatchShot: 30, rank: 4, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 35, rank: 3, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 40, rank: 2, tieResolution: shootOffTieResolution },
+] as const satisfies readonly FinalRankingCheckpoint[];
+
 export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:RFPM:FINAL',
@@ -665,29 +699,7 @@ export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
       hasRelays: false,
       minimumParticipants: 2,
       maximumParticipants: 8,
-      stages: [
-        {
-          id: 'PREPARATION',
-          name: 'Preparation',
-          phase: 'PREPARATION',
-          series: [{ shots: 0 }],
-          timer: { mode: 'stage', durationSeconds: 60 },
-          requiresNewSession: false,
-        },
-        {
-          id: 'FINAL_SERIES',
-          name: 'Four-Second Final Series',
-          phase: 'MATCH',
-          series: Array.from({ length: 8 }, (_, index) =>
-            timedSeries('RFPM_FINAL_MATCH_4', `Final series ${index + 1}`),
-          ),
-          timer: { mode: 'series', durationSeconds: 4 },
-          requiresNewSession: true,
-          seriesTransition: 'OFFICIAL_COMMAND',
-          targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
-          sightingTimedTargetProgramId: 'RFPM_FINAL_SIGHTING_4',
-        },
-      ],
+      stages: rapidFireFinalStages,
     },
     ranking: {
       strategy: 'FINAL_SCORE',
@@ -695,15 +707,7 @@ export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
       totalSeries: 8,
       stage1Shots: 15,
       finalRuleReference: '6.17.4',
-      finalCheckpoints: [
-        { afterMatchShot: 15, rank: 8, tieResolution: finalsStartNumberTieResolution },
-        { afterMatchShot: 15, rank: 7, tieResolution: finalsStartNumberTieResolution },
-        { afterMatchShot: 20, rank: 6, tieResolution: finalsStartNumberTieResolution },
-        { afterMatchShot: 25, rank: 5, tieResolution: finalsStartNumberTieResolution },
-        { afterMatchShot: 30, rank: 4, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 35, rank: 3, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 40, rank: 2, tieResolution: shootOffTieResolution },
-      ],
+      finalCheckpoints: rapidFireFinalCheckpoints,
     },
     verification: FINAL_VERIFICATION,
     commands: {
@@ -711,7 +715,7 @@ export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
       preparationAndSightingSeconds: 60,
       preparationWarningsAtRemainingSeconds: [],
       matchWarningsAtRemainingSeconds: [],
-      finalScript: buildIssf25mRapidFirePistolMenFinalCommandScript(),
+      finalScript: buildIssf25mRapidFirePistolMenFinalCommandScript(rapidFireFinalStages, rapidFireFinalCheckpoints),
     },
     timedTarget: {
       signalSystem: 'EST_RED_GREEN_OR_TURNING_TARGETS',
@@ -728,6 +732,40 @@ export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
     },
   },
 });
+
+const pistolFinalStages = [
+  {
+    id: 'PREPARATION',
+    name: 'Preparation',
+    phase: 'PREPARATION',
+    series: [{ shots: 0 }],
+    timer: { mode: 'stage', durationSeconds: 120 },
+    requiresNewSession: false,
+  },
+  {
+    id: 'FINAL_SERIES',
+    name: 'Rapid-Fire Final Series',
+    phase: 'MATCH',
+    series: Array.from({ length: 10 }, (_, index) =>
+      timedSeries('P25_FINAL_MATCH_RAPID_3_7', `Final series ${index + 1}`),
+    ),
+    timer: { mode: 'series', durationSeconds: 3 },
+    requiresNewSession: true,
+    seriesTransition: 'OFFICIAL_COMMAND',
+    targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
+    sightingTimedTargetProgramId: 'P25_FINAL_SIGHTING_RAPID_3_7',
+  },
+] as const satisfies readonly RuleStage[];
+
+const pistolFinalCheckpoints = [
+  { afterMatchShot: 20, rank: 8, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 25, rank: 7, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 30, rank: 6, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 35, rank: 5, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 40, rank: 4, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 45, rank: 3, tieResolution: shootOffTieResolution },
+  { afterMatchShot: 50, rank: 2, tieResolution: shootOffTieResolution },
+] as const satisfies readonly FinalRankingCheckpoint[];
 
 export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
   schemaVersion: 1,
@@ -780,29 +818,7 @@ export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
       hasRelays: false,
       minimumParticipants: 2,
       maximumParticipants: 8,
-      stages: [
-        {
-          id: 'PREPARATION',
-          name: 'Preparation',
-          phase: 'PREPARATION',
-          series: [{ shots: 0 }],
-          timer: { mode: 'stage', durationSeconds: 120 },
-          requiresNewSession: false,
-        },
-        {
-          id: 'FINAL_SERIES',
-          name: 'Rapid-Fire Final Series',
-          phase: 'MATCH',
-          series: Array.from({ length: 10 }, (_, index) =>
-            timedSeries('P25_FINAL_MATCH_RAPID_3_7', `Final series ${index + 1}`),
-          ),
-          timer: { mode: 'series', durationSeconds: 3 },
-          requiresNewSession: true,
-          seriesTransition: 'OFFICIAL_COMMAND',
-          targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
-          sightingTimedTargetProgramId: 'P25_FINAL_SIGHTING_RAPID_3_7',
-        },
-      ],
+      stages: pistolFinalStages,
     },
     ranking: {
       strategy: 'FINAL_SCORE',
@@ -810,15 +826,7 @@ export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
       totalSeries: 10,
       stage1Shots: 20,
       finalRuleReference: '6.17.5',
-      finalCheckpoints: [
-        { afterMatchShot: 20, rank: 8, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 25, rank: 7, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 30, rank: 6, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 35, rank: 5, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 40, rank: 4, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 45, rank: 3, tieResolution: shootOffTieResolution },
-        { afterMatchShot: 50, rank: 2, tieResolution: shootOffTieResolution },
-      ],
+      finalCheckpoints: pistolFinalCheckpoints,
     },
     verification: FINAL_VERIFICATION,
     commands: {
@@ -826,7 +834,7 @@ export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
       preparationAndSightingSeconds: 120,
       preparationWarningsAtRemainingSeconds: [],
       matchWarningsAtRemainingSeconds: [],
-      finalScript: buildIssf25mPistolWomenFinalCommandScript(),
+      finalScript: buildIssf25mPistolWomenFinalCommandScript(pistolFinalStages, pistolFinalCheckpoints),
     },
     timedTarget: {
       signalSystem: 'EST_RED_GREEN_OR_TURNING_TARGETS',
