@@ -32,7 +32,7 @@ import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/i
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
-import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
 import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
@@ -176,7 +176,7 @@ export function resultsBookFixture(
   const source = new ResultsBookSource(
     new SqliteChampionshipRecordReader(database),
     new SqliteStartListScheduleReader(database),
-    new SqliteEventResultRows(database),
+    createResultStorage(database).eventResultRows,
     snapshots,
     additionalRecordCandidates,
   );

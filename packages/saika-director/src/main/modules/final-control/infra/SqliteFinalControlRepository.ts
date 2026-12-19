@@ -36,6 +36,12 @@ interface EntryRow {
 
 export class SqliteFinalControlRepository implements IFinalControlRepository {
   constructor(private readonly db: Database.Database) {}
+  competitionIdsForEvent(eventId: string): string[] {
+    const rows = this.db
+      .prepare('SELECT DISTINCT competition_id AS id FROM final_control_decisions WHERE event_id=?')
+      .all(eventId) as { id: string }[];
+    return rows.map((row) => row.id);
+  }
 
   appendDecision(decision: Omit<FinalControlDecisionDto, 'voided' | 'commandCompleted' | 'commandAttempts'>): void {
     this.db
