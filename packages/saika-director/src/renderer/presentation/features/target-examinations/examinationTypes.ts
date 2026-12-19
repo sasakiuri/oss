@@ -1,9 +1,4 @@
-import type {
-  AddTargetExaminationEvidencePayload,
-  AppendTargetExaminationEntryPayload,
-  CreateTargetExaminationCasePayload,
-  LinkCaseScopePayload,
-} from '@/shared/ipc/contracts';
+import type { useTargetExaminationCases } from './useTargetExaminationCases';
 
 export interface TargetExaminationLaneOption {
   laneId: string;
@@ -13,9 +8,4 @@ export interface TargetExaminationLaneOption {
 }
 
 /** A true result means the command succeeded in the current workspace visit. */
-export interface TargetExaminationCommands {
-  create: (input: CreateTargetExaminationCasePayload) => Promise<boolean>;
-  addEvidence: (input: AddTargetExaminationEvidencePayload) => Promise<boolean>;
-  appendEntry: (input: AppendTargetExaminationEntryPayload) => Promise<boolean>;
-  linkScope: (input: LinkCaseScopePayload) => Promise<boolean>;
-}
+export type TargetExaminationCommands = Readonly<ReturnType<typeof useTargetExaminationCases>['commands']>;

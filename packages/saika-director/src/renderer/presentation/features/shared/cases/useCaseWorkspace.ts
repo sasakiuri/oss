@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
-import { errorMessage } from '@/renderer/services/serviceError';
+import { type DataResponse, errorMessage, unwrap } from '@/renderer/services/serviceError';
 
 /** What differs between case workspaces. The options are read when they are used. */
 export interface CaseWorkspaceOptions<TData, TCase extends { readonly id: string }> {
@@ -103,6 +103,11 @@ export function useCaseWorkspace<TData, TCase extends { readonly id: string }>(
     [commandState, loadCases, visit],
   );
 
+  /** Resolve the bridge method only after the visit and concurrent-command checks pass. */
+  function caseCommand<Input>(getMethod: () => (input: Input) => Promise<DataResponse<TCase>>) {
+    return (input: Input) => runMutation(async () => unwrap(await getMethod()(input)));
+  }
+
   const cases = query.data === null ? noCases : options.casesOf(query.data);
   return {
     data: query.data,
@@ -117,5 +122,6 @@ export function useCaseWorkspace<TData, TCase extends { readonly id: string }>(
     setError,
     loadCases,
     runMutation,
+    caseCommand,
   };
 }
