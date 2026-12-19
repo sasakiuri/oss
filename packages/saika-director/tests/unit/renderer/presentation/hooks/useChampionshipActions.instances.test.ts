@@ -35,6 +35,24 @@ describe('championship store readers on two screens', () => {
     useChampionshipStore.getState().reset();
   });
 
+  it('keeps the newer list when another screen receives an earlier list late', async () => {
+    const pending = deferred<Awaited<ReturnType<typeof championshipService.getAll>>>();
+    vi.mocked(championshipService.getAll)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(ok({ championships: [] }));
+    const { result: first } = renderHook(() => useChampionshipActions());
+    const { result: second } = renderHook(() => useChampionshipActions());
+    const oldRead = first.current.loadChampionships();
+    await act(async () => {
+      await second.current.loadChampionships();
+    });
+    await act(async () => {
+      pending.resolve(ok({ championships: [detail] }));
+      await oldRead;
+    });
+    expect(useChampionshipStore.getState().championships).toEqual([]);
+  });
+
   it('drops a detail read of one instance when another instance deletes the selected championship', async () => {
     useChampionshipStore.getState().setSelectedChampionship(detail);
     const pending = deferred<ReturnType<typeof ok<ChampionshipDetailDto>>>();
