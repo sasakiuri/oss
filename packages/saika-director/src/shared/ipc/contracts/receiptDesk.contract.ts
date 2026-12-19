@@ -24,6 +24,7 @@ import {
 import { sha256HexSchema } from './primitives.schema';
 
 export const receiptDeskId = id;
+export const DESK_PAGE_SIZE = 8;
 export const receiptDeskContext = z.object({
   origin: z.url(),
   profileId: id.optional(),
