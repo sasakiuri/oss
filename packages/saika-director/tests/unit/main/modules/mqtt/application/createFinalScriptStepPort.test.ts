@@ -415,6 +415,33 @@ describe('createFinalScriptStepPort timed-target series', () => {
     expect(mqttService.startSighting).not.toHaveBeenCalled();
   });
 
+  it('retries only unstarted Lanes before closing timed Final sighting', async () => {
+    const { port, competition, mqttService } = setup({
+      competitionTypeId: 'P25_FINAL',
+      phase: 'SIGHTING',
+      lanes: { [LANE_A]: { phase: 'MATCH' }, [LANE_B]: { phase: 'MATCH' } },
+    });
+    competition.pendingSightingLaneIds = [LANE_B];
+    const step = timedTargetStep({ purpose: 'SIGHTING', programId: 'P25_FINAL_SIGHTING_RAPID_3_7' });
+    mqttService.startSighting.mockResolvedValueOnce(
+      commandResult('start-sighting', [{ laneId: LANE_B, status: 'timeout' }], false),
+    );
+    await expect(port.runTimedTarget(step, [], [])).rejects.toThrow(
+      `Preparing the Lane sighting stage did not complete on Lane(s): ${LANE_B}`,
+    );
+    expect(mqttService.endSighting).not.toHaveBeenCalled();
+    expect(mqttService.startTimedTarget).not.toHaveBeenCalled();
+    await expect(port.runTimedTarget(step, [], [])).resolves.toMatchObject({ action: 'start-timed-target' });
+    expect(mqttService.startSighting).toHaveBeenCalledTimes(2);
+    for (const n of [1, 2])
+      expect(mqttService.startSighting).toHaveBeenNthCalledWith(n, {
+        competitionId: COMPETITION_ID,
+        durationSeconds: 120,
+        targetLaneIds: [LANE_B],
+      });
+    expect(mqttService.endSighting).toHaveBeenCalledTimes(1);
+  });
+
   it('walks a fresh competition through sighting into MATCH before the sighting timed target', async () => {
     const { port, competition, mqttService } = setup({
       competitionTypeId: 'P25_FINAL',
