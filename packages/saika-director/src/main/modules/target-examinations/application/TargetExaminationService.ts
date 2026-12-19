@@ -6,7 +6,6 @@ import type {
   TargetExaminationCaseDto,
   TargetExaminationEntryDto,
   TargetExaminationEvidenceDto,
-  CaseScopeDto,
   CaseScopePayload,
 } from '@/shared/ipc/contracts';
 
@@ -20,7 +19,7 @@ import {
   type TargetExaminationState,
 } from '../domain/TargetExaminationEntry';
 import { TargetExaminationEvidence } from '../domain/TargetExaminationEvidence';
-import { assertUniqueCaseScopes, CaseScopeLink } from '@/main/domain/caseScope';
+import { assertUniqueCaseScopes, CaseScopeLink, serializeCaseScopeLink } from '@/main/domain/caseScope';
 import {
   HOLD_RELEASE_RULE_REFERENCE,
   targetExaminationChangeRefusal,
@@ -162,23 +161,11 @@ function toDto(
     ruleReferences: examination.ruleReferences,
     openedBy: examination.openedBy,
     createdAt: examination.createdAt.toISOString(),
-    scopes: scopes.map(toScopeDto),
+    scopes: scopes.map(serializeCaseScopeLink),
     evidence: evidence.map(toEvidenceDto),
     entries: entries.map(toEntryDto),
     workflow: { ...workflow, steps: [...workflow.steps] },
     ...state,
-  };
-}
-
-function toScopeDto(scope: CaseScopeLink): CaseScopeDto {
-  return {
-    id: scope.id,
-    caseId: scope.caseId,
-    scopeType: scope.scopeType,
-    scopeId: scope.scopeId,
-    linkedBy: scope.linkedBy,
-    note: scope.note,
-    linkedAt: scope.linkedAt.toISOString(),
   };
 }
 

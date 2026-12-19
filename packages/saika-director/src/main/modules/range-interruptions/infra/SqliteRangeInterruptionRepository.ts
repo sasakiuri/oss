@@ -17,7 +17,8 @@ import {
   type RangeInterruptionPhase,
 } from '../domain/RangeInterruptionCase';
 import { RangeInterruptionEntry, type RangeInterruptionEntryType } from '../domain/RangeInterruptionEntry';
-import { CaseScopeLink, type CaseScopeType } from '@/main/domain/caseScope';
+import { insertCaseScope, readCaseScopes } from '@/main/infrastructure/database/caseScopeLinks';
+import type { CaseScopeLink } from '@/main/domain/caseScope';
 import { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
 import {
   RangeInterruptionCommandBatch,
@@ -39,16 +40,6 @@ interface CaseRow {
   opened_by: string;
   qualification_timed_target_context_json: string | null;
   created_at: string;
-}
-
-interface ScopeRow {
-  id: string;
-  case_id: string;
-  scope_type: CaseScopeType;
-  scope_id: string;
-  linked_by: string;
-  note: string | null;
-  linked_at: string;
 }
 
 interface EntryRow {
@@ -137,7 +128,7 @@ export class SqliteRangeInterruptionRepository implements IRangeInterruptionRepo
             : null,
           createdAt: interruption.createdAt.toISOString(),
         });
-      for (const scope of scopes) this.insertScope(scope);
+      for (const scope of scopes) this.appendScope(scope);
     })();
   }
 
@@ -167,20 +158,11 @@ export class SqliteRangeInterruptionRepository implements IRangeInterruptionRepo
   }
 
   appendScope(scope: CaseScopeLink): void {
-    this.insertScope(scope);
+    insertCaseScope(this.db, 'range_interruption_scope_links', scope);
   }
 
   findScopesByCaseIds(caseIds: readonly string[]): Map<string, CaseScopeLink[]> {
-    return selectGroupedBy(
-      this.db,
-      caseIds,
-      (placeholders) =>
-        `SELECT * FROM range_interruption_scope_links
-         WHERE case_id IN (${placeholders})
-         ORDER BY linked_at, rowid`,
-      (row: ScopeRow) => row.case_id,
-      toScope,
-    );
+    return readCaseScopes(this.db, 'range_interruption_scope_links', caseIds);
   }
 
   appendEntry(entry: RangeInterruptionEntry): void {
@@ -335,18 +317,6 @@ export class SqliteRangeInterruptionRepository implements IRangeInterruptionRepo
       toQualificationTimedTargetRecoveryDecision,
     );
   }
-
-  private insertScope(scope: CaseScopeLink): void {
-    this.db
-      .prepare(
-        `INSERT INTO range_interruption_scope_links (
-           id, case_id, scope_type, scope_id, linked_by, note, linked_at
-         ) VALUES (
-           @id, @caseId, @scopeType, @scopeId, @linkedBy, @note, @linkedAt
-         )`,
-      )
-      .run({ ...scope, linkedAt: scope.linkedAt.toISOString() });
-  }
 }
 
 function toCase(row: CaseRow): RangeInterruptionCase {
@@ -374,18 +344,6 @@ function parseQualificationTimedTargetContext(json: string): QualificationTimedT
   return createQualificationTimedTargetInterruptionContext(
     JSON.parse(json) as QualificationTimedTargetInterruptionContext,
   );
-}
-
-function toScope(row: ScopeRow): CaseScopeLink {
-  return CaseScopeLink.reconstruct({
-    id: row.id,
-    caseId: row.case_id,
-    scopeType: row.scope_type,
-    scopeId: row.scope_id,
-    linkedBy: row.linked_by,
-    note: row.note,
-    linkedAt: new Date(row.linked_at),
-  });
 }
 
 function toEntry(row: EntryRow): RangeInterruptionEntry {
