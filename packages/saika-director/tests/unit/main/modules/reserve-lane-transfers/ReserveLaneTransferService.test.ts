@@ -149,6 +149,14 @@ describe('ReserveLaneTransferService', () => {
       { operation: 'RESUMED', detail: null },
       { operation: 'MATCH_RESUMED', detail: null },
     ]);
+    expect(f.service.workspace(request.competitionId)).toStrictEqual([
+      {
+        request,
+        bundle: { summary: bundle.summary, digest: bundle.digest },
+        operations: entries.map(({ operation }) => operation),
+        recordedGrant: grant,
+      },
+    ]);
     expect(entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED')?.detail).toEqual(grant);
     expect(entries.find((entry) => entry.operation === 'FAILED')?.detail).toEqual({
       operation: 'SOURCE_RETIRED',

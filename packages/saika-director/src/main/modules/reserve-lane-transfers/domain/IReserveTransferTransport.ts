@@ -5,14 +5,8 @@ import type {
   ReserveLaneTransferBundle,
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 
-export interface ReserveTransferGrant {
-  id: string;
-  transferId: string;
-  remainingSeconds: number;
-  unlimitedSightingShots: boolean;
-  officialName: string;
-  statement: string;
-}
+import type { ReserveTransferGrant } from '@/shared/ipc/contracts/reserveLaneTransfers.contract';
+
 /** One step of a reserve Lane transfer, sent to the Lane it addresses. */
 export interface ReserveLaneTransferInput {
   readonly competitionId: string;
