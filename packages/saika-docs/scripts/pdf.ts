@@ -24,18 +24,20 @@ try {
   });
   await page.goto(`${server.url}/print/`, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
-  for (const figure of await page.locator('[data-diagram-source]').all()) {
+  for (const [index, figure] of (await page.locator('[data-diagram-source]').all()).entries()) {
     await figure.scrollIntoViewIfNeeded();
-    await figure.locator('svg').waitFor({ timeout: 60_000 });
+    // Rendering can replace the figure with a fallback. Follow its position through that change.
+    await page.waitForFunction(
+      (position) => {
+        const diagram = document.querySelectorAll('[data-diagram-source]')[position];
+        const state = diagram?.getAttribute('data-diagram-state');
+        if (state === 'error') throw new Error(`Diagram ${position + 1} did not render`);
+        return state === 'ready' && !!diagram?.querySelector('svg');
+      },
+      index,
+      { timeout: 60_000 },
+    );
   }
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('[data-diagram-state]')].every(
-        (node) => node.getAttribute('data-diagram-state') === 'ready',
-      ),
-    undefined,
-    { timeout: 60_000 },
-  );
   await page.emulateMedia({ media: 'print' });
   const diagrams = (
     await page.locator('[data-diagram-source]').evaluateAll((nodes) =>
