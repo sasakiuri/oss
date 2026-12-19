@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import { MqttConnectCancelled, type IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { sanitizeBrokerUrl } from '@/main/modules/mqtt/domain/sanitizeBrokerUrl';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
@@ -188,6 +188,7 @@ export class MqttConnectionController {
 
       logger.info(`[MQTT Module] Connected to ${sanitizeBrokerUrl(input.brokerUrl)}`, 'mqtt');
     } catch (error) {
+      if (error instanceof Error && error.cause instanceof MqttConnectCancelled) throw error;
       this.lastConnectError = errorMessage(error);
       hardwarePublisher.stopHeartbeat();
       await hardwarePublisher.publishOfflineState().catch(() => undefined);
