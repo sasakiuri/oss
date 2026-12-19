@@ -31,7 +31,7 @@ export function useFocusTrap(isActive: boolean, containerRef: RefObject<HTMLElem
       if (event.key !== 'Tab' || !containerRef.current) return;
 
       const focusableElements = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-      const focusableArray = Array.from(focusableElements);
+      const focusableArray = Array.from(focusableElements).filter((element) => !element.matches(':disabled'));
       const firstElement = focusableArray[0];
       const lastElement = focusableArray[focusableArray.length - 1];
 

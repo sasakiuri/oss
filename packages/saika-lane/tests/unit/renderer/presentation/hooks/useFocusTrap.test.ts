@@ -21,6 +21,20 @@ describe('useFocusTrap', () => {
     document.body.innerHTML = '';
   });
 
+  it('wraps both ways when the Target actions following the last tab are disabled', () => {
+    const container = createContainer('Close', 'JSON', 'Start');
+    const buttons = container.querySelectorAll('button');
+    renderHook(() => useFocusTrap(true, { current: container }));
+    buttons[2]!.disabled = true;
+    buttons[1]!.focus();
+    for (const shiftKey of [false, true]) {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true, bubbles: true });
+      document.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(buttons[shiftKey ? 1 : 0]);
+    }
+  });
+
   it('moves focus to the container when isActive=true', () => {
     const container = createContainer('A', 'B');
     const ref = { current: container };
