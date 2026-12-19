@@ -453,6 +453,34 @@ test('operator-verified enrollment and revocation', async (t) => {
     const writer = { ...assigned, grantId: randomUUID(), prepareCandidates: true, personId: randomUUID() };
     json('candidate.json', writer);
     assert.equal(enroll('issue', { ...options, tokenFile: file('writer-candidate.token') }), 'issued');
+    const ledger = file('candidate-grants.json');
+    const written = readFileSync(ledger);
+    for (const prepareCandidates of [false, undefined]) {
+      json('candidate.json', { ...writer, prepareCandidates, personId: undefined });
+      assert.throws(
+        () => enroll('issue', { ...options, tokenFile: file('writer-candidate.token') }),
+        /different terms/,
+      );
+      assert.deepEqual(readFileSync(ledger), written);
+    }
+    json('candidate.json', { ...assigned, prepareCandidates: false });
+    assert.equal(enroll('issue', options), 'already-issued');
+    const reviewer = {
+      ...assigned,
+      permission: 'result-reviewer',
+      grantId: randomUUID(),
+      personId: randomUUID(),
+      appointmentId: randomUUID(),
+      appointmentGeneration: '1',
+    };
+    const reviewOptions = { ...options, tokenFile: file('reviewer-candidate.token') };
+    json('candidate.json', reviewer);
+    assert.equal(enroll('issue', reviewOptions), 'issued');
+    assert.equal(enroll('issue', reviewOptions), 'already-issued');
+    const reviewed = readFileSync(ledger);
+    json('candidate.json', { ...reviewer, appointmentId: undefined, appointmentGeneration: undefined });
+    assert.throws(() => enroll('issue', reviewOptions), /different terms/);
+    assert.deepEqual(readFileSync(ledger), reviewed);
     json('candidate.json', { ...writer, grantId: randomUUID(), prepareCandidates: 'true' });
     assert.throws(() => enroll('issue', { ...options, tokenFile: file('invalid-candidate.token') }));
     for (const [key, value] of [
