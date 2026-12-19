@@ -132,6 +132,11 @@ vi.mock('@/main/modules/mqtt/infra/EmbeddedMqttBroker', () => ({
   },
 }));
 
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
+import { CommandBus, defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+import { QueryBus, defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
+import { GetEventByIdToken } from '@/main/modules/championship';
+import { FileCompetitionResultsToken } from '@/main/modules/results';
 import { RetireFinalistTransportToken } from '@/main/modules/final-control';
 import { ExecuteFinalScriptStepToken, FinalCompetitionTypeToken } from '@/main/modules/final-operations';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
@@ -187,36 +192,18 @@ describe('mqttDirectorId', () => {
   });
 });
 
-interface MqttHandlers {
-  getBrokerStatus(): Promise<unknown>;
-  getStartReadiness(input: { competitionId: string; phase: 'SIGHTING' | 'MATCH' }): Promise<unknown>;
-  getFiringWindowViolations(input: { competitionId: string }): Promise<unknown>;
-  createCompetition(input: { competitionTypeId: string; laneIds: string[] }): Promise<unknown>;
-  setBrokerConfig(input: { mode: 'embedded' | 'external'; url?: string; port?: number }): Promise<unknown>;
-  startMatch(input: {
-    competitionId: string;
-    durationSeconds?: number;
-    acknowledgedRequirementIds?: string[];
-  }): Promise<unknown>;
-  startSighting(input: {
-    competitionId: string;
-    durationSeconds: number;
-    targetLaneIds?: string[];
-    acknowledgedRequirementIds?: string[];
-  }): Promise<unknown>;
-  startTimedTarget(input: {
-    competitionId: string;
-    programId: string;
-    purpose: 'SIGHTING' | 'MATCH';
-    stageIndex: number;
-    seriesIndex: number;
-    targetLaneIds?: string[];
-  }): Promise<unknown>;
-  finishCompetition(input: {
-    competitionId: string;
-    resultContext?: { eventId: string; relayNumber: number };
-  }): Promise<unknown>;
-}
+type MqttHandlers = Pick<
+  InferHandlers<typeof mqttContract>,
+  | 'getBrokerStatus'
+  | 'getStartReadiness'
+  | 'getFiringWindowViolations'
+  | 'createCompetition'
+  | 'setBrokerConfig'
+  | 'startMatch'
+  | 'startSighting'
+  | 'startTimedTarget'
+  | 'finishCompetition'
+>;
 
 function registerModule(
   eventType: string | null,
@@ -233,17 +220,17 @@ function registerModule(
   getFinalDeclarationStatus: ReturnType<typeof vi.fn>;
   declareFinalResults: ReturnType<typeof vi.fn>;
   startQualificationRecoveryTransport: (
-    input: Parameters<typeof startQualificationRecoveryDirector>[0],
+    input: (typeof StartQualificationRecoveryTransportToken)['_input'],
   ) => Promise<unknown>;
   applyQualificationRecoveryTransport: (
-    input: Parameters<typeof applyQualificationRecoveryDirector>[0],
+    input: (typeof ApplyQualificationRecoveryTransportToken)['_input'],
   ) => Promise<unknown>;
   applyQualificationRecoverySettlementTransport: (
-    input: Parameters<typeof settleQualificationRecoveryDirector>[0],
+    input: (typeof ApplyQualificationRecoverySettlementTransportToken)['_input'],
   ) => Promise<unknown>;
   output: ModuleOutput;
-  executeCommand: (token: { name: string }, input: unknown) => Promise<unknown>;
-  executeQuery: (token: { name: string }, input: unknown) => Promise<unknown>;
+  executeCommand: CommandBus['execute'];
+  executeQuery: QueryBus['execute'];
   appendObservationEvidence: ReturnType<typeof vi.fn>;
   observeShootOffShot: ReturnType<typeof vi.fn>;
 } {
@@ -284,23 +271,10 @@ function registerModule(
   const assertCompetitionDataAllowed = vi.fn();
   const getFinalDeclarationStatus = vi.fn();
   const declareFinalResults = vi.fn();
-  const commandHandlers = new Map<string, (input: unknown) => Promise<unknown>>();
-  const commandBus = {
-    register: vi.fn((token: { name: string }, handler: (input: unknown) => Promise<unknown>) =>
-      commandHandlers.set(token.name, handler),
-    ),
-    execute: vi.fn((token: { name: string }, input: unknown) => {
-      const handler = commandHandlers.get(token.name);
-      return handler ? handler(input) : publishResults(token, input);
-    }),
-  };
-  const queryHandlers = new Map<string, (input: unknown) => Promise<unknown>>();
-  const queryBus = {
-    register: vi.fn((token: { name: string }, handler: (input: unknown) => Promise<unknown>) =>
-      queryHandlers.set(token.name, handler),
-    ),
-    execute: queryEvent,
-  };
+  const commandBus = new CommandBus();
+  const queryBus = new QueryBus();
+  commandBus.register(FileCompetitionResultsToken, (input) => publishResults(FileCompetitionResultsToken, input));
+  queryBus.register(GetEventByIdToken, (input) => queryEvent(GetEventByIdToken, input));
   const competitionTypes = new Map(
     [
       BR60S,
@@ -321,8 +295,8 @@ function registerModule(
     competitionStartReadiness: { assertAllowed: vi.fn(), getStartIssues: getOperationalStartIssues },
     database: {} as never,
     eventBus: { emit: emitEvent } as never,
-    commandBus: commandBus as never,
-    queryBus: queryBus as never,
+    commandBus,
+    queryBus,
     ipcRouter: {
       register: vi.fn((_contract, registeredHandlers) => {
         if (_contract.namespace === 'operationalProfiles') {
@@ -407,25 +381,77 @@ function registerModule(
     assertCompetitionDataAllowed,
     getFinalDeclarationStatus,
     declareFinalResults,
-    startQualificationRecoveryTransport: (input) =>
-      commandBus.execute(StartQualificationRecoveryTransportToken, input as never),
-    applyQualificationRecoveryTransport: (input) =>
-      commandBus.execute(ApplyQualificationRecoveryTransportToken, input as never),
+    startQualificationRecoveryTransport: (input) => commandBus.execute(StartQualificationRecoveryTransportToken, input),
+    applyQualificationRecoveryTransport: (input) => commandBus.execute(ApplyQualificationRecoveryTransportToken, input),
     applyQualificationRecoverySettlementTransport: (input) =>
-      commandBus.execute(ApplyQualificationRecoverySettlementTransportToken, input as never),
+      commandBus.execute(ApplyQualificationRecoverySettlementTransportToken, input),
     output,
-    executeCommand: (token, input) => commandBus.execute(token, input),
-    executeQuery: async (token, input) => {
-      const handler = queryHandlers.get(token.name);
-      if (!handler) throw new Error(`No query handler for ${token.name}`);
-      return handler(input);
-    },
+    executeCommand: commandBus.execute.bind(commandBus),
+    executeQuery: queryBus.execute.bind(queryBus),
     appendObservationEvidence,
     observeShootOffShot,
   };
 }
 
+const LANE_ID = '44444444-4444-4444-8444-444444444444';
+const firing = {
+  laneId: LANE_ID,
+  operation: 'READ' as const,
+  request: {
+    workflow: 'FINAL_RECOVERY' as const,
+    finalIncident: 'MALFUNCTION' as const,
+    runId: EVENT_ID,
+    competitionId: COMPETITION_ID,
+    caseId: '55555555-5555-4555-8555-555555555555',
+    authorizationId: '66666666-6666-4666-8666-666666666666',
+    participantId: 'participant-1',
+    sessionId: '77777777-7777-4777-8777-777777777777',
+    rulePackFingerprint: 'f'.repeat(64),
+    stageIndex: 1,
+    seriesIndex: 2,
+    recordedShots: 3,
+    remedy: 'COMPLETE_REMAINING_SHOTS' as const,
+    shotsToFire: 2,
+    officialName: 'Jury A',
+    decidedAt: '2026-09-03T00:00:00.000Z',
+    loadAt: '2026-09-03T00:00:01.000Z',
+  },
+};
+const transfer = {
+  competitionId: COMPETITION_ID,
+  laneId: LANE_ID,
+  transfer: { operation: 'CANCEL_SOURCE' as const, id: EVENT_ID, digest: 'c'.repeat(64) },
+};
+const resume = {
+  competitionId: COMPETITION_ID,
+  laneId: LANE_ID,
+  transferId: 'transfer-1',
+  grant: {
+    id: 'grant-1',
+    transferId: 'transfer-1',
+    remainingSeconds: 120,
+    unlimitedSightingShots: true,
+    officialName: 'Jury A',
+    statement: 'Resume',
+  },
+};
+const retirement = {
+  competitionId: COMPETITION_ID,
+  laneId: LANE_ID,
+  checkpointId: 'decision-1',
+  rank: 8,
+  afterShot: 12,
+};
+
 describe('mqttModule broker transitions', () => {
+  it('never routes unrelated tokens to the event or results handlers', async () => {
+    const { executeCommand, executeQuery, publishResults, queryEvent } = registerModule('BR60S');
+    await expect(executeCommand(defineCommand<void>('unregistered'), undefined)).rejects.toThrow('unregistered');
+    await expect(executeQuery(defineQuery<void, void>('unregistered'), undefined)).rejects.toThrow('unregistered');
+    expect(publishResults).not.toHaveBeenCalled();
+    expect(queryEvent).not.toHaveBeenCalled();
+  });
+
   it('blocks injected shared policy changes while another competition is active and allows a fresh idle retry', async () => {
     let required = false;
     const write = vi.fn((value: boolean) => {
@@ -630,25 +656,55 @@ describe('mqttModule broker transitions', () => {
 
   it('waits for in-flight Final, reserve transfer and interruption commands before changing brokers', async () => {
     const commands = [
-      { token: FinalFiringTransportToken, run: transportCommands.executeFinalFiring, result: 'fired' },
-      { token: TransferReserveLaneToken, run: transportCommands.transferReserveLane, result: 'transferred' },
-      { token: ResumeReserveLaneToken, run: transportCommands.resumeLaneTimer, result: { success: true, lanes: [] } },
-      { token: ResumeReserveMatchToken, run: transportCommands.resumeLaneMatch, result: { success: true, lanes: [] } },
-      { token: RetireFinalistTransportToken, run: transportCommands.retireFinalist, result: 'retired' },
       {
-        token: LaneInterruptionCommandToken,
+        execute: (send: CommandBus['execute']) => send(FinalFiringTransportToken, firing),
+        run: transportCommands.executeFinalFiring,
+        result: 'fired',
+      },
+      {
+        execute: (send: CommandBus['execute']) => send(TransferReserveLaneToken, transfer),
+        run: transportCommands.transferReserveLane,
+        result: 'transferred',
+      },
+      {
+        execute: (send: CommandBus['execute']) => send(ResumeReserveLaneToken, resume),
+        run: transportCommands.resumeLaneTimer,
+        result: { success: true, lanes: [] },
+      },
+      {
+        execute: (send: CommandBus['execute']) => send(ResumeReserveMatchToken, resume),
+        run: transportCommands.resumeLaneMatch,
+        result: { success: true, lanes: [] },
+      },
+      {
+        execute: (send: CommandBus['execute']) => send(RetireFinalistTransportToken, retirement),
+        run: transportCommands.retireFinalist,
+        result: 'retired',
+      },
+      {
+        execute: (send: CommandBus['execute']) =>
+          send(LaneInterruptionCommandToken, {
+            competitionId: COMPETITION_ID,
+            laneId: LANE_ID,
+            interruptionId: 'interruption-1',
+            operation: 'PAUSE',
+          }),
         run: transportCommands.pauseLaneTimer,
         result: 'paused',
-        operation: 'PAUSE',
       },
       {
-        token: RangeInterruptionCommandToken,
+        execute: (send: CommandBus['execute']) =>
+          send(RangeInterruptionCommandToken, {
+            competitionId: COMPETITION_ID,
+            laneIds: [LANE_ID],
+            interruptionId: 'interruption-1',
+            operation: 'PAUSE',
+          }),
         run: transportCommands.pauseRangeTimers,
         result: 'paused',
-        operation: 'PAUSE',
       },
     ];
-    for (const { token, run, result, operation } of commands) {
+    for (const { execute, run, result } of commands) {
       vi.clearAllMocks();
       let releaseCommand!: () => void;
       const commandBarrier = new Promise<void>((resolve) => {
@@ -659,15 +715,7 @@ describe('mqttModule broker transitions', () => {
         return result;
       });
       const { handlers, executeCommand } = registerModule('BR60S');
-      const input = {
-        competitionId: COMPETITION_ID,
-        laneId: '44444444-4444-4444-8444-444444444444',
-        transferId: 'transfer-1',
-        grant: { remainingSeconds: 120, unlimitedSightingShots: true },
-        operation,
-      };
-
-      const commandRun = executeCommand(token, input as never);
+      const commandRun = execute(executeCommand);
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
       const changingBroker = handlers.setBrokerConfig({ mode: 'external', url: 'mqtt://broker-b:1883' });
       for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -714,7 +762,6 @@ describe('mqttModule broker transitions', () => {
 });
 
 describe('mqttModule wiring', () => {
-  const LANE_ID = '44444444-4444-4444-8444-444444444444';
   const connectedSnapshot = (laneAlias = 'Lane 3') => ({
     connected: true,
     brokerUrl: 'mqtt://localhost:1883',
@@ -872,9 +919,6 @@ describe('mqttModule wiring', () => {
     transportCommands.getFinalFiringContext.mockReturnValue(context);
     transportCommands.executeFinalFiring.mockResolvedValue('fired');
     transportCommands.transferReserveLane.mockResolvedValue('transferred');
-    const grant = { remainingSeconds: 120, unlimitedSightingShots: true };
-    const resume = { competitionId: COMPETITION_ID, laneId: LANE_ID, transferId: 'transfer-1', grant };
-
     await expect(
       executeQuery(FinalFiringContextToken, { competitionId: COMPETITION_ID, laneId: LANE_ID }),
     ).resolves.toBe(context);
@@ -890,17 +934,10 @@ describe('mqttModule wiring', () => {
       'AR60_FINAL',
     );
     await expect(executeQuery(FinalCompetitionTypeToken, { competitionId: EVENT_ID })).resolves.toBeNull();
-    await expect(executeCommand(FinalFiringTransportToken, { step: 1 })).resolves.toBe('fired');
-    expect(transportCommands.executeFinalFiring).toHaveBeenCalledWith({ step: 1 });
-    await expect(executeCommand(TransferReserveLaneToken, { transfer: 1 })).resolves.toBe('transferred');
-    expect(transportCommands.transferReserveLane).toHaveBeenCalledWith({ transfer: 1 });
-    const retirement = {
-      competitionId: COMPETITION_ID,
-      laneId: LANE_ID,
-      checkpointId: 'decision-1',
-      rank: 8,
-      afterShot: 12,
-    };
+    await expect(executeCommand(FinalFiringTransportToken, firing)).resolves.toBe('fired');
+    expect(transportCommands.executeFinalFiring).toHaveBeenCalledWith(firing);
+    await expect(executeCommand(TransferReserveLaneToken, transfer)).resolves.toBe('transferred');
+    expect(transportCommands.transferReserveLane).toHaveBeenCalledWith(transfer);
     transportCommands.retireFinalist.mockResolvedValueOnce('retired');
     await expect(executeCommand(RetireFinalistTransportToken, retirement)).resolves.toBe('retired');
     expect(transportCommands.retireFinalist).toHaveBeenCalledWith(retirement);
