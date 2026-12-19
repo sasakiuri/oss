@@ -85,7 +85,9 @@ export class SqliteQualificationRecoveryAdjudicationRepository
           appliedAt: validated.appliedAt.toISOString(),
         });
 
-      const insertEvidence = this.db.prepare(
+      const insertEvidence = this.db.prepare<
+        [string, string, QualificationRecoveryAdjudicationShotDisposition, string]
+      >(
         `INSERT INTO qualification_recovery_adjudication_shots (
            adjudication_id, shot_id, disposition, shot_snapshot_json
          ) VALUES (?, ?, ?, ?)`,
@@ -108,16 +110,17 @@ export class SqliteQualificationRecoveryAdjudicationRepository
   }
 
   findByRunId(runId: string): QualificationRecoveryAdjudicationRecord | null {
-    const row = this.db.prepare('SELECT * FROM qualification_recovery_adjudications WHERE run_id = ?').get(runId) as
-      AdjudicationRow | undefined;
+    const row = this.db
+      .prepare<[string], AdjudicationRow>('SELECT * FROM qualification_recovery_adjudications WHERE run_id = ?')
+      .get(runId);
     if (!row) return null;
     const shotRows = this.db
-      .prepare(
+      .prepare<[string], AdjudicationShotRow>(
         `SELECT disposition, shot_snapshot_json
          FROM qualification_recovery_adjudication_shots
          WHERE adjudication_id = ? ORDER BY rowid`,
       )
-      .all(row.id) as AdjudicationShotRow[];
+      .all(row.id);
     return createQualificationRecoveryAdjudication({
       id: row.id,
       runId: row.run_id,
