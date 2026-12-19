@@ -84,7 +84,9 @@ export class QualificationRecoverySettlementService implements IQualificationRec
       createQualificationRecoverySettlement({
         id: crypto.randomUUID(),
         sessionId: session.id,
-        sessionSeriesNumber: placement.seriesNumber,
+        // Session score groups may span multiple competition series.
+        // The settlement requires every retained shot to belong to the same group.
+        sessionSeriesNumber: recordedShots[0]?.seriesNumber ?? placement.seriesNumber,
         ...request,
         recordedShots: recordedShots.map(toShotEvidence),
       }),

@@ -108,6 +108,35 @@ describe('QualificationRecoverySettlementService', () => {
     expect(() => db.prepare('DELETE FROM qualification_recovery_settlements').run()).toThrow('immutable');
   });
 
+  it('keeps P25 shots six through ten in the second competition series of the first session group', async () => {
+    competition = competition
+      .completeTimedTargetSeries('P25_MATCH_PRECISION_240')
+      .advanceToNextStage()
+      .startNextSeries();
+    let session = (await sessionRepository.findById(competition.sessionId))!;
+    for (let n = 6; n <= 10; n++) {
+      session = session.recordShot(
+        new ImpactPoint(n, 1),
+        new Score(100 - n),
+        new Date(Date.UTC(2026, 8, 4, 1, 4, n)),
+        undefined,
+        false,
+        Mode.match(),
+      );
+      competition = competition.recordShotInSeries();
+    }
+    await sessionRepository.save(session);
+    const before = db.prepare('SELECT id, score, seriesNumber FROM shots ORDER BY shotNumber').all();
+    const decision = { ...input(), seriesIndex: 1 };
+    const result = await service.apply(decision);
+    expect(result).toMatchObject({ seriesIndex: 1, sessionSeriesNumber: 1 });
+    expect(result.recordedShots.map((shot) => shot.shotNumber)).toEqual([6, 7, 8, 9, 10]);
+    expect(result.recordedShots.map((shot) => shot.shotId)).toEqual(session.matchShots.slice(5).map((shot) => shot.id));
+    expect(await service.apply(decision)).toEqual(result);
+    expect(interruption).toBeNull();
+    expect(db.prepare('SELECT id, score, seriesNumber FROM shots ORDER BY shotNumber').all()).toEqual(before);
+  });
+
   it('is idempotent for the same official application and rejects conflicting retries', async () => {
     const first = await service.apply(input());
     const retried = await service.apply(input());
