@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import type { IResultRepository, SubmittedResultSession } from '../domain/IResultRepository';
 import { Result } from '../domain/Result';
 import { ResultId } from '../domain/ResultId';
-import { SqliteResultCompetitionScope } from './SqliteResultCompetitionScope';
+import type { SqliteResultCompetitionScope } from './SqliteResultCompetitionScope';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
 import { Logger } from '@/shared/logging';
@@ -34,7 +34,10 @@ interface ResultRow {
 }
 
 export class SqliteResultRepository implements IResultRepository {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly scope: Pick<SqliteResultCompetitionScope, 'qualificationSourceSessions' | 'sharedSources'>,
+  ) {}
 
   recordSourceHold(eventId: string, competitionId: string, participantId: string, subjectId: string): void {
     this.db
@@ -110,7 +113,10 @@ export class SqliteResultRepository implements IResultRepository {
     );
     const transaction = this.db.transaction((items: Result[]) => {
       if (submittedSessions) {
-        const filed = new SqliteResultCompetitionScope(this.db).qualificationSourceSessions(competitionId);
+        const filed = this.scope.qualificationSourceSessions(competitionId);
+        let shared: ReturnType<SqliteResultCompetitionScope['sharedSources']> | undefined;
+        const isShared = (entrant: string, lane: string, session: string) =>
+          (shared ??= this.scope.sharedSources(eventId, competitionId))(entrant, lane, session);
         for (const result of items) {
           const entrant = result.participantId.value;
           const submitted = submittedSessions.get(entrant);
@@ -120,7 +126,7 @@ export class SqliteResultRepository implements IResultRepository {
           if (lane?.has(session) && lane.get(session) !== entrant) {
             throw new Error(`Archived session ${session} does not identify participant ${entrant}`);
           }
-          this.recordSourceAssignment(eventId, competitionId, result.sourceLaneId, entrant, submitted, lane);
+          this.recordSourceAssignment(eventId, competitionId, result.sourceLaneId, entrant, submitted, lane, isShared);
         }
       }
       const held = [...(submittedSessions ?? [])].filter(([, session]) => session.held).map(([entrant]) => entrant);
@@ -139,6 +145,7 @@ export class SqliteResultRepository implements IResultRepository {
     entrant: string,
     submitted: SubmittedResultSession,
     owners: ReadonlyMap<string, string | null> | undefined,
+    isShared: (entrant: string, laneId: string, session: string) => boolean,
   ): void {
     const { id: session, assignment } = submitted;
     if (assignment === null) throw new Error(`Unverified source assignment for archived session ${session}`);
@@ -187,16 +194,7 @@ export class SqliteResultRepository implements IResultRepository {
         });
       return;
     }
-    const shared = this.db
-      .prepare(
-        `SELECT 1 FROM firing_point_assignments a JOIN firing_point_assignments b
-      ON b.event_id=a.event_id AND b.firing_point_number=a.firing_point_number AND b.participant_id<>a.participant_id
-      WHERE a.event_id=@eventId AND a.participant_id=@entrant
-      UNION ALL SELECT 1 FROM mqtt_competition_shot_observations
-      WHERE competition_id=@competitionId AND lane_id=@laneId AND session_id<>@session LIMIT 1`,
-      )
-      .get({ ...key, eventId, entrant });
-    if (shared || (owners && new Set(owners.values()).size > 1)) {
+    if (isShared(entrant, laneId, session) || (owners && new Set(owners.values()).size > 1)) {
       throw new Error(`Unverified session ${session} on Lane ${laneId}; review the source before filing its result`);
     }
   }

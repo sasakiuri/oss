@@ -112,7 +112,7 @@ export function createScoringServices({
       reviewCompetitionScope.competitionIds(eventId, scope),
     ),
     (eventId, scope) => reviewCompetitionScope.competitionIds(eventId, scope),
-    (eventId, id) => reviewCompetitionScope.pendingOutsideEvent(eventId, id),
+    (eventId, id, pending) => reviewCompetitionScope.pendingOutsideEvent(eventId, id, pending),
   );
   const qualificationResultsReader = new QualificationResultsReader(
     eventDefinitionReader,

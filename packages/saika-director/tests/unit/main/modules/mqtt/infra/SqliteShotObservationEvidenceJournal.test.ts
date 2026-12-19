@@ -93,7 +93,7 @@ describe('SqliteShotObservationEvidenceJournal', () => {
       );
       const blocker = new ObservationReviewPublicationBlocker(service);
       expect(await blocker.getIssues('event', scope)).toHaveLength(1);
-      const subject = source.list(extra.competition!.competitionId)[0]!;
+      const subject = source.read(extra.competition!.competitionId).subjects[0]!;
       expect(subject.kind).toBe('NULLIFIED_POSITION_EXTRA');
       service.record({
         id: 'review-extra',

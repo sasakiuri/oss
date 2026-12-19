@@ -1,3 +1,4 @@
+import { createResultStorage } from '@/main/composition/createResultStorage';
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
 import { ISSF_2026_RULE_PACKS } from '@sasakiuri/saika-rules';
@@ -24,7 +25,6 @@ import {
 } from '@/main/modules/results';
 import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
-import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
 import { ScoreCorrectionService } from '@/main/modules/score-corrections';
@@ -349,7 +349,7 @@ export function useDirectorVistaFixture() {
     const definition = registry.get(eventCode);
     const final = eventCode.endsWith('_FINAL');
     const snapshot = control(registry, eventCode);
-    const resultRepository = new SqliteResultRepository(db);
+    const resultRepository = createResultStorage(db).resultRepository;
     const finalRepository = new SqliteFinalResultRepository(db);
     const ids: string[] = [];
     const observations: CompetitionShotObservation[][] = [];

@@ -35,6 +35,42 @@ interface CompetitionShotObservationRow {
 
 export class SqliteCompetitionShotJournal implements ICompetitionShotJournal {
   constructor(private readonly db: Database.Database) {}
+  /** Match only shots attributable to one session. Also flag Lanes with several identifiable sessions. */
+  matchSourceSessions(
+    competitionId: string,
+    adopted: readonly { laneId: string; shotId: string | null; sourceId: string }[],
+  ) {
+    return this.db
+      .prepare(
+        `WITH origins AS (
+ SELECT lane_id,shot_id, MIN(session_id) AS session_id
+ FROM mqtt_competition_shot_observations WHERE competition_id = ?
+ GROUP BY lane_id,shot_id HAVING MIN(session_id)=MAX(session_id)
+ ), filed AS (
+ SELECT json_extract(value,'$.laneId') AS laneId,json_extract(value,'$.shotId') AS shotId,
+ json_extract(value,'$.sourceId') AS sourceId FROM json_each(?)
+ )
+ SELECT DISTINCT f.laneId, o.session_id AS sessionId, f.sourceId
+ FROM filed f LEFT JOIN origins o ON o.lane_id=f.laneId AND o.shot_id=f.shotId
+ UNION ALL SELECT lane_id, NULL, NULL FROM origins GROUP BY lane_id HAVING COUNT(DISTINCT session_id)>1`,
+      )
+      .all(competitionId, JSON.stringify(adopted)) as {
+      laneId: string;
+      sessionId: string | null;
+      sourceId: string | null;
+    }[];
+  }
+
+  /** All observations count here, including ambiguous shot IDs. */
+  sessionsByLane(competitionId: string) {
+    const rows = this.db
+      .prepare(
+        `SELECT lane_id, MIN(session_id) AS first, MAX(session_id) AS last
+ FROM mqtt_competition_shot_observations WHERE competition_id=? GROUP BY lane_id`,
+      )
+      .all(competitionId) as { lane_id: string; first: string; last: string }[];
+    return new Map(rows.map((row) => [row.lane_id, row.first === row.last ? row.first : null]));
+  }
 
   append(observation: CompetitionShotObservation): void {
     this.db
