@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EvidenceHoldCompetitionDataGuard } from '@/main/modules/target-examinations/application/EvidenceHoldCompetitionDataGuard';
 import { TargetExaminationCase } from '@/main/modules/target-examinations/domain/TargetExaminationCase';
-import { TargetExaminationEntry } from '@/main/modules/target-examinations/domain/TargetExaminationEntry';
+import { TargetEvidenceFileSubjectSource } from '@/main/modules/evidence-files/infra/TargetEvidenceFileSubjectSource';
+import {
+  TargetExaminationEntry,
+  getTargetExaminationState,
+} from '@/main/modules/target-examinations/domain/TargetExaminationEntry';
 import { TargetExaminationEvidence } from '@/main/modules/target-examinations/domain/TargetExaminationEvidence';
 import { CaseScopeLink } from '@/main/domain/caseScope';
 import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
@@ -109,6 +113,53 @@ describe('SqliteTargetExaminationRepository', () => {
         laneId: LANE_ID,
       }),
     ).not.toThrow();
+  });
+
+  it('reinstates the hold when reopening after the clock moves back', () => {
+    const examination = createCase();
+    const caseId = examination.id;
+    const scope = CaseScopeLink.create({
+      caseId,
+      scopeType: 'COMPETITION',
+      scopeId: COMPETITION_ID,
+      linkedBy: 'Examiner',
+    });
+    repository.appendCase(examination, [scope]);
+    const evidence = TargetExaminationEvidence.create({
+      caseId,
+      type: 'OTHER',
+      description: 'Original',
+      collectedBy: 'Examiner',
+      collectedAt: new Date(1000),
+    });
+    repository.appendEvidence(evidence);
+    function append(type: 'REOPENED' | 'CLOSED' | 'HOLD_RELEASED', seconds: number) {
+      const entry = TargetExaminationEntry.create({
+        caseId,
+        type,
+        statement: 'Reviewed evidence',
+        officialName: 'Jury',
+        recordedAt: new Date(seconds * 1000),
+      });
+      repository.appendEntry(entry);
+      return entry;
+    }
+    append('HOLD_RELEASED', 4);
+    append('CLOSED', 5);
+    const last = append('REOPENED', 3);
+    expect(repository.latestClosure(caseId)).toEqual({ kind: 'REOPENED', id: last.id });
+    const entries = repository.findEntriesByCaseIds([caseId]).get(caseId)!;
+    expect(getTargetExaminationState(entries)).toEqual({ status: 'OPEN', evidenceHoldActive: true });
+    expect(new TargetEvidenceFileSubjectSource(repository).assertAttachable(caseId, evidence.id)).toEqual({
+      expectedSha256: null,
+    });
+    expect(() =>
+      new EvidenceHoldCompetitionDataGuard(repository).assertAllowed({
+        operation: 'RESET_LANE_SESSION',
+        competitionId: COMPETITION_ID,
+        laneId: LANE_ID,
+      }),
+    ).toThrow('Evidence hold is active');
   });
 
   it('applies whole-competition holds to every Lane and rejects mutation or deletion', () => {

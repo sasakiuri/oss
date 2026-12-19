@@ -216,7 +216,7 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
       (placeholders) =>
         `SELECT * FROM target_examination_entries
          WHERE case_id IN (${placeholders})
-         ORDER BY recorded_at, rowid`,
+         ORDER BY rowid`,
       (row: EntryRow) => row.case_id,
       toEntry,
     );
