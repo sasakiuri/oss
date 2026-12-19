@@ -123,6 +123,17 @@ describe('competition evidence ownership', () => {
     expect(result.current.firingWindowViolations).toEqual([violation('A')]);
   });
 
+  it('keeps earlier evidence when a live notification precedes the first response', async () => {
+    const pending = deferred<ReturnType<typeof ok<FiringWindowViolationDto[]>>>();
+    getFiringWindowViolations.mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useCompetitionEvidence('A'), { wrapper });
+    const existing = { ...violation('A'), id: 'other' };
+    const live = violation('A');
+    act(() => bus.emit('firingWindowViolationDetected', live));
+    await act(async () => pending.resolve(ok([existing, { ...live, reviewGuidance: 'Earlier' }])));
+    expect(result.current.firingWindowViolations).toEqual([existing, live]);
+  });
+
   it('discards an old scope query after switching away and back', async () => {
     const pending = deferred<ReturnType<typeof ok<FiringWindowViolationDto[]>>>();
     getFiringWindowViolations.mockReturnValueOnce(pending.promise);

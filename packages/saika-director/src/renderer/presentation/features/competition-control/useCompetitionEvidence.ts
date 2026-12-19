@@ -8,9 +8,8 @@ import type { FiringWindowViolationDto, ShotObservationEvidenceDto } from '@/sha
 const none: never[] = [];
 
 /**
- * One competition's list: read once per visit of the competition, and extended by live events. A live event outdates
- * the read in flight, so its older response cannot erase the event; an item already listed is not added again. A failed
- * read lists nothing. Without a competition nothing is read.
+ * Read history once per visit. Notifications can arrive before the read completes. Keep those
+ * items in arrival order after the older history and prefer their values over a stale snapshot.
  */
 function useLiveCompetitionList<T>(
   competitionId: string | null,
@@ -20,9 +19,13 @@ function useLiveCompetitionList<T>(
   const query = useScopedQuery<T[]>(competitionId ?? '', {
     fetch: async () => (competitionId ? unwrap(await read(competitionId)) : []),
     setError: () => undefined,
+    mergeResponse: (live, history) => {
+      if (!live?.length) return history;
+      const received = new Set(live.map(idOf));
+      return [...history.filter((item) => !received.has(idOf(item))), ...live];
+    },
   });
   const add = (item: T) => {
-    query.visit.invalidate();
     query.set((current) => {
       const listed = current ?? none;
       return listed.some((entry) => idOf(entry) === idOf(item)) ? listed : [...listed, item];

@@ -49,6 +49,8 @@ export interface ScopedQueryOptions<T> {
    * change to true requests the data within the visit. True without it.
    */
   readonly enabled?: boolean;
+  /** Combines a successful response with updates received during the read. Must be pure. */
+  readonly mergeResponse?: (current: T | null, loaded: T) => T;
   /** Runs with the response of the newest request, in the update that stores it. */
   readonly onData?: (data: T) => void;
   /**
@@ -121,7 +123,9 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
       try {
         const loaded = await latest.current.fetch();
         if (!isCurrent()) return;
-        setData(loaded);
+        const { mergeResponse } = latest.current;
+        if (mergeResponse) setData((current) => mergeResponse(current, loaded));
+        else setData(loaded);
         if (clearsError === 'onSuccess' || (background && clearsError === 'onRequest')) latest.current.setError(null);
         latest.current.onData?.(loaded);
       } catch (caught) {
