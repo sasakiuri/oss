@@ -105,6 +105,14 @@ describe('DirectorProgression', () => {
   describe('startSighting()', () => {
     const now = new Date().toISOString();
 
+    it('does not enter sighting if safety STOP activates during the lookup', async () => {
+      raiseSafetyStopDuringLookup();
+      await expect(
+        progression.startSighting(COMPETITION_ID, { timerStartAt: now, timerDurationSeconds: 900 }, waitUntil),
+      ).rejects.toMatchObject(safetyStopped('start-sighting'));
+      expectNoEffect();
+    });
+
     it('starts the sighting stage and its timer', async () => {
       await progression.startSighting(COMPETITION_ID, { timerStartAt: now, timerDurationSeconds: 900 }, waitUntil);
 
@@ -205,6 +213,26 @@ describe('DirectorProgression', () => {
 
     beforeEach(() => {
       competitionState = competitionAt('SERIES_COMPLETE', 0, 0);
+    });
+
+    it('does not enter the match if safety STOP activates during the lookup', async () => {
+      raiseSafetyStopDuringLookup();
+      await expect(
+        progression.startMatch(COMPETITION_ID, { timerStartAt: now, timerDurationSeconds: 3600 }, waitUntil),
+      ).rejects.toMatchObject(safetyStopped('start-match'));
+      expectNoEffect();
+    });
+
+    it('checks safety STOP between advancing the stage and starting a timed match', async () => {
+      competitionState = CompetitionState.create(COMPETITION_ID, 'd4444444-4444-4444-a444-444444444444', P25.config)
+        .startStage()
+        .expireTimer();
+      vi.mocked(commandBus.execute).mockImplementationOnce(async () => latch.raise());
+      await expect(progression.startMatch(COMPETITION_ID, { timerStartAt: now }, waitUntil)).rejects.toMatchObject(
+        safetyStopped('start-match'),
+      );
+      expect(executed()).toEqual(['AdvanceStage']);
+      expect(timerService.startAt).not.toHaveBeenCalled();
     });
 
     it('enters the match and starts its timer', async () => {
