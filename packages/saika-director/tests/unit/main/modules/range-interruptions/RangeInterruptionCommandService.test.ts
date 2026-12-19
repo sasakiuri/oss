@@ -436,6 +436,24 @@ describe('RangeInterruptionCommandService', () => {
       expect(transport.range).not.toHaveBeenCalled();
     });
 
+    it('rejects repeated target Lane IDs before sending a command that cannot be recorded', async () => {
+      const opened = await open();
+      transport.range.mockResolvedValue({
+        commands: [laneResult('pause-timer', [{ laneId: LANE_A, status: 'done' }])],
+      });
+      await expect(
+        service.applyRangeCommand({
+          caseId: opened.id,
+          competitionId: COMPETITION_ID,
+          operation: 'PAUSE',
+          targetLaneIds: [LANE_A, LANE_A],
+          officialName: 'Officer A',
+        }),
+      ).rejects.toThrow(/^targetLaneIds must be unique$/);
+      expect(transport.range).not.toHaveBeenCalled();
+      expect(entryRows(opened.id)).toEqual([]);
+    });
+
     it('records nothing when the range command cannot be sent', async () => {
       const opened = await open();
       transport.range.mockRejectedValue(new Error('MQTT broker is not connected'));

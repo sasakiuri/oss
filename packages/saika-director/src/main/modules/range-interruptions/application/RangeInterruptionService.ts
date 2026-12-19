@@ -208,6 +208,7 @@ export class RangeInterruptionService {
   prepareRangeCommand(input: ApplyRangeInterruptionCommandInput): RangeInterruptionCommandInput {
     const interruption = this.requireCase(input.caseId);
     const command = this.commandFor(interruption, input, 'RANGE');
+    unique(input.targetLaneIds);
     const batches = this.repository.findCommandBatchesByCaseIds([interruption.id]).get(interruption.id) ?? [];
     return {
       ...command,
