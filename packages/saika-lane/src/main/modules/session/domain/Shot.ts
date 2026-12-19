@@ -9,6 +9,53 @@ import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { parseShotCompetitionContext, type ShotCompetitionContext } from './ShotCompetitionContext';
 
+export interface ShotEvidence {
+  calculatedScore?: Score;
+
+  receivedAt?: Date;
+  sourceObservationId?: string;
+  targetProfileId?: TargetScoringProfileId;
+  scoringGaugeProfileId?: ScoringGaugeProfileId;
+  competitionContext?: ShotCompetitionContext;
+}
+
+interface ShotProps extends ShotEvidence {
+  impactPoint: ImpactPoint | null;
+  score: Score;
+  mode: Mode;
+  timestamp: Date;
+  shotNumber: number;
+  seriesNumber: number;
+  innerTen: boolean;
+  deviceScore?: Score;
+}
+
+function validateShot(props: ShotProps): void {
+  // Invariant: shotNumber must be an integer >= 1
+  if (props.shotNumber < 1) {
+    throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'shotNumber must be an integer >= 1' });
+  }
+  if (!Number.isInteger(props.shotNumber)) {
+    throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'shotNumber must be an integer' });
+  }
+
+  // Invariant: seriesNumber must be an integer >= 0
+  if (props.seriesNumber < 0) {
+    throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'seriesNumber must be an integer >= 0' });
+  }
+  if (!Number.isInteger(props.seriesNumber)) {
+    throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'seriesNumber must be an integer' });
+  }
+
+  // Invariant: timestamp must be a valid date/time
+  if (isNaN(props.timestamp.getTime())) {
+    throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'timestamp must be a valid date/time' });
+  }
+  if (props.receivedAt !== undefined && isNaN(props.receivedAt.getTime())) {
+    throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'receivedAt must be a valid date/time' });
+  }
+}
+
 /** Immutable shot, identified by ID. */
 export class Shot {
   /** UUID. */
@@ -65,165 +112,36 @@ export class Shot {
   /** Rule-selected scoring gauge used for Lane's independent coordinate score. */
   readonly scoringGaugeProfileId?: ScoringGaugeProfileId;
 
-  private constructor(
-    id: string,
-    impactPoint: ImpactPoint | null,
-    score: Score,
-    mode: Mode,
-    timestamp: Date,
-    shotNumber: number,
-    seriesNumber: number,
-    innerTen: boolean,
-    deviceScore?: Score,
-    calculatedScore?: Score,
-    receivedAt?: Date,
-    sourceObservationId?: string,
-    targetProfileId?: TargetScoringProfileId,
-    scoringGaugeProfileId?: ScoringGaugeProfileId,
-    competitionContext?: ShotCompetitionContext,
-  ) {
+  private constructor(id: string, props: ShotProps) {
     this.id = id;
-    this.impactPoint = impactPoint;
-    this.score = score;
-    this.mode = mode;
-    this.timestamp = timestamp;
-    this.shotNumber = shotNumber;
-    this.seriesNumber = seriesNumber;
-    this.innerTen = innerTen;
-    this.deviceScore = deviceScore;
-    this.calculatedScore = calculatedScore ?? score;
-    this.receivedAt = receivedAt ?? timestamp;
-    this.sourceObservationId = sourceObservationId;
-    this.targetProfileId = targetProfileId;
-    this.scoringGaugeProfileId = scoringGaugeProfileId;
+    this.impactPoint = props.impactPoint;
+    this.score = props.score;
+    this.mode = props.mode;
+    this.timestamp = props.timestamp;
+    this.shotNumber = props.shotNumber;
+    this.seriesNumber = props.seriesNumber;
+    this.innerTen = props.innerTen;
+    this.deviceScore = props.deviceScore;
+    this.calculatedScore = props.calculatedScore ?? props.score;
+    this.receivedAt = props.receivedAt ?? props.timestamp;
+    this.sourceObservationId = props.sourceObservationId;
+    this.targetProfileId = props.targetProfileId;
+    this.scoringGaugeProfileId = props.scoringGaugeProfileId;
     this.competitionContext =
-      competitionContext === undefined ? undefined : parseShotCompetitionContext(competitionContext);
+      props.competitionContext === undefined ? undefined : parseShotCompetitionContext(props.competitionContext);
 
     Object.freeze(this);
   }
 
-  static create(props: {
-    impactPoint: ImpactPoint | null;
-    score: Score;
-    mode: Mode;
-    timestamp: Date;
-    shotNumber: number;
-    seriesNumber: number;
-    innerTen: boolean;
-    deviceScore?: Score;
-    calculatedScore?: Score;
-    receivedAt?: Date;
-    sourceObservationId?: string;
-    targetProfileId?: TargetScoringProfileId;
-    scoringGaugeProfileId?: ScoringGaugeProfileId;
-    competitionContext?: ShotCompetitionContext;
-  }): Shot {
-    // Invariant: shotNumber must be an integer >= 1
-    if (props.shotNumber < 1) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'shotNumber must be an integer >= 1' });
-    }
-    if (!Number.isInteger(props.shotNumber)) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'shotNumber must be an integer' });
-    }
-
-    // Invariant: seriesNumber must be an integer >= 0
-    if (props.seriesNumber < 0) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'seriesNumber must be an integer >= 0' });
-    }
-    if (!Number.isInteger(props.seriesNumber)) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'seriesNumber must be an integer' });
-    }
-
-    // Invariant: timestamp must be a valid date/time
-    if (isNaN(props.timestamp.getTime())) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'timestamp must be a valid date/time' });
-    }
-    if (props.receivedAt !== undefined && isNaN(props.receivedAt.getTime())) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'receivedAt must be a valid date/time' });
-    }
-
-    // Auto-generate ID (UUID v4)
-    const id = crypto.randomUUID();
-
-    return new Shot(
-      id,
-      props.impactPoint,
-      props.score,
-      props.mode,
-      props.timestamp,
-      props.shotNumber,
-      props.seriesNumber,
-      props.innerTen,
-      props.deviceScore,
-      props.calculatedScore,
-      props.receivedAt,
-      props.sourceObservationId,
-      props.targetProfileId,
-      props.scoringGaugeProfileId,
-      props.competitionContext,
-    );
+  static create(props: ShotProps): Shot {
+    validateShot(props);
+    return new Shot(crypto.randomUUID(), props);
   }
 
   /** Restores a shot with its existing ID. */
-  static reconstruct(data: {
-    id: string;
-    impactPoint: ImpactPoint | null;
-    score: Score;
-    mode: Mode;
-    timestamp: Date;
-    shotNumber: number;
-    seriesNumber: number;
-    innerTen: boolean;
-    deviceScore?: Score;
-    calculatedScore?: Score;
-    receivedAt?: Date;
-    sourceObservationId?: string;
-    targetProfileId?: TargetScoringProfileId;
-    scoringGaugeProfileId?: ScoringGaugeProfileId;
-    competitionContext?: ShotCompetitionContext;
-  }): Shot {
-    // Invariant: shotNumber must be an integer >= 1
-    if (data.shotNumber < 1) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'shotNumber must be an integer >= 1' });
-    }
-    if (!Number.isInteger(data.shotNumber)) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'shotNumber must be an integer' });
-    }
-
-    // Invariant: seriesNumber must be an integer >= 0
-    if (data.seriesNumber < 0) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'seriesNumber must be an integer >= 0' });
-    }
-    if (!Number.isInteger(data.seriesNumber)) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'seriesNumber must be an integer' });
-    }
-
-    // Invariant: timestamp must be a valid date/time
-    if (isNaN(data.timestamp.getTime())) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'timestamp must be a valid date/time' });
-    }
-    if (data.receivedAt !== undefined && isNaN(data.receivedAt.getTime())) {
-      throw ErrorCatalog.createError('INVALID_SHOT', { detail: 'receivedAt must be a valid date/time' });
-    }
-
-    // Reconstruct using the existing ID
-    return new Shot(
-      data.id,
-      data.impactPoint,
-      data.score,
-      data.mode,
-      data.timestamp,
-      data.shotNumber,
-      data.seriesNumber,
-      data.innerTen,
-      data.deviceScore,
-      data.calculatedScore,
-      data.receivedAt,
-      data.sourceObservationId,
-      data.targetProfileId,
-      data.scoringGaugeProfileId,
-      data.competitionContext,
-    );
+  static reconstruct(data: ShotProps & { id: string }): Shot {
+    validateShot(data);
+    return new Shot(data.id, data);
   }
 
   /** Compares shot IDs. */
