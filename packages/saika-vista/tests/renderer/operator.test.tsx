@@ -279,6 +279,16 @@ describe('operator workflows', () => {
       ),
     );
   });
+  it('offers all views in the operator order', async () => {
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    const selector = screen.getByRole('group', { name: 'Display view' });
+    expect(
+      within(selector)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Target grid', 'Athlete focus', 'Ranking', 'Final']);
+  });
   it('rejects ranking for Lane sources and keeps multiple source selections available for target grids', async () => {
     render(<Operator />);
     fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
