@@ -1,3 +1,4 @@
+import { filingFor } from '../../../../../helpers/eventDefinitions';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PublishMqttFinalResultsHandler } from '@/main/modules/results/application/commands/PublishMqttFinalResultsHandler';
@@ -108,11 +109,12 @@ async function file(
     save: (result: FinalResult) => saved.push(result),
   } as unknown as IFinalResultRepository;
   const definition = 'definition' in options ? options.definition : BR60S_FINAL;
-  const handler = new PublishMqttFinalResultsHandler(
-    { execute: vi.fn().mockResolvedValue(assignments) } as never,
+  const handler = filingFor(
     { find: () => definition ?? null },
-    repository,
-    { findByCompetition: () => setup.decisions } as never,
+    'final',
+    new PublishMqttFinalResultsHandler({ execute: vi.fn().mockResolvedValue(assignments) } as never, repository, {
+      findByCompetition: () => setup.decisions,
+    } as never),
   );
   const response = await handler.execute({
     competitionId,
