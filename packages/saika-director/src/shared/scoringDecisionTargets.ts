@@ -1,4 +1,43 @@
 // SPDX-License-Identifier: MIT
+export const SCORING_DECISION_TYPES = [
+  'DEDUCTION',
+  'ANNUL_SHOT',
+  'MARK_MISS',
+  'WARNING',
+  'DISQUALIFICATION',
+  'REMARK',
+  'MALFUNCTION',
+  'EXTRA_TIME',
+  'REPEAT_SHOT',
+  'REPEAT_SERIES',
+  'REVOCATION',
+] as const;
+
+type DecisionType = (typeof SCORING_DECISION_TYPES)[number];
+
+const effects = {
+  DEDUCTION: 'DEDUCTION',
+  ANNUL_SHOT: 'ZERO_SHOT',
+  MARK_MISS: 'ZERO_SHOT',
+  DISQUALIFICATION: 'DISQUALIFICATION',
+  WARNING: 'RECORD',
+  REMARK: 'RECORD',
+  MALFUNCTION: 'RECORD',
+  EXTRA_TIME: 'RECORD',
+  REPEAT_SHOT: 'RECORD',
+  REPEAT_SERIES: 'RECORD',
+  REVOCATION: 'REVOCATION',
+} as const satisfies Record<DecisionType, 'DEDUCTION' | 'ZERO_SHOT' | 'DISQUALIFICATION' | 'RECORD' | 'REVOCATION'>;
+
+export function scoringDecisionEffect(type: DecisionType) {
+  return effects[type];
+}
+
+export function affectsFinalPlacement({ type }: { type: DecisionType }): boolean {
+  const effect = scoringDecisionEffect(type);
+  return effect === 'DEDUCTION' || effect === 'DISQUALIFICATION' || effect === 'ZERO_SHOT';
+}
+
 export const SCORING_APPLICATION_POLICIES = [
   'NONE',
   'SPECIFIC_SHOT',

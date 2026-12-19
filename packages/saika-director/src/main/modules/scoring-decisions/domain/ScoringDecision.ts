@@ -1,9 +1,14 @@
 import { frozenRecord } from '@/main/domain/frozenRecord';
-import { deductionTargetIssue, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
+import {
+  SCORING_DECISION_TYPES,
+  scoringDecisionEffect,
+  deductionTargetIssue,
+  type ScoringApplicationPolicy,
+} from '@/shared/scoringDecisionTargets';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { optionalText, requiredText } from '@/main/domain/guards';
 import { CLASSIFICATION_CODES } from '@/shared/ipc/contracts/athleteSanctions.contract';
-import { SCORING_DECISION_TYPES } from '@/shared/ipc/contracts/scoringDecisions.contract';
+
 import { withoutReversed } from '@/main/domain/withoutReversed';
 
 export type ScoringDecisionType = (typeof SCORING_DECISION_TYPES)[number];
@@ -156,17 +161,18 @@ function validateApplication(props: CreateScoringDecisionProps): void {
     props.seriesIndex !== undefined && Number.isInteger(props.seriesIndex) && props.seriesIndex >= 0;
   const validShotIndex = props.shotIndex !== undefined && Number.isInteger(props.shotIndex) && props.shotIndex >= 0;
 
-  if (props.type === 'DEDUCTION') {
+  const effect = scoringDecisionEffect(props.type);
+  if (effect === 'DEDUCTION') {
     if (!Number.isInteger(props.pointsX10) || (props.pointsX10 ?? 0) <= 0) {
       throw new Error('A deduction requires positive integer pointsX10');
     }
     const issue = deductionTargetIssue(props);
     if (issue) throw new Error(issue.message);
-  } else if (props.type === 'ANNUL_SHOT' || props.type === 'MARK_MISS') {
+  } else if (effect === 'ZERO_SHOT') {
     if (props.applicationPolicy !== 'SPECIFIC_SHOT' || !validSeriesIndex || !validShotIndex) {
       throw new Error(`${props.type} requires a specific shot and series`);
     }
-  } else if (props.type === 'DISQUALIFICATION') {
+  } else if (effect === 'DISQUALIFICATION') {
     if (props.applicationPolicy !== 'NONE' || props.classificationCode === undefined) {
       throw new Error('A disqualification requires a classification code and no score application policy');
     }
@@ -174,10 +180,10 @@ function validateApplication(props: CreateScoringDecisionProps): void {
     throw new Error(`${props.type} does not accept a score application policy`);
   }
 
-  if (props.type !== 'DEDUCTION' && props.pointsX10 !== undefined) {
+  if (effect !== 'DEDUCTION' && props.pointsX10 !== undefined) {
     throw new Error('pointsX10 is only valid for deductions');
   }
-  if (props.type !== 'DISQUALIFICATION' && props.classificationCode !== undefined) {
+  if (effect !== 'DISQUALIFICATION' && props.classificationCode !== undefined) {
     throw new Error('classificationCode is only valid for disqualification');
   }
 }
