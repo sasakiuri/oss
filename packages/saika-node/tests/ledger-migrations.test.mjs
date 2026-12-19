@@ -13,6 +13,7 @@ import { NodeStore } from '../src/app/node-store.mjs';
 import { ledgerVersion, migrations } from '../src/ledger/schema.mjs';
 import { createArchive, restoreArchive } from '../src/records/archive/archive-snapshot.mjs';
 
+import { createVersionOneLedger } from './support/version-one-ledger.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const migrationDirectory = new URL('../src/ledger/migrations/', import.meta.url);
@@ -127,8 +128,8 @@ test('refuses a ledger of a later version without changing it', (t) => {
 
 test('a failed open leaves a version 1 ledger as it was, migrations included', (t) => {
   const config = ledger(t);
-  new NodeStore(config).close();
-  change(config.database, 'ALTER TABLE case_receipts DROP COLUMN recording_clock; PRAGMA user_version=1');
+  createVersionOneLedger(config);
+  change(config.database, 'ALTER TABLE case_receipts DROP COLUMN recording_clock');
   const schema = read(config.database, schemaQuery);
   // The configured run is invalid, so building the stores fails after the migrations ran.
   assert.throws(() => new NodeStore({ ...config, scheduledRuns: [{ scope: {}, run: {} }] }), /Invalid Scope/);
@@ -140,8 +141,8 @@ test('a failed open leaves a version 1 ledger as it was, migrations included', (
 
 test('an archive of a version 1 ledger keeps its recorded version and schema digest and restores as recorded', async (t) => {
   const config = ledger(t);
-  new NodeStore(config).close();
-  change(config.database, 'ALTER TABLE case_receipts DROP COLUMN recording_clock; PRAGMA user_version=1');
+  createVersionOneLedger(config);
+  change(config.database, 'ALTER TABLE case_receipts DROP COLUMN recording_clock');
   const schema = read(config.database, schemaQuery);
   const archive = join(config.database, '..', 'archive');
   const manifest = await createArchive(config.database, archive);
@@ -151,6 +152,10 @@ test('an archive of a version 1 ledger keeps its recorded version and schema dig
   await restoreArchive(archive, restored, { sha256: manifest.file.sha256 });
   const recovery = { ...config, mode: 'RECOVERY', database: join(restored, 'recovery', 'ledger.sqlite3') };
   assert.equal(version(recovery.database), 1);
+  assert.deepEqual(
+    read(recovery.database, schemaQuery).filter((row) => row.tbl_name !== 'saika_recovery_hold'),
+    schema,
+  );
   const store = new NodeStore(recovery);
   try {
     assert.equal(store.cases.hasClockColumn, false);
