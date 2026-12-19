@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TimingMeasurementImport } from '@/renderer/presentation/components/settings/TimingMeasurementImport';
+import type { AnalyzedTimingMeasurements } from '@/renderer/presentation/components/settings/useTimingMeasurementImport';
 import { timedTargetService } from '@/renderer/services/timedTargetService';
 
 vi.mock('@/renderer/services/timedTargetService', () => ({ timedTargetService: { analyzeMeasurements: vi.fn() } }));
@@ -14,6 +16,18 @@ const analysis = {
   clockSamples: 0,
   settings: { mode: 'BOUNDED' as const, maximumReceiptDelayMilliseconds: 18, clockUncertaintyMilliseconds: null },
 };
+function Draft({ onAnalyzed }: { onAnalyzed: (value: AnalyzedTimingMeasurements | null) => void }) {
+  const [draft, setDraft] = useState<AnalyzedTimingMeasurements | null>(null);
+  return (
+    <TimingMeasurementImport
+      analysis={draft?.analysis}
+      onAnalyzed={(value) => {
+        setDraft(value);
+        onAnalyzed(value);
+      }}
+    />
+  );
+}
 function prepare() {
   fireEvent.change(screen.getByLabelText('Measurement source name'), { target: { value: 'capture.json' } });
   fireEvent.change(screen.getByLabelText('Measurement samples (JSON)'), { target: { value: '[]' } });
@@ -24,7 +38,7 @@ describe('timing measurement import', () => {
   it('requires explicit margins and invalidates a previous calculation when the input changes', async () => {
     vi.mocked(timedTargetService.analyzeMeasurements).mockResolvedValue(analysis);
     const onAnalyzed = vi.fn();
-    render(<TimingMeasurementImport onAnalyzed={onAnalyzed} />);
+    render(<Draft onAnalyzed={onAnalyzed} />);
     expect(screen.getByRole('button', { name: 'Analyze timing measurements' })).toBeDisabled();
     prepare();
     fireEvent.click(screen.getByRole('button', { name: 'Analyze timing measurements' }));
@@ -51,7 +65,7 @@ describe('timing measurement import', () => {
         }),
     );
     const onAnalyzed = vi.fn();
-    const view = render(<TimingMeasurementImport onAnalyzed={onAnalyzed} />);
+    const view = render(<Draft onAnalyzed={onAnalyzed} />);
     prepare();
     fireEvent.click(screen.getByRole('button', { name: 'Analyze timing measurements' }));
     await waitFor(() => expect(complete).toBeDefined());

@@ -39,6 +39,13 @@ export function TimingProfilesPanel({
   const [boundsSource, setBoundsSource] = useState<'ENTERED' | 'MEASUREMENTS'>('ENTERED');
   const [measurements, setMeasurements] = useState<AnalyzedTimingMeasurements | null>(null);
   const profileSettings = boundsSource === 'MEASUREMENTS' ? measurements?.analysis.settings : settings;
+  const bounds =
+    profileSettings?.mode === 'BOUNDED'
+      ? {
+          settings: { ...profileSettings, mode: 'BOUNDED' as const },
+          ...(measurements ? { measurements: measurements.request } : {}),
+        }
+      : null;
   const profile = status?.profiles.find((value) => value.id === selected);
   return (
     <section aria-label="Measured timing profiles" className="space-y-3 border-t border-zinc-700 pt-3">
@@ -196,7 +203,9 @@ export function TimingProfilesPanel({
                   <option value="MEASUREMENTS">Measurement data with explicit margins</option>
                 </select>
               </label>
-              {boundsSource === 'MEASUREMENTS' && <TimingMeasurementImport onAnalyzed={setMeasurements} />}
+              {boundsSource === 'MEASUREMENTS' && (
+                <TimingMeasurementImport analysis={measurements?.analysis} onAnalyzed={setMeasurements} />
+              )}
               <label className="block">
                 Profile name
                 <input
@@ -250,33 +259,26 @@ export function TimingProfilesPanel({
                 type="button"
                 className={button}
                 disabled={
-                  !profileSettings ||
-                  profileSettings.mode !== 'BOUNDED' ||
+                  !bounds ||
                   !name.trim() ||
                   !installation.trim() ||
                   !reference.trim() ||
                   !measuredAt ||
                   !official.trim()
                 }
-                onClick={() =>
-                  void saveProfile(() => {
-                    if (!profileSettings || profileSettings.mode !== 'BOUNDED') return null;
-                    return {
-                      id: crypto.randomUUID(),
+                onClick={() => {
+                  if (bounds)
+                    void saveProfile({
                       expectedRevision: status.revision,
                       name,
                       installationReference: installation,
                       measurementReference: reference,
                       measuredBy: official,
-                      measuredAt: new Date(measuredAt).toISOString(),
-                      ...(validUntil ? { validUntil: new Date(validUntil).toISOString() } : {}),
-                      settings: { ...profileSettings, mode: 'BOUNDED' },
-                      ...(boundsSource === 'MEASUREMENTS' && measurements
-                        ? { measurements: measurements.request }
-                        : {}),
-                    };
-                  })
-                }
+                      measuredAt,
+                      ...(validUntil ? { validUntil } : {}),
+                      ...bounds,
+                    });
+                }}
               >
                 Save timing measurement
               </button>

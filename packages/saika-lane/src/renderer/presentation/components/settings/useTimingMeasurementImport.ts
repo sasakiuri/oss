@@ -24,7 +24,6 @@ export function useTimingMeasurementImport(onAnalyzed: (value: AnalyzedTimingMea
   const [content, setContent] = useState('');
   const [receiptMargin, setReceiptMargin] = useState('');
   const [clockMargin, setClockMargin] = useState('');
-  const [analysis, setAnalysis] = useState<TimingMeasurementAnalysis | null>(null);
   const { busy, error, setError, run } = useBusyAction();
   const mounted = useRef(true);
   useEffect(() => {
@@ -34,9 +33,12 @@ export function useTimingMeasurementImport(onAnalyzed: (value: AnalyzedTimingMea
     };
   }, []);
   const invalidate = () => {
-    setAnalysis(null);
     setError(null);
     onAnalyzed(null);
+  };
+  const edit = (setValue: (value: string) => void) => (value: string) => {
+    invalidate();
+    setValue(value);
   };
   const act = (work: () => Promise<void>) => {
     invalidate();
@@ -65,23 +67,20 @@ export function useTimingMeasurementImport(onAnalyzed: (value: AnalyzedTimingMea
       };
       const value = await timedTargetService.analyzeMeasurements(request);
       if (!mounted.current) return;
-      setAnalysis(value);
       onAnalyzed({ request, analysis: value });
     });
 
   return {
     sourceName,
-    setSourceName,
+    setSourceName: edit(setSourceName),
     content,
-    setContent,
+    setContent: edit(setContent),
     receiptMargin,
-    setReceiptMargin,
+    setReceiptMargin: edit(setReceiptMargin),
     clockMargin,
-    setClockMargin,
-    analysis,
+    setClockMargin: edit(setClockMargin),
     busy,
     error,
-    invalidate,
     importFile,
     analyze,
   };
