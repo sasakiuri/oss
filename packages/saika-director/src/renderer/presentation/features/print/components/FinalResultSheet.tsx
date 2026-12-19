@@ -1,4 +1,4 @@
-import { FINAL_PAIRS, type FinalResultData } from '../finalResultRows';
+import { finalLayout, type FinalResultData } from '../finalResultRows';
 import { FinalResultSheetHeader } from './FinalResultSheetHeader';
 import { FinalResultSheetRow } from './FinalResultSheetRow';
 import { FinalResultSheetShootoff } from './FinalResultSheetShootoff';
@@ -27,6 +27,7 @@ export interface ShootoffData {
 }
 
 export function FinalResultSheet({ championship, event, results, shootoffs }: FinalResultSheetProps) {
+  const layout = finalLayout(event.eventType);
   const sortedResults = [...results].sort(compareFinalResultRows);
 
   return (
@@ -50,10 +51,10 @@ export function FinalResultSheet({ championship, event, results, shootoffs }: Fi
             <th className="col-affiliation" rowSpan={2}>
               Affiliation
             </th>
-            <th className="col-stage1" colSpan={2}>
+            <th className="col-stage1" colSpan={layout.firstStageColumns}>
               1st Stage
             </th>
-            <th className="col-stage2" colSpan={FINAL_PAIRS.length}>
+            <th className="col-stage2" colSpan={layout.columns.length - layout.firstStageColumns}>
               2nd Stage - Elimination
             </th>
             <th className="col-total" rowSpan={2}>
@@ -64,20 +65,26 @@ export function FinalResultSheet({ championship, event, results, shootoffs }: Fi
             </th>
           </tr>
           <tr className="header-row-2">
-            <th className="col-stage1-sub">5</th>
-            <th className="col-stage1-sub">10</th>
-            {FINAL_PAIRS.map(({ lastShot }) => (
-              <th className="col-stage2-cumulative" key={lastShot}>
+            {layout.columns.map(({ stage, lastShot }) => (
+              <th className={stage === 1 ? 'col-stage1-sub' : 'col-stage2-cumulative'} key={lastShot}>
                 {lastShot}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
-          {sortedResults.map((result) => (
-            <FinalResultSheetRow key={result.firingPointNumber} result={result} />
-          ))}
-        </tbody>
+        {layout.paired ? (
+          <tbody>
+            {sortedResults.map((result) => (
+              <FinalResultSheetRow key={result.firingPointNumber} result={result} layout={layout} />
+            ))}
+          </tbody>
+        ) : (
+          sortedResults.map((result) => (
+            <tbody className="break-inside-avoid" key={result.firingPointNumber}>
+              <FinalResultSheetRow result={result} layout={layout} />
+            </tbody>
+          ))
+        )}
       </table>
 
       {shootoffs && shootoffs.length > 0 && <FinalResultSheetShootoff shootoffs={shootoffs} />}

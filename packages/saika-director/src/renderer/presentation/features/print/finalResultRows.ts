@@ -1,13 +1,45 @@
 import type { FinalRankedResultDto, LaneControlDto } from '@/shared/ipc/contracts';
 
+import { getMatchSeriesShotCounts } from '@/shared/competitionTypes';
+import { getLaneCompetitionDefinition } from '../shared/competition/supportedCompetitionTypes';
 import { calculateCurrentRanks } from '../shared/scoring';
 
 const FIRST_STAGE_SHOTS = 10;
-export const FINAL_PAIRS = Array.from({ length: 7 }, (_, index) => ({
-  offset: index * 2,
-  lastShot: FIRST_STAGE_SHOTS + (index + 1) * 2,
-  seriesIndex: index + 2,
-}));
+export interface FinalColumn {
+  stage: 1 | 2;
+  offset: number;
+  shots: number;
+  lastShot: number;
+}
+
+export interface FinalLayout {
+  columns: FinalColumn[];
+  firstStageColumns: number;
+  rows: number;
+  paired: boolean;
+}
+
+/** Print individual series for three positions and 25 m, and two shots per elimination column for 24-shot Finals. */
+export function finalLayout(eventType: string): FinalLayout {
+  const definition =
+    eventType === 'R3P_FINAL' || eventType === 'RFPM_FINAL' || eventType === 'P25_FINAL'
+      ? getLaneCompetitionDefinition(eventType)
+      : null;
+  const firstStage = definition?.resultFormat.stage1Shots ?? FIRST_STAGE_SHOTS;
+  const counts = definition ? getMatchSeriesShotCounts(definition) : [5, 5, 2, 2, 2, 2, 2, 2, 2];
+  let lastShot = 0;
+  const columns = counts.map((shots): FinalColumn => {
+    const offset = lastShot;
+    lastShot += shots;
+    return { offset, shots, lastShot, stage: lastShot <= firstStage ? 1 : 2 };
+  });
+  return {
+    columns,
+    firstStageColumns: columns.filter((column) => column.stage === 1).length,
+    rows: Math.max(...counts),
+    paired: !definition,
+  };
+}
 
 /** Live rows lack the adjustments, series details and classifications of confirmed results. */
 export type FinalResultData = Pick<
