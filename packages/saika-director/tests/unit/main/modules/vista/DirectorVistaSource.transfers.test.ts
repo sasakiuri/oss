@@ -123,10 +123,9 @@ describe('Director Vista source', () => {
         vistaRecordSources(vista.db),
         vista.registry,
         vista.journal,
-        { getSnapshot: vista.board },
+        vista.boardsForVista,
         identity,
         () => vista.checkedAt,
-        () => [],
       );
       const restored = await vista.source.snapshot(`${competitionId}:relay`);
       expect(restored.generation).toBe(result.generation);

@@ -21,7 +21,7 @@ import type {
   IResultClassificationOverlaySource,
   ResultClassificationOverlay,
 } from './ResultClassificationOverlaySource';
-import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
+import { displayResultShots, type QualificationResultProjection } from './ResultDisplayProjection';
 import {
   qualificationCorrectionBasis,
   filedResultUnitIssues,
@@ -38,7 +38,7 @@ export interface IQualificationResultsReader {
 }
 
 /** Public read port for consumers that need the official qualification projection. */
-export class QualificationResultsReader implements IQualificationResultsReader, IResultDisplayReader {
+export class QualificationResultsReader implements IQualificationResultsReader {
   private readonly rankingService = new QualificationRankingService();
 
   constructor(
@@ -66,14 +66,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
     );
   }
 
-  getDisplayByEvent(eventId: string): ResultDisplayProjection[] {
-    return this.getProjectionsByEvent(eventId).map((value) => value.display);
-  }
-
-  private projectAndRank(
-    sourceResults: Result[],
-    eventId: string,
-  ): { result: RankedResultDto; display: ResultDisplayProjection }[] {
+  private projectAndRank(sourceResults: Result[], eventId: string): QualificationResultProjection[] {
     const definition = this.events.get(eventId);
     const strategy = this.competitionTypes.getStrategyFor(definition);
     const participantsById = new Map(
@@ -146,7 +139,8 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
       const source = ranked.result.source;
       const projection = ranked.result.projection;
       const { decisions, classification, scoreRevision, shotOrigins } = ranked.result.inputs;
-      const evidence = ranked.result.rankingShots.slice(0, definition.resultFormat.totalShots);
+      const rankingShots = ranked.result.rankingShots;
+      const evidence = rankingShots.slice(0, definition.resultFormat.totalShots);
       const evidenceIssues = [...ranked.issues, ...buildEvidenceIssues(evidence)];
       if (source.seriesScores.length !== definition.resultFormat.totalSeries) {
         evidenceIssues.push(
@@ -203,10 +197,10 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
           familyName: source.familyName,
           seriesScores: series,
           status: source.status,
-          rankingShots: held ? source.rankingShots : ranked.result.rankingShots,
+          rankingShots: held ? source.rankingShots : rankingShots,
           shots: displayResultShots(
             entries,
-            held ? source.rankingShots : ranked.result.rankingShots,
+            held ? source.rankingShots : rankingShots,
             held ? entries.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false })) : shotOrigins,
           ),
         },

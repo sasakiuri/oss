@@ -1,7 +1,6 @@
 import { ISSF_2026_ARMIX_FINAL, ISSF_2026_AR60_FINAL } from '@sasakiuri/saika-rules';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { IFinalResultsReader } from '@/main/modules/results';
 import type { MixedTeamFinalResultRecord } from '@/main/modules/team-results';
 import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
 import { FinalResultVerificationSource } from '@/main/modules/result-verification/infra/FinalResultVerificationSource';
@@ -72,14 +71,16 @@ describe('Final result verification flow', () => {
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
     const events = eventsOf(competitionTypes.get(ISSF_2026_AR60_FINAL.eventCode));
     const reader = {
-      getByEvent: vi.fn(() => results),
-      getSnapshot: vi.fn(() => ({
-        eventId: EVENT_ID,
-        scoringRevision: 'a'.repeat(64),
-        currentPlacementReviewId: null,
-        results,
+      projectSnapshot: vi.fn(() => ({
+        display: [],
+        snapshot: {
+          eventId: EVENT_ID,
+          scoringRevision: 'a'.repeat(64),
+          currentPlacementReviewId: null,
+          results,
+        },
       })),
-    } satisfies IFinalResultsReader;
+    };
     const source = new FinalResultVerificationSource(events, reader, { findByEvent: () => [] });
     const store = repository();
     const service = new ResultVerificationService(
@@ -131,14 +132,16 @@ describe('Final result verification flow', () => {
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL, { includeTeamResults: true }));
     const events = eventsOf(competitionTypes.get(ISSF_2026_ARMIX_FINAL.eventCode));
     const reader = {
-      getByEvent: vi.fn(() => []),
-      getSnapshot: vi.fn(() => ({
-        eventId: EVENT_ID,
-        scoringRevision: 'a'.repeat(64),
-        currentPlacementReviewId: null,
-        results: [],
+      projectSnapshot: vi.fn(() => ({
+        display: [],
+        snapshot: {
+          eventId: EVENT_ID,
+          scoringRevision: 'a'.repeat(64),
+          currentPlacementReviewId: null,
+          results: [],
+        },
       })),
-    } satisfies IFinalResultsReader;
+    };
     const mixed = [1, 2, 3, 4].map(mixedResult);
     const source = new FinalResultVerificationSource(events, reader, { findByEvent: () => mixed });
     const service = new ResultVerificationService(

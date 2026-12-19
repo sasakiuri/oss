@@ -238,7 +238,7 @@ describe('result reader projection goldens', () => {
     expect(sha256Json(reader.getByEvent(EVENT_ID))).toMatchInlineSnapshot(
       `"a8f94a4bf65011ba15dbbafa2be1d654d2a671ffad7fb419d440caa085592de4"`,
     );
-    expect(sha256Json(reader.getDisplayByEvent(EVENT_ID))).toMatchInlineSnapshot(
+    expect(sha256Json(reader.getProjectionsByEvent(EVENT_ID).map((item) => item.display))).toMatchInlineSnapshot(
       `"1e68211693180b7cdc04c11dea8fa3f28502ac3c9391ad2c95082c76ede01e9a"`,
     );
     expect(sha256Json(reader.getByRelay(EVENT_ID, 2))).toMatchInlineSnapshot(
@@ -322,7 +322,7 @@ describe('result reader projection goldens', () => {
     expect(sha256Json(reader.getSnapshot(EVENT_ID))).toMatchInlineSnapshot(
       `"419707ee7bb1a1d231269cd420ff898e29dd4ecfefb88b7e212b01ef438d2bb3"`,
     );
-    expect(sha256Json(reader.getDisplayByEvent(EVENT_ID))).toMatchInlineSnapshot(
+    expect(sha256Json(reader.projectSnapshot(EVENT_ID).display)).toMatchInlineSnapshot(
       `"b0ca3b592e531bacf77f344af6908b1e7756218ad504c3c834f5ee99ecc297ad"`,
     );
     expect(sha256Json(reader.getByEvent(EVENT_ID).map((result) => result.scoringRevision))).toMatchInlineSnapshot(

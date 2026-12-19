@@ -53,10 +53,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       identity,
       () => vista.checkedAt,
-      () => [],
     );
     expect((await vista.source.snapshot(`${competitionId}:relay`)).participants).toEqual([]);
 
@@ -281,10 +280,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       { ...identity, bootId: 'restart' },
       () => vista.checkedAt,
-      () => [],
     );
     expect((await restarted.snapshot(newSubject.id)).participants[0]!.shots.map((shot) => shot.id)).toEqual([
       newShot.shotId,
@@ -338,10 +336,9 @@ describe('Director Vista source', () => {
           vistaRecordSources(vista.db),
           vista.registry,
           vista.journal,
-          { getSnapshot: vista.board },
+          vista.boardsForVista,
           identity,
           () => vista.checkedAt,
-          () => [],
         );
       const archived = await vista.source.snapshot(`${competitionId}:relay`);
       expect(archived.participants).toHaveLength(1);
@@ -381,10 +378,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       identity,
       () => vista.checkedAt,
-      () => [],
     );
     expect(vista.source.catalog().subjects.find((subject) => subject.id === `${competitionId}:relay`)).toMatchObject({
       availability: 'unsupported',
@@ -444,10 +440,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       identity,
       () => vista.checkedAt,
-      () => [],
     );
     const snapshot = control(vista.registry);
     for (let index = 0; index < 3; index++) {

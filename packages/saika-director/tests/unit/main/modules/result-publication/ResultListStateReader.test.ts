@@ -24,7 +24,7 @@ describe('ResultListStateReader', () => {
       {
         read: () => {
           readsInTransaction.push(db.inTransaction);
-          return { verification, readiness };
+          return { verification, readiness, projections: { qualification: [], display: [] } };
         },
       },
       {
@@ -44,6 +44,7 @@ describe('ResultListStateReader', () => {
 
     expect(reader.read('event', 'QUALIFICATION')).toEqual({
       verification,
+      projections: { qualification: [], display: [] },
       readiness: { ...readiness, verificationIssues: ['Open protest'] },
       // The Official state is judged against the readiness with its holds.
       official: { revision: 'a'.repeat(64), approvalCurrent: false, current: false },

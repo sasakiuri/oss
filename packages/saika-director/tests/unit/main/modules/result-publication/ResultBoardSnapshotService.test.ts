@@ -51,7 +51,7 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
     declarationCurrent: true,
     declaration: { declaredAt: '2026-09-09T02:00:00.000Z' },
   };
-  const source = { read: vi.fn(() => ({ verification: snapshot, readiness })) };
+  const source = { read: vi.fn(() => ({ verification: snapshot, readiness, projections: { display: [] } })) };
   const qualifications = { statusWith: vi.fn(() => publication) };
   const finals = { statusWith: vi.fn(() => declaration) };
   return {

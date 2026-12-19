@@ -31,7 +31,7 @@ export class ResultListStateReader implements IResultListStateReader, IResultPub
       const verified = this.verified.read(eventId, resultScope);
       const readiness = this.holds.guard(eventId, resultScope, verified.readiness);
       const official = officialListState(this.officialLists.recorded(eventId, resultScope), readiness);
-      return { verification: verified.verification, readiness, official };
+      return { ...verified, readiness, official };
     });
   }
 

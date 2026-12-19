@@ -297,10 +297,9 @@ describe('Director Vista source', () => {
             vistaRecordSources(vista.db),
             vista.registry,
             vista.journal,
-            { getSnapshot: vista.board },
+            vista.boardsForVista,
             identity,
             () => vista.checkedAt,
-            () => [],
           );
         const archived = await vista.source.snapshot(`${competitionId}:relay`);
         expect(archived.participants[0]!.status).toBe(

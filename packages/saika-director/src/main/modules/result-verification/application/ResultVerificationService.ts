@@ -26,6 +26,9 @@ export class ResultVerificationService {
   ) {}
 
   getStatus(eventId: string, resultScope: ResultScope = 'QUALIFICATION'): ResultVerificationStatusDto {
+    return this.read(eventId, resultScope).verification;
+  }
+  read(eventId: string, resultScope: ResultScope) {
     const snapshot = this.sources.resolve(resultScope).load(eventId);
     if (snapshot.eventId !== eventId || snapshot.resultScope !== resultScope) {
       throw new Error('Result verification source returned another event or result scope');
@@ -83,7 +86,7 @@ export class ResultVerificationService {
       .reverse()
       .find((approval) => approval.type === 'APPROVAL' && approval.active && approval.current);
 
-    return {
+    const verification: ResultVerificationStatusDto = {
       eventId,
       resultScope,
       snapshotRevision,
@@ -102,6 +105,7 @@ export class ResultVerificationService {
       currentApproval: currentApproval ?? null,
       approvalHistory,
     };
+    return { verification, projections: snapshot.projections };
   }
 
   async addCheck(input: AddVerificationCheckPayload): Promise<ResultVerificationCheckDto> {

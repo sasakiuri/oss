@@ -1,3 +1,4 @@
+import type { ResultListProjections } from '@/main/modules/results';
 import type { RankedResultDto, ResultScope } from '@/shared/ipc/contracts';
 
 export interface VerificationEvidenceSummary {
@@ -37,6 +38,7 @@ export interface VerifiableResult {
 }
 
 export interface ResultVerificationSourceSnapshot {
+  readonly projections: ResultListProjections;
   readonly eventId: string;
   readonly resultScope: ResultScope;
   readonly configuredIndividualChecks: number;

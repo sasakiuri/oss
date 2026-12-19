@@ -73,7 +73,6 @@ import type {
   IFinalResultsReader,
   IQualificationResultsReader,
   IResultRepository,
-  IResultDisplayReader,
 } from '@/main/modules/results';
 import type {
   ChampionshipOfficials,
@@ -147,8 +146,8 @@ export interface ServiceRegistry {
   readonly competitionShotJournal: ICompetitionShotJournal;
   readonly firingWindowJournal: IFiringWindowJournal;
   readonly shotObservationEvidenceJournal: IShotObservationEvidenceJournal;
-  readonly qualificationResultsReader: IQualificationResultsReader & IResultDisplayReader;
-  readonly finalResultsReader: IFinalResultsReader & IResultDisplayReader;
+  readonly qualificationResultsReader: IQualificationResultsReader;
+  readonly finalResultsReader: IFinalResultsReader;
   readonly resultVerificationService: ResultVerificationService;
   readonly rangeIncidentReportRepository: IRangeIncidentReportRepository;
   readonly targetExaminationService: TargetExaminationService;

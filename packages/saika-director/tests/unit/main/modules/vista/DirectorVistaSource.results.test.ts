@@ -227,10 +227,9 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      vista.boardsForVista,
       identity,
       () => vista.checkedAt,
-      () => [],
     );
     expect(await vista.source.snapshot(`${competitionId}:relay`)).toEqual(retained);
   });
@@ -411,8 +410,8 @@ describe('Director Vista source', () => {
 
   it('keeps a result without source identity unknown instead of certifying zero shots', async () => {
     const fixture = vista.officialSource();
-    fixture.readProjection.mockImplementation(() =>
-      fixture.reader.getDisplayByEvent(eventId).map((result) => ({
+    fixture.readProjection.mockImplementation((display) =>
+      display.map((result) => ({
         ...result,
         shots: result.shots.map((entry) => ({ ...entry, sourceShotId: null, sourceShotIndex: null, corrected: false })),
       })),
@@ -465,25 +464,29 @@ describe('Director Vista source', () => {
       vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
-      { getSnapshot: vista.board },
+      {
+        read: (id, scope) => ({
+          board: vista.board(id, scope),
+          display: [
+            {
+              resultId: 'result',
+              participantId,
+              familyName: null,
+              rankingShots: [],
+              shots: correctedShots.map((score, index) => ({
+                score,
+                sourceShotId: index === 11 ? received.shotId : null,
+                sourceShotIndex: index,
+                corrected: index === 11,
+              })),
+              seriesScores: [98, 99, 100, 100, 100, 100],
+              status: 'confirmed',
+            },
+          ],
+        }),
+      },
       identity,
       () => vista.checkedAt,
-      () => [
-        {
-          resultId: 'result',
-          participantId,
-          familyName: null,
-          rankingShots: [],
-          shots: correctedShots.map((score, index) => ({
-            score,
-            sourceShotId: index === 11 ? received.shotId : null,
-            sourceShotIndex: index,
-            corrected: index === 11,
-          })),
-          seriesScores: [98, 99, 100, 100, 100, 100],
-          status: 'confirmed',
-        },
-      ],
     );
     corrected.observe(snapshot);
     const result = await corrected.snapshot(`${competitionId}:relay`);

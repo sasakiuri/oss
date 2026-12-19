@@ -1,5 +1,5 @@
 import type { IEventDefinitionReader } from '@/main/modules/championship';
-import type { IQualificationResultsReader } from '@/main/modules/results';
+import type { QualificationResultsReader } from '@/main/modules/results';
 import { resultKindOf } from '@/shared/competitionTypes';
 
 import type {
@@ -17,14 +17,15 @@ export class QualificationResultVerificationSource implements IResultVerificatio
 
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
-    private readonly results: IQualificationResultsReader,
+    private readonly results: Pick<QualificationResultsReader, 'getProjectionsByEvent'>,
     private readonly teamVerification: ITeamResultVerificationReadiness,
   ) {}
 
   load(eventId: string): ResultVerificationSourceSnapshot {
     const definition = this.events.get(eventId);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
-    const results = this.results.getByEvent(eventId);
+    const qualification = this.results.getProjectionsByEvent(eventId);
+    const results = qualification.map((item) => item.result);
     const mixedTeam = resultKindOf(definition).unit === 'MIXED_TEAM';
     const teamResultKind: TeamResultVerificationKind = mixedTeam ? 'MIXED_TEAM' : 'TEAM';
     const teamReadiness = this.teamVerification.assess({
@@ -42,6 +43,7 @@ export class QualificationResultVerificationSource implements IResultVerificatio
     return {
       eventId,
       resultScope: this.resultScope,
+      projections: { qualification, display: qualification.map((item) => item.display) },
       configuredIndividualChecks: policy.topIndividualResults,
       configuredTeamChecks: policy.topTeamResults,
       teamVerificationSupported: teamReadiness.supported,

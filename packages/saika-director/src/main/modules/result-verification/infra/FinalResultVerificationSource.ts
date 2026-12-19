@@ -1,5 +1,5 @@
 import type { IEventDefinitionReader } from '@/main/modules/championship';
-import type { IFinalResultsReader } from '@/main/modules/results';
+import type { FinalResultsReader } from '@/main/modules/results';
 import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from '@/main/modules/team-results';
 import { resultKindOf } from '@/shared/competitionTypes';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
@@ -17,14 +17,14 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
 
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
-    private readonly individualResults: IFinalResultsReader,
+    private readonly individualResults: Pick<FinalResultsReader, 'projectSnapshot'>,
     private readonly mixedTeamResults: Pick<IMixedTeamFinalResultRepository, 'findByEvent'>,
   ) {}
 
   load(eventId: string): ResultVerificationSourceSnapshot {
     const definition = this.events.get(eventId);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
-    const individualSnapshot = this.individualResults.getSnapshot(eventId);
+    const { snapshot: individualSnapshot, display } = this.individualResults.projectSnapshot(eventId);
     const mixedResults = this.mixedTeamResults.findByEvent(eventId);
     if (individualSnapshot.results.length > 0 && mixedResults.length > 0) {
       throw new Error('An event cannot publish both individual and Mixed Team Final result sets');
@@ -46,6 +46,7 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
     return {
       eventId,
       resultScope: this.resultScope,
+      projections: { qualification: [], display },
       // Mixed Team aggregates are directly checked as result-list items by this source.
       configuredIndividualChecks: configuredChecks,
       configuredTeamChecks: 0,

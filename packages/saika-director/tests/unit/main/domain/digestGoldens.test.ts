@@ -252,6 +252,7 @@ function verificationSnapshot(): ResultVerificationSourceSnapshot {
     checkedTeamResults: 0,
     teamVerificationRunId: null,
     teamSnapshotRevision: null,
+    projections: { qualification: [], display: [] },
     sourceRevision: 'c'.repeat(64),
     results: verifiableResults(),
     issues: [],
@@ -497,12 +498,14 @@ describe('result verification', () => {
     const source = new FinalResultVerificationSource(
       eventsOf(competitionTypes.get(ISSF_2026_ARMIX_FINAL.eventCode)),
       {
-        getByEvent: () => [],
-        getSnapshot: () => ({
-          eventId: EVENT_ID,
-          scoringRevision: 'a'.repeat(64),
-          currentPlacementReviewId: null,
-          results: [],
+        projectSnapshot: () => ({
+          display: [],
+          snapshot: {
+            eventId: EVENT_ID,
+            scoringRevision: 'a'.repeat(64),
+            currentPlacementReviewId: null,
+            results: [],
+          },
         }),
       },
       { findByEvent: () => [mixedTeamResult(1), mixedTeamResult(2)] },

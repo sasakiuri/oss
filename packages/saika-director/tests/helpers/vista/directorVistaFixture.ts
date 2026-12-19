@@ -1,3 +1,4 @@
+import type { ResultDisplayProjection } from '@/main/modules/results';
 import { createResultStorage } from '@/main/composition/createResultStorage';
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
@@ -249,6 +250,9 @@ export function useDirectorVistaFixture() {
   let journal: SqliteCompetitionShotJournal;
   let source: DirectorVistaSource;
   let checkedAt: number;
+  const boardsForVista = {
+    read: (id: string, scope: 'QUALIFICATION' | 'FINAL') => ({ board: board(id, scope), display: [] }),
+  };
   const board = vi.fn<(event: string, scope: 'QUALIFICATION' | 'FINAL') => ResultBoardSnapshotDto>();
   beforeEach(() => {
     vistaOutputs.length = 0;
@@ -302,10 +306,9 @@ export function useDirectorVistaFixture() {
       vistaRecordSources(db),
       registry,
       journal,
-      { getSnapshot: board },
+      boardsForVista,
       identity,
       () => checkedAt,
-      () => [],
     );
   });
   // After hooks run in reverse order: the saved rows are recorded before the outputs are pinned.
@@ -536,12 +539,19 @@ export function useDirectorVistaFixture() {
           noQualificationScoreOverlays,
           corrections,
         );
+    const readProjection = vi.fn((rows: ResultDisplayProjection[]) => rows);
     const boards = new ResultBoardSnapshotService(
       {
         read: (_, scope) => {
-          const results = reader.getByEvent(eventId);
+          const projected =
+            reader instanceof FinalResultsReader
+              ? reader.projectSnapshot(eventId)
+              : reader.getProjectionsByEvent(eventId);
+          const results = Array.isArray(projected) ? projected.map((item) => item.result) : projected.snapshot.results;
+          const display = Array.isArray(projected) ? projected.map((item) => item.display) : projected.display;
           const snapshotRevision = vistaDigest(results);
           return {
+            projections: { display: results.length ? readProjection(display) : [] },
             verification: {
               eventId,
               resultScope: scope,
@@ -592,7 +602,7 @@ export function useDirectorVistaFixture() {
         }),
       },
     );
-    const readProjection = vi.fn(() => reader.getDisplayByEvent(eventId));
+
     source = new DirectorVistaSource(
       new SqliteVistaSourceStore(db),
       vistaRecordSources(db),
@@ -601,7 +611,6 @@ export function useDirectorVistaFixture() {
       boards,
       identity,
       () => checkedAt,
-      readProjection,
     );
     source.observe(snapshot);
     const apply = (changes: ScoreCorrectionChange[]) => {
@@ -814,6 +823,7 @@ export function useDirectorVistaFixture() {
       checkedAt = value;
     },
     board,
+    boardsForVista,
     seedQualificationEvent,
     officialSource,
     appendFinalDecision,

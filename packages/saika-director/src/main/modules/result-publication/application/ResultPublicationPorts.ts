@@ -1,3 +1,4 @@
+import type { ResultListProjections } from '@/main/modules/results';
 import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
 import type {
   ResultPublicationReviewSettingsDto,
@@ -22,6 +23,7 @@ export interface IResultPublicationReadiness {
 
 /** The current result list as verified, and the publication readiness derived from that one verification. */
 export interface VerifiedResultList {
+  readonly projections: ResultListProjections;
   readonly verification: ResultVerificationStatusDto;
   readonly readiness: ResultPublicationReadiness;
 }

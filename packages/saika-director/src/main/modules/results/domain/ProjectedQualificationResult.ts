@@ -40,7 +40,7 @@ export class ProjectedQualificationResult {
   get rankingShots(): readonly RankingShotEvidence[] {
     return this.sourceRankingShots.map((evidence, index) => {
       const originalShot = this.sourceShots[index] ?? 0;
-      const projectedShot = this.shots[index] ?? 0;
+      const projectedShot = (this.projection.shotsX10[index] ?? 0) / 10;
       if (projectedShot === originalShot) return evidence;
       return {
         ...evidence,
