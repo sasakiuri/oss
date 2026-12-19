@@ -13,32 +13,12 @@ import { authorityPayloadDigest as digest } from '../src/procedure-validation.mj
 import { readVenueRecordKeys } from '../src/records/results/venue-record-signatures.mjs';
 
 import { looseBits, unpadded } from './support/signature-text.mjs';
+import { venueSigners } from './support/venue-signers.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 test('issued orders and archived editions bind their issuer, owner generation, register and original manifest', (t) => {
-  const directory = testDirectory(t, 'record-signers');
   const id = randomUUID;
-  function identity() {
-    const pair = generateKeyPairSync('ed25519'),
-      node = { nodeId: id(), epoch: id() };
-    writeFileSync(join(directory, node.nodeId + '.pub'), pair.publicKey.export({ type: 'spki', format: 'pem' }));
-    writeFileSync(join(directory, node.nodeId + '.key'), pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), {
-      mode: 0o600,
-    });
-    return node;
-  }
-  const peer = (n) => ({ ...n, publicKeyFile: n.nodeId + '.pub' });
-  const load = (n, exchange) =>
-    readVenueRecordKeys(directory, {
-      nodeId: n.nodeId,
-      ownerEpoch: n.epoch,
-      venueRecordExchange: { signingKeyFile: n.nodeId + '.key', ...exchange },
-    });
-  const office = identity(),
-    owner = identity(),
-    replacement = identity();
-  const issuer = load(office, { owners: [peer(owner)] }),
-    venue = load(owner, { issuer: peer(office) });
+  const { office, owner, replacement, issuer, venue, peer, load } = venueSigners(t);
   const workspaceId = id(),
     meetId = id(),
     entryId = id(),

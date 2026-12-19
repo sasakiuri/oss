@@ -9,9 +9,12 @@ import { VenueResults } from '../src/records/results/venue-results.mjs';
 
 import { setup } from './support/deliberation.mjs';
 import { alterRecord } from './support/procedure-office.mjs';
+import { venueSigners } from './support/venue-signers.mjs';
 
-for (const missing of [false, true])
-  test(`each venue must file the adjudicated version for a shared ruling (${missing ? 'absent entry' : 'filed entry'})`, (t) => {
+for (const scenario of ['filed entry', 'absent entry', 'local owner'])
+  test(`each venue must file the adjudicated version for a shared ruling (${scenario})`, (t) => {
+    const missing = scenario === 'absent entry';
+    const local = scenario === 'local owner' && venueSigners(t);
     const f = setup(t, { permittedEffectKinds: ['SET_ENTRY_STATUS'] }, { policy: { recipientSources: ['REPORTER'] } });
     const { scope, workspace: workspaceId, policy } = f,
       { meetId } = scope,
@@ -25,6 +28,7 @@ for (const missing of [false, true])
       resultOwner: { nodeId: id(), epoch: id() },
       entryIds: [id()],
     }));
+    if (local) venues[0].resultOwner = local.owner;
     const submitters = venues.map((v) => {
       const appointment = {
         ...f.appointments[0],
@@ -57,6 +61,7 @@ for (const missing of [false, true])
         workspaceId,
         meetId,
         mode: 'ACTIVE',
+        ...(local && { venueRecordKeys: local.venue }),
         venueResultRegisters: [{ scopeId, scope, venues, ruleDependencies: [rule] }],
       },
     });
@@ -78,7 +83,7 @@ for (const missing of [false, true])
     const originals = submitters.map((actor) =>
       attach(actor, Buffer.from('Signed archived result ' + actor.venueId), 'text/plain'),
     );
-    function edition(i, resultRevisionId, status, decisionApplication) {
+    function edition(i, resultRevisionId, status, decisionApplication, issuedOrder) {
       const actor = submitters[i],
         venue = venues[i],
         page = store.page(actor, scopeId, new URLSearchParams()),
@@ -91,6 +96,7 @@ for (const missing of [false, true])
         reportedResult: status,
         qualification: { status, sourceDigest: originals[i].digest },
         ...(decisionApplication && { decisionApplication }),
+        ...(issuedOrder && { issuedOrder }),
       };
       const sheet = attach(
         actor,
@@ -182,6 +188,49 @@ for (const missing of [false, true])
     const cut = () => reviewCases({ db: f.db, entries: f.entries, venueResults: store }, workspaceId, scope);
     const resultA = id(),
       resultB = id();
+    if (local) {
+      const report = receipt(0, 'APPLIED', '1', '2');
+      const order = {
+        workspaceId,
+        meetId,
+        decisionId: decision.decisionId,
+        decisionRevision: '1',
+        proposalDigest: decision.proposal.proposalDigest,
+        targetSetDigest: digest(targets),
+        expectedRevision: '1',
+        status: 'DNF',
+        input: {
+          effectId: report.effectId,
+          entryId: targets[0].targetId,
+          scopeId,
+          venueId: venues[0].venueId,
+          sourceEpoch: venues[0].sourceEpoch,
+          resultOwner: local.owner,
+          submissionId: store.page(submitters[0], scopeId, new URLSearchParams()).rows[0].submissionId,
+          resultRevisionId: base[0],
+          ruleManifestDigest: rule.digest,
+        },
+      };
+      const signed = local.issuer.issue(order);
+      const count = () => f.db.prepare('SELECT COUNT(*) AS n FROM venue_entry_applications').get().n;
+      const revision = store.revision();
+      for (const [instruction, code] of [
+        [{ ...signed, status: 'DSQ' }, 'VENUE_RECORD_SIGNATURE_INVALID'],
+        [local.issuer.issue({ ...order, expectedRevision: '2' }), 'TARGET_REVISION_STALE'],
+        [local.issuer.issue({ ...order, decisionRevision: '2' }), 'ENTRY_ORDER_LINEAGE_INVALID'],
+        [local.issuer.issue({ ...order, status: 'DSQ' }), 'ENTRY_OUTCOME_MISMATCH'],
+      ]) {
+        assert.throws(edition(0, resultA, 'DNF', report, instruction), { code });
+        assert.equal(store.revision(), revision);
+        assert.equal(count(), 0);
+      }
+      const submit = edition(0, resultA, 'DNF', report, signed);
+      submit();
+      submit();
+      assert.equal(count(), 1);
+      assert.deepEqual(reports(), []);
+      return;
+    }
     assert.throws(() => edition(0, resultA, 'DNF', receipt(1, 'APPLIED', '1', '2'))(), {
       code: 'ENTRY_APPLICATION_MISMATCH',
     });
