@@ -33,7 +33,7 @@ describe('switchSessionMode', () => {
       mode: 'SIGHTING',
       isRecorded: false,
     };
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
     useSessionStore.getState().addShot(shot);
     mockSwitchMode.mockImplementationOnce(async () => {
       useSessionStore.getState().addShot({ ...shot, id: 'shot-2', shotNumber: 2, mode });
@@ -45,7 +45,7 @@ describe('switchSessionMode', () => {
   });
 
   it('keeps the current series boundary when switching fails', async () => {
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
     useSessionStore.getState().setCurrentSeriesStartIndex(2);
     mockSwitchMode.mockRejectedValueOnce(new Error('Failed'));
     await expect(switchSessionMode('MATCH')).rejects.toThrow('Failed');
@@ -54,8 +54,8 @@ describe('switchSessionMode', () => {
 
   describe('with a started session', () => {
     beforeEach(() => {
-      useSessionStore.getState().setSessionId('session-123');
-      useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
+      useSessionStore.setState({ currentSessionId: 'session-123' });
+      useSessionStore.setState({ discipline: 'AIR_RIFLE_10M' });
     });
 
     it('succeeds in switching mode', async () => {

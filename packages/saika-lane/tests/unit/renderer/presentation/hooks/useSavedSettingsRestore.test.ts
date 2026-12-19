@@ -24,7 +24,7 @@ describe('useSavedSettingsRestore', () => {
   });
 
   it('does not overwrite the hydrated discipline with a saved preference', async () => {
-    useSessionStore.getState().setDiscipline('BEAM_RIFLE_10M');
+    useSessionStore.setState({ discipline: 'BEAM_RIFLE_10M' });
     mockGetUserPreferences.mockResolvedValue({
       discipline: 'AIR_RIFLE_10M',
     });

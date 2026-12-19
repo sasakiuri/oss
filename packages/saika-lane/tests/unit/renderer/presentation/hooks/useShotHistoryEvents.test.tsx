@@ -50,7 +50,7 @@ describe('session history', () => {
   });
 
   it('merges a delayed history reply with live shot IDs', async () => {
-    useSessionStore.getState().setSessionId('saved');
+    useSessionStore.setState({ currentSessionId: 'saved' });
     const reply = delayedHistory();
     renderHook(() => useSessionEvents());
     act(() => useSessionStore.getState().addShot(shot('live', 1)));
@@ -59,7 +59,7 @@ describe('session history', () => {
   });
 
   it('drops a pending reply after unmount', async () => {
-    useSessionStore.getState().setSessionId('saved');
+    useSessionStore.setState({ currentSessionId: 'saved' });
     const reply = delayedHistory();
     const { unmount } = renderHook(() => useSessionEvents());
     unmount();
@@ -69,11 +69,11 @@ describe('session history', () => {
 
   it('replaces revised shots from storage without losing unrelated live shots or accepting older replies', async () => {
     const session = useSessionStore.getState();
-    session.setSessionId('saved');
+    useSessionStore.setState({ currentSessionId: 'saved' });
     const original = shot('original', 1);
     const credited = shot('recovery', 2);
     const miss = { ...shot('miss', 3), x: null, y: null, score: 0 };
-    session.setShots([original, { ...credited, mode: 'SIGHTING', isRecorded: false }]);
+    useSessionStore.setState({ shots: [original, { ...credited, mode: 'SIGHTING', isRecorded: false }] });
     const stale = delayedHistory();
     renderHook(() => useSessionEvents());
     const revised = delayedHistory();
@@ -95,7 +95,7 @@ describe('session history', () => {
   });
 
   it('reads the history of the current session', async () => {
-    useSessionStore.getState().setSessionId('session-123');
+    useSessionStore.setState({ currentSessionId: 'session-123' });
     mockGetShotHistory.mockResolvedValue({
       sessionId: 'session-123',
       discipline: 'AIR_RIFLE_10M',
@@ -113,7 +113,7 @@ describe('session history', () => {
     new ServiceError('Failed to retrieve shot history', 'GET_SHOT_HISTORY_FAILED'),
     new Error('Unexpected error'),
   ])('keeps the shots when the read fails with %s', async (error) => {
-    useSessionStore.getState().setSessionId('session-123');
+    useSessionStore.setState({ currentSessionId: 'session-123' });
     mockGetShotHistory.mockRejectedValue(error);
 
     renderHook(() => useSessionEvents());
@@ -137,7 +137,7 @@ describe('session history', () => {
   });
 
   it('drops a reply that arrives after a session reset or a session change', async () => {
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
     const resetReply = delayedHistory();
     renderHook(() => useSessionEvents());
     act(() => emit('sessionReset', { sessionId: 'session-1' }));
@@ -168,7 +168,7 @@ describe('session history', () => {
   });
 
   it('reads the history again when a shot of the current session is nullified', async () => {
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
     mockGetShotHistory.mockResolvedValue({
       sessionId: 'session-1',
       discipline: 'AIR_RIFLE_10M',
@@ -202,7 +202,7 @@ describe('session history', () => {
   });
 
   it('keeps live shots added after the history', async () => {
-    useSessionStore.getState().setSessionId('session-integration');
+    useSessionStore.setState({ currentSessionId: 'session-integration' });
     mockGetShotHistory.mockResolvedValue({
       sessionId: 'session-integration',
       discipline: 'AIR_RIFLE_10M',

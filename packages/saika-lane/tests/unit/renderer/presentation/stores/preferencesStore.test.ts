@@ -50,7 +50,7 @@ describe('preferencesStore', () => {
 
   it('keeps the preferences when the session and the competition reset', () => {
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 8, audioVolume: 80, competitionTypeId: 'AR60' });
-    useSessionStore.getState().setSessionId('test-session');
+    useSessionStore.setState({ currentSessionId: 'test-session' });
 
     useSessionStore.getState().resetSession();
     useCompetitionStore.getState().resetCompetition();

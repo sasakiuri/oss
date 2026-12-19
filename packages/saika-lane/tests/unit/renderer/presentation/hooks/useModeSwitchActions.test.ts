@@ -37,7 +37,7 @@ describe('useModeSwitchActions (3-button model)', () => {
     vi.clearAllMocks();
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
   });
 
   describe('handlePreparationClick', () => {
@@ -345,7 +345,7 @@ describe('mode change confirmation rules', () => {
     vi.clearAllMocks();
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
   });
 
   it('dismisses a pending confirmation even if main starts a session with the same id', async () => {
@@ -543,7 +543,7 @@ describe('mode change confirmation rules', () => {
     const { result } = renderHook(() => useModeSwitchActions());
     await act(async () => {
       await result.current.handlePreparationClick();
-      useSessionStore.getState().setSessionId('session-2');
+      useSessionStore.setState({ currentSessionId: 'session-2' });
       await result.current.confirm();
     });
     expect(result.current.confirmation).toBeNull();
@@ -556,7 +556,7 @@ describe('Director local progress lock', () => {
     vi.clearAllMocks();
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.setState({ currentSessionId: 'session-1' });
     setCompetitionState({ competitionId: 'comp-1', phase: 'ACTIVE', scored: false });
     useSessionStore.getState().addShot(shot);
     useDirectorMembershipStore.getState().beginHydration();
