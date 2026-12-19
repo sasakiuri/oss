@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
+import type { ReserveTransferGrant } from '@/shared/ipc/contracts';
 
 import { useReserveLaneTransfers } from './useReserveLaneTransfers';
 
@@ -103,22 +104,13 @@ export function ReserveLaneTransferPanel({
               Prepare source snapshot
             </button>
           </form>
-          {workspace.map(({ request: saved, bundle, entries }) => {
-            const cancelled = entries.some((entry) => entry.operation === 'CANCELLED');
-            const sourceCancelled = entries.some((entry) => entry.operation === 'SOURCE_CANCELLED');
-            const retireAttempted = entries.some((entry) => entry.operation === 'SOURCE_RETIRED');
-            const complete = entries.some((entry) => entry.operation === 'TARGET_ACTIVE');
-            const resumed = entries.some((entry) => entry.operation === 'RESUMED');
-            const grant = entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED')?.detail as
-              | {
-                  id: string;
-                  transferId: string;
-                  remainingSeconds: number;
-                  unlimitedSightingShots: boolean;
-                  officialName: string;
-                  statement: string;
-                }
-              | undefined;
+          {workspace.map(({ request: saved, bundle, operations, recordedGrant }) => {
+            const cancelled = operations.includes('CANCELLED');
+            const sourceCancelled = operations.includes('SOURCE_CANCELLED');
+            const retireAttempted = operations.includes('SOURCE_RETIRED');
+            const complete = operations.includes('TARGET_ACTIVE');
+            const resumed = operations.includes('RESUMED');
+            const grant = recordedGrant as ReserveTransferGrant | undefined;
             return (
               <div key={saved.id} className="space-y-2 border-t border-vscode-border pt-3">
                 <p>
@@ -128,7 +120,7 @@ export function ReserveLaneTransferPanel({
                 <p className="text-xs">
                   {saved.officialName}: {saved.statement}
                 </p>
-                <p className="text-xs">{entries.at(-1)?.operation ?? 'PREPARATION PENDING'}</p>
+                <p className="text-xs">{operations.at(-1) ?? 'PREPARATION PENDING'}</p>
                 {!cancelled && !retireAttempted && (
                   <button
                     type="button"
@@ -218,18 +210,16 @@ export function ReserveLaneTransferPanel({
                         </button>
                       </>
                     )}
-                    {resumed &&
-                      grant?.unlimitedSightingShots &&
-                      !entries.some((entry) => entry.operation === 'MATCH_RESUMED') && (
-                        <button
-                          type="button"
-                          className={field}
-                          disabled={busy}
-                          onClick={() => void commands.resumeMatch(saved.id)}
-                        >
-                          End extra sighting and resume MATCH
-                        </button>
-                      )}
+                    {resumed && grant?.unlimitedSightingShots && !operations.includes('MATCH_RESUMED') && (
+                      <button
+                        type="button"
+                        className={field}
+                        disabled={busy}
+                        onClick={() => void commands.resumeMatch(saved.id)}
+                      >
+                        End extra sighting and resume MATCH
+                      </button>
+                    )}
                   </>
                 )}
               </div>

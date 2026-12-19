@@ -61,7 +61,7 @@ describe('ReserveLaneTransferPanel', () => {
   });
 
   it('shows the frozen evidence and requires confirmation before completing a prepared transfer', async () => {
-    workspace.mockResolvedValue(ok([{ request, entries: [{ operation: 'SOURCE_PREPARED' }], bundle }]));
+    workspace.mockResolvedValue(ok([{ request, operations: ['SOURCE_PREPARED'], recordedGrant: undefined, bundle }]));
     complete.mockResolvedValue({ success: true });
     renderOpen();
     const apply = await screen.findByRole('button', { name: 'Complete or retry transfer' });
@@ -97,7 +97,9 @@ describe('ReserveLaneTransferPanel', () => {
       workspace.mockResolvedValue(ok([]));
       prepare
         .mockImplementationOnce(async (saved: typeof request) => {
-          workspace.mockResolvedValue(ok([{ request: saved, entries: [{ operation: 'FAILED' }], bundle: null }]));
+          workspace.mockResolvedValue(
+            ok([{ request: saved, operations: ['FAILED'], recordedGrant: undefined, bundle: null }]),
+          );
           return fail('Source unavailable');
         })
         .mockResolvedValue(ok(bundle));
@@ -130,7 +132,7 @@ describe('ReserveLaneTransferPanel', () => {
   );
 
   it('shows a failed preparation, retry and cancellation as the response message', async () => {
-    workspace.mockResolvedValue(ok([{ request, entries: [{ operation: 'FAILED' }], bundle: null }]));
+    workspace.mockResolvedValue(ok([{ request, operations: ['FAILED'], recordedGrant: undefined, bundle: null }]));
     prepare.mockResolvedValue(fail('The source Lane is not under safety STOP'));
     cancel.mockResolvedValue(fail('The transfer is already retired'));
     renderOpen();
@@ -162,7 +164,8 @@ describe('ReserveLaneTransferPanel', () => {
         {
           request,
           bundle,
-          entries: [{ operation: 'SOURCE_PREPARED' }, { operation: 'SOURCE_CANCELLED' }, { operation: 'FAILED' }],
+          operations: ['SOURCE_PREPARED', 'SOURCE_CANCELLED', 'FAILED'],
+          recordedGrant: undefined,
         },
       ]),
     );
@@ -175,7 +178,7 @@ describe('ReserveLaneTransferPanel', () => {
   });
 
   it('shows a failed completion as the response message, the response fallback or the command fallback', async () => {
-    workspace.mockResolvedValue(ok([{ request, entries: [{ operation: 'SOURCE_PREPARED' }], bundle }]));
+    workspace.mockResolvedValue(ok([{ request, operations: ['SOURCE_PREPARED'], recordedGrant: undefined, bundle }]));
     complete.mockResolvedValue(fail('The snapshot digest changed'));
     renderOpen();
     const apply = await screen.findByRole('button', { name: 'Complete or retry transfer' });
@@ -199,7 +202,8 @@ describe('ReserveLaneTransferPanel', () => {
       ok([
         {
           request,
-          entries: [{ operation: 'TARGET_ACTIVE' }, { operation: 'RESUME_AUTHORIZED', detail: grant }],
+          operations: ['TARGET_ACTIVE', 'RESUME_AUTHORIZED'],
+          recordedGrant: grant,
           bundle,
         },
       ]),
@@ -218,11 +222,8 @@ describe('ReserveLaneTransferPanel', () => {
       ok([
         {
           request,
-          entries: [
-            { operation: 'TARGET_ACTIVE' },
-            { operation: 'RESUME_AUTHORIZED', detail: grant },
-            { operation: 'RESUMED' },
-          ],
+          operations: ['TARGET_ACTIVE', 'RESUME_AUTHORIZED', 'RESUMED'],
+          recordedGrant: grant,
           bundle,
         },
       ]),

@@ -24,19 +24,15 @@ const grant = z.object({
   officialName: z.string().trim().min(1).max(200),
   statement: z.string().trim().min(1).max(2000),
 });
+export type ReserveTransferGrant = z.infer<typeof grant>;
+
 const workspace = z.array(
   z.object({
     request: ReserveLaneTransferRequestSchema,
-    bundle: ReserveLaneTransferBundleSchema.nullable(),
-    entries: z.array(
-      z.object({
-        id: z.string(),
-        transferId: z.string(),
-        operation: z.string(),
-        recordedAt: z.string(),
-        detail: z.unknown(),
-      }),
-    ),
+    bundle: ReserveLaneTransferBundleSchema.pick({ digest: true, summary: true }).nullable(),
+    operations: z.array(z.string()),
+    // Keep historical details opaque until the operator attempts the resume command.
+    recordedGrant: z.unknown(),
   }),
 );
 export type ReserveTransferWorkspaceDto = z.infer<typeof workspace>;
