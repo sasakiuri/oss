@@ -85,6 +85,35 @@ describe('useAppUpdate', () => {
     expect(result.current.state?.status).toBe('downloaded');
   });
 
+  it.each(['resolve', 'reject'] as const)('drops a late read from the previous subscription (%s)', async (outcome) => {
+    const read = deferred<AppUpdateStateDto>();
+    const first = source({ getState: () => read.promise });
+    const current = state({ status: 'downloaded', canInstallUpdate: true });
+    const next = source({ getState: async () => current });
+    const { result, rerender } = renderHook((updates: AppUpdateSource) => useAppUpdate(updates), {
+      initialProps: first.updates,
+    });
+    rerender(next.updates);
+    expect(first.unsubscribe).toHaveBeenCalledOnce();
+    await waitFor(() => expect(result.current.state).toEqual(current));
+    await act(async () => {
+      if (outcome === 'resolve') read.resolve(state());
+      else read.reject(new Error('previous source'));
+    });
+    expect(result.current.state).toEqual(current);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('drops a read failure older than a state notification', async () => {
+    const read = deferred<AppUpdateStateDto>();
+    const { updates, send } = source({ getState: () => read.promise });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    send(state({ status: 'checking' }));
+    await act(async () => read.reject(new Error('late read')));
+    expect(result.current.error).toBeNull();
+    expect(result.current.state?.status).toBe('checking');
+  });
+
   it('shows a failed read until a sent state replaces it', async () => {
     const { updates, send } = source({ getState: () => Promise.reject(new Error('Main process unavailable')) });
     const { result } = renderHook(() => useAppUpdate(updates));
