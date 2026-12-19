@@ -51,8 +51,8 @@ export class RelayAthleteLifecycleEntry extends frozenRecord<RelayAthleteLifecyc
     if (!RELAY_ATHLETE_LIFECYCLE_REQUIREMENTS.includes(props.requirement)) throw new Error('requirement is invalid');
     if (!RELAY_ATHLETE_LIFECYCLE_STATES.includes(props.state)) throw new Error('state is invalid');
     if (!RELAY_ATHLETE_LIFECYCLE_SOURCES.includes(props.source)) throw new Error('source is invalid');
-    if (phaseForRequirement(props.requirement) !== props.phase) {
-      throw new Error(`${props.requirement} must use ${phaseForRequirement(props.requirement)}`);
+    if (phaseForRequirement[props.requirement] !== props.phase) {
+      throw new Error(`${props.requirement} must use ${phaseForRequirement[props.requirement]}`);
     }
     const recordedAt = props.recordedAt ?? new Date();
     if (!Number.isFinite(recordedAt.getTime())) throw new Error('recordedAt must be valid');
@@ -80,8 +80,11 @@ export class RelayAthleteLifecycleEntry extends frozenRecord<RelayAthleteLifecyc
   }
 }
 
-export function phaseForRequirement(requirement: RelayAthleteLifecycleRequirement): RelayAthleteLifecyclePhase {
-  return requirement === 'ATHLETE_IDENTITY_BIB_VERIFIED' || requirement === 'EQUIPMENT_APPROVAL_VERIFIED'
-    ? 'PRE_RELAY'
-    : 'POST_RELAY';
-}
+export const phaseForRequirement = {
+  ATHLETE_IDENTITY_BIB_VERIFIED: 'PRE_RELAY',
+  EQUIPMENT_APPROVAL_VERIFIED: 'PRE_RELAY',
+  FIREARM_UNLOADED_SAFETY_FLAG_VERIFIED: 'POST_RELAY',
+  PRINTOUT_ATHLETE_SIGNED: 'POST_RELAY',
+  PRINTOUT_OFFICIAL_INITIALLED: 'POST_RELAY',
+  ATHLETE_RELEASED: 'POST_RELAY',
+} as const satisfies Record<RelayAthleteLifecycleRequirement, RelayAthleteLifecyclePhase>;
