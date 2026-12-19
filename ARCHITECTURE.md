@@ -296,6 +296,10 @@ applications and `saika-rules`.
 | `CompetitionDefinitionPreconditions` | Definition checks shared by IPC, Final script and command bus             |
 | `DirectorCommandPort`                | Command identity, validation by the action's schema, topic scope          |
 
+Final control passes the Rule Pack's `RuleCommandScriptStep` to the MQTT executor.
+The executor dispatches each effect or leaves a step without a transport command.
+The renderer receives the presentation fields through the Final operations contract.
+
 `KeyedOperationQueue` orders operations that share a competition or membership.
 `RuntimeOperationGate` excludes broker changes while controls are running. Every
 MQTT command, from IPC or the command bus, is one control: handler factories apply
