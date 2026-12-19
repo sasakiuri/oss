@@ -167,7 +167,7 @@ export const procedureInvariants = {
   RecordOfficialPostingCommand: ({ payload }) => payload.notice.purpose === 'OFFICIAL_POSTING',
 };
 
-export const resultIssueFormats = {
+export const resultIssueFormats = /** @type {const} */ ({
   IssuePreliminaryResults: {
     kind: 'preliminary-issues',
     schema: 'PreliminaryIssueRecord',
@@ -178,7 +178,7 @@ export const resultIssueFormats = {
     schema: 'FinalCertificationRecord',
     mediaType: 'application/vnd.saika.final-result-authority+json',
   },
-};
+});
 
 const officialPurposes = new Map([
   ['IssuePreliminaryResults', 'PRELIMINARY_RESULTS'],
