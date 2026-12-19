@@ -347,7 +347,9 @@ Common additions touch a fixed set of places:
   and add the panel to its host. Other screens put their queries on
   `useScopedQuery`, keyed by their whole scope (its options cover polling, error
   clearing and failure texts, and reads that wait until a view opens), and their
-  commands on `useAsyncAction`. The renderer dependency rules apply by path: a
+  commands on `useAsyncAction`. Use `OperationalModeSelect` for a check's mode
+  and pass the supported modes in the order the operator should see them.
+  The renderer dependency rules apply by path: a
   component (`X.tsx`, also in feature subfolders and the window roots directly under
   `presentation/`) calls no service and reads no domain or system store, runs only
   its own `useX.ts` hook, and pure modules use no services, hooks or stores.
