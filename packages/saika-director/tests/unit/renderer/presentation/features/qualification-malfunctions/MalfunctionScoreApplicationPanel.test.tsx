@@ -1,48 +1,117 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MalfunctionScoreApplicationPanel } from '@/renderer/presentation/features/qualification-malfunctions/MalfunctionScoreApplicationPanel';
-import type { MalfunctionScoreSheetDto, QualificationMalfunctionCaseDto } from '@/shared/ipc/contracts';
-
+import type {
+  MalfunctionScoreSheetDto,
+  MalfunctionScoreApplicationPreviewDto,
+  MalfunctionScoreApplicationRequestDto,
+  MalfunctionScoreApplicationHistoryDto,
+} from '@/shared/ipc/contracts';
+import { malfunctionScoreApplicationsService, qualificationMalfunctionsService } from '@/renderer/services';
+import { malfunctionCase } from '../../../../../helpers/renderer/qualificationMalfunction';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
-const api = vi.hoisted(() => ({
-  list: vi.fn(),
-  preview: vi.fn(),
-  apply: vi.fn(),
-  withdraw: vi.fn(),
-  getById: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  malfunctionScoreApplicationsService: api,
-  qualificationMalfunctionsService: { getById: api.getById },
-}));
-const value = { id: 'case', status: 'EXECUTED' } as QualificationMalfunctionCaseDto;
-const sheet = {
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const api = vi.mocked(malfunctionScoreApplicationsService);
+const getById = vi.mocked(qualificationMalfunctionsService.getById);
+const value = malfunctionCase({
+  status: 'EXECUTED',
+  seriesIndex: 11,
+  seriesShotLimit: 5,
+  stageId: 'STAGE_2',
+  stageIndex: 2,
+});
+const recordedAt = '2026-09-04T02:00:00Z';
+const official = {
+  officialName: 'Previous RTS',
+  statement: 'Original application',
+  officialRole: 'RTS_OFFICER' as const,
+};
+const shotsX10 = [90, 80, 90, 70, 100];
+const sheet: MalfunctionScoreSheetDto = {
   id: 'sheet',
   version: 1,
-  input: { caseId: 'case' },
+  recordedAt,
+  digest: 'b'.repeat(64),
+  input: { caseId: value.id, original: [], recovery: [], ...official },
+  context: {
+    competitionId: value.competitionId,
+    eventId: value.eventId,
+    participantId: value.participantId,
+    athleteName: value.participantNameSnapshot,
+    startNumber: value.startNumberSnapshot,
+    laneId: value.laneId,
+    laneChannel: value.laneChannelSnapshot,
+    stageIndex: value.stageIndex,
+    seriesIndex: value.seriesIndex,
+    rulePackIdentity: null,
+  },
   calculation: {
     form: 'RFPM',
     totalX10: 430,
-    countedShots: [90, 80, 90, 70, 100].map((scoreX10, index) => ({ scoreX10, shotId: `shot-${index}` })),
+    ruleReference: '8.9.4.5',
+    authorizationId: 'authorization',
+    executionEntryId: 'entry',
+    executionArtifactId: 'artifact',
+    combination: 'LOWEST_PER_TARGET',
+    countedShots: shotsX10.map((scoreX10, index) => ({
+      scoreX10,
+      shotId: `shot-${index}`,
+      row: 'REPEAT',
+      targetIndex: index,
+      addedZero: false,
+    })),
+    discardedShotIds: [],
+    addedZeros: [],
   },
-} as MalfunctionScoreSheetDto;
+};
+function preview(request: MalfunctionScoreApplicationRequestDto): MalfunctionScoreApplicationPreviewDto {
+  const sourceDigest = 'c'.repeat(64);
+  const seriesIndex = sheet.context.seriesIndex;
+  return {
+    request,
+    caseId: value.id,
+    eventId: value.eventId,
+    participantId: value.participantId,
+    relayNumber: value.relayNumberSnapshot,
+    seriesIndex,
+    resultId: 'result',
+    sourceDigest,
+    sheetDigest: sheet.digest,
+    originalScoresX10: [90, 100, 0, 0, 0],
+    digest: 'a'.repeat(64),
+    replacement: {
+      sourceDigest,
+      seriesIndex,
+      shotsX10,
+      publicRemark: '',
+      rankingShots: sheet.calculation.countedShots.map(({ shotId, scoreX10 }, i) => ({
+        shotId,
+        ringScore: scoreX10 / 10,
+        decimalScore: null,
+        innerTen: request.innerTens[i] ?? false,
+        seriesIndex,
+      })),
+    },
+  };
+}
+const previous: MalfunctionScoreApplicationHistoryDto = {
+  application: {
+    ...preview({ sheetId: sheet.id, innerTens: [false, false, false, false, true], ...official }),
+    id: 'application',
+    recordedAt,
+  },
+  withdrawal: null,
+};
 beforeEach(() => {
   vi.clearAllMocks();
   api.list.mockResolvedValue(ok([]));
-  api.preview.mockImplementation(async (request) =>
-    ok({
-      request,
-      caseId: 'case',
-      seriesIndex: 11,
-      resultId: 'result',
-      originalScoresX10: [90, 100, 0, 0, 0],
-      replacement: { shotsX10: [90, 80, 90, 70, 100] },
-      digest: 'a'.repeat(64),
-    }),
-  );
-  api.apply.mockResolvedValue(ok({}));
-  api.withdraw.mockResolvedValue(ok({}));
-  api.getById.mockResolvedValue(ok({ ...value, status: 'SETTLED' }));
+  api.preview.mockImplementation(async (request) => ok(preview(request)));
+  api.apply.mockImplementation(async ({ id, request }) => ok({ ...preview(request), id, recordedAt }));
+  api.withdraw.mockImplementation(async (input) => ok({ ...input, recordedAt }));
+  getById.mockResolvedValue(ok({ ...value, status: 'SETTLED' }));
 });
 function identify() {
   fireEvent.change(screen.getByLabelText('Applying official'), { target: { value: 'RTS' } });
@@ -84,18 +153,7 @@ describe('Malfunction score application UI', () => {
   });
 
   it('requires an official withdrawal statement and binds withdrawal to the saved application', async () => {
-    api.list.mockResolvedValue(
-      ok([
-        {
-          application: {
-            id: 'application',
-            seriesIndex: 11,
-            request: { officialName: 'Previous RTS', statement: 'Original application' },
-          },
-          withdrawal: null,
-        },
-      ]),
-    );
+    api.list.mockResolvedValue(ok([previous]));
     render(
       <MalfunctionScoreApplicationPanel
         value={{ ...value, status: 'SETTLED' }}
@@ -137,12 +195,12 @@ describe('Malfunction score application UI', () => {
     fireEvent.click(screen.getByText('Preview Director score change'));
     fireEvent.click(await screen.findByText('Confirm evidence and apply to Director result'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^The Director result changed$/));
-    expect(api.getById).not.toHaveBeenCalled();
+    expect(getById).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
   });
 
   it('shows a failed case reload after an application and a rejected preview as text', async () => {
-    api.getById.mockResolvedValue(fail('Case not found'));
+    getById.mockResolvedValue(fail('Case not found'));
     const changed = vi.fn();
     render(<MalfunctionScoreApplicationPanel value={value} sheets={[sheet]} disabled={false} onChanged={changed} />);
     fireEvent.click(screen.getByText('Review score applications'));
@@ -160,18 +218,7 @@ describe('Malfunction score application UI', () => {
   });
 
   it('shows a failed withdrawal as the response message', async () => {
-    api.list.mockResolvedValue(
-      ok([
-        {
-          application: {
-            id: 'application',
-            seriesIndex: 11,
-            request: { officialName: 'Previous RTS', statement: 'Original application' },
-          },
-          withdrawal: null,
-        },
-      ]),
-    );
+    api.list.mockResolvedValue(ok([previous]));
     api.withdraw.mockResolvedValue(fail('The application was already withdrawn'));
     render(
       <MalfunctionScoreApplicationPanel
@@ -186,6 +233,6 @@ describe('Malfunction score application UI', () => {
     identify();
     fireEvent.click(withdraw);
     expect(await screen.findByRole('alert')).toHaveTextContent(/^The application was already withdrawn$/);
-    expect(api.getById).not.toHaveBeenCalled();
+    expect(getById).not.toHaveBeenCalled();
   });
 });
