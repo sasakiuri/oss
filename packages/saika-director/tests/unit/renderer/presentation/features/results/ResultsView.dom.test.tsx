@@ -7,21 +7,12 @@ import type { FinalRankedResultDto, MixedTeamFinalResultDto, RankedResultDto } f
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getByEvent, getByRelay, getFinalByEvent, getMixedFinal, confirm, openResultsListPrint } = vi.hoisted(() => ({
-  getByEvent: vi.fn(),
-  getByRelay: vi.fn(),
-  getFinalByEvent: vi.fn(),
-  getMixedFinal: vi.fn(),
-  confirm: vi.fn(),
-  openResultsListPrint: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  resultsService: { getByEvent, getByRelay, getFinalByEvent, confirm },
-  teamResultsService: { getMixedFinal },
-  boardService: { openResultsListPrint },
-}));
-
+import { resultsService, teamResultsService } from '@/renderer/services';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getByEvent, getByRelay, getFinalByEvent } = vi.mocked(resultsService);
+const { getMixedFinal } = vi.mocked(teamResultsService);
 /** Renders a workflow panel as its name and data props, with buttons for its callbacks. */
 function panelStub(name: string) {
   return function PanelStub(props: Record<string, unknown>) {
@@ -220,13 +211,16 @@ const pending = () => new Promise<never>(() => undefined);
 function arrangeQualification(state: 'results' | 'empty' | 'failed' | 'loading') {
   if (state === 'loading') getByEvent.mockImplementation(pending);
   else if (state === 'failed') getByEvent.mockResolvedValue(fail('Results unavailable'));
-  else getByEvent.mockResolvedValue(ok({ results: state === 'empty' ? [] : qualificationResults }));
+  else getByEvent.mockResolvedValue(ok({ eventId: 'event-1', results: state === 'empty' ? [] : qualificationResults }));
 }
 
 function arrangeFinal(state: 'individual' | 'mixed' | 'empty' | 'failed' | 'loading') {
   if (state === 'loading') getFinalByEvent.mockImplementation(pending);
   else if (state === 'failed') getFinalByEvent.mockResolvedValue(fail('Final unavailable'));
-  else getFinalByEvent.mockResolvedValue(ok({ results: state === 'individual' ? finalResults : [] }));
+  else
+    getFinalByEvent.mockResolvedValue(
+      ok({ eventId: 'event-final', results: state === 'individual' ? finalResults : [] }),
+    );
   getMixedFinal.mockResolvedValue(ok(state === 'mixed' ? [mixedTeamResult] : []));
 }
 
@@ -248,7 +242,7 @@ function clickAll(names: readonly string[]) {
 describe('ResultsView markup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getByRelay.mockResolvedValue(ok({ results: [] }));
+    getByRelay.mockResolvedValue(ok({ eventId: 'event-1', relayNumber: 2, results: [] }));
   });
 
   describe.each([
@@ -323,7 +317,13 @@ describe('ResultsView markup', () => {
 
     it('reloads the selected relay after a qualification decision changed', async () => {
       arrangeQualification('results');
-      getByRelay.mockResolvedValue(ok({ results: qualificationResults.filter((result) => result.relayNumber === 2) }));
+      getByRelay.mockResolvedValue(
+        ok({
+          eventId: 'event-1',
+          relayNumber: 2,
+          results: qualificationResults.filter((result) => result.relayNumber === 2),
+        }),
+      );
       render(<ResultsWorkspace eventId="event-1" />);
       await screen.findByText('Fourth Athlete');
       fireEvent.change(screen.getByLabelText('Relay:'), { target: { value: '2' } });
@@ -396,7 +396,7 @@ describe('ResultsView markup', () => {
       const { container } = render(<ResultsWorkspace eventId="event-final" round="Final" />);
       await screen.findByText('Final Fourth');
       clickAll(['Review placements', 'RTS verification']);
-      getFinalByEvent.mockResolvedValue(ok({ results: [] }));
+      getFinalByEvent.mockResolvedValue(ok({ eventId: 'event-final', results: [] }));
 
       fireEvent.click(screen.getByRole('button', { name: 'Changed FinalPlacementReviewPanel' }));
 
