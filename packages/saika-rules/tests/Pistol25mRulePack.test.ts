@@ -102,6 +102,27 @@ describe('ISSF 2026 25m Pistol Rule Packs', () => {
     ]);
   });
 
+  it.each([
+    [ISSF_2026_P25_FINAL, 11],
+    [ISSF_2026_RFPM_FINAL, 36],
+  ] as const)('keeps every 25m Final ATTENTION aligned with its READY program (%#)', (pack, count) => {
+    const { commands, timedTarget } = pack.capabilities;
+    const steps = commands!.finalScript!.main;
+    const firing = steps.flatMap(({ effect, timing }, index) =>
+      effect.type === 'RUN_TIMED_TARGET' ? [{ effect, timing, next: steps[index + 1] }] : [],
+    );
+    expect(firing).toHaveLength(count);
+    for (const { effect, next } of firing) {
+      const program = timedTarget!.programs.find((candidate) => candidate.id === effect.programId);
+      expect(program?.loadPreparationSeconds).toBe(20);
+      expect(next).toMatchObject({ text: 'ATTENTION', timing: { mode: 'AFTER_PREVIOUS', delaySeconds: 20 } });
+    }
+    expect(firing.find((step) => step.effect.purpose === 'MATCH')?.timing).toEqual({
+      mode: 'SCHEDULED_START_OFFSET',
+      offsetSeconds: -20,
+    });
+  });
+
   it('provides executable, versioned 25m Final scripts without coupling them to an application transport', () => {
     const womenScript = ISSF_2026_P25_FINAL.capabilities.commands?.finalScript;
     const womenPrograms = womenScript?.main.filter((step) => step.effect.type === 'RUN_TIMED_TARGET') ?? [];
