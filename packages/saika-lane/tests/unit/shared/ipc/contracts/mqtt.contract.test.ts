@@ -22,3 +22,21 @@ describe('Director membership contract', () => {
     expect(DirectorMembershipDtoSchema.safeParse(membership).success).toBe(false);
   });
 });
+
+describe('incident reports', () => {
+  it.each([
+    ['requestRangeOfficer', { category: 'SAFETY' }],
+    ['declareQualificationMalfunction', {}],
+    ['declareEstComplaint', { issue: 'SHOT_VALUE' }],
+  ] as const)('limits %s messages after trimming', (command, fields) => {
+    const { input } = mqttContract.procedures[command];
+    const message = 'w'.repeat(500);
+    expect(input.parse(fields)).toEqual(fields);
+    expect(input.parse({ ...fields, message: ` ${message} ` })).toEqual({ ...fields, message });
+    expect(input.safeParse({ ...fields, message: message + 'w' }).success).toBe(false);
+  });
+  it('requires a specific reason for a new request or complaint', () => {
+    expect(mqttContract.procedures.requestRangeOfficer.input.safeParse({ category: null }).success).toBe(false);
+    expect(mqttContract.procedures.declareEstComplaint.input.safeParse({ issue: null }).success).toBe(false);
+  });
+});
