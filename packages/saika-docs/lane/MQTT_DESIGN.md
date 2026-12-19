@@ -97,7 +97,7 @@ Retain は全履歴の保管ではありません。競技終了時に消去す�
 
 `hardware/state` の `connection.status` は、標的接続中の `connected`、標的未接続の `disconnected`、Lane 不在の `offline` です。対応機能の `capabilities` には、通信版、Rule Pack の識別情報、計時測定、標的信号の連携状態などを含めます。機能報告の省略を、実機での対応確認と解釈しないでください。
 
-競技の `state` は種別 ID、採点方式、参加 Lane 一覧と競技全体のフェーズを持ちます。`definitionBinding` で必須確認を指定する場合、Rule Pack の ID、スキーマ版、SHA-256の一致が必要です。
+競技の `state` は種別 ID、採点方式、参加 Lane 一覧と競技全体のフェーズを持ちます。`definitionBinding` で必須確認を指定する場合、Rule Pack の ID、スキーマ版、SHA-256の一致が必要です。保存した競技に再参加するときは、端末にインストールした定義と保存済みの定義の両方を照合します。
 
 Lane の `state` はセッション ID、現在のステージ・シリーズ、記録済み射数を持ちます。`assignment.athlete` が `null` なら未割当です。割当済みの場合は選手 ID、番号、氏名と、必要に応じて団体・国名などを持ちます。
 
@@ -185,11 +185,15 @@ Lane の `phase` は次の値を使います。
 | `start-qualification-recovery` / `cancel-qualification-recovery` | 許可された追加試射・再射・補射を別の記録単位で実行                           |
 | `apply-qualification-recovery` / `settle-qualification-recovery` | 復旧射の得点を反映、または記録済みシリーズの維持を確定                       |
 
+役員が許可した試射からの復帰に失敗した場合は、中断 ID を変えずに `resume-match` を再試行できます。25m で完了済みの開始指示を再受信しても、現在のプログラムの進行は止まりません。
+
 各コマンドの入力と、通常操作・例外操作の区別は [コマンド契約](../../saika-protocol/src/commands.ts) を参照してください。役員の判断記録だけで Lane を動かすことはできません。実行操作だけで結果の公式公表にもなりません。
 
 ## 時刻とタイマー
 
 開始操作は `timerStartAt` と `timerDurationSeconds` を使い、各端末が同じ終了予定時刻から残り時間を計算します。Director の開始時刻は既定で送信の3秒後です。開始時刻を過ぎて受信した場合は、経過分を差し引きます。これは受信遅延への対応であり、PC の時計を同期する機能ではありません。
+
+開始指示を受けてから開始時刻を待つ間に競技の購読を解除すると、その指示は取り消されます。受領の応答を送信中に解除し、同じ競技に再参加した場合も同様です。
 
 Director は `probe-clock` の往復から時計差と不確かさを検査します。既定の設定は次のとおりです。
 

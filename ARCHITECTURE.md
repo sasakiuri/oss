@@ -74,7 +74,8 @@ before the application's own teardown. `bindMainWindow` registers window control
 reaches another feature through its public interfaces or a service built in
 `composition/`, never through the other feature's `infra/`, and it reads or writes
 another feature's tables only through that feature's port. The session module owns
-the `shots` table and its row format (`SqliteShotTable`): qualification recovery stores
+the `shots` table and its row format (`SqliteShotTable`). `Shot` validates both new and
+restored shots, retaining the original ID on restore. Qualification recovery stores
 credited shots and realigns preserved originals through `ISessionShotStore`, and the
 session leaves out annulled originals by asking `IAnnulledShotReader`, which the
 recovery adjudications implement. The module that owns a stored form also maps it:
@@ -86,7 +87,10 @@ publishes it. A module defines the
 command and query tokens of the handlers it registers, with their input and output
 types, in `application/tokens.ts` and exports them from its `index.ts`; other modules,
 composition and startup import them from there. Module `index.ts` files export no
-`infra/` classes; composition imports them by path.
+`infra/` classes; composition imports them by path. Lane maps each event name to
+its payload in `EventMap`. The same names constrain both publishers and listeners.
+`LaneInterruptionRecord` carries the clock evidence through resume transitions.
+The service coordinates persistence, mode changes and notifications.
 
 In Director, command and query tokens carry their bus kind at compile time.
 Both buses dispatch by name through `DispatchBus`. Each has its own registry
@@ -375,7 +379,8 @@ reconnects them. `TargetProtocolRegistry` selects the session that the device's
 definition names, and every session delivers whole records with their arrival time.
 MT201 splits its text stream into lines; it drops a partial line after one second
 without data and discards unread data beyond 1 MiB. BPT-216 keeps only shot records,
-and RedDot also handles initialization, polling, and replies. A Kohto profile saved
+and RedDot also handles initialization, polling, and replies. RedDot timestamps
+a complete frame when structural validation begins, before acknowledging it. A Kohto profile saved
 without a device ID reads the MT201 line stream. `DataConversionService` passes each
 record to the adapter the definition names, which decodes its impact point, device
 score and mode (the session mode for devices that report none); the pipeline adds the
