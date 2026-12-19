@@ -1,0 +1,357 @@
+{
+  "document": {
+    "version": 1,
+    "id": "operator-one",
+    "name": "Control",
+    "secret": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "port": 0,
+    "generation": 2,
+    "controller": null,
+    "releasing": false,
+    "screens": [
+      {
+        "id": "screen-one",
+        "monitorId": "monitor-one",
+        "name": "North stand",
+        "revision": 1,
+        "view": "targets",
+        "selections": [
+          {
+            "sourceId": "lane-one",
+            "subjectId": "session-one",
+            "participantIds": [],
+            "follow": "lane",
+            "label": ""
+          }
+        ],
+        "standby": false,
+        "slots": 4,
+        "autoRotate": true,
+        "pageSeconds": 5,
+        "page": 0,
+        "zoom": 1,
+        "shotFilter": "all",
+        "recentShots": 5,
+        "autoStart": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "lane-one",
+        "endpoint": "http://127.0.0.1:51101",
+        "secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "catalog": {
+          "identity": {
+            "protocolVersion": 1,
+            "sourceId": "lane-one",
+            "bootId": "boot-one",
+            "kind": "lane",
+            "name": "Lane 1"
+          },
+          "subjects": [
+            {
+              "id": "session-one",
+              "label": "Session 1",
+              "eventCode": "AR60",
+              "competition": null,
+              "relay": null,
+              "availability": "available",
+              "reason": null
+            }
+          ]
+        }
+      }
+    ],
+    "sourceIdentities": [
+      {
+        "protocolVersion": 1,
+        "sourceId": "lane-one",
+        "bootId": "boot-one",
+        "kind": "lane",
+        "name": "Lane 1"
+      }
+    ],
+    "peers": [
+      {
+        "id": "display-one",
+        "endpoint": "http://127.0.0.1:51102",
+        "secret": "ppppppppppppppppppppppppppppppppppppppppppp",
+        "desired": [
+          {
+            "id": "screen-one",
+            "monitorId": "monitor-one",
+            "name": "North stand",
+            "revision": 2,
+            "view": "targets",
+            "selections": [
+              {
+                "sourceId": "lane-one",
+                "subjectId": "session-one",
+                "participantIds": [],
+                "follow": "lane",
+                "label": ""
+              }
+            ],
+            "standby": false,
+            "slots": 4,
+            "autoRotate": true,
+            "pageSeconds": 5,
+            "page": 0,
+            "zoom": 1,
+            "shotFilter": "all",
+            "recentShots": 5,
+            "autoStart": true
+          }
+        ]
+      }
+    ],
+    "snapshots": [
+      {
+        "snapshot": {
+          "protocolVersion": 1,
+          "sourceId": "lane-one",
+          "subjectId": "session-one",
+          "generation": "reset-one",
+          "revision": 1,
+          "capturedAt": 1780000000000,
+          "label": "Lane 1 · Air rifle",
+          "phase": "MATCH",
+          "finished": false,
+          "definition": {
+            "id": "AR60",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "eventCode": "AR60",
+            "name": "10m Air Rifle",
+            "scoring": "DECIMAL",
+            "target": {
+              "profileId": "issf-ar",
+              "unit": "mm",
+              "origin": "center",
+              "xDirection": "right",
+              "yDirection": "up",
+              "rings": [
+                {
+                  "score": 10,
+                  "diameter": 0.5
+                },
+                {
+                  "score": 1,
+                  "diameter": 45.5
+                }
+              ],
+              "blackDiameter": 30.5,
+              "outerDiameter": 80,
+              "shotDiameter": 4.5
+            },
+            "stages": [
+              {
+                "name": "Match",
+                "scored": true,
+                "seriesShots": [10, 10, 10, 10, 10, 10]
+              }
+            ]
+          },
+          "participants": [
+            {
+              "id": "athlete-one",
+              "laneId": "lane-one",
+              "laneName": "Lane 1",
+              "name": "Athlete 1",
+              "affiliation": null,
+              "assignmentRevision": "1",
+              "status": "Active",
+              "dataState": "live",
+              "total": 10.2,
+              "shotCount": 1,
+              "currentStage": 0,
+              "currentSeries": 0,
+              "mode": "match",
+              "series": [
+                {
+                  "stage": 0,
+                  "index": 0,
+                  "total": 10.2
+                }
+              ],
+              "shots": [
+                {
+                  "id": "shot-one",
+                  "sequence": 1,
+                  "x": 0.4,
+                  "y": 1.2,
+                  "score": 10.2,
+                  "mode": "match",
+                  "stage": 0,
+                  "series": 0,
+                  "recorded": true,
+                  "corrected": false
+                }
+              ],
+              "historyComplete": true,
+              "clock": null
+            }
+          ],
+          "clock": null,
+          "ranking": null
+        },
+        "state": "live",
+        "receivedAt": 1780000000001,
+        "error": null
+      }
+    ],
+    "loginStart": false
+  },
+  "display": {
+    "version": 1,
+    "id": "display-one",
+    "name": "Remote",
+    "secret": "ppppppppppppppppppppppppppppppppppppppppppp",
+    "port": 0,
+    "generation": 1,
+    "controller": {
+      "id": "operator-one",
+      "generation": 3
+    },
+    "releasing": false,
+    "screens": [],
+    "sources": [],
+    "sourceIdentities": [],
+    "peers": [],
+    "snapshots": [],
+    "loginStart": false
+  },
+  "apply": {
+    "controllerId": "operator-one",
+    "controllerGeneration": 3,
+    "config": {
+      "id": "screen-one",
+      "monitorId": "monitor-one",
+      "name": "North stand",
+      "revision": 2,
+      "view": "targets",
+      "selections": [
+        {
+          "sourceId": "lane-one",
+          "subjectId": "session-one",
+          "participantIds": [],
+          "follow": "lane",
+          "label": ""
+        }
+      ],
+      "standby": false,
+      "slots": 4,
+      "autoRotate": true,
+      "pageSeconds": 5,
+      "page": 0,
+      "zoom": 1,
+      "shotFilter": "all",
+      "recentShots": 5,
+      "autoStart": true
+    }
+  },
+  "frame": {
+    "controllerId": "operator-one",
+    "controllerGeneration": 3,
+    "sequence": 1,
+    "configs": [
+      {
+        "id": "screen-one",
+        "revision": 2
+      }
+    ],
+    "entries": [
+      {
+        "snapshot": {
+          "protocolVersion": 1,
+          "sourceId": "lane-one",
+          "subjectId": "session-one",
+          "generation": "reset-one",
+          "revision": 1,
+          "capturedAt": 1780000000000,
+          "label": "Lane 1 · Air rifle",
+          "phase": "MATCH",
+          "finished": false,
+          "definition": {
+            "id": "AR60",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "eventCode": "AR60",
+            "name": "10m Air Rifle",
+            "scoring": "DECIMAL",
+            "target": {
+              "profileId": "issf-ar",
+              "unit": "mm",
+              "origin": "center",
+              "xDirection": "right",
+              "yDirection": "up",
+              "rings": [
+                {
+                  "score": 10,
+                  "diameter": 0.5
+                },
+                {
+                  "score": 1,
+                  "diameter": 45.5
+                }
+              ],
+              "blackDiameter": 30.5,
+              "outerDiameter": 80,
+              "shotDiameter": 4.5
+            },
+            "stages": [
+              {
+                "name": "Match",
+                "scored": true,
+                "seriesShots": [10, 10, 10, 10, 10, 10]
+              }
+            ]
+          },
+          "participants": [
+            {
+              "id": "athlete-one",
+              "laneId": "lane-one",
+              "laneName": "Lane 1",
+              "name": "Athlete 1",
+              "affiliation": null,
+              "assignmentRevision": "1",
+              "status": "Active",
+              "dataState": "live",
+              "total": 10.2,
+              "shotCount": 1,
+              "currentStage": 0,
+              "currentSeries": 0,
+              "mode": "match",
+              "series": [
+                {
+                  "stage": 0,
+                  "index": 0,
+                  "total": 10.2
+                }
+              ],
+              "shots": [
+                {
+                  "id": "shot-one",
+                  "sequence": 1,
+                  "x": 0.4,
+                  "y": 1.2,
+                  "score": 10.2,
+                  "mode": "match",
+                  "stage": 0,
+                  "series": 0,
+                  "recorded": true,
+                  "corrected": false
+                }
+              ],
+              "historyComplete": true,
+              "clock": null
+            }
+          ],
+          "clock": null,
+          "ranking": null
+        },
+        "state": "live",
+        "receivedAt": 1780000000001,
+        "error": null
+      }
+    ]
+  }
+}
