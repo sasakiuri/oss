@@ -62,46 +62,49 @@ export class PeerController {
     const node = await this.request({ endpoint, secret }, 'GET', VISTA_DISPLAY_PATH.state);
     if (node.identity.kind !== 'display' || node.identity.sourceId === this.localId)
       throw new Error('Choose another Vista display PC');
-    this.assertControllerRole();
-    const registered = await this.request(
-      { endpoint, secret, id: node.identity.sourceId },
-      'POST',
-      VISTA_DISPLAY_PATH.register,
-      this.owner(),
-    );
-    try {
-      await this.state.transact((document) => {
-        this.assertControllerRole(document);
-        return {
-          ...document,
-          peers: [
-            ...document.peers.filter((peer) => peer.id !== node.identity.sourceId),
-            {
-              id: node.identity.sourceId,
-              endpoint,
-              secret,
-              desired:
-                document.peers.find((peer) => peer.id === node.identity.sourceId && peer.secret === secret)?.desired ??
-                node.screens.map((screen) => screen.config),
-            },
-          ],
-        };
+    // Pairing and delivery both replace the confirmed view for this display PC.
+    return this.queueFor(node.identity.sourceId).run(async () => {
+      this.assertControllerRole();
+      const registered = await this.request(
+        { endpoint, secret, id: node.identity.sourceId },
+        'POST',
+        VISTA_DISPLAY_PATH.register,
+        this.owner(),
+      );
+      try {
+        await this.state.transact((document) => {
+          this.assertControllerRole(document);
+          return {
+            ...document,
+            peers: [
+              ...document.peers.filter((peer) => peer.id !== node.identity.sourceId),
+              {
+                id: node.identity.sourceId,
+                endpoint,
+                secret,
+                desired:
+                  document.peers.find((peer) => peer.id === node.identity.sourceId && peer.secret === secret)
+                    ?.desired ?? node.screens.map((screen) => screen.config),
+              },
+            ],
+          };
+        });
+      } catch (error) {
+        if (!this.state.document.peers.some((peer) => peer.id === node.identity.sourceId))
+          throw new Error(
+            `${messageOf(error)} The display PC registered control, but pairing was not saved here. Revoke remote control on that display PC before retrying.`,
+            { cause: error },
+          );
+        throw error;
+      }
+      this.views.set(node.identity.sourceId, {
+        id: node.identity.sourceId,
+        endpoint,
+        node: registered,
+        error: null,
       });
-    } catch (error) {
-      if (!this.state.document.peers.some((peer) => peer.id === node.identity.sourceId))
-        throw new Error(
-          `${messageOf(error)} The display PC registered control, but pairing was not saved here. Revoke remote control on that display PC before retrying.`,
-          { cause: error },
-        );
-      throw error;
-    }
-    this.views.set(node.identity.sourceId, {
-      id: node.identity.sourceId,
-      endpoint,
-      node: registered,
-      error: null,
+      return registered.persistenceError;
     });
-    return registered.persistenceError;
   }
 
   /** Releases a display PC and returns its storage warning. */
