@@ -64,6 +64,43 @@ afterEach(() => {
 });
 
 describe('saved backup capture', () => {
+  it.each(['read', 'failure'] as const)(
+    'does not reopen the capture plan after shutdown during a pending %s',
+    async (outcome) => {
+      const { service, choose, captureSource } = create();
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      let started = false;
+      choose.mockResolvedValueOnce({
+        ...feed,
+        read: async () => {
+          started = true;
+          await pending;
+          if (outcome === 'failure') throw new Error('Feed closed');
+          return source;
+        },
+      });
+      const run = service.start(eventId, 1000, parser, { snapshotMode: 'COMPLETE_FILES', resumeOnStartup: true });
+      await Promise.resolve();
+      expect(started).toBe(true);
+      service.dispose();
+      expect(plans.find(eventId)?.enabled).toBe(true);
+      db.close();
+      finish();
+      await expect(run).resolves.toMatchObject({ state: 'STOPPED', canResume: true });
+      expect(captureSource).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+  it('allows the file chooser to return after shutdown without accessing the closed database', async () => {
+    const { service } = create();
+    const run = service.start(eventId, 1000);
+    service.dispose();
+    db.close();
+    await expect(run).resolves.toMatchObject({ state: 'STOPPED', runId: null });
+  });
   it('reopens the database and restores opted-in capture with its exact mapping and a fresh run', async () => {
     const first = create();
     const original = await first.service.start(eventId, 2000, parser, {
