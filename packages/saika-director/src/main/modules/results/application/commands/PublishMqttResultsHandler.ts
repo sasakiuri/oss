@@ -61,6 +61,7 @@ function hasSameResultData(existing: Result, candidate: Result): boolean {
   return (
     existing.eventId.value === candidate.eventId.value &&
     existing.participantId.value === candidate.participantId.value &&
+    (existing.sourceLaneId === null || existing.sourceLaneId === candidate.sourceLaneId) &&
     existing.playerName === candidate.playerName &&
     existing.affiliation === candidate.affiliation &&
     existing.totalScore === candidate.totalScore &&
