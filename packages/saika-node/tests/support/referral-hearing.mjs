@@ -11,6 +11,7 @@ import { officeCommands, officeDecisions } from './office-procedure.mjs';
 import { issuePanelRuling } from './panel-ruling.mjs';
 import {
   adoption,
+  appealFeeBundle,
   attestation,
   authorityPin,
   example,
@@ -180,7 +181,6 @@ export async function verifyReferralHearing({
   await register('ConfirmRuleManifest', { manifest, expectedManifestRevision: '0' }, manifest.manifestId, {
     verifierAttestations: [attestation(appointment, refs)],
   });
-  const originalEditionConfirmedAt = new Date().toISOString();
   const { buildProposal, draft, applyAndServe, serveDecision } = officeDecisions(
     node,
     { appointment, manifest },
@@ -520,24 +520,7 @@ export async function verifyReferralHearing({
   assert.deepEqual(pendingCase.scope, eventScope);
   saveGrants(registrar);
   const specialist = await registerSpecialist(register, policy, refs);
-  const newBundle = structuredClone(bundle);
-  newBundle.bundleId = randomUUID();
-  Object.assign(newBundle.appealPolicies[0], {
-    ordinaryAppealAllowed: true,
-    meritsAuthorityPolicyId: individual.policyId,
-    admissibilityAuthorityPolicyId: individual.policyId,
-  });
-  const appealFee = {
-    policyId: randomUUID(),
-    scope,
-    caseKind: 'APPEAL',
-    currency: 'EUR',
-    liabilityMinorUnits: '8500',
-    ruleRefs: [doc],
-    waiverRuleRefs: [],
-  };
-  newBundle.feePolicies = [appealFee];
-  newBundle.appealPolicies[0].feePolicyRef = appealFee.policyId;
+  const newBundle = appealFeeBundle(bundle, individual);
   newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
   newBundle.appealPolicies[1].standing = ['TEAM_REPRESENTATIVE'];
   const reportDeadline = {
@@ -884,11 +867,6 @@ export async function verifyReferralHearing({
     official: { ...official, caseIds: [primary] },
     decisions: [firstDecision, nextDecision],
     receivedNotice,
-    specialist,
-    buildProposal,
-    applyAndServe,
-    originalManifest: manifest,
-    originalEditionConfirmedAt,
     meetingContext: {
       register,
       registrar,

@@ -10,8 +10,22 @@ import { authorityPayloadDigest as digest } from '../../src/procedure-validation
 
 import { issueCertificate } from './certificates.mjs';
 
-export async function verifyExternalRuling({ dir, grant, call, send, saveGrants, command, approve, refs, handover }) {
-  const { register, registrar, appointment, routingPolicy } = handover.meetingContext;
+export async function verifyExternalRuling({
+  dir,
+  grant,
+  call,
+  send,
+  saveGrants,
+  command,
+  approve,
+  refs,
+  meetingContext,
+  originalEditionConfirmedAt,
+  originalManifest,
+  buildProposal,
+  applyAndServe,
+}) {
+  const { register, registrar, appointment, routingPolicy } = meetingContext;
   const { scope } = appointment;
   const caseId = randomUUID();
   const clerk = { ...grant, permission: 'case-clerk', personId: randomUUID() };
@@ -137,7 +151,7 @@ export async function verifyExternalRuling({ dir, grant, call, send, saveGrants,
       partySubmissionIds: [],
     }),
   );
-  const proposal = handover.buildProposal(caseId, routed, cut, routingPolicy, handover.originalManifest);
+  const proposal = buildProposal(caseId, routed, cut, routingPolicy, originalManifest);
   proposal.findings = 'The minute names the meet records office. The witness recalls a different destination.';
   proposal.reasoning =
     'The signed minute and the contemporaneous registry establish the destination and deciding officer. The witness could not identify another original.';
@@ -169,8 +183,8 @@ export async function verifyExternalRuling({ dir, grant, call, send, saveGrants,
     sourceRecorderPersonId: clerk.personId,
     verifierAppointment: pinOf(independent),
     policyRevision: routingPolicy.policyRevision,
-    decisionFrom: handover.originalEditionConfirmedAt,
-    decisionThrough: handover.originalEditionConfirmedAt,
+    decisionFrom: originalEditionConfirmedAt,
+    decisionThrough: originalEditionConfirmedAt,
     decidingAppointments: [pinOf(former)],
     consultedAppointments: [],
     applicableRuleEvidenceRefs: [mandates],
@@ -219,7 +233,7 @@ export async function verifyExternalRuling({ dir, grant, call, send, saveGrants,
   const auditPath = '/resources/external-verifications/' + cmd.commandId;
   const audit = ok(await reviewCall('GET', auditPath));
   assert.equal(audit.documentDigest, signed.digest);
-  assert.equal(audit.reviewingManifestDigest, digest(handover.meetingContext.manifest));
+  assert.equal(audit.reviewingManifestDigest, digest(meetingContext.manifest));
   assert.notEqual(audit.reviewingManifestDigest, decision.proposal.ruleManifestDigest);
   assert.equal(audit.verifiedByPrincipalId, reviewer.principalId);
   assert.deepEqual(audit.review, review);
@@ -232,6 +246,6 @@ export async function verifyExternalRuling({ dir, grant, call, send, saveGrants,
   const statusBefore = await read('decision-status', decision.decisionId);
   assert.equal(statusBefore.noticeState, 'PENDING');
   assert.equal(statusBefore.effectStatus, 'PENDING');
-  await handover.applyAndServe(caseId, decision, routed, official);
+  await applyAndServe(caseId, decision, routed, official);
   return { reviewer, auditPath, audit, decisionPath, decision };
 }
