@@ -41,27 +41,7 @@ jobs:
 
       - name: Verify tag matches Saika suite versions
         run: |
-          tag_version="${GITHUB_REF_NAME#v}"
-          lane_version=$(node -p "require('./packages/saika-lane/package.json').version")
-          director_version=$(node -p "require('./packages/saika-director/package.json').version")
-          docs_version=$(node -p "require('./packages/saika-docs/package.json').version")
-          vista_version=$(node -p "require('./packages/saika-vista/package.json').version")
-          if [ "$lane_version" != "$tag_version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match Saika Lane version $lane_version"
-            exit 1
-          fi
-          if [ "$director_version" != "$tag_version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match Saika Director version $director_version"
-            exit 1
-          fi
-          if [ "$vista_version" != "$tag_version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match Saika Vista version $vista_version"
-            exit 1
-          fi
-          if [ "$docs_version" != "$tag_version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match Saika Docs version $docs_version"
-            exit 1
-          fi
+          node scripts/saika-suite-version.mjs --tag "$GITHUB_REF_NAME"
         shell: bash
 
       - name: Rebuild better-sqlite3 for Node.js tests
