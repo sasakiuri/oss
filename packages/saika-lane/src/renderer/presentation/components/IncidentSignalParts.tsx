@@ -1,5 +1,28 @@
 // SPDX-License-Identifier: MIT
 import type { EstComplaintContextDto, QualificationMalfunctionSignalDto } from '@/shared/ipc/contracts';
+import { INCIDENT_MESSAGE_LIMIT } from '@/shared/ipc/contracts/mqtt.contract';
+
+export function IncidentMessage({
+  label,
+  message,
+  onChange,
+}: {
+  label: string;
+  message: string;
+  onChange: (message: string) => void;
+}) {
+  return (
+    <label className="block text-sm font-medium text-zinc-200">
+      {label}
+      <textarea
+        className="mt-1 min-h-24 w-full rounded border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+        maxLength={INCIDENT_MESSAGE_LIMIT}
+        value={message}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
+}
 
 /** Athlete and competition position the main process captured with an incident signal. */
 type IncidentContext = Pick<

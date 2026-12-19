@@ -4,20 +4,23 @@ import { findEstComplaintProcedure, missingShotComplaintGuidance } from '@sasaki
 import { CheckCircle2, MonitorX } from 'lucide-react';
 
 import type { DeclareEstComplaintInput } from '@/shared/ipc/contracts';
+import { mqttContract } from '@/shared/ipc/contracts/mqtt.contract';
 
 import { Button } from './common/Button';
 import { Modal } from './common/Modal';
 import type { IncidentReportDialogProps } from './IncidentReportDialogProps';
-import { IncidentSnapshot, StoredOnLaneNotice } from './IncidentSignalParts';
+import { IncidentSnapshot, IncidentMessage, StoredOnLaneNotice } from './IncidentSignalParts';
 import { useEstComplaintSignalControl } from './useEstComplaintSignalControl';
 
-const issues: Array<{ value: DeclareEstComplaintInput['issue']; label: string }> = [
-  { value: 'SHOT_VALUE', label: 'Displayed shot value' },
-  { value: 'SHOT_NOT_REGISTERED', label: 'Shot missing or unexpected zero' },
-  { value: 'TARGET_FAILURE', label: 'Target failure' },
-  { value: 'TARGET_MEDIA_ADVANCE', label: 'Paper or rubber strip advance' },
-  { value: 'OTHER', label: 'Other EST issue' },
-];
+const issueSchema = mqttContract.procedures.declareEstComplaint.input.shape.issue;
+const issueLabels: Record<DeclareEstComplaintInput['issue'], string> = {
+  SHOT_VALUE: 'Displayed shot value',
+  SHOT_NOT_REGISTERED: 'Shot missing or unexpected zero',
+  TARGET_FAILURE: 'Target failure',
+  TARGET_MEDIA_ADVANCE: 'Paper or rubber strip advance',
+  OTHER: 'Other EST issue',
+};
+const issues = issueSchema.options.map((value) => ({ value, label: issueLabels[value] }));
 
 export function EstComplaintSignalControl({ isOpen, onClose, onActiveChange }: IncidentReportDialogProps) {
   const {
@@ -95,7 +98,7 @@ export function EstComplaintSignalControl({ isOpen, onClose, onActiveChange }: I
             <select
               className="mt-1 w-full rounded border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
               value={issue}
-              onChange={(event) => setIssue(event.target.value as DeclareEstComplaintInput['issue'])}
+              onChange={(event) => setIssue(issueSchema.parse(event.target.value))}
             >
               {issues.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -104,15 +107,7 @@ export function EstComplaintSignalControl({ isOpen, onClose, onActiveChange }: I
               ))}
             </select>
           </label>
-          <label className="block text-sm font-medium text-zinc-200">
-            Observation (optional)
-            <textarea
-              className="mt-1 min-h-24 w-full rounded border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
-              maxLength={500}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-          </label>
+          <IncidentMessage label="Observation (optional)" message={message} onChange={setMessage} />
           <p className="text-sm text-zinc-300">
             This observation is not a Jury decision and does not change a score, stop firing, or alter the timer.
           </p>
