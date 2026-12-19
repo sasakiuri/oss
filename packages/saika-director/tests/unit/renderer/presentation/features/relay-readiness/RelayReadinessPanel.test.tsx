@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
@@ -50,6 +50,11 @@ describe('RelayReadinessPanel', () => {
       />,
     );
     expect(await screen.findByText(/START uses relay 1/)).toBeInTheDocument();
+    expect(
+      within(await screen.findByLabelText('Relay start checks'))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Advisory', 'Required', 'Disabled']);
     fireEvent.change(screen.getByLabelText('Relay start checks'), { target: { value: 'REQUIRED' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply start checks to relay 2' }));
     await waitFor(() =>
