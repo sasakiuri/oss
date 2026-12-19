@@ -121,6 +121,62 @@ describe('SqliteResultPublicationRepository', () => {
     );
   });
 
+  it.each([null, crypto.randomUUID()])(
+    'replays a revised posting, its ruling by %s and the official list',
+    (recorderActorId) => {
+      const repository = setup();
+      const minutes = (minute: number) => new Date(Date.UTC(2026, 7, 29, 1, minute));
+      const posting = { protestWindowMs: 600_000, officialName: 'Clerk' };
+      const revision = 'b'.repeat(64);
+      let journal = ResultPublication.empty('event-1', 'QUALIFICATION');
+      journal = journal.with(
+        journal.publishPreliminary({ ...posting, snapshotRevision: REVISION, postedAt: minutes(0) }),
+      );
+      journal = journal.with(journal.registerProtest({ protestReference: 'P-1', registeredAt: minutes(5) }));
+      journal = journal.with(
+        journal.resolveProtest({
+          protestReference: 'P-1',
+          resolution: 'Corrected',
+          officialName: 'Jury',
+          resolvedAt: minutes(6),
+        }),
+      );
+      const revised = journal.publishPreliminary({ ...posting, snapshotRevision: revision, postedAt: minutes(30) });
+      expect(revised.protestEndsAt).toBeNull();
+      journal = journal.with(revised);
+      const ruling = journal.recordDeadlineRuling({
+        preliminaryId: revised.id,
+        protestEndsAt: minutes(40),
+        recordedAt: minutes(31),
+        issuedBy: 'Jury President',
+        ruleReference: '6.16.4',
+        reason: 'Revised list posted',
+        evidenceReference: 'Ruling 1',
+        recordedBy: 'Clerk',
+        recorderActorId,
+      });
+      journal = journal.with(ruling!);
+      journal = journal.with(
+        journal.publishOfficial({
+          currentSnapshotRevision: revision,
+          approvalSnapshotRevision: revision,
+          approvalId: 'approval-1',
+          officialName: 'Jury',
+          publishedAt: minutes(40),
+        }),
+      );
+      journal.entries.forEach((entry, index) => repository.append(entry, String(index)));
+
+      const entries = repository.findByEvent('event-1', 'QUALIFICATION');
+      expect(entries).toStrictEqual(journal.entries);
+      expect(ResultPublication.reconstruct('event-1', 'QUALIFICATION', entries).stateAt(minutes(41))).toMatchObject({
+        status: 'OFFICIAL',
+        protestEndsAt: minutes(40),
+        approvalId: 'approval-1',
+      });
+    },
+  );
+
   it('commits only one of two different postings prepared from the same journal revision', () => {
     const repository = setup();
     const prepare = (scope: 'QUALIFICATION' | 'FINAL', snapshotRevision: string) =>
