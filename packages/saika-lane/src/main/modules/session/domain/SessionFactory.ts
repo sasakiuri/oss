@@ -12,6 +12,11 @@ import { Session } from './Session';
 import type { SessionStorageData } from './SessionStorageSchema';
 import { Shot } from './Shot';
 
+/** Stored totals remain part of the transfer format. Only the series layout is needed for restoration. */
+type SessionRestoreData = Omit<SessionStorageData, 'series'> & {
+  series: ReadonlyArray<Pick<SessionStorageData['series'][number], 'seriesNumber' | 'maxShots'>>;
+};
+
 export class SessionFactory {
   /** The stored form `fromStorageData` reads back. A field without a value is left undefined. */
   static toStorageData(session: Session): SessionStorageData {
@@ -47,18 +52,23 @@ export class SessionFactory {
     };
   }
 
-  static fromStorageData(data: SessionStorageData): Session {
+  static fromStorageData(data: SessionRestoreData): Session {
     const discipline = Discipline.fromValue(data.discipline);
 
     const mode = Mode.fromValue(data.mode);
 
-    // Recalculate series totals from match shots rather than stored totals.
+    const matchShots = new Map<number, SessionStorageData['allShots']>();
+    for (const shot of data.allShots) {
+      if (shot.mode !== 'MATCH') continue;
+      const shots = matchShots.get(shot.seriesNumber);
+      if (shots) shots.push(shot);
+      else matchShots.set(shot.seriesNumber, [shot]);
+    }
+
     const reconstructedSeries: Series[] = [];
     for (const seriesData of data.series) {
-      const seriesShots = data.allShots
-        .filter((shot) => shot.seriesNumber === seriesData.seriesNumber && shot.mode === 'MATCH')
-        .sort((a, b) => a.shotNumber - b.shotNumber);
-
+      const seriesShots = matchShots.get(seriesData.seriesNumber) ?? [];
+      seriesShots.sort((a, b) => a.shotNumber - b.shotNumber);
       let series = Series.create(seriesData.seriesNumber, seriesData.maxShots ?? 10);
       for (const shotData of seriesShots) {
         series = series.addScore(new Score(shotData.score));
@@ -67,8 +77,7 @@ export class SessionFactory {
     }
 
     if (reconstructedSeries.length === 0) {
-      const hasMatchShots = data.allShots.some((shot) => shot.mode === 'MATCH');
-      if (hasMatchShots) {
+      if (matchShots.size > 0) {
         throw ErrorCatalog.createError('INVALID_SESSION_STATE', {
           detail: 'Series is empty but match shots exist. Data may be corrupted.',
         });

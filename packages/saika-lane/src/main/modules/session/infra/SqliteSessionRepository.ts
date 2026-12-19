@@ -210,24 +210,12 @@ export class SqliteSessionRepository implements ISessionRepository {
   private reconstructSession(sessionRow: SessionRow): Session {
     const allShotsData = this.shots.readSession(sessionRow.id, this.annulledShots.annulledShotIds(sessionRow.id));
 
-    // Reconstruct series from shots where seriesNumber > 0 (Session invariant: sequential from 1)
-    const seriesMap = new Map<number, number>();
-    for (const shot of allShotsData) {
-      if (shot.seriesNumber > 0) {
-        const current = seriesMap.get(shot.seriesNumber) ?? 0;
-        seriesMap.set(shot.seriesNumber, current + shot.score);
-      }
-    }
-    // As a Session invariant, series must be sequential starting from 1.
-    // If series numbers start from 2 or higher (e.g., when sighting series 1 is empty),
-    // supplement with empty series to make them sequential.
-    const maxSeriesNumber = seriesMap.size > 0 ? Math.max(...seriesMap.keys()) : 0;
-    const series: Array<{ seriesNumber: number; totalScore: number }> = [];
-    for (let i = 1; i <= maxSeriesNumber; i++) {
-      series.push({ seriesNumber: i, totalScore: seriesMap.get(i) ?? 0 });
-    }
+    // Even an empty series must be present between 1 and the last recorded series.
+    let lastSeries = 0;
+    for (const shot of allShotsData) if (shot.seriesNumber > lastSeries) lastSeries = shot.seriesNumber;
+    const series = Array.from({ length: lastSeries }, (_, index) => ({ seriesNumber: index + 1 }));
 
-    const storageData: SessionStorageData = {
+    return SessionFactory.fromStorageData({
       id: sessionRow.id,
       discipline: sessionRow.discipline,
       mode: sessionRow.mode,
@@ -237,8 +225,6 @@ export class SqliteSessionRepository implements ISessionRepository {
       finishedAt: sessionRow.finishedAt,
       scoringMode:
         sessionRow.scoringMode === 'RING' || sessionRow.scoringMode === 'DECIMAL' ? sessionRow.scoringMode : 'DECIMAL',
-    };
-
-    return SessionFactory.fromStorageData(storageData);
+    });
   }
 }
