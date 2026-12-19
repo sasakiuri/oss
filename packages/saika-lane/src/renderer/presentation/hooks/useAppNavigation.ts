@@ -41,13 +41,13 @@ export function useAppNavigation() {
     const minimum = new Promise<void>((resolve) => {
       splashTimer = setTimeout(resolve, attempt === 0 ? 2000 : 0);
     });
-    const hydrate = async (state: StartupStateDto, requery = false) => {
+    const hydrate = async (state: StartupStateDto) => {
       if (state.status !== 'READY' || !state.competitionId || !state.sessionId) return;
       const [competition, history] = await Promise.all([
         competitionService.getCompetitionState({ competitionId: state.competitionId }),
         sessionService.getShotHistory({ sessionId: state.sessionId }),
       ]);
-      if (cancelled || (dirty && !requery)) return;
+      if (cancelled || dirty) return;
       useSessionStore.getState().restore({
         sessionId: state.sessionId,
         discipline: history.discipline,
@@ -60,24 +60,26 @@ export function useAppNavigation() {
     };
     void (async () => {
       let state: StartupStateDto;
-      try {
-        state = await (attempt === 0 ? startupService.getStartupState() : startupService.retryStartup());
-        await hydrate(state);
-        if (dirty) {
-          dirty = false;
-          state = await startupService.getStartupState();
-          await hydrate(state, true);
+      let retryRequested = attempt !== 0;
+      // A notification can invalidate any read, including a retry or a failed history query.
+      do {
+        dirty = false;
+        try {
+          state = await (retryRequested ? startupService.retryStartup() : startupService.getStartupState());
+          if (cancelled) return;
+          await hydrate(state);
+        } catch (error) {
+          state = {
+            status: 'ERROR',
+            error: errorMessage(error),
+            competitionId: null,
+            sessionId: null,
+            currentSeriesStartIndex: 0,
+            canFinish: false,
+          };
         }
-      } catch (error) {
-        state = {
-          status: 'ERROR',
-          error: errorMessage(error),
-          competitionId: null,
-          sessionId: null,
-          currentSeriesStartIndex: 0,
-          canFinish: false,
-        };
-      }
+        retryRequested = false;
+      } while (dirty && !cancelled);
       await minimum;
       if (!cancelled) {
         setView(state.status === 'READY' ? { screen: 'main' } : { screen: 'recovery', startup: state });
