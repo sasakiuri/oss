@@ -6,12 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolvePostingProcedure } from '../../rule-manifest.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { requireValue as requireFact, resourceRef, validateRecord } from '../../wire.mjs';
 import { utcInstantKey } from '../cases/utc-instant.mjs';
-
-function requireFact(condition, code, status = 409) {
-  if (!condition) throw new ApiError(status, code);
-}
 
 // Preserve the fractional precision of the observed UTC instant when adding whole seconds.
 export function postingDeadline(fact, deadline) {
