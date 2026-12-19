@@ -1,19 +1,15 @@
+import type { QualificationRecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type { QualificationRecoveryFiringAuthorizationPayload } from '@sasakiuri/saika-protocol/QualificationRecovery';
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 
 import type { QualificationRecoveryCommandResult } from './QualificationRecoveryExecution';
 
-export interface StartQualificationRecoveryTransportInput {
+export interface StartQualificationRecoveryTransportInput extends QualificationRecoveryPosition {
   readonly competitionId: string;
   readonly laneId: string;
   readonly runId: string;
   readonly decisionId: string;
   readonly interruptionId: string;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-  readonly expectedRecordedShots: number;
   readonly authorization: QualificationRecoveryFiringAuthorizationPayload;
   readonly officialName: string;
   readonly decisionRuleReference: string;

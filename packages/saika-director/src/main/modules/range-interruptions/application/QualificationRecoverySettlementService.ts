@@ -1,3 +1,5 @@
+import { positionAtInterruption } from '../domain/QualificationTimedTargetInterruptionContext';
+import { recoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type { IQualificationRecoveryExecutionRepository } from '../domain/IQualificationRecoveryExecutionRepository';
 import type { IQualificationRecoverySettlementRepository } from '../domain/IQualificationRecoverySettlementRepository';
 import type { IQualificationRecoverySettlementTransport } from '../domain/IQualificationRecoverySettlementTransport';
@@ -65,12 +67,9 @@ export class QualificationRecoverySettlementService {
     if (context.recordedShots !== context.seriesShotLimit) {
       throw new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded');
     }
-    requireQualificationSighting(
-      decision,
-      this.executionRepository.findByCaseIds([input.caseId]).get(input.caseId) ?? [],
-      this.now(),
-    );
-    const unsafeExecution = (this.executionRepository.findByCaseIds([input.caseId]).get(input.caseId) ?? []).find(
+    const executions = this.executionRepository.findByCaseIds([input.caseId]).get(input.caseId) ?? [];
+    requireQualificationSighting(decision, executions, this.now());
+    const unsafeExecution = executions.find(
       (execution) => execution.decisionId === decision.id && blocksDecisionSupersession(execution),
     );
     if (unsafeExecution) {
@@ -99,11 +98,7 @@ export class QualificationRecoverySettlementService {
             competitionId: input.competitionId,
             laneId: interruption.laneId,
             treatment: 'KEEP_RECORDED_SERIES',
-            stageIndex: context.stageIndex,
-            seriesIndex: context.seriesIndex,
-            expectedMatchProgramId: context.timedTargetProgramId,
-            expectedSeriesShotLimit: context.seriesShotLimit,
-            expectedRecordedShots: context.recordedShots,
+            ...positionAtInterruption(context),
             decisionOfficialName: decision.officialName,
             decisionRuleReference: decision.ruleReference,
             decidedAt: decision.decidedAt,
@@ -165,11 +160,7 @@ function toTransportInput(request: QualificationRecoverySettlementRequest) {
     laneId: request.laneId,
     decisionId: request.decisionId,
     interruptionId: request.caseId,
-    stageIndex: request.stageIndex,
-    seriesIndex: request.seriesIndex,
-    expectedMatchProgramId: request.expectedMatchProgramId,
-    expectedSeriesShotLimit: request.expectedSeriesShotLimit,
-    expectedRecordedShots: request.expectedRecordedShots,
+    ...recoveryPosition(request),
     treatment: request.treatment,
     decisionOfficialName: request.decisionOfficialName,
     decisionRuleReference: request.decisionRuleReference,

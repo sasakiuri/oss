@@ -101,15 +101,18 @@ export class SqliteQualificationRecoverySettlementRepository implements IQualifi
   }
 
   findByCaseIds(caseIds: readonly string[]): Map<string, QualificationRecoverySettlementRecord[]> {
-    return selectGroupedBy(
+    const parents = selectGroupedBy(
       this.db,
       caseIds,
       (placeholders) =>
         `SELECT * FROM qualification_recovery_settlement_requests
          WHERE case_id IN (${placeholders}) ORDER BY requested_at, rowid`,
       (row: RequestRow) => row.case_id,
-      (row) => this.toRecord(row),
+      (row) => row,
     );
+    const rows = [...parents.values()].flat();
+    const events = this.eventsFor(rows.map((row) => row.settlement_id));
+    return new Map([...parents].map(([id, group]) => [id, group.map((row) => this.toRecord(row, events))]));
   }
 
   private findRequestByDecisionId(decisionId: string): QualificationRecoverySettlementRequest | null {
@@ -119,14 +122,21 @@ export class SqliteQualificationRecoverySettlementRepository implements IQualifi
     return row ? toRequest(row) : null;
   }
 
-  private toRecord(row: RequestRow): QualificationRecoverySettlementRecord {
-    const events = this.db
-      .prepare(
-        `SELECT * FROM qualification_recovery_settlement_events
-         WHERE settlement_id = ? ORDER BY recorded_at, rowid`,
-      )
-      .all(row.settlement_id) as EventRow[];
-    return createQualificationRecoverySettlementRecord(toRequest(row), events.map(toEvent));
+  private eventsFor(ids: readonly string[]) {
+    return selectGroupedBy(
+      this.db,
+      ids,
+      (placeholders) =>
+        `SELECT * FROM qualification_recovery_settlement_events WHERE settlement_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (row: EventRow) => row.settlement_id,
+      toEvent,
+    );
+  }
+  private toRecord(
+    row: RequestRow,
+    events = this.eventsFor([row.settlement_id]),
+  ): QualificationRecoverySettlementRecord {
+    return createQualificationRecoverySettlementRecord(toRequest(row), events.get(row.settlement_id) ?? []);
   }
 }
 
