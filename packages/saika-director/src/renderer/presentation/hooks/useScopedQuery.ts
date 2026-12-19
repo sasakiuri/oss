@@ -76,7 +76,7 @@ export interface ScopedQuery<T> {
    * Stores data that a command returned or read as the newest response: requests in flight become stale, so an older
    * response cannot replace it, and `loading` ends. Ignored once the visit that rendered it ended.
    */
-  readonly setNewest: (data: T) => void;
+  readonly setNewest: (data: SetStateAction<T | null>) => void;
   readonly visit: ScopeVisit;
 }
 
@@ -197,7 +197,7 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
   );
 
   const setNewest = useCallback(
-    (newest: T) => {
+    (newest: SetStateAction<T | null>) => {
       if (!visit.active) return;
       visit.invalidate();
       setData(newest);
