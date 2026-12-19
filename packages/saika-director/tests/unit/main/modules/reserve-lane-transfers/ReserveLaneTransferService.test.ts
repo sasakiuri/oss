@@ -166,6 +166,63 @@ describe('ReserveLaneTransferService', () => {
     expect(() => f.db.exec('DELETE FROM reserve_lane_transfer_events')).toThrow(/append-only/);
   });
 
+  it.each(['wrong transfer', 'missing detail', 'bad duration', 'changed on parsing', 'missing envelope'])(
+    'isolates a corrupt resume grant (%s) without changing the journal or sending a command',
+    async (failure) => {
+      const f = fixture();
+      await f.service.prepare(request);
+      await f.service.complete({ id: request.id, expectedDigest: bundle.digest, confirmed: true });
+      const other = { ...request, id: crypto.randomUUID() };
+      f.repository.create(other);
+      const grant = {
+        id: crypto.randomUUID(),
+        transferId: request.id,
+        officialName: 'Jury',
+        statement: 'IR 2',
+        remainingSeconds: 60,
+        unlimitedSightingShots: true,
+      };
+      const otherGrant = { ...grant, id: crypto.randomUUID(), transferId: other.id };
+      const recordedAt = new Date().toISOString();
+      const operation = 'RESUME_AUTHORIZED';
+      const details: Record<string, unknown> = {
+        'wrong transfer': otherGrant,
+        'bad duration': { ...grant, remainingSeconds: 0 },
+        'changed on parsing': { ...grant, officialName: ' Jury ' },
+      };
+      const id = crypto.randomUUID();
+      const raw = JSON.stringify(
+        failure === 'missing envelope'
+          ? null
+          : { id, transferId: request.id, recordedAt, operation, detail: details[failure] },
+      );
+      f.db
+        .prepare(
+          'INSERT INTO reserve_lane_transfer_events (id, transfer_id, operation, entry_json) VALUES (?, ?, ?, ?)',
+        )
+        .run(id, request.id, operation, raw);
+      f.repository.append({ id: crypto.randomUUID(), transferId: other.id, recordedAt, operation, detail: otherGrant });
+      expect(f.service.workspace(request.competitionId)).toMatchObject([
+        { request, recordedGrant: null },
+        { request: other, recordedGrant: otherGrant },
+      ]);
+      await expect(f.service.resume(grant)).rejects.toThrow(/invalid recorded resume grant/i);
+      f.repository.append({
+        id: crypto.randomUUID(),
+        transferId: request.id,
+        recordedAt,
+        operation: 'RESUMED',
+        detail: null,
+      });
+      await expect(f.service.resumeMatch(request.id)).rejects.toThrow(/invalid recorded resume grant/i);
+      expect(f.transport.resume).not.toHaveBeenCalled();
+      expect(f.transport.resumeMatch).not.toHaveBeenCalled();
+      expect(f.db.prepare('SELECT entry_json FROM reserve_lane_transfer_events WHERE id = ?').get(id)).toEqual({
+        entry_json: raw,
+      });
+    },
+  );
+
   it('requires snapshot confirmation and permits cancellation before source retirement is attempted', async () => {
     const f = fixture();
     await f.service.prepare(request);

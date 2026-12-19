@@ -17,11 +17,31 @@ import {
   type BundleOperation,
   type ResumeOperation,
 } from '../domain/IReserveTransferRepository';
-import type {
-  ReserveTransferGrant,
-  ReserveTransferWorkspaceDto,
+import {
+  reserveTransferGrantSchema,
+  type ReserveTransferGrant,
+  type ReserveTransferWorkspaceDto,
 } from '@/shared/ipc/contracts/reserveLaneTransfers.contract';
 import type { IReserveTransferTransport } from '../domain/IReserveTransferTransport';
+
+function recordedGrant(entries: readonly ReserveTransferEntry[], transferId: string) {
+  const saved = entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED');
+  if (!saved) return undefined;
+  const parsed = reserveTransferGrantSchema.safeParse(saved.detail);
+  if (
+    !parsed.success ||
+    parsed.data.transferId !== transferId ||
+    canonicalJson(parsed.data) !== canonicalJson(saved.detail)
+  )
+    return null;
+  return parsed.data;
+}
+
+function checkedGrant(entries: readonly ReserveTransferEntry[], transferId: string) {
+  const grant = recordedGrant(entries, transferId);
+  if (grant === null) throw new Error('Invalid recorded resume grant for this transfer');
+  return grant;
+}
 
 /** A durable sequence of independently acknowledged operations, never a distributed transaction. */
 export class ReserveLaneTransferService {
@@ -40,7 +60,7 @@ export class ReserveLaneTransferService {
         request,
         bundle: bundle ? { summary: bundle.summary, digest: bundle.digest } : null,
         operations: entries.map(({ operation }) => operation),
-        recordedGrant: entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED')?.detail,
+        recordedGrant: recordedGrant(entries, request.id),
       };
     });
   }
@@ -120,8 +140,8 @@ export class ReserveLaneTransferService {
         grant.remainingSeconds <= 0
       )
         throw new Error('Record a valid official resume grant');
-      const saved = entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED');
-      if (saved && canonicalJson(saved.detail) !== canonicalJson(grant))
+      const saved = checkedGrant(entries, grant.transferId);
+      if (saved && canonicalJson(saved) !== canonicalJson(grant))
         throw new Error('Retry the recorded resume grant without changing it');
       if (!saved) this.append(grant.transferId, { operation: 'RESUME_AUTHORIZED', detail: grant });
       await this.step(grant.transferId, 'RESUMED', () =>
@@ -140,6 +160,7 @@ export class ReserveLaneTransferService {
       const bundle = this.requireBundle(entries);
       if (!entries.some((entry) => entry.operation === 'RESUMED'))
         throw new Error('Apply the saved resume grant first');
+      checkedGrant(entries, id);
       await this.step(id, 'MATCH_RESUMED', () =>
         this.transport.resumeMatch({
           competitionId: bundle.request.competitionId,

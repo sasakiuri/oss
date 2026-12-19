@@ -7,7 +7,7 @@ import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/Reser
 import type {
   IReserveTransferRepository,
   ReserveTransferEntry,
-  TransferRecord,
+  NewTransferEntry,
 } from '../domain/IReserveTransferRepository';
 
 export class SqliteReserveTransferRepository implements IReserveTransferRepository {
@@ -33,15 +33,23 @@ export class SqliteReserveTransferRepository implements IReserveTransferReposito
       this.db,
       ids,
       (keys) =>
-        `SELECT transfer_id,entry_json FROM reserve_lane_transfer_events WHERE transfer_id IN (${keys}) ORDER BY rowid`,
-      (row: { transfer_id: string; entry_json: string }) => row.transfer_id,
-      (row) => JSON.parse(row.entry_json) as ReserveTransferEntry,
+        `SELECT transfer_id,operation,entry_json FROM reserve_lane_transfer_events WHERE transfer_id IN (${keys}) ORDER BY rowid`,
+      (row: { transfer_id: string; operation: string; entry_json: string }) => row.transfer_id,
+      (row): ReserveTransferEntry => {
+        const entry = JSON.parse(row.entry_json) as ReserveTransferEntry & { transferId: string };
+        // A damaged envelope must not hide an authorization or associate it with another transfer.
+        if (row.operation === 'RESUME_AUTHORIZED' || entry?.operation === 'RESUME_AUTHORIZED') {
+          if (entry?.operation !== row.operation || entry?.transferId !== row.transfer_id)
+            return { operation: 'RESUME_AUTHORIZED', detail: null };
+        }
+        return entry;
+      },
     );
   }
   entries(id: string): ReserveTransferEntry[] {
     return this.entriesByTransfer([id]).get(id) ?? [];
   }
-  append(entry: ReserveTransferEntry & TransferRecord) {
+  append(entry: NewTransferEntry) {
     this.db
       .prepare('INSERT INTO reserve_lane_transfer_events (id, transfer_id, operation, entry_json) VALUES (?, ?, ?, ?)')
       .run(entry.id, entry.transferId, entry.operation, JSON.stringify(entry));

@@ -207,6 +207,22 @@ describe('ReserveLaneTransferPanel', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^Transfer failed$/));
   });
 
+  it('blocks a damaged grant only on its own transfer', async () => {
+    const operations = ['TARGET_ACTIVE', 'RESUME_AUTHORIZED'];
+    workspace.mockResolvedValue(
+      ok([
+        { request: { ...request, id: 'damaged' }, operations, recordedGrant: null, bundle },
+        { request, operations, recordedGrant: grant, bundle },
+      ]),
+    );
+    resume.mockResolvedValue({ success: true });
+    renderOpen();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/invalid recorded resume grant/i);
+    identifyOfficial();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply or retry recorded resume grant' }));
+    await waitFor(() => expect(resume).toHaveBeenCalledExactlyOnceWith(grant));
+  });
+
   it('shows a failed resume as the response message', async () => {
     workspace.mockResolvedValue(
       ok([
