@@ -1,5 +1,9 @@
 {
   "$comment": "Saika suite applications in release order, read by the release scripts. scripts/saika-suite.test.mjs checks it against .changeset/config.json, package.json and electron-builder.json.",
+  "mqttCredentialFiles": {
+    "laneClient": "packages/saika-lane/src/main/modules/mqtt/infra/MqttClientService.ts",
+    "directorSchema": "packages/saika-director/src/shared/config/AppConfigSchema.ts"
+  },
   "applications": [
     {
       "workspace": "@sasakiuri/saika-lane",

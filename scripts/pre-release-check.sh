@@ -568,21 +568,23 @@ check_mqtt_credential_leak() {
   [[ "$CHECK_STATUS" != "FAIL" ]] || return 0
 
   # Check if MQTT connection code strips/validates userinfo from URLs
-  local mqtt_service="packages/saika-lane/src/main/modules/mqtt/infra/MqttClientService.ts"
-  if [[ -f "$mqtt_service" ]]; then
-    if ! grep -qE '(sanitize|mask|strip|redact|userinfo|credential)' "$mqtt_service" 2>/dev/null; then
-      echo "MqttClientService.ts does not appear to sanitize credentials from broker URLs"
-      echo "URLs with userinfo (mqtt://user:pass@host) may leak to logs and UI"
-      CHECK_STATUS="WARN"
-    fi
-  fi
-
-  local director_schema="packages/saika-director/src/shared/config/AppConfigSchema.ts"
-  if [[ -f "$director_schema" ]]; then
-    if ! grep -qE '(url\.username|url\.password|Credentials must not)' "$director_schema" 2>/dev/null; then
-      echo "Saika Director MQTT URL schema does not appear to reject embedded credentials"
-      CHECK_STATUS="WARN"
-    fi
+  local warnings
+  if ! warnings=$(node - <<'NODE'
+const { readFileSync } = require('node:fs');
+const { laneClient, directorSchema } = require('./scripts/saika-suite.json').mqttCredentialFiles;
+if (!/(sanitize|mask|strip|redact|userinfo|credential)/.test(readFileSync(laneClient, 'utf8'))) {
+  console.log('MqttClientService.ts does not appear to sanitize credentials from broker URLs');
+  console.log('URLs with userinfo (mqtt://user:pass@host) may leak to logs and UI');
+}
+if (!/(url\.username|url\.password|Credentials must not)/.test(readFileSync(directorSchema, 'utf8'))) {
+  console.log('Saika Director MQTT URL schema does not appear to reject embedded credentials');
+}
+NODE
+  ); then
+    CHECK_STATUS="FAIL"
+  elif [[ -n "$warnings" ]]; then
+    echo "$warnings"
+    CHECK_STATUS="WARN"
   fi
 }
 
