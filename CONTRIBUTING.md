@@ -362,7 +362,10 @@ Common additions touch a fixed set of places:
   Never edit a published migration. A new table needs a section in the competition
   evidence catalog (`operational-archives/infra/evidenceSectionQueries.ts`) or an entry
   with its reason in `tablesOutsideEvidence`; `evidenceSectionQueries.test.ts` fails
-  until it has one.
+  until it has one. For a table with both `event_id` and either `competition_id` or
+  `source_competition_id`, also decide whether it selects related competition records.
+  Add it to `competitionSources` or to the test's exclusions and check the selected
+  records against the evidence format.
 - **Lane migration**: add the next numbered file under
   `src/main/shared-infra/sqlite/migrations/` and register it in `index.ts`. It may
   import only `./Migration`, Node.js built-ins by their `node:` specifier, `zod` and
