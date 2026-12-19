@@ -13,7 +13,6 @@ const custom: TargetDeviceDto = {
   manufacturer: 'CUSTOM',
   displayName: 'Custom',
   baudRate: 9600,
-  supportedDisciplines: ['AIR_RIFLE_10M', 'RIFLE_300M', 'PISTOL_50M'],
 };
 
 describe('useDeviceList', () => {
@@ -43,7 +42,6 @@ describe('useDeviceList', () => {
           manufacturer: 'KOHTO',
           displayName: 'MT201',
           baudRate: 9600,
-          supportedDisciplines: ['BEAM_RIFLE_10M'],
         },
       ],
     });
@@ -74,9 +72,8 @@ describe('useDeviceList', () => {
       manufacturer: 'KOHTO',
       displayName: 'MT201',
       baudRate: 9600,
-      supportedDisciplines: ['AIR_RIFLE_10M'],
     };
-    const unsupported: TargetDeviceDto = { ...mt201, id: 'CUSTOM1', supportedDisciplines: [] };
+    const unsupported: TargetDeviceDto = { ...mt201, id: 'CUSTOM1' };
 
     async function listed(devices: TargetDeviceDto[], manufacturer: TargetManufacturer = 'KOHTO') {
       vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({ devices });
@@ -105,7 +102,7 @@ describe('useDeviceList', () => {
       expect(useSessionStore.getState().discipline).toBe(discipline);
     });
 
-    it('keeps the discipline for a device without supported disciplines', async () => {
+    it('leaves a missing session discipline unset when choosing a device', async () => {
       const result = await listed([mt201, unsupported]);
 
       act(() => result.current.selectDevice('CUSTOM1'));

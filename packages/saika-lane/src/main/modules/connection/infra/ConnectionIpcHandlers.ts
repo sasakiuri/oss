@@ -62,7 +62,6 @@ export function createConnectionIpcHandlers(deps: ConnectionIpcHandlersDeps): In
           manufacturer: device.manufacturer,
           displayName: device.displayName,
           baudRate: device.serialConfig.baudRate,
-          supportedDisciplines: [...device.supportedDisciplines],
         })),
       };
     },

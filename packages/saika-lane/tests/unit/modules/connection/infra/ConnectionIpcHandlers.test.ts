@@ -161,12 +161,13 @@ describe('ConnectionIpcHandlers', () => {
   });
 
   describe('getDevicesByManufacturer handler', () => {
-    it('keeps device order and returns independent discipline lists', async () => {
+    it('keeps device order and returns independent device lists', async () => {
       const handlers = createConnectionIpcHandlers(deps);
       const first = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
       const next = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
       expect(first.devices.map((device) => device.id)).toEqual(['MT201', 'BPT216', 'BPT216_RS232']);
-      expect(first.devices[0]!.supportedDisciplines).not.toBe(next.devices[0]!.supportedDisciplines);
+      expect(first.devices).not.toBe(next.devices);
+      expect(first.devices[0]).not.toBe(next.devices[0]);
       expect(next.devices).toEqual(first.devices);
     });
     it('should return devices for KOHTO manufacturer', async () => {
@@ -179,7 +180,7 @@ describe('ConnectionIpcHandlers', () => {
       expect(result.devices[0]).toHaveProperty('manufacturer');
       expect(result.devices[0]).toHaveProperty('displayName');
       expect(result.devices[0]).toHaveProperty('baudRate');
-      expect(result.devices[0]).toHaveProperty('supportedDisciplines');
+      expect(result.devices[0]).not.toHaveProperty('supportedDisciplines');
     });
 
     it('should return devices with correct manufacturer field', async () => {
@@ -193,57 +194,37 @@ describe('ConnectionIpcHandlers', () => {
 
     it('should expose separate BPT-216 connection profiles for Beam Pistol', async () => {
       const handlers = createConnectionIpcHandlers(deps);
-      const result = (await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' })) as {
-        devices: Array<{
-          id: string;
-          manufacturer: string;
-          displayName: string;
-          baudRate: number;
-          supportedDisciplines: string[];
-        }>;
-      };
+      const result = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
 
       expect(result.devices).toContainEqual({
         id: 'BPT216',
         manufacturer: 'KOHTO',
         displayName: 'Kohto Electronics BPT-216 (BP-217 I/F)',
         baudRate: 115200,
-        supportedDisciplines: ['BEAM_PISTOL_10M'],
       });
       expect(result.devices).toContainEqual({
         id: 'BPT216_RS232',
         manufacturer: 'KOHTO',
         displayName: 'Kohto Electronics BPT-216 (RS-232C)',
         baudRate: 9600,
-        supportedDisciplines: ['BEAM_PISTOL_10M'],
       });
     });
 
     it('should expose the RedDot rifle and pistol profiles for DISAG', async () => {
       const handlers = createConnectionIpcHandlers(deps);
-      const result = (await handlers.getDevicesByManufacturer({ manufacturer: 'DISAG' })) as {
-        devices: Array<{
-          id: string;
-          manufacturer: string;
-          displayName: string;
-          baudRate: number;
-          supportedDisciplines: string[];
-        }>;
-      };
+      const result = await handlers.getDevicesByManufacturer({ manufacturer: 'DISAG' });
 
       expect(result.devices).toContainEqual({
         id: 'DISAG_KT_RDT_ZIE_1_RIFLE',
         manufacturer: 'DISAG',
         displayName: 'DISAG RedDot Rifle',
         baudRate: 9600,
-        supportedDisciplines: ['AIR_RIFLE_10M'],
       });
       expect(result.devices).toContainEqual({
         id: 'DISAG_KT_RDT_ZIE_1_PISTOL',
         manufacturer: 'DISAG',
         displayName: 'DISAG RedDot Pistol',
         baudRate: 9600,
-        supportedDisciplines: ['AIR_PISTOL_10M'],
       });
       expect(result.devices.map((device) => device.id)).toEqual([
         'DISAG_KT_RDT_ZIE_1_RIFLE',
@@ -266,15 +247,12 @@ describe('ConnectionIpcHandlers', () => {
       await expect(handlers.getDevicesByManufacturer({ manufacturer: 'INVALID' as 'KOHTO' })).rejects.toThrow();
     });
 
-    it('should return supportedDisciplines as string arrays', async () => {
+    it('returns only the four fields needed to select and connect a device', async () => {
       const handlers = createConnectionIpcHandlers(deps);
-      const result = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
-
-      for (const device of result.devices) {
-        expect(device.supportedDisciplines).toBeInstanceOf(Array);
-        for (const discipline of device.supportedDisciplines) {
-          expect(typeof discipline).toBe('string');
-        }
+      for (const manufacturer of ['KOHTO', 'DISAG'] as const) {
+        const result = await handlers.getDevicesByManufacturer({ manufacturer });
+        for (const device of result.devices)
+          expect(Object.keys(device).sort()).toEqual(['baudRate', 'displayName', 'id', 'manufacturer']);
       }
     });
   });

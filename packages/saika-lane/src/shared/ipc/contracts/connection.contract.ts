@@ -9,7 +9,7 @@ import {
 } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
-import { DisciplineSchema, TargetManufacturerSchema } from '../schemas/common';
+import { TargetManufacturerSchema } from '../schemas/common';
 
 // ============================================================
 // Shared enums / literals
@@ -66,7 +66,6 @@ const TargetDeviceDtoSchema = z.object({
   manufacturer: TargetManufacturerSchema,
   displayName: z.string(),
   baudRate: z.number(),
-  supportedDisciplines: z.array(DisciplineSchema),
 });
 
 const GetDevicesByManufacturerDtoSchema = z.object({
