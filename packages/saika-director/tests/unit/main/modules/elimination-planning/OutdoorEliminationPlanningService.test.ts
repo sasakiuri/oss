@@ -114,6 +114,16 @@ describe('OutdoorEliminationPlanningService', () => {
     expect(service.list(eventId)).toEqual([result]);
   });
 
+  it('compares every plan with the current assignments and keeps ledger entries with their own plan', () => {
+    expect(service.list(eventId)).toEqual([]);
+    const input = { eventId, usableFiringPoints: 12, createdBy: 'RTS A' };
+    const first = service.create(input);
+    assignAll(database, eventId, 7);
+    const next = service.create(input);
+    const approved = service.approve({ planId: next.id, officialName: 'TD A', statement: 'Reviewed' });
+    expect(service.list(eventId)).toEqual([{ ...first, stale: true }, approved]);
+  });
+
   it('marks an immutable plan stale when the start-list source changes', () => {
     assignAll(database, eventId, 7);
     const plan = service.create({ eventId, usableFiringPoints: 12, createdBy: 'RTS A' });
