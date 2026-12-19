@@ -2,9 +2,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/TimedTargetStatePublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 const competitionId = '22222222-2222-4222-8222-222222222222';
@@ -37,10 +38,7 @@ function state(): TimedTargetState {
 
 describe('TimedTargetStatePublisher', () => {
   it('publishes the durable Lane projection on a retained competition topic', async () => {
-    const mqtt = {
-      isConnected: vi.fn().mockReturnValue(true),
-      publish: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
     const eventBus = { on: vi.fn() } as unknown as IEventBus;
     const control = {
       enforcementMode: 'REQUIRED',
@@ -68,10 +66,8 @@ describe('TimedTargetStatePublisher', () => {
   });
 
   it('does not publish while disconnected so reconnect can replay persisted state', async () => {
-    const mqtt = {
-      isConnected: vi.fn().mockReturnValue(false),
-      publish: vi.fn(),
-    } as unknown as IMqttClientService;
+    const mqtt = createMockMqttClient();
+    mqtt.isConnected.mockReturnValue(false);
     const publisher = new TimedTargetStatePublisher(
       mqtt,
       { on: vi.fn() } as unknown as IEventBus,

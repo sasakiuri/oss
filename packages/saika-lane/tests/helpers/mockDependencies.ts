@@ -63,20 +63,39 @@ export function registeredHandlers<C extends Contract<string, ProcedureMap>>(
   return calls[0]![1] as InferHandlers<C>;
 }
 
-export function createMockMqttClient(): IMqttClientService {
+function mqttListeners<Args extends unknown[]>() {
+  const handlers = new Set<(...args: Args) => void>();
   return {
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    publish: vi.fn().mockResolvedValue(undefined),
-    subscribe: vi.fn().mockResolvedValue(undefined),
-    unsubscribe: vi.fn().mockResolvedValue(undefined),
-    setWill: vi.fn(),
-    clearWill: vi.fn(),
-    onMessage: vi.fn().mockReturnValue(() => {}),
-    onConnect: vi.fn().mockReturnValue(() => {}),
-    onDisconnect: vi.fn().mockReturnValue(() => {}),
-    isConnected: vi.fn().mockReturnValue(true),
+    on: vi.fn((handler: (...args: Args) => void) => {
+      handlers.add(handler);
+      return () => {
+        handlers.delete(handler);
+      };
+    }),
+    emit(...args: Args) {
+      for (const handler of handlers) handler(...args);
+    },
   };
+}
+
+export function createMockMqttClient() {
+  const connect = mqttListeners<[]>();
+  const disconnect = mqttListeners<[]>();
+  const message = mqttListeners<Parameters<Parameters<IMqttClientService['onMessage']>[0]>>();
+  const client = {
+    connect: vi.fn<IMqttClientService['connect']>().mockResolvedValue(undefined),
+    disconnect: vi.fn<IMqttClientService['disconnect']>().mockResolvedValue(undefined),
+    publish: vi.fn<IMqttClientService['publish']>().mockResolvedValue(undefined),
+    subscribe: vi.fn<IMqttClientService['subscribe']>().mockResolvedValue(undefined),
+    unsubscribe: vi.fn<IMqttClientService['unsubscribe']>().mockResolvedValue(undefined),
+    setWill: vi.fn<IMqttClientService['setWill']>(),
+    clearWill: vi.fn<IMqttClientService['clearWill']>(),
+    onMessage: message.on,
+    onConnect: connect.on,
+    onDisconnect: disconnect.on,
+    isConnected: vi.fn<IMqttClientService['isConnected']>().mockReturnValue(true),
+  } satisfies IMqttClientService;
+  return { ...client, emitMessage: message.emit, emitConnect: connect.emit, emitDisconnect: disconnect.emit };
 }
 
 export function createMockSessionRepository(reads: 'empty' | 'unconfigured' = 'empty'): ISessionRepository {
