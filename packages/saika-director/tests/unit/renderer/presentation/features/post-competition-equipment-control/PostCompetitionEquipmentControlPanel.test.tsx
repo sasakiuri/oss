@@ -99,6 +99,50 @@ describe('PostCompetitionEquipmentControlPanel', () => {
     expect(await screen.findByText(/Alex Athlete · Start 42/)).toBeInTheDocument();
   });
 
+  it('keeps an early selection and retrieves checks for other athletes after the first read was superseded', async () => {
+    let finish!: (response: ReturnType<typeof ok<PostCompetitionEquipmentCheckDto[]>>) => void;
+    const earlier = checkFixture({
+      id: '66666666-6666-4666-8666-666666666666',
+      participantId: '77777777-7777-4777-8777-777777777777',
+      athleteName: 'Second athlete',
+    });
+    list
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(ok([earlier, checkFixture()]));
+    const selected = checkFixture();
+    select.mockResolvedValue(ok([selected]));
+    render(
+      <PostCompetitionEquipmentControlPanel
+        championshipId={CHAMPIONSHIP_ID}
+        eventId={EVENT_ID}
+        participants={[
+          {
+            id: PARTICIPANT_ID,
+            playerName: 'Alex Athlete',
+            affiliation: 'JPN',
+            logoPath: null,
+            sortOrder: 0,
+            startNumber: '42',
+            gender: 'F',
+          },
+        ]}
+      />,
+    );
+
+    await waitFor(() => expect(list).toHaveBeenCalledWith({ championshipId: CHAMPIONSHIP_ID }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Alex Athlete/ }));
+    fireEvent.change(screen.getByLabelText('Selecting official'), { target: { value: 'Jury A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record selection (1)' }));
+
+    await screen.findByText('1 equipment-control record(s) updated.');
+    await act(async () => finish(ok([earlier])));
+    expect(screen.getAllByText('SELECTED')).toHaveLength(2);
+  });
+
   it('requires calibrated-equipment evidence before confirming a failed test', async () => {
     const pending = checkFixture({
       status: 'FAILED_PENDING_CONFIRMATION',
@@ -136,6 +180,13 @@ describe('PostCompetitionEquipmentControlPanel', () => {
     expect(confirmButton).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Calibration reference'), { target: { value: 'CAL-2026-09-07' } });
     fireEvent.change(screen.getByLabelText('Confirming Jury member'), { target: { value: 'Jury Chair' } });
+    let finish!: (response: ReturnType<typeof ok<PostCompetitionEquipmentCheckDto[]>>) => void;
+    list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     fireEvent.click(confirmButton);
 
     await waitFor(() =>
@@ -148,6 +199,9 @@ describe('PostCompetitionEquipmentControlPanel', () => {
         confirmedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       }),
     );
+    expect(await screen.findByText('FAILED CONFIRMED')).toBeInTheDocument();
+    await act(async () => finish(ok([pending])));
+    expect(screen.getByText('FAILED CONFIRMED')).toBeInTheDocument();
   });
 
   it('exposes a confirmed failure as evidence for a separate sanction action', async () => {
