@@ -3,42 +3,50 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EstBackupVerificationPanel } from '@/renderer/presentation/features/est-backup-verification/EstBackupVerificationPanel';
 
+import { retainedBackup } from '../../../../../helpers/renderer/estBackupSource';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { list, captureRecords, verify, listSources, getSource } = vi.hoisted(() => ({
-  list: vi.fn(),
-  captureRecords: vi.fn(),
-  verify: vi.fn(),
-  listSources: vi.fn(),
-  getSource: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  estBackupVerificationService: {
-    getCapture: vi.fn(async ({ eventId }: { eventId: string }) =>
-      ok({
-        eventId,
-        runId: null,
-        state: 'STOPPED',
-        sourceLabel: null,
-        intervalMilliseconds: null,
-        snapshotMode: null,
-        resumeOnStartup: false,
-        canResume: false,
-        checkedAt: null,
-        capturedAt: null,
-        retainedSourceCheckedAt: null,
-        sourceId: null,
-        error: null,
-      }),
-    ),
-    list,
-    captureRecords,
-    verify,
-    listSources,
-    getSource,
-  },
-}));
+import { estBackupVerificationService } from '@/renderer/services';
+import type { EstBackupVerificationRunDto } from '@/shared/ipc/contracts';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { list, captureRecords, verify, listSources, getSource, getCapture } = vi.mocked(estBackupVerificationService);
 
+beforeEach(() => {
+  getCapture.mockImplementation(async ({ eventId }: { eventId: string }) =>
+    ok({
+      eventId,
+      runId: null,
+      state: 'STOPPED',
+      sourceLabel: null,
+      intervalMilliseconds: null,
+      snapshotMode: null,
+      resumeOnStartup: false,
+      canResume: false,
+      checkedAt: null,
+      capturedAt: null,
+      retainedSourceCheckedAt: null,
+      sourceId: null,
+      error: null,
+    }),
+  );
+});
+const run = (id: string, extra: Partial<EstBackupVerificationRunDto> = {}): EstBackupVerificationRunDto => ({
+  id,
+  eventId: 'event',
+  resultKind: 'INDIVIDUAL',
+  keyType: 'START_NUMBER',
+  sourceName: 'Printout ' + id,
+  sourceReference: null,
+  items: [],
+  snapshotRevision: 'f'.repeat(64),
+  interventionReviewStatement: null,
+  verified: false,
+  officialName: 'Jury',
+  verifiedAt: '2026-09-09T10:00:00.000Z',
+  ...extra,
+});
 describe('EST backup import preview', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -46,7 +54,7 @@ describe('EST backup import preview', () => {
   });
   it('keeps Final comparisons separate and submits Mixed Team identity and scope', async () => {
     list.mockResolvedValue(ok([]));
-    verify.mockResolvedValue(ok({}));
+    verify.mockResolvedValue(ok(run('compared')));
     render(
       <EstBackupVerificationPanel eventId="event" resultScope="FINAL" initialKind="MIXED_TEAM" onClose={() => {}} />,
     );
@@ -84,7 +92,7 @@ describe('EST backup import preview', () => {
         records: [{ key: '001', rank: 1, totalScore: 630.1 }],
       }),
     );
-    verify.mockResolvedValue(ok({}));
+    verify.mockResolvedValue(ok(run('compared')));
     render(<EstBackupVerificationPanel eventId="event" onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText('File layout'), { target: { value: 'MAPPED' } });
     fireEvent.change(screen.getByLabelText('Decimal separator'), { target: { value: ',' } });
@@ -154,21 +162,6 @@ describe('EST backup import preview', () => {
 
 describe('EST backup verification runs and sources', () => {
   const sourceId = '00000000-0000-4000-8000-000000000001';
-  const run = (id: string, extra: Record<string, unknown>) => ({
-    id,
-    eventId: 'event',
-    resultKind: 'INDIVIDUAL',
-    keyType: 'START_NUMBER',
-    sourceName: 'Printout ' + id,
-    sourceReference: null,
-    items: [],
-    snapshotRevision: 'f'.repeat(64),
-    interventionReviewStatement: null,
-    verified: false,
-    officialName: 'Jury',
-    verifiedAt: '2026-09-09T10:00:00.000Z',
-    ...extra,
-  });
   beforeEach(() => {
     vi.clearAllMocks();
     listSources.mockResolvedValue(ok([]));
@@ -181,6 +174,7 @@ describe('EST backup verification runs and sources', () => {
           items: [
             {
               key: '101',
+              interventionCount: 0,
               name: 'Athlete A',
               status: 'MATCH',
               officialRank: 1,
@@ -201,6 +195,7 @@ describe('EST backup verification runs and sources', () => {
             },
             {
               key: '102',
+              interventionCount: 0,
               name: 'Athlete B',
               status: 'MISSING',
               officialRank: 2,
@@ -231,19 +226,10 @@ describe('EST backup verification runs and sources', () => {
 
   it('uses retained source records, clears the error, and sends the source with the next comparison', async () => {
     list.mockResolvedValue(ok([]));
-    listSources.mockResolvedValue(
-      ok([{ id: sourceId, fileName: 'memory.json', recordCount: 1, importedAt: '2026-09-09T09:00:00.000Z' }]),
-    );
-    getSource.mockResolvedValue(
-      ok({
-        id: sourceId,
-        eventId: 'event',
-        sourceName: 'Retained memory',
-        sourceReference: 'SHA-256 retained',
-        records: [{ key: '7', totalScore: 600 }],
-      }),
-    );
-    verify.mockResolvedValueOnce(fail('The result list changed')).mockResolvedValueOnce(ok({}));
+    const { summary, source } = retainedBackup(sourceId, 'memory.json', '2026-09-09T09:00:00.000Z');
+    listSources.mockResolvedValue(ok([summary]));
+    getSource.mockResolvedValue(ok(source));
+    verify.mockResolvedValueOnce(fail('The result list changed')).mockResolvedValueOnce(ok(run('compared')));
     render(<EstBackupVerificationPanel eventId="event" onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText('Printout or independent-memory source'), { target: { value: 'Printout' } });
     fireEvent.change(screen.getByLabelText('RTS official'), { target: { value: 'Jury' } });
