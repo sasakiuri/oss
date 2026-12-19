@@ -68,8 +68,9 @@ function readOriginMarkers(db, { workspaceId, meetId }, { nodeId, epoch, sender,
       if (!localEpochs.has(frame?.receiverStoreEpoch))
         throw new Error('Unregistered receiver epoch at marker ' + row.n);
       const self = { id: local.nodeId, epoch: frame.receiverStoreEpoch };
-      const { body } = decodeFrame({ workspaceId, meetId, self, peers }, channel, row.source_frame);
+      const { kind, body } = decodeFrame({ workspaceId, meetId, self, peers }, channel, row.source_frame);
       if (
+        kind !== 'record' ||
         body.sourceStreamId !== sourceStreamId ||
         body.seq !== row.n ||
         body.eventDigest !== row.digest ||
