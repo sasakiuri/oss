@@ -18,6 +18,9 @@ import { checkAppliedPapers, checkPapersBeforeApplication, confirmPapers } from 
 import {
   applicationRecords,
   changeCase,
+  initialEffectStatus,
+  issuanceEvent,
+  matchesDecisionOutbox,
   recordConfirmedApplication,
   requireRecord,
   unresolvedConflict,
@@ -25,6 +28,10 @@ import {
 import { procedureContext } from './procedure-context.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+
+function pendingTargetIds(proposal, runChanges) {
+  return proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId);
+}
 
 /**
  * The application of the effects that this module records itself. Each command runs in the target owner's SQLite
@@ -36,7 +43,7 @@ function applyDecisionEffects(context) {
   const { operation, payload } = cmd;
   const confirming = operation === 'ConfirmDecisionApplication';
   const request = confirming ? payload : payload.receipt;
-  const { proposal, authority, decisionId, decisionRevision } = decision;
+  const { proposal, decisionId, decisionRevision } = decision;
   const { proposalDigest, ...proposalBody } = proposal;
   const runChanges = scheduledChanges(proposal);
   const target = proposal.affectedTargets.find((t) => t.targetKind === 'PROCEDURE') ?? proposal.affectedTargets[0],
@@ -76,11 +83,7 @@ function applyDecisionEffects(context) {
       effect.kind === 'SET_ENTRY_STATUS' &&
         digest(proposalBody) === proposalDigest &&
         policy.permittedEffectKinds.includes(effect.kind) &&
-        outbox.decisionId === decisionId &&
-        isDeepStrictEqual(
-          outbox.effects,
-          proposal.effects.map((e) => e.effectId),
-        ),
+        matchesDecisionOutbox(outbox, decision),
       'EFFECT_UNAVAILABLE',
     );
     return confirmEntryApplications(context);
@@ -98,14 +101,7 @@ function applyDecisionEffects(context) {
           target.expectedRevision === proposal.expectedCaseRevision),
     'EFFECT_UNAVAILABLE',
   );
-  requireValue(
-    outbox.decisionId === decisionId &&
-      isDeepStrictEqual(
-        outbox.effects,
-        proposal.effects.map((e) => e.effectId),
-      ),
-    'APPLICATION_OUTBOX_MISMATCH',
-  );
+  requireValue(matchesDecisionOutbox(outbox, decision), 'APPLICATION_OUTBOX_MISMATCH');
   const registered =
     hasTable(db, 'procedure_owner') && db.prepare('SELECT node,epoch FROM procedure_owner WHERE singleton=1').get();
   requireValue(
@@ -128,15 +124,13 @@ function applyDecisionEffects(context) {
   const issuedRevision = BigInt(proposal.expectedCaseRevision) + 1n;
   const issuedDigest = digest({
     previous: proposal.factsDigest,
-    event: { decisionId, cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest, proposalDigest },
+    event: issuanceEvent(decision),
   });
   const state = { issuedRevision, issuedDigest, targetSetDigest };
   const result = manual || runChanges ? manualOutcome(context, state) : applyRegisterEntry(context, state, register);
   if (!confirming) return result;
   const receiptIds = result;
-  const pending = proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY')
-    ? 'MANUAL_RECONCILIATION_REQUIRED'
-    : 'PENDING';
+  const pending = initialEffectStatus(proposal);
   if (
     status.effectStatus === 'APPLIED' &&
     status.pendingTargetIds.length === 0 &&
@@ -147,10 +141,7 @@ function applyDecisionEffects(context) {
   requireValue(
     outbox.applicationState === pending &&
       status.effectStatus === pending &&
-      isDeepStrictEqual(
-        status.pendingTargetIds,
-        proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId),
-      ),
+      isDeepStrictEqual(status.pendingTargetIds, pendingTargetIds(proposal, runChanges)),
     'APPLICATION_STATUS_STALE',
   );
   confirmPapers(context, receiptIds);
@@ -371,10 +362,7 @@ function manualOutcome(
   requireValue(
     status.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
       outbox.applicationState === status.effectStatus &&
-      isDeepStrictEqual(
-        status.pendingTargetIds,
-        proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId),
-      ),
+      isDeepStrictEqual(status.pendingTargetIds, pendingTargetIds(proposal, runChanges)),
     'APPLICATION_STATUS_STALE',
   );
   for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
@@ -428,6 +416,10 @@ export function applyDecision(store, w, actor, cmd, bytes) {
     verifyOfficeCopyInspection(store.db, store.blobs, w, actor, decision, cmd.payload.receipt, now);
   const application = { w, actor, cmd, bytes, rid, caseId, owner: ctx.owner, decision, current, policy, get, now };
   return (decisionEffect(decision.proposal).apply ?? applyRecordedEffects)(store, application);
+}
+
+function pendingTargetIds(proposal, runChanges) {
+  return proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId);
 }
 
 /**
