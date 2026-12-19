@@ -61,6 +61,38 @@ function fixture() {
   };
 }
 describe('ReserveLaneTransferService', () => {
+  it('lists transfers in filing order and keeps a failed attempt separate from the prepared snapshot', async () => {
+    const f = fixture();
+    expect(f.service.workspace(request.competitionId)).toEqual([]);
+    vi.mocked(f.transport.transfer).mockRejectedValueOnce(new Error('Offline'));
+    await expect(f.service.prepare(request)).rejects.toThrow('Offline');
+    const waiting = { ...request, id: '77777777-7777-4777-8777-777777777777' };
+    f.repository.create(waiting);
+    expect(f.service.workspace(request.competitionId)).toMatchObject([
+      { request, bundle: null },
+      { request: waiting, bundle: null },
+    ]);
+    f.repository.append({
+      id: '88888888-8888-4888-8888-888888888888',
+      transferId: waiting.id,
+      operation: 'CANCELLED',
+      recordedAt: '2026-09-07T00:00:05Z',
+      detail: { id: waiting.id, officialName: 'Jury', statement: 'Cancel' },
+    });
+    await f.service.prepare(request);
+    expect(f.service.workspace(request.competitionId)).toMatchObject([
+      { request, bundle: { digest: bundle.digest, summary: bundle.summary } },
+      { request: waiting, bundle: null },
+    ]);
+    expect(f.repository.entries(request.id).map((entry) => entry.operation)).toEqual([
+      'ATTEMPTED',
+      'FAILED',
+      'ATTEMPTED',
+      'SOURCE_PREPARED',
+    ]);
+    expect(f.repository.entries(waiting.id).map((entry) => entry.operation)).toEqual(['CANCELLED']);
+  });
+
   it('retries only unfinished steps after an uncertain retirement ACK, keeps data on hold and resumes by a separate grant', async () => {
     const f = fixture();
     const context = { competitionId: request.competitionId, operation: 'CLEAR_COMPETITION_DATA' as const };
