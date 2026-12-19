@@ -27,10 +27,7 @@ export function useSessionEvents(): void {
       on.sessionStarted((event) => {
         generation++;
         revised.clear();
-        const session = getState();
-        session.resetSession();
-        session.setSessionId(event.sessionId);
-        if (event.discipline) session.setDiscipline(event.discipline);
+        getState().startSession(event);
         void refresh(event.sessionId);
       }),
       on.modeSwitched((event) => getState().setMode(event.mode)),

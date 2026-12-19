@@ -29,15 +29,11 @@ interface SessionState {
 }
 
 interface SessionActions {
-  setSessionId: (sessionId: string | null) => void;
+  startSession: (session: { sessionId: string; discipline: Discipline }) => void;
 
   setMode: (mode: SessionMode) => void;
 
-  setDiscipline: (discipline: Discipline | null) => void;
-
   addShot: (shot: ShotDto) => void;
-
-  setShots: (shots: ShotDto[]) => void;
 
   setCurrentSeriesStartIndex: (index: number) => void;
 
@@ -88,54 +84,39 @@ interface SessionActions {
   resetSession: () => void;
 }
 
-const initialState: SessionState = {
-  currentSessionId: null,
-  mode: 'SIGHTING',
-  discipline: null,
-  shots: [],
-  nullifiedExtras: [],
-  recordingError: null,
-  targetResetError: null,
-  nullificationMessage: null,
-  currentSeriesStartIndex: 0,
-  preparationShotNumberResetIndices: [],
-};
+function emptyShootingData(): Omit<SessionState, 'currentSessionId' | 'discipline' | 'mode'> {
+  return {
+    shots: [],
+    nullifiedExtras: [],
+    recordingError: null,
+    targetResetError: null,
+    nullificationMessage: null,
+    currentSeriesStartIndex: 0,
+    preparationShotNumberResetIndices: [],
+  };
+}
 
-export const useSessionStore = create<SessionState & SessionActions>((set) => ({
-  ...initialState,
+function initialState(): SessionState {
+  return { currentSessionId: null, mode: 'SIGHTING', discipline: null, ...emptyShootingData() };
+}
 
-  setSessionId: (sessionId) => {
-    set((state) =>
-      state.currentSessionId === sessionId
-        ? {}
-        : {
-            currentSessionId: sessionId,
-            nullifiedExtras: [],
-            recordingError: null,
-            targetResetError: null,
-            nullificationMessage: null,
-          },
-    );
+export const useSessionStore = create<SessionState & SessionActions>((set, get) => ({
+  ...initialState(),
+
+  startSession: ({ sessionId, discipline }) => {
+    // A pending confirmation must see the reset even when main reuses the same session ID.
+    get().resetSession();
+    set({ currentSessionId: sessionId, discipline });
   },
 
   setMode: (mode) => {
     set({ mode });
   },
 
-  setDiscipline: (discipline) => {
-    set({ discipline });
-  },
-
   addShot: (shot) => {
     set((state) => ({
       shots: mergeShots(state.shots, [shot]),
     }));
-  },
-
-  setShots: (shots) => {
-    set({
-      shots: [...shots], // Create a new array to preserve immutability
-    });
   },
 
   setCurrentSeriesStartIndex: (currentSeriesStartIndex) => set({ currentSeriesStartIndex }),
@@ -197,19 +178,6 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
     });
   },
 
-  clearSessionData: () => {
-    set({
-      shots: [],
-      nullifiedExtras: [],
-      recordingError: null,
-      targetResetError: null,
-      nullificationMessage: null,
-      currentSeriesStartIndex: 0,
-      preparationShotNumberResetIndices: [],
-    });
-  },
-
-  resetSession: () => {
-    set({ ...initialState });
-  },
+  clearSessionData: () => set(emptyShootingData()),
+  resetSession: () => set(initialState()),
 }));

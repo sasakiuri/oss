@@ -24,7 +24,7 @@ describe('useDeviceList', () => {
   it.each(['RIFLE_300M', 'PISTOL_50M'] as const)(
     'preserves %s when automatically selecting the only available device',
     async (discipline) => {
-      useSessionStore.getState().setDiscipline(discipline);
+      useSessionStore.setState({ discipline: discipline });
       vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({ devices: [custom] });
       const { result } = renderHook(() => useDeviceList('CUSTOM'));
       await waitFor(() => expect(result.current.isLoadingDevices).toBe(false));
@@ -94,7 +94,7 @@ describe('useDeviceList', () => {
 
     it.each(['RIFLE_300M', 'PISTOL_50M'] as const)('preserves %s when choosing Custom input', async (discipline) => {
       const result = await listed([custom, { ...custom, id: 'CUSTOM2' }], 'CUSTOM');
-      useSessionStore.getState().setDiscipline(discipline);
+      useSessionStore.setState({ discipline: discipline });
 
       act(() => result.current.selectDevice('CUSTOM'));
 
