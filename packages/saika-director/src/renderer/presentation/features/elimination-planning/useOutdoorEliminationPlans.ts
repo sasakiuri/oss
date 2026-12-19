@@ -39,7 +39,7 @@ export function useOutdoorEliminationPlans(eventId: string) {
   const run = (operation: () => Promise<OutdoorEliminationPlanDto>) =>
     perform(async () => {
       const updated = await operation();
-      query.set((current) => {
+      query.setNewest((current) => {
         const without = (current ?? []).filter((plan) => plan.id !== updated.id);
         return [...without, updated];
       });
