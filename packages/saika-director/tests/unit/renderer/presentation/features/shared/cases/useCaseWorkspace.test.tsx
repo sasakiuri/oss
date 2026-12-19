@@ -190,6 +190,24 @@ describe('useCaseWorkspace', () => {
       expect(result.current.selectedCaseId).toBe('first');
     });
 
+    it('reads the current method only for an accepted command', async () => {
+      const { result } = renderWorkspace();
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      const reply = deferred<{ success: true; data: TestCase }>();
+      const send = vi.fn((_input: string) => reply.promise);
+      const getMethod = vi.fn(() => send);
+      const create = result.current.caseCommand(getMethod);
+      expect(getMethod).not.toHaveBeenCalled();
+      await act(async () => {
+        const first = create('First');
+        expect(await create('Second')).toBe(false);
+        reply.resolve({ success: true, data: testCase() });
+        expect(await first).toBe(true);
+      });
+      expect(getMethod).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledExactlyOnceWith('First');
+    });
+
     it('reloads after a failed command before exposing its error, and permits a retry', async () => {
       const { result } = renderWorkspace();
       await waitFor(() => expect(result.current.loading).toBe(false));
