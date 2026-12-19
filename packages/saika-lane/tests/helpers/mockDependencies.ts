@@ -6,7 +6,10 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import type { ShotRoutingDeps } from '@/main/modules/connection/application/ShotRoutingService';
 import type { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
-import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
+import type {
+  IUSBConnectionManager,
+  USBConnectionEvents,
+} from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { PrintWindowService } from '@/main/modules/report/infra/PrintWindowService';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
@@ -155,29 +158,45 @@ export function createMockCompetitionRepository(reads: 'empty' | 'unconfigured' 
   };
 }
 
-export function createMockUSBManager(): IUSBConnectionManager {
-  const eventListeners = new Map<string, Set<Function>>();
+type UsbEvent = keyof USBConnectionEvents;
+type UsbListeners = { [E in UsbEvent]: Set<(data: USBConnectionEvents[E]) => void> };
 
-  return {
+export function createMockUSBManager() {
+  const listeners: UsbListeners = {
+    connected: new Set(),
+    disconnected: new Set(),
+    data: new Set(),
+    error: new Set(),
+    reconnectFailed: new Set(),
+  };
+  const manager = {
     connect: vi.fn(),
     disconnect: vi.fn(),
     reconnect: vi.fn(),
     getStatus: vi.fn(),
     listPorts: vi.fn().mockResolvedValue([]),
-    on: vi.fn((event: string, listener: Function) => {
-      if (!eventListeners.has(event)) {
-        eventListeners.set(event, new Set());
-      }
-      eventListeners.get(event)!.add(listener);
+    on<E extends UsbEvent>(event: E, listener: (data: USBConnectionEvents[E]) => void) {
+      const current = listeners[event];
+      current.add(listener);
       return () => {
-        eventListeners.get(event)?.delete(listener);
+        current.delete(listener);
       };
-    }),
-    setSessionContextProvider: vi.fn(),
-    setOnShotDetected: vi.fn(),
-    resetShotCounter: vi.fn(),
-    sendMode: vi.fn().mockResolvedValue(undefined),
-  } as unknown as IUSBConnectionManager;
+    },
+    setSessionContextProvider: vi.fn<IUSBConnectionManager['setSessionContextProvider']>(),
+    setOnShotDetected: vi.fn<IUSBConnectionManager['setOnShotDetected']>(),
+    sendMode: vi.fn<IUSBConnectionManager['sendMode']>().mockResolvedValue(undefined),
+  } satisfies IUSBConnectionManager;
+  vi.spyOn(manager, 'on');
+  return {
+    ...manager,
+    hasListener(event: UsbEvent) {
+      return listeners[event].size > 0;
+    },
+    // Invoke the listeners synchronously like the USB driver. Tests can also wait for ingestion.
+    async emit<E extends UsbEvent>(event: E, data: USBConnectionEvents[E]): Promise<void> {
+      await Promise.all([...listeners[event]].map((listener) => listener(data)));
+    },
+  };
 }
 
 /** An in-memory storage, optionally holding `entries` already. */
