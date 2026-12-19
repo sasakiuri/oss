@@ -361,6 +361,7 @@ describe('RetainPublisher', () => {
       .mock.calls.filter((call) => (call[0] as string).includes('/shot'));
     expect(shotPublishes).toHaveLength(1);
     expect(JSON.parse(shotPublishes[0]![1] as string).shotId).toBe(ordinaryShot.id);
+    expect(JSON.parse(shotPublishes[0]![1] as string).shotNumberInSeries).toBe(2);
   });
 
   it('should send shots in timestamp ascending order', async () => {

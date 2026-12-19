@@ -40,6 +40,18 @@ describe('resolveCompetitionShotPlacement', () => {
     });
   });
 
+  it('numbers tied shots stably without validating unrelated or skipped history', () => {
+    const context = { competitionId: competition.id, stageIndex: 1, seriesIndex: 0 };
+    const first = shot(2, context);
+    const second = shot(2, context);
+    const earlier = shot(1, context);
+    const invalid = shot(1, { ...context, stageIndex: 99 });
+    const other = shot(1, { ...context, competitionId: 'other' });
+    const history = Object.freeze([invalid, first, second, earlier, other]);
+    expect(resolveCompetitionShotPlacement(first, history, competition).shotNumberInSeries).toBe(2);
+    expect(resolveCompetitionShotPlacement(second, history, competition).shotNumberInSeries).toBe(3);
+  });
+
   it('preserves a captured single-shot stage even when the competition has subsequently advanced', () => {
     const recorded = shot(11, { competitionId: competition.id, stageIndex: 2, seriesIndex: 0 });
     expect(resolveCompetitionShotPlacement(recorded, [recorded], competition)).toEqual({
