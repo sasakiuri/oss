@@ -432,7 +432,17 @@ export function resolveManifestPolicy(db, workspace, meet, manifest, policyId) {
   return policy;
 }
 
-/** Resolve the current adoption of an immutable policy. Historical manifests cannot authorize new decisions. */
+/**
+ * @typedef {object} ResolvedProcedure
+ * @property {import('@sasakiuri/saika-protocol/v3').EventRuleManifest} manifest
+ * @property {import('@sasakiuri/saika-protocol/v3').AuthorityPolicy} policy
+ * @property {import('@sasakiuri/saika-protocol/v3').ProcedureBundle} bundle
+ */
+
+/**
+ * Resolve the current adoption of an immutable policy. Historical manifests cannot authorize new decisions.
+ * @returns {ResolvedProcedure}
+ */
 export function resolveAdoptedPolicy(db, workspace, meet, policyId) {
   const row = db
     .prepare(
@@ -465,6 +475,7 @@ export function resolveIssuedRemedy(db, workspace, meet, decision) {
   };
 }
 
+/** @returns {ResolvedProcedure} */
 export function resolveRecordedProcedure(db, workspace, meet, { policyId, policyRevision, manifestDigest }) {
   const authority = snapshot(db, workspace, meet, 'authority-policies', policyId, BigInt(policyRevision));
   const rows = db

@@ -96,21 +96,24 @@ export class CaseEntries {
   }
 
   // Callers authorize the immutable receipt first. Private submissions and procedural changes share one revision sequence.
+  /** @returns {import('@sasakiuri/saika-protocol/v3').ProcedureCase} */
   project(workspace, storedReceipt) {
     const receipt = /** @type {import('@sasakiuri/saika-protocol/v3').ProcedureCase} */ (
       readClerkAttribution(storedReceipt, 'enteredBy')
     );
     const { caseId } = receipt;
     if (!this.available) return receipt;
-    const head = this.db
-      .prepare(
-        `SELECT CAST(revision AS TEXT) AS revision, case_digest
+    const head = /** @type {{ revision: string, case_digest: string } | undefined} */ (
+      this.db
+        .prepare(
+          `SELECT CAST(revision AS TEXT) AS revision, case_digest
       FROM case_entries WHERE workspace=? AND case_id=? ORDER BY case_entries.revision DESC LIMIT 1`,
-      )
-      .get(workspace, caseId);
+        )
+        .get(workspace, caseId)
+    );
     const changes = latestCaseChange(this.db, workspace, caseId);
     const current = changes ? { ...receipt, ...changes } : receipt;
-    return head && BigInt(/** @type {string} */ (head.revision)) > BigInt(current.caseRevision)
+    return head && BigInt(head.revision) > BigInt(current.caseRevision)
       ? { ...current, caseRevision: head.revision, caseDigest: head.case_digest }
       : current;
   }
