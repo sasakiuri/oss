@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
@@ -26,7 +26,37 @@ const canary = { lane: ["latest*.yml", "*.blockmap"], director: [], vista: [] };
 
 function jobs(channel) {
   const path = new URL(`../.github/workflows/${channel}.yml`, import.meta.url);
-  return yaml.load(readFileSync(path, "utf8")).jobs;
+  const jobs = yaml.load(readFileSync(path, "utf8")).jobs;
+  const preflight = jobs.preflight;
+  assert.equal(
+    preflight.outputs.artifacts,
+    "${{ steps.inventory.outputs.artifacts }}",
+  );
+  const step = preflight.steps.find((item) => item.id === "inventory");
+  assert.ok(step.run.includes("node scripts/saika-artifacts.mjs " + channel));
+  const input = JSON.parse(
+    execFileSync(process.execPath, ["scripts/saika-artifacts.mjs", channel], {
+      encoding: "utf8",
+    }),
+  );
+  for (const key of ["build", "create-release"]) {
+    assert.ok(jobs[key].needs.includes("preflight"));
+    for (const { env, with: params } of jobs[key].steps) {
+      for (const fields of [env, params]) {
+        for (const [field, value] of Object.entries(fields ?? {})) {
+          const match =
+            /^\$\{\{ fromJSON\(needs\.preflight\.outputs\.artifacts\)\.([\w.]+) \}\}$/.exec(
+              value,
+            );
+          if (match)
+            fields[field] = match[1]
+              .split(".")
+              .reduce((object, name) => object[name], input);
+        }
+      }
+    }
+  }
+  return jobs;
 }
 function paths(value) {
   return value.trim().split("\n");
