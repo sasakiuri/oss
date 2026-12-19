@@ -50,9 +50,11 @@ export function usePostCompetitionEquipmentChecks(championshipId: string, eventI
       setNotice(null);
       const changed = await operation();
       const changedChecks = Array.isArray(changed) ? changed : [changed];
-      checks.set((current) =>
+      checks.setNewest((current) =>
         mergeChecks(current ?? noChecks, changedChecks).filter((check) => check.eventId === eventId),
       );
+      // A selection made during the first load returns only its own checks.
+      if (checks.loading && checks.data === null) void checks.reloadInBackground();
       setNotice(`${changedChecks.length} equipment-control record(s) updated.`);
     });
 
