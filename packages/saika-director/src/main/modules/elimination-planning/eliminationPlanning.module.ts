@@ -2,16 +2,16 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { eliminationPlanningContract } from '@/shared/ipc/contracts';
 
 import { OutdoorEliminationPlanningService } from './application/OutdoorEliminationPlanningService';
-import { SqliteEliminationPlanningSource } from './infra/SqliteEliminationPlanningSource';
+import { ChampionshipEliminationPlanningSource } from './infra/ChampionshipEliminationPlanningSource';
 import { SqliteOutdoorEliminationPlanRepository } from './infra/SqliteOutdoorEliminationPlanRepository';
 
 export const eliminationPlanningModule = defineModule({
   name: 'eliminationPlanning',
-  deps: ['database', 'ipcRouter', 'competitionTypeRegistry'],
-  register({ database, ipcRouter, competitionTypeRegistry }) {
+  deps: ['database', 'championshipRecordReader', 'ipcRouter', 'competitionTypeRegistry'],
+  register({ database, championshipRecordReader, ipcRouter, competitionTypeRegistry }) {
     const service = new OutdoorEliminationPlanningService(
       new SqliteOutdoorEliminationPlanRepository(database),
-      new SqliteEliminationPlanningSource(database),
+      new ChampionshipEliminationPlanningSource(championshipRecordReader),
       competitionTypeRegistry,
     );
     ipcRouter.register(eliminationPlanningContract, {

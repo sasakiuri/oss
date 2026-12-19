@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { STARTING_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 import type Database from 'better-sqlite3';
 
 import type {
+  StartingEntryRecord,
+  AssignedPointRecord,
   ChampionshipRecord,
   EventLabels,
   EventRecord,
@@ -30,6 +33,25 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
     return this.db.prepare(`${EVENT_RECORD} WHERE id = ?`).get(eventId) as EventRecord | undefined;
   }
 
+  startingEntriesById(eventId: string): StartingEntryRecord[] {
+    return this.db
+      .prepare(
+        `SELECT id, nation_code, team_id, entry_status
+           FROM participants
+           WHERE event_id = ? AND entry_status IN (${STARTING_ENTRY_STATUSES.map(() => '?').join(', ')})
+           ORDER BY id`,
+      )
+      .all(eventId, ...STARTING_ENTRY_STATUSES) as StartingEntryRecord[];
+  }
+  assignedPointsByRelay(eventId: string): AssignedPointRecord[] {
+    return this.db
+      .prepare(
+        `SELECT participant_id, relay_number, firing_point_number
+           FROM firing_point_assignments WHERE event_id = ?
+           ORDER BY relay_number, firing_point_number, participant_id`,
+      )
+      .all(eventId) as AssignedPointRecord[];
+  }
   participantEntries(championshipId: string): ParticipantEntryRecord[] {
     return this.db
       .prepare(

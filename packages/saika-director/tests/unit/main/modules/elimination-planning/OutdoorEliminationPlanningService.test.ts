@@ -3,7 +3,8 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { OutdoorEliminationPlanningService } from '@/main/modules/elimination-planning';
-import { SqliteEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/SqliteEliminationPlanningSource';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
+import { ChampionshipEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/ChampionshipEliminationPlanningSource';
 import { SqliteOutdoorEliminationPlanRepository } from '@/main/modules/elimination-planning/infra/SqliteOutdoorEliminationPlanRepository';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { ISSF_2026_R3P60_ELIMINATION } from '@sasakiuri/saika-rules';
@@ -45,7 +46,7 @@ describe('OutdoorEliminationPlanningService', () => {
     registry.register(competitionTypeFromRulePack(ISSF_2026_R3P60_ELIMINATION));
     service = new OutdoorEliminationPlanningService(
       new SqliteOutdoorEliminationPlanRepository(database),
-      new SqliteEliminationPlanningSource(database),
+      new ChampionshipEliminationPlanningSource(new SqliteChampionshipRecordReader(database)),
       registry,
       { now: () => new Date('2026-09-01T00:00:00.000Z') },
     );
