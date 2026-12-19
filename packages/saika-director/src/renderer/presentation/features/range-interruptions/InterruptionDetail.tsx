@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { Fragment } from 'react';
 import { PauseCircle, Play } from 'lucide-react';
 
 import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
@@ -212,9 +213,8 @@ export function InterruptionDetail({
       )}
 
       {latestQualificationDecision && (
-        <>
+        <Fragment key={latestQualificationDecision.id}>
           <QualificationRecoveryExecutionPanel
-            key={latestQualificationDecision.id}
             interruption={interruption}
             competitionId={competitionId}
             saving={saving}
@@ -230,7 +230,6 @@ export function InterruptionDetail({
             }
           />
           <QualificationRecoverySettlementPanel
-            key={latestQualificationDecision.id}
             interruption={interruption}
             competitionId={competitionId}
             saving={saving}
@@ -245,7 +244,7 @@ export function InterruptionDetail({
               });
             }}
           />
-        </>
+        </Fragment>
       )}
 
       {missingScopes.map((scope) => (
