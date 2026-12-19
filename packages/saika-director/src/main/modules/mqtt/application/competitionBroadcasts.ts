@@ -5,7 +5,7 @@ import type { CompetitionPhase } from '@sasakiuri/saika-protocol/CompetitionStat
 
 import type { FiringBoundarySignal, FiringCommandPhase } from '../domain/IFiringWindowJournal';
 
-import type { MqttCommand } from './DirectorCommandPort';
+import type { MqttCommand, ValidatedCommand } from './DirectorCommandPort';
 
 /** Competition commands that every joined Lane receives and that move the competition timer or phase. */
 export type CompetitionBroadcastAction = Extract<
@@ -53,8 +53,7 @@ const firingBoundaryChanges: {
 export function firingBoundaryOf<Action extends CompetitionBroadcastAction>(
   competitionId: string,
   phase: CompetitionPhase,
-  action: Action,
-  command: MqttCommand<Action>,
+  { action, payload: command }: ValidatedCommand<Action>,
 ): FiringBoundarySignal | null {
   const boundaryChange = firingBoundaryChanges[action](command, phase);
   return (
