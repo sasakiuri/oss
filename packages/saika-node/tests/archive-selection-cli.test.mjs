@@ -12,7 +12,7 @@ import test from 'node:test';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 
 import { runArchive } from './support/archive-cli.mjs';
-import { issuedMeet } from './support/issued-meet.mjs';
+import { selectionMeet } from './support/issued-meet.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const sha256 = (/** @type {Buffer | string} */ bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -27,7 +27,7 @@ function assertRefused(run, message) {
 }
 
 test('an operator reads selections from an issued final qualification result in the archive', async (t) => {
-  const meet = await issuedMeet(t);
+  const meet = await selectionMeet(t);
   const { ruled, issued, corrected } = meet.archives;
   const { entries, first, second, ids, selectionClause } = meet;
   const { decision, papers } = meet.withdrawal;
