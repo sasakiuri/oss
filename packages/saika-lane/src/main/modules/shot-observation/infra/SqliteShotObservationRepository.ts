@@ -38,22 +38,22 @@ interface OutcomeRow {
 }
 
 export class SqliteShotObservationRepository implements IShotObservationRepository {
-  private readonly insertObservation: Database.Statement;
-  private readonly insertOutcome: Database.Statement;
-  private readonly selectObservation: Database.Statement;
-  private readonly selectOutcomes: Database.Statement;
+  private readonly insertObservation: Database.Statement<[ReturnType<typeof observationParams>]>;
+  private readonly insertOutcome: Database.Statement<[ReturnType<typeof outcomeParams>]>;
+  private readonly selectObservation: Database.Statement<[string], ObservationRow>;
+  private readonly selectOutcomes: Database.Statement<[string], OutcomeRow>;
 
   async findBySessionAndOutcome(
     sessionId: string,
     outcome: ShotObservationOutcomeType,
   ): Promise<readonly ShotObservationEvidence[]> {
     const rows = this.db
-      .prepare(
+      .prepare<[string, ShotObservationOutcomeType], { payload_json: string }>(
         `SELECT evidence.payload_json FROM shot_observation_outcomes AS outcome
       JOIN shot_observation_evidence_outbox AS evidence ON evidence.outcome_id = outcome.id
       WHERE outcome.session_id = ? AND outcome.outcome_type = ? ORDER BY evidence.created_at, evidence.rowid`,
       )
-      .all(sessionId, outcome) as Array<{ payload_json: string }>;
+      .all(sessionId, outcome);
     return rows.map((row) => parseShotObservationEvidence(row.payload_json));
   }
 
@@ -79,28 +79,11 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
   }
 
   async append(observation: ShotObservation): Promise<void> {
-    this.insertObservation.run({
-      id: observation.id,
-      x: observation.x,
-      y: observation.y,
-      deviceScoreX10: observation.deviceScoreX10,
-      firedAt: observation.firedAt.toISOString(),
-      receivedAt: observation.receivedAt.toISOString(),
-      reportedMode: observation.reportedMode,
-      rawFrameHex: observation.rawFrameHex,
-      timestampSource: observation.timestampSource,
-    });
+    this.insertObservation.run(observationParams(observation));
   }
 
   async appendOutcome(outcome: ShotObservationOutcome): Promise<void> {
-    this.insertOutcome.run({
-      id: outcome.id,
-      observationId: outcome.observationId,
-      type: outcome.type,
-      decidedAt: outcome.decidedAt.toISOString(),
-      sessionId: outcome.sessionId,
-      detail: outcome.detail,
-    });
+    this.insertOutcome.run(outcomeParams(outcome));
   }
 
   async appendOutcomeWithEvidence(outcome: ShotObservationOutcome, evidence: ShotObservationEvidence): Promise<void> {
@@ -108,16 +91,9 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
       throw new Error('Outbound evidence does not match the observation outcome');
     }
     this.db.transaction(() => {
-      this.insertOutcome.run({
-        id: outcome.id,
-        observationId: outcome.observationId,
-        type: outcome.type,
-        decidedAt: outcome.decidedAt.toISOString(),
-        sessionId: outcome.sessionId,
-        detail: outcome.detail,
-      });
+      this.insertOutcome.run(outcomeParams(outcome));
       this.db
-        .prepare(
+        .prepare<[evidenceId: string, observationId: string, outcomeId: string, payload: string, createdAt: string]>(
           `INSERT INTO shot_observation_evidence_outbox (
              evidence_id, observation_id, outcome_id, payload_json, created_at, published_at
            ) VALUES (?, ?, ?, ?, ?, NULL)`,
@@ -133,7 +109,7 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
   }
 
   async findById(id: string): Promise<ShotObservation | null> {
-    const row = this.selectObservation.get(id) as ObservationRow | undefined;
+    const row = this.selectObservation.get(id);
     if (!row) return null;
     return ShotObservation.reconstruct({
       id: row.id,
@@ -149,7 +125,7 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
   }
 
   async findOutcomes(observationId: string): Promise<readonly ShotObservationOutcome[]> {
-    return (this.selectOutcomes.all(observationId) as OutcomeRow[]).map((row) =>
+    return this.selectOutcomes.all(observationId).map((row) =>
       Object.freeze({
         id: row.id,
         observationId: row.observation_id,
@@ -160,4 +136,29 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
       }),
     );
   }
+}
+
+function observationParams(observation: ShotObservation) {
+  return {
+    id: observation.id,
+    x: observation.x,
+    y: observation.y,
+    deviceScoreX10: observation.deviceScoreX10,
+    firedAt: observation.firedAt.toISOString(),
+    receivedAt: observation.receivedAt.toISOString(),
+    reportedMode: observation.reportedMode,
+    rawFrameHex: observation.rawFrameHex,
+    timestampSource: observation.timestampSource,
+  };
+}
+
+function outcomeParams(outcome: ShotObservationOutcome) {
+  return {
+    id: outcome.id,
+    observationId: outcome.observationId,
+    type: outcome.type,
+    decidedAt: outcome.decidedAt.toISOString(),
+    sessionId: outcome.sessionId,
+    detail: outcome.detail,
+  };
 }

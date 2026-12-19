@@ -57,12 +57,12 @@ const NOT_LISTED = 'id NOT IN (SELECT value FROM json_each(?))';
 
 /** The `shots` table of the session module: its one row format and every statement that reads or writes it. */
 export class SqliteShotTable implements ISessionShotStore {
-  private readonly stmtInsert: Database.Statement;
-  private readonly stmtUpsert: Database.Statement;
-  private readonly stmtMoveToSeries: Database.Statement;
-  private readonly stmtHas: Database.Statement;
-  private readonly stmtSelectSession: Database.Statement;
-  private readonly stmtDeleteSession: Database.Statement;
+  private readonly stmtInsert: Database.Statement<[ShotRow]>;
+  private readonly stmtUpsert: Database.Statement<[ShotRow]>;
+  private readonly stmtMoveToSeries: Database.Statement<[seriesNumber: number, shotId: string, sessionId: string]>;
+  private readonly stmtHas: Database.Statement<[shotId: string, sessionId: string], { 1: number }>;
+  private readonly stmtSelectSession: Database.Statement<[sessionId: string, excludedIds: string], ShotRow>;
+  private readonly stmtDeleteSession: Database.Statement<[sessionId: string, keptIds: string]>;
 
   constructor(db: Database.Database) {
     this.stmtInsert = db.prepare(INSERT);
@@ -97,7 +97,7 @@ export class SqliteShotTable implements ISessionShotStore {
 
   /** The session's shots in shot-number order, in the stored form SessionFactory reads, without the excluded ones. */
   readSession(sessionId: string, excludedShotIds: readonly string[]): StoredShot[] {
-    return (this.stmtSelectSession.all(sessionId, JSON.stringify(excludedShotIds)) as ShotRow[]).map(fromShotRow);
+    return this.stmtSelectSession.all(sessionId, JSON.stringify(excludedShotIds)).map(fromShotRow);
   }
 
   /** Removes the session's shots, except the kept ones, before a full save writes its current shots. */

@@ -5,8 +5,8 @@ import type { ISoftwareInventoryOriginals } from '../application/SoftwareInvento
 
 /** Keeps each reviewed inventory once, under the SHA-256 of its UTF-8 bytes. */
 export class SqliteSoftwareInventoryOriginals implements ISoftwareInventoryOriginals {
-  private readonly insert: Database.Statement;
-  private readonly select: Database.Statement;
+  private readonly insert: Database.Statement<[sha256: string, original: Buffer, filedAt: string]>;
+  private readonly select: Database.Statement<[string], { original: Buffer }>;
 
   constructor(database: Database.Database) {
     this.insert = database.prepare(
@@ -20,7 +20,7 @@ export class SqliteSoftwareInventoryOriginals implements ISoftwareInventoryOrigi
   }
 
   find(sha256: string): string | null {
-    const row = this.select.get(sha256) as { original: Buffer } | undefined;
+    const row = this.select.get(sha256);
     return row ? row.original.toString('utf8') : null;
   }
 }
