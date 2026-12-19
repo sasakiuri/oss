@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { sessionContract, shotInjectionContract } from '@/shared/ipc/contracts/session.contract';
 
 describe('sessionContract', () => {
-  it('has 1 command and 2 queries', () => {
+  it('has the mode command and one shot history query', () => {
     const procs = sessionContract.procedures;
     const commands = Object.values(procs).filter((p) => p.kind === 'command');
     const queries = Object.values(procs).filter((p) => p.kind === 'query');
 
     expect(commands).toHaveLength(1);
-    expect(queries).toHaveLength(2);
+    expect(queries).toEqual([procs.getShotHistory]);
   });
 });
 
