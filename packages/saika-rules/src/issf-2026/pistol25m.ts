@@ -1,5 +1,5 @@
+import { defineBuiltInRulePack, type BuiltInStage } from '../BuiltInRulePack';
 import {
-  defineRulePack,
   type RuleStage,
   type FinalRankingCheckpoint,
   type RulePack,
@@ -101,7 +101,7 @@ function rapidFirePrograms(): readonly TimedTargetProgram[] {
   ];
 }
 
-function rapidFireStage(stageNumber: 1 | 2) {
+function rapidFireStage(stageNumber: 1 | 2): BuiltInStage {
   const seriesTimes = [8, 8, 6, 6, 4, 4] as const;
   return {
     id: `STAGE_${stageNumber}`,
@@ -120,7 +120,7 @@ function rapidFireStage(stageNumber: 1 | 2) {
   };
 }
 
-export const ISSF_2026_RFPM: RulePack = defineRulePack({
+export const ISSF_2026_RFPM: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:RFPM:QUALIFICATION',
   eventCode: 'RFPM',
@@ -221,7 +221,7 @@ function precisionRapidPrograms(prefix: 'P25' | 'CFP'): readonly TimedTargetProg
 
 function precisionRapidPack(input: { eventCode: 'P25' | 'CFP'; displayName: string }): RulePack {
   const prefix = input.eventCode;
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: `ISSF:2026:${input.eventCode}:QUALIFICATION`,
     eventCode: input.eventCode,
@@ -384,7 +384,7 @@ function standardPrograms(): readonly TimedTargetProgram[] {
   ].map((program) => ({ ...program, unloadPause: { minimumSeconds: 60, ruleReference: '8.7.6.5(g)' } }));
 }
 
-function standardStage(seconds: 150 | 20 | 10, index: number) {
+function standardStage(seconds: 150 | 20 | 10, index: number): BuiltInStage {
   return {
     id: `STAGE_${index}_${seconds}_SECONDS`,
     name: `Stage ${index} — ${seconds} seconds`,
@@ -400,7 +400,7 @@ function standardStage(seconds: 150 | 20 | 10, index: number) {
   };
 }
 
-export const ISSF_2026_STDP: RulePack = defineRulePack({
+export const ISSF_2026_STDP: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:STDP:QUALIFICATION',
   eventCode: 'STDP',
@@ -612,7 +612,7 @@ const rapidFireFinalCheckpoints = [
 
 const rapidFireFinalTargets = rapidFireFinalPrograms();
 
-export const ISSF_2026_RFPM_FINAL: RulePack = defineRulePack({
+export const ISSF_2026_RFPM_FINAL: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:RFPM:FINAL',
   eventCode: 'RFPM_FINAL',
@@ -775,7 +775,7 @@ const pistolFinalCheckpoints = [
 
 const pistolWomenFinalTargets = pistolWomenFinalPrograms();
 
-export const ISSF_2026_P25_FINAL: RulePack = defineRulePack({
+export const ISSF_2026_P25_FINAL: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:P25:FINAL',
   eventCode: 'P25_FINAL',

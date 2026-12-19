@@ -1,4 +1,7 @@
 import type { RuleSeries } from '../RulePack';
+import type { TargetDiscipline } from '../TargetScoringProfile';
+
+export type AirDiscipline = Extract<TargetDiscipline, 'AIR_RIFLE_10M' | 'AIR_PISTOL_10M'>;
 
 export const ISSF_2026_AUTHORITY = {
   organization: 'ISSF',

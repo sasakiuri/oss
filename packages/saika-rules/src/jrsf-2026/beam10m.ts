@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
+import { defineBuiltInRulePack } from '../BuiltInRulePack';
 import { buildIssf10mFinalCommandScript } from '../issf-2026/finalCommandScript';
-import { defineRulePack, type RulePack } from '../RulePack';
+import { type RulePack } from '../RulePack';
 
 /**
  * JRSF domestic rules 6.17.5-2 / 6.17.5-3 adopt the corresponding 10m air Final procedure.
@@ -67,7 +68,7 @@ function beamFinal(eventCode: 'BR60S_FINAL' | 'BP60_FINAL'): RulePack {
       shootOff: adoptedReference('6.17.2(h)'),
     },
   });
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: `JRSF:2026:${eventCode}:FINAL`,
     eventCode,

@@ -1,6 +1,8 @@
-import { defineRulePack, type RulePack } from '../RulePack';
+import { defineBuiltInRulePack } from '../BuiltInRulePack';
+import { type RulePack } from '../RulePack';
 
 import {
+  type AirDiscipline,
   FINAL_VERIFICATION,
   ISSF_2026_AUTHORITY,
   PUBLICATION,
@@ -79,7 +81,7 @@ const finalCourse = {
   ],
 } as const;
 
-export const ISSF_2026_AR60: RulePack = defineRulePack({
+export const ISSF_2026_AR60: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:AR60:QUALIFICATION',
   eventCode: 'AR60',
@@ -103,7 +105,7 @@ export const ISSF_2026_AR60: RulePack = defineRulePack({
   },
 });
 
-export const ISSF_2026_AP60: RulePack = defineRulePack({
+export const ISSF_2026_AP60: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:AP60:QUALIFICATION',
   eventCode: 'AP60',
@@ -127,9 +129,9 @@ export const ISSF_2026_AP60: RulePack = defineRulePack({
   },
 });
 
-function finalPack(eventCode: 'AR60_FINAL' | 'AP60_FINAL', discipline: string, displayName: string): RulePack {
+function finalPack(eventCode: 'AR60_FINAL' | 'AP60_FINAL', discipline: AirDiscipline, displayName: string): RulePack {
   const rifle = discipline === 'AIR_RIFLE_10M';
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: `ISSF:2026:${eventCode}:FINAL`,
     eventCode,
