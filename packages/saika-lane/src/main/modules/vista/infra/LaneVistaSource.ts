@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
@@ -27,15 +27,10 @@ import type { Session } from '@/main/modules/session/domain/Session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+import { nextVistaRun, changedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
 import { laneVistaDefinition, projectLaneVista, type LaneVistaShotContext } from '../application/LaneVistaProjection';
 import { readVistaLaneAlias } from '../application/readVistaLaneAlias';
-
-interface LaneVistaArchive {
-  competitionId: string;
-  incarnation: number;
-  sessionIds: string[];
-  snapshot: VistaSnapshot;
-}
+import { selectVistaClock } from '../application/selectVistaClock';
 
 /** A durable read model. This class has no competition command or target connection dependency. */
 export class LaneVistaSource {
@@ -330,69 +325,30 @@ export class LaneVistaSource {
       return null;
     this.unsupported.delete(previous?.subjectId ?? id);
     const shotIds = new Set(history.flatMap((entry) => entry.session.allShots.map((shot) => shot.id)));
-    const reset =
-      (previous?.participants.some((participant) => participant.shots.some((shot) => !shotIds.has(shot.id))) ??
-        false) ||
-      (previousArchive?.sessionIds.some((sessionId) => !links.some((link) => link.sessionId === sessionId)) ?? false) ||
-      (previous !== undefined && epochPrefix !== null && !previous.generation.startsWith(epochPrefix)) ||
-      (previous !== undefined && previous.definition.fingerprint !== definition.fingerprint);
-    const nextGeneration = () => `${epochPrefix ?? ''}${randomUUID()}`;
-    const generation = reset ? nextGeneration() : (previous?.generation ?? nextGeneration());
-    const revision = reset ? 0 : (previous?.revision ?? -1) + 1;
-    const subjectId = reset ? `run:${generation}` : (previous?.subjectId ?? id);
-    const incarnation = (previousArchive?.incarnation ?? 0) + (reset ? 1 : 0);
+    const sessionIds = links.map((link) => link.sessionId);
+    const { reset, generation, revision, subjectId, incarnation } = nextVistaRun({
+      id,
+      previousArchive,
+      shotIds,
+      sessionIds,
+      epochPrefix,
+      fingerprint: definition.fingerprint,
+    });
     const interruption = competition.phase === 'ACTIVE' ? this.options.interruptions.get(id) : null;
     const sampledClock = ['IDLE', 'STAGE_ENTERED', 'SERIES_ENTERED'].includes(competition.phase)
       ? null
       : timer.sample(id);
-    // A timer can keep running after a competition is implicitly finished. Only
-    // a stopped or expired sample confirms the clock retained for that subject.
-    const liveClock = competition.phase === 'FINISHED' && sampledClock?.running ? null : sampledClock;
-    const shootOffStart = shootOff ? Date.parse(shootOff.timerStartAt) : 0;
-    const shootOffEnd = shootOffStart + (shootOff?.timerDurationSeconds ?? 0) * 1000;
-    const clockNow = Date.now();
-    const clock = shootOff
-      ? shootOff.status === 'COMPLETE'
-        ? null
-        : {
-            generation: `${shootOff.runId}:${shootOff.iteration}`,
-            revision,
-            label: 'Shoot-off',
-            state:
-              clockNow < shootOffStart
-                ? ('stopped' as const)
-                : clockNow >= shootOffEnd
-                  ? ('expired' as const)
-                  : ('running' as const),
-            remainingMs: clockNow >= shootOffEnd ? 0 : shootOff.timerDurationSeconds * 1000,
-            sampledAt: clockNow >= shootOffEnd ? shootOffEnd : shootOffStart,
-          }
-      : liveClock
-        ? {
-            generation: `${identity.bootId}:${liveClock.generation}`,
-            revision,
-            label: competition.currentStageConfig.name,
-            state:
-              liveClock.remainingMs <= 0
-                ? ('expired' as const)
-                : liveClock.running
-                  ? ('running' as const)
-                  : ('stopped' as const),
-            remainingMs: liveClock.remainingMs,
-            sampledAt: liveClock.sampledAt,
-          }
-        : interruption?.status === 'PAUSED' || interruption?.status === 'RESUME_PENDING'
-          ? {
-              generation: interruption.interruptionId,
-              revision,
-              label: competition.currentStageConfig.name,
-              state: 'stopped' as const,
-              remainingMs: interruption.capturedRemainingSeconds * 1000,
-              sampledAt: interruption.capturedAt.getTime(),
-            }
-          : competition.phase === 'FINISHED' && previous?.clock?.state !== 'running'
-            ? (previous?.clock ?? null)
-            : null;
+    const clock = selectVistaClock({
+      shootOff,
+      previous: previous?.clock ?? null,
+      finished: competition.phase === 'FINISHED',
+      sampledClock,
+      interruption,
+      revision,
+      label: competition.currentStageConfig.name,
+      bootId: identity.bootId,
+      now: Date.now(),
+    });
     // Completed subjects retain their display labels while history and scores
     // are reread. A reset creates a new subject using the current Lane settings.
     const completed = !reset && previous?.finished ? previous : null;
@@ -416,46 +372,7 @@ export class LaneVistaSource {
       subjectId,
       label: completed?.label ?? `${projected.label} · Run ${incarnation + 1}`,
     };
-    const semantic = (value: VistaSnapshot): string =>
-      canonicalJson({
-        ...value,
-        capturedAt: 0,
-        revision: 0,
-        clock: value.clock ? { ...value.clock, revision: 0 } : null,
-        participants: value.participants.map((participant) => ({
-          ...participant,
-          clock: participant.clock ? { ...participant.clock, revision: 0 } : null,
-        })),
-      });
-    if (previous && semantic(previous) === semantic(snapshot)) return [];
-    const archives: LaneVistaArchive[] = [];
-    if (reset && previousArchive) {
-      // Competitive values remain frozen under the old key. Mark retirement as
-      // one newer metadata revision so an already selected screen stops its clock.
-      const frozenClock = previous?.clock
-        ? { ...previous.clock, revision: previous.clock.revision + 1, state: 'stopped' as const }
-        : null;
-      archives.push({
-        ...previousArchive,
-        snapshot: {
-          ...previousArchive.snapshot,
-          revision: previousArchive.snapshot.revision + 1,
-          clock: frozenClock,
-          participants: previousArchive.snapshot.participants.map((participant) => ({
-            ...participant,
-            dataState: 'saved',
-            clock: frozenClock,
-          })),
-        },
-      });
-    }
-    archives.push({
-      competitionId: id,
-      incarnation,
-      sessionIds: links.map((link) => link.sessionId),
-      snapshot,
-    });
-    return archives;
+    return changedVistaArchives(previousArchive, { competitionId: id, incarnation, sessionIds, snapshot }, reset);
   }
 
   private rejectCapture(competitionId: string, cause: unknown): void {
