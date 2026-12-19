@@ -1,14 +1,12 @@
 import type { PrintableResultListDto, RankedResultDto } from '@/shared/ipc/contracts';
 
 import type { IResultBoardPublication } from './ResultBoardSnapshotService';
-import type { IVerifiedResultListReader } from './ResultPublicationPorts';
+import type { ResultListSnapshot, IVerifiedResultListReader } from './ResultPublicationPorts';
 
 /** Qualification results ranked within a relay. */
 export interface IPrintableResultRows {
   getByRelay(eventId: string, relayNumber: number): RankedResultDto[];
 }
-
-import type { ReadTransaction } from './ResultPublicationPorts';
 
 /**
  * The Qualification result list a results list prints: the ranked results of the event or relay and the
@@ -17,15 +15,14 @@ import type { ReadTransaction } from './ResultPublicationPorts';
  */
 export class PrintableResultLists {
   constructor(
-    private readonly states: IVerifiedResultListReader,
+    private readonly states: ResultListSnapshot<IVerifiedResultListReader>,
     private readonly publication: IResultBoardPublication,
     private readonly rows: IPrintableResultRows,
-    private readonly readTransaction: ReadTransaction,
   ) {}
 
   read(eventId: string, relayNumber?: number): PrintableResultListDto {
-    return this.readTransaction(() => {
-      const { verification, readiness, projections } = this.states.read(eventId, 'QUALIFICATION');
+    return this.states.withSnapshot((states) => {
+      const { verification, readiness, projections } = states.read(eventId, 'QUALIFICATION');
       const publication = this.publication.statusWith(eventId, 'QUALIFICATION', readiness);
       const results =
         relayNumber === undefined

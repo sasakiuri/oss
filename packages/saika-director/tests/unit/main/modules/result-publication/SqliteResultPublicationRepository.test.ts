@@ -1,3 +1,4 @@
+import { readinessSource } from '../../../../helpers/resultListSnapshot';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -49,7 +50,7 @@ describe('SqliteResultPublicationRepository', () => {
     };
     const service = new ResultPublicationService(
       repository,
-      {
+      readinessSource({
         getCurrent: () => ({
           supported: true,
           snapshotRevision,
@@ -59,7 +60,7 @@ describe('SqliteResultPublicationRepository', () => {
           approvalSnapshotRevision: null,
           verificationIssues: [],
         }),
-      },
+      }),
       { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
     );

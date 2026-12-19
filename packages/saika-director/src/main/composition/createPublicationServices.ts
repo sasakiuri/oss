@@ -273,7 +273,6 @@ export function createPublicationServices({
   const finalResultDeclarationService = new FinalResultDeclarationService(
     finalResultDeclarationRepository,
     resultListStates,
-    readTransaction,
   );
   const resultPublicationPolicyResolver = new RulePackResultPublicationPolicyResolver(
     eventDefinitionReader,
@@ -286,21 +285,16 @@ export function createPublicationServices({
     resultListStates,
     resultPublicationPolicyResolver,
     officialSigningPolicy,
-    undefined,
-    readTransaction,
   );
   const resultBoardSnapshotService = new ResultBoardSnapshotService(
-    resultListStates.guarded,
+    resultListStates,
     resultPublicationService,
     finalResultDeclarationService,
-    undefined,
-    readTransaction,
   );
   const printableResultLists = new PrintableResultLists(
-    resultListStates.guarded,
+    resultListStates,
     resultPublicationService,
     qualificationResultsReader,
-    readTransaction,
   );
 
   return {
