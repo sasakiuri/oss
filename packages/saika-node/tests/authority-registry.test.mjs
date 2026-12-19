@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
+import { composeStores } from '../src/app/composition.mjs';
 import { AuthorityRegistry } from '../src/authority-registry.mjs';
 import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
@@ -111,6 +112,28 @@ function seal(bundle) {
   const { bundleDigest: _old, ...values } = bundle;
   bundle.bundleDigest = authorityPayloadDigest(values);
 }
+
+test('authority approvals and recorded timestamps follow the application clock', (t) => {
+  const f = setup(t);
+  const when = now;
+  const stores = composeStores(f.db, { workspaceId: f.workspace, meetId: f.meet }, false, {
+    commitDelivery: () => {},
+    clock: () => when,
+  });
+  try {
+    const command = f.cmd('RegisterAuthorityPolicy');
+    f.approve(command);
+    const ref = stores.authority.apply(f.workspace, f.registrar, command, Buffer.from(JSON.stringify(command)));
+    assert.equal(ref.kind, 'authority-policies');
+    assert.equal(
+      f.db.prepare('SELECT recorded_at FROM authority_registry WHERE id=?').get(ref.id).recorded_at,
+      new Date(when).toISOString(),
+    );
+  } finally {
+    stores.candidates.close();
+    stores.archivedInputs.reader.close();
+  }
+});
 
 test('registers only authorized draft policy revisions with retained sources and exact-version reads', (t) => {
   const f = setup(t);
