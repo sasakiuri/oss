@@ -94,6 +94,43 @@ describe('SessionFactory', () => {
       expect(session.series[0]?.seriesNumber).toBe(1);
     });
 
+    it('scores only match shots in firing order without reordering the stored history', () => {
+      const first = {
+        id: 'first',
+        shotNumber: 1,
+        impactPoint: null,
+        score: 95,
+        innerTen: false,
+        timestamp: '2026-12-17T01:00:00.000Z',
+        seriesNumber: 1,
+        mode: 'MATCH' as const,
+      };
+      const data: SessionStorageData = {
+        id: 'test-session-id',
+        discipline: 'AIR_RIFLE_10M',
+        mode: 'MATCH',
+        startedAt: first.timestamp,
+        finishedAt: null,
+        allShots: [
+          { ...first, id: 'last', shotNumber: 3, score: 102 },
+          { ...first, id: 'sighting', shotNumber: 2, mode: 'SIGHTING' },
+          first,
+        ],
+        series: [{ seriesNumber: 1, totalScore: 500, maxShots: 0 }],
+      };
+      const session = SessionFactory.fromStorageData(data);
+      expect(session.series[0]!.scores.map((score) => score.value)).toEqual([95, 102]);
+      expect(session.series[0]!.total).toBe(197);
+      expect(session.series[0]!.maxShots).toBe(0);
+      expect(session.allShots.map((shot) => shot.shotNumber)).toEqual([3, 2, 1]);
+      expect(() =>
+        SessionFactory.fromStorageData({ ...data, series: data.series.map((series) => ({ ...series, maxShots: 1 })) }),
+      ).toThrow(expect.objectContaining({ code: 'INVALID_SERIES' }));
+      expect(() => SessionFactory.fromStorageData({ ...data, series: [...data.series, ...data.series] })).toThrow(
+        expect.objectContaining({ code: 'INVALID_SESSION_STATE' }),
+      );
+    });
+
     it('restores normally from storage data that contains series', () => {
       const data: SessionStorageData = {
         id: 'test-session-id',
@@ -125,6 +162,7 @@ describe('SessionFactory', () => {
       expect(session.series).toHaveLength(2);
       expect(session.series[0]?.seriesNumber).toBe(1);
       expect(session.series[1]?.seriesNumber).toBe(2);
+      expect(session.series[1]?.total).toBe(100);
     });
   });
 
