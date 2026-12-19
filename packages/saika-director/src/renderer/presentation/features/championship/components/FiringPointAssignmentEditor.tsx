@@ -5,7 +5,7 @@ import { Button } from '../../shared/common/Button';
 import { AssignmentGrid } from './AssignmentGrid';
 import { ParticipantPool } from './ParticipantPool';
 import { ConfigBar } from './ConfigBar';
-import { useGridDragDrop } from '../../../hooks/useGridDragDrop';
+import { useGridDragDrop, type GridState } from '../../../hooks/useGridDragDrop';
 import type { FiringPointAssignmentDto, ParticipantDto } from '@/shared/ipc/contracts';
 import { SquaddingPanel } from '../../squadding/SquaddingPanel';
 import { StartListPanel } from '../../start-lists/StartListPanel';
@@ -24,12 +24,6 @@ interface FiringPointAssignmentEditorProps {
   competitionTypeId?: string;
   round?: 'Elimination' | 'Qualification' | 'Final' | 'Individual';
   onAssignmentsApplied?: () => Promise<void>;
-}
-
-interface GridState {
-  relayCount: number;
-  firingPointCount: number;
-  grid: (string | null)[][];
 }
 
 export function FiringPointAssignmentEditor({
@@ -59,7 +53,7 @@ export function FiringPointAssignmentEditor({
     handleDragLeave,
     handleDrop,
     handleCellClick,
-  } = useGridDragDrop({ gridState, setGridState, setIsDirty: markDirty });
+  } = useGridDragDrop({ gridState, setGridState, markDirty });
 
   // Initialize grid from props
   useEffect(() => {
