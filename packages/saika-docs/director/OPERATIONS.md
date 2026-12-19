@@ -980,6 +980,8 @@ node packages/saika-node/src/schedule-desk.mjs hall-return --enrollment official
 
 外部機関に案件を引き継ぐ役員は「Ballot desk」に接続し、「Manage assigned cases」から担当案件を開きます。同じ事象への申告をまとめて確認するには「Link cases」で案件を関連付けてください。「Review operation」を押し、各申告の受付番号と申告内容を照合してください。対象が違う場合は「Cancel」で入力に戻れます。「Confirm operation」で関連付けた後も、各申告の受付番号、当事者、受付時刻は個別に残ります。
 
+「Refresh assigned cases」で担当案件の一覧を更新できない場合は、「Manage assigned cases」を押して、一覧を最初のページから確認し直してください。
+
 申告を審理に回すには、「Manage assigned cases」で受付の種類と申告内容を確認し、「Route case for hearing」を選びます。「Adopted case procedure」には、その案件を担当できる役職と規則の ID が表示されます。受理を保留するときは「Leave undecided」のまま理由を入力し、「Review operation」で内容を確かめて「Confirm operation」を押してください。後から受理を決めるときは、案件を開き直し、「Review admissibility」で「Admit for hearing」を選びます。大会の規則が変わった場合は、最新の担当機関と規則を確認してから確定してください。
 
 該当する規則が不明な申告は、「Case route」で「Matter not covered by the rules」を選び、申立人の説明を原文のまま入力します。審理担当者は、対象となる記録と似た事例を照合してください。参照した規則を発行年や改訂番号で特定し、検討した条項を示します。協議が必要な場合は、任命された役員の回答と根拠資料を裁定案に結び付けます。既存の条項が適用できるときは、その条項と判断理由を記録します。
