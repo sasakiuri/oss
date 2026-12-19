@@ -4,7 +4,7 @@ import type React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { SidePanel } from '@/renderer/presentation/components/SidePanel';
-import { useShotHistoryEvents } from '@/renderer/presentation/hooks/useShotHistoryEvents';
+import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
@@ -29,7 +29,7 @@ const placedShot = (shotNumber: number, score: number, stageIndex: number, serie
 
 /** The side panel with the shot history events the application subscribes to. */
 const MatchScreen: React.FC = () => {
-  useShotHistoryEvents();
+  useSessionEvents();
   return <SidePanel />;
 };
 

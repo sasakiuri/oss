@@ -8,7 +8,6 @@ import { useMqttStatusEvents } from './useMqttStatusEvents';
 import { useSafetyStopEvents } from './useSafetyStopEvents';
 import { useSessionEvents } from './useSessionEvents';
 import { useShotEvents } from './useShotEvents';
-import { useShotHistoryEvents } from './useShotHistoryEvents';
 import { useTimerEvents } from './useTimerEvents';
 
 /**
@@ -23,7 +22,6 @@ export function useEventSubscriptions(): void {
   useFinalCueEvents();
   useConnectionEvents();
   useShotEvents();
-  useShotHistoryEvents();
   useCompetitionStateEvents();
   useTimerEvents();
   useLogEvents();
