@@ -1,3 +1,4 @@
+import { equipmentTestIssues } from '@/shared/equipmentControlStatus';
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
@@ -102,6 +103,15 @@ const issueNotice = z.object({
   statement: text(5000),
   issuedAt: z.string().datetime(),
 });
+const testIssues = {
+  itemsRequired: { field: 'testedItems', message: 'A completed test requires tested items' },
+  itemsForbidden: { field: 'testedItems', message: 'A non-report cannot include tested items' },
+  judgeRequired: { field: 'sameGenderJudgeAvailable', message: 'A same-gender judge must be available' },
+  judgeNotApplicable: {
+    field: 'sameGenderJudgeAvailable',
+    message: 'Same-gender judge availability applies only to clothing or taping checks',
+  },
+};
 const recordTest = z
   .object({
     checkId: uuid,
@@ -116,25 +126,9 @@ const recordTest = z
     testedAt: z.string().datetime(),
   })
   .superRefine((value, context) => {
-    if (value.outcome !== 'DID_NOT_REPORT' && value.testedItems.length === 0) {
-      context.addIssue({ code: 'custom', path: ['testedItems'], message: 'A completed test requires tested items' });
-    }
-    if (value.outcome === 'DID_NOT_REPORT' && value.testedItems.length > 0) {
-      context.addIssue({ code: 'custom', path: ['testedItems'], message: 'A non-report cannot include tested items' });
-    }
-    if (value.clothingOrTapingCheck && value.sameGenderJudgeAvailable !== true) {
-      context.addIssue({
-        code: 'custom',
-        path: ['sameGenderJudgeAvailable'],
-        message: 'A same-gender judge must be available',
-      });
-    }
-    if (!value.clothingOrTapingCheck && value.sameGenderJudgeAvailable !== null) {
-      context.addIssue({
-        code: 'custom',
-        path: ['sameGenderJudgeAvailable'],
-        message: 'Same-gender judge availability applies only to clothing or taping checks',
-      });
+    for (const issue of equipmentTestIssues(value)) {
+      const { field, message } = testIssues[issue];
+      context.addIssue({ code: 'custom', path: [field], message });
     }
   });
 const confirmFailure = z.object({
