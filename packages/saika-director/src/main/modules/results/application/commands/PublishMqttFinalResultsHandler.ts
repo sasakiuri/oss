@@ -1,9 +1,5 @@
-import {
-  EventId,
-  GetFiringPointAssignmentsByRelayToken,
-  ParticipantId,
-  type IEventDefinitionReader,
-} from '@/main/modules/championship';
+import { EventId, ParticipantId } from '@/main/modules/championship';
+import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import { isEffectiveElimination, type IFinalControlRepository } from '@/main/modules/final-control';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { FinalResult } from '../../domain/FinalResult';
@@ -11,33 +7,28 @@ import { FinalResultId } from '../../domain/FinalResultId';
 import { finalPlacings, finalWinnerRefusal } from '../../domain/FinalPlacings';
 import type { IFinalResultRepository } from '../../domain/IFinalResultRepository';
 import { expectedScoreMode, flattenShots, laneSnapshotFor, sumShots } from './laneScoreSnapshot';
-import { failure, type PublishMqttResultsCommand, type PublishResultsResponse } from './PublishMqttResults';
+import {
+  relayAssignments,
+  failure,
+  type PublishMqttResultsCommand,
+  type PublishResultsResponse,
+} from './PublishMqttResults';
 
 /** Publishes immutable MQTT score snapshots using the independent Final-control placing ledger. */
 export class PublishMqttFinalResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
-    private readonly events: Pick<IEventDefinitionReader, 'find'>,
     private readonly repository: IFinalResultRepository,
     private readonly finalControl: IFinalControlRepository,
   ) {}
 
-  async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
-    const definition = this.events.find(command.eventId);
-    if (!definition) return failure(`Event ${command.eventId} not found`);
-    if (definition.id !== command.competitionTypeId) {
-      return failure(`Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`);
-    }
-    const assignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
-      eventId: command.eventId,
-      relayNumber: command.relayNumber,
-    });
-    const assignmentByParticipant = new Map(assignments.map((assignment) => [assignment.participantId, assignment]));
-    if (assignments.length !== command.lanes.length) {
-      return failure(
-        `Final relay has ${assignments.length} firing-point assignments, but ${command.lanes.length} Lane snapshots were supplied`,
-      );
-    }
+  async execute(
+    command: PublishMqttResultsCommand,
+    definition: CompetitionTypeDefinition,
+  ): Promise<PublishResultsResponse> {
+    const assignments = await relayAssignments(this.queryBus, command, 'FINAL');
+    if ('refusal' in assignments) return assignments.refusal;
+    const assignmentByParticipant = assignments.byParticipant;
 
     const laneDecision = finalPlacings(
       this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination),

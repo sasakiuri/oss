@@ -57,7 +57,6 @@ export const resultsModule = defineModule({
     // 1. Command Handlers (token-based registration)
     const publishMqttResultsHandler = new PublishMqttResultsHandler(
       queryBus,
-      eventDefinitionReader,
       resultRepository,
       competitionShotJournal,
       observationReviewService,
@@ -65,13 +64,11 @@ export const resultsModule = defineModule({
     );
     const publishMqttFinalResultsHandler = new PublishMqttFinalResultsHandler(
       queryBus,
-      eventDefinitionReader,
       finalResultRepository,
       finalControlRepository,
     );
     const publishMqttMixedTeamFinalResultsHandler = new PublishMqttMixedTeamFinalResultsHandler(
       queryBus,
-      eventDefinitionReader,
       mixedTeamFinalResultRepository,
       mixedTeamFinalControlRepository,
     );

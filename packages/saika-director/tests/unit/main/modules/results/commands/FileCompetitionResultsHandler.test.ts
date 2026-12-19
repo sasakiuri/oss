@@ -27,7 +27,13 @@ describe('FileCompetitionResultsHandler', () => {
     ['a Mixed Team Final', competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL), 'mixed'],
   ])('files %s event by its own filing', async (_case, definition, filing) => {
     const { handler, filings } = dispatch(definition);
-    await expect(handler.execute(command)).resolves.toEqual({ savedCount: 1, errors: [filing] });
+    const input = { ...command, competitionTypeId: definition.id };
+    await expect(handler.execute(input)).resolves.toEqual({ savedCount: 1, errors: [filing] });
+    expect(Object.values(filings).flatMap((file) => file.execute.mock.calls)).toEqual([[input, definition]]);
+    await expect(handler.execute(command)).resolves.toMatchObject({
+      savedCount: 0,
+      errors: [expect.stringContaining(definition.id)],
+    });
     expect(Object.values(filings).filter((file) => file.execute.mock.calls.length > 0)).toHaveLength(1);
   });
 

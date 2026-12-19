@@ -6,7 +6,7 @@ import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import type { MixedTeamFinalDecisionDto } from '@/shared/ipc/contracts';
 import type { PublishMqttResultLane } from '@/main/modules/results';
-import { eventsOf } from '../../../../../helpers/eventDefinitions';
+import { eventsOf, filingFor } from '../../../../../helpers/eventDefinitions';
 
 const competitionId = '11111111-1111-4111-8111-111111111111';
 const eventId = '22222222-2222-4222-8222-222222222222';
@@ -138,11 +138,10 @@ async function publishFourTeams(): Promise<MemoryRepository> {
   const control = {
     findByCompetition: () => [decision(4, 4, 18), decision(3, 3, 21), decision(2, 2, 24)],
   };
-  const handler = new PublishMqttMixedTeamFinalResultsHandler(
-    queryBus as never,
+  const handler = filingFor(
     eventsOf(registry.get('ARMIX_FINAL')),
-    repository,
-    control as never,
+    'mixedTeamFinal',
+    new PublishMqttMixedTeamFinalResultsHandler(queryBus as never, repository, control as never),
   );
 
   await expect(
@@ -212,11 +211,14 @@ describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
       affiliation: item.assignment!.athlete!.nationCode!,
     }));
     const repository = new MemoryRepository();
-    const handler = new PublishMqttMixedTeamFinalResultsHandler(
-      { execute: vi.fn().mockResolvedValue(assignments) } as never,
+    const handler = filingFor(
       eventsOf(registry.get('ARMIX_FINAL')),
-      repository,
-      { findByCompetition: () => decisions } as never,
+      'mixedTeamFinal',
+      new PublishMqttMixedTeamFinalResultsHandler(
+        { execute: vi.fn().mockResolvedValue(assignments) } as never,
+        repository,
+        { findByCompetition: () => decisions } as never,
+      ),
     );
     const response = await handler.execute({
       competitionId,

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { filingFor } from '../../../../../helpers/eventDefinitions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PublishMqttResultsHandler } from '@/main/modules/results/application/commands/PublishMqttResultsHandler';
@@ -72,7 +73,7 @@ describe('PublishMqttResultsHandler', () => {
   const noReviews = { assess: () => [] };
   const noPendingOriginals = { findPending: () => [] };
   let repository: IResultRepository;
-  let handler: PublishMqttResultsHandler;
+  let handler: ReturnType<typeof filingFor>;
   let competitionTypeRegistry: CompetitionTypeRegistry;
   let eventType: string;
   let events: Pick<IEventDefinitionReader, 'find'>;
@@ -118,13 +119,16 @@ describe('PublishMqttResultsHandler', () => {
     competitionTypeRegistry.register(BP60);
     eventType = BR60S.id;
     events = { find: () => competitionTypeRegistry.get(eventType) };
-    handler = new PublishMqttResultsHandler(
-      queryBus as never,
+    handler = filingFor(
       events,
-      repository,
-      { findByCompetition: () => [] },
-      noReviews,
-      noPendingOriginals,
+      'qualification',
+      new PublishMqttResultsHandler(
+        queryBus as never,
+        repository,
+        { findByCompetition: () => [] },
+        noReviews,
+        noPendingOriginals,
+      ),
     );
   });
 
@@ -148,13 +152,16 @@ describe('PublishMqttResultsHandler', () => {
       observedAt: new Date(0),
       payloadJson: JSON.stringify({ shotId: 'same', rawScoreX10: v }),
     }));
-    const filing = new PublishMqttResultsHandler(
-      { execute: queryBusExecute } as never,
+    const filing = filingFor(
       events,
-      repository,
-      { findByCompetition: () => archived } as never,
-      noReviews,
-      noPendingOriginals,
+      'qualification',
+      new PublishMqttResultsHandler(
+        { execute: queryBusExecute } as never,
+        repository,
+        { findByCompetition: () => archived } as never,
+        noReviews,
+        noPendingOriginals,
+      ),
     );
     const response = await filing.execute({
       competitionId: COMPETITION_ID,
@@ -178,17 +185,20 @@ describe('PublishMqttResultsHandler', () => {
       relayNumber: 2,
       lanes: [createLaneResultData()],
     };
-    const unreadable = new PublishMqttResultsHandler(
-      { execute: queryBusExecute } as never,
+    const unreadable = filingFor(
       events,
-      repository,
-      {
-        findByCompetition: () => {
-          throw new Error('Archived journal is unreadable');
+      'qualification',
+      new PublishMqttResultsHandler(
+        { execute: queryBusExecute } as never,
+        repository,
+        {
+          findByCompetition: () => {
+            throw new Error('Archived journal is unreadable');
+          },
         },
-      },
-      noReviews,
-      noPendingOriginals,
+        noReviews,
+        noPendingOriginals,
+      ),
     );
     await expect(unreadable.execute(command)).resolves.toEqual({
       savedCount: 0,

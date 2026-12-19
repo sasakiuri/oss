@@ -1,4 +1,4 @@
-import { GetFiringPointAssignmentsByRelayToken, type IEventDefinitionReader } from '@/main/modules/championship';
+import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import { isEffectiveElimination } from '@/main/modules/final-control';
 import type { IMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control';
 import type {
@@ -12,6 +12,8 @@ import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 import { finalPlacings, finalWinnerRefusal } from '../../domain/FinalPlacings';
 import { expectedScoreMode, flattenShots, laneSnapshotFor, sumShots } from './laneScoreSnapshot';
 import {
+  relayAssignments,
+  type AssignmentByParticipant,
   failure,
   type PublishMqttResultLane,
   type PublishMqttResultsCommand,
@@ -33,18 +35,14 @@ interface PreparedMember extends MixedTeamFinalMemberResult {
 export class PublishMqttMixedTeamFinalResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
-    private readonly events: Pick<IEventDefinitionReader, 'find'>,
     private readonly repository: IMixedTeamFinalResultRepository,
     private readonly finalControl: IMixedTeamFinalControlRepository,
   ) {}
 
-  async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
-    const definition = this.events.find(command.eventId);
-    if (!definition) return failure(`Event ${command.eventId} not found`);
-    if (definition.id !== command.competitionTypeId) {
-      return failure(`Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`);
-    }
-
+  async execute(
+    command: PublishMqttResultsCommand,
+    definition: CompetitionTypeDefinition,
+  ): Promise<PublishResultsResponse> {
     const expectedTeamCount = (definition.config.maxParticipants ?? 0) / 2;
     if (!Number.isInteger(expectedTeamCount) || expectedTeamCount < 2) {
       return failure(`${definition.id} does not define a valid Mixed Team Final field`);
@@ -55,16 +53,9 @@ export class PublishMqttMixedTeamFinalResultsHandler {
       );
     }
 
-    const assignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
-      eventId: command.eventId,
-      relayNumber: command.relayNumber,
-    });
-    if (assignments.length !== command.lanes.length) {
-      return failure(
-        `Final relay has ${assignments.length} firing-point assignments, but ${command.lanes.length} Lane snapshots were supplied`,
-      );
-    }
-    const assignmentByParticipant = new Map(assignments.map((assignment) => [assignment.participantId, assignment]));
+    const assignments = await relayAssignments(this.queryBus, command, 'FINAL');
+    if ('refusal' in assignments) return assignments.refusal;
+    const assignmentByParticipant = assignments.byParticipant;
 
     const decisionByTeamId = finalPlacings(
       this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination),
@@ -174,10 +165,7 @@ function prepareMember(
   competitionId: string,
   expectedAcc: LaneScorePayload['acc'],
   stage1ShotCount: number,
-  assignments: Map<
-    string,
-    { firingPointNumber: number; participantId: string; playerName: string; familyName: string; affiliation: string }
-  >,
+  assignments: AssignmentByParticipant,
 ): PreparedMember | string {
   const { athlete, score } = laneSnapshotFor(lane, competitionId);
   if (!athlete) return `Lane ${lane.laneId} has no tournament athlete assigned`;

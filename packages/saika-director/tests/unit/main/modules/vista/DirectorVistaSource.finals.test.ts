@@ -25,7 +25,7 @@ import {
   startedAt,
   vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
-import { eventsOf } from '../../../../helpers/eventDefinitions';
+import { eventsOf, filingFor } from '../../../../helpers/eventDefinitions';
 
 // Director Vista source: Final provenance, placings and shoot-offs.
 describe('Director Vista source', () => {
@@ -78,11 +78,10 @@ describe('Director Vista source', () => {
       ],
     } as unknown as IFinalControlRepository;
     const repository = new SqliteFinalResultRepository(vista.db);
-    const handler = new PublishMqttFinalResultsHandler(
-      queryBus,
+    const handler = filingFor(
       eventsOf(vista.registry.get('BR60S_FINAL')),
-      repository,
-      controlRepository,
+      'final',
+      new PublishMqttFinalResultsHandler(queryBus, repository, controlRepository),
     );
     const result = await handler.execute({
       competitionId,

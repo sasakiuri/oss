@@ -1,10 +1,16 @@
 import type { IEventDefinitionReader } from '@/main/modules/championship';
-import { resultKindOf } from '@/shared/competitionTypes';
+import { resultKindOf, type CompetitionTypeDefinition } from '@/shared/competitionTypes';
 
 import { failure, type PublishMqttResultsCommand, type PublishResultsResponse } from './PublishMqttResults';
 
-interface Filing {
-  execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse>;
+export interface Filing {
+  execute(command: PublishMqttResultsCommand, definition: CompetitionTypeDefinition): Promise<PublishResultsResponse>;
+}
+
+export interface ResultFilings {
+  readonly qualification: Filing;
+  readonly final: Filing;
+  readonly mixedTeamFinal: Filing;
 }
 
 /**
@@ -14,23 +20,28 @@ interface Filing {
 export class FileCompetitionResultsHandler {
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'find'>,
-    private readonly filings: {
-      readonly qualification: Filing;
-      readonly final: Filing;
-      readonly mixedTeamFinal: Filing;
-    },
+    private readonly filings: ResultFilings,
   ) {}
 
   execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
     const definition = this.events.find(command.eventId);
     if (!definition) return Promise.resolve(failure(`Event ${command.eventId} not found`));
     const kind = resultKindOf(definition);
+    if (definition.id !== command.competitionTypeId) {
+      return Promise.resolve(
+        failure(
+          kind.scope === 'FINAL'
+            ? `Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`
+            : `Event ${command.eventId} uses competition type ${definition.id}, but competition ${command.competitionId} uses ${command.competitionTypeId}`,
+        ),
+      );
+    }
     const filing =
       kind.scope !== 'FINAL'
         ? this.filings.qualification
         : kind.unit === 'MIXED_TEAM'
           ? this.filings.mixedTeamFinal
           : this.filings.final;
-    return filing.execute(command);
+    return filing.execute(command, definition);
   }
 }

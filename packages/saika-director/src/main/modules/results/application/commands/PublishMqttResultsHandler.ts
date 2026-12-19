@@ -2,13 +2,7 @@
 import type { IShotObservationEvidenceJournal } from '@/main/modules/mqtt';
 import { archivedOriginalConflicts, type ObservationReviewService } from '@/main/modules/observation-reviews';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import {
-  EventId,
-  GetFiringPointAssignmentsByRelayToken,
-  ParticipantId,
-  type IEventDefinitionReader,
-  type RelayFiringPointAssignment,
-} from '@/main/modules/championship';
+import { EventId, ParticipantId } from '@/main/modules/championship';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { CompetitionShotPayload } from '@sasakiuri/saika-protocol/Shots';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
@@ -17,7 +11,13 @@ import type { IResultRepository, SubmittedResultSession } from '../../domain/IRe
 import { Result } from '../../domain/Result';
 import { ResultId } from '../../domain/ResultId';
 import { layoutQualificationScoreSeries } from '../../domain/QualificationScoreLayout';
-import { failure, type PublishMqttResultsCommand, type PublishResultsResponse } from './PublishMqttResults';
+import {
+  relayAssignments,
+  type AssignmentByParticipant,
+  failure,
+  type PublishMqttResultsCommand,
+  type PublishResultsResponse,
+} from './PublishMqttResults';
 import { expectedScoreMode, laneSnapshotFor } from './laneScoreSnapshot';
 import { assembleRankingEvidence, type RankingShotSourceEvidence } from '../../domain/RankingEvidenceAssembler';
 
@@ -80,31 +80,21 @@ class ArchivedSourceError extends Error {
 export class PublishMqttResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
-    private readonly events: Pick<IEventDefinitionReader, 'find'>,
     private readonly resultRepository: IResultRepository,
     private readonly shotJournal: Pick<ICompetitionShotJournal, 'findByCompetition'>,
     private readonly reviews: Pick<ObservationReviewService, 'assess'>,
     private readonly evidence: Pick<IShotObservationEvidenceJournal, 'findPending'>,
   ) {}
 
-  async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
-    const definition = this.events.find(command.eventId);
-    if (!definition) return failure(`Event ${command.eventId} not found`);
-    if (definition.id !== command.competitionTypeId) {
-      return failure(
-        `Event ${command.eventId} uses competition type ${definition.id}, but competition ${command.competitionId} uses ${command.competitionTypeId}`,
-      );
-    }
+  async execute(
+    command: PublishMqttResultsCommand,
+    definition: CompetitionTypeDefinition,
+  ): Promise<PublishResultsResponse> {
     if (command.lanes.length === 0) return failure(`Competition ${command.competitionId} has no Lane result data`);
 
-    const relayAssignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
-      eventId: command.eventId,
-      relayNumber: command.relayNumber,
-    });
-    if (relayAssignments.length === 0) {
-      return failure(`Event ${command.eventId} relay ${command.relayNumber} has no firing-point assignments`);
-    }
-    const file = () => this.file(command, definition, relayAssignments);
+    const assignments = await relayAssignments(this.queryBus, command, 'QUALIFICATION');
+    if ('refusal' in assignments) return assignments.refusal;
+    const file = () => this.file(command, definition, assignments.byParticipant);
     try {
       return this.resultRepository.transaction(file);
     } catch (error) {
@@ -139,12 +129,8 @@ export class PublishMqttResultsHandler {
   private file(
     command: PublishMqttResultsCommand,
     definition: CompetitionTypeDefinition,
-    relayAssignments: RelayFiringPointAssignment[],
+    relayAssignmentsByParticipantId: AssignmentByParticipant,
   ): PublishResultsResponse {
-    const relayAssignmentsByParticipantId = new Map(
-      relayAssignments.map((assignment) => [assignment.participantId, assignment]),
-    );
-
     const expectedAcc = expectedScoreMode(definition);
     const errors: string[] = [];
     const results: Result[] = [];
