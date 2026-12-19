@@ -232,37 +232,44 @@ describe('DirectorShootOff', () => {
       });
     });
 
-    it('offsets a sequential RFPM shoot-off Lane by the ordered participant slot', async () => {
-      competitionState = CompetitionState.reconstruct({
-        id: COMPETITION_ID,
-        sessionId: SESSION_ID,
-        config: RFPM_FINAL.config,
-        phase: 'SERIES_COMPLETE',
-        currentStageIndex: 1,
-        currentSeriesIndex: 5,
-        seriesShotCount: 5,
-        timer: Timer.create(0),
-        startedAt: Date.now(),
-        finishedAt: null,
-      });
-      const firstLoadAt = new Date(Date.now() + 5_000);
+    it.each([
+      ['SEQUENTIAL', [OTHER_LANE_ID, LANE_ID], 41_300],
+      ['SEQUENTIAL', [OTHER_LANE_ID, 'e6666666-6666-4666-a666-666666666666', LANE_ID], 82_600],
+      ['SIMULTANEOUS', [OTHER_LANE_ID, LANE_ID], 0],
+    ] as const)(
+      'starts a %s RFPM shoot-off Lane at its ordered slot (%#)',
+      async (participantExecution, lanes, offset) => {
+        competitionState = CompetitionState.reconstruct({
+          id: COMPETITION_ID,
+          sessionId: SESSION_ID,
+          config: RFPM_FINAL.config,
+          phase: 'SERIES_COMPLETE',
+          currentStageIndex: 1,
+          currentSeriesIndex: 5,
+          seriesShotCount: 5,
+          timer: Timer.create(0),
+          startedAt: Date.now(),
+          finishedAt: null,
+        });
+        const firstLoadAt = new Date(Date.now() + 5_000);
 
-      await shootOff.start(
-        COMPETITION_ID,
-        timedShootOff({
-          timerStartAt: firstLoadAt.toISOString(),
-          targetLaneIds: [OTHER_LANE_ID, LANE_ID],
-          timedTarget: { programId: 'RFPM_FINAL_SHOOT_OFF_4', participantExecution: 'SEQUENTIAL' },
-        }),
-        waitUntil,
-      );
+        await shootOff.start(
+          COMPETITION_ID,
+          timedShootOff({
+            timerStartAt: firstLoadAt.toISOString(),
+            targetLaneIds: [...lanes],
+            timedTarget: { programId: 'RFPM_FINAL_SHOOT_OFF_4', participantExecution },
+          }),
+          waitUntil,
+        );
 
-      const expectedLoadAt = new Date(firstLoadAt.getTime() + 41_300);
-      expect(timedTargetControl.start).toHaveBeenCalledWith(expect.objectContaining({ loadAt: expectedLoadAt }));
-      expect(shootOffControl.open).toHaveBeenCalledWith(
-        expect.objectContaining({ timerStartAt: expectedLoadAt.toISOString(), timerDurationSeconds: 32 }),
-      );
-    });
+        const expectedLoadAt = new Date(firstLoadAt.getTime() + offset);
+        expect(timedTargetControl.start).toHaveBeenCalledWith(expect.objectContaining({ loadAt: expectedLoadAt }));
+        expect(shootOffControl.open).toHaveBeenCalledWith(
+          expect.objectContaining({ timerStartAt: expectedLoadAt.toISOString(), timerDurationSeconds: 32 }),
+        );
+      },
+    );
 
     it.each(['P25_FINAL_MATCH_RAPID_3_7', 'P25_FINAL_UNKNOWN'])(
       'rejects program %s, which the round has not for shoot-offs',
