@@ -29,7 +29,7 @@ describe('audience presentation integrity', () => {
       e.snapshot.ranking!.state = state;
       const config = { ...screenConfig(), view: 'final' as const, autoRotate: false, slots: 1 };
       config.selections[0]!.participantIds = ['lane-one'];
-      const value = { config, entries: [e], identifyUntil: 0, saved: false };
+      const value = { config, entries: [e], identifyUntil: 0 };
       const { container, rerender } = render(<AudienceView state={value} />);
       expect(screen.getByText('Earlier relay winner')).toBeInTheDocument();
       expect(screen.getByText('Earlier club')).toBeInTheDocument();
@@ -57,7 +57,6 @@ describe('audience presentation integrity', () => {
       config: { ...screenConfig(), view: 'final' as const },
       entries: [e],
       identifyUntil: 0,
-      saved: false,
     };
     const { rerender } = render(<AudienceView state={value} />);
     expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
@@ -92,9 +91,7 @@ describe('audience presentation integrity', () => {
         rows: [{ id: 'athlete-one', rank: 8, name: 'Athlete', affiliation: null, total: 10.2, classification: null }],
       };
       const { container } = render(
-        <AudienceView
-          state={{ config: { ...screenConfig(), view: 'final' }, entries: [e], identifyUntil: 0, saved: false }}
-        />,
+        <AudienceView state={{ config: { ...screenConfig(), view: 'final' }, entries: [e], identifyUntil: 0 }} />,
       );
       expect(container.querySelector('[data-shot-id="shot-one"]')).not.toBeNull();
       expect(screen.getByText('MATCH', { selector: '.mode-label' })).toBeInTheDocument();
@@ -178,9 +175,7 @@ describe('audience presentation integrity', () => {
   it('does not present the last sighting shot as a match shot after a mode transition', () => {
     const e = entry();
     e.snapshot.participants[0]!.shots[0]!.mode = 'sighting';
-    const { container } = render(
-      <AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0, saved: false }} />,
-    );
+    const { container } = render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0 }} />);
     expect(screen.getByText('MATCH', { selector: '.mode-label' })).toBeInTheDocument();
     expect(screen.getByText('No shots')).toBeInTheDocument();
     expect(container.querySelector('[data-shot-id]')).toBeNull();
@@ -201,7 +196,7 @@ describe('audience presentation integrity', () => {
       p.mode = mode;
       p.series = [{ stage: p.currentStage, index: p.currentSeries, total: 52.1 }];
       p.shots.push({ ...p.shots[0]!, id: mode, mode, score: 10.9, sequence: 2 });
-      render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0, saved: false }} />);
+      render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0 }} />);
       const currentSeries = screen.getByText(
         mode === 'sighting' ? 'Sighting series 1' : 'Shoot-off series 1',
       ).parentElement!;
@@ -221,7 +216,7 @@ describe('audience presentation integrity', () => {
     p.total = null;
     p.shotCount = 5;
     p.series = [];
-    render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0, saved: false }} />);
+    render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0 }} />);
     expect(screen.getByText('Total · 5 shots')).toBeInTheDocument();
     expect(screen.queryByText('Match total · 5 shots')).not.toBeInTheDocument();
     expect(screen.getByText('SIGHTING', { selector: '.mode-label' })).toBeInTheDocument();
@@ -253,7 +248,7 @@ describe('audience presentation integrity', () => {
     const e = entry();
     e.snapshot.ranking = { scope: 'Competition', kind: 'live', revision: 'r1', state: 'DRAFT', rows: [] };
     const { container, rerender } = render(
-      <AudienceView state={{ config: { ...screenConfig(), view }, entries: [e], identifyUntil: 0, saved: false }} />,
+      <AudienceView state={{ config: { ...screenConfig(), view }, entries: [e], identifyUntil: 0 }} />,
     );
     expect(screen.getAllByText('Clock unavailable').length).toBeGreaterThan(0);
     for (const clock of container.querySelectorAll('.audience-clock')) {
@@ -262,9 +257,7 @@ describe('audience presentation integrity', () => {
       expect(clock).not.toHaveClass('confirmed');
     }
     rerender(
-      <AudienceView
-        state={{ config: { ...screenConfig(), view, standby: true }, entries: [e], identifyUntil: 0, saved: false }}
-      />,
+      <AudienceView state={{ config: { ...screenConfig(), view, standby: true }, entries: [e], identifyUntil: 0 }} />,
     );
     expect(screen.queryByText('Clock unavailable')).not.toBeInTheDocument();
   });
@@ -284,7 +277,6 @@ describe('audience presentation integrity', () => {
       config: { ...screenConfig(), view: 'ranking' },
       entries: [e],
       identifyUntil: 0,
-      saved: false,
     };
     render(<AudienceView state={value} now={e.receivedAt + 6000} />);
     expect(screen.queryByText(/Official/)).not.toBeInTheDocument();
@@ -295,7 +287,7 @@ describe('audience presentation integrity', () => {
     const e = entry();
     e.snapshot.participants[0]!.historyComplete = false;
     e.error = 'SECRET: raw internal URL failure';
-    render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0, saved: false }} />);
+    render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0 }} />);
     expect(screen.getByText(/Partial history/)).toBeInTheDocument();
     expect(screen.getByText(e.snapshot.participants[0]!.name!)).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -344,12 +336,7 @@ describe('audience presentation integrity', () => {
       dataState: 'live',
       clock: { ...e.snapshot.participants[0]!.clock, sampledAt: now },
     });
-    render(
-      <AudienceView
-        state={{ config: screenConfig(), entries: [e], identifyUntil: 0, saved: false }}
-        now={now + 1000}
-      />,
-    );
+    render(<AudienceView state={{ config: screenConfig(), entries: [e], identifyUntil: 0 }} now={now + 1000} />);
     expect(screen.getByText('Clock unconfirmed')).toBeInTheDocument();
     expect(screen.getByText('01:00')).toBeInTheDocument();
     expect(screen.getByText('Updates paused')).toBeInTheDocument();
@@ -360,7 +347,7 @@ describe('audience presentation integrity', () => {
   });
   it('expires identification into the current configuration, including a standby change made during identification', () => {
     const e = entry();
-    const value: AudienceState = { config: screenConfig(), entries: [e], identifyUntil: 15000, saved: false };
+    const value: AudienceState = { config: screenConfig(), entries: [e], identifyUntil: 15000 };
     const { container, rerender } = render(<AudienceView state={value} now={12000} />);
     expect(container.querySelector('.identify-overlay')).not.toBeNull();
     rerender(
