@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useEditorSaveState } from '../../../hooks/useEditorSaveState';
 import { Save } from 'lucide-react';
 import { Button } from '../../shared/common/Button';
 import { AssignmentGrid } from './AssignmentGrid';
@@ -45,15 +46,7 @@ export function FiringPointAssignmentEditor({
     firingPointCount: 1,
     grid: [[null]],
   });
-  const [isDirty, setIsDirty] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const editVersionRef = useRef(0);
-  const isDirtyRef = useRef(false);
-  const updateDirty = useCallback((dirty: boolean) => {
-    if (dirty) editVersionRef.current += 1;
-    isDirtyRef.current = dirty;
-    setIsDirty(dirty);
-  }, []);
+  const { isDirty, isSaving, markDirty, refresh, save } = useEditorSaveState();
 
   const {
     dragOverCell,
@@ -66,23 +59,21 @@ export function FiringPointAssignmentEditor({
     handleDragLeave,
     handleDrop,
     handleCellClick,
-  } = useGridDragDrop({ gridState, setGridState, setIsDirty: updateDirty });
+  } = useGridDragDrop({ gridState, setGridState, setIsDirty: markDirty });
 
   // Initialize grid from props
   useEffect(() => {
-    if (isDirtyRef.current) return;
-
-    const relayCount = assignments.length > 0 ? Math.max(...assignments.map((a) => a.relayNumber)) : 1;
-    const fpCount = assignments.length > 0 ? Math.max(...assignments.map((a) => a.firingPointNumber)) : 1;
-    const grid: (string | null)[][] = Array.from({ length: relayCount }, () => Array(fpCount).fill(null));
-    assignments.forEach((a) => {
-      const relay = grid[a.relayNumber - 1];
-      if (relay) relay[a.firingPointNumber - 1] = a.participantId;
+    refresh(() => {
+      const relayCount = assignments.length > 0 ? Math.max(...assignments.map((a) => a.relayNumber)) : 1;
+      const fpCount = assignments.length > 0 ? Math.max(...assignments.map((a) => a.firingPointNumber)) : 1;
+      const grid: (string | null)[][] = Array.from({ length: relayCount }, () => Array(fpCount).fill(null));
+      assignments.forEach((a) => {
+        const relay = grid[a.relayNumber - 1];
+        if (relay) relay[a.firingPointNumber - 1] = a.participantId;
+      });
+      setGridState({ relayCount, firingPointCount: fpCount, grid });
     });
-    setGridState({ relayCount, firingPointCount: fpCount, grid });
-    editVersionRef.current += 1;
-    updateDirty(false);
-  }, [assignments, updateDirty]);
+  }, [assignments, refresh]);
 
   const getParticipantName = useCallback(
     (id: string) => {
@@ -116,9 +107,9 @@ export function FiringPointAssignmentEditor({
         }
         return { relayCount: newCount, firingPointCount, grid: newGrid };
       });
-      updateDirty(true);
+      markDirty();
     },
-    [updateDirty],
+    [markDirty],
   );
 
   const handleFpCountChange = useCallback(
@@ -135,9 +126,9 @@ export function FiringPointAssignmentEditor({
         });
         return { relayCount, firingPointCount: newCount, grid: newGrid };
       });
-      updateDirty(true);
+      markDirty();
     },
-    [updateDirty],
+    [markDirty],
   );
 
   // Save handler
@@ -150,15 +141,8 @@ export function FiringPointAssignmentEditor({
         }
       });
     });
-    const submittedVersion = editVersionRef.current;
-    setIsSaving(true);
-    try {
-      const saved = await onSave(result);
-      if (saved && submittedVersion === editVersionRef.current) updateDirty(false);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [gridState.grid, onSave, updateDirty]);
+    await save(() => onSave(result));
+  }, [gridState.grid, onSave, save]);
 
   return (
     <div className="space-y-4">

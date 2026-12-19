@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useEditorSaveState } from '../../../hooks/useEditorSaveState';
 import { Plus, Save } from 'lucide-react';
 import { Button } from '../../shared/common/Button';
 import { ParticipantRow, type ParticipantDraft, type UpdateParticipant } from './ParticipantRow';
@@ -85,30 +86,13 @@ export function ParticipantEditor({
   mixedTeamEntries,
 }: ParticipantEditorProps) {
   const [rows, setRows] = useState<ParticipantDraft[]>([]);
-  const [isDirty, setIsDirty] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const { isDirty, isSaving, markDirty, refresh, save } = useEditorSaveState();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const editVersionRef = useRef(0);
-  const isDirtyRef = useRef(false);
-
-  const updateDirty = useCallback((dirty: boolean) => {
-    isDirtyRef.current = dirty;
-    setIsDirty(dirty);
-  }, []);
-
-  const markDirty = useCallback(() => {
-    editVersionRef.current += 1;
-    updateDirty(true);
-  }, [updateDirty]);
 
   useEffect(() => {
-    if (isDirtyRef.current) return;
-
-    setRows(participants.map((p) => participantDraft(p)));
-    editVersionRef.current += 1;
-    updateDirty(false);
-  }, [participants, updateDirty]);
+    refresh(() => setRows(participants.map((p) => participantDraft(p))));
+  }, [participants, refresh]);
 
   const addRow = () => {
     setRows([
@@ -159,42 +143,40 @@ export function ParticipantEditor({
 
   const handleSave = async () => {
     const validRows = rows.filter((r) => r.playerName.trim());
-    const submittedVersion = editVersionRef.current;
-    setIsSaving(true);
-    try {
-      const savedParticipants = await onSave(
-        validRows.map(({ id, playerName, familyName, affiliation, ...official }) => ({
-          id,
-          playerName,
-          familyName: familyName.trim() || playerName,
-          affiliation,
-          startNumber: official.startNumber.trim() || null,
-          issfId: official.issfId.trim() || null,
-          nationCode: official.nationCode.trim().toUpperCase() || null,
-          gender: official.gender,
-          entryStatus: official.entryStatus,
-          teamId: official.teamId.trim() || null,
-          teamName: official.teamName.trim() || null,
-        })),
-      );
-      if (!savedParticipants) return;
+    await save(
+      () =>
+        onSave(
+          validRows.map(({ id, playerName, familyName, affiliation, ...official }) => ({
+            id,
+            playerName,
+            familyName: familyName.trim() || playerName,
+            affiliation,
+            startNumber: official.startNumber.trim() || null,
+            issfId: official.issfId.trim() || null,
+            nationCode: official.nationCode.trim().toUpperCase() || null,
+            gender: official.gender,
+            entryStatus: official.entryStatus,
+            teamId: official.teamId.trim() || null,
+            teamName: official.teamName.trim() || null,
+          })),
+        ),
+      (savedParticipants, current) => {
+        if (current) {
+          setRows(savedParticipants.map((p, index) => participantDraft(p, validRows[index]?.tempId)));
+          return;
+        }
 
-      if (submittedVersion === editVersionRef.current) {
-        setRows(savedParticipants.map((p, index) => participantDraft(p, validRows[index]?.tempId)));
-        updateDirty(false);
-        return;
-      }
-
-      const persistedIds = new Map(validRows.map((row, index) => [row.tempId, savedParticipants[index]?.id] as const));
-      setRows((currentRows) =>
-        currentRows.map((row) => {
-          const persistedId = persistedIds.get(row.tempId);
-          return persistedId ? { ...row, id: persistedId } : row;
-        }),
-      );
-    } finally {
-      setIsSaving(false);
-    }
+        const persistedIds = new Map(
+          validRows.map((row, index) => [row.tempId, savedParticipants[index]?.id] as const),
+        );
+        setRows((currentRows) =>
+          currentRows.map((row) => {
+            const persistedId = persistedIds.get(row.tempId);
+            return persistedId ? { ...row, id: persistedId } : row;
+          }),
+        );
+      },
+    );
   };
 
   const handleDragStart = (index: number) => {
