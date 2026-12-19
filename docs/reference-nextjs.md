@@ -30,7 +30,9 @@ hook rebuilds the shared Electron native modules once.
 | PDF content checks                                                   | `npm run docs:verify -w @sasakiuri/saika-docs`                                          |
 | Distribution archive                                                 | `npm run docs:package -w @sasakiuri/saika-docs`                                         |
 
-Development and server output use port 5175. Static output is written to `packages/saika-docs/out/` and previewed over HTTP on port 4175. Storybook uses port 6006, and browser tests start a production server on port 5178.
+The Node.js helpers in `scripts/lib/artifact.mjs` and `scripts/server.mjs` use checked JSDoc. TypeScript callers infer the types from these implementations.
+
+Development and server output use port 5175. Static output is written to `packages/saika-docs/out/` and previewed over HTTP on port 4175. Preview uses the `scope` in `out/manifest.webmanifest` to serve pages and assets under the path selected at build time. For an export under `/saika`, open `http://localhost:4175/saika/`. Storybook uses port 6006, and browser tests start a production server on port 5178.
 
 Documents work without front matter. Optional `title`, `description`, `published`, `updated`, `tags`, and `image` fields are validated when provided. Dates must use `YYYY-MM-DD`, and images must refer to existing files under `public`. RSS is available at `/rss.xml`, and the print view is at `/print/`.
 

@@ -29,7 +29,10 @@ omit stack traces.
 
 `createProcedureBridges` builds the renderer namespaces from the application's contract map. A procedure bridge takes the
 input accepted by the Zod schema. Its main-process handler receives the parsed value, including defaults and
-transformations. Event subscriptions
+transformations. For response data, `InferHandlers<C>` accepts the input to the
+response schema when the router returns its parsed value. `InferHandlers<C, 'received'>`
+requires data assignable to both sides of the schema when the router forwards the original response.
+Event subscriptions
 validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
 Director selects the parsed value, including schema transformations. The main-process registry checks each contract before installing its channels and removes any
 channels installed by that attempt if Electron rejects a registration. Each application's router owns its error

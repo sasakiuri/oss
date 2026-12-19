@@ -148,7 +148,9 @@ input/output schemas, and TypeScript types:
 
 1. Each application's `IpcRouter` uses the shared `IpcProcedureRegistry` to install all handlers
    for a contract together. The router validates requests and responses. `InferHandlers` types each handler's result by the
-   procedure's output schema. A response outside its contract is logged and
+   procedure's output schema. Director returns the parsed response. Lane returns the
+   original response, so its handlers must satisfy both the input and output types of the schema.
+   A response outside its contract is logged and
    replaced by an invalid-response error.
 2. Preload scripts build invoke namespaces with `createProcedureBridges` and subscriptions
    with `createEventBridge`. The bridge logs and drops invalid events. Lane forwards the
@@ -566,7 +568,8 @@ to the selected display and rendering acknowledgement.
 `VistaApplication` composes `SourceAcquisition`, which polls sources for the
 selected subjects, `PeerController`, which sends settings to paired display PCs
 through one queue per PC, and `DisplayServer`, which serves this PC's screens to
-its controller. Local and remote requests to apply or remove a screen use
+its controller. Once Vista knows a peer's ID, it queues registration behind
+any pending deliveries to that PC. Local and remote requests to apply or remove a screen use
 `LocalScreens` to persist the change before opening or closing its audience window. `OutputWindows`
 owns the windows. Renderers refetch when the state they display changes.
 Vista's screen schema, selection policy, editor and paging code use

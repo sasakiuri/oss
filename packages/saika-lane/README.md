@@ -55,7 +55,9 @@ Feature modules under `src/main/modules/` separate domain rules, application
 operations and device/storage adapters; `src/main/composition/` builds shared
 services and loads the module catalog. IPC contracts under `src/shared/ipc/`,
 defined with [`@sasakiuri/saika-ipc`](../saika-ipc/), connect the modules to the
-renderer. Target device definitions live in `src/shared/target/targetDevices.ts`.
+renderer. Lane forwards validated responses unchanged. A handler must supply all
+fields required by the renderer, including those with schema defaults.
+Target device definitions live in `src/shared/target/targetDevices.ts`.
 For each connectable device, declare both its protocol and its adapter. The
 default protocol table checks implementation names against protocol IDs.
 `src/shared/` holds only what the renderer or preload also uses; main-only helpers
