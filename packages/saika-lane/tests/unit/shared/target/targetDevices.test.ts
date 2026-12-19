@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  findTargetDeviceDefinition,
   CONNECTABLE_MANUFACTURERS,
   DEVICE_DEFINITIONS,
   IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS,
@@ -27,6 +28,46 @@ describe('targetDevices', () => {
     ]);
   });
 
+  it('preserves the lookup, connection parameters and selectable disciplines of every device', () => {
+    const standard = ['AIR_RIFLE_10M', 'AIR_PISTOL_10M', 'RIFLE_50M', 'PISTOL_25M'];
+    expect(
+      DEVICE_DEFINITIONS.map(({ displayName, serialConfig, supportedDisciplines }) => [
+        displayName,
+        serialConfig.baudRate,
+        supportedDisciplines,
+      ]),
+    ).toEqual([
+      ['Kohto Electronics MT201', 9600, ['BEAM_RIFLE_10M']],
+      ['Kohto Electronics BPT-216 (BP-217 I/F)', 115200, ['BEAM_PISTOL_10M']],
+      ['Kohto Electronics BPT-216 (RS-232C)', 9600, ['BEAM_PISTOL_10M']],
+      ['SIUS HS10', 9600, ['AIR_RIFLE_10M', 'AIR_PISTOL_10M']],
+      ['SIUS HS25', 9600, ['PISTOL_25M']],
+      ['Meyton Standard', 19200, standard],
+      ['DISAG Standard', 9600, standard],
+      ['DISAG RedDot Rifle', 9600, ['AIR_RIFLE_10M']],
+      ['DISAG RedDot Pistol', 9600, ['AIR_PISTOL_10M']],
+      [
+        'Custom Device',
+        9600,
+        [
+          'AIR_RIFLE_10M',
+          'AIR_PISTOL_10M',
+          'RIFLE_50M',
+          'RIFLE_300M',
+          'PISTOL_50M',
+          'PISTOL_25M',
+          'BEAM_RIFLE_10M',
+          'BEAM_PISTOL_10M',
+        ],
+      ],
+    ]);
+    for (const definition of DEVICE_DEFINITIONS) {
+      expect(definition.serialConfig).toMatchObject({ dataBits: 8, stopBits: 1, parity: 'none' });
+      expect(findTargetDeviceDefinition(definition.id)).toBe(definition);
+    }
+    expect(findTargetDeviceDefinition('BP216')).toBe(findTargetDeviceDefinition('BPT216'));
+    expect(findTargetDeviceDefinition('missing')).toBeUndefined();
+  });
   it('names a protocol and an adapter together for each device that offers a serial connection', () => {
     expect(
       DEVICE_DEFINITIONS.map(({ id, protocol, adapter }) => ({ id, protocol, adapter })).filter(

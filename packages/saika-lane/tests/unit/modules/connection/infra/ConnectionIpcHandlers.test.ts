@@ -161,6 +161,14 @@ describe('ConnectionIpcHandlers', () => {
   });
 
   describe('getDevicesByManufacturer handler', () => {
+    it('keeps device order and returns independent discipline lists', async () => {
+      const handlers = createConnectionIpcHandlers(deps);
+      const first = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
+      const next = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
+      expect(first.devices.map((device) => device.id)).toEqual(['MT201', 'BPT216', 'BPT216_RS232']);
+      expect(first.devices[0]!.supportedDisciplines).not.toBe(next.devices[0]!.supportedDisciplines);
+      expect(next.devices).toEqual(first.devices);
+    });
     it('should return devices for KOHTO manufacturer', async () => {
       const handlers = createConnectionIpcHandlers(deps);
       const result = await handlers.getDevicesByManufacturer({ manufacturer: 'KOHTO' });
