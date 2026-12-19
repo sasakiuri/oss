@@ -183,7 +183,10 @@ check_build() {
 }
 
 check_unit_tests() {
-  if ! npx turbo test "${TURBO_COLOR_ARGS[@]}" 2>&1; then
+  if ! npm rebuild better-sqlite3 2>&1 || ! npx turbo test "${TURBO_COLOR_ARGS[@]}" 2>&1; then
+    CHECK_STATUS="FAIL"
+  fi
+  if ! npm run postinstall 2>&1; then
     CHECK_STATUS="FAIL"
   fi
 }
