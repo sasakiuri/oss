@@ -135,7 +135,7 @@ export class TimedTargetCommands {
       loadAt: new Date(earliestLoadMs).toISOString(),
       targetLaneIds,
     });
-    return this.commands.publishCompetitionCommand(input.competitionId, 'start-timed-target', command, targetLaneIds);
+    return this.commands.publishCompetitionCommand(input.competitionId, command, targetLaneIds);
   }
 
   async recordTimedTargetUnload(input: RecordTimedTargetUnloadInput): Promise<CommandExecutionResult> {
@@ -155,12 +155,7 @@ export class TimedTargetCommands {
       officialName: input.officialName,
       targetLaneIds,
     });
-    return this.commands.publishCompetitionCommand(
-      input.competitionId,
-      'record-timed-target-unload',
-      command,
-      targetLaneIds,
-    );
+    return this.commands.publishCompetitionCommand(input.competitionId, command, targetLaneIds);
   }
 
   async cancelTimedTarget(input: CancelTimedTargetInput): Promise<CommandExecutionResult> {
@@ -173,6 +168,6 @@ export class TimedTargetCommands {
       reason: input.reason,
       targetLaneIds,
     });
-    return this.commands.publishCompetitionCommand(input.competitionId, 'cancel-timed-target', command, targetLaneIds);
+    return this.commands.publishCompetitionCommand(input.competitionId, command, targetLaneIds);
   }
 }

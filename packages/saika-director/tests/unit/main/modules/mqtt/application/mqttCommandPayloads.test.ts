@@ -591,7 +591,6 @@ describe('MQTT command payloads', () => {
     const port = recordingPort(sent);
     await port.publishCompetitionCommand(
       COMPETITION_ID,
-      'timer-started',
       port.command('timer-started', {
         timerScope: 'SERIES',
         timerStartAt: NOW,

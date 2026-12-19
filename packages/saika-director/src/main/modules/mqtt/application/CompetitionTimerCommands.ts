@@ -291,10 +291,9 @@ export class CompetitionTimerCommands {
   ): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetition(competitionId);
     const command = this.commands.command(action, fields);
-    const firingBoundary = firingBoundaryOf(competitionId, state.phase, action, command);
+    const firingBoundary = firingBoundaryOf(competitionId, state.phase, command);
     return this.commands.publishCompetitionCommand(
       competitionId,
-      action,
       command,
       expectedLaneIds ?? state.laneIds,
       firingBoundary ? () => this.context.onFiringBoundary(firingBoundary) : undefined,

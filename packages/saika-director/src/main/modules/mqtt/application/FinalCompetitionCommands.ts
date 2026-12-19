@@ -5,7 +5,7 @@ import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { MalfunctionFiringEvidenceSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
 import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
-import type { DirectorCommandPort, MqttCommand } from './DirectorCommandPort';
+import type { DirectorCommandPort, ValidatedCommand } from './DirectorCommandPort';
 import type { CommandExecutionResult, ShootOffTiming } from './DirectorMqttTypes';
 import { earliestTimedTargetLoadMs, lanesWithActiveTimedTarget } from './TimedTargetCommands';
 
@@ -67,7 +67,7 @@ export class FinalCompetitionCommands {
     if (roundTypeOf(competition) !== 'Final') throw new Error('Only a Final competitor can be retired');
     this.context.requireCompetitionLane(competitionId, laneId);
     const command = this.commands.command('retire-finalist', { checkpointId, rank, afterShot });
-    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'retire-finalist', command);
+    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, command);
   }
 
   async startShootOff({
@@ -114,7 +114,7 @@ export class FinalCompetitionCommands {
         ? { timedTarget: { programId: timing.programId, participantExecution: timing.participantExecution } }
         : {}),
     });
-    return this.commands.publishCompetitionCommand(competitionId, 'start-shoot-off', command, targetLaneIds);
+    return this.commands.publishCompetitionCommand(competitionId, command, targetLaneIds);
   }
 
   async stopShootOff({
@@ -129,7 +129,7 @@ export class FinalCompetitionCommands {
     if (targetLaneIds.length < 2) throw new Error('A shoot-off requires at least two eligible Lanes');
     targetLaneIds.forEach((laneId) => this.context.requireCompetitionLane(competitionId, laneId));
     const command = this.commands.command('stop-shoot-off', { runId, iteration, targetLaneIds });
-    return this.commands.publishCompetitionCommand(competitionId, 'stop-shoot-off', command, targetLaneIds);
+    return this.commands.publishCompetitionCommand(competitionId, command, targetLaneIds);
   }
 
   getFinalFiringContext({ competitionId, laneId }: CompetitionLaneInput): FinalFiringContext {
@@ -172,19 +172,15 @@ export class FinalCompetitionCommands {
       if (this.context.getLane(input.laneId)?.safetyState?.status !== 'CLEAR')
         throw new Error('Clear the Lane safety STOP before authorized recovery firing');
     }
-    const send = <Action extends MalfunctionFiringAction>(action: Action, command: MqttCommand<Action>) =>
-      this.commands.publishCompetitionLaneCommand(competitionId, input.laneId, action, command);
+    const send = <Action extends MalfunctionFiringAction>(command: ValidatedCommand<Action>) =>
+      this.commands.publishCompetitionLaneCommand(competitionId, input.laneId, command);
     const { runId } = input.request;
     const result =
       input.operation === 'START'
-        ? await send(
-            'start-malfunction-firing',
-            this.commands.command('start-malfunction-firing', { request: input.request }),
-          )
+        ? await send(this.commands.command('start-malfunction-firing', { request: input.request }))
         : input.operation === 'READ'
-          ? await send('read-malfunction-firing', this.commands.command('read-malfunction-firing', { runId }))
+          ? await send(this.commands.command('read-malfunction-firing', { runId }))
           : await send(
-              'cancel-malfunction-firing',
               // The released cancellation lists runId before the request.
               this.commands.command('cancel-malfunction-firing', {
                 runId,

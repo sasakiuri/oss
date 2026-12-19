@@ -112,12 +112,7 @@ export class QualificationRecoveryCommands {
       decidedAt: input.decidedAt,
       issuedBy: input.officialName,
     });
-    return this.commands.publishCompetitionLaneCommand(
-      input.competitionId,
-      input.laneId,
-      'start-qualification-recovery',
-      command,
-    );
+    return this.commands.publishCompetitionLaneCommand(input.competitionId, input.laneId, command);
   }
 
   async cancelQualificationRecovery(
@@ -133,12 +128,7 @@ export class QualificationRecoveryCommands {
       runId: input.runId,
       reason: input.reason,
     });
-    return this.commands.publishCompetitionLaneCommand(
-      input.competitionId,
-      input.laneId,
-      'cancel-qualification-recovery',
-      command,
-    );
+    return this.commands.publishCompetitionLaneCommand(input.competitionId, input.laneId, command);
   }
 
   async applyQualificationRecovery(
@@ -163,12 +153,7 @@ export class QualificationRecoveryCommands {
       appliedAt: input.appliedAt,
       issuedBy: input.appliedBy,
     });
-    return this.commands.publishCompetitionLaneCommand(
-      input.competitionId,
-      input.laneId,
-      'apply-qualification-recovery',
-      command,
-    );
+    return this.commands.publishCompetitionLaneCommand(input.competitionId, input.laneId, command);
   }
 
   async settleQualificationRecovery(
@@ -197,11 +182,6 @@ export class QualificationRecoveryCommands {
       appliedAt: input.appliedAt,
       issuedBy: input.appliedBy,
     });
-    return this.commands.publishCompetitionLaneCommand(
-      input.competitionId,
-      input.laneId,
-      'settle-qualification-recovery',
-      command,
-    );
+    return this.commands.publishCompetitionLaneCommand(input.competitionId, input.laneId, command);
   }
 }

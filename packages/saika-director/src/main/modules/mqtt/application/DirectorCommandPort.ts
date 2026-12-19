@@ -17,6 +17,11 @@ type CommandSchema<Action extends MqttCommandAction> =
 /** The payload Lane receives for an action. */
 export type MqttCommand<Action extends MqttCommandAction> = z.output<CommandSchema<Action>>;
 
+export interface ValidatedCommand<Action extends MqttCommandAction> {
+  readonly action: Action;
+  readonly payload: MqttCommand<Action>;
+}
+
 type CommandIdentity = 'commandId' | 'issuedBy' | 'issuerId' | 'issuedAt';
 
 /** The action's own payload fields; the port adds the command identity. `issuedBy` may name the official. */
@@ -35,27 +40,24 @@ export interface DirectorCommandPort {
    * payload is sent as built, so the fields come in schema order and already normalized (trimmed texts):
    * the bytes Lane receives are exactly what the schema accepts.
    */
-  command<Action extends MqttCommandAction>(action: Action, fields: CommandFields<Action>): MqttCommand<Action>;
+  command<Action extends MqttCommandAction>(action: Action, fields: CommandFields<Action>): ValidatedCommand<Action>;
   /** Sends a Lane command and waits for that Lane's acknowledgement. */
   publishLaneCommand<Action extends MqttCommandActionOf<'lane'>>(
     laneId: string,
-    action: Action,
-    payload: MqttCommand<Action>,
+    command: ValidatedCommand<Action>,
     onPublished?: () => void,
   ): Promise<CommandExecutionResult<Action>>;
   /** Sends a command to one competition Lane and waits for that Lane's acknowledgement. */
   publishCompetitionLaneCommand<Action extends MqttCommandActionOf<'competition-lane'>>(
     competitionId: string,
     laneId: string,
-    action: Action,
-    payload: MqttCommand<Action>,
+    command: ValidatedCommand<Action>,
     onPublished?: () => void,
   ): Promise<CommandExecutionResult<Action>>;
   /** Broadcasts a competition command and waits for an acknowledgement from each expected Lane. */
   publishCompetitionCommand<Action extends MqttCommandActionOf<'competition'>>(
     competitionId: string,
-    action: Action,
-    payload: MqttCommand<Action>,
+    command: ValidatedCommand<Action>,
     expectedLaneIds: readonly string[],
     onPublished?: () => void,
   ): Promise<CommandExecutionResult<Action>>;
@@ -79,9 +81,9 @@ export function createDirectorCommandPort(
     command: <Action extends MqttCommandAction>(action: Action, fields: CommandFields<Action>) => {
       const payload = commandBase(fields);
       MQTT_COMMAND_SCHEMAS[MQTT_COMMAND_ACTIONS[action].schema].parse(payload);
-      return payload as MqttCommand<Action>;
+      return { action, payload: payload as MqttCommand<Action> };
     },
-    publishLaneCommand: (laneId, action, payload, onPublished) =>
+    publishLaneCommand: (laneId, { action, payload }, onPublished) =>
       publish({
         action,
         topic: mqttTopics.laneCommand(laneId, action),
@@ -90,7 +92,7 @@ export function createDirectorCommandPort(
         expectedLaneIds: [laneId],
         onPublished,
       }),
-    publishCompetitionLaneCommand: (competitionId, laneId, action, payload, onPublished) =>
+    publishCompetitionLaneCommand: (competitionId, laneId, { action, payload }, onPublished) =>
       publish({
         action,
         topic: mqttTopics.laneCompetitionCommand(competitionId, laneId, action),
@@ -99,7 +101,7 @@ export function createDirectorCommandPort(
         expectedLaneIds: [laneId],
         onPublished,
       }),
-    publishCompetitionCommand: (competitionId, action, payload, expectedLaneIds, onPublished) =>
+    publishCompetitionCommand: (competitionId, { action, payload }, expectedLaneIds, onPublished) =>
       publish({
         action,
         topic: mqttTopics.competitionCommand(competitionId, action),

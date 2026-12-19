@@ -44,7 +44,7 @@ export class RangeInterruptionCommands {
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const pausedAt = new Date().toISOString();
     const command = this.commands.command('pause-timer', { interruptionId, pausedAt });
-    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'pause-timer', command, () =>
+    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, command, () =>
       this.context.log(`Lane-specific STOP published for ${laneId} during ${state.phase} (${interruptionId})`),
     );
   }
@@ -76,7 +76,7 @@ export class RangeInterruptionCommands {
       authorizedRemainingSeconds,
       unlimitedSightingShots,
     });
-    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'resume-timer', command);
+    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, command);
   }
 
   async resumeRangeTimers({ laneIds, ...input }: RangeTimerResumeInput): Promise<CommandBatchResult<'resume-timer'>> {
@@ -99,7 +99,7 @@ export class RangeInterruptionCommands {
     this.competitions.requireCompetitionLane(competitionId, laneId);
     this.competitions.assertSafetyCleared([laneId], 'resume MATCH fire on a Lane');
     const command = this.commands.command('resume-match', { interruptionId });
-    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'resume-match', command);
+    return this.commands.publishCompetitionLaneCommand(competitionId, laneId, command);
   }
 
   async resumeRangeMatch({ laneIds, ...input }: RangeInterruptionTarget): Promise<CommandBatchResult<'resume-match'>> {

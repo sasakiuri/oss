@@ -42,7 +42,7 @@ export class RangeSafetyCommands {
       this.requireKnownLanes(laneIds),
       (laneId) => {
         const command = this.commands.command('activate-safety-stop', { safetyStopId, reason, issuedBy: officialName });
-        return this.commands.publishLaneCommand(laneId, 'activate-safety-stop', command, () =>
+        return this.commands.publishLaneCommand(laneId, command, () =>
           this.context.log(`Emergency STOP published for Lane ${laneId} (${safetyStopId})`),
         );
       },
@@ -65,7 +65,7 @@ export class RangeSafetyCommands {
           confirmedSafe: true,
           issuedBy: officialName,
         });
-        return this.commands.publishLaneCommand(laneId, 'clear-safety-stop', command);
+        return this.commands.publishLaneCommand(laneId, command);
       },
       (laneId, error) => this.safetyCommandFailure('clear-safety-stop', laneId, error),
     );
