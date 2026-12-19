@@ -3,20 +3,30 @@ import { useState } from 'react';
 
 import { FinishSavedRun } from '@/renderer/presentation/components/FinishSavedRun';
 import { ModeSwitchConfirmation } from '@/renderer/presentation/components/ModeSwitchConfirmation';
+import { SafetyStopOverlay } from '@/renderer/presentation/components/SafetyStopOverlay';
 import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
+import { useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
 import type { StartupStateDto } from '@/shared/ipc/contracts';
 
 import { useStartupRecovery } from './useStartupRecovery';
 
 export function StartupRecovery({ state, onRetry }: { state: StartupStateDto; onRetry: () => Promise<void> }) {
+  const stopped = useSafetyStopStore((store) => store.state.status !== 'CLEAR');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { setAsideConfirmation, setSetAsideConfirmation, types, typeId, setTypeId, busy, error, setAside, create } =
     useStartupRecovery(state, onRetry);
   const membership = useDirectorMembershipStore((value) => value.membership);
 
   return (
-    <main className="flex h-screen flex-col items-center justify-center gap-5 bg-zinc-900 p-12 text-white">
+    <main
+      className={
+        stopped
+          ? 'flex h-screen flex-col items-center gap-5 overflow-y-auto bg-zinc-900 px-12 pb-12 pt-36 text-white'
+          : 'flex h-screen flex-col items-center justify-center gap-5 bg-zinc-900 p-12 text-white'
+      }
+    >
+      <SafetyStopOverlay recovery />
       <h1 className="text-3xl font-semibold">Saved run needs attention</h1>
       <p role="alert" className="max-w-2xl text-center">
         {state.error}
@@ -72,7 +82,12 @@ export function StartupRecovery({ state, onRetry }: { state: StartupStateDto; on
       <button type="button" onClick={() => setSettingsOpen(true)}>
         MQTT settings
       </button>
-      <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} initialTab="mqtt" />
+      <SettingsModal
+        className={stopped ? '!pt-36' : undefined}
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        initialTab="mqtt"
+      />
     </main>
   );
 }
