@@ -23,7 +23,6 @@ function rulingSelection(db, actor, { publicationId, roundId }) {
 
 export function filedAdvancement(db, actor, decision, ruling, payload, appointment, confirmedAt) {
   const { publicationId, roundId, revisedListDigest } = ruling;
-  /** @type {any} The draft is checked as a filed selection below. */
   const draft = rulingSelection(db, actor, ruling);
   if (
     draft.state !== 'FILED_SELECTION' ||

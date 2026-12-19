@@ -46,7 +46,20 @@ export function reviewFiledSelection(rows, places, selected) {
   return { ...counts, state: matches ? 'CONSISTENT_WITH_ISSUED_RANKS' : 'FILED_LIST_DIFFERS' };
 }
 
-// Prepare the records office's draft from issued ranks. Equal ranks keep their order in the sealed document.
+/**
+ * Prepare the records office's draft from issued ranks. Equal ranks keep their order in the sealed document.
+ * @typedef {import('@sasakiuri/saika-protocol/v3').ArchivedSelectionTerms} Terms
+ * @typedef {import('@sasakiuri/saika-protocol/v3').FiledSelectionList} FiledList
+ * @typedef {{state:'OFFICIAL_REVIEW_REQUIRED',reason:string,roundId?:string}} RankReview
+ * @typedef {{state:'DRAFT',entryIds:FiledList['entryIds'],nextRound:FiledList['nextRound'],
+ *   sourceRevisions:string[],openingRule:Terms['openingScoreRules'][number]}} RankedDraft
+ */
+/**
+ * @param {Iterable<{entryId:string, rank:number|null, reportedTotal:string, resultRevisionId:string}>} rows
+ * @param {Terms} terms
+ * @param {string} roundId
+ * @returns {RankedDraft | RankReview}
+ */
 export function draftRankedSelection(rows, terms, roundId) {
   const rule = terms.openingScoreRules?.find((entry) => entry.roundId === roundId);
   if (!rule) return { state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_OPENING_SCORE_RULE', roundId };
