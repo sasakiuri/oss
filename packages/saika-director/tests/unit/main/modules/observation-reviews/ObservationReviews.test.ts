@@ -29,7 +29,9 @@ function fixture() {
   const subjects = [subject];
   let correctionIssue: string | null = null;
   const repository = new SqliteObservationReviewRepository(db);
-  const source = { list: (id: string) => subjects.filter((item) => item.competitionId === id) };
+  const source = {
+    read: (id: string) => ({ subjects: subjects.filter((item) => item.competitionId === id), pending: [] }),
+  };
   const service = new ObservationReviewService(
     source,
     repository,

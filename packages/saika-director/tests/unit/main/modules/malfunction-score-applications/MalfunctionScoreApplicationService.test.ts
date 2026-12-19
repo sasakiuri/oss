@@ -1,3 +1,4 @@
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import {
   ISSF_2026_RFPM,
   ISSF_2026_STDP,
@@ -29,7 +30,6 @@ import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualifi
 import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
 import { MalfunctionScoreSheetService } from '@/main/modules/qualification-malfunctions/application/MalfunctionScoreSheetService';
 import { Result, ResultId, QualificationResultsReader } from '@/main/modules/results';
-import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions/infra/SqliteScoringDecisionRepository';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrategy } from '@/shared/competitionTypes';
@@ -168,7 +168,7 @@ function setup(pack: RulePack = ISSF_2026_RFPM, nonAllowable = false) {
     now,
   );
   const sheet = calculations.save(input, crypto.randomUUID(), calculations.preview(input).digest);
-  const results = new SqliteResultRepository(db);
+  const results = createResultStorage(db).resultRepository;
   const source = Result.create({
     id: ResultId.generate(),
     eventId: EventId.create(eventId),

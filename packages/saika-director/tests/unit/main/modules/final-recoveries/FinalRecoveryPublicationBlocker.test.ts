@@ -1,3 +1,4 @@
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -7,8 +8,6 @@ import {
   FinalRecoveryPublicationBlocker,
 } from '@/main/modules/final-recoveries';
 import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
-
-import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 
 import { migratedDatabase } from '../../../../helpers/database';
 
@@ -21,7 +20,7 @@ describe('Final recovery publication review', () => {
     db = migratedDatabase();
     repository = new SqliteFinalRecoveryRepository(db);
     blocker = new FinalRecoveryPublicationBlocker(repository, (id) =>
-      new SqliteResultCompetitionScope(db).competitionIds(id, 'FINAL'),
+      createResultStorage(db).resultCompetitionScope.competitionIds(id, 'FINAL'),
     );
   });
   afterEach(() => db.close());
