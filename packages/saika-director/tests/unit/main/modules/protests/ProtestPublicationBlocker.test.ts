@@ -1,3 +1,4 @@
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import { allPublicationReviews } from '../../../../helpers/resultCollaborators';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
@@ -9,8 +10,6 @@ import { PublicationHolds } from '@/main/modules/result-publication/application/
 import { OptionalResultPublicationBlocker } from '@/main/modules/result-publication/application/OptionalResultPublicationBlocker';
 import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
-
-import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 
 import { migratedDatabase } from '../../../../helpers/database';
 import { manualSigning } from '../../../../helpers/officialSigning';
@@ -29,7 +28,7 @@ describe('Protest publication review', () => {
     `);
     repository = new SqliteProtestRepository(db);
     blocker = new ProtestPublicationBlocker(repository, (id, scope) =>
-      new SqliteResultCompetitionScope(db).competitionIds(id, scope),
+      createResultStorage(db).resultCompetitionScope.competitionIds(id, scope),
     );
   });
   afterEach(() => db.close());

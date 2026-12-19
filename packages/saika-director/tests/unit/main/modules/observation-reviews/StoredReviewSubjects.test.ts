@@ -40,10 +40,10 @@ it('keeps each unscored outcome separate from detections and excludes recorded s
     ],
   } as unknown as IFiringWindowJournal;
   const source = new StoredReviewSubjects(observations, windows, () => new Map(), noShotReceipts);
-  expect(source.list('competition').map((item) => item.id)).toEqual(['observation:e1', 'window:window']);
-  const before = source.list('competition')[0]!.revision;
+  expect(source.read('competition').subjects.map((item) => item.id)).toEqual(['observation:e1', 'window:window']);
+  const before = source.read('competition').subjects[0]!.revision;
   evidence.detail = 'Updated evidence';
-  expect(source.list('competition')[0]!.revision).not.toBe(before);
+  expect(source.read('competition').subjects[0]!.revision).not.toBe(before);
 });
 
 it('holds completed returns with a missing or unassigned session after a change of entrant', () => {
@@ -73,7 +73,7 @@ it('holds completed returns with a missing or unassigned session after a change 
       ]),
     noShotReceipts,
   );
-  expect(source.list('completed').map((subject) => subject.id)).toEqual([
+  expect(source.read('completed').subjects.map((subject) => subject.id)).toEqual([
     'observation:record-2',
     'observation:record-3',
   ]);

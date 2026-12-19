@@ -4,7 +4,7 @@ import type {
   IFiringWindowJournal,
   IShotObservationEvidenceJournal,
 } from '@/main/modules/mqtt';
-import type { IReviewSubjectSource, ReviewSubject } from './ObservationReviewService';
+import type { IReviewSubjectSource } from './ObservationReviewService';
 import { sha256Json } from '@/main/domain/sha256Json';
 
 /** Adapts evidence journals without modifying acquisition or creating scoring decisions. */
@@ -17,7 +17,7 @@ export class StoredReviewSubjects implements IReviewSubjectSource {
     ) => ReadonlyMap<string, ReadonlyMap<string, string | null>>,
     private readonly receipts: ICompetitionShotJournal,
   ) {}
-  list(competitionId: string): ReviewSubject[] {
+  read(competitionId: string) {
     const entries = this.observations.findByCompetition(competitionId);
     const sessions = entries.some(
       ({ evidence }) => evidence.outcome === 'RECORDED' && evidence.competition?.phase === 'FINISHED',
@@ -58,7 +58,8 @@ export class StoredReviewSubjects implements IReviewSubjectSource {
       revision: sha256Json(value),
     }));
     const conflicts = archivedOriginalConflicts(this.receipts.findByCompetition(competitionId));
-    const pending = this.observations.findPending(competitionId).map((input) => ({
+    const pending = this.observations.findPending(competitionId);
+    const originals = pending.map((input) => ({
       id: input.id,
       competitionId,
       laneId: input.laneId,
@@ -71,8 +72,11 @@ export class StoredReviewSubjects implements IReviewSubjectSource {
           ? 'Original retained. Its document format is unsupported.'
           : 'Original retained. Its contents could not be interpreted.',
     }));
-    return [...observations, ...windows, ...pending, ...conflicts.map((c) => c.subject)].sort(
-      (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),
-    );
+    return {
+      pending,
+      subjects: [...observations, ...windows, ...originals, ...conflicts.map((c) => c.subject)].sort(
+        (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),
+      ),
+    };
   }
 }

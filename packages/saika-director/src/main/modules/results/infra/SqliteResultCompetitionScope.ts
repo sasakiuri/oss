@@ -7,67 +7,78 @@ import type Database from 'better-sqlite3';
  * competition, Finals by their operation runs, control decisions and imported Mixed Team results.
  */
 export class SqliteResultCompetitionScope {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly observations: {
+      matchSourceSessions(
+        competitionId: string,
+        adopted: readonly { laneId: string; shotId: string | null; sourceId: string }[],
+      ): readonly { laneId: string; sessionId: string | null; sourceId: string | null }[];
+      sessionsByLane(competitionId: string): ReadonlyMap<string, string | null>;
+    },
+    private readonly assignments: { sharedParticipantIds(eventId: string): ReadonlySet<string> },
+  ) {}
 
   qualificationSourceSessions(competitionId: string): ReadonlyMap<string, ReadonlyMap<string, string | null>> {
-    // Follow the source IDs preserved on filed results. A delivery time or equal score cannot identify an entrant.
-    const rows = this.db
+    // Keep Lanes even when their filed result contains no identifiable ranking shots.
+    const adopted = this.db
       .prepare(
-        `
-      WITH origins AS (
-        SELECT lane_id, shot_id, MIN(session_id) AS session_id
-        FROM mqtt_competition_shot_observations WHERE competition_id = @competitionId
-        GROUP BY lane_id, shot_id HAVING MIN(session_id) = MAX(session_id)
-      ), adopted AS (
-        SELECT r.source_lane_id AS lane_id, r.participant_id,
-               CASE WHEN s.type = 'object' THEN json_extract(s.value, '$.shotId') END AS shot_id
-        FROM results r LEFT JOIN json_each(
-          CASE WHEN json_valid(r.ranking_shots_detail) THEN r.ranking_shots_detail ELSE '[]' END
-        ) s
-        WHERE r.source_competition_id = @competitionId AND r.source_lane_id IS NOT NULL
-      ), sources AS (
-        SELECT a.lane_id, o.session_id, a.participant_id
-        FROM adopted a LEFT JOIN origins o ON o.lane_id = a.lane_id AND o.shot_id = a.shot_id
-        UNION ALL SELECT lane_id, session_id, participant_id FROM qualification_source_assignments
-        WHERE competition_id = @competitionId
-        UNION ALL SELECT lane_id, NULL, NULL FROM origins GROUP BY lane_id HAVING COUNT(DISTINCT session_id) > 1
+        `SELECT r.source_lane_id AS laneId, r.participant_id AS sourceId,
+    CASE WHEN s.type='object' THEN json_extract(s.value,'$.shotId') END AS shotId
+    FROM results r LEFT JOIN json_each(
+    CASE WHEN json_valid(r.ranking_shots_detail) THEN r.ranking_shots_detail ELSE '[]' END
+    ) s WHERE r.source_competition_id=? AND r.source_lane_id IS NOT NULL`,
       )
-      SELECT lane_id, session_id, CASE WHEN MIN(participant_id) = MAX(participant_id) THEN MIN(participant_id) END AS participant_id
-      FROM sources GROUP BY lane_id, session_id
-    `,
+      .all(competitionId) as { laneId: string; shotId: string | null; sourceId: string }[];
+    const origins = this.observations.matchSourceSessions(competitionId, adopted);
+    const registered = this.db
+      .prepare(
+        `SELECT lane_id AS laneId, session_id AS sessionId, participant_id AS sourceId
+   FROM qualification_source_assignments WHERE competition_id=?`,
       )
-      .all({ competitionId }) as { lane_id: string; session_id: string | null; participant_id: string | null }[];
+      .all(competitionId) as { laneId: string; sessionId: string; sourceId: string }[];
     const sessions = new Map<string, Map<string, string | null>>();
-    for (const row of rows) {
-      const lane = sessions.get(row.lane_id) ?? new Map<string, string | null>();
-      if (row.session_id !== null) lane.set(row.session_id, row.participant_id);
-      sessions.set(row.lane_id, lane);
+    for (const { laneId, sessionId, sourceId } of [...origins, ...registered]) {
+      const lane = sessions.get(laneId) ?? new Map<string, string | null>();
+      if (sessionId !== null) {
+        const previous = lane.get(sessionId);
+        lane.set(sessionId, previous === undefined || previous === sourceId ? sourceId : null);
+      }
+      sessions.set(laneId, lane);
     }
     return sessions;
   }
 
+  /** One lookup per filing, only needed for returns without a source assignment. */
+  sharedSources(eventId: string, competitionId: string) {
+    const shared = this.assignments.sharedParticipantIds(eventId);
+    const sessions = this.observations.sessionsByLane(competitionId);
+    return (entrant: string, laneId: string, session: string) => {
+      const observed = sessions.get(laneId);
+      return shared.has(entrant) || (observed !== undefined && observed !== session);
+    };
+  }
+
   /** A known source assignment can rule out a different event sharing the same competition. */
-  pendingOutsideEvent(eventId: string, competitionId: string): ReadonlySet<string> {
+  pendingOutsideEvent(
+    eventId: string,
+    competitionId: string,
+    pending: readonly { id: string; laneId: string; sessionId: string | null }[],
+  ): ReadonlySet<string> {
     const rows = this.db
       .prepare(
-        `
-      WITH attributed AS (
-        SELECT o.lane_id, o.digest, a.event_id FROM pending_observation_originals o
-        JOIN qualification_source_assignments a ON a.competition_id = o.competition_id
-          AND a.lane_id = o.lane_id AND (o.session_id IS NULL OR a.session_id = o.session_id)
-        WHERE o.competition_id = @competitionId
-        UNION
-        SELECT o.lane_id, o.digest, h.event_id FROM pending_observation_originals o
-        JOIN archived_result_holds h ON h.competition_id = o.competition_id
-          AND h.subject_id = 'pending:' || o.lane_id || ':' || o.digest
-        WHERE o.competition_id = @competitionId
+        `WITH pending AS (
+ SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.laneId') AS lane_id,json_extract(value,'$.sessionId') AS session_id
+ FROM json_each(@pending)
+ ), attributed AS (
+ SELECT o.id,a.event_id FROM pending o JOIN qualification_source_assignments a
+ ON a.competition_id=@competitionId AND a.lane_id=o.lane_id AND (o.session_id IS NULL OR a.session_id=o.session_id)
+ UNION SELECT o.id,h.event_id FROM pending o JOIN archived_result_holds h
+ ON h.competition_id=@competitionId AND h.subject_id=o.id
+ )
+ SELECT id FROM attributed GROUP BY id HAVING MAX(event_id=@eventId)=0`,
       )
-      SELECT 'pending:' || lane_id || ':' || digest AS id FROM attributed
-      GROUP BY lane_id, digest HAVING MAX(event_id = @eventId) = 0
-      EXCEPT SELECT subject_id FROM archived_result_holds WHERE event_id = @eventId AND competition_id = @competitionId
-    `,
-      )
-      .all({ eventId, competitionId }) as { id: string }[];
+      .all({ eventId, competitionId, pending: JSON.stringify(pending) }) as { id: string }[];
     return new Set(rows.map((row) => row.id));
   }
 

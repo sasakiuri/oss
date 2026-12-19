@@ -15,6 +15,17 @@ interface FiringPointAssignmentRow {
 
 export class SqliteFiringPointAssignmentRepository implements IFiringPointAssignmentRepository {
   constructor(private readonly db: Database.Database) {}
+  /** Sharing a firing point across relays also requires the session to be verified. */
+  sharedParticipantIds(eventId: string): ReadonlySet<string> {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT a.participant_id FROM firing_point_assignments a JOIN firing_point_assignments b
+   ON b.event_id=a.event_id AND b.firing_point_number=a.firing_point_number AND b.participant_id<>a.participant_id
+   WHERE a.event_id=?`,
+      )
+      .all(eventId) as { participant_id: string }[];
+    return new Set(rows.map((row) => row.participant_id));
+  }
 
   saveAll(assignments: FiringPointAssignment[]): void {
     const stmt = this.db.prepare(`

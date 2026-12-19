@@ -1,3 +1,4 @@
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import { ISSF_2026_RFPM } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
@@ -6,9 +7,7 @@ import { EventId, Participant, ParticipantId } from '@/main/modules/championship
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 import { SqliteShotObservationEvidenceJournal } from '@/main/modules/mqtt/infra/SqliteShotObservationEvidenceJournal';
-import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrategy } from '@/shared/competitionTypes';
@@ -81,7 +80,7 @@ describe('SqliteResultRepository', () => {
   });
 
   it('keeps a disputed entrant’s filed result while replacing the other return in the relay', () => {
-    const store = new SqliteResultRepository(database!);
+    const store = createResultStorage(database!).resultRepository;
     const held = createResult(FIRST_PARTICIPANT_ID, 20, FIRST_COMPETITION_ID);
     const original = createResult(SECOND_PARTICIPANT_ID, 25, FIRST_COMPETITION_ID);
     store.replaceByCompetitionId(EVENT_ID, 2, FIRST_COMPETITION_ID, [held, original]);
@@ -99,8 +98,8 @@ describe('SqliteResultRepository', () => {
 
   it('attributes adopted shots only to unambiguous sessions and preserves an uncertain Lane', () => {
     const db = database!;
-    const store = new SqliteResultRepository(db);
-    const scope = new SqliteResultCompetitionScope(db);
+    const store = createResultStorage(db).resultRepository;
+    const scope = createResultStorage(db).resultCompetitionScope;
     const first = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
     store.save(first);
     const lane = first.sourceLaneId!;
@@ -164,7 +163,7 @@ describe('SqliteResultRepository', () => {
       round: 'Qualification',
       sort_order: 1,
     });
-    const scope = new SqliteResultCompetitionScope(db);
+    const scope = createResultStorage(db).resultCompetitionScope;
     const original = new SqliteShotObservationEvidenceJournal(db);
     for (const [laneId, sessionId] of [
       ['left', 's1'],
@@ -186,7 +185,7 @@ describe('SqliteResultRepository', () => {
     const assign = db.prepare('INSERT INTO qualification_source_assignments VALUES(?,?,?,?,?,?,?,?)');
     assign.run(FIRST_COMPETITION_ID, 'left', 's1', other, FIRST_PARTICIPANT_ID, 'a', 'b', null);
     assign.run(FIRST_COMPETITION_ID, 'left', 's2', EVENT_ID, SECOND_PARTICIPANT_ID, 'a', 'b', null);
-    const outside = () => scope.pendingOutsideEvent(EVENT_ID, FIRST_COMPETITION_ID);
+    const outside = () => scope.pendingOutsideEvent(EVENT_ID, FIRST_COMPETITION_ID, entries);
     expect(outside()).toEqual(new Set([foreign.id]));
     const hold = db.prepare('INSERT INTO archived_result_holds VALUES(?,?,?,?)');
     hold.run(other, FIRST_COMPETITION_ID, FIRST_PARTICIPANT_ID, right.id);
@@ -194,7 +193,7 @@ describe('SqliteResultRepository', () => {
     expect(outside()).toEqual(new Set([right.id]));
   });
   it('replaces only results created by the selected competition', () => {
-    const repository = new SqliteResultRepository(database!);
+    const repository = createResultStorage(database!).resultRepository;
 
     repository.replaceByCompetitionId(EVENT_ID, 2, FIRST_COMPETITION_ID, [
       createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID),
@@ -269,8 +268,8 @@ describe('SqliteResultRepository', () => {
       format,
       sourceCompetitionId: FIRST_COMPETITION_ID,
     });
-    new SqliteResultRepository(database!).save(original);
-    const restored = new SqliteResultRepository(database!).findById(original.id.value)!;
+    createResultStorage(database!).resultRepository.save(original);
+    const restored = createResultStorage(database!).resultRepository.findById(original.id.value)!;
     expect(restored.seriesScores).toEqual(series);
     expect(restored.shots).toEqual(shots);
     expect(restored.totalScore).toBe(original.totalScore);
@@ -278,7 +277,7 @@ describe('SqliteResultRepository', () => {
   });
 
   it('reads legacy six-column evidence without inventing missing series', () => {
-    const repository = new SqliteResultRepository(database!);
+    const repository = createResultStorage(database!).resultRepository;
     const original = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
     repository.save(original);
     database!.prepare('UPDATE results SET series_scores_json = NULL WHERE id = ?').run(original.id.value);
@@ -292,7 +291,7 @@ describe('SqliteResultRepository', () => {
     ['legacy shots that are not an array as none', '{"shots":[10.5]}', []],
     ['legacy shots with a non-number as none', '[10.5,"x",9.8]', []],
   ])('reads %s', (_case, shotsDetail, shots) => {
-    const repository = new SqliteResultRepository(database!);
+    const repository = createResultStorage(database!).resultRepository;
     const original = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
     repository.save(original);
     database!
@@ -304,7 +303,7 @@ describe('SqliteResultRepository', () => {
   });
 
   it('rejects corrupt extended series rather than silently falling back to six columns', () => {
-    const repository = new SqliteResultRepository(database!);
+    const repository = createResultStorage(database!).resultRepository;
     const original = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
     repository.save(original);
     database!.prepare('UPDATE results SET series_scores_json = ? WHERE id = ?').run('[null]', original.id.value);
@@ -316,7 +315,7 @@ describe('SqliteResultRepository', () => {
     const registry = new CompetitionTypeRegistry();
     registry.registerStrategy(new IssfStandardStrategy());
     registry.register(definition);
-    const repository = new SqliteResultRepository(database!);
+    const repository = createResultStorage(database!).resultRepository;
     const original = Result.create({
       id: ResultId.generate(),
       eventId: EventId.create(EVENT_ID),
@@ -350,7 +349,7 @@ describe('SqliteResultRepository', () => {
     });
     const reader = new QualificationResultsReader(
       eventsOf(definition),
-      new SqliteResultRepository(database!),
+      createResultStorage(database!).resultRepository,
       { findByEventId: () => [decision] } as unknown as IScoringDecisionRepository,
       registry,
       {

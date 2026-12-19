@@ -1,3 +1,4 @@
+import type { PendingObservation } from '@/main/modules/mqtt';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { sha256Json } from '@/main/domain/sha256Json';
 
@@ -29,7 +30,7 @@ export interface IObservationReviewRepository {
   append(review: ObservationReview): void;
 }
 export interface IReviewSubjectSource {
-  list(competitionId: string): readonly ReviewSubject[];
+  read(competitionId: string): { subjects: readonly ReviewSubject[]; pending: readonly PendingObservation[] };
 }
 export interface IReviewCorrectionSource {
   /** Return an issue unless a current, applied correction explicitly covers this evidence. */
@@ -44,21 +45,26 @@ export class ObservationReviewService {
     private readonly repository: IObservationReviewRepository,
     private readonly corrections: IReviewCorrectionSource,
     private readonly competitions: (eventId: string, scope: ResultScope) => readonly string[],
-    private readonly pendingOutsideEvent: (eventId: string, competitionId: string) => ReadonlySet<string>,
+    private readonly pendingOutsideEvent: (
+      eventId: string,
+      competitionId: string,
+      pending: readonly PendingObservation[],
+    ) => ReadonlySet<string>,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
   listEvent(eventId: string, scope: ResultScope) {
     return [...new Set(this.competitions(eventId, scope))].flatMap((id) => {
-      const cases = this.list(id);
-      if (scope !== 'QUALIFICATION' || !cases.some((c) => c.subject.kind === 'UNINTERPRETED_ORIGINAL')) return cases;
-      const outside = this.pendingOutsideEvent(eventId, id);
+      const { subjects, pending } = this.subjects.read(id);
+      const cases = this.assess(id, subjects);
+      if (scope !== 'QUALIFICATION' || !pending.length) return cases;
+      const outside = this.pendingOutsideEvent(eventId, id, pending);
       return outside?.size ? cases.filter((c) => !outside.has(c.subject.id)) : cases;
     });
   }
 
   list(competitionId: string) {
-    return this.assess(competitionId, this.subjects.list(competitionId));
+    return this.assess(competitionId, this.subjects.read(competitionId).subjects);
   }
 
   assess(competitionId: string, subjects: readonly ReviewSubject[]) {
