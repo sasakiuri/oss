@@ -154,3 +154,69 @@ it.each(['AR60_FINAL', 'AP60_FINAL', 'BR60S_FINAL', 'BP60_FINAL'])(
     ]);
   },
 );
+
+it.each([
+  { eventType: 'R3P_FINAL', counts: [10, 10, 5, 5, 1, 1, 1, 1, 1], boundary: 30 },
+  { eventType: 'RFPM_FINAL', counts: [5, 5, 5, 5, 5, 5, 5, 5], boundary: 15 },
+  { eventType: 'P25_FINAL', counts: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5], boundary: 20 },
+])(
+  'prints all shots and adjusted cumulative scores for $eventType, including the last series',
+  ({ eventType, counts, boundary }) => {
+    const total = counts.reduce((sum, n) => sum + n, 0);
+    const shots = Array.from({ length: total }, (_, i) =>
+      eventType === 'R3P_FINAL' ? 9 + (i % 2) : Number(i % 3 !== 0),
+    );
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    let start = 0;
+    const ends = counts.map((size) => (start += size));
+    const seriesScores = ends.map((end, index) => sum(shots.slice(end - counts[index]!, end)) - (index === 1 ? 1 : 0));
+    const row = {
+      rank: 1,
+      firingPointNumber: 1,
+      playerName: 'Champion',
+      affiliation: 'Club',
+      remarks: '',
+      stage1Shots: shots.slice(0, boundary),
+      stage1Total: sum(shots.slice(0, boundary)) - 1,
+      stage2Shots: shots.slice(boundary),
+      stage2Total: sum(shots.slice(boundary)),
+      seriesShotCounts: counts,
+      seriesScores,
+      totalScore: sum(shots) - 1,
+    };
+    const { container } = render(
+      <FinalResultSheet
+        championship={{ name: 'Cup', date: 'August 29, 2026', venue: 'Range' }}
+        event={{ name: 'Final', eventType }}
+        results={[
+          row,
+          {
+            ...row,
+            rank: 8,
+            firingPointNumber: 2,
+            playerName: 'Eliminated',
+            stage2Shots: [],
+            stage2Total: 0,
+            totalScore: row.stage1Total,
+            eliminatedAtShot: boundary,
+            seriesShotCounts: counts.slice(0, ends.indexOf(boundary) + 1),
+            seriesScores: seriesScores.slice(0, ends.indexOf(boundary) + 1),
+          },
+        ]}
+      />,
+    );
+    const texts = (selector: string) => Array.from(container.querySelectorAll(selector), (cell) => cell.textContent);
+    expect(texts('thead .header-row-2 th')).toEqual(ends.map(String));
+    expect(container.querySelector('thead .col-stage1')).toHaveAttribute('colspan', String(ends.indexOf(boundary) + 1));
+    expect(texts('tbody .result-row-cumulative:not(.eliminated) .cumulative-cell')).toEqual(
+      ends.map((end, i) => (sum(shots.slice(0, end)) - (i > 0 ? 1 : 0)).toFixed(1)),
+    );
+    expect(texts('tbody .result-row-cumulative.eliminated .col-stage2-cumulative')).toEqual(
+      ends.filter((end) => end > boundary).map(() => '—'),
+    );
+    const printed = counts.flatMap((size, index) =>
+      texts('tbody .result-row-shot:not(.eliminated) .shot-cell:nth-child(' + (index + 1) + ')').slice(0, size),
+    );
+    expect(printed).toEqual(shots.map((value) => value.toFixed(1)));
+  },
+);
