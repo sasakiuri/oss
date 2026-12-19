@@ -89,6 +89,25 @@ describe('FinalControlPanel failures', () => {
     expect(retire).not.toHaveBeenCalled();
   });
 
+  it('retries only the most recent incomplete decision and skips later voids and completions', async () => {
+    list.mockResolvedValue(
+      ok([
+        { ...pending, id: crypto.randomUUID() },
+        pending,
+        { ...pending, id: crypto.randomUUID(), voided: true },
+        { ...pending, id: crypto.randomUUID(), commandCompleted: true },
+      ]),
+    );
+    retire.mockResolvedValueOnce(fail('Retry still pending'));
+    renderPanel();
+    fireEvent.change(await screen.findByLabelText('Official name'), { target: { value: ' Jury C ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Lane command for rank 8' }));
+    expect(await screen.findByText('Retry still pending')).toBeInTheDocument();
+    expect(retire).toHaveBeenCalledWith({ decisionId: DECISION_ID, officialName: 'Jury C' });
+    expect(recordDecision).not.toHaveBeenCalled();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it('retries the pending decision through one procedure and shows its failure as text', async () => {
     list.mockResolvedValue(ok([pending]));
     retire.mockResolvedValueOnce(fail('MQTT broker is not connected'));
