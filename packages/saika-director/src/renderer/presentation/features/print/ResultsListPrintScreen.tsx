@@ -1,34 +1,11 @@
 import { useCallback } from 'react';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
-import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 import { ResultsListSheet } from './components/ResultsListSheet';
 import { FinalResultSheet } from './components/FinalResultSheet';
-import type { FinalResultData } from './finalResultRows';
 import { useResultsListPrint } from './useResultsListPrint';
 
 interface Props {
   config: BoardWindowConfig;
-}
-
-function toFinalResultData(results: FinalRankedResultDto[]): FinalResultData[] {
-  return results.map((r) => ({
-    rank: r.rank,
-    firingPointNumber: r.firingPointNumber,
-    playerName: r.playerName,
-    affiliation: r.affiliation,
-    stage1Shots: r.stage1Shots,
-    stage1Total: r.stage1Total,
-    stage2Shots: r.stage2Shots,
-    stage2Total: r.stage2Total,
-    seriesScores: r.seriesScores,
-    seriesShotCounts: r.seriesShotCounts,
-    totalScore: r.totalScore,
-    scoreAdjustment: r.scoreAdjustment,
-    classificationCode: r.classificationCode,
-    placementReviewRequired: r.placementReviewRequired,
-    eliminatedAtShot: r.eliminatedAtShot,
-    remarks: r.remarks,
-  }));
 }
 
 export function ResultsListPrintScreen({ config }: Props) {
@@ -124,7 +101,7 @@ export function ResultsListPrintScreen({ config }: Props) {
             name: eventName,
             eventType,
           }}
-          results={toFinalResultData(finalResults)}
+          results={finalResults}
         />
       ) : (
         displayPolicy && (
