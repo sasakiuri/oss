@@ -190,6 +190,30 @@ test('a referral proposal requires stated findings, reasoning and an identifiabl
   assert.deepEqual(ruling.proposal.ruleRefs, f.policy.ruleRefs);
 });
 
+test('drafting checks the adopted policy references after the evidence and case digests', (t) => {
+  const f = setup(t);
+  f.route();
+  const cut = f.freeze();
+  for (const change of [
+    { procedurePolicyId: id() },
+    { noticePolicyId: id() },
+    { appealPolicyId: id() },
+    { ruleManifestDigest: digest({}) },
+  ]) {
+    assert.throws(() => f.proposal(cut, (p) => Object.assign(p, change)), { code: 'PROPOSAL_POLICY_MISMATCH' });
+  }
+  assert.throws(
+    () =>
+      f.proposal(cut, (p) => {
+        p.factsDigest = digest({});
+        p.noticePolicyId = id();
+      }),
+    { code: 'PROPOSAL_STALE' },
+  );
+  assert.deepEqual(f.store.list(f.workspace, f.officials[0], 'decision-proposals', null, 10), []);
+  assert.equal(f.proposal(cut).procedurePolicyId, f.policy.policyId);
+});
+
 test('a new appointment generation, mandatory missing advice and unauthorized effect targets each stop newly issued decisions', (t) => {
   const f = setup(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] });
   f.route();
