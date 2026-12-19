@@ -24,12 +24,11 @@ import {
 } from './procedure-fixtures.mjs';
 
 /**
- * Starts a node with an uploaded document and a filed case, then runs the referral hearing. Scenarios that build
- * on its decisions, handed-over cases or later rule edition start here; the others start from meetingWorld
- * (support/meeting-world.mjs), which is much quicker.
+ * Stop at the recorded handover while its appeal is still open. The report scenario alone
+ * needs the full history of the later hearings, decisions, notices and appeals.
  * @param {import('node:test').TestContext} t
  */
-export async function heardOffice(t) {
+export async function officeAtHandover(t) {
   const node = await startTestNode(t);
   const { call, command, send, grant, saveGrants, approve, config } = node;
   const content = Buffer.from('record');
@@ -45,7 +44,7 @@ export async function heardOffice(t) {
   const filing = example('RecordCaseReceipt');
   filing.scope.meetId = config.meetId;
   assert.equal((await send(command('RecordCaseReceipt', filing))).status, 200);
-  const handover = await verifyReferralHearing({
+  const hearing = await recordHandover({
     call,
     command,
     send,
@@ -56,20 +55,16 @@ export async function heardOffice(t) {
     config,
     restart: () => node.restart('ACTIVE'),
   });
-  return { node, refs, uploadId: upload.uploadId, filing, handover };
+  return { node, refs, filing, ...hearing };
 }
 
-export async function verifyReferralHearing({
-  call,
-  command,
-  send,
-  grant,
-  saveGrants,
-  approve,
-  refs,
-  config,
-  restart,
-}) {
+/** Exercise the complete referral and appeal sequence for the server integration test. */
+export async function verifyReferralHearing(input) {
+  const hearing = await recordHandover(input);
+  return hearing.complete();
+}
+
+async function recordHandover({ call, command, send, grant, saveGrants, approve, refs, config, restart }) {
   const { workspaceId, meetId } = config;
   const scope = { meetId, coverage: 'MEET', cellIds: [], eventIds: [], roundIds: [], attemptIds: [] };
   const caseId = randomUUID(),
@@ -429,409 +424,419 @@ export async function verifyReferralHearing({
   assert.equal((await read({ kind: 'cases', id: appealId })).lifecycle, 'OPEN');
   saveGrants({ ...official, caseIds: [randomUUID()] });
   assert.equal((await call('GET', '/commands/' + issue.commandId)).status, 404);
-  await verifyManualOutcome({
-    restart,
-    serveDecision,
-    call,
-    command,
-    send,
-    acted,
-    read,
-    actOn,
-    draft,
-    saveGrants,
-    grant,
-    official,
-    config,
-    refs,
-    individual,
-    scope,
-    filing: example('RecordCaseReceipt'),
-    authority: firstIssue.payload.authority,
-  });
-  const finalsOriginal = await issueFinalsDecision({
-    procedure: finalsProcedure,
-    panelTools,
-    scope,
-    grant,
-    official,
-    draft,
-    previousAuthority: decision.authority,
-  });
-  const pendingId = randomUUID();
-  const eventScope = { ...scope, coverage: 'EVENTS', eventIds: [randomUUID()] };
-  saveGrants({ ...grant, permission: 'case-clerk' });
-  await actOn(pendingId)('RecordCaseReceipt', {
-    ...example('RecordCaseReceipt'),
-    caseId: pendingId,
-    caseKind: policy.decisionKind,
-    scope: eventScope,
-    evidenceRefs: refs,
-  });
-  const reviewingOfficial = { ...official, caseIds: [pendingId] };
-  saveGrants(reviewingOfficial);
-  const originalOption = (await desk(pendingId)).deskActions.hearingPolicies[0];
-  const pendingRoute = {
-    ...example('RouteCase'),
-    caseId: pendingId,
-    expectedCaseRevision: '1',
-    bodyId: null,
-    admissibility: 'UNDECIDED',
-    policyPin: originalOption.policyPin,
-    policyId: originalOption.policyId,
+  return {
+    handover: { caseId: firstId, transferredCaseId: caseId, meetingContext: { register, registrar, appointment } },
+    complete,
   };
-  saveGrants(registrar);
-  const otherJury = {
-    ...appointment,
-    appointmentId: randomUUID(),
-    personId: randomUUID(),
-    scope: { ...eventScope, eventIds: [randomUUID()] },
-  };
-  await register('RegisterOfficialAppointment', { appointment: otherJury }, otherJury.appointmentId, {
-    qualificationEvidenceRefs: refs,
-    compatibilityEvidenceRefs: refs,
-  });
-  saveGrants({ ...reviewingOfficial, personId: otherJury.personId });
-  const unrelatedDesk = await call('GET', '/resources/cases/' + pendingId + '?deskActions=1');
-  assert.equal(unrelatedDesk.body.code, 'MANDATE_REQUIRED');
-  assert.equal(
-    (await send({ ...command('RouteCase', pendingRoute), targetId: pendingId })).body.code,
-    'MANDATE_REQUIRED',
-  );
-  saveGrants({ ...grant, permission: 'case-clerk' });
-  const stillPending = await read({ kind: 'cases', id: pendingId });
-  assert.equal(stillPending.caseRevision, '1');
-  assert.equal(stillPending.lifecycle, 'OPEN');
-  assert.equal(stillPending.decisionHeadId, null);
-  saveGrants(reviewingOfficial);
-  const pendingCase = await read(await actOn(pendingId)('RouteCase', pendingRoute));
-  assert.equal(pendingCase.receiptNumber, stillPending.receiptNumber);
-  assert.equal(pendingCase.lifecycle, 'ROUTED');
-  assert.deepEqual(pendingCase.scope, eventScope);
-  saveGrants(registrar);
-  const specialist = await registerSpecialist(register, policy, refs);
-  const newBundle = appealFeeBundle(bundle, individual);
-  newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
-  newBundle.appealPolicies[1].standing = ['TEAM_REPRESENTATIVE'];
-  const reportDeadline = {
-    policyId: randomUUID(),
-    trigger: 'FIXED_TIME',
-    fixedAt: new Date(Date.now() + 86400000).toISOString(),
-    durationSeconds: null,
-    boundary: 'INCLUSIVE',
-    ruleRefs: [doc],
-    lateReceiptHandling: 'RECORD_THEN_ADMISSIBILITY_REVIEW',
-  };
-  newBundle.deadlinePolicies.push(reportDeadline);
-  newBundle.reportPolicies = [
-    { reportKind: 'TD', recipient: 'Technical office', caseKinds: [specialist.decisionKind], clause: 'T-8' },
-    {
-      reportKind: 'JURY_CHAIR',
-      recipient: 'Jury secretariat',
-      caseKinds: ['APPEAL', policy.decisionKind, individual.decisionKind],
-      clause: 'J-6',
-    },
-  ].map(({ clause, ...report }) => ({
-    ...report,
-    scope,
-    policyId: randomUUID(),
-    ruleRefs: [{ ...doc, clause }],
-    allowedChannels: ['OFFICE_REGISTER'],
-    deadlinePolicyId: report.reportKind === 'TD' ? reportDeadline.policyId : null,
-  }));
-  newBundle.reportPolicies.push(
-    {
-      ...newBundle.reportPolicies[0],
+
+  // Continue on this ledger only when the caller needs the decisions under both editions.
+  async function complete() {
+    await verifyManualOutcome({
+      restart,
+      serveDecision,
+      call,
+      command,
+      send,
+      acted,
+      read,
+      actOn,
+      draft,
+      saveGrants,
+      grant,
+      official,
+      config,
+      refs,
+      individual,
+      scope,
+      filing: example('RecordCaseReceipt'),
+      authority: firstIssue.payload.authority,
+    });
+    const finalsOriginal = await issueFinalsDecision({
+      procedure: finalsProcedure,
+      panelTools,
+      scope,
+      grant,
+      official,
+      draft,
+      previousAuthority: decision.authority,
+    });
+    const pendingId = randomUUID();
+    const eventScope = { ...scope, coverage: 'EVENTS', eventIds: [randomUUID()] };
+    saveGrants({ ...grant, permission: 'case-clerk' });
+    await actOn(pendingId)('RecordCaseReceipt', {
+      ...example('RecordCaseReceipt'),
+      caseId: pendingId,
+      caseKind: policy.decisionKind,
+      scope: eventScope,
+      evidenceRefs: refs,
+    });
+    const reviewingOfficial = { ...official, caseIds: [pendingId] };
+    saveGrants(reviewingOfficial);
+    const originalOption = (await desk(pendingId)).deskActions.hearingPolicies[0];
+    const pendingRoute = {
+      ...example('RouteCase'),
+      caseId: pendingId,
+      expectedCaseRevision: '1',
+      bodyId: null,
+      admissibility: 'UNDECIDED',
+      policyPin: originalOption.policyPin,
+      policyId: originalOption.policyId,
+    };
+    saveGrants(registrar);
+    const otherJury = {
+      ...appointment,
+      appointmentId: randomUUID(),
+      personId: randomUUID(),
+      scope: { ...eventScope, eventIds: [randomUUID()] },
+    };
+    await register('RegisterOfficialAppointment', { appointment: otherJury }, otherJury.appointmentId, {
+      qualificationEvidenceRefs: refs,
+      compatibilityEvidenceRefs: refs,
+    });
+    saveGrants({ ...reviewingOfficial, personId: otherJury.personId });
+    const unrelatedDesk = await call('GET', '/resources/cases/' + pendingId + '?deskActions=1');
+    assert.equal(unrelatedDesk.body.code, 'MANDATE_REQUIRED');
+    assert.equal(
+      (await send({ ...command('RouteCase', pendingRoute), targetId: pendingId })).body.code,
+      'MANDATE_REQUIRED',
+    );
+    saveGrants({ ...grant, permission: 'case-clerk' });
+    const stillPending = await read({ kind: 'cases', id: pendingId });
+    assert.equal(stillPending.caseRevision, '1');
+    assert.equal(stillPending.lifecycle, 'OPEN');
+    assert.equal(stillPending.decisionHeadId, null);
+    saveGrants(reviewingOfficial);
+    const pendingCase = await read(await actOn(pendingId)('RouteCase', pendingRoute));
+    assert.equal(pendingCase.receiptNumber, stillPending.receiptNumber);
+    assert.equal(pendingCase.lifecycle, 'ROUTED');
+    assert.deepEqual(pendingCase.scope, eventScope);
+    saveGrants(registrar);
+    const specialist = await registerSpecialist(register, policy, refs);
+    const newBundle = appealFeeBundle(bundle, individual);
+    newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
+    newBundle.appealPolicies[1].standing = ['TEAM_REPRESENTATIVE'];
+    const reportDeadline = {
       policyId: randomUUID(),
-      reportKind: 'INCIDENT',
-      authorRole: 'ORGANIZER',
-      recipient: 'Incident registry',
-      caseKinds: ['EMERGENCY'],
-      ruleRefs: [{ ...doc, clause: 'I-4' }],
-    },
-    {
-      ...newBundle.reportPolicies[1],
+      trigger: 'FIXED_TIME',
+      fixedAt: new Date(Date.now() + 86400000).toISOString(),
+      durationSeconds: null,
+      boundary: 'INCLUSIVE',
+      ruleRefs: [doc],
+      lateReceiptHandling: 'RECORD_THEN_ADMISSIBILITY_REVIEW',
+    };
+    newBundle.deadlinePolicies.push(reportDeadline);
+    newBundle.reportPolicies = [
+      { reportKind: 'TD', recipient: 'Technical office', caseKinds: [specialist.decisionKind], clause: 'T-8' },
+      {
+        reportKind: 'JURY_CHAIR',
+        recipient: 'Jury secretariat',
+        caseKinds: ['APPEAL', policy.decisionKind, individual.decisionKind],
+        clause: 'J-6',
+      },
+    ].map(({ clause, ...report }) => ({
+      ...report,
+      scope,
       policyId: randomUUID(),
-      reportKind: 'APPEAL_REGISTER',
-      authorRole: 'CLERK',
-      recipient: 'Protests and appeals registry',
-      caseKinds: [policy.decisionKind, 'APPEAL'],
-      ruleRefs: [{ ...doc, clause: 'R-7' }],
-    },
-  );
-  seal(newBundle, 'bundleDigest');
-  await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
-  const updated = await reviseEdition({ manifest, register, appointment }, refs, {
-    specialist,
-    bundle: newBundle,
-    impact: 'Review the revised report duties, appeal fee and specialist referral policy for pending cases.',
-  });
-  saveGrants(reviewingOfficial);
-  const refreshed = await desk(pendingId);
-  assert.equal(refreshed.receiptNumber, pendingCase.receiptNumber);
-  assert.equal(refreshed.admissibility, 'UNDECIDED');
-  const reviewPin = refreshed.deskActions.hearingPolicies[0].policyPin;
-  assert.equal(reviewPin.manifestDigest, digest(updated));
-  const admission = { ...pendingRoute, expectedCaseRevision: pendingCase.caseRevision, admissibility: 'ADMISSIBLE' };
-  assert.equal((await send({ ...command('RouteCase', admission), targetId: pendingId })).body.code, 'ROUTING_STALE');
-  const admitted = await read(await actOn(pendingId)('RouteCase', { ...admission, policyPin: reviewPin }));
-  assert.equal(admitted.admissibility, 'ADMISSIBLE');
-  const privateIds = [randomUUID(), randomUUID()];
-  saveGrants({ ...grant, permission: 'case-clerk' });
-  for (const id of privateIds) {
+      ruleRefs: [{ ...doc, clause }],
+      allowedChannels: ['OFFICE_REGISTER'],
+      deadlinePolicyId: report.reportKind === 'TD' ? reportDeadline.policyId : null,
+    }));
+    newBundle.reportPolicies.push(
+      {
+        ...newBundle.reportPolicies[0],
+        policyId: randomUUID(),
+        reportKind: 'INCIDENT',
+        authorRole: 'ORGANIZER',
+        recipient: 'Incident registry',
+        caseKinds: ['EMERGENCY'],
+        ruleRefs: [{ ...doc, clause: 'I-4' }],
+      },
+      {
+        ...newBundle.reportPolicies[1],
+        policyId: randomUUID(),
+        reportKind: 'APPEAL_REGISTER',
+        authorRole: 'CLERK',
+        recipient: 'Protests and appeals registry',
+        caseKinds: [policy.decisionKind, 'APPEAL'],
+        ruleRefs: [{ ...doc, clause: 'R-7' }],
+      },
+    );
+    seal(newBundle, 'bundleDigest');
+    await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
+    const updated = await reviseEdition({ manifest, register, appointment }, refs, {
+      specialist,
+      bundle: newBundle,
+      impact: 'Review the revised report duties, appeal fee and specialist referral policy for pending cases.',
+    });
+    saveGrants(reviewingOfficial);
+    const refreshed = await desk(pendingId);
+    assert.equal(refreshed.receiptNumber, pendingCase.receiptNumber);
+    assert.equal(refreshed.admissibility, 'UNDECIDED');
+    const reviewPin = refreshed.deskActions.hearingPolicies[0].policyPin;
+    assert.equal(reviewPin.manifestDigest, digest(updated));
+    const admission = { ...pendingRoute, expectedCaseRevision: pendingCase.caseRevision, admissibility: 'ADMISSIBLE' };
+    assert.equal((await send({ ...command('RouteCase', admission), targetId: pendingId })).body.code, 'ROUTING_STALE');
+    const admitted = await read(await actOn(pendingId)('RouteCase', { ...admission, policyPin: reviewPin }));
+    assert.equal(admitted.admissibility, 'ADMISSIBLE');
+    const privateIds = [randomUUID(), randomUUID()];
+    saveGrants({ ...grant, permission: 'case-clerk' });
+    for (const id of privateIds) {
+      await acted({
+        ...command('RecordCaseReceipt', {
+          ...example('RecordCaseReceipt'),
+          caseId: id,
+          caseKind: specialist.decisionKind,
+          scope,
+          facts: 'Private filing ' + id,
+          evidenceRefs: refs,
+        }),
+        targetId: id,
+      });
+    }
+    saveGrants({ ...official, caseIds: privateIds });
+
+    for (const id of privateIds) {
+      const { routePolicyIds, externalProcedures } = (await desk(id)).deskActions;
+      assert.deepEqual(routePolicyIds, [specialist.policyId]);
+      const policyPin = { manifestDigest: digest(updated), policyRevision: specialist.policyRevision };
+      assert.deepEqual(externalProcedures, [
+        {
+          policyId: specialist.policyId,
+          referralAuthorities: specialist.referralAuthorities,
+          policyPin,
+        },
+      ]);
+      await acted({
+        ...command('RouteCase', {
+          caseId: id,
+          expectedCaseRevision: '1',
+          policyId: specialist.policyId,
+          policyPin,
+          bodyId: null,
+          admissibility: 'UNDECIDED',
+          routeReason: 'Specialist jurisdiction',
+        }),
+        targetId: id,
+      });
+    }
+    const [primary, other] = privateIds;
     await acted({
-      ...command('RecordCaseReceipt', {
-        ...example('RecordCaseReceipt'),
-        caseId: id,
-        caseKind: specialist.decisionKind,
-        scope,
-        facts: 'Private filing ' + id,
+      ...command('LinkCases', {
+        caseIds: privateIds,
+        relation: 'SAME_INCIDENT',
+        reason: 'Separate reports of one incident',
+      }),
+      targetId: primary,
+    });
+    const current = await desk(primary);
+    assert.deepEqual(current.relatedCaseIds, [other]);
+    assert.deepEqual(current.deskActions.referralAuthorities, specialist.referralAuthorities);
+    await acted({
+      ...command('ReferToExternalAuthority', {
+        caseId: primary,
+        expectedCaseRevision: current.caseRevision,
+        authorityName: specialist.referralAuthorities[0],
+        affectedScope: scope,
+        reason: 'Assigned to specialist',
         evidenceRefs: refs,
       }),
-      targetId: id,
+      targetId: primary,
     });
-  }
-  saveGrants({ ...official, caseIds: privateIds });
-
-  for (const id of privateIds) {
-    const { routePolicyIds, externalProcedures } = (await desk(id)).deskActions;
-    assert.deepEqual(routePolicyIds, [specialist.policyId]);
-    const policyPin = { manifestDigest: digest(updated), policyRevision: specialist.policyRevision };
-    assert.deepEqual(externalProcedures, [
-      {
-        policyId: specialist.policyId,
-        referralAuthorities: specialist.referralAuthorities,
-        policyPin,
-      },
-    ]);
+    const handoff = await desk(primary);
+    assert.equal(handoff.deskActions.canCloseAfterReferral, true);
     await acted({
-      ...command('RouteCase', {
-        caseId: id,
-        expectedCaseRevision: '1',
-        policyId: specialist.policyId,
-        policyPin,
-        bodyId: null,
-        admissibility: 'UNDECIDED',
-        routeReason: 'Specialist jurisdiction',
+      ...command('CloseProcedureCase', {
+        caseId: primary,
+        expectedCaseRevision: handoff.caseRevision,
+        closure: 'REFERRED',
+        decisionId: null,
+        noticeIds: [],
+        applicationBarrierId: null,
+        reason: 'Local filing transferred.',
+        handover: { ...closure.handover, referralId: handoff.referral.referralId, outstandingObligations: [] },
       }),
-      targetId: id,
+      targetId: primary,
     });
-  }
-  const [primary, other] = privateIds;
-  await acted({
-    ...command('LinkCases', {
-      caseIds: privateIds,
-      relation: 'SAME_INCIDENT',
-      reason: 'Separate reports of one incident',
-    }),
-    targetId: primary,
-  });
-  const current = await desk(primary);
-  assert.deepEqual(current.relatedCaseIds, [other]);
-  assert.deepEqual(current.deskActions.referralAuthorities, specialist.referralAuthorities);
-  await acted({
-    ...command('ReferToExternalAuthority', {
-      caseId: primary,
-      expectedCaseRevision: current.caseRevision,
-      authorityName: specialist.referralAuthorities[0],
-      affectedScope: scope,
-      reason: 'Assigned to specialist',
-      evidenceRefs: refs,
-    }),
-    targetId: primary,
-  });
-  const handoff = await desk(primary);
-  assert.equal(handoff.deskActions.canCloseAfterReferral, true);
-  await acted({
-    ...command('CloseProcedureCase', {
-      caseId: primary,
-      expectedCaseRevision: handoff.caseRevision,
-      closure: 'REFERRED',
-      decisionId: null,
-      noticeIds: [],
-      applicationBarrierId: null,
-      reason: 'Local filing transferred.',
-      handover: { ...closure.handover, referralId: handoff.referral.referralId, outstandingObligations: [] },
-    }),
-    targetId: primary,
-  });
-  assert.equal((await desk(primary)).closureRecord.closure, 'REFERRED');
-  assert.equal((await desk(other)).lifecycle, 'ROUTED');
-  saveGrants({ ...official, caseIds: [appealId] });
-  assert.deepEqual((await desk(appealId)).deskActions.routePolicyIds, []);
-  assert.equal((await desk(appealId)).deskActions.appealReview, undefined);
-  const reviewer = { ...official, caseIds: [appealId, caseId] };
-  saveGrants(reviewer);
-  const assignedAppeal = await desk(appealId);
-  assert.deepEqual(assignedAppeal.deskActions.routePolicyIds, [policy.policyId]);
-  assert.equal(assignedAppeal.deskActions.appealReview.ordinaryAppealAllowed, false);
-  assert.equal(assignedAppeal.deskActions.appealReview.correctionAuthority, null);
-  assert.equal(assignedAppeal.deskActions.appealReview.automaticStay, 'NONE');
-  assert.deepEqual(assignedAppeal.deskActions.appealReview.finalityRuleRefs, [finalityRule]);
-  assert.equal(assignedAppeal.deskActions.appealReview.issuedManifestDigest, digest(manifest));
-  const routeAppeal = (changed = {}) => ({
-    ...command('RouteCase', {
-      caseId: appealId,
-      expectedCaseRevision: '1',
-      policyId: policy.policyId,
-      bodyId: null,
-      routeReason: 'Refer the original filing to the designated admissibility authority.',
-      admissibility: 'UNDECIDED',
-      ...changed,
-    }),
-    targetId: appealId,
-  });
-  assert.equal((await send(routeAppeal({ policyId: individual.policyId }))).body.code, 'APPEAL_JURISDICTION_MISMATCH');
-  assert.equal(
-    (await send(routeAppeal({ admissibility: 'ADMISSIBLE' }))).body.code,
-    'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
-  );
-  saveGrants({ ...reviewer, personId: delegate.personId });
-  assert.equal((await send(routeAppeal())).body.code, 'MANDATE_REQUIRED');
-  saveGrants(reviewer);
-  const routedAppeal = routeAppeal();
-  await acted(routedAppeal);
-  assert.equal((await send(routedAppeal)).body.replayed, true);
-  const examined = await desk(appealId);
-  assert.equal(examined.admissibility, 'UNDECIDED');
-  assert.equal(examined.receiptNumber, appeal.receiptNumber);
-  assert.equal(examined.appealedDecisionId, decision.decisionId);
-  assert.deepEqual(examined.deskActions.appealReview, assignedAppeal.deskActions.appealReview);
-  assert.deepEqual(await read({ kind: 'decisions', id: decision.decisionId }), decision);
-  const originalBeforeRuling = await read(caseRef);
-  const appealChair = { ...reviewer, personId: appealPanel[0].personId };
-  saveGrants(appealChair);
-  const appealAct = actOn(appealId);
-  const appealCut = await read(
-    await appealAct('FreezeCaseRecord', {
-      scope,
-      caseId: appealId,
-      expectedCaseRevision: examined.caseRevision,
-      evidenceIds: [],
-      partySubmissionIds: [],
-    }),
-  );
-  const finality = buildProposal(appealId, examined, appealCut, policy, updated);
-  const finalEffect = {
-    effectId: randomUUID(),
-    target: finality.affectedTargets[0],
-    kind: 'SET_ADMISSIBILITY',
-    payload: { caseId: appealId, status: 'INADMISSIBLE', deadlineDispositionId: null },
-  };
-  finality.findings = 'The filing challenges the original decision through the ordinary appeal procedure.';
-  finality.reasoning = 'The provision in force when the original decision was issued excludes an ordinary appeal.';
-  finality.ruleRefs = [finalityRule];
-  for (const changes of [
-    { effects: finality.effects },
-    { reasoning: ' ' },
-    { ruleRefs: [doc] },
-    { effects: [{ ...finalEffect, payload: { ...finalEffect.payload, status: 'ADMISSIBLE' } }] },
-    { effects: [{ ...finalEffect, payload: { ...finalEffect.payload, caseId } }] },
-    { effects: [{ ...finalEffect, payload: { ...finalEffect.payload, deadlineDispositionId: randomUUID() } }] },
-  ]) {
-    const invalid = { ...finality, effects: [finalEffect], ...changes };
-    seal(invalid, 'proposalDigest');
+    assert.equal((await desk(primary)).closureRecord.closure, 'REFERRED');
+    assert.equal((await desk(other)).lifecycle, 'ROUTED');
+    saveGrants({ ...official, caseIds: [appealId] });
+    assert.deepEqual((await desk(appealId)).deskActions.routePolicyIds, []);
+    assert.equal((await desk(appealId)).deskActions.appealReview, undefined);
+    const reviewer = { ...official, caseIds: [appealId, caseId] };
+    saveGrants(reviewer);
+    const assignedAppeal = await desk(appealId);
+    assert.deepEqual(assignedAppeal.deskActions.routePolicyIds, [policy.policyId]);
+    assert.equal(assignedAppeal.deskActions.appealReview.ordinaryAppealAllowed, false);
+    assert.equal(assignedAppeal.deskActions.appealReview.correctionAuthority, null);
+    assert.equal(assignedAppeal.deskActions.appealReview.automaticStay, 'NONE');
+    assert.deepEqual(assignedAppeal.deskActions.appealReview.finalityRuleRefs, [finalityRule]);
+    assert.equal(assignedAppeal.deskActions.appealReview.issuedManifestDigest, digest(manifest));
+    const routeAppeal = (changed = {}) => ({
+      ...command('RouteCase', {
+        caseId: appealId,
+        expectedCaseRevision: '1',
+        policyId: policy.policyId,
+        bodyId: null,
+        routeReason: 'Refer the original filing to the designated admissibility authority.',
+        admissibility: 'UNDECIDED',
+        ...changed,
+      }),
+      targetId: appealId,
+    });
     assert.equal(
-      (await send({ ...command('DraftDecision', { proposal: invalid }), targetId: appealId })).body.code,
-      'EFFECT_UNAVAILABLE',
+      (await send(routeAppeal({ policyId: individual.policyId }))).body.code,
+      'APPEAL_JURISDICTION_MISMATCH',
     );
-  }
-  finality.effects = [finalEffect];
-  seal(finality, 'proposalDigest');
-  await appealAct('DraftDecision', { proposal: finality });
-  const { decision: ruling } = await issuePanelRuling({
-    ...panelTools,
-    caseId: appealId,
-    routed: examined,
-    cut: appealCut,
-    proposal: finality,
-    members: appealPanel,
-    official: appealChair,
-    previousAuthority: decision.authority,
-  });
-  assert.equal((await desk(appealId)).admissibility, 'UNDECIDED');
-  assert.equal((await read({ kind: 'decision-status', id: ruling.decisionId })).noticeState, 'PENDING');
-  saveGrants(reviewer);
-  await applyAndServe(appealId, ruling, examined, reviewer);
-  const adjudicated = await desk(appealId);
-  assert.equal(adjudicated.admissibility, 'INADMISSIBLE');
-  assert.equal(adjudicated.receiptNumber, appeal.receiptNumber);
-  assert.equal(adjudicated.appealedDecisionId, decision.decisionId);
-  assert.equal(adjudicated.decisionHeadId, ruling.decisionId);
-  assert.deepEqual(await read(caseRef), originalBeforeRuling);
-  assert.deepEqual(await read({ kind: 'decisions', id: decision.decisionId }), decision);
-  const nextAppealId = randomUUID();
-  const {
-    caseId: nextCaseId,
-    original: nextOriginal,
-    decision: nextDecision,
-  } = await issueOfficeDecision(node, refs, { appointment, routingPolicy: individual, manifest: updated }, [
-    nextAppealId,
-  ]);
-  saveGrants({ ...grant, permission: 'case-clerk' });
-  await actOn(nextAppealId)('RecordAppealReceipt', {
-    ...appealCommand.payload,
-    caseId: nextAppealId,
-    targetDecisionId: nextDecision.decisionId,
-    grounds: 'Request ordinary review under the current edition.',
-  });
-  saveGrants({ ...official, caseIds: [nextCaseId, nextAppealId] });
-  const nextRoute = await desk(nextAppealId);
-  assert.equal(nextRoute.deskActions.appealReview.ordinaryAppealAllowed, true);
-  assert.deepEqual(nextRoute.deskActions.routePolicyIds, [individual.policyId]);
-  assert.equal(nextRoute.deskActions.appealReview.issuedManifestDigest, digest(updated));
-  const acceptedForReview = await read(
-    await actOn(nextAppealId)('RouteCase', {
-      ...routedAppeal.payload,
+    assert.equal(
+      (await send(routeAppeal({ admissibility: 'ADMISSIBLE' }))).body.code,
+      'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
+    );
+    saveGrants({ ...reviewer, personId: delegate.personId });
+    assert.equal((await send(routeAppeal())).body.code, 'MANDATE_REQUIRED');
+    saveGrants(reviewer);
+    const routedAppeal = routeAppeal();
+    await acted(routedAppeal);
+    assert.equal((await send(routedAppeal)).body.replayed, true);
+    const examined = await desk(appealId);
+    assert.equal(examined.admissibility, 'UNDECIDED');
+    assert.equal(examined.receiptNumber, appeal.receiptNumber);
+    assert.equal(examined.appealedDecisionId, decision.decisionId);
+    assert.deepEqual(examined.deskActions.appealReview, assignedAppeal.deskActions.appealReview);
+    assert.deepEqual(await read({ kind: 'decisions', id: decision.decisionId }), decision);
+    const originalBeforeRuling = await read(caseRef);
+    const appealChair = { ...reviewer, personId: appealPanel[0].personId };
+    saveGrants(appealChair);
+    const appealAct = actOn(appealId);
+    const appealCut = await read(
+      await appealAct('FreezeCaseRecord', {
+        scope,
+        caseId: appealId,
+        expectedCaseRevision: examined.caseRevision,
+        evidenceIds: [],
+        partySubmissionIds: [],
+      }),
+    );
+    const finality = buildProposal(appealId, examined, appealCut, policy, updated);
+    const finalEffect = {
+      effectId: randomUUID(),
+      target: finality.affectedTargets[0],
+      kind: 'SET_ADMISSIBILITY',
+      payload: { caseId: appealId, status: 'INADMISSIBLE', deadlineDispositionId: null },
+    };
+    finality.findings = 'The filing challenges the original decision through the ordinary appeal procedure.';
+    finality.reasoning = 'The provision in force when the original decision was issued excludes an ordinary appeal.';
+    finality.ruleRefs = [finalityRule];
+    for (const changes of [
+      { effects: finality.effects },
+      { reasoning: ' ' },
+      { ruleRefs: [doc] },
+      { effects: [{ ...finalEffect, payload: { ...finalEffect.payload, status: 'ADMISSIBLE' } }] },
+      { effects: [{ ...finalEffect, payload: { ...finalEffect.payload, caseId } }] },
+      { effects: [{ ...finalEffect, payload: { ...finalEffect.payload, deadlineDispositionId: randomUUID() } }] },
+    ]) {
+      const invalid = { ...finality, effects: [finalEffect], ...changes };
+      seal(invalid, 'proposalDigest');
+      assert.equal(
+        (await send({ ...command('DraftDecision', { proposal: invalid }), targetId: appealId })).body.code,
+        'EFFECT_UNAVAILABLE',
+      );
+    }
+    finality.effects = [finalEffect];
+    seal(finality, 'proposalDigest');
+    await appealAct('DraftDecision', { proposal: finality });
+    const { decision: ruling } = await issuePanelRuling({
+      ...panelTools,
+      caseId: appealId,
+      routed: examined,
+      cut: appealCut,
+      proposal: finality,
+      members: appealPanel,
+      official: appealChair,
+      previousAuthority: decision.authority,
+    });
+    assert.equal((await desk(appealId)).admissibility, 'UNDECIDED');
+    assert.equal((await read({ kind: 'decision-status', id: ruling.decisionId })).noticeState, 'PENDING');
+    saveGrants(reviewer);
+    await applyAndServe(appealId, ruling, examined, reviewer);
+    const adjudicated = await desk(appealId);
+    assert.equal(adjudicated.admissibility, 'INADMISSIBLE');
+    assert.equal(adjudicated.receiptNumber, appeal.receiptNumber);
+    assert.equal(adjudicated.appealedDecisionId, decision.decisionId);
+    assert.equal(adjudicated.decisionHeadId, ruling.decisionId);
+    assert.deepEqual(await read(caseRef), originalBeforeRuling);
+    assert.deepEqual(await read({ kind: 'decisions', id: decision.decisionId }), decision);
+    const nextAppealId = randomUUID();
+    const {
+      caseId: nextCaseId,
+      original: nextOriginal,
+      decision: nextDecision,
+    } = await issueOfficeDecision(node, refs, { appointment, routingPolicy: individual, manifest: updated }, [
+      nextAppealId,
+    ]);
+    saveGrants({ ...grant, permission: 'case-clerk' });
+    await actOn(nextAppealId)('RecordAppealReceipt', {
+      ...appealCommand.payload,
       caseId: nextAppealId,
-      policyId: individual.policyId,
-    }),
-  );
-  assert.equal(
-    (
-      await send({
-        ...command('FreezeCaseRecord', {
-          caseId: nextAppealId,
-          scope,
-          expectedCaseRevision: acceptedForReview.caseRevision,
-          evidenceIds: [],
-          partySubmissionIds: [],
-        }),
-        targetId: nextAppealId,
-      })
-    ).body.code,
-    'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
-  );
-  assert.equal(acceptedForReview.admissibility, 'UNDECIDED');
-  assert.equal(acceptedForReview.receiptNumber, nextRoute.receiptNumber);
-  assert.equal((await read(nextOriginal)).decisionHeadId, nextDecision.decisionId);
-  await verifyFinalsRemedy({
-    procedure: finalsProcedure,
-    original: finalsOriginal,
-    manifest,
-    updated,
-    panelTools,
-    scope,
-    grant,
-    official,
-    firstIssue,
-    buildProposal,
-    applyAndServe,
-    desk,
-  });
-  return {
-    caseId: primary,
-    transferredCaseId: caseId,
-    official: { ...official, caseIds: [primary] },
-    decisions: [firstDecision, nextDecision],
-    receivedNotice,
-    meetingContext: {
-      register,
-      registrar,
-      appointment,
-      manifest: updated,
-      bundle: newBundle,
-      routingPolicy: individual,
-    },
-  };
+      targetDecisionId: nextDecision.decisionId,
+      grounds: 'Request ordinary review under the current edition.',
+    });
+    saveGrants({ ...official, caseIds: [nextCaseId, nextAppealId] });
+    const nextRoute = await desk(nextAppealId);
+    assert.equal(nextRoute.deskActions.appealReview.ordinaryAppealAllowed, true);
+    assert.deepEqual(nextRoute.deskActions.routePolicyIds, [individual.policyId]);
+    assert.equal(nextRoute.deskActions.appealReview.issuedManifestDigest, digest(updated));
+    const acceptedForReview = await read(
+      await actOn(nextAppealId)('RouteCase', {
+        ...routedAppeal.payload,
+        caseId: nextAppealId,
+        policyId: individual.policyId,
+      }),
+    );
+    assert.equal(
+      (
+        await send({
+          ...command('FreezeCaseRecord', {
+            caseId: nextAppealId,
+            scope,
+            expectedCaseRevision: acceptedForReview.caseRevision,
+            evidenceIds: [],
+            partySubmissionIds: [],
+          }),
+          targetId: nextAppealId,
+        })
+      ).body.code,
+      'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
+    );
+    assert.equal(acceptedForReview.admissibility, 'UNDECIDED');
+    assert.equal(acceptedForReview.receiptNumber, nextRoute.receiptNumber);
+    assert.equal((await read(nextOriginal)).decisionHeadId, nextDecision.decisionId);
+    await verifyFinalsRemedy({
+      procedure: finalsProcedure,
+      original: finalsOriginal,
+      manifest,
+      updated,
+      panelTools,
+      scope,
+      grant,
+      official,
+      firstIssue,
+      buildProposal,
+      applyAndServe,
+      desk,
+    });
+    return {
+      caseId: primary,
+      official: { ...official, caseIds: [primary] },
+      decisions: [firstDecision, nextDecision],
+      receivedNotice,
+      meetingContext: {
+        register,
+        registrar,
+        appointment,
+        manifest: updated,
+        bundle: newBundle,
+        routingPolicy: individual,
+      },
+    };
+  }
 }

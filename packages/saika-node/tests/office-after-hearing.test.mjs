@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Office scenarios that build on a referral hearing's decisions, handed-over case or later rule edition. Each test
-// runs the hearing on its own node (support/referral-hearing.mjs `heardOffice`) and reads its records again on a
-// restored copy of the ledger. They are kept apart from server.test.mjs so the two files run in parallel.
+// Each scenario has its own node. Only the reports need the full hearing history.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -14,7 +12,7 @@ import { startTestNode } from './support/node-harness.mjs';
 import { issueOfficeDecision, adoptAppealFee, officeCommands, officeDecisions } from './support/office-procedure.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import { registerSpecialist, reviseEdition } from './support/procedure-fixtures.mjs';
-import { heardOffice } from './support/referral-hearing.mjs';
+import { officeAtHandover } from './support/referral-hearing.mjs';
 import { inspectRestored } from './support/restored-host.mjs';
 import { verifyRetentionReview } from './support/retention-review.mjs';
 
@@ -56,7 +54,7 @@ test('independent review of a historical paper decision over mTLS, including app
 });
 
 test('hands an unresolved office case to its appointed custodian using separate credentials', async (t) => {
-  const { node, refs, handover } = await heardOffice(t);
+  const { node, refs, handover } = await officeAtHandover(t);
   const { dir, call, saveGrants } = node;
   // The scenario restores grants.json in its own hook, which must run before the node's directory is removed.
   await t.test('for the case closed with an open appeal', (subtest) =>
@@ -65,7 +63,8 @@ test('hands an unresolved office case to its appointed custodian using separate 
 });
 
 test('appointed officials generate distinct post-meet reports from reviewed cuts', async (t) => {
-  const { node, refs, filing, handover } = await heardOffice(t);
+  const { node, refs, filing, complete } = await officeAtHandover(t);
+  const { meetingContext } = await complete();
   const { call, command, send, grant, saveGrants } = node;
   const reports = await verifyOfficialsReports({
     filing,
@@ -75,7 +74,7 @@ test('appointed officials generate distinct post-meet reports from reviewed cuts
     grant,
     saveGrants,
     refs,
-    ...handover.meetingContext,
+    ...meetingContext,
   });
   await inspectRestored(node, async (inspectAs) => {
     for (const { actor, id, raw } of [reports.technical, reports.jury, reports.incidentReport, reports.appeals]) {
