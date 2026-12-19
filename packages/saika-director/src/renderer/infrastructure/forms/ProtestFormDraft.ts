@@ -1,6 +1,6 @@
-import { protestTransferProfiles, type createProtestFormTransfer } from './ProtestFormTransfer';
+import { protestTransferProfiles, type createProtestFormTransfer, type ProtestFormPhase } from './ProtestFormTransfer';
 
-export type ProtestFormPhase = 'SUBMISSION' | 'RECEIPT' | 'DECISION';
+export type { ProtestFormPhase } from './ProtestFormTransfer';
 export type ProtestFormTransfer = ReturnType<typeof createProtestFormTransfer>;
 export interface ProtestFormDraft {
   code: 'P' | 'AP';
@@ -15,18 +15,6 @@ export interface ProtestFormDraft {
   signatures: { id: string; label: string; phase: ProtestFormPhase }[];
   attachment: ProtestFormTransfer['attachment'];
 }
-const receipt = new Set(['receiptDate', 'receiptTime', 'fee', 'receiver']);
-const decision = new Set([
-  'meetingDate',
-  'meetingTime',
-  'decision',
-  'decisionReason',
-  'chair',
-  'notificationDate',
-  'notificationTime',
-  'feeDisposition',
-]);
-
 /** A temporary completion model; it neither records decisions nor signs or submits a case. */
 export function createProtestFormDraft(
   transfer: ProtestFormTransfer,
@@ -48,11 +36,7 @@ export function createProtestFormDraft(
       signatures.push({
         id: `signature-${index}`,
         label: spec.label,
-        phase: spec.label.startsWith('Submitter')
-          ? 'SUBMISSION'
-          : spec.label.startsWith('Receiving')
-            ? 'RECEIPT'
-            : 'DECISION',
+        phase: spec.phase,
       });
       return;
     }
@@ -61,11 +45,11 @@ export function createProtestFormDraft(
       label: spec.label,
       value: (overrides[spec.fact] ?? value.value ?? '').trim(),
       origin: overrides[spec.fact] === undefined ? value.origin : 'entered',
-      phase: receipt.has(spec.fact) ? 'RECEIPT' : decision.has(spec.fact) ? 'DECISION' : 'SUBMISSION',
+      phase: spec.phase,
     });
   });
   return {
-    code: profile.code as 'P' | 'AP',
+    code: profile.code,
     caseId: transfer.caseId,
     fields,
     signatures,

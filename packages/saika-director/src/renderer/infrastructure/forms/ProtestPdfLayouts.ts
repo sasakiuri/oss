@@ -1,6 +1,8 @@
+import type { ProtestFormField } from './ProtestFormTransfer';
+
 /** Coordinates in points from the top left of the identified, unmodified original PDF. */
 export interface ProtestPdfBox {
-  field: string;
+  field: ProtestFormField;
   page: number;
   x: number;
   top: number;
@@ -18,7 +20,7 @@ export interface ProtestPdfLayout {
   boxes: readonly ProtestPdfBox[];
 }
 const box = (
-  field: string,
+  field: ProtestFormField,
   page: number,
   x: number,
   top: number,
