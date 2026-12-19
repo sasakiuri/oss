@@ -11,7 +11,7 @@ import {
   VERIFICATION,
 } from './common';
 import { ISSF_2026_FINAL_EST_COMPLAINTS } from './estComplaint';
-import { buildIssf10mFinalCommandScript } from './finalCommandScript';
+import { build10mFinalCommands } from './finalCommandScript';
 import { buildIssfGeneralQualificationMalfunction } from './qualificationMalfunction';
 
 const authority = {
@@ -155,28 +155,22 @@ function finalPack(eventCode: 'AR60_FINAL' | 'AP60_FINAL', discipline: AirDiscip
         finalRuleReference: '6.17.2',
       },
       verification: FINAL_VERIFICATION,
-      commands: {
-        preparationAndSightingSeconds: 300,
-        preparationWarningsAtRemainingSeconds: [30],
-        matchWarningsAtRemainingSeconds: [],
-        resetPauseSeconds: 60,
-        finalScript: buildIssf10mFinalCommandScript({
-          idPrefix: `issf.2026.${eventCode.toLowerCase()}`,
-          callToLineLeadSeconds: 600,
-          takePositionsLeadSeconds: rifle ? 395 : 375,
-          stages: finalCourse.stages,
-          ruleReferences: {
-            reporting: '6.17.1.3',
-            callToLine: '6.17.1.14(c)',
-            preparation: '6.17.2(d)',
-            multiShot: '6.17.2(e)',
-            singleShot: '6.17.2(f)',
-            checkpoint: '6.17.2(g)-(h)',
-            completion: '6.17.2(i)',
-            shootOff: '6.17.2(h)',
-          },
-        }),
-      },
+      commands: build10mFinalCommands({
+        idPrefix: `issf.2026.${eventCode.toLowerCase()}`,
+        callToLineLeadSeconds: 600,
+        takePositionsLeadSeconds: rifle ? 395 : 375,
+        stages: finalCourse.stages,
+        ruleReferences: {
+          reporting: '6.17.1.3',
+          callToLine: '6.17.1.14(c)',
+          preparation: '6.17.2(d)',
+          multiShot: '6.17.2(e)',
+          singleShot: '6.17.2(f)',
+          checkpoint: '6.17.2(g)-(h)',
+          completion: '6.17.2(i)',
+          shootOff: '6.17.2(h)',
+        },
+      }),
     },
   });
 }

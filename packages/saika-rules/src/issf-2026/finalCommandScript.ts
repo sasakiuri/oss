@@ -1,4 +1,5 @@
 import type {
+  CommandSequenceCapability,
   FinalCommandScriptCapability,
   RuleCommandScriptStep,
   RuleCommandSeriesTarget,
@@ -11,7 +12,7 @@ interface Issf10mFinalCommandScriptOptions {
   readonly idPrefix: string;
   readonly callToLineLeadSeconds: number;
   readonly takePositionsLeadSeconds: number;
-  readonly stages: readonly RuleStage[];
+  readonly stages: readonly [RuleStage, ...RuleStage[]];
   readonly ruleReferences: {
     readonly reporting: string;
     readonly callToLine: string;
@@ -25,9 +26,13 @@ interface Issf10mFinalCommandScriptOptions {
 }
 
 /** Builds the official 2026 10m Final command order without application concerns. */
-export function buildIssf10mFinalCommandScript(
+export function build10mFinalCommands(
   options: Issf10mFinalCommandScriptOptions,
-): FinalCommandScriptCapability {
+): CommandSequenceCapability & { readonly finalScript: FinalCommandScriptCapability } {
+  const [preparation] = options.stages;
+  const preparationAndSightingSeconds = preparation.timer.durationSeconds;
+  const preparationStop = -65;
+  const warningRemaining = 30;
   const prefix = options.idPrefix;
   const main: RuleCommandScriptStep[] = [
     step(
@@ -67,13 +72,13 @@ export function buildIssf10mFinalCommandScript(
         'COMMAND',
         'FIVE MINUTES PREPARATION AND SIGHTING TIME ... START',
         options.ruleReferences.preparation,
-        { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -365 },
+        { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: preparationStop - preparationAndSightingSeconds },
       ),
       {
         type: 'OPEN_FIRING',
         purpose: 'SIGHTING',
         participantSelection: 'ALL_ACTIVE',
-        durationSeconds: 300,
+        durationSeconds: preparationAndSightingSeconds,
       },
     ),
     step(
@@ -87,12 +92,12 @@ export function buildIssf10mFinalCommandScript(
     ),
     step(prefix, 'preparation-warning', 'CRO', 'COMMAND', '30 SECONDS', options.ruleReferences.preparation, {
       mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: -95,
+      offsetSeconds: preparationStop - warningRemaining,
     }),
     withEffect(
       step(prefix, 'preparation-stop', 'CRO', 'COMMAND', 'STOP ... UNLOAD', options.ruleReferences.preparation, {
         mode: 'SCHEDULED_START_OFFSET',
-        offsetSeconds: -65,
+        offsetSeconds: preparationStop,
       }),
       { type: 'CLOSE_FIRING', purpose: 'SIGHTING' },
     ),
@@ -350,13 +355,19 @@ export function buildIssf10mFinalCommandScript(
   ];
 
   return {
-    version: 'ISSF-2026-02-conformance-2',
-    source: {
-      organization: 'ISSF',
-      title: 'Commands and Announcements for Finals 2026',
-      version: 'February 2026',
+    preparationAndSightingSeconds,
+    preparationWarningsAtRemainingSeconds: [warningRemaining],
+    matchWarningsAtRemainingSeconds: [],
+    resetPauseSeconds: 60,
+    finalScript: {
+      version: 'ISSF-2026-02-conformance-2',
+      source: {
+        organization: 'ISSF',
+        title: 'Commands and Announcements for Finals 2026',
+        version: 'February 2026',
+      },
+      main,
+      shootOff,
     },
-    main,
-    shootOff,
   };
 }
