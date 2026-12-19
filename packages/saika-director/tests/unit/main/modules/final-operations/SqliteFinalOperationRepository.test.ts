@@ -91,6 +91,35 @@ describe('SqliteFinalOperationRepository', () => {
         .get(runId, entryType) as { metadata_json: string }
     ).metadata_json;
 
+  it('reads execution attempts without a command ID and the subsequent abort in ledger order', () => {
+    const run = service.create({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S_FINAL',
+      scheduledStartAt: '2026-09-11T00:00:00.000Z',
+      officialName: 'CRO',
+    });
+    const common = { runId: run.id, officialName: 'CRO' };
+    const stepId = run.currentStep!.step.id;
+    const confirmed = service.confirmStep({ ...common, stepId });
+    const confirmationEntryId = confirmed.currentStep!.confirmationEntryId!;
+    for (const status of ['ERROR', 'DONE'] as const) {
+      service.recordExecution({ ...common, confirmationEntryId, status, statement: status });
+    }
+    service.abort({ ...common, reason: 'Final stopped' });
+    expect(repository.findEntriesByRun(run.id)).toMatchObject([
+      {
+        entryType: 'STEP_CONFIRMED',
+        stepId,
+        id: confirmationEntryId,
+        executionStatus: null,
+        confirmationEntryId: null,
+      },
+      { entryType: 'EXECUTION_RESULT', stepId, confirmationEntryId, executionStatus: 'ERROR', commandId: null },
+      { entryType: 'EXECUTION_RESULT', stepId, confirmationEntryId, executionStatus: 'DONE', commandId: null },
+      { entryType: 'ABORTED', stepId: null, stepSnapshot: null, confirmationEntryId: null, executionStatus: null },
+    ]);
+  });
+
   it('stores the shoot-off metadata the service writes and reads it back unchanged', () => {
     const run = closedShootOffRun();
     const checkpointStepId = run.entries.find((entry) => entry.entryType === 'SHOOT_OFF_STARTED')!.stepId;
