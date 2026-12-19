@@ -14,6 +14,8 @@ import {
   authorityPin,
   example,
   registrationApproval,
+  registerSpecialist,
+  reviseEdition,
   seal,
   meetingAppointment,
   meetingBundle,
@@ -686,14 +688,7 @@ export async function verifyReferralHearing({
   assert.equal(pendingCase.lifecycle, 'ROUTED');
   assert.deepEqual(pendingCase.scope, eventScope);
   saveGrants(registrar);
-  const specialist = {
-    ...policy,
-    policyId: randomUUID(),
-    decisionKind: 'SAFEGUARDING_REFERRAL',
-    method: 'EXTERNAL_RECORD_ONLY',
-    referralAuthorities: ['Independent review office'],
-  };
-  await register('RegisterAuthorityPolicy', { policy: specialist, approvalEvidence: refs }, specialist.policyId);
+  const specialist = await registerSpecialist(register, policy, refs);
   const newBundle = structuredClone(bundle);
   newBundle.bundleId = randomUUID();
   Object.assign(newBundle.appealPolicies[0], {
@@ -762,26 +757,10 @@ export async function verifyReferralHearing({
   );
   seal(newBundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
-  const updated = {
-    ...manifest,
-    revision: '2',
-    procedureBundleDigest: newBundle.bundleDigest,
-    authorityPolicyPins: [...manifest.authorityPolicyPins, authorityPin(specialist)].sort((a, b) =>
-      a.policyId.localeCompare(b.policyId),
-    ),
-  };
-  await register('ConfirmRuleManifest', { manifest: updated, expectedManifestRevision: '1' }, updated.manifestId, {
-    verifierAttestations: [
-      {
-        ...attestation(appointment, refs),
-        ruleChangeReview: {
-          previousManifestDigest: digest(manifest),
-          proposedManifestDigest: digest(updated),
-          impact: 'Review the revised report duties, appeal fee and specialist referral policy for pending cases.',
-          evidenceRef: refs[0],
-        },
-      },
-    ],
+  const updated = await reviseEdition({ manifest, register, appointment }, refs, {
+    specialist,
+    bundle: newBundle,
+    impact: 'Review the revised report duties, appeal fee and specialist referral policy for pending cases.',
   });
   saveGrants(reviewingOfficial);
   const refreshed = await desk(pendingId);

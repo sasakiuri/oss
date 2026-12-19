@@ -12,15 +12,15 @@ export async function verifyRetentionReview({
   grant,
   saveGrants,
   held,
-  handover,
+  specialist,
+  appointment,
   uploadId,
   refs,
 }) {
   const caseId = randomUUID();
-  const { specialist } = handover;
-  const scope = handover.meetingContext.appointment.scope;
+  const { scope } = appointment;
   const clerk = { ...grant, permission: 'case-clerk' };
-  const official = { ...handover.official, caseIds: [caseId] };
+  const official = { ...grant, permission: 'procedure-official', personId: appointment.personId, caseIds: [caseId] };
   const custodian = { ...held.custodian, caseIds: [caseId, ...held.custodian.caseIds] };
   const example = (op) => structuredClone(fixtures.find((item) => item.operation === op).value.payload);
   const submit = async (operation, payload, targetId = caseId) => {
