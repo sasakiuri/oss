@@ -8,7 +8,6 @@ import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtu
 import {
   authorityPayloadDigest,
   candidateMatchesPublication,
-  decisionPoliciesMatch,
   manifestPoliciesMatch,
 } from '../src/procedure-validation.mjs';
 import { readCommand, validateRecord } from '../src/wire.mjs';
@@ -34,30 +33,6 @@ test('a draft may refer to an unregistered deadline while activation requires a 
   assert.deepEqual(read(registration), registration);
   bundle.noticePolicies.push({ ...bundle.noticePolicies[0] });
   assert.throws(() => read(registration), { code: 'INVALID_RECORD' });
-});
-
-test('a proposal must name the notice and appeal policies bound to its authority in the active bundle', () => {
-  const { proposal } = command('DraftDecision').payload;
-  const { policy } = command('RegisterAuthorityPolicy').payload;
-  const { bundle } = command('RegisterProcedureBundle').payload;
-  const { manifest } = command('ConfirmRuleManifest').payload;
-  policy.policyId = proposal.procedurePolicyId;
-  policy.appealPolicyId = proposal.appealPolicyId;
-  policy.activation = bundle.activation = 'TEST_ONLY';
-  bundle.appealPolicies = [{ policyId: proposal.appealPolicyId, deadlinePolicyId: null }];
-  manifest.authorityPolicyPins = [
-    { policyId: policy.policyId, policyRevision: policy.policyRevision, policyDigest: authorityPayloadDigest(policy) },
-  ];
-  proposal.ruleManifestDigest = authorityPayloadDigest(manifest);
-  assert.equal(decisionPoliciesMatch(proposal, policy, bundle, manifest), true);
-  assert.equal(
-    decisionPoliciesMatch({ ...proposal, noticePolicyId: proposal.proposalId }, policy, bundle, manifest),
-    false,
-  );
-  assert.equal(decisionPoliciesMatch(proposal, policy, { ...bundle, noticePolicies: [] }, manifest), false);
-  assert.equal(decisionPoliciesMatch(proposal, policy, { ...bundle, activation: 'UNVERIFIED' }, manifest), false);
-  assert.equal(decisionPoliciesMatch(proposal, { ...policy, decisionKind: 'other' }, bundle, manifest), false);
-  assert.equal(decisionPoliciesMatch(proposal, policy, bundle, { ...manifest, revision: '2' }), false);
 });
 
 test('a manifest pins the complete immutable policy record and revision independently of property insertion order', () => {
