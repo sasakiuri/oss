@@ -1,3 +1,4 @@
+import { relayQueries } from './relayQueries';
 import { filingFor } from '../../../../../helpers/eventDefinitions';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -104,17 +105,17 @@ async function file(
   }));
   const saved: FinalResult[] = [];
   const repository = {
-    transaction: (work: () => void) => work(),
+    transaction: <T>(work: () => T) => work(),
     deleteByEventId: vi.fn(),
     save: (result: FinalResult) => saved.push(result),
-  } as unknown as IFinalResultRepository;
+  } satisfies Pick<IFinalResultRepository, 'transaction' | 'deleteByEventId' | 'save'>;
   const definition = 'definition' in options ? options.definition : BR60S_FINAL;
   const handler = filingFor(
     { find: () => definition ?? null },
     'final',
-    new PublishMqttFinalResultsHandler({ execute: vi.fn().mockResolvedValue(assignments) } as never, repository, {
+    new PublishMqttFinalResultsHandler(relayQueries(assignments), repository, {
       findByCompetition: () => setup.decisions,
-    } as never),
+    }),
   );
   const response = await handler.execute({
     competitionId,
