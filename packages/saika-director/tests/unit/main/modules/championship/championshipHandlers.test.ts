@@ -132,6 +132,21 @@ describe('championship module handlers on a migrated database', () => {
     await expect(queryBus.execute(GetEventByIdToken, { eventId: 'missing' })).resolves.toBeNull();
   });
 
+  it('appends after the last event when a middle event was deleted', async () => {
+    const championshipId = await createChampionship();
+    const add = (name: string) => handlers.createEvent({ championshipId, name, eventType: 'BR60S' });
+    const first = await add('First');
+    const middle = await add('Middle');
+    const last = await add('Last');
+    await handlers.deleteEvent({ id: middle });
+    const added = await add('New');
+    expect((await handlers.getDetail({ id: championshipId }))?.events).toMatchObject([
+      { id: first, sortOrder: 0 },
+      { id: last, sortOrder: 2 },
+      { id: added, sortOrder: 3 },
+    ]);
+  });
+
   it('keeps the Rule Pack identity of a renamed event and takes the identity of a new competition type', async () => {
     const championshipId = await createChampionship();
     const eventId = await handlers.createEvent({ championshipId, name: 'Air Rifle', eventType: AR60.id });
