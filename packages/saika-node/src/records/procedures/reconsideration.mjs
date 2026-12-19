@@ -6,13 +6,12 @@ import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedu
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 import { effectOwnerBindings } from '../authority/effect-owners.mjs';
-import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
+import { hasDecisionClosure, appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
 import {
   applicationRecords,
   assignedCase,
   changeCase,
-  hasDecisionClosure,
   hasOpenAppeal,
   recordConfirmedApplication,
   requireRecord,

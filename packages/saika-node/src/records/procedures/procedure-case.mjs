@@ -10,6 +10,7 @@ import { requireValue } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import {
   appendCaseChange,
+  decisionClosures,
   isApplied,
   isCurrentDecision,
   isUnstayed,
@@ -63,11 +64,6 @@ export function hasDecisionBasis(proposal) {
     proposal.ruleRefs.length > 0 &&
     proposal.ruleRefs.every((ref) => ref.edition.trim() && ref.clause.trim()),
   );
-}
-/** The closures of a case on its own decision. */
-export const decisionClosures = ['RESOLVED', 'WITHDRAWAL_ACCEPTED', 'INADMISSIBLE'];
-export function hasDecisionClosure(current) {
-  return current.lifecycle === 'CLOSED' && decisionClosures.includes(current.closureRecord?.closure);
 }
 export function requiresExternalClassification(current, proposal) {
   return (
@@ -214,9 +210,9 @@ export function hasOpenAppeal(store, w, meetId, decisionId) {
         SELECT 1 FROM case_receipts r WHERE workspace=? AND meet_id=? AND json_extract(record,'$.appealedDecisionId')=?
         AND COALESCE((SELECT json_extract(c.record,'$.closureRecord.closure') FROM procedure_case_changes c
           WHERE c.workspace=r.workspace AND c.case_id=r.case_id ORDER BY c.revision DESC LIMIT 1),'OPEN')
-            NOT IN ('RESOLVED','INADMISSIBLE','WITHDRAWAL_ACCEPTED') LIMIT 1`,
+            NOT IN (${decisionClosures.map(() => '?').join(',')}) LIMIT 1`,
     )
-    .get(w, meetId, decisionId);
+    .get(w, meetId, decisionId, ...decisionClosures);
 }
 
 /**
