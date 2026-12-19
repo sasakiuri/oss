@@ -1,3 +1,8 @@
+import {
+  START_LIST_OFFICIAL_ROLES,
+  START_LIST_DISTRIBUTION_CHANNELS,
+  START_LIST_FINAL_RELEASE_BASES,
+} from '@/shared/ipc/contracts/startLists.contract';
 import { Download } from 'lucide-react';
 
 import { sentenceCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
@@ -128,7 +133,7 @@ export function StartListVersionDetail({
             onChange={(event) => onOfficialRoleChange(event.target.value as StartListOfficialRoleDto)}
             className={smallInputClass}
           >
-            {OFFICIAL_ROLES.map((value) => (
+            {START_LIST_OFFICIAL_ROLES.map((value) => (
               <option key={value} value={value}>
                 {sentenceCaseLabel(value)}
               </option>
@@ -169,7 +174,7 @@ export function StartListVersionDetail({
       {(version.status === 'APPROVED' || version.status === 'DISTRIBUTED') && (
         <div className="space-y-2 rounded border border-vscode-border p-2">
           <div className="flex flex-wrap gap-3">
-            {DISTRIBUTION_CHANNELS.map((value) => (
+            {START_LIST_DISTRIBUTION_CHANNELS.map((value) => (
               <label key={value} className="flex items-center gap-1.5 text-xs text-vscode-text">
                 <input
                   type="checkbox"
@@ -188,8 +193,11 @@ export function StartListVersionDetail({
                 onChange={(event) => onFinalReleaseBasisChange(event.target.value as StartListFinalReleaseBasisDto)}
                 className={smallInputClass}
               >
-                <option value="PROTESTS_CLEARED">Protests affecting qualification cleared</option>
-                <option value="NO_QUALIFICATION_IMPACT">Open protest cannot affect Final qualification</option>
+                {START_LIST_FINAL_RELEASE_BASES.map((value) => (
+                  <option key={value} value={value}>
+                    {finalReleaseLabels[value]}
+                  </option>
+                ))}
               </select>
             </label>
           )}
@@ -271,19 +279,8 @@ function downloadCsv(version: StartListVersionDto): void {
   downloadFile(startListCsvFileName(version), new Blob([startListCsv(version)], { type: 'text/csv;charset=utf-8' }));
 }
 
-const OFFICIAL_ROLES: readonly StartListOfficialRoleDto[] = [
-  'TECHNICAL_DELEGATE',
-  'RTS_JURY',
-  'RTS_OFFICER',
-  'ORGANIZING_COMMITTEE',
-  'OTHER',
-];
-const DISTRIBUTION_CHANNELS: readonly StartListDistributionChannelDto[] = [
-  'PRINT',
-  'EMAIL',
-  'VENUE_WIFI',
-  'PUBLIC_INFORMATION_STATION',
-  'WEBSITE',
-  'OTHER',
-];
+const finalReleaseLabels: Record<StartListFinalReleaseBasisDto, string> = {
+  PROTESTS_CLEARED: 'Protests affecting qualification cleared',
+  NO_QUALIFICATION_IMPACT: 'Open protest cannot affect Final qualification',
+};
 const cellClass = 'whitespace-nowrap px-2 py-1.5';

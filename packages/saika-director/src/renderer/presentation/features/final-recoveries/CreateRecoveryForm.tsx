@@ -1,3 +1,8 @@
+import {
+  FINAL_RECOVERY_PROCEDURE_PROFILES,
+  FINAL_RECOVERY_INCIDENT_TYPES,
+  FINAL_RECOVERY_PHASES,
+} from '@/shared/ipc/contracts/finalRecoveries.contract';
 import { useEffect, useState } from 'react';
 
 import { sentenceCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
@@ -102,7 +107,7 @@ export function CreateRecoveryForm({
             onChange={(event) => setProcedureProfile(event.target.value as typeof procedureProfile)}
             className={blockInputClass}
           >
-            {PROFILES.map((value) => (
+            {FINAL_RECOVERY_PROCEDURE_PROFILES.map((value) => (
               <option key={value} value={value}>
                 {sentenceCaseLabel(value)}
               </option>
@@ -116,7 +121,7 @@ export function CreateRecoveryForm({
             onChange={(event) => setIncidentType(event.target.value as typeof incidentType)}
             className={blockInputClass}
           >
-            {INCIDENT_TYPES.map((value) => (
+            {FINAL_RECOVERY_INCIDENT_TYPES.map((value) => (
               <option key={value} value={value}>
                 {sentenceCaseLabel(value)}
               </option>
@@ -130,7 +135,7 @@ export function CreateRecoveryForm({
             onChange={(event) => setRecoveryPhase(event.target.value as typeof recoveryPhase)}
             className={blockInputClass}
           >
-            {RECOVERY_PHASES.map((value) => (
+            {FINAL_RECOVERY_PHASES.map((value) => (
               <option key={value} value={value}>
                 {sentenceCaseLabel(value)}
               </option>
@@ -210,24 +215,3 @@ export function CreateRecoveryForm({
     </div>
   );
 }
-
-const PROFILES: readonly FinalRecoveryProcedureProfileDto[] = [
-  'RIFLE_PISTOL_10M_50M',
-  'RIFLE_PISTOL_10M_50M_MIXED_TEAM',
-  'PISTOL_25M_RAPID_FIRE',
-  'PISTOL_25M_WOMEN',
-  'GENERAL',
-];
-const INCIDENT_TYPES: readonly FinalRecoveryIncidentTypeDto[] = [
-  'MALFUNCTION',
-  'EST_FAILURE',
-  'INCORRECT_COMMAND',
-  'IRREGULAR_CASE',
-];
-const RECOVERY_PHASES: readonly FinalRecoveryPhaseDto[] = [
-  'SIGHTING',
-  'MATCH_SINGLE',
-  'MATCH_SERIES',
-  'SHOOT_OFF',
-  'OTHER',
-];
