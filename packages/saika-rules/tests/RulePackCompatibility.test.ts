@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalJson,
   defineRulePack,
+  getScoringGaugeProfile,
+  getTargetScoringProfile,
+  parseScoringGaugeProfileId,
+  parseTargetScoringProfileId,
+  SCORING_GAUGE_PROFILES,
+  TARGET_SCORING_PROFILES,
   identifyRulePack,
   ISSF_2026_AR60,
   ISSF_2026_AR60_FINAL,
@@ -17,6 +23,36 @@ import {
 import { defineRulePack as defineFromLegacyPath } from '../src/RulePack';
 
 describe('Rule Pack compatibility', () => {
+  it('looks up each shipped profile by its own ID', () => {
+    for (const [key, profile] of Object.entries(SCORING_GAUGE_PROFILES)) expect(profile.id).toBe(key);
+    for (const [key, profile] of Object.entries(TARGET_SCORING_PROFILES)) {
+      expect(profile.id).toBe(key);
+      expect(getScoringGaugeProfile(profile.defaultScoringGaugeProfileId).compatibleDisciplines).toContain(
+        profile.discipline,
+      );
+    }
+  });
+
+  it.each([...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS])(
+    'selects compatible targets and gauges for every stage of $id',
+    (pack) => {
+      const { target, courseOfFire } = pack.capabilities;
+      function verify(faceId: string, gaugeId?: string) {
+        const face = getTargetScoringProfile(parseTargetScoringProfileId(faceId));
+        expect(face.discipline).toBe(pack.discipline);
+        const gauge = getScoringGaugeProfile(parseScoringGaugeProfileId(gaugeId ?? face.defaultScoringGaugeProfileId));
+        expect(gauge.compatibleDisciplines).toContain(pack.discipline);
+      }
+      verify(target.scoringProfileId, target.scoringGaugeProfileId);
+      for (const stage of courseOfFire.stages) {
+        verify(
+          stage.targetProfileId ?? target.scoringProfileId,
+          stage.scoringGaugeProfileId ?? target.scoringGaugeProfileId,
+        );
+      }
+    },
+  );
+
   it('retains the identity of every shipped pack used by stored results and MQTT bindings', () => {
     expect(ISSF_2026_RULE_PACKS.map(identifyRulePack)).toMatchSnapshot();
   });
