@@ -6,7 +6,7 @@ import type {
   TeamResultVerificationReadiness,
   TeamResultVerificationReadinessRequest,
 } from '@/main/modules/result-verification';
-import type { IQualificationResultsReader } from '@/main/modules/results';
+import type { IQualificationResultsReader, QualificationResultProjection } from '@/main/modules/results';
 import type {
   CreateEstBackupVerificationPayload,
   EstBackupVerificationRunDto,
@@ -23,7 +23,11 @@ import { sha256Json } from '@/main/domain/sha256Json';
 const ISSF_TEAM_RESULTS_TO_VERIFY = 3;
 
 export interface TeamQualificationResultsReader {
-  getQualification(eventId: string, format: TeamResultFormatDto): TeamResultDto[];
+  getQualification(
+    eventId: string,
+    format: TeamResultFormatDto,
+    verified?: readonly QualificationResultProjection[],
+  ): TeamResultDto[];
 }
 
 export class EstBackupVerificationService implements ITeamResultVerificationReadiness {
@@ -87,7 +91,10 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     return run;
   }
 
-  assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness {
+  assess(
+    request: TeamResultVerificationReadinessRequest,
+    qualification?: readonly QualificationResultProjection[],
+  ): TeamResultVerificationReadiness {
     if (!Number.isInteger(request.configuredChecks) || request.configuredChecks < 0) {
       throw new Error('configuredChecks must be a non-negative integer');
     }
@@ -103,7 +110,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       };
     }
 
-    const snapshot = this.teamSnapshot(request.eventId, request.resultKind);
+    const snapshot = this.teamSnapshot(request.eventId, request.resultKind, qualification);
     const requiredTeams = snapshot.teams.slice(0, request.configuredChecks);
     const requiredChecks = requiredTeams.length;
     const comparisonRevision = snapshot.subjects.length > 0 ? calculateSubjectRevision(snapshot.subjects) : null;
@@ -214,10 +221,15 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     return this.teamSnapshot(eventId, resultKind).subjects;
   }
 
-  private teamSnapshot(eventId: string, resultKind: TeamResultVerificationKind) {
+  private teamSnapshot(
+    eventId: string,
+    resultKind: TeamResultVerificationKind,
+    qualification?: readonly QualificationResultProjection[],
+  ) {
     const allTeams = this.teamResults.getQualification(
       eventId,
       resultKind === 'MIXED_TEAM' ? 'MIXED_PAIR' : 'THREE_MEMBER',
+      qualification,
     );
     const unresolvedDeclarations =
       resultKind !== 'MIXED_TEAM'

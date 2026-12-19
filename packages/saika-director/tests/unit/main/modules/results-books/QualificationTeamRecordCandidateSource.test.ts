@@ -41,6 +41,7 @@ describe('QualificationTeamRecordCandidateSource', () => {
           resultScope,
           snapshotRevision,
           officialPublicationRevision: OFFICIAL_REVISION,
+          qualification: [],
           officialCurrent: snapshotRevision === OFFICIAL_REVISION,
           publicationIssues: [],
           results: [],

@@ -434,13 +434,19 @@ describe('ResultVerificationService', () => {
 
     const status = await service.getStatus(EVENT_ID);
 
-    expect(teamVerification.assess).toHaveBeenCalledWith({
-      eventId: EVENT_ID,
-      resultKind: 'MIXED_TEAM',
-      configuredChecks: 3,
-      requireResults: true,
-      competingResultIds: [RESULT_ONE_ID, RESULT_TWO_ID],
-    });
+    expect(teamVerification.assess).toHaveBeenCalledWith(
+      {
+        eventId: EVENT_ID,
+        resultKind: 'MIXED_TEAM',
+        configuredChecks: 3,
+        requireResults: true,
+        competingResultIds: [RESULT_ONE_ID, RESULT_TWO_ID],
+      },
+      [
+        expect.objectContaining({ result: expect.objectContaining({ id: RESULT_ONE_ID }) }),
+        expect.objectContaining({ result: expect.objectContaining({ id: RESULT_TWO_ID }) }),
+      ],
+    );
     expect(status).toMatchObject({
       configuredTeamChecks: 3,
       requiredTeamChecks: 2,

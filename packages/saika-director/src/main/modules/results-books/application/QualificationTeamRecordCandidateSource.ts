@@ -7,6 +7,7 @@ import type {
   EligibleRecordResult,
   IResultsBookQualificationTeamSource,
   IResultsBookRecordCandidateSource,
+  ResultsBookResultSnapshot,
   ResultsBookQualificationTeamResult,
 } from '../domain/ResultsBookModels';
 import { sha256Json } from '@/main/domain/sha256Json';
@@ -16,11 +17,11 @@ export class QualificationTeamRecordCandidateSource implements IResultsBookRecor
   constructor(private readonly teams: IResultsBookQualificationTeamSource) {}
   eligibleRecordResults(
     event: Pick<EventRecord, 'id' | 'name'>,
-    qualificationRevision: string,
+    snapshot: Pick<ResultsBookResultSnapshot, 'qualification' | 'snapshotRevision'>,
   ): EligibleRecordResult[] {
     try {
-      const teams = this.teams.getQualification(event.id, 'THREE_MEMBER');
-      return teams.filter(isEligibleTeam).map((team) => toCandidate(event, qualificationRevision, team));
+      const teams = this.teams.getQualification(event.id, 'THREE_MEMBER', snapshot.qualification);
+      return teams.filter(isEligibleTeam).map((team) => toCandidate(event, snapshot.snapshotRevision, team));
     } catch {
       // Events without a Qualification projection or Team configuration are not candidate sources.
       return [];

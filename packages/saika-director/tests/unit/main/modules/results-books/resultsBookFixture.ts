@@ -119,6 +119,7 @@ export function resultsBookFixture(
         snapshotRevision: snapshotState.revision,
         officialPublicationRevision: SNAPSHOT_REVISION,
         // Stands in for result-publication: the Official revision is current while unchanged and unheld.
+        qualification: [],
         officialCurrent: snapshotState.revision === SNAPSHOT_REVISION && snapshotState.publicationIssues.length === 0,
         publicationIssues: [...snapshotState.publicationIssues],
         results: [
