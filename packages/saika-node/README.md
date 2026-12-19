@@ -2321,7 +2321,10 @@ Run the package scripts from the repository root, for example
   adopt policies, file cases and run a decision from routing to closure, and refusals
   reported as the HTTP status and problem code. Both kinds of scenarios use
   `tests/support/procedure-fixtures.mjs` for approval and rule adoption data. The
-  scenarios select their own policies and appointment powers. Work directories are created under the repository's `.local/`, or under
+  scenarios select their own policies and appointment powers. In `tests/support/issued-meet.mjs`,
+  `resultOffice` provides venue submissions, candidate approval and publication.
+  Use `selectionMeet` for archives that also require withdrawal rulings and team selections.
+  Work directories are created under the repository's `.local/`, or under
   `SAIKA_TEST_WORKDIR` when it is set.
 - Command-line tools run their `main` through `runCli` (`src/app/cli.mjs`), which
   prints a failure as one line and exits with code 1. A desk whose first argument
