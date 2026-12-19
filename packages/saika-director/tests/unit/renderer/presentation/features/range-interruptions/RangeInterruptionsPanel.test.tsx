@@ -17,6 +17,10 @@ const LANE_ID = '44444444-4444-4444-8444-444444444444';
 const DECISION_ID = '55555555-5555-4555-8555-555555555555';
 const RUN_ID = '66666666-6666-4666-8666-666666666666';
 
+import { rangeInterruptionsService } from '@/renderer/services';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
 const {
   listAll,
   listByScope,
@@ -30,38 +34,7 @@ const {
   adjudicateQualificationRecoveryExecution,
   applyQualificationRecoverySettlement,
   applyLaneCommand,
-} = vi.hoisted(() => ({
-  listAll: vi.fn(),
-  listByScope: vi.fn(),
-  create: vi.fn(),
-  linkScope: vi.fn(),
-  appendEntry: vi.fn(),
-  recordTargetRecovery: vi.fn(),
-  recordQualificationTimedTargetRecoveryDecision: vi.fn(),
-  startQualificationRecoveryExecution: vi.fn(),
-  cancelQualificationRecoveryExecution: vi.fn(),
-  adjudicateQualificationRecoveryExecution: vi.fn(),
-  applyQualificationRecoverySettlement: vi.fn(),
-  applyLaneCommand: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  rangeInterruptionsService: {
-    listAll,
-    listByScope,
-    create,
-    linkScope,
-    appendEntry,
-    recordTargetRecovery,
-    recordQualificationTimedTargetRecoveryDecision,
-    startQualificationRecoveryExecution,
-    cancelQualificationRecoveryExecution,
-    adjudicateQualificationRecoveryExecution,
-    applyQualificationRecoverySettlement,
-    applyLaneCommand,
-  },
-}));
-
+} = vi.mocked(rangeInterruptionsService);
 function qualificationFixture(executionStatus?: QualificationRecoveryExecutionDto['status']): RangeInterruptionCaseDto {
   const seriesRecovery = {
     treatment: 'COMPLETE_REMAINING_SHOTS' as const,
@@ -265,7 +238,7 @@ describe('RangeInterruptionsPanel', () => {
   ] as const)(
     'offers the Lane actions and audit entries of a %s interruption',
     async (status, types, actions, entries) => {
-      const entry = (type: string, index: number) => ({
+      const entry = (type: RangeInterruptionCaseDto['entries'][number]['type'], index: number) => ({
         id: `7777777${index}-7777-4777-8777-777777777777`,
         caseId: INTERRUPTION_ID,
         type,
@@ -281,9 +254,7 @@ describe('RangeInterruptionsPanel', () => {
         commandId: null,
         recordedAt: '2026-08-31T01:06:00.000Z',
       });
-      listByScope.mockResolvedValue(
-        ok([fixture({ status, entries: types.map(entry) as RangeInterruptionCaseDto['entries'] })]),
-      );
+      listByScope.mockResolvedValue(ok([fixture({ status, entries: types.map(entry) })]));
       render(
         <RangeInterruptionsPanel
           primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
