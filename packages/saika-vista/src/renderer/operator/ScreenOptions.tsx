@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ScreenConfig } from '../../shared/model';
+import { SCREEN_VIEWS, type ScreenConfig } from '../../shared/model';
 
 import { NumberField } from './NumberField';
 import type { ChangeDraft } from './useScreenDraft';
@@ -26,7 +26,7 @@ export function LayoutFields({
           label={resultRows ? 'Rows per page' : 'Targets per page'}
           value={draft.slots}
           integerOnly
-          disabled={draft.view === 'focus'}
+          disabled={SCREEN_VIEWS[draft.view].singleSlot}
           max={100}
           onChange={(slots) => change({ slots, page: 0 })}
         />

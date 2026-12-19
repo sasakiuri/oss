@@ -17,12 +17,22 @@ export const SelectionSchema = z.object({
   follow: z.enum(['lane', 'athlete']),
   label: z.string().max(200),
 });
+// Keep the schema's order for validation messages. The editor presents focus before ranking.
+export const SCREEN_VIEWS = {
+  targets: { label: 'Target grid', directorSubject: false, singleSlot: false, order: 0 },
+  ranking: { label: 'Ranking', directorSubject: true, singleSlot: false, order: 2 },
+  focus: { label: 'Athlete focus', directorSubject: false, singleSlot: true, order: 1 },
+  final: { label: 'Final', directorSubject: true, singleSlot: false, order: 3 },
+} as const;
+const views = Object.keys(SCREEN_VIEWS) as (keyof typeof SCREEN_VIEWS)[];
+export const EDITOR_VIEWS = [...views].sort((a, b) => SCREEN_VIEWS[a].order - SCREEN_VIEWS[b].order);
+
 export const ScreenConfigSchema = z.object({
   id: Id,
   monitorId: Id,
   name: z.string().min(1).max(200),
   revision: z.number().int().positive().safe(),
-  view: z.enum(['targets', 'ranking', 'focus', 'final']),
+  view: z.enum(views),
   selections: z.array(SelectionSchema),
   standby: z.boolean(),
   slots: z.number().int().positive().max(100),
