@@ -24,6 +24,12 @@ import {
   createCompetitionGroup,
   publishedCommand,
   acknowledgeCompetitionCommand,
+  competitionCommandTopic,
+  laneCommandTopic,
+  laneCompetitionCommandTopic,
+  acknowledgeLaneCommand,
+  acknowledgeLaneCompetitionCommand,
+  waitForPublication,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
 describe('DirectorMqttService', () => {
@@ -346,17 +352,10 @@ describe('DirectorMqttService', () => {
         reason: 'Withdraw before LOAD',
       });
       const action = operation === 'CANCEL' ? 'cancel-malfunction-firing' : 'read-malfunction-firing';
-      await vi.waitFor(
-        () => expect(transport.publications.some((entry) => entry.topic.endsWith('/' + action))).toBe(true),
-        { interval: 1 },
-      );
-      const command = JSON.parse(transport.publications.find((entry) => entry.topic.endsWith('/' + action))!.payload);
+      const { command } = await waitForPublication(transport, laneCompetitionCommandTopic(LANE_ID, action));
       expect(command.request).toEqual(operation === 'CANCEL' ? request : undefined);
-      transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/${action}/acknowledgement`, {
+      acknowledgeLaneCompetitionCommand(transport, LANE_ID, action, {
         commandId: command.commandId,
-        laneId: LANE_ID,
-        status: 'done',
-        acknowledgedAt: new Date().toISOString(),
         data: {
           evidence: {
             request,
@@ -384,10 +383,7 @@ describe('DirectorMqttService', () => {
     });
 
     const starting = service.startMatch({ competitionId: COMPETITION_ID });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-match'))).toBe(true),
-    );
-    const command = publishedCommand(transport, 'start-match');
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-match'));
     expect(command).not.toHaveProperty('timerDurationSeconds');
     acknowledgeCompetitionCommand(transport, 'start-match', command.commandId);
 
@@ -436,12 +432,8 @@ describe('DirectorMqttService', () => {
       officialName: 'CRO',
       targetLaneIds: [LANE_ID],
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/record-timed-target-unload'))).toBe(true),
-    );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/record-timed-target-unload'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
-    expect(JSON.parse(publication.payload)).toMatchObject({
+    const { command } = await waitForPublication(transport, competitionCommandTopic('record-timed-target-unload'));
+    expect(command).toMatchObject({
       sequenceId: state.sequenceId,
       observedAt,
       officialName: 'CRO',
@@ -492,30 +484,14 @@ describe('DirectorMqttService', () => {
       stageIndex: 1,
       seriesIndex: 0,
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-timed-target'))).toBe(true),
-    );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/start-timed-target'))!;
-    const command = JSON.parse(publication.payload) as {
-      commandId: string;
-      loadAt: string;
-      targetLaneIds: string[];
-    };
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-timed-target'));
+    const targetLaneIds = [LANE_ID, SECOND_LANE_ID];
     expect(command).toMatchObject({
       loadAt: '2026-09-03T00:00:20.000Z',
-      targetLaneIds: [LANE_ID, SECOND_LANE_ID],
+      targetLaneIds,
     });
-    for (const laneId of command.targetLaneIds) {
-      transport.emitMessage(
-        `saika/competition/${COMPETITION_ID}/command/start-timed-target/acknowledgement/${laneId}`,
-        {
-          commandId: command.commandId,
-          laneId,
-          status: 'done',
-          acknowledgedAt: new Date().toISOString(),
-        },
-      );
-    }
+    for (const laneId of targetLaneIds)
+      acknowledgeCompetitionCommand(transport, 'start-timed-target', command.commandId, laneId);
 
     await expect(starting).resolves.toMatchObject({ success: true });
     now.mockRestore();
@@ -628,18 +604,8 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
 
     const resultPromise = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
-    await vi.waitFor(() => {
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/join-competition'))).toBe(true);
-    });
-
-    const commandPublication = transport.publications.find((entry) => entry.topic.endsWith('/join-competition'))!;
-    const command = JSON.parse(commandPublication.payload) as { commandId: string };
-    transport.emitMessage(`saika/lane/${LANE_ID}/command/join-competition/acknowledgement`, {
-      commandId: command.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    const { command } = await waitForPublication(transport, laneCommandTopic(LANE_ID, 'join-competition'));
+    acknowledgeLaneCommand(transport, LANE_ID, 'join-competition', command.commandId);
 
     await expect(resultPromise).resolves.toMatchObject({
       success: true,
@@ -669,33 +635,11 @@ describe('DirectorMqttService', () => {
 
     const firstJoin = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     const secondJoin = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [SECOND_LANE_ID] });
-    const acknowledgedCommandIds = new Set<string>();
-
-    const acknowledgePublishedJoins = (): void => {
-      for (const publication of transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))) {
-        const command = JSON.parse(publication.payload) as { commandId: string };
-        if (acknowledgedCommandIds.has(command.commandId)) continue;
-        acknowledgedCommandIds.add(command.commandId);
-        const laneId = publication.topic.split('/')[2]!;
-        transport.emitMessage(`saika/lane/${laneId}/command/join-competition/acknowledgement`, {
-          commandId: command.commandId,
-          laneId,
-          status: 'done',
-          acknowledgedAt: new Date().toISOString(),
-        });
-      }
-    };
-
-    await vi.waitFor(() => {
-      expect(
-        transport.publications.filter((entry) => entry.topic.endsWith('/join-competition')).length,
-      ).toBeGreaterThan(0);
-    });
-    acknowledgePublishedJoins();
-    await vi.waitFor(() => {
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(2);
-    });
-    acknowledgePublishedJoins();
+    for (const laneId of [LANE_ID, SECOND_LANE_ID]) {
+      const { command } = await waitForPublication(transport, laneCommandTopic(laneId, 'join-competition'));
+      acknowledgeLaneCommand(transport, laneId, 'join-competition', command.commandId);
+    }
+    expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(2);
 
     await expect(Promise.all([firstJoin, secondJoin])).resolves.toEqual([
       expect.objectContaining({ success: true }),
@@ -739,19 +683,12 @@ describe('DirectorMqttService', () => {
     );
 
     const retry = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(2),
+    const { command: retryCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(LANE_ID, 'join-competition'),
+      2,
     );
-    const retryPublication = transport.publications
-      .filter((entry) => entry.topic.endsWith('/join-competition'))
-      .at(-1)!;
-    const retryCommand = JSON.parse(retryPublication.payload) as { commandId: string };
-    transport.emitMessage(`saika/lane/${LANE_ID}/command/join-competition/acknowledgement`, {
-      commandId: retryCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCommand(transport, LANE_ID, 'join-competition', retryCommand.commandId);
 
     await expect(retry).resolves.toMatchObject({ success: true });
     expect(service.getSnapshot().competitions[0]?.pendingJoinLaneIds).toBeUndefined();
@@ -763,11 +700,7 @@ describe('DirectorMqttService', () => {
     await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', []);
 
     const joining = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(1),
-    );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/join-competition'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
+    const { command } = await waitForPublication(transport, laneCommandTopic(LANE_ID, 'join-competition'));
     transport.emitMessage(`saika/lane/${LANE_ID}/command/join-competition/acknowledgement`, {
       commandId: command.commandId,
       laneId: LANE_ID,
@@ -789,17 +722,8 @@ describe('DirectorMqttService', () => {
 
     const firstJoin = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     const conflictingJoin = service.joinCompetition({ competitionId: SECOND_COMPETITION_ID, laneIds: [LANE_ID] });
-    await vi.waitFor(() => {
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(1);
-    });
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/join-competition'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
-    transport.emitMessage(`saika/lane/${LANE_ID}/command/join-competition/acknowledgement`, {
-      commandId: command.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    const { command } = await waitForPublication(transport, laneCommandTopic(LANE_ID, 'join-competition'));
+    acknowledgeLaneCommand(transport, LANE_ID, 'join-competition', command.commandId);
 
     await expect(firstJoin).resolves.toMatchObject({ success: true });
     await expect(conflictingJoin).rejects.toThrow(`Lane ${LANE_ID} is already joined to competition ${COMPETITION_ID}`);
@@ -812,11 +736,7 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
 
     const resultPromise = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() => {
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true);
-    });
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${LANE_ID}`, {
       commandId: command.commandId,
       laneId: LANE_ID,
@@ -844,11 +764,7 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
 
     const resultPromise = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
-    );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
     const acknowledgement = {
       commandId: command.commandId,
       laneId: LANE_ID,
@@ -897,11 +813,7 @@ describe('DirectorMqttService', () => {
     });
 
     const resultPromise = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
-    );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
     const acknowledgedAt = new Date().toISOString();
     const acknowledgementTopic = (laneId: string) =>
       `saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${laneId}`;
@@ -940,17 +852,8 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
 
     const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
-    );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string };
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${LANE_ID}`, {
-      commandId: command.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
+    acknowledgeCompetitionCommand(transport, 'start-sighting', command.commandId);
     await expect(firstStart).resolves.toMatchObject({ success: true });
     const startPublicationCount = transport.publications.filter((entry) =>
       entry.topic.endsWith('/start-sighting'),
@@ -984,17 +887,8 @@ describe('DirectorMqttService', () => {
     });
 
     const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
-    );
-    const firstPublication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const firstCommand = JSON.parse(firstPublication.payload) as { commandId: string; timerStartAt: string };
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${LANE_ID}`, {
-      commandId: firstCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    const { command: firstCommand } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
+    acknowledgeCompetitionCommand(transport, 'start-sighting', firstCommand.commandId);
     transport.emitMessage(
       `saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${SECOND_LANE_ID}`,
       {
@@ -1034,26 +928,14 @@ describe('DirectorMqttService', () => {
       durationSeconds: 600,
       targetLaneIds: [SECOND_LANE_ID],
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(2),
+    const { command: secondCommand } = await waitForPublication(
+      transport,
+      competitionCommandTopic('start-sighting'),
+      2,
     );
-    const secondPublication = transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting')).at(-1)!;
-    const secondCommand = JSON.parse(secondPublication.payload) as {
-      commandId: string;
-      timerStartAt: string;
-      targetLaneIds: string[];
-    };
     expect(secondCommand.timerStartAt).toBe(firstCommand.timerStartAt);
     expect(secondCommand.targetLaneIds).toEqual([SECOND_LANE_ID]);
-    transport.emitMessage(
-      `saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${SECOND_LANE_ID}`,
-      {
-        commandId: secondCommand.commandId,
-        laneId: SECOND_LANE_ID,
-        status: 'done',
-        acknowledgedAt: new Date().toISOString(),
-      },
-    );
+    acknowledgeCompetitionCommand(transport, 'start-sighting', secondCommand.commandId, SECOND_LANE_ID);
 
     await expect(secondStart).resolves.toMatchObject({
       success: true,
@@ -1075,19 +957,10 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
 
     const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(1),
-    );
-    const firstPublication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const firstCommand = JSON.parse(firstPublication.payload) as { commandId: string; timerStartAt: string };
+    const { command: firstCommand } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
     transport.publishErrorForTopic = (topic) =>
       topic === `saika/competition/${COMPETITION_ID}/state` ? new Error('retained state unavailable') : null;
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${LANE_ID}`, {
-      commandId: firstCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeCompetitionCommand(transport, 'start-sighting', firstCommand.commandId);
 
     await expect(firstStart).rejects.toThrow('retained state unavailable');
     const retainedState = service.getSnapshot().competitions[0]!;
@@ -1109,18 +982,9 @@ describe('DirectorMqttService', () => {
     now.mockReturnValue(firstNow + 60_000);
 
     const retry = restartedService.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(1),
-    );
-    const retryPublication = transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting')).at(-1)!;
-    const retryCommand = JSON.parse(retryPublication.payload) as { commandId: string; timerStartAt: string };
+    const { command: retryCommand } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
     expect(retryCommand.timerStartAt).toBe(firstCommand.timerStartAt);
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${LANE_ID}`, {
-      commandId: retryCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeCompetitionCommand(transport, 'start-sighting', retryCommand.commandId);
 
     await expect(retry).resolves.toMatchObject({ success: true });
     expect(restartedService.getSnapshot().competitions[0]?.pendingTimer).toBeUndefined();
@@ -1135,11 +999,7 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
 
     const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(1),
-    );
-    const firstPublication = transport.publications.find((entry) => entry.topic.endsWith('/start-sighting'))!;
-    const firstCommand = JSON.parse(firstPublication.payload) as { commandId: string; timerStartAt: string };
+    const { command: firstCommand } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${LANE_ID}`, {
       commandId: firstCommand.commandId,
       laneId: LANE_ID,
@@ -1154,51 +1014,27 @@ describe('DirectorMqttService', () => {
     });
 
     const leaving = service.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/leave-competition'))).toHaveLength(1),
+    const { command: leaveCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(LANE_ID, 'leave-competition'),
     );
-    const leavePublication = transport.publications.find((entry) => entry.topic.endsWith('/leave-competition'))!;
-    const leaveCommand = JSON.parse(leavePublication.payload) as { commandId: string };
-    transport.emitMessage(`saika/lane/${LANE_ID}/command/leave-competition/acknowledgement`, {
-      commandId: leaveCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCommand(transport, LANE_ID, 'leave-competition', leaveCommand.commandId);
     await expect(leaving).resolves.toMatchObject({ success: true });
     expect(service.getSnapshot().competitions[0]?.laneIds).toEqual([]);
     expect(service.getSnapshot().competitions[0]?.pendingTimer).toBeUndefined();
 
     now.mockReturnValue(firstNow + 60_000);
     const joining = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [SECOND_LANE_ID] });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(1),
+    const { command: joinCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(SECOND_LANE_ID, 'join-competition'),
     );
-    const joinPublication = transport.publications.find((entry) => entry.topic.endsWith('/join-competition'))!;
-    const joinCommand = JSON.parse(joinPublication.payload) as { commandId: string };
-    transport.emitMessage(`saika/lane/${SECOND_LANE_ID}/command/join-competition/acknowledgement`, {
-      commandId: joinCommand.commandId,
-      laneId: SECOND_LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCommand(transport, SECOND_LANE_ID, 'join-competition', joinCommand.commandId);
     await expect(joining).resolves.toMatchObject({ success: true });
 
     const retry = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(2),
-    );
-    const retryPublication = transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting')).at(-1)!;
-    const retryCommand = JSON.parse(retryPublication.payload) as { commandId: string; timerStartAt: string };
-    transport.emitMessage(
-      `saika/competition/${COMPETITION_ID}/command/start-sighting/acknowledgement/${SECOND_LANE_ID}`,
-      {
-        commandId: retryCommand.commandId,
-        laneId: SECOND_LANE_ID,
-        status: 'done',
-        acknowledgedAt: new Date().toISOString(),
-      },
-    );
+    const { command: retryCommand } = await waitForPublication(transport, competitionCommandTopic('start-sighting'), 2);
+    acknowledgeCompetitionCommand(transport, 'start-sighting', retryCommand.commandId, SECOND_LANE_ID);
 
     await expect(retry).resolves.toMatchObject({ success: true });
     expect(retryCommand.timerStartAt).toBe(new Date(firstNow + 60_000).toISOString());
@@ -1220,19 +1056,10 @@ describe('DirectorMqttService', () => {
     });
 
     const firstStart = service.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-match'))).toHaveLength(1),
-    );
-    const firstPublication = transport.publications.find((entry) => entry.topic.endsWith('/start-match'))!;
-    const firstCommand = JSON.parse(firstPublication.payload) as { commandId: string; timerStartAt: string };
+    const { command: firstCommand } = await waitForPublication(transport, competitionCommandTopic('start-match'));
     transport.publishErrorForTopic = (topic) =>
       topic === `saika/competition/${COMPETITION_ID}/state` ? new Error('retained state unavailable') : null;
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-match/acknowledgement/${LANE_ID}`, {
-      commandId: firstCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeCompetitionCommand(transport, 'start-match', firstCommand.commandId);
 
     await expect(firstStart).rejects.toThrow('retained state unavailable');
     expect(service.getSnapshot().competitions[0]).toMatchObject({
@@ -1247,18 +1074,9 @@ describe('DirectorMqttService', () => {
     now.mockReturnValue(firstNow + 60_000);
 
     const retry = service.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
-    await vi.waitFor(() =>
-      expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-match'))).toHaveLength(2),
-    );
-    const retryPublication = transport.publications.filter((entry) => entry.topic.endsWith('/start-match')).at(-1)!;
-    const retryCommand = JSON.parse(retryPublication.payload) as { commandId: string; timerStartAt: string };
+    const { command: retryCommand } = await waitForPublication(transport, competitionCommandTopic('start-match'), 2);
     expect(retryCommand.timerStartAt).toBe(firstCommand.timerStartAt);
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-match/acknowledgement/${LANE_ID}`, {
-      commandId: retryCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeCompetitionCommand(transport, 'start-match', retryCommand.commandId);
 
     await expect(retry).resolves.toMatchObject({ success: true });
     expect(service.getSnapshot().competitions[0]?.pendingTimer).toBeUndefined();
@@ -1297,17 +1115,11 @@ describe('DirectorMqttService', () => {
     expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(false);
 
     const leavePromise = service.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [SECOND_LANE_ID] });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(true),
+    const { command: leaveCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(SECOND_LANE_ID, 'leave-competition'),
     );
-    const leavePublication = transport.publications.find((entry) => entry.topic.endsWith('/leave-competition'))!;
-    const leaveCommand = JSON.parse(leavePublication.payload) as { commandId: string };
-    transport.emitMessage(`saika/lane/${SECOND_LANE_ID}/command/leave-competition/acknowledgement`, {
-      commandId: leaveCommand.commandId,
-      laneId: SECOND_LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCommand(transport, SECOND_LANE_ID, 'leave-competition', leaveCommand.commandId);
 
     await expect(leavePromise).resolves.toMatchObject({
       success: true,
@@ -1331,17 +1143,11 @@ describe('DirectorMqttService', () => {
       laneId: LANE_ID,
       reason: 'pre-competition cleanup',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/reset-session'))).toBe(true),
+    const { command: resetCommand } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'reset-session'),
     );
-    const resetPublication = transport.publications.find((entry) => entry.topic.endsWith('/reset-session'))!;
-    const resetCommand = JSON.parse(resetPublication.payload) as { commandId: string };
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/reset-session/acknowledgement`, {
-      commandId: resetCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'reset-session', { commandId: resetCommand.commandId });
     await expect(resetPromise).resolves.toMatchObject({ success: true });
 
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/state`, {
@@ -1375,17 +1181,10 @@ describe('DirectorMqttService', () => {
     });
 
     const acknowledgeLast = async (action: 'pause-timer' | 'resume-timer' | 'resume-match', data?: object) => {
-      await vi.waitFor(() =>
-        expect(transport.publications.some((entry) => entry.topic.endsWith(`/command/${action}`))).toBe(true),
-      );
-      const publication = transport.publications.filter((entry) => entry.topic.endsWith(`/command/${action}`)).at(-1)!;
-      const command = JSON.parse(publication.payload) as Record<string, unknown> & { commandId: string };
-      transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/${action}/acknowledgement`, {
+      const { command } = await waitForPublication(transport, laneCompetitionCommandTopic(LANE_ID, action));
+      acknowledgeLaneCompetitionCommand(transport, LANE_ID, action, {
         commandId: command.commandId,
-        laneId: LANE_ID,
-        status: 'done',
         ...(data ? { data } : {}),
-        acknowledgedAt: new Date().toISOString(),
       });
       return command;
     };
@@ -1444,28 +1243,16 @@ describe('DirectorMqttService', () => {
     };
 
     const assignAndAcknowledge = async () => {
-      const publicationCount = transport.publications.filter((entry) =>
-        entry.topic.endsWith('/command/assign-athlete'),
+      const publicationCount = transport.publications.filter(
+        (entry) => entry.topic === laneCompetitionCommandTopic(LANE_ID, 'assign-athlete'),
       ).length;
       const resultPromise = service.assignAthlete({ competitionId: COMPETITION_ID, laneId: LANE_ID, athlete });
-      await vi.waitFor(() =>
-        expect(transport.publications.filter((entry) => entry.topic.endsWith('/command/assign-athlete'))).toHaveLength(
-          publicationCount + 1,
-        ),
+      const { command } = await waitForPublication(
+        transport,
+        laneCompetitionCommandTopic(LANE_ID, 'assign-athlete'),
+        publicationCount + 1,
       );
-      const publication = transport.publications
-        .filter((entry) => entry.topic.endsWith('/command/assign-athlete'))
-        .at(-1)!;
-      const command = JSON.parse(publication.payload) as { commandId: string };
-      transport.emitMessage(
-        `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/assign-athlete/acknowledgement`,
-        {
-          commandId: command.commandId,
-          laneId: LANE_ID,
-          status: 'done',
-          acknowledgedAt: new Date().toISOString(),
-        },
-      );
+      acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'assign-athlete', { commandId: command.commandId });
       return resultPromise;
     };
 
@@ -1542,35 +1329,21 @@ describe('DirectorMqttService', () => {
     });
 
     const reset = service.resetSession({ competitionId: COMPETITION_ID, laneId: LANE_ID });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/reset-session'))).toBe(true),
+    const { command: resetCommand } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'reset-session'),
     );
-    const resetCommand = JSON.parse(
-      transport.publications.find((entry) => entry.topic.endsWith('/reset-session'))!.payload,
-    ) as { commandId: string };
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/reset-session/acknowledgement`, {
-      commandId: resetCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'reset-session', { commandId: resetCommand.commandId });
     await expect(reset).resolves.toMatchObject({ success: true });
     expect(service.getSnapshot().lanes[0]?.lastCompetitionShot).toBeNull();
 
     const beforeCleanup = vi.fn().mockResolvedValue(false);
     const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
+    const { command: finishCommand } = await waitForPublication(
+      transport,
+      competitionCommandTopic('finish-competition'),
     );
-    const finishCommand = JSON.parse(
-      transport.publications.find((entry) => entry.topic.endsWith('/finish-competition'))!.payload,
-    ) as { commandId: string };
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/finish-competition/acknowledgement/${LANE_ID}`, {
-      commandId: finishCommand.commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeCompetitionCommand(transport, 'finish-competition', finishCommand.commandId);
     emitFinalLaneSnapshots(transport, finishCommand.commandId);
 
     await expect(finishing).resolves.toMatchObject({ success: true });

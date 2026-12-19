@@ -9,6 +9,11 @@ import {
   hardwareState,
   createService,
   createCompetition,
+  laneCommandTopic,
+  laneCompetitionCommandTopic,
+  acknowledgeLaneCommand,
+  acknowledgeLaneCompetitionCommand,
+  waitForPublication,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
 describe('DirectorMqttService', () => {
@@ -35,18 +40,10 @@ describe('DirectorMqttService', () => {
       reason: 'Person forward of firing line',
       officialName: 'CRO One',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/command/activate-safety-stop'))).toBe(true),
+    const { command: stopCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(LANE_ID, 'activate-safety-stop'),
     );
-    const stopPublication = transport.publications.find((entry) =>
-      entry.topic.endsWith('/command/activate-safety-stop'),
-    )!;
-    const stopCommand = JSON.parse(stopPublication.payload) as {
-      commandId: string;
-      safetyStopId: string;
-      reason: string;
-      issuedBy: string;
-    };
     expect(stopCommand).toMatchObject({ safetyStopId, reason: 'Person forward of firing line', issuedBy: 'CRO One' });
     transport.emitMessage(`saika/lane/${LANE_ID}/command/activate-safety-stop/acknowledgement`, {
       commandId: stopCommand.commandId,
@@ -78,17 +75,10 @@ describe('DirectorMqttService', () => {
       clearanceReason: 'Range inspected',
       officialName: 'CRO One',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/command/clear-safety-stop'))).toBe(true),
+    const { command: clearCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(LANE_ID, 'clear-safety-stop'),
     );
-    const clearPublication = transport.publications.find((entry) =>
-      entry.topic.endsWith('/command/clear-safety-stop'),
-    )!;
-    const clearCommand = JSON.parse(clearPublication.payload) as {
-      commandId: string;
-      confirmedSafe: boolean;
-      clearanceReason: string;
-    };
     expect(clearCommand).toMatchObject({ confirmedSafe: true, clearanceReason: 'Range inspected' });
     transport.emitMessage(`saika/lane/${LANE_ID}/command/clear-safety-stop/acknowledgement`, {
       commandId: clearCommand.commandId,
@@ -119,8 +109,9 @@ describe('DirectorMqttService', () => {
       laneId: LANE_ID,
       interruptionId: INTERRUPTION_ID,
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/pause-timer'))).toBe(true),
+    const { command: pauseCommand } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'pause-timer'),
     );
     const stopping = service.activateSafetyStop({
       laneIds: [LANE_ID],
@@ -134,28 +125,21 @@ describe('DirectorMqttService', () => {
       clearanceReason: 'Range checked',
       officialName: 'CRO',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/activate-safety-stop'))).toBe(true),
+    const { command: stopCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(LANE_ID, 'activate-safety-stop'),
     );
     expect(transport.publications.some((entry) => entry.topic.endsWith('/clear-safety-stop'))).toBe(false);
 
-    const acknowledge = (action: string) => {
-      const publication = transport.publications.find((entry) => entry.topic.endsWith(`/command/${action}`))!;
-      transport.emitMessage(`${publication.topic}/acknowledgement`, {
-        commandId: (JSON.parse(publication.payload) as { commandId: string }).commandId,
-        laneId: LANE_ID,
-        status: 'done',
-        acknowledgedAt: new Date().toISOString(),
-      });
-    };
-    acknowledge('activate-safety-stop');
+    acknowledgeLaneCommand(transport, LANE_ID, 'activate-safety-stop', stopCommand.commandId);
     await expect(stopping).resolves.toMatchObject({ success: true });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/clear-safety-stop'))).toBe(true),
+    const { command: clearCommand } = await waitForPublication(
+      transport,
+      laneCommandTopic(LANE_ID, 'clear-safety-stop'),
     );
-    acknowledge('clear-safety-stop');
+    acknowledgeLaneCommand(transport, LANE_ID, 'clear-safety-stop', clearCommand.commandId);
     await expect(clearing).resolves.toMatchObject({ success: true });
-    acknowledge('pause-timer');
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'pause-timer', { commandId: pauseCommand.commandId });
     await expect(pausing).resolves.toMatchObject({ success: true });
     await service.disconnect();
   });

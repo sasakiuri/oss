@@ -16,6 +16,8 @@ import {
   createCompetitionGroup,
   publishedCommand,
   acknowledgeCompetitionCommand,
+  competitionCommandTopic,
+  waitForPublication,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
 describe('DirectorMqttService', () => {
@@ -84,20 +86,9 @@ describe('DirectorMqttService', () => {
     });
     expect(service.getTimedTargetStartIssues([LANE_ID, SECOND_LANE_ID])).toEqual([]);
     const starting = service.startTimedTarget(input);
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/command/start-timed-target'))).toBe(true),
-    );
-    const commandId = publishedCommand(transport, 'start-timed-target').commandId;
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-timed-target'));
     for (const laneId of [LANE_ID, SECOND_LANE_ID])
-      transport.emitMessage(
-        `saika/competition/${COMPETITION_ID}/command/start-timed-target/acknowledgement/${laneId}`,
-        {
-          commandId,
-          laneId,
-          status: 'done',
-          acknowledgedAt: new Date().toISOString(),
-        },
-      );
+      acknowledgeCompetitionCommand(transport, 'start-timed-target', command.commandId, laneId);
     expect((await starting).success).toBe(true);
     await service.disconnect();
   });
@@ -144,17 +135,9 @@ describe('DirectorMqttService', () => {
       shotsPerLane: 1,
       eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/command/start-shoot-off'))).toBe(true),
-    );
-    const commandId = publishedCommand(transport, 'start-shoot-off').commandId;
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-shoot-off'));
     for (const laneId of [LANE_ID, SECOND_LANE_ID])
-      transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/start-shoot-off/acknowledgement/${laneId}`, {
-        commandId,
-        laneId,
-        status: 'done',
-        acknowledgedAt: new Date().toISOString(),
-      });
+      acknowledgeCompetitionCommand(transport, 'start-shoot-off', command.commandId, laneId);
     expect((await starting).success).toBe(true);
     await service.disconnect();
   });
@@ -199,10 +182,8 @@ describe('DirectorMqttService', () => {
       expect.objectContaining({ code: 'CLOCK_QUALITY', blocking: false }),
     ]);
     const start = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/command/start-sighting'))).toBe(true),
-    );
-    acknowledgeCompetitionCommand(transport, 'start-sighting', publishedCommand(transport, 'start-sighting').commandId);
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
+    acknowledgeCompetitionCommand(transport, 'start-sighting', command.commandId);
     expect((await start).success).toBe(true);
     await service.disconnect();
   });

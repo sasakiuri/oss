@@ -16,6 +16,9 @@ import {
   qualificationRecoveryShot,
   createService,
   createCompetition,
+  laneCompetitionCommandTopic,
+  acknowledgeLaneCompetitionCommand,
+  waitForPublication,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
 describe('DirectorMqttService', () => {
@@ -75,24 +78,18 @@ describe('DirectorMqttService', () => {
     expect(transport.publications).toHaveLength(publicationCount);
     service.setTimedTargetReadinessPolicy(new TimedTargetReadinessPolicy());
     const starting = service.startQualificationRecovery(recoveryInput);
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/start-qualification-recovery'))).toBe(true),
+    const { publication, command } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'start-qualification-recovery'),
     );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/start-qualification-recovery'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string; loadAt: string; issuedBy: string };
     expect(publication.topic).toBe(
       `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/start-qualification-recovery`,
     );
     expect(command).toMatchObject({ loadAt: '2026-09-03T00:00:20.000Z', issuedBy: 'Jury Member' });
-    transport.emitMessage(
-      `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/start-qualification-recovery/acknowledgement`,
-      {
-        commandId: command.commandId,
-        laneId: LANE_ID,
-        status: 'done',
-        acknowledgedAt: '2026-09-03T00:00:01.000Z',
-      },
-    );
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'start-qualification-recovery', {
+      commandId: command.commandId,
+      acknowledgedAt: '2026-09-03T00:00:01.000Z',
+    });
 
     await expect(starting).resolves.toMatchObject({ success: true, action: 'start-qualification-recovery' });
     now.mockRestore();
@@ -151,11 +148,10 @@ describe('DirectorMqttService', () => {
       laneId: LANE_ID,
       interruptionId: INTERRUPTION_ID,
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/pause-timer'))).toBe(true),
+    const { command: pauseCommand } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'pause-timer'),
     );
-    const pause = transport.publications.find((entry) => entry.topic.endsWith('/pause-timer'))!;
-    const pauseCommand = JSON.parse(pause.payload) as { commandId: string };
     const recovery = service.startQualificationRecovery({
       competitionId: COMPETITION_ID,
       laneId: LANE_ID,
@@ -180,12 +176,7 @@ describe('DirectorMqttService', () => {
           false,
         );
         transport.emitMessage(laneTopic, pausedQualificationLaneState(3));
-        transport.emitMessage(`${pause.topic}/acknowledgement`, {
-          commandId: pauseCommand.commandId,
-          laneId: LANE_ID,
-          status: 'done',
-          acknowledgedAt: new Date().toISOString(),
-        });
+        acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'pause-timer', { commandId: pauseCommand.commandId });
         await expect(pausing).resolves.toMatchObject({ success: true });
       })(),
     ]);
@@ -197,16 +188,11 @@ describe('DirectorMqttService', () => {
       laneId: LANE_ID,
       interruptionId: INTERRUPTION_ID,
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/resume-match'))).toBe(true),
+    const { command: resumeCommand } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'resume-match'),
     );
-    const resume = transport.publications.find((entry) => entry.topic.endsWith('/resume-match'))!;
-    transport.emitMessage(`${resume.topic}/acknowledgement`, {
-      commandId: (JSON.parse(resume.payload) as { commandId: string }).commandId,
-      laneId: LANE_ID,
-      status: 'done',
-      acknowledgedAt: new Date().toISOString(),
-    });
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'resume-match', { commandId: resumeCommand.commandId });
     await expect(resuming).resolves.toMatchObject({ success: true });
   });
 
@@ -260,24 +246,18 @@ describe('DirectorMqttService', () => {
       runId: RECOVERY_RUN_ID,
       reason: 'Jury cancelled the recovery run',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/cancel-qualification-recovery'))).toBe(true),
+    const { command } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'cancel-qualification-recovery'),
     );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/cancel-qualification-recovery'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string; runId: string; reason: string };
     expect(command).toMatchObject({
       runId: RECOVERY_RUN_ID,
       reason: 'Jury cancelled the recovery run',
     });
-    transport.emitMessage(
-      `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/cancel-qualification-recovery/acknowledgement`,
-      {
-        commandId: command.commandId,
-        laneId: LANE_ID,
-        status: 'done',
-        acknowledgedAt: '2026-09-03T00:00:03.000Z',
-      },
-    );
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'cancel-qualification-recovery', {
+      commandId: command.commandId,
+      acknowledgedAt: '2026-09-03T00:00:03.000Z',
+    });
 
     await expect(cancelling).resolves.toMatchObject({ success: true, action: 'cancel-qualification-recovery' });
   });
@@ -299,18 +279,10 @@ describe('DirectorMqttService', () => {
       statement: 'The completed recovery evidence was checked and may be scored.',
       appliedAt: '2026-09-03T00:03:01.000Z',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/apply-qualification-recovery'))).toBe(true),
+    const { publication, command } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'apply-qualification-recovery'),
     );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/apply-qualification-recovery'))!;
-    const command = JSON.parse(publication.payload) as {
-      commandId: string;
-      runId: string;
-      appliedBy: string;
-      statement: string;
-      appliedAt: string;
-      issuedBy: string;
-    };
     expect(publication.topic).toBe(
       `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/apply-qualification-recovery`,
     );
@@ -321,15 +293,10 @@ describe('DirectorMqttService', () => {
       appliedAt: '2026-09-03T00:03:01.000Z',
       issuedBy: 'Jury Member B',
     });
-    transport.emitMessage(
-      `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/apply-qualification-recovery/acknowledgement`,
-      {
-        commandId: command.commandId,
-        laneId: LANE_ID,
-        status: 'done',
-        acknowledgedAt: '2026-09-03T00:03:02.000Z',
-      },
-    );
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'apply-qualification-recovery', {
+      commandId: command.commandId,
+      acknowledgedAt: '2026-09-03T00:03:02.000Z',
+    });
 
     await expect(applying).resolves.toMatchObject({ success: true, action: 'apply-qualification-recovery' });
   });
@@ -379,11 +346,10 @@ describe('DirectorMqttService', () => {
       statement: 'The full recorded series was checked and retained.',
       appliedAt: '2026-09-03T00:03:01.000Z',
     });
-    await vi.waitFor(() =>
-      expect(transport.publications.some((entry) => entry.topic.endsWith('/settle-qualification-recovery'))).toBe(true),
+    const { publication, command } = await waitForPublication(
+      transport,
+      laneCompetitionCommandTopic(LANE_ID, 'settle-qualification-recovery'),
     );
-    const publication = transport.publications.find((entry) => entry.topic.endsWith('/settle-qualification-recovery'))!;
-    const command = JSON.parse(publication.payload) as { commandId: string; decisionId: string; issuedBy: string };
     expect(publication.topic).toBe(
       `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/settle-qualification-recovery`,
     );
@@ -393,15 +359,10 @@ describe('DirectorMqttService', () => {
       expectedRecordedShots: 5,
       treatment: 'KEEP_RECORDED_SERIES',
     });
-    transport.emitMessage(
-      `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/settle-qualification-recovery/acknowledgement`,
-      {
-        commandId: command.commandId,
-        laneId: LANE_ID,
-        status: 'done',
-        acknowledgedAt: '2026-09-03T00:03:02.000Z',
-      },
-    );
+    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'settle-qualification-recovery', {
+      commandId: command.commandId,
+      acknowledgedAt: '2026-09-03T00:03:02.000Z',
+    });
 
     await expect(settling).resolves.toMatchObject({ success: true, action: 'settle-qualification-recovery' });
   });
