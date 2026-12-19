@@ -8,6 +8,7 @@ import {
   ISSF_2026_AR60_FINAL,
   ISSF_2026_P25,
   ISSF_2026_RULE_PACKS,
+  JRSF_2026_RULE_PACKS,
   type RulePack,
 } from '../src';
 import { defineRulePack as defineFromLegacyPath } from '../src/RulePack';
@@ -15,6 +16,27 @@ import { defineRulePack as defineFromLegacyPath } from '../src/RulePack';
 describe('Rule Pack compatibility', () => {
   it('retains the identity of every shipped pack used by stored results and MQTT bindings', () => {
     expect(ISSF_2026_RULE_PACKS.map(identifyRulePack)).toMatchSnapshot();
+  });
+
+  it('retains the identity of both JRSF beam finals', () => {
+    expect(JRSF_2026_RULE_PACKS.map(identifyRulePack)).toEqual([
+      {
+        id: 'JRSF:2026:BR60S_FINAL:FINAL',
+        schemaVersion: 1,
+        fingerprint: {
+          algorithm: 'SHA-256',
+          value: '3580d2883e464a0c71b6761d26582dff59d39fb0e987de1164c5ad970eb7925a',
+        },
+      },
+      {
+        id: 'JRSF:2026:BP60_FINAL:FINAL',
+        schemaVersion: 1,
+        fingerprint: {
+          algorithm: 'SHA-256',
+          value: '5a650823306311f448d147c0bd6bcfe17cf49512f4f5f9eae33606eae8c0975c',
+        },
+      },
+    ]);
   });
 
   it.each(ISSF_2026_RULE_PACKS.map((pack) => [pack.id, pack] as const))(
