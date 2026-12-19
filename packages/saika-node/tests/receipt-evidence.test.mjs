@@ -236,6 +236,14 @@ test('preserve and reconcile private paper records against a selected receipt ov
 
   const cli = fileURLToPath(new URL('../src/receipt-evidence.mjs', import.meta.url));
   const compareArgs = [cli, 'compare', ...Object.entries(compare).flatMap(([key, value]) => ['--' + key, value])];
+  const withExtras = await promisify(execFile)(process.execPath, [
+    ...compareArgs,
+    'other',
+    '--hold',
+    'ignored',
+    '--command=',
+  ]);
+  assert.equal(JSON.parse(withExtras.stdout).comparison, 'MATCH');
   write('document', 'another private paper register');
   await assert.rejects(promisify(execFile)(process.execPath, compareArgs), (error) => {
     assert.equal(error.code, 2);
@@ -330,6 +338,10 @@ test('preserve and reconcile private paper records against a selected receipt ov
   ];
   const externalResult = JSON.parse((await promisify(execFile)(process.execPath, externalArgs)).stdout);
   assert.equal(externalResult.documentDigest, sourceDigest);
+  assert.deepEqual(
+    await receiptEvidence('submit', { ...externalOptions, case: '', entry: '', upload: 'ignored' }),
+    externalResult,
+  );
   assert.deepEqual(await receiptEvidence('submit', externalOptions), externalResult);
   const evidence = store.entries.get(workspaceId, grants[0], externalResult.entryId);
   assert.equal(evidence.state, 'UNVERIFIED_EXTERNAL_FACT');
@@ -419,6 +431,18 @@ test('clock-interval returns the comparison of two filed receipts at the request
   stub.reply(path, report);
   assert.deepEqual(await receiptEvidence('clock-interval', options), report);
   assert.deepEqual(stub.sent(), ['GET capabilities', 'GET ' + path]);
+  const cli = fileURLToPath(new URL('../src/receipt-evidence.mjs', import.meta.url));
+  const args = [
+    cli,
+    'clock-interval',
+    'ignored',
+    ...Object.entries(options).flatMap(([key, value]) => ['--' + key, value]),
+  ];
+  await assert.rejects(promisify(execFile)(process.execPath, args), (error) => {
+    assert.equal(error.code, 2);
+    assert.deepEqual(JSON.parse(error.stdout), report);
+    return true;
+  });
   for (const reply of [
     interval({ from: clock(randomUUID()) }),
     interval({ to: clock(randomUUID()) }),
@@ -506,6 +530,10 @@ test('check-schedule reviews the timetable document of the original schedule var
   };
   assert.deepEqual(await receiptEvidence('check-schedule', options), reviewed);
   assert.deepEqual(stub.sent(), ['GET capabilities', 'GET capabilities', 'GET ' + casePath, 'GET ' + blobPath]);
+  assert.deepEqual(
+    await receiptEvidence('check-schedule', { ...options, entry: '', file: '', command: '', hold: 'ignored' }),
+    reviewed,
+  );
   // A receipt from before clerk accounts names the clerk as its entering person.
   const { enteredByPrincipalId: _principal, ...legacy } = { ...original, enteredByPersonId: clerk.principalId };
   stub.reply(casePath, legacy);
@@ -579,4 +607,21 @@ test('check-schedule reviews the timetable document of the original schedule var
   }
   await assert.rejects(receiptEvidence('check-schedule', { ...options, case: 'case' }), { message: 'Invalid Id.' });
   assert.deepEqual(stub.sent(), []);
+});
+
+test('receipt actions distinguish missing options from empty strings before opening grants', async () => {
+  const common = { clerk: 'clerk', submitter: 'submitter', file: 'file' };
+  const usage = 'Use submit or compare with --clerk, --submitter and --file.';
+  const submit = 'Submit requires the reviewed --command file.';
+  const compare = 'Compare requires --case and exactly one of --entry or --intake-document.';
+  for (const [action, options, message] of [
+    ['unknown', common, usage],
+    ['constructor', common, usage],
+    ['submit', { ...common, file: '' }, usage],
+    ['submit', { ...common, command: 'cmd', 'intake-document': '' }, submit],
+    ['compare', { ...common, case: 'c', entry: 'e', 'intake-document': '' }, compare],
+    ['compare', { ...common, case: 'c', 'intake-document': '' }, 'Invalid Digest.'],
+    ['inspect-hold', { custodian: 'c', case: 'bad', hold: 'h', upload: 'u', ...common }, 'Invalid Id.'],
+  ])
+    await assert.rejects(receiptEvidence(action, options), { message });
 });
