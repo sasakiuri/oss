@@ -5,13 +5,12 @@ import { settingsModule } from '@/main/modules/settings/settings.module';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { settingsContract } from '@/shared/ipc/contracts';
 
-import { createMockIpcRouter, createMockSettingsStore, createMockStorage } from '../../../helpers/mockDependencies';
-
-interface SettingsHandlers {
-  saveConnectionSettings: (input: Record<string, unknown>) => Promise<void>;
-  saveUserPreferences: (input: Record<string, unknown>) => Promise<void>;
-  getUserPreferences: () => Promise<unknown>;
-}
+import {
+  registeredHandlers,
+  createMockIpcRouter,
+  createMockSettingsStore,
+  createMockStorage,
+} from '../../../helpers/mockDependencies';
 
 describe('settings.module', () => {
   let ipcRouter: ReturnType<typeof createMockIpcRouter>;
@@ -46,15 +45,15 @@ describe('settings.module', () => {
     it('should register handlers with all settings methods', () => {
       settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
 
-      const registeredHandlers = (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1];
-      expect(registeredHandlers).toHaveProperty('saveConnectionSettings');
-      expect(registeredHandlers).toHaveProperty('saveUserPreferences');
-      expect(registeredHandlers).toHaveProperty('getUserPreferences');
-      expect(registeredHandlers).toHaveProperty('saveAppSettings');
-      expect(registeredHandlers).toHaveProperty('getAppSettings');
-      expect(registeredHandlers).toHaveProperty('getSettingsFileInfo');
-      expect(registeredHandlers).toHaveProperty('reviewSoftwareInventory');
-      expect(registeredHandlers).toHaveProperty('getReviewedSoftwareInventory');
+      const handlers = registeredHandlers(ipcRouter, settingsContract);
+      expect(handlers).toHaveProperty('saveConnectionSettings');
+      expect(handlers).toHaveProperty('saveUserPreferences');
+      expect(handlers).toHaveProperty('getUserPreferences');
+      expect(handlers).toHaveProperty('saveAppSettings');
+      expect(handlers).toHaveProperty('getAppSettings');
+      expect(handlers).toHaveProperty('getSettingsFileInfo');
+      expect(handlers).toHaveProperty('reviewSoftwareInventory');
+      expect(handlers).toHaveProperty('getReviewedSoftwareInventory');
     });
 
     it('should not register command or query bus handlers', () => {
@@ -65,15 +64,15 @@ describe('settings.module', () => {
     });
   });
 
-  describe('IPC handlers', () => {
-    function getHandlers(): SettingsHandlers {
-      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
-      return (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1] as SettingsHandlers;
-    }
+  function getHandlers() {
+    settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
+    return registeredHandlers(ipcRouter, settingsContract);
+  }
 
+  describe('IPC handlers', () => {
     it('saveConnectionSettings should store settings', async () => {
       const handlers = getHandlers();
-      const settings = { portName: 'COM3', manufacturer: 'KOHTO' };
+      const settings = { portName: 'COM3', manufacturer: 'KOHTO' as const };
 
       await handlers.saveConnectionSettings({ settings });
 
@@ -92,7 +91,7 @@ describe('settings.module', () => {
 
     it('getUserPreferences should return empty object when no preferences', async () => {
       const handlers = getHandlers();
-      (settingsStore.getUserPreferences as ReturnType<typeof vi.fn>).mockReturnValue({});
+      vi.mocked(settingsStore.getUserPreferences).mockReturnValue({});
 
       const result = await handlers.getUserPreferences();
 
@@ -101,19 +100,8 @@ describe('settings.module', () => {
   });
 
   describe('document-level APIs', () => {
-    interface ExtendedSettingsHandlers extends SettingsHandlers {
-      saveAppSettings: (input: Record<string, unknown>) => Promise<void>;
-      getAppSettings: () => Promise<unknown>;
-      getSettingsFileInfo: () => Promise<unknown>;
-    }
-
-    function getExtendedHandlers(): ExtendedSettingsHandlers {
-      settingsModule.register({ database: createSqliteDb(':memory:'), ipcRouter, settingsStore, storage });
-      return (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1] as ExtendedSettingsHandlers;
-    }
-
     it('getAppSettings returns the full settings document', async () => {
-      const handlers = getExtendedHandlers();
+      const handlers = getHandlers();
 
       const result = await handlers.getAppSettings();
 
@@ -121,7 +109,7 @@ describe('settings.module', () => {
     });
 
     it('saveAppSettings stores the full settings document', async () => {
-      const handlers = getExtendedHandlers();
+      const handlers = getHandlers();
       const appSettings = settingsStore.getAll();
 
       await handlers.saveAppSettings({ settings: appSettings });
@@ -130,7 +118,7 @@ describe('settings.module', () => {
     });
 
     it('getSettingsFileInfo returns the settings path', async () => {
-      const handlers = getExtendedHandlers();
+      const handlers = getHandlers();
 
       const result = await handlers.getSettingsFileInfo();
 

@@ -4,30 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { settingsModule } from '@/main/modules/settings/settings.module';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { settingsContract } from '@/shared/ipc/contracts';
 
-import { createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockStorage, createMockIpcRouter, registeredHandlers } from '../../../../helpers/mockDependencies';
 
 type CapturedHandlers = InferHandlers<typeof settingsContract>;
-
-function createMockIpcRouter() {
-  let capturedHandlers: CapturedHandlers | null = null;
-  return {
-    register: vi.fn((_contract: unknown, handlers: CapturedHandlers) => {
-      capturedHandlers = handlers;
-    }),
-    getHandlers: () => capturedHandlers!,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe('settings module handlers', () => {
   let directory: string;
@@ -40,11 +26,11 @@ describe('settings module handlers', () => {
     const ipcRouter = createMockIpcRouter();
     settingsModule.register({
       database,
-      ipcRouter: ipcRouter as unknown as Parameters<typeof settingsModule.register>[0]['ipcRouter'],
+      ipcRouter,
       settingsStore,
       storage,
     });
-    return ipcRouter.getHandlers();
+    return registeredHandlers(ipcRouter, settingsContract);
   }
 
   beforeEach(() => {
