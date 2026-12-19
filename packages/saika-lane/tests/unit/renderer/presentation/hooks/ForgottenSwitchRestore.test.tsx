@@ -164,11 +164,14 @@ it.each([false, true])(
       expect(context.getContext().mode.value).toBe(resetFailed ? 'MATCH' : 'SIGHTING');
       expect(useCompetitionStore.getState()).toMatchObject({
         seriesIndex: 2,
-        athleteTargetControl: {
-          selected: resetFailed ? null : 'SIGHTING',
-          effective: resetFailed ? 'MATCH' : 'SIGHTING',
-          matchAllowed: !resetFailed,
-          matchUnavailableReason: resetFailed ? 'SIGHTING_REQUIRED' : null,
+        targetControl: {
+          status: 'loaded',
+          value: {
+            selected: resetFailed ? null : 'SIGHTING',
+            effective: resetFailed ? 'MATCH' : 'SIGHTING',
+            matchAllowed: !resetFailed,
+            matchUnavailableReason: resetFailed ? 'SIGHTING_REQUIRED' : null,
+          },
         },
       });
       expect(useSessionStore.getState().nullifiedExtras).toHaveLength(1);

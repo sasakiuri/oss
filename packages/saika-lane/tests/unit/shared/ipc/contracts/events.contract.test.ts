@@ -4,10 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { eventsContract } from '@/shared/ipc/contracts/events.contract';
 
 describe('eventsContract', () => {
-  it('has 20 events', () => {
+  it('has 21 events', () => {
     const eventKeys = Object.keys(eventsContract.events);
-    expect(eventKeys).toHaveLength(20);
+    expect(eventKeys).toHaveLength(21);
     expect(eventKeys).toContain('competitionStateUnavailable');
+    expect(eventKeys).toContain('shotHistoryRevised');
+  });
+
+  it('requires a session ID and string shot IDs for a history revision', () => {
+    const schema = eventsContract.events.shotHistoryRevised.schema;
+    expect(schema.safeParse({ sessionId: 'session-1', shotIds: ['a', 'b'] }).success).toBe(true);
+    expect(schema.safeParse({ sessionId: 'session-1', shotIds: [1] }).success).toBe(false);
+    expect(schema.safeParse({ shotIds: ['a'] }).success).toBe(false);
   });
 
   it('all events have kind=event', () => {
