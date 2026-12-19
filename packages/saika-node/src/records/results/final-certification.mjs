@@ -12,7 +12,7 @@ import {
   candidateMatchesPublication,
   resultIssueFormats,
 } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { ApiError, requireValue as check, resourceRef, validateRecord } from '../../wire.mjs';
 import { currentAuthorityRecord } from '../authority/authority-records.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
@@ -21,9 +21,6 @@ import { postingForCertification, recordPublicationPosting } from './publication
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { candidateChunks } from './result-renderers.mjs';
 
-function check(condition, code, status = 409) {
-  if (!condition) throw new ApiError(status, code);
-}
 // Historical final receipts omit publicationPurpose. Both issue operations share one immutable publication series.
 function resourceSelection(kind) {
   if (kind === 'notices') return 'publication_postings WHERE workspace=? AND scope=?';
