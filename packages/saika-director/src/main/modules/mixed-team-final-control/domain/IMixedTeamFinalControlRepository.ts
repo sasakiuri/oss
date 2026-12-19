@@ -1,14 +1,15 @@
 import type { MixedTeamFinalDecisionDto } from '@/shared/ipc/contracts';
 
-export interface MixedTeamFinalEntryInput {
+export type MixedTeamFinalEntryInput = {
   id: string;
   decisionId: string;
-  entryType: 'COMMAND_BATCH' | 'VOID';
-  commandResults: MixedTeamFinalDecisionDto['commandAttempts'][number]['laneResults'] | null;
   statement: string;
   officialName: string;
   recordedAt: string;
-}
+} & (
+  | { entryType: 'COMMAND_BATCH'; commandResults: MixedTeamFinalDecisionDto['commandAttempts'][number]['laneResults'] }
+  | { entryType: 'VOID'; commandResults: null }
+);
 
 export interface IMixedTeamFinalControlRepository {
   appendDecision(

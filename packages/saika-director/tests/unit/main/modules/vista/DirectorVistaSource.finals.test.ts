@@ -240,10 +240,14 @@ describe('Director Vista source', () => {
     repository.appendEntry({
       id: randomUUID(),
       decisionId,
-      entryType: outcome === 'DONE' ? 'COMMAND_RESULT' : 'VOID',
-      commandId: outcome === 'DONE' ? randomUUID() : null,
-      commandStatus: outcome === 'DONE' ? 'DONE' : null,
-      statement: outcome === 'DONE' ? 'Lane acknowledged' : 'Decision withdrawn',
+      ...(outcome === 'DONE'
+        ? {
+            entryType: 'COMMAND_RESULT' as const,
+            commandId: randomUUID(),
+            commandStatus: 'DONE' as const,
+            statement: 'Lane acknowledged',
+          }
+        : { entryType: 'VOID' as const, commandId: null, commandStatus: null, statement: 'Decision withdrawn' }),
       officialName: 'Official',
       recordedAt: publishedAt,
     });
