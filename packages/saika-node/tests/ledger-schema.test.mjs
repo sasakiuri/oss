@@ -23,6 +23,7 @@ import { createArchive, restoreArchive } from '../src/records/archive/archive-sn
 import { openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { certificates } from './support/certificates.mjs';
+import { createVersionOneLedger } from './support/version-one-ledger.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const schemaQuery = 'SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name';
@@ -30,23 +31,17 @@ const asText = {
   serializers: [(rows) => rows.map((r) => `${r.type} ${r.name} ON ${r.tbl_name}\n${r.sql}`).join('\n\n')],
 };
 
-function userVersion(file) {
+function read(file, query) {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
-    return db.prepare('PRAGMA user_version').get().user_version;
+    return db.prepare(query).all();
   } finally {
     db.close();
   }
 }
 
-function readSchema(file) {
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    return db.prepare(schemaQuery).all();
-  } finally {
-    db.close();
-  }
-}
+const userVersion = (file) => read(file, 'PRAGMA user_version')[0].user_version;
+const readSchema = (file) => read(file, schemaQuery);
 
 function venueIdentity() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -191,7 +186,11 @@ test('opening a version 1 ledger adds each later column and table with its curre
     ],
     'archived_result_inputs without equivalence': ['ALTER TABLE archived_result_inputs DROP COLUMN equivalence'],
     'venue_transport_status without last_shutdown': ['ALTER TABLE venue_transport_status DROP COLUMN last_shutdown'],
-    'venue_events without venue_ranges': ['DROP TRIGGER extend_venue_ranges', 'DROP TABLE venue_ranges'],
+    'venue_events without venue_ranges': [
+      'DROP TRIGGER extend_venue_ranges',
+      'DROP TABLE venue_ranges',
+      "INSERT INTO venue_events VALUES('venue','epoch',2,'case','1','digest','{}',NULL)",
+    ],
     'case_receipts without local_receipt_sequence': [
       'DROP TRIGGER append_local_receipt_seq',
       'DROP TABLE local_receipt_sequence',
@@ -201,19 +200,30 @@ test('opening a version 1 ledger adds each later column and table with its curre
   };
   for (const [name, statements] of Object.entries(olderLedgers))
     await t.test(name, (st) => {
-      const config = officeConfig(testDirectory(st, 'upgrade'));
-      new NodeStore(config).close();
-      const current = readSchema(config.database);
+      const dir = testDirectory(st, 'upgrade');
+      const config = officeConfig(dir);
+      const fresh = join(dir, 'current.sqlite');
+      new NodeStore({ ...config, database: fresh }).close();
+      const current = readSchema(fresh);
+      createVersionOneLedger(config);
+      const original = readSchema(config.database);
       const db = new DatabaseSync(config.database);
       try {
         for (const statement of statements) db.exec(statement);
-        db.exec('PRAGMA user_version=1');
       } finally {
         db.close();
       }
-      if (statements.length) assert.notDeepEqual(readSchema(config.database), current);
+      assert.equal(userVersion(config.database), 1);
+      if (statements.length) assert.notDeepEqual(readSchema(config.database), original);
       new NodeStore(config).close();
       assert.deepEqual(readSchema(config.database), current);
       assert.equal(userVersion(config.database), ledgerVersion);
+      if (name === 'venue_events without venue_ranges') {
+        const ranges = read(config.database, 'SELECT sender, epoch, first_seq, last_seq FROM venue_ranges');
+        assert.deepEqual(
+          ranges.map((row) => ({ ...row })),
+          [{ sender: 'venue', epoch: 'epoch', first_seq: 2, last_seq: 2 }],
+        );
+      }
     });
 });
