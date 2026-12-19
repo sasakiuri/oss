@@ -35,7 +35,7 @@ export function entryOrder(decision, outbox, effectId) {
   };
 }
 
-export function verifyEntryReport({ order, edition, row, previous, venues }) {
+function verifyEntryReport({ order, edition, row, previous, venues }) {
   const { input } = order;
   const receipt = row.decisionApplication;
   requireValue(
@@ -255,6 +255,89 @@ export function signEntryOrder(store, actor, decision, outbox, effectId) {
   });
 }
 
+function applyIssuedOrder(venues, edition, row, actor) {
+  const order = venues.config.venueRecordKeys.verifyOrder(row.issuedOrder);
+  const { input } = order;
+  const { workspaceId, meetId, scopeId } = edition;
+  requireValue(
+    order.workspaceId === workspaceId && order.meetId === meetId && input.scopeId === scopeId,
+    'ENTRY_ORDER_SCOPE_MISMATCH',
+  );
+  requireAppointment(
+    venues.db,
+    actor,
+    venues.plans.get(scopeId).scope,
+    'RecordDecisionApplication',
+    Date.now(),
+    'TARGET_OWNER_MANDATE_REQUIRED',
+  );
+  const baseline = venues.get(actor, input.submissionId);
+  requireValue(
+    baseline.sourceRevision === order.expectedRevision &&
+      baseline.venueId === input.venueId &&
+      baseline.scopeId === scopeId &&
+      baseline.sourceEpoch === input.sourceEpoch &&
+      isDeepStrictEqual(baseline.resultOwner, input.resultOwner) &&
+      baseline.ruleDependencies.some((dep) => dep.kind === 'RULE' && dep.digest === input.ruleManifestDigest) &&
+      (venues.entryVersion(workspaceId, input.submissionId, input.entryId) ?? null) === input.resultRevisionId,
+    'TARGET_REVISION_STALE',
+  );
+  const ancestry = order.priorDecisions ?? [];
+  const root = ancestry[0]?.decisionId ?? order.decisionId;
+  requireValue(
+    order.decisionRevision === String(ancestry.length + 1) &&
+      new Set([...ancestry.map((prior) => prior.decisionId), order.decisionId]).size === ancestry.length + 1,
+    'ENTRY_ORDER_LINEAGE_INVALID',
+  );
+  const seen = venues.db
+    .prepare(
+      `
+      SELECT instruction FROM venue_entry_applications
+      WHERE workspace=? AND json_extract(instruction,'$.input.entryId')=? AND
+        coalesce(json_extract(instruction,'$.priorDecisions[0].decisionId'),decision)=?
+      ORDER BY coalesce(json_array_length(instruction,'$.priorDecisions'),0) DESC LIMIT 1
+    `,
+    )
+    .get(workspaceId, input.entryId, root);
+  if (seen) {
+    const latest = JSON.parse(seen.instruction);
+    const known = [
+      ...(latest.priorDecisions ?? []),
+      { decisionId: latest.decisionId, proposalDigest: latest.proposalDigest },
+    ];
+    const supplied = [...ancestry, { decisionId: order.decisionId, proposalDigest: order.proposalDigest }];
+    requireValue(isDeepStrictEqual(supplied.slice(0, known.length), known), 'ENTRY_ORDER_SUPERSEDED');
+  }
+  const key = [workspaceId, order.decisionId, input.effectId];
+  const last = venues.db
+    .prepare(
+      'SELECT receipt,instruction,version,submission,CAST(revision AS TEXT) AS applicationRevision FROM venue_entry_applications WHERE workspace=? AND decision=? AND effect=? ORDER BY revision DESC LIMIT 1',
+    )
+    .get(...key);
+  const receipt = row.decisionApplication;
+  requireValue(!last || isDeepStrictEqual(JSON.parse(last.instruction), row.issuedOrder), 'ENTRY_ORDER_CONFLICT');
+  const lastReceipt = last && JSON.parse(last.receipt);
+  const previous = last && {
+    receipt: lastReceipt,
+    revision: last.applicationRevision,
+    status: lastReceipt.status,
+    resultRevisionId: last.version,
+    submissionId: last.submission,
+  };
+  if (verifyEntryReport({ order, edition, row, previous, venues })) {
+    venues.db
+      .prepare('INSERT INTO venue_entry_applications VALUES(?,?,?,?,?,?,?,?)')
+      .run(
+        ...key,
+        BigInt(receipt.applicationRevision),
+        edition.submissionId,
+        row.resultRevisionId,
+        JSON.stringify(receipt),
+        JSON.stringify(row.issuedOrder),
+      );
+  }
+}
+
 /** @param {DeliberationStore} store */
 export function recordEntryApplications(store, edition, entries, actor) {
   for (const row of entries.values()) {
@@ -263,7 +346,7 @@ export function recordEntryApplications(store, edition, entries, actor) {
     if (!receipt) continue;
     const w = edition.workspaceId;
     if (row.issuedOrder && store.venueResults.config.venueRecordKeys?.isLocal(edition.resultOwner)) {
-      store.venueResults.applyIssuedOrder(edition, row, actor);
+      applyIssuedOrder(store.venueResults, edition, row, actor);
       continue;
     }
     const { caseId, decision, outbox, status } = entryContext(store, actor, receipt.decisionId, row.entryId);
