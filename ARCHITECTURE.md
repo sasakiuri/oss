@@ -214,7 +214,10 @@ what differs between screens: when a read clears the shown error and how a failu
 reads, polls that pause while a command runs, reads that wait until their view is
 open, background refreshes, and command answers stored as the newest response.
 A command can replace a single case with a functional update through `setNewest`
-and invalidate reads started before the update. The participant and assignment
+and invalidate reads started before the update. Equipment selections made during
+the initial read also fetch a fresh list to include the other athletes. The
+competition control screen reports errors only for current MQTT snapshot queries
+and keeps the last known state on a failed refresh. The participant and assignment
 editors share `useEditorSaveState`. They keep local edits across refreshes and
 mark a draft as saved only if it still matches the submitted revision. The
 Range Incident Report workspace, which keeps the previous event's reports until the
