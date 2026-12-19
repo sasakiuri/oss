@@ -1,4 +1,7 @@
+import { defineBuiltInRulePack } from '../BuiltInRulePack';
 import { defineRulePack, type RulePack, type RuleSeries } from '../RulePack';
+import type { ScoringGaugeProfileId } from '../ScoringGaugeProfile';
+import type { TargetDiscipline, TargetScoringProfileId } from '../TargetScoringProfile';
 
 import {
   ISSF_2026_AUTHORITY,
@@ -14,14 +17,14 @@ import { buildIssfGeneralQualificationMalfunction } from './qualificationMalfunc
 export function outdoorQualification(input: {
   eventCode: string;
   displayName: string;
-  discipline: string;
-  scoringProfileId: string;
-  scoringGaugeProfileId: string;
+  discipline: TargetDiscipline;
+  scoringProfileId: TargetScoringProfileId;
+  scoringGaugeProfileId: ScoringGaugeProfileId;
   matchSeconds: number;
   series: readonly RuleSeries[];
   ruleReferences: readonly string[];
 }): RulePack {
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: `ISSF:2026:${input.eventCode}:QUALIFICATION`,
     eventCode: input.eventCode,

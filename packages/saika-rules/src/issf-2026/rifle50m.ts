@@ -1,3 +1,4 @@
+import { defineBuiltInRulePack } from '../BuiltInRulePack';
 import { defineRulePack, type RuleStage, type FinalRankingCheckpoint, type RulePack } from '../RulePack';
 
 import {
@@ -26,7 +27,7 @@ function threePositionsQualification(input: {
   displayName: string;
   matchSeconds: number;
 }): RulePack {
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: input.id,
     eventCode: input.eventCode,
@@ -84,7 +85,7 @@ export const ISSF_2026_R3P60_ELIMINATION: RulePack = defineRulePack({
   },
 });
 
-export const ISSF_2026_RPR60: RulePack = defineRulePack({
+export const ISSF_2026_RPR60: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:RPR60:QUALIFICATION',
   eventCode: 'RPR60',
@@ -217,7 +218,7 @@ const threePositionFinalCheckpoints = [
   { afterMatchShot: 35, rank: 2 },
 ] as const satisfies readonly FinalRankingCheckpoint[];
 
-export const ISSF_2026_R3P_FINAL: RulePack = defineRulePack({
+export const ISSF_2026_R3P_FINAL: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:R3P35:FINAL',
   eventCode: 'R3P_FINAL',

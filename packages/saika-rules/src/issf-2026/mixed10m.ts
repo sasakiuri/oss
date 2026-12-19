@@ -1,6 +1,7 @@
-import { defineRulePack, type RulePack } from '../RulePack';
+import { defineBuiltInRulePack } from '../BuiltInRulePack';
+import { type RulePack } from '../RulePack';
 
-import { ISSF_2026_AUTHORITY, PUBLICATION } from './common';
+import { type AirDiscipline, ISSF_2026_AUTHORITY, PUBLICATION } from './common';
 import { ISSF_2026_FINAL_EST_COMPLAINTS } from './estComplaint';
 import { buildIssf10mFinalCommandScript } from './finalCommandScript';
 import { buildIssfGeneralQualificationMalfunction } from './qualificationMalfunction';
@@ -99,11 +100,11 @@ const mixedQualificationFiringWindowReview = {
 
 function mixedQualification(
   eventCode: 'ARMIX30' | 'APMIX30',
-  discipline: string,
+  discipline: AirDiscipline,
   displayName: string,
   scoringMode: 'RING' | 'DECIMAL',
 ): RulePack {
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: `ISSF:2026:${eventCode}:QUALIFICATION`,
     eventCode,
@@ -145,9 +146,13 @@ function mixedQualification(
   });
 }
 
-function mixedFinal(eventCode: 'ARMIX_FINAL' | 'APMIX_FINAL', discipline: string, displayName: string): RulePack {
+function mixedFinal(
+  eventCode: 'ARMIX_FINAL' | 'APMIX_FINAL',
+  discipline: AirDiscipline,
+  displayName: string,
+): RulePack {
   const rifle = discipline === 'AIR_RIFLE_10M';
-  return defineRulePack({
+  return defineBuiltInRulePack({
     schemaVersion: 1,
     id: `ISSF:2026:${eventCode}:FINAL`,
     eventCode,
