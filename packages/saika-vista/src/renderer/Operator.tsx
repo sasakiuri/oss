@@ -39,7 +39,9 @@ export function Operator() {
     () => window.vista.getState(),
     3000,
     setState,
-    (cause) => setError(cause instanceof Error ? cause.message : 'Unable to load Vista state.'),
+    (cause, latest) => {
+      if (latest) setError(cause instanceof Error ? cause.message : 'Unable to load Vista state.');
+    },
   );
   const run: Run = async (command) => {
     setBusy(true);
