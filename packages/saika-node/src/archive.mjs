@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The offline archive tool (README, "Back up and restore"). Each command is one row of `commands`: its usage, the
 // positional arguments and options it takes, and what it runs. A check of a verified archive is a reader module
 // in records/archive plus one `report` row. The snapshot library is records/archive/archive-snapshot.mjs.
@@ -47,14 +48,31 @@ const digest = (value) => validateRecord('Digest', value);
 // The fields each command prints before its report. They differ between commands as issued; a uniform envelope
 // would change the operator's output.
 const archived = (manifest) => ({ archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256 });
+/** @param {{state:string}} report */
 const selectionNeedsReview = (report) =>
   !['CONSISTENT_WITH_ISSUED_RANKS', 'CONSISTENT_WITH_FILED_RULING'].includes(report.state);
+
+/**
+ * @typedef {Parameters<import('./records/archive/archive-snapshot.mjs').Reader<unknown>>} Snapshot
+ * @typedef {{sha256?:string,'check-current'?:boolean,'selection-register'?:string}} CheckOptions
+ * @typedef {{archivedAt:string,archiveSha256?:string}} ArchiveHeader
+ * @typedef {boolean|number} Review
+ */
 
 /**
  * A check that runs one reader on a verified archive, the command's first positional argument, pinned by
  * `--sha256` when given. `input` validates the other positional arguments and reads local files, in order, before
  * the archive is opened; `read(db, identity, input)` reports on the snapshot. The output is `envelope(manifest)`
  * followed by the report, with exit code 2 when `review(report)` holds.
+ * @template Input,Result
+ * @param {object} spec
+ * @param {string} spec.usage
+ * @param {number} spec.positionals
+ * @param {(args:string[],values:CheckOptions)=>boolean} [spec.accepts]
+ * @param {(args:string[],values:CheckOptions)=>Input} spec.input
+ * @param {(db:Snapshot[0],identity:Snapshot[1],input:Awaited<Input>)=>Result} spec.read
+ * @param {(manifest:{createdAt:string,file:{sha256:string}})=>ArchiveHeader} [spec.envelope]
+ * @param {(report:Result)=>Review} [spec.review]
  */
 function report({ usage, positionals, accepts, input, read, envelope = archived, review }) {
   return {
@@ -76,6 +94,28 @@ async function loadRecords(files) {
   for (const file of files) records.push(parseWireJson(await readLocalRecord(file)));
   return records;
 }
+
+/**
+ * @param {string[]} args
+ * @param {CheckOptions} values
+ * @returns {Promise<{list:Buffer,teamPapers:Buffer[],register:Buffer|undefined}>}
+ */
+const rankingPapers = async ([list, ...teams], values) => ({
+  list: await readLocalRecord(list),
+  teamPapers: await Promise.all(teams.map((file) => readLocalRecord(file))),
+  register:
+    values['selection-register'] === undefined ? undefined : await readLocalRecord(values['selection-register']),
+});
+
+/**
+ * @param {string[]} args
+ * @param {CheckOptions} values
+ * @returns {Promise<{list:Buffer,current:boolean|undefined}>}
+ */
+const selectionList = async ([list], values) => ({
+  list: await readLocalRecord(list),
+  current: values['check-current'],
+});
 
 // In usage order. `positionals` counts the positional arguments after the command name; `options` lists which of
 // --sha256, --decision and --receipt the command reads (any other of them prints the usage), and `accepts` adds
@@ -219,12 +259,7 @@ const commands = {
     usage:
       'compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST]',
     positionals: 4,
-    input: async ([list, ...teams], values) => ({
-      list: await readLocalRecord(list),
-      teamPapers: await Promise.all(teams.map((file) => readLocalRecord(file))),
-      register:
-        values['selection-register'] === undefined ? undefined : await readLocalRecord(values['selection-register']),
-    }),
+    input: rankingPapers,
     read: (db, identity, { list, teamPapers, register }) =>
       compareArchivedRankingPapers(db, identity, list, teamPapers, register),
     review: selectionNeedsReview,
@@ -239,7 +274,7 @@ const commands = {
   'check-selection': report({
     usage: 'check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current]',
     positionals: 2,
-    input: async ([list], values) => ({ list: await readLocalRecord(list), current: values['check-current'] }),
+    input: selectionList,
     read: (db, identity, { list, current }) => checkArchivedSelection(db, identity, list, current),
     review: selectionNeedsReview,
   }),
@@ -382,13 +417,19 @@ const usage =
 
 const storageSourceRequired = '--compare-storage-with requires verify and a source ledger path';
 
+/** @satisfies {import('node:util').ParseArgsOptionDescriptor} */
 const text = { type: 'string' };
+/** @satisfies {import('node:util').ParseArgsOptionDescriptor} */
 const flag = { type: 'boolean' };
+/** @satisfies {import('node:util').ParseArgsOptionDescriptor} */
 const files = { type: 'string', multiple: true, default: [] };
 const commonOptions = { sha256: text, decision: files, receipt: files };
 
 // Dedicated options are checked in this order before the command line itself.
 // An owner's check runs immediately after its command restriction.
+/**
+ * @type {{options:import('node:util').ParseArgsConfig['options'],commands:(keyof typeof commands)[],message:string,check?:(values:{'compare-storage-with'?:string,'protocol-sha256'?:string})=>void}[]}
+ */
 const optionOwners = [
   {
     options: { 'protocol-sha256': text },
@@ -495,7 +536,7 @@ function fits(command, args, values) {
  * prints and whether it needs review (exit code 2); a refusal throws, and an error with a `report` (a failed
  * `protect`) also prints that report.
  * @param {string[]} argv
- * @returns {Promise<{ result: any, review?: boolean }>}
+ * @returns {Promise<{ result: any, review?: Review }>}
  */
 export async function archiveCommand(argv) {
   const {
@@ -508,7 +549,7 @@ export async function archiveCommand(argv) {
   });
   for (const owner of optionOwners) {
     if (!Object.keys(owner.options).some((key) => specified(values, key))) continue;
-    if (!owner.commands.includes(name)) throw new Error(owner.message);
+    if (!owner.commands.some((commandName) => commandName === name)) throw new Error(owner.message);
     owner.check?.(values);
   }
   const command = Object.hasOwn(commands, name) ? commands[name] : null;
