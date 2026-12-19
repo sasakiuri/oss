@@ -102,6 +102,7 @@ test('an external-only case keeps its receipt, custody, notice and outstanding w
   assert.throws(() => e.freeze(), { code: 'JURISDICTION_MISMATCH' });
   e.refer();
   assert.equal(e.read().lifecycle, 'REFERRED');
+  assert.throws(() => e.route(), { code: 'CASE_REFERRED' });
   assert.equal(actions().canCloseHandover, true);
   assert.equal(actions().canCloseAfterReferral, true);
   const x = e.closing();
@@ -214,6 +215,7 @@ test('venue markers catch up missed procedural revisions and roll back with a fa
   e.db.exec("CREATE TRIGGER refuse_marker BEFORE INSERT ON venue_events BEGIN SELECT RAISE(ABORT,'storage full'); END");
   assert.throws(() => e.act('CloseProcedureCase', close), /storage full/);
   assert.equal(e.read().lifecycle, 'REFERRED');
+  assert.throws(() => e.route(), { code: 'CASE_REFERRED' });
   assert.equal(venue.frontier(self), 3n);
   e.db.exec('DROP TRIGGER refuse_marker');
   e.act('CloseProcedureCase', close);
