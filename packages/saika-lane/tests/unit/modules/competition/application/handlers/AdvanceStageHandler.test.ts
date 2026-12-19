@@ -27,6 +27,15 @@ describe('createAdvanceStageHandler', () => {
     };
   });
 
+  it('rejects advancement during an active series without rotating or saving the session', async () => {
+    const state = buildCompetitionState().startStage();
+    vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(state);
+    const handler = createAdvanceStageHandler(mockCompetitionRepo, mockSessionLifecycle, mockEventBus);
+    await expect(handler({ competitionId: state.id })).rejects.toMatchObject({ code: 'SERIES_NOT_COMPLETE' });
+    expect(mockSessionLifecycle.rotateSession).not.toHaveBeenCalled();
+    expect(mockCompetitionRepo.save).not.toHaveBeenCalled();
+    expect(mockEventBus.emit).not.toHaveBeenCalled();
+  });
   it('should advance from SERIES_COMPLETE to the next stage', async () => {
     let state = buildCompetitionState();
     state = state.startStage().expireTimer(); // SERIES_COMPLETE
