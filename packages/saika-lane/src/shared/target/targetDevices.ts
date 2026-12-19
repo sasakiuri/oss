@@ -24,7 +24,7 @@ export type TargetAdapterId = 'MT201' | 'BPT216' | 'DISAG_RED_DOT';
  * when it names both the protocol that delimits its records and the adapter
  * that converts them; otherwise it is a definition only.
  */
-export interface DeviceDefinition {
+export type DeviceDefinition = {
   readonly id: string;
   readonly aliases?: readonly string[];
   readonly manufacturer: TargetManufacturer;
@@ -32,13 +32,12 @@ export interface DeviceDefinition {
   readonly displayName: string;
   readonly serialConfig: SerialConfig;
   readonly supportedDisciplines: readonly Discipline[];
-  /** The protocol session that opens the port and delimits this device's records. */
-  readonly protocol?: TargetProtocolId;
-  /** The adapter that converts this device's records, under its id and aliases. */
-  readonly adapter?: TargetAdapterId;
   /** The renderer plays the impact sound as soon as a shot frame is decoded. */
   readonly immediateShotFeedback?: true;
-}
+} & (
+  | { readonly protocol: TargetProtocolId; readonly adapter: TargetAdapterId }
+  | { readonly protocol?: never; readonly adapter?: never }
+);
 
 export const DEVICE_DEFINITIONS: readonly DeviceDefinition[] = [
   {
