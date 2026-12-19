@@ -4,7 +4,6 @@ import { championshipContract } from '@/shared/ipc/contracts';
 import { ChampionshipService } from './application/ChampionshipService';
 import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from './application/championshipQueries';
 import { SqliteChampionshipRepository } from './infra/SqliteChampionshipRepository';
-import { SqliteEventResultPresence } from './infra/SqliteEventResultPresence';
 
 import { ParticipantRosterImportService } from './application/ParticipantRosterImportService';
 import { SqliteParticipantRosterRepository } from './infra/SqliteParticipantRosterRepository';
@@ -17,6 +16,7 @@ export const championshipModule = defineModule({
     'ipcRouter',
     'competitionTypeRegistry',
     'eventRepository',
+    'eventResultRows',
     'participantRepository',
     'firingPointAssignmentRepository',
   ],
@@ -38,7 +38,7 @@ export const championshipModule = defineModule({
       participants: participantRepository,
       assignments: firingPointAssignmentRepository,
       competitionTypes: competitionTypeRegistry,
-      results: new SqliteEventResultPresence(database),
+      results: ctx.eventResultRows,
     });
 
     // Cross-module queries (board, results and other modules)

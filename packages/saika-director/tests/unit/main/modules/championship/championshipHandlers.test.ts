@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { GetEventByIdToken } from '@/main/modules/championship/application/championshipQueries';
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import { championshipModule } from '@/main/modules/championship/championship.module';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
@@ -73,6 +74,7 @@ describe('championship module handlers on a migrated database', () => {
       },
     } as unknown as QueryBus;
     championshipModule.register({
+      eventResultRows: createResultStorage(database).eventResultRows,
       database,
       queryBus,
       ipcRouter,

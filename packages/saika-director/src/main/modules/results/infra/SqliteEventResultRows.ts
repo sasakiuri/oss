@@ -19,11 +19,15 @@ export class SqliteEventResultRows implements IEventResultRows {
   ) {}
 
   scopes(eventId: string): ResultScope[] {
+    const rows = this.db
+      .prepare(
+        `SELECT EXISTS(SELECT 1 FROM results WHERE event_id = @eventId) AS qualification,
+EXISTS(SELECT 1 FROM final_results WHERE event_id = @eventId) AS final`,
+      )
+      .get({ eventId }) as { qualification: number; final: number };
     const scopes: ResultScope[] = [];
-    if (this.hasRows('results', eventId)) scopes.push('QUALIFICATION');
-    if (this.hasRows('final_results', eventId) || this.teams.hasResults(eventId)) {
-      scopes.push('FINAL');
-    }
+    if (rows.qualification) scopes.push('QUALIFICATION');
+    if (rows.final || this.teams.hasResults(eventId)) scopes.push('FINAL');
     return scopes;
   }
 
@@ -94,9 +98,5 @@ export class SqliteEventResultRows implements IEventResultRows {
       }
     }
     return rows;
-  }
-
-  private hasRows(table: 'results' | 'final_results', eventId: string): boolean {
-    return Boolean(this.db.prepare(`SELECT 1 FROM ${table} WHERE event_id = ? LIMIT 1`).get(eventId));
   }
 }

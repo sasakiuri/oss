@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3';
 
 import type {
   CompetitionEvidenceSection,
-  CompetitionEvidenceSummary,
   EvidenceRecord,
   EvidenceScalar,
   ICompetitionEvidenceSource,
@@ -16,12 +15,6 @@ export class SqliteCompetitionEvidenceSource implements ICompetitionEvidenceSour
     private readonly db: Database.Database,
     private readonly queries: readonly EvidenceSectionQuery[] = evidenceSectionQueries,
   ) {}
-
-  getChampionship(championshipId: string): CompetitionEvidenceSummary | null {
-    const row = this.db.prepare('SELECT id, name, date, venue FROM championships WHERE id = ?').get(championshipId) as
-      CompetitionEvidenceSummary | undefined;
-    return row ?? null;
-  }
 
   collect(championshipId: string): readonly CompetitionEvidenceSection[] {
     return this.queries.map((query) => {

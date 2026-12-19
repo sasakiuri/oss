@@ -18,12 +18,13 @@ type EvidenceServicesDependencies = { userDataPath: string; appVersion: string; 
   ServiceRegistry,
   'database'
 > &
-  Pick<CompetitionServices, 'targetExaminationRepository'>;
+  Pick<CompetitionServices, 'championshipRecordReader' | 'targetExaminationRepository'>;
 
 /** Composes evidence services from explicit dependencies. */
 export function createEvidenceServices({
   userDataPath,
   database,
+  championshipRecordReader,
   targetExaminationRepository,
   appVersion,
   dbPath,
@@ -38,6 +39,7 @@ export function createEvidenceServices({
   );
   const archiveFileGateway = new ElectronArchiveFileGateway();
   const operationalArchiveService = new OperationalArchiveService(
+    championshipRecordReader,
     new SqliteCompetitionEvidenceSource(database),
     new CompetitionEvidenceBundleBuilder(appVersion),
     archiveFileGateway,

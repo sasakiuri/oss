@@ -1,3 +1,4 @@
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { createHash } from 'node:crypto';
 
 import type Database from 'better-sqlite3';
@@ -81,11 +82,12 @@ describe('CompetitionEvidenceBundleBuilder', () => {
       format: 'JSON',
       records: [{ key: '001', totalScore: 630.1 }],
     });
+    const records = new SqliteChampionshipRecordReader(database);
     const source = new SqliteCompetitionEvidenceSource(database);
     const builder = new CompetitionEvidenceBundleBuilder('0.3.0', {
       now: () => new Date('2026-09-02T06:00:00.000Z'),
     });
-    const build = () => builder.build(source.getChampionship(championshipId)!, source.collect(championshipId));
+    const build = () => builder.build(records.championship(championshipId)!, source.collect(championshipId));
     const first = build();
     const second = build();
 
