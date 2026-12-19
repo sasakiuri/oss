@@ -48,6 +48,33 @@ describe('CQRS buses', () => {
     await expect(bus.execute(token, 1)).resolves.toBe('first 1');
   });
 
+  it('dispatches by name and unwinds middleware in registration order', async () => {
+    const bus = new QueryBus();
+    const events: string[] = [];
+    for (const label of ['first', 'second']) {
+      bus.use({
+        async execute(name, _input, next) {
+          events.push(label + ' ' + name);
+          const answer = await next();
+          events.push(label + ' done');
+          return answer;
+        },
+      });
+    }
+    bus.register(defineQuery<number, number>('Read'), async (value) => {
+      events.push('read');
+      return value + 1;
+    });
+    await expect(bus.execute(defineQuery<number, number>('Read'), 1)).resolves.toBe(2);
+    expect(events).toEqual(['first Read', 'second Read', 'read', 'second done', 'first done']);
+    await expect(bus.execute(defineQuery<void, void>('Missing'), undefined)).rejects.toThrow(
+      'No handler registered for query: Missing',
+    );
+    await expect(new CommandBus().execute(defineCommand<void>('Missing'), undefined)).rejects.toThrow(
+      'No handler registered for command: Missing',
+    );
+  });
+
   it('allows a command and a query to share a name', async () => {
     const commands = new CommandBus();
     const queries = new QueryBus();
