@@ -76,7 +76,7 @@ export class FinalControlService {
       throw new Error(`This checkpoint requires ${assessment.resolutionRequirement}`);
     }
     if (assessment.status === 'TIE') {
-      if (input.resolution === 'CLEAR_LOWEST')
+      if (input.resolution !== 'SHOOT_OFF' && input.resolution !== 'JURY_DECISION')
         throw new Error('A tied checkpoint requires a shoot-off or Jury decision');
       if (!resolutionStatement) throw new Error('A tied checkpoint requires a resolution statement');
     }

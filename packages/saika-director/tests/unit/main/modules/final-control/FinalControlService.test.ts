@@ -90,6 +90,27 @@ describe('FinalControlService', () => {
     ).toThrow('cannot be voided');
   });
 
+  it.each(['COUNTBACK', 'FINAL_START_NUMBER'] as const)(
+    'rejects %s with a statement on an unresolved tie',
+    (resolution) => {
+      const { service, repository } = createService();
+      const tied = lanes.map((lane, index) => ({ ...lane, totalScoreX10: index < 2 ? 1000 : lane.totalScoreX10 }));
+      expect(() =>
+        service.recordDecision({
+          competitionId,
+          competitionTypeId: 'AR60_FINAL',
+          participantCount: 8,
+          lanes: tied,
+          selectedLaneId: tied[0]!.laneId,
+          resolution,
+          resolutionStatement: 'Checked by Jury',
+          officialName: 'Jury A',
+        }),
+      ).toThrow('requires a shoot-off or Jury decision');
+      expect(repository.decisions).toEqual([]);
+    },
+  );
+
   it('rejects a tied checkpoint without a shoot-off or Jury statement', () => {
     const { service } = createService();
     const tied = lanes.map((lane, index) => ({ ...lane, totalScoreX10: index < 2 ? 1000 : lane.totalScoreX10 }));
