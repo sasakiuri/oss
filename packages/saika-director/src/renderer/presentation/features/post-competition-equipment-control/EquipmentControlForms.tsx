@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { equipmentControlRefusals } from '@/shared/equipmentControlStatus';
 
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import type {
@@ -212,7 +213,7 @@ export function TestForm({ check, disabled, onSubmit }: CheckActionProps<'record
   const [supervisor, setSupervisor] = useState('');
   const [statement, setStatement] = useState('Test performed using the approved Equipment Control procedure');
   const items = parseListItems(testedItems);
-  const nonReportAllowed = check.status === 'NOTIFIED';
+  const nonReportAllowed = !equipmentControlRefusals(check.status).nonReport;
 
   const submit = async () => {
     const payload: RecordEquipmentControlTestPayload = {
@@ -238,7 +239,7 @@ export function TestForm({ check, disabled, onSubmit }: CheckActionProps<'record
     (!clothingOrTaping || sameGenderJudge);
 
   return (
-    <ActionBox title={check.status === 'NOTIFIED' ? '2. Record test or non-report' : 'Record test'}>
+    <ActionBox title={nonReportAllowed ? '2. Record test or non-report' : 'Record test'}>
       <Field label="Outcome">
         <select className={inputClass} value={outcome} onChange={(event) => setOutcome(event.target.value as Outcome)}>
           <option value="PASSED">Passed</option>

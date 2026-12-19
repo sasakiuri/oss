@@ -1,4 +1,4 @@
-import { isConfirmedFailure } from '@/shared/equipmentControlStatus';
+import { isConfirmedFailure, equipmentControlRefusals } from '@/shared/equipmentControlStatus';
 import type {
   ConfirmEquipmentControlFailurePayload,
   IssueEquipmentControlNoticePayload,
@@ -67,9 +67,7 @@ export class PostCompetitionEquipmentControlService {
   }
 
   issueNotice(input: IssueEquipmentControlNoticePayload): PostCompetitionEquipmentCheckDto {
-    const { check, entries } = this.requireOpenCheck(input.checkId);
-    if (entries.some((entry) => entry.type === 'NOTICE_ISSUED')) throw new Error('Written notice is already recorded');
-    if (entries.some((entry) => entry.type === 'TEST_RECORDED')) throw new Error('A test result is already recorded');
+    const { check } = this.requireAction(input.checkId, 'notice');
     this.repository.appendEntry(
       createEquipmentControlEntry({
         type: 'NOTICE_ISSUED',
@@ -86,11 +84,7 @@ export class PostCompetitionEquipmentControlService {
   }
 
   recordTest(input: RecordEquipmentControlTestPayload): PostCompetitionEquipmentCheckDto {
-    const { check, entries } = this.requireOpenCheck(input.checkId);
-    if (entries.some((entry) => entry.type === 'TEST_RECORDED')) throw new Error('A test result is already recorded');
-    if (input.outcome === 'DID_NOT_REPORT' && !entries.some((entry) => entry.type === 'NOTICE_ISSUED')) {
-      throw new Error('Failure to report requires a recorded written notice');
-    }
+    const { check } = this.requireAction(input.checkId, input.outcome === 'DID_NOT_REPORT' ? 'nonReport' : 'test');
     this.repository.appendEntry(
       createEquipmentControlEntry({
         type: 'TEST_RECORDED',
@@ -111,10 +105,8 @@ export class PostCompetitionEquipmentControlService {
   }
 
   confirmFailure(input: ConfirmEquipmentControlFailurePayload): PostCompetitionEquipmentCheckDto {
-    const { check, entries } = this.requireOpenCheck(input.checkId);
-    const result = entries.find((entry) => entry.type === 'TEST_RECORDED');
-    if (!result || result.outcome === 'PASSED') throw new Error('Only a failed or non-report result can be confirmed');
-    if (entries.some((entry) => entry.type === 'FAILURE_CONFIRMED')) throw new Error('Failure is already confirmed');
+    const { check, entries } = this.requireAction(input.checkId, 'confirm');
+    const result = entries.find((entry) => entry.type === 'TEST_RECORDED')!;
     this.repository.appendEntry(
       createEquipmentControlEntry({
         type: 'FAILURE_CONFIRMED',
@@ -133,10 +125,7 @@ export class PostCompetitionEquipmentControlService {
   }
 
   voidCheck(input: VoidEquipmentControlCheckPayload): PostCompetitionEquipmentCheckDto {
-    const { check, entries } = this.requireOpenCheck(input.checkId);
-    if (entries.some((entry) => entry.type === 'FAILURE_CONFIRMED')) {
-      throw new Error('A confirmed failure cannot be voided; record any appeal in the separate appeal workflow');
-    }
+    const { check } = this.requireAction(input.checkId, 'voidCheck');
     this.repository.appendEntry(
       createEquipmentControlEntry({
         type: 'CHECK_VOIDED',
@@ -150,14 +139,18 @@ export class PostCompetitionEquipmentControlService {
     return this.project(check, this.entriesFor(check.id));
   }
 
-  private requireOpenCheck(checkId: string): {
+  private requireAction(
+    checkId: string,
+    action: keyof ReturnType<typeof equipmentControlRefusals>,
+  ): {
     check: PostCompetitionEquipmentCheck;
     entries: EquipmentControlEntry[];
   } {
     const check = this.repository.findById(checkId);
     if (!check) throw new Error(`Post-competition equipment check ${checkId} not found`);
     const entries = this.entriesFor(check.id);
-    if (equipmentControlCheckStatus(entries) === 'VOIDED') throw new Error('The equipment check is voided');
+    const refusal = equipmentControlRefusals(equipmentControlCheckStatus(entries), entries)[action];
+    if (refusal) throw new Error(refusal);
     return { check, entries };
   }
 

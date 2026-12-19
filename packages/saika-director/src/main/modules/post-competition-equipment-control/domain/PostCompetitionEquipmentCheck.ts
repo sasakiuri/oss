@@ -2,6 +2,7 @@ import { equipmentTestIssues } from '@/shared/equipmentControlStatus';
 import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
+  type PostCompetitionEquipmentCheckDto,
   EQUIPMENT_CONTROL_SELECTION_BASES,
   EQUIPMENT_CONTROL_OUTCOMES,
 } from '@/shared/ipc/contracts/postCompetitionEquipmentControl.contract';
@@ -218,15 +219,7 @@ export function createEquipmentControlEntry(
   }
 }
 
-export type EquipmentControlCheckStatus =
-  | 'SELECTED'
-  | 'NOTIFIED'
-  | 'PASSED'
-  | 'FAILED_PENDING_CONFIRMATION'
-  | 'FAILED_CONFIRMED'
-  | 'DID_NOT_REPORT_PENDING_CONFIRMATION'
-  | 'DID_NOT_REPORT_CONFIRMED'
-  | 'VOIDED';
+export type EquipmentControlCheckStatus = PostCompetitionEquipmentCheckDto['status'];
 
 export function equipmentControlCheckStatus(entries: readonly EquipmentControlEntry[]): EquipmentControlCheckStatus {
   if (entries.some((entry) => entry.type === 'CHECK_VOIDED')) return 'VOIDED';
