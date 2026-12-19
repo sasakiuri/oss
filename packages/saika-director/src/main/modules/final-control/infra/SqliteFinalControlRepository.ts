@@ -80,7 +80,7 @@ export class SqliteFinalControlRepository implements IFinalControlRepository {
       decisions.map((decision) => decision.id),
       (placeholders) =>
         `SELECT id, decision_id AS decisionId, entry_type AS entryType,
-                command_id AS commandId, command_status AS commandStatus, statement, 
+                command_id AS commandId, command_status AS commandStatus, statement,
                 official_name AS officialName, recorded_at AS recordedAt
            FROM final_control_entries WHERE decision_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
       (entry: FinalControlEntryInput) => entry.decisionId,
