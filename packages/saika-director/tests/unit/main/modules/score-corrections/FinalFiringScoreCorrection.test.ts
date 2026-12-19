@@ -143,7 +143,7 @@ describe('Final firing evidence to Jury score correction', () => {
             evidenceReference: 'run / ' + shot.observationId,
           })),
         };
-        expect(cases.list(basis)).toEqual([]);
+        expect(cases.load(basis).options).toEqual([]);
         entries.push(
           FinalRecoveryEntry.create({
             caseId: value.id,
@@ -152,8 +152,8 @@ describe('Final firing evidence to Jury score correction', () => {
             officialName: 'Jury',
           }),
         );
-        expect(cases.list({ ...basis, participantId: 'other' })).toEqual([]);
-        expect(cases.list({ ...basis, resultScope: 'QUALIFICATION' })).toEqual([]);
+        expect(cases.load({ ...basis, participantId: 'other' }).options).toEqual([]);
+        expect(cases.load({ ...basis, resultScope: 'QUALIFICATION' }).options).toEqual([]);
         expect(() => service.preview({ ...request, changes: request.changes.slice(1) })).toThrow(/every authorized/);
         expect(() =>
           service.preview({

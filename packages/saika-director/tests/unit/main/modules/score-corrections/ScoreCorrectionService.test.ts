@@ -7,7 +7,7 @@ import { SqliteTargetExaminationRepository } from '@/main/modules/target-examina
 import { CompositeScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/CompositeScoreCorrectionCaseSource';
 import { ExaminationScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/StoredScoreCorrectionSources';
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ScoreCorrectionBasis } from '@/main/modules/results';
 import { ScoreCorrectionService } from '@/main/modules/score-corrections';
@@ -51,11 +51,13 @@ function fixture(scoring: 'RING' | 'DECIMAL' | 'HIT_MISS' = 'RING') {
     repository,
     { resolve: () => ({ basis, scoring }) },
     {
-      list: () => [],
-      revision: (caseId, decisionId) => {
-        if (caseId !== 'case' || decisionId !== 'decision') throw new Error('Jury decision not linked');
-        return caseRevision;
-      },
+      load: () => ({
+        options: [],
+        select: (caseId, decisionId) => {
+          if (caseId !== 'case' || decisionId !== 'decision') throw new Error('Jury decision not linked');
+          return { revision: () => caseRevision };
+        },
+      }),
     },
     () => new Date('2026-09-07T00:00:00Z'),
   );
@@ -255,7 +257,9 @@ it('uses the latest decision and ordered evidence once per linked examination, r
   expect(service.workspace(request).cases).toEqual([
     { id: caseId, summary: examination.summary, decisionId: decision.id, decision: decision.statement },
   ]);
+  const read = vi.spyOn(repository, 'findEntriesByCaseIds');
   expect(service.preview(request).caseRevision).toBe(sha256Json({ case: examination, decision, evidence }));
+  expect(read).toHaveBeenCalledExactlyOnceWith([caseId]);
   expect(() => service.preview({ ...request, decisionId: former.id })).toThrow('Select one current Jury decision');
   const ambiguous = new ScoreCorrectionService(
     f.repository,
