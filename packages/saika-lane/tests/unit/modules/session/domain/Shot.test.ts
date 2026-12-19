@@ -107,6 +107,57 @@ describe('Shot entity', () => {
     });
   });
 
+  describe.each(['create', 'reconstruct'] as const)('Shot.%s', (factory) => {
+    const input = {
+      id: 'original',
+      impactPoint: null,
+      score: new Score(99),
+      mode: Mode.match(),
+      timestamp: new Date(1000),
+      shotNumber: 11,
+      seriesNumber: 2,
+      innerTen: false,
+    };
+    it('keeps defaults for older observations and retains the ID only on reconstruction', () => {
+      const shot = Shot[factory](input);
+      expect(shot.id === 'original').toBe(factory === 'reconstruct');
+      expect(shot.receivedAt).toBe(input.timestamp);
+      expect(shot.calculatedScore).toBe(input.score);
+      expect(shot.shotNumber).toBe(11);
+      expect(shot.seriesNumber).toBe(2);
+      expect(Object.isFrozen(shot)).toBe(true);
+    });
+    it('keeps independent observations and projects only known competition fields', () => {
+      const evidence = {
+        deviceScore: new Score(100),
+        calculatedScore: new Score(98),
+        receivedAt: new Date(1100),
+        sourceObservationId: 'observation',
+      };
+      const competitionContext = { competitionId: 'c', stageIndex: 2, seriesIndex: 3 };
+      const extended = { ...input, ...evidence, competitionContext: { ...competitionContext, other: 1 } };
+      const shot = Shot[factory](extended);
+      expect(shot).toMatchObject(evidence);
+      expect(shot.competitionContext).toEqual(competitionContext);
+      expect(Object.isFrozen(shot.competitionContext)).toBe(true);
+      expect(() => Shot[factory]({ ...input, competitionContext: { ...competitionContext, stageIndex: -1 } })).toThrow(
+        'Shot competition context is invalid',
+      );
+    });
+    it.each([
+      [{ shotNumber: 0, seriesNumber: -1 }, 'shotNumber must be an integer >= 1'],
+      [{ shotNumber: 1.5, seriesNumber: -1 }, 'shotNumber must be an integer'],
+      [{ seriesNumber: -1, timestamp: new Date(NaN) }, 'seriesNumber must be an integer >= 0'],
+      [{ seriesNumber: 0.5, timestamp: new Date(NaN) }, 'seriesNumber must be an integer'],
+      [{ timestamp: new Date(NaN), receivedAt: new Date(NaN) }, 'timestamp must be a valid date/time'],
+      [{ receivedAt: new Date(NaN) }, 'receivedAt must be a valid date/time'],
+    ] as const)('checks %o in the original order', (invalid, detail) => {
+      expect(() => Shot[factory]({ ...input, ...invalid })).toThrow(
+        expect.objectContaining({ code: 'INVALID_SHOT', metadata: { detail } }),
+      );
+    });
+  });
+
   describe('invariant validation', () => {
     it('throws an error when shotNumber is 0 or less', () => {
       expect.assertions(2);
