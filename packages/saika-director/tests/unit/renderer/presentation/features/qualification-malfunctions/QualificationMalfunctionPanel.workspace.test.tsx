@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -172,11 +173,10 @@ const secondCase = (overrides: Partial<QualificationMalfunctionCaseDto> = {}) =>
   });
 
 function lane(overrides: Partial<DirectorLaneSnapshotDto> = {}): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId: LANE_ID,
     laneAlias: 'Lane 7',
     firingPointNumber: 7,
-    hardware: null,
     safetyState: null,
     rangeOfficerRequest: null,
     qualificationMalfunctionSignal: null,
@@ -198,13 +198,10 @@ function lane(overrides: Partial<DirectorLaneSnapshotDto> = {}): DirectorLaneSna
       assignedAt: '2026-09-04T00:50:00.000Z',
       publishedAt: '2026-09-04T00:50:00.000Z',
     },
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
     lastQualificationRecoveryShot: null,
     lastSeenAt: '2026-09-04T01:00:00.000Z',
     ...overrides,
-  };
+  });
 }
 
 function signal(

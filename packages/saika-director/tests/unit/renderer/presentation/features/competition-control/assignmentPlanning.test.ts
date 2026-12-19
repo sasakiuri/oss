@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,18 +11,11 @@ import type { DirectorLaneSnapshotDto, FiringPointAssignmentDto, ParticipantDto 
 import { ok } from '../../../../../helpers/renderer/serviceResponses';
 
 function lane(laneId: string, firingPointNumber: number | null, laneAlias = ''): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId,
     laneAlias,
     firingPointNumber,
-    hardware: null,
-    competitionState: null,
-    assignment: null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
-    lastSeenAt: '2026-08-26T00:00:00.000Z',
-  };
+  });
 }
 
 function participant(id: string, sortOrder: number, affiliation = ''): ParticipantDto {
