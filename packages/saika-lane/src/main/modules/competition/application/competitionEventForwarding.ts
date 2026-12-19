@@ -9,6 +9,11 @@ export const competitionEventForwarding: readonly EventForwardingRule[] = [
     extractPayload: (event) => event.state,
   },
   {
+    eventType: 'CompetitionStateUnavailable',
+    event: 'competitionStateUnavailable',
+    extractPayload: ({ competitionId, activeSessionId }) => ({ competitionId, activeSessionId }),
+  },
+  {
     eventType: 'TimerTick',
     event: 'timerTick',
     extractPayload: (event) => ({

@@ -131,6 +131,9 @@ export const eventsContract = defineEventContract('events', {
   error: defineEvent(IpcErrorEventSchema),
   logMessage: defineEvent(LogMessageEventSchema),
   competitionStateChanged: defineEvent(CompetitionStateDtoSchema),
+  competitionStateUnavailable: defineEvent(
+    z.object({ competitionId: z.string().nullable(), activeSessionId: z.string().nullable() }),
+  ),
   timerTick: defineEvent(TimerTickEventSchema),
   timerExpired: defineEvent(TimerExpiredEventSchema),
   safetyStopChanged: defineEvent(SafetyStopChangedEventSchema),

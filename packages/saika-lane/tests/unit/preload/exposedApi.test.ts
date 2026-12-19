@@ -109,6 +109,7 @@ const expectedEvents = [
   'error',
   'logMessage',
   'competitionStateChanged',
+  'competitionStateUnavailable',
   'timerTick',
   'timerExpired',
   'safetyStopChanged',

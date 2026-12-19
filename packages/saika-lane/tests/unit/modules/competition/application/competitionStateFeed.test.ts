@@ -143,6 +143,26 @@ describe('followCompetitionState', () => {
     expect(published).toEqual([dto('comp-1')]);
   });
 
+  it('distinguishes a failed lookup from a failed projection and resumes publishing on change', async () => {
+    const failed = vi.fn();
+    eventBus.on('CompetitionStateUnavailable', failed);
+    vi.mocked(competitions.findActive)
+      .mockRejectedValueOnce(new Error('lookup'))
+      .mockResolvedValue({ id: 'comp-1', phase: 'ACTIVE', sessionId: 'session-1' } as CompetitionState);
+    readState.mockRejectedValueOnce(new Error('projection'));
+    followCompetitionState({ eventBus, competitions, readState });
+    for (let i = 0; i < 3; i++) {
+      change({ type: 'PhaseChanged', aggregateId: 'comp-1' });
+      await flush();
+    }
+    expect(failed).toHaveBeenCalledTimes(2);
+    expect(failed).toHaveBeenNthCalledWith(1, expect.objectContaining({ competitionId: null, activeSessionId: null }));
+    expect(failed).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ competitionId: 'comp-1', activeSessionId: 'session-1' }),
+    );
+    expect(published).toEqual([dto('comp-1')]);
+  });
   it('stops following when unsubscribed', async () => {
     vi.mocked(competitions.findActive).mockResolvedValue({ id: 'comp-1' } as CompetitionState);
     const stop = followCompetitionState({ eventBus, competitions, readState });

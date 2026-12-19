@@ -30,6 +30,7 @@ export function useAppNavigation() {
     const on = window.electronAPI.on;
     const unsubscribe = [
       on.competitionStateChanged,
+      on.competitionStateUnavailable,
       on.timerExpired,
       on.sessionStarted,
       on.modeSwitched,

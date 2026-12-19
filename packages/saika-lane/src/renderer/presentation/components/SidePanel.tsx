@@ -3,7 +3,7 @@
 
 import React, { useMemo } from 'react';
 
-import { localProgressControls } from '../policies/localProgressControls';
+import { localProgressControls, targetControlUnavailable } from '../policies/localProgressControls';
 import { useCompetitionStore } from '../stores/competitionStore';
 import { useDirectorMembershipStore } from '../stores/directorMembershipStore';
 import { usePreferencesStore } from '../stores/preferencesStore';
@@ -38,9 +38,16 @@ export const SidePanel: React.FC<SidePanelProps> = ({ className = '' }) => {
   const scored = useCompetitionStore((s) => s.scored);
   const scoreMode = scored ? 'MATCH' : mode;
   const membership = useDirectorMembershipStore();
-  const targetModeContext = { phase, athleteTargetControl, athleteTargetControlLoaded, athleteTargetControlPending };
+  const retryCompetitionId = useCompetitionStore((s) => s.retryCompetitionId);
+  const targetModeContext = {
+    retryCompetitionId,
+    phase,
+    athleteTargetControl,
+    athleteTargetControlLoaded,
+    athleteTargetControlPending,
+  };
   const targetModeReason =
-    (athleteTargetControl || (phase === 'ACTIVE' && !athleteTargetControlLoaded)) &&
+    (athleteTargetControl || targetControlUnavailable(targetModeContext)) &&
     (localProgressControls(membership, 'sighting', targetModeContext).reason ??
       localProgressControls(membership, 'match', targetModeContext).reason);
   const shotsPerSeries = useCompetitionStore((s) => s.shotsPerSeries);

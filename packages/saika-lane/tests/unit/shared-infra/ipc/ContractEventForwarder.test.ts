@@ -244,9 +244,9 @@ describe('ContractEventForwarder', () => {
   // start() — event forwarding verification
   // ============================
   describe('start()', () => {
-    it('subscribes to 17 events', () => {
+    it('subscribes to 18 events including failed competition projections', () => {
       forwarder.start();
-      expect(eventBus.on).toHaveBeenCalledTimes(17);
+      expect(eventBus.on).toHaveBeenCalledTimes(18);
     });
 
     it.each([null, 'competition-1'])(
@@ -399,6 +399,18 @@ describe('ContractEventForwarder', () => {
       });
     });
 
+    it('sends the failed read identity without publishing a successful state', () => {
+      forwarder.start();
+      const failed = { competitionId: 'comp-1', activeSessionId: 'session-1' };
+      getFirstHandler(
+        eventBus,
+        'CompetitionStateUnavailable',
+      )({ type: 'CompetitionStateUnavailable', aggregateId: 'comp-1', timestamp: 0, ...failed });
+      expect(mainWindow.webContents.send).toHaveBeenCalledExactlyOnceWith(
+        eventsContract.channels.competitionStateUnavailable,
+        failed,
+      );
+    });
     it('forwards CompetitionStateChanged to event:competitionStateChanged as the state it carries', () => {
       forwarder.start();
       const state: CompetitionStateDto = {
@@ -594,8 +606,7 @@ describe('ContractEventForwarder', () => {
       forwarder.start();
       forwarder.start();
 
-      // Each start registers all 22 event subscriptions.
-      expect(eventBus.on).toHaveBeenCalledTimes(34);
+      expect(eventBus.on).toHaveBeenCalledTimes(36);
 
       // 2 handlers registered for each event
       expect(handlerCount(eventBus, 'ShotRecorded')).toBe(2);

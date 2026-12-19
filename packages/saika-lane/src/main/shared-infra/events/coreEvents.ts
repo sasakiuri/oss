@@ -138,6 +138,12 @@ export interface CompetitionStateChangedEvent extends DomainEvent {
   readonly state: CompetitionStateDto;
 }
 
+export interface CompetitionStateUnavailableEvent extends DomainEvent {
+  readonly type: 'CompetitionStateUnavailable';
+  readonly competitionId: string | null;
+  readonly activeSessionId: string | null;
+}
+
 export interface CompetitionInterruptionChangedEvent extends DomainEvent {
   readonly type: 'CompetitionInterruptionChanged';
   readonly interruptionId: string;
@@ -214,6 +220,7 @@ declare module './EventBus' {
     CompetitionFinished: CompetitionFinishedEvent;
     CompetitionInterruptionChanged: CompetitionInterruptionChangedEvent;
     CompetitionStateChanged: CompetitionStateChangedEvent;
+    CompetitionStateUnavailable: CompetitionStateUnavailableEvent;
     SafetyStopChanged: SafetyStopChangedEvent;
     ShotObservationRouted: ShotObservationRoutedEvent;
     TimedTargetSequenceChanged: TimedTargetSequenceChangedEvent;
