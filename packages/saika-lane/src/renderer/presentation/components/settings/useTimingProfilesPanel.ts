@@ -51,11 +51,15 @@ export function useTimingProfilesPanel(onApplied: (settings: ShotTimingSettings)
       setMessage('Installation recorded. Review timing measurements for this configuration.');
     });
 
-  /** Saves the profile that `buildInput` returns once the command runs, if any, and selects it. */
-  const saveProfile = (buildInput: () => SaveTimingProfile | null) =>
+  /** Assign identity and convert the local form times inside the command's error boundary. */
+  const saveProfile = (draft: Omit<SaveTimingProfile, 'id'>) =>
     act(async () => {
-      const input = buildInput();
-      if (!input) return;
+      const input = {
+        ...draft,
+        id: crypto.randomUUID(),
+        measuredAt: new Date(draft.measuredAt).toISOString(),
+        ...(draft.validUntil ? { validUntil: new Date(draft.validUntil).toISOString() } : {}),
+      };
       const result = await timedTargetService.saveTimingProfile(input);
       setStatus(result);
       setSelected(input.id);

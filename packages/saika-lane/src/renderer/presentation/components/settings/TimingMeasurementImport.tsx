@@ -6,8 +6,10 @@ import { useTimingMeasurementImport, type AnalyzedTimingMeasurements } from './u
 
 /** Produces a reviewed draft; saving and activating a profile remain separate operations. */
 export function TimingMeasurementImport({
+  analysis,
   onAnalyzed,
 }: {
+  analysis: AnalyzedTimingMeasurements['analysis'] | undefined;
   onAnalyzed: (value: AnalyzedTimingMeasurements | null) => void;
 }) {
   const {
@@ -19,10 +21,8 @@ export function TimingMeasurementImport({
     setReceiptMargin,
     clockMargin,
     setClockMargin,
-    analysis,
     busy,
     error,
-    invalidate,
     importFile,
     analyze,
   } = useTimingMeasurementImport(onAnalyzed);
@@ -62,10 +62,7 @@ export function TimingMeasurementImport({
           className={input}
           value={sourceName}
           maxLength={255}
-          onChange={(event) => {
-            invalidate();
-            setSourceName(event.target.value);
-          }}
+          onChange={(event) => setSourceName(event.target.value)}
         />
       </label>
       <label className="block">
@@ -75,10 +72,7 @@ export function TimingMeasurementImport({
           value={content}
           maxLength={MAX_TIMING_MEASUREMENT_BYTES}
           rows={5}
-          onChange={(event) => {
-            invalidate();
-            setContent(event.target.value);
-          }}
+          onChange={(event) => setContent(event.target.value)}
         />
       </label>
       {(
@@ -96,10 +90,7 @@ export function TimingMeasurementImport({
             max={60000}
             step="any"
             value={value}
-            onChange={(event) => {
-              invalidate();
-              setValue(event.target.value);
-            }}
+            onChange={(event) => setValue(event.target.value)}
           />
         </label>
       ))}
