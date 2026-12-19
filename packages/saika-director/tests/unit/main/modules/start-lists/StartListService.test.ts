@@ -33,6 +33,42 @@ describe('StartListService', () => {
 
   afterEach(() => database.close());
 
+  it('keeps void idempotent and separates withdrawal from redistribution', () => {
+    const create = () =>
+      service.createVersion({
+        eventId,
+        listKind: 'QUALIFICATION',
+        disciplineGroup: 'RIFLE_PISTOL',
+        distributionMode: 'PRINTED',
+        scheduledStartAt: '2026-09-05T01:00:00.000Z',
+        publicationDueAt: '2026-09-03T07:00:00.000Z',
+        createdBy: 'RTS A',
+      });
+    const approval = {
+      versionId: create().id,
+      officialName: 'TD A',
+      officialRole: 'TECHNICAL_DELEGATE' as const,
+      statement: 'Checked.',
+    };
+    expect(() => service.approvePaperless(approval)).toThrow('This Start List version uses printed distribution');
+    expect(() => service.withdrawDistribution(approval)).toThrow('Only a distributed Start List can be withdrawn');
+    const cancelled = service.voidVersion(approval);
+    expect(service.voidVersion(approval)).toEqual(cancelled);
+    expect(() => service.approveContent(approval)).toThrow('A void Start List cannot be changed');
+
+    const next = { ...approval, versionId: create().id };
+    const publish = () => service.distribute({ ...next, channels: ['PRINT'] });
+    expect(publish).toThrow('Content approval is required before distribution');
+    service.approveContent(next);
+    expect(() => service.approveContent(next)).toThrow('This Start List version is already content-approved');
+    expect(publish().distributions).toHaveLength(1);
+    expect(publish().distributions).toHaveLength(2);
+    expect(() => service.voidVersion(next)).toThrow('A distributed Start List must be withdrawn, not voided');
+    expect(service.withdrawDistribution(next).status).toBe('WITHDRAWN');
+    expect(publish).toThrow('A withdrawn Start List cannot be changed');
+    expect(() => service.voidVersion(next)).toThrow('A distributed Start List must be withdrawn, not voided');
+  });
+
   it('versions, approves, and distributes an immutable current Start List snapshot', () => {
     let first = service.createVersion({
       eventId,
