@@ -26,6 +26,8 @@ validation and fingerprint compatibility.
 The ISSF 10m Air Rifle and Air Pistol Qualification and Final definitions use
 Edition 2025, Second Print 07/2026, effective 1 July 2026. Qualification includes
 the ten-minute score-protest window; Final uses its own score-protest rules.
+To change the match series or timing of a 10m final, edit its course of fire.
+`buildIssf10mFinalCommandScript` reads those stages for both ISSF and JRSF finals.
 
 From this package, run `npm test` for rule and compatibility tests and
 `npm run depcruise` for dependency checks.
