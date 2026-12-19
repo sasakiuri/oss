@@ -1,3 +1,4 @@
+import type { sanctionRules } from '@/shared/sanctionRules';
 import type {
   AthleteSanctionDecisionDto,
   CreateAthleteIdentityPayload,
@@ -12,7 +13,7 @@ export type ClassificationCode = AthleteSanctionDecisionDto['classificationCode'
 export type AuthorityBasis = AthleteSanctionDecisionDto['authorityBasis'];
 export type OfficialRole = AthleteSanctionDecisionDto['officialRole'];
 /** The authority a DSQ rests on; DQB and AD-DSQ have a fixed authority. */
-export type DsqBasis = 'JURY_MAJORITY' | 'POST_COMPETITION_CHECK';
+export type DsqBasis = (typeof sanctionRules.DSQ.bases)[number];
 export type LinkBasis = LinkAthleteParticipantPayload['linkBasis'];
 
 /** Each command shows its notice and the returned workspace; true means it succeeded. */

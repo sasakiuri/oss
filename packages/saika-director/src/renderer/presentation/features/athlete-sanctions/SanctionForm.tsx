@@ -1,3 +1,4 @@
+import { sanctionRules } from '@/shared/sanctionRules';
 import { useMemo, useState } from 'react';
 import { Ban } from 'lucide-react';
 
@@ -58,7 +59,7 @@ export function SanctionForm({
       athleteIdentityId: identity.id,
       sourceEventId: selectedEventId,
       classificationCode: code,
-      scope: code === 'DSQ' ? 'EVENT' : 'CHAMPIONSHIP',
+      scope: sanctionRules[code].scope,
       authorityBasis: basis,
       authorityReference: authorityReference.trim(),
       officialName: officialName.trim(),
