@@ -1,11 +1,58 @@
 import { describe, expect, it } from 'vitest';
 
 import { createProtestFormDraft, assessProtestFormDraft } from '@/renderer/infrastructure/forms/ProtestFormDraft';
+import { protestPdfLayouts } from '@/renderer/infrastructure/forms/ProtestPdfLayouts';
 import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 
 import { protestFixture, APPEAL_ID, PROTEST_ID } from '../../../../helpers/protestFixture';
 
 describe('official form completion', () => {
+  it.each(['WRITTEN', 'APPEAL'] as const)('keeps each %s field and signature in its original phase and PDF', (kind) => {
+    const written = kind === 'WRITTEN';
+    const protest = written ? protestFixture() : protestFixture({ id: APPEAL_ID, kind, parentProtestId: PROTEST_ID });
+    const draft = createProtestFormDraft(
+      createProtestFormTransfer(protest, { timeZone: 'UTC', parent: protestFixture() }),
+    );
+    const submitted = written
+      ? ['event', 'jury', 'actionDate', 'actionTime', 'subject', 'reason', 'submittedBy']
+      : ['reason', 'nation', 'submittedBy'];
+    const received = ['receiptDate', 'receiptTime', 'fee', 'receiver'];
+    const decided = [
+      'meetingDate',
+      'meetingTime',
+      'decision',
+      'decisionReason',
+      'chair',
+      'notificationDate',
+      'notificationTime',
+      'feeDisposition',
+    ];
+    expect(draft.fields.map(({ id, phase }) => [id, phase])).toEqual([
+      ...submitted.map((id) => [id, 'SUBMISSION']),
+      ...received.map((id) => [id, 'RECEIPT']),
+      ...decided.map((id) => [id, 'DECISION']),
+    ]);
+    expect(draft.signatures.map(({ id, phase }) => [id, phase])).toEqual(
+      written
+        ? [
+            ['signature-7', 'SUBMISSION'],
+            ['signature-12', 'RECEIPT'],
+            ['signature-18', 'DECISION'],
+          ]
+        : [
+            ['signature-3', 'SUBMISSION'],
+            ['signature-8', 'RECEIPT'],
+            ['signature-14', 'DECISION'],
+            ['signature-18', 'DECISION'],
+          ],
+    );
+    const boxes = protestPdfLayouts.find(({ code }) => code === draft.code)!.boxes;
+    expect(boxes.map(({ field }) => field).sort()).toEqual(
+      [...submitted, ...received, ...decided, 'receiver', 'decision'].sort(),
+    );
+    expect(boxes.filter(({ field }) => field === 'decision').map(({ when }) => when)).toEqual(['Upheld', 'Denied']);
+  });
+
   it('separates draft entries from records and signatures from printable values', () => {
     const protest = protestFixture();
     const original = structuredClone(protest);
