@@ -91,6 +91,44 @@ describe('ReserveLaneTransferPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Unable to load transfers$/);
   });
 
+  it.each(['retry', 'cancel'])(
+    'renews a draft after a saved preparation fails and the operator chooses %s',
+    async (action) => {
+      workspace.mockResolvedValue(ok([]));
+      prepare
+        .mockImplementationOnce(async (saved: typeof request) => {
+          workspace.mockResolvedValue(ok([{ request: saved, entries: [{ operation: 'FAILED' }], bundle: null }]));
+          return fail('Source unavailable');
+        })
+        .mockResolvedValue(ok(bundle));
+      cancel.mockResolvedValue({ success: true });
+      renderOpen();
+      fireEvent.change(await screen.findByLabelText(/^Source Lane/), { target: { value: 'source' } });
+      fireEvent.change(screen.getByLabelText(/^Reserve Lane/), { target: { value: 'target' } });
+      identifyOfficial();
+      const prepareButton = screen.getByRole('button', { name: 'Prepare source snapshot' });
+      fireEvent.click(prepareButton);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Source unavailable');
+      const saved = prepare.mock.calls[0]![0];
+      const recover = screen.getByRole('button', {
+        name: action === 'retry' ? 'Retry source snapshot' : /Cancel preparation/,
+      });
+      await waitFor(() => expect(recover).toBeEnabled());
+      fireEvent.click(recover);
+      const command = action === 'retry' ? prepare : cancel;
+      const cancelled = expect.objectContaining({ id: saved.id });
+      await waitFor(() =>
+        expect(command).toHaveBeenNthCalledWith(action === 'retry' ? 2 : 1, action === 'retry' ? saved : cancelled),
+      );
+      await waitFor(() => expect(prepareButton).toBeEnabled());
+      fireEvent.change(screen.getByLabelText('Decision / IR reference'), { target: { value: 'IR 14' } });
+      fireEvent.click(prepareButton);
+      await waitFor(() => expect(prepare).toHaveBeenLastCalledWith(expect.objectContaining({ statement: 'IR 14' })));
+      expect(prepare.mock.calls.at(-1)![0].id).not.toBe(saved.id);
+      await waitFor(() => expect(prepareButton).toBeEnabled());
+    },
+  );
+
   it('shows a failed preparation, retry and cancellation as the response message', async () => {
     workspace.mockResolvedValue(ok([{ request, entries: [{ operation: 'FAILED' }], bundle: null }]));
     prepare.mockResolvedValue(fail('The source Lane is not under safety STOP'));

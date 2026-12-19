@@ -14,7 +14,7 @@ const noTransfers: ReserveTransferWorkspaceDto = [];
 
 /**
  * Owns the reserve Lane transfers of one competition: the transfer workspace, read while the panel is `open` and after
- * each command, the draft request, whose ID is renewed after each prepared snapshot, the confirmed transfer, and the
+ * each command, the draft request, whose ID is renewed on preparation or cancellation, the confirmed transfer, and the
  * transfer commands. A command keeps its failure when the workspace cannot be read afterwards.
  */
 export function useReserveLaneTransfers(competitionId: string, open: boolean) {
@@ -52,12 +52,15 @@ export function useReserveLaneTransfers(competitionId: string, open: boolean) {
       }
     });
 
+  // A failed preparation can already have bound this draft's ID to a saved request.
+  const renewDraft = (id: string) =>
+    setRequest((current) => (current.id === id ? { ...current, id: crypto.randomUUID() } : current));
   const commands = {
     /** Prepares the source snapshot of the draft request. */
     prepare: () =>
       run(async () => {
         unwrap(await reserveLaneTransfersService.prepare(request), 'Reserve transfer failed');
-        setRequest((current) => ({ ...current, id: crypto.randomUUID() }));
+        renewDraft(request.id);
       }),
     /** Cancels the preparation of `id` with the official and statement of the draft request. */
     cancel: (id: string) =>
@@ -68,10 +71,12 @@ export function useReserveLaneTransfers(competitionId: string, open: boolean) {
           statement: request.statement,
         });
         unwrap(response, 'Reserve transfer failed');
+        renewDraft(id);
       }),
     retry: (saved: ReserveLaneTransferRequest) =>
       run(async () => {
         unwrap(await reserveLaneTransfersService.prepare(saved), 'Reserve transfer failed');
+        renewDraft(saved.id);
       }),
     complete: (id: string, expectedDigest: string) =>
       run(async () => {
