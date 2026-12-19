@@ -28,14 +28,8 @@ export function useSettingsConnectionTab() {
 
   const { ports, portOptions, isLoadingPorts, portError, refreshPorts } = usePortList();
 
-  const { deviceOptions, selectedDeviceId, selectDevice, isLoadingDevices, deviceError } =
+  const { deviceOptions, selectedDevice, selectDevice, isLoadingDevices, deviceError } =
     useDeviceList(selectedManufacturer);
-
-  const selectedDevice = deviceOptions.find(
-    (device) =>
-      device.manufacturer === selectedManufacturer &&
-      (device.id === selectedDeviceId || (!selectedDeviceId && deviceOptions.length === 1)),
-  );
 
   const restoredPort =
     savedConnectionSettings && !isLoadingPorts && !portError
@@ -99,8 +93,9 @@ export function useSettingsConnectionTab() {
     [selectDevice, clearError],
   );
 
+  const canConnect = !unsupportedProfile && !!selectedPort && !!selectedDevice;
   const handleConnect = useCallback(async () => {
-    if (unsupportedProfile || !selectedPort || !selectedDevice || isLoadingDevices || deviceError) return;
+    if (!canConnect) return;
 
     const selectedPortInfo = ports.find((port) => port.path === selectedPort);
     const baudRate = selectedDevice.baudRate;
@@ -133,23 +128,13 @@ export function useSettingsConnectionTab() {
         // Save failure is non-critical
       }
     }
-  }, [
-    unsupportedProfile,
-    selectedPort,
-    selectedManufacturer,
-    selectedDevice,
-    isLoadingDevices,
-    deviceError,
-    ports,
-    connect,
-  ]);
+  }, [canConnect, selectedPort, selectedManufacturer, selectedDevice, ports, connect]);
 
   const handleDisconnect = useCallback(async () => {
     await disconnect();
   }, [disconnect]);
 
-  const isConnectDisabled =
-    !!unsupportedProfile || !selectedPort || isConnecting || isLoadingDevices || !!deviceError || !selectedDevice;
+  const isConnectDisabled = isConnecting || !canConnect;
 
   return {
     isConnected,
@@ -162,7 +147,7 @@ export function useSettingsConnectionTab() {
     portError,
     refreshPorts,
     selectedManufacturer,
-    selectedDeviceId,
+    selectedDeviceId: selectedDevice?.id ?? '',
     deviceOptions,
     isLoadingDevices,
     deviceError,
