@@ -4,17 +4,30 @@ import { Session } from '@/main/modules/session/domain/Session';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-/**
- * SessionLifecycleService
- *
- * Service that centralizes the common logic of:
- * finish old session → create new session → emit SessionStarted event.
- */
+import type { CompetitionState } from '../domain/CompetitionState';
+
+/** Closes the current session at competition finish or rotates it on a stage change. */
 export class SessionLifecycleService {
   constructor(
     private readonly sessionRepository: ISessionRepository,
     private readonly eventBus: IEventBus,
   ) {}
+
+  /** Called after the terminal competition state is saved and before the phase event. */
+  async finishCompetition(competition: CompetitionState): Promise<void> {
+    const session = await this.sessionRepository.findById(competition.sessionId);
+    if (session && !session.isFinished) {
+      const finishedSession = session.finish();
+      await this.sessionRepository.save(finishedSession);
+    }
+
+    this.eventBus.emit({
+      type: 'CompetitionFinished',
+      timestamp: Date.now(),
+      aggregateId: competition.id,
+      sessionId: competition.sessionId,
+    });
+  }
 
   /**
    * Finishes the current session and creates a new session with the same discipline.

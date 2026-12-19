@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFinishCompetitionHandler } from '@/main/modules/competition/application/handlers/FinishCompetitionHandler';
+import { SessionLifecycleService } from '@/main/modules/competition/application/SessionLifecycleService';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { AR60, BR60S, P25 } from '@/main/modules/competition/domain/competitionTypes';
 import { CompetitionRepositoryImpl } from '@/main/modules/competition/infra/CompetitionRepositoryImpl';
@@ -123,10 +124,11 @@ describe('active run startup', () => {
       expect(rig.storage.get('competitionClock')).toBeUndefined();
       await rig.timer.expire(state.id);
       expect((await rig.competitions.findById(state.id))!.timer.isExpired).toBe(true);
+      const events = createMockEventBus();
       await createFinishCompetitionHandler(
         rig.competitions,
-        rig.sessions,
-        createMockEventBus(),
+        new SessionLifecycleService(rig.sessions, events),
+        events,
       )({ competitionId: state.id });
       expect((await rig.competitions.findById(state.id))!.phase).toBe('FINISHED');
     },
@@ -406,7 +408,12 @@ describe('active run startup', () => {
     expect(await restarted.restore()).toMatchObject({ status: 'READY', canFinish: true });
     expect(rig.interruptions.get(rig.active.id)?.status).toBe('PAUSED');
     expect(rig.timer.sample(rig.active.id)?.running ?? false).toBe(false);
-    const finish = createFinishCompetitionHandler(rig.competitions, rig.sessions, createMockEventBus());
+    const events = createMockEventBus();
+    const finish = createFinishCompetitionHandler(
+      rig.competitions,
+      new SessionLifecycleService(rig.sessions, events),
+      events,
+    );
     await finish({ competitionId: rig.active.id });
     expect((await rig.competitions.findById(rig.active.id))!.phase).toBe('FINISHED');
     expect(rig.sessions.save).toHaveBeenCalledWith(

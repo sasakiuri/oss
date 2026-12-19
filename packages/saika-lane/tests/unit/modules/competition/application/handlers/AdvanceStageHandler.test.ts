@@ -8,8 +8,8 @@ import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionT
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-import { buildCompetitionState } from '../../../../../helpers/factories';
-import { createMockCompetitionRepository } from '../../../../../helpers/mockDependencies';
+import { buildCompetitionState, buildSession } from '../../../../../helpers/factories';
+import { createMockCompetitionRepository, createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createAdvanceStageHandler', () => {
   let mockCompetitionRepo: ICompetitionRepository;
@@ -25,6 +25,32 @@ describe('createAdvanceStageHandler', () => {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),
     };
+  });
+
+  it('closes the active session and publishes completion on the last advance', async () => {
+    const session = buildSession();
+    const state = buildCompetitionState({
+      sessionId: session.id,
+      phase: 'SERIES_COMPLETE',
+      currentStageIndex: 1,
+      currentSeriesIndex: 5,
+    });
+    const sessions = createMockSessionRepository('unconfigured');
+    vi.mocked(sessions.findById).mockResolvedValue(session);
+    vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(state);
+    const lifecycle = new SessionLifecycleService(sessions, mockEventBus);
+    const handler = createAdvanceStageHandler(mockCompetitionRepo, lifecycle, mockEventBus);
+    await handler({ competitionId: state.id });
+    expect(mockCompetitionRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'FINISHED', sessionId: session.id }),
+    );
+    expect(sessions.save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: session.id, isFinished: true }),
+    );
+    expect(vi.mocked(mockEventBus.emit).mock.calls.map(([event]) => event)).toMatchObject([
+      { type: 'CompetitionFinished', aggregateId: state.id, sessionId: session.id },
+      { type: 'PhaseChanged', aggregateId: state.id, newPhase: 'FINISHED' },
+    ]);
   });
 
   it('rejects advancement during an active series without rotating or saving the session', async () => {

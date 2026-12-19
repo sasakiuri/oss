@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFinishCompetitionHandler } from '@/main/modules/competition/application/handlers/FinishCompetitionHandler';
+import { SessionLifecycleService } from '@/main/modules/competition/application/SessionLifecycleService';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -13,6 +14,7 @@ describe('createFinishCompetitionHandler', () => {
   let mockCompetitionRepo: ICompetitionRepository;
   let mockSessionRepo: ISessionRepository;
   let mockEventBus: IEventBus;
+  let lifecycle: SessionLifecycleService;
 
   beforeEach(() => {
     mockCompetitionRepo = createMockCompetitionRepository('unconfigured');
@@ -23,6 +25,7 @@ describe('createFinishCompetitionHandler', () => {
       emit: vi.fn(),
       on: vi.fn(() => vi.fn()),
     };
+    lifecycle = new SessionLifecycleService(mockSessionRepo, mockEventBus);
   });
 
   it('transitions from ACTIVE to FINISHED and saves', async () => {
@@ -30,7 +33,7 @@ describe('createFinishCompetitionHandler', () => {
     vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(state);
     vi.mocked(mockSessionRepo.findById).mockResolvedValue(null);
 
-    const handler = createFinishCompetitionHandler(mockCompetitionRepo, mockSessionRepo, mockEventBus);
+    const handler = createFinishCompetitionHandler(mockCompetitionRepo, lifecycle, mockEventBus);
     await handler({ competitionId: 'comp-1' });
 
     expect(mockCompetitionRepo.save).toHaveBeenCalledTimes(1);
@@ -43,7 +46,7 @@ describe('createFinishCompetitionHandler', () => {
     vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(state);
     vi.mocked(mockSessionRepo.findById).mockResolvedValue(null);
 
-    const handler = createFinishCompetitionHandler(mockCompetitionRepo, mockSessionRepo, mockEventBus);
+    const handler = createFinishCompetitionHandler(mockCompetitionRepo, lifecycle, mockEventBus);
     await handler({ competitionId: 'comp-1' });
 
     expect(mockEventBus.emit).toHaveBeenCalledWith(
@@ -71,7 +74,7 @@ describe('createFinishCompetitionHandler', () => {
     };
     vi.mocked(mockSessionRepo.findById).mockResolvedValue(mockSession as any);
 
-    const handler = createFinishCompetitionHandler(mockCompetitionRepo, mockSessionRepo, mockEventBus);
+    const handler = createFinishCompetitionHandler(mockCompetitionRepo, lifecycle, mockEventBus);
     await handler({ competitionId: 'comp-1' });
 
     expect(mockSession.finish).toHaveBeenCalled();
@@ -88,7 +91,7 @@ describe('createFinishCompetitionHandler', () => {
     };
     vi.mocked(mockSessionRepo.findById).mockResolvedValue(mockSession as any);
 
-    const handler = createFinishCompetitionHandler(mockCompetitionRepo, mockSessionRepo, mockEventBus);
+    const handler = createFinishCompetitionHandler(mockCompetitionRepo, lifecycle, mockEventBus);
     await handler({ competitionId: 'comp-1' });
 
     expect(mockSession.finish).not.toHaveBeenCalled();
@@ -98,7 +101,7 @@ describe('createFinishCompetitionHandler', () => {
   it('throws error for non-existent competition ID', async () => {
     vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(null);
 
-    const handler = createFinishCompetitionHandler(mockCompetitionRepo, mockSessionRepo, mockEventBus);
+    const handler = createFinishCompetitionHandler(mockCompetitionRepo, lifecycle, mockEventBus);
     await expect(handler({ competitionId: 'nonexistent' })).rejects.toThrow();
   });
 });
