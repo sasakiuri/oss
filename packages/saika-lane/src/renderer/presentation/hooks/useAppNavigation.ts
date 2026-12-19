@@ -43,15 +43,14 @@ export function useAppNavigation() {
     });
     const hydrate = async (state: StartupStateDto, requery = false) => {
       if (state.status !== 'READY' || !state.competitionId || !state.sessionId) return;
-      const [competition, history, score] = await Promise.all([
+      const [competition, history] = await Promise.all([
         competitionService.getCompetitionState({ competitionId: state.competitionId }),
         sessionService.getShotHistory({ sessionId: state.sessionId }),
-        sessionService.getSessionScore({ sessionId: state.sessionId }),
       ]);
       if (cancelled || (dirty && !requery)) return;
       useSessionStore.getState().restore({
         sessionId: state.sessionId,
-        discipline: score.discipline,
+        discipline: history.discipline,
         mode: competition.effectiveMode,
         shots: history.shots,
         nullifiedExtras: history.nullifiedExtras,

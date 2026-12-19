@@ -40,10 +40,6 @@ const SwitchModeInputSchema = z.object({
 // Query input schemas
 // ============================================================
 
-const GetSessionScoreInputSchema = z.object({
-  sessionId: z.string(),
-});
-
 const GetShotHistoryInputSchema = z.object({
   sessionId: z.string(),
 });
@@ -51,15 +47,6 @@ const GetShotHistoryInputSchema = z.object({
 // ============================================================
 // DTO schemas (query responses)
 // ============================================================
-
-const SessionScoreDtoSchema = z.object({
-  sessionId: z.string(),
-  totalScore: z.number().int(),
-  seriesScores: z.array(z.number().int()),
-  shotCount: z.number(),
-  discipline: DisciplineSchema,
-  mode: SessionModeSchema,
-});
 
 export const ShotDtoSchema = z.object({
   id: z.string(),
@@ -88,6 +75,7 @@ const NullifiedExtraDtoSchema = z.object({
 });
 
 const ShotHistoryDtoSchema = z.object({
+  discipline: DisciplineSchema,
   sessionId: z.string(),
   shots: z.array(ShotDtoSchema),
   nullifiedExtras: z.array(NullifiedExtraDtoSchema),
@@ -99,7 +87,6 @@ const ShotHistoryDtoSchema = z.object({
 
 export const sessionContract = defineContract('session', {
   switchMode: command(SwitchModeInputSchema, CommandResponseSchema),
-  getSessionScore: query(GetSessionScoreInputSchema, queryResponseSchema(SessionScoreDtoSchema)),
   getShotHistory: query(GetShotHistoryInputSchema, queryResponseSchema(ShotHistoryDtoSchema)),
 });
 
@@ -123,9 +110,7 @@ export const SHOT_INJECTION_ARGUMENT = '--saika-lane-shot-injection';
 
 export type RecordShotInput = z.infer<typeof RecordShotInputSchema>;
 export type SwitchModeInput = z.infer<typeof SwitchModeInputSchema>;
-export type GetSessionScoreInput = z.infer<typeof GetSessionScoreInputSchema>;
 export type GetShotHistoryInput = z.infer<typeof GetShotHistoryInputSchema>;
-export type SessionScoreDto = z.infer<typeof SessionScoreDtoSchema>;
 export type ShotDto = z.infer<typeof ShotDtoSchema>;
 export type NullifiedExtraDto = z.infer<typeof NullifiedExtraDtoSchema>;
 export type ShotHistoryDto = z.infer<typeof ShotHistoryDtoSchema>;

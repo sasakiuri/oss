@@ -110,12 +110,6 @@ export const sessionModule = defineModule({
         });
       },
 
-      getSessionScore: async (input) => {
-        return await queryBus.execute(GetSessionScoreToken, {
-          sessionId: input.sessionId,
-        });
-      },
-
       getShotHistory: async (input) => {
         return await queryBus.execute(GetShotHistoryToken, {
           sessionId: input.sessionId,

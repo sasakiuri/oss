@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** Session command and query tokens carry their input and output types for dispatch. */
 
+import type { LaneQuerySuccessResponse } from '@sasakiuri/saika-protocol';
 import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@sasakiuri/saika-rules';
 
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
-import type { SessionScoreDto, ShotHistoryDto } from '@/shared/ipc/contracts';
+import type { ShotHistoryDto } from '@/shared/ipc/contracts';
 
 import type { ImpactPoint } from '../domain/ImpactPoint';
 import type { Mode } from '../domain/Mode';
@@ -62,6 +63,8 @@ export const SwitchModeToken = defineCommand<SwitchModeInput>('SwitchMode', { ch
 
 export const ResetSessionToken = defineCommand<ResetSessionInput>('ResetSession', { changesRun: true });
 
-export const GetSessionScoreToken = defineQuery<GetSessionScoreInput, SessionScoreDto>('GetSessionScore');
+export type SessionScore = Extract<LaneQuerySuccessResponse, { method: 'get-score' }>['result'];
+
+export const GetSessionScoreToken = defineQuery<GetSessionScoreInput, SessionScore>('GetSessionScore');
 
 export const GetShotHistoryToken = defineQuery<GetShotHistoryInput, ShotHistoryDto>('GetShotHistory');
