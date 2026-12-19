@@ -10,8 +10,8 @@ import test from 'node:test';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 
-import { runArchive } from './support/archive-cli.mjs';
-import { issuedMeet } from './support/issued-meet.mjs';
+import { archiveLedger, runArchive } from './support/archive-cli.mjs';
+import { resultOffice } from './support/issued-meet.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const sha256 = (/** @type {Buffer} */ bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -26,9 +26,13 @@ function assertRefused(run, message) {
 }
 
 test('an operator replays and re-ranks an issued final qualification result from the archive', async (t) => {
-  const meet = await issuedMeet(t);
-  const { issued, corrected } = meet.archives;
   const dir = testDirectory(t, 'archive-publication');
+  const results = resultOffice(t);
+  const first = await results.publishFirst();
+  const issued = await archiveLedger(results.office.config.database, dir, 'issued');
+  const second = await results.publishCorrection(first);
+  const corrected = await archiveLedger(results.office.config.database, dir, 'corrected');
+  const meet = { ...results, first, second };
   const file = (/** @type {string} */ name, /** @type {Buffer | string} */ bytes) => {
     const path = join(dir, name);
     writeFileSync(path, bytes);
