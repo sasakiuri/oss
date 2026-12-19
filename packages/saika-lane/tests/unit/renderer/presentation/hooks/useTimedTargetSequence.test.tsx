@@ -36,6 +36,36 @@ const firing: TimedTargetStateDto = {
   terminalReason: null,
 };
 
+it.each(['query', 'event'])('shows time from the first %s after a minute of waiting', async (source) => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-09-01T00:00:07.000Z'));
+    let resolveState!: (state: TimedTargetStateDto | null) => void;
+    vi.mocked(timedTargetService.getState).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveState = resolve;
+      }),
+    );
+    const { result, unmount } = renderHook(() => useTimedTargetSequence());
+    await act(async () => {
+      if (source === 'event') resolveState(null);
+      await vi.advanceTimersByTimeAsync(60000);
+    });
+    await act(async () => {
+      if (source === 'event') emit('timedTargetSequenceChanged', firing);
+      else resolveState(firing);
+    });
+    expect(result.current.remaining).toBe(8000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(result.current.remaining).toBe(7950);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('keeps a sequence pushed while the initial query is still pending', async () => {
   let resolveState!: (state: TimedTargetStateDto | null) => void;
   vi.mocked(timedTargetService.getState).mockReturnValue(
