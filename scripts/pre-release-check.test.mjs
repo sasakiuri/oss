@@ -160,21 +160,9 @@ test("requires Nilay About to retain its MIT license", (t) => {
 
 const windowOptions =
   "const options = { nodeIntegration: false, contextIsolation: true, sandbox: true };\n";
-const vistaGuard = "packages/saika-vista/src/main/protectWindow.ts";
-const laneGuard =
-  "packages/saika-lane/src/main/shared-infra/window/protectWindow.ts";
-const vistaGuardSource = [
-  "export function protectWindow(window: BrowserWindow): void {",
-  "  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));",
-  "  window.webContents.on('will-navigate', (event) => event.preventDefault());",
-  "  window.webContents.on('will-attach-webview', (event) => event.preventDefault());",
-  "  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));",
-  "  window.webContents.session.setPermissionCheckHandler(() => false);",
-  "}",
-  "",
-];
-// Lane's guard is conditional: a window may reload the page it already shows.
-const laneGuardSource = [
+const guard = "packages/saika-platform/src/protectWindow.ts";
+// A window may reload the page it already shows.
+const guardSource = [
   "export function protectWindow(window: BrowserWindow): void {",
   "  const { webContents } = window;",
   "  webContents.setWindowOpenHandler(() => ({ action: 'deny' }));",
@@ -213,8 +201,7 @@ function securityFixture(t) {
   ]) {
     f.write(file, `${windowOptions}protectWindow(window);\n`);
   }
-  f.write(vistaGuard, vistaGuardSource.join("\n"));
-  f.write(laneGuard, laneGuardSource.join("\n"));
+  f.write(guard, guardSource.join("\n"));
   f.write(directorDocumentWindow, directorDocumentWindowSource.join("\n"));
   const bin = join(f.root, ".local/bin");
   // Isolate network/dependency scanners; the source-security functions are real.
@@ -280,10 +267,10 @@ test("rejects Vista windows that are not passed to the window guard", (t) => {
   );
 });
 
-test("accepts Lane's guard, which allows a window to reload its own page", (t) => {
+test("accepts the shared guard, which allows a window to reload its own page", (t) => {
   const f = securityFixture(t);
   assert.match(
-    readFileSync(join(f.root, laneGuard), "utf8"),
+    readFileSync(join(f.root, guard), "utf8"),
     /details\.url === webContents\.getURL\(\) \|\| details\.preventDefault\(\)/,
   );
   const result = f.run();
@@ -308,51 +295,32 @@ for (const file of [
   });
 }
 
-test("rejects a Lane window guard that does not prevent navigation", (t) => {
-  const f = securityFixture(t);
-  f.write(
-    laneGuard,
-    laneGuardSource
-      .filter((line) => !line.includes("will-navigate"))
-      .join("\n"),
-  );
-  const result = f.run();
-  assert.equal(result.status, 1, result.output);
-  assert.ok(
-    result.output.includes(`${laneGuard}: navigation is not prevented`),
-    result.output,
-  );
-});
-
-for (const [line, problem] of [
-  [1, "new windows are not denied"],
-  [2, "navigation is not prevented"],
-  [3, "webview attachment is not prevented"],
-  [4, "permission requests are not denied"],
-  [5, "permission checks are not denied"],
+for (const [method, problem] of [
+  ["setWindowOpenHandler", "new windows are not denied"],
+  ["will-navigate", "navigation is not prevented"],
+  ["will-attach-webview", "webview attachment is not prevented"],
+  ["setPermissionRequestHandler", "permission requests are not denied"],
+  ["setPermissionCheckHandler", "permission checks are not denied"],
 ]) {
-  test(`rejects a Vista window guard when ${problem}`, (t) => {
+  test(`rejects a shared window guard when ${problem}`, (t) => {
     const f = securityFixture(t);
     f.write(
-      vistaGuard,
-      vistaGuardSource.filter((_, index) => index !== line).join("\n"),
+      guard,
+      guardSource.filter((line) => !line.includes(method)).join("\n"),
     );
     const result = f.run();
     assert.equal(result.status, 1, result.output);
-    assert.ok(
-      result.output.includes(`${vistaGuard}: ${problem}`),
-      result.output,
-    );
+    assert.ok(result.output.includes(`${guard}: ${problem}`), result.output);
   });
 }
 
-test("rejects a missing Vista window guard", (t) => {
+test("rejects a missing shared window guard", (t) => {
   const f = securityFixture(t);
-  rmSync(join(f.root, vistaGuard));
+  rmSync(join(f.root, guard));
   const result = f.run();
   assert.equal(result.status, 1, result.output);
   assert.ok(
-    result.output.includes(`${vistaGuard}: window guard file not found`),
+    result.output.includes(`${guard}: window guard file not found`),
     result.output,
   );
 });

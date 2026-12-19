@@ -12,7 +12,7 @@
           "src/main/modules/report/infra/PrintWindowService.ts"
         ],
         "documentWindowFiles": [],
-        "windowGuard": "src/main/shared-infra/window/protectWindow.ts"
+        "windowGuard": "packages/saika-platform/src/protectWindow.ts"
       }
     },
     {
@@ -39,7 +39,7 @@
         "updateMetadataNamespace": "vista",
         "windowFiles": ["src/main/main.ts", "src/main/OutputWindows.ts"],
         "documentWindowFiles": [],
-        "windowGuard": "src/main/protectWindow.ts"
+        "windowGuard": "packages/saika-platform/src/protectWindow.ts"
       }
     },
     {

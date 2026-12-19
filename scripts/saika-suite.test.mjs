@@ -76,7 +76,10 @@ test("every Electron window, document window and guard file named for the securi
       assert.ok(existsSync(join(repoRoot, directory, file)), file);
     }
     if (electron.windowGuard !== null) {
-      assert.ok(existsSync(join(repoRoot, directory, electron.windowGuard)));
+      assert.ok(
+        existsSync(join(repoRoot, electron.windowGuard)),
+        electron.windowGuard,
+      );
     }
   }
 });
