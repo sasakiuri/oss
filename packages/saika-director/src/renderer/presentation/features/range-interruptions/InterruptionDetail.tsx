@@ -87,6 +87,53 @@ export function InterruptionDetail({
     if (await command) onAction(null);
   };
 
+  const form = operationForm();
+
+  function operationForm() {
+    if (!competitionId || !(laneControlAvailable || rangeControlAvailable)) return null;
+    switch (action) {
+      case 'PAUSE':
+        return {
+          operation: action,
+          title: laneId ? 'Apply Lane STOP' : 'Apply range STOP',
+          description: laneId
+            ? 'The Lane pauses and saves its remaining time. Its response is recorded here.'
+            : `Send independent STOP commands to ${
+                pendingRangeCommandLaneIds(interruption.commandBatches, {
+                  operation: action,
+                  competitionId,
+                  targetLaneIds: targetRangeLaneIds,
+                }).length
+              } Lane(s). Every acknowledgement and failure is retained; retries target only incomplete Lanes.`,
+          submitLabel: laneId ? 'Send STOP' : 'Send range STOP',
+          defaultOfficial: interruption.openedBy,
+        } as const;
+      case 'RESUME':
+        if (!latestGrant || authorizedRemainingSeconds === null) return null;
+        return {
+          operation: action,
+          title: laneId ? 'Apply authorized Lane resume' : 'Apply authorized range resume',
+          description: laneId
+            ? `Resume with ${formatDuration(authorizedRemainingSeconds)}${latestGrant.unlimitedSightingShots ? ' in SIGHTING mode' : ' in MATCH mode'}. The recorded grant is not recalculated.`
+            : `Use one shared start timestamp for the incomplete Lanes, with ${formatDuration(authorizedRemainingSeconds)} authorized.`,
+          submitLabel: laneId ? 'Resume Lane timer' : 'Resume range timers',
+          defaultOfficial: latestGrant.officialName,
+        } as const;
+      case 'MATCH_RESUME':
+        return {
+          operation: action,
+          title: laneId ? 'Resume MATCH fire' : 'Resume range MATCH fire',
+          description: laneId
+            ? 'Use this only after the athlete has completed the authorized unlimited sighting shots.'
+            : 'Use after the authorized range sighting period. Partial outcomes remain retryable by Lane.',
+          submitLabel: laneId ? 'Resume MATCH' : 'Resume range MATCH',
+          defaultOfficial: latestGrant?.officialName ?? interruption.openedBy,
+        } as const;
+      default:
+        return null;
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="rounded-[3px] border border-vscode-border bg-vscode-bg p-3">
@@ -134,7 +181,7 @@ export function InterruptionDetail({
         {interruption.status !== 'VOID' && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-vscode-border pt-3">
             {allows('PAUSE_APPLIED') && (laneControlAvailable || rangeControlAvailable) && !pauseRecorded && (
-              <Button size="sm" variant="secondary" disabled={saving} onClick={() => onAction('pause')}>
+              <Button size="sm" variant="secondary" disabled={saving} onClick={() => onAction('PAUSE')}>
                 <PauseCircle size={13} aria-hidden="true" />{' '}
                 {laneControlAvailable ? 'Apply Lane STOP' : 'Apply range STOP'}
               </Button>
@@ -167,14 +214,14 @@ export function InterruptionDetail({
               <Button
                 size="sm"
                 disabled={saving || (latestGrant.authorizedRemainingSeconds ?? 0) <= 0}
-                onClick={() => onAction('resume')}
+                onClick={() => onAction('RESUME')}
               >
                 <Play size={13} aria-hidden="true" />{' '}
                 {laneControlAvailable ? 'Apply Lane resume' : 'Apply range resume'}
               </Button>
             )}
             {allows('MATCH_RESUMED') && !matchResumeRecorded && (laneControlAvailable || rangeControlAvailable) && (
-              <Button size="sm" disabled={saving} onClick={() => onAction('match')}>
+              <Button size="sm" disabled={saving} onClick={() => onAction('MATCH_RESUME')}>
                 Resume MATCH fire
               </Button>
             )}
@@ -257,48 +304,6 @@ export function InterruptionDetail({
         />
       ))}
 
-      {action === 'pause' && competitionId && laneId && (
-        <LaneOperationForm
-          title="Apply Lane STOP"
-          description="The Lane pauses and saves its remaining time. Its response is recorded here."
-          submitLabel="Send STOP"
-          defaultOfficial={interruption.openedBy}
-          saving={saving}
-          onCancel={() => onAction(null)}
-          onSubmit={(officialName) =>
-            submitAndClose(
-              commands.applyLaneCommand({ caseId: interruption.id, competitionId, operation: 'PAUSE', officialName }),
-            )
-          }
-        />
-      )}
-      {action === 'pause' && competitionId && rangeControlAvailable && (
-        <LaneOperationForm
-          title="Apply range STOP"
-          description={`Send independent STOP commands to ${
-            pendingRangeCommandLaneIds(interruption.commandBatches, {
-              operation: 'PAUSE',
-              competitionId,
-              targetLaneIds: targetRangeLaneIds,
-            }).length
-          } Lane(s). Every acknowledgement and failure is retained; retries target only incomplete Lanes.`}
-          submitLabel="Send range STOP"
-          defaultOfficial={interruption.openedBy}
-          saving={saving}
-          onCancel={() => onAction(null)}
-          onSubmit={(officialName) =>
-            submitAndClose(
-              commands.applyRangeCommand({
-                caseId: interruption.id,
-                competitionId,
-                operation: 'PAUSE',
-                targetLaneIds: targetRangeLaneIds,
-                officialName,
-              }),
-            )
-          }
-        />
-      )}
       {action === 'end' && (
         <EndInterruptionForm
           interruption={interruption}
@@ -331,85 +336,23 @@ export function InterruptionDetail({
           onSubmitCommand={commands.recordTargetRecovery}
         />
       )}
-      {action === 'resume' && competitionId && laneId && latestGrant && authorizedRemainingSeconds !== null && (
+      {form && competitionId && (
         <LaneOperationForm
-          title="Apply authorized Lane resume"
-          description={`Resume with ${formatDuration(authorizedRemainingSeconds)}${latestGrant.unlimitedSightingShots ? ' in SIGHTING mode' : ' in MATCH mode'}. The recorded grant is not recalculated.`}
-          submitLabel="Resume Lane timer"
-          defaultOfficial={latestGrant.officialName}
+          key={`${form.operation}-${laneId ? 'lane' : 'range'}`}
+          title={form.title}
+          description={form.description}
+          submitLabel={form.submitLabel}
+          defaultOfficial={form.defaultOfficial}
           saving={saving}
           onCancel={() => onAction(null)}
-          onSubmit={(officialName) =>
-            submitAndClose(
-              commands.applyLaneCommand({ caseId: interruption.id, competitionId, operation: 'RESUME', officialName }),
-            )
-          }
-        />
-      )}
-      {action === 'resume' &&
-        competitionId &&
-        rangeControlAvailable &&
-        latestGrant &&
-        authorizedRemainingSeconds !== null && (
-          <LaneOperationForm
-            title="Apply authorized range resume"
-            description={`Use one shared start timestamp for the incomplete Lanes, with ${formatDuration(authorizedRemainingSeconds)} authorized.`}
-            submitLabel="Resume range timers"
-            defaultOfficial={latestGrant.officialName}
-            saving={saving}
-            onCancel={() => onAction(null)}
-            onSubmit={(officialName) =>
-              submitAndClose(
-                commands.applyRangeCommand({
-                  caseId: interruption.id,
-                  competitionId,
-                  operation: 'RESUME',
-                  targetLaneIds: targetRangeLaneIds,
-                  officialName,
-                }),
-              )
-            }
-          />
-        )}
-      {action === 'match' && competitionId && laneId && (
-        <LaneOperationForm
-          title="Resume MATCH fire"
-          description="Use this only after the athlete has completed the authorized unlimited sighting shots."
-          submitLabel="Resume MATCH"
-          defaultOfficial={latestGrant?.officialName ?? interruption.openedBy}
-          saving={saving}
-          onCancel={() => onAction(null)}
-          onSubmit={(officialName) =>
-            submitAndClose(
-              commands.applyLaneCommand({
-                caseId: interruption.id,
-                competitionId,
-                operation: 'MATCH_RESUME',
-                officialName,
-              }),
-            )
-          }
-        />
-      )}
-      {action === 'match' && competitionId && rangeControlAvailable && (
-        <LaneOperationForm
-          title="Resume range MATCH fire"
-          description="Use after the authorized range sighting period. Partial outcomes remain retryable by Lane."
-          submitLabel="Resume range MATCH"
-          defaultOfficial={latestGrant?.officialName ?? interruption.openedBy}
-          saving={saving}
-          onCancel={() => onAction(null)}
-          onSubmit={(officialName) =>
-            submitAndClose(
-              commands.applyRangeCommand({
-                caseId: interruption.id,
-                competitionId,
-                operation: 'MATCH_RESUME',
-                targetLaneIds: targetRangeLaneIds,
-                officialName,
-              }),
-            )
-          }
+          onSubmit={(officialName) => {
+            const input = { caseId: interruption.id, competitionId, operation: form.operation, officialName };
+            return submitAndClose(
+              laneId
+                ? commands.applyLaneCommand(input)
+                : commands.applyRangeCommand({ ...input, targetLaneIds: targetRangeLaneIds }),
+            );
+          }}
         />
       )}
       {interruption.status !== 'VOID' && action === 'entry' && (
