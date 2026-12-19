@@ -7,7 +7,7 @@ import { useCompetitionStore } from '@/renderer/presentation/stores/competitionS
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { CompetitionStateDto, StartupStateDto } from '@/shared/ipc/contracts';
 
-import { createMockElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { createMockElectronAPI, emit } from '../../../../helpers/mockElectronAPI';
 
 const ready: StartupStateDto = {
   status: 'READY',
@@ -173,4 +173,53 @@ it('shows ERROR and retries using main rather than renderer creation', async () 
   expect(result.current.screen).toBe('main');
   expect(api.startup.retryStartup).toHaveBeenCalledTimes(1);
   expect(api.competition.startCompetition).not.toHaveBeenCalled();
+});
+
+it.each(['success', 'failure'])(
+  'drops a second stale %s and restores the newest run after repeated notifications',
+  async (outcome) => {
+    const next = { ...competition, phase: 'STAGE_ENTERED' as const };
+    const newest = { ...competition, phase: 'ACTIVE' as const };
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    api.competition.getCompetitionState
+      .mockImplementationOnce(async () => {
+        emit('competitionStateChanged', next);
+        return data(competition);
+      })
+      .mockResolvedValueOnce(data(next))
+      .mockResolvedValue(data(newest));
+    const history = { sessionId: 'session', discipline: 'AIR_RIFLE_10M' as const, shots: [], nullifiedExtras: [] };
+    api.session.getShotHistory.mockResolvedValueOnce(data(history)).mockImplementationOnce(async () => {
+      await pending;
+      if (outcome === 'failure') throw new Error('Session replaced');
+      return data(history);
+    });
+    const { result } = renderHook(() => useAppNavigation());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(api.competition.getCompetitionState).toHaveBeenCalledTimes(2);
+    expect(result.current.screen).toBe('splash');
+    await act(async () => {
+      emit('competitionStateChanged', newest);
+      finish();
+    });
+    expect(result.current.screen).toBe('main');
+    expect(useCompetitionStore.getState().phase).toBe('ACTIVE');
+    expect(api.startup.getStartupState).toHaveBeenCalledTimes(3);
+    expect(api.startup.retryStartup).not.toHaveBeenCalled();
+  },
+);
+
+it('shows recovery when the saved session cannot be loaded', async () => {
+  api.session.getShotHistory.mockRejectedValue(new Error('Missing session'));
+  const { result } = renderHook(() => useAppNavigation());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  expect(result.current.screen).toBe('recovery');
+  expect(api.startup.getStartupState).toHaveBeenCalledTimes(1);
 });
