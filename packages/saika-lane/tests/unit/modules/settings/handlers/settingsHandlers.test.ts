@@ -1,115 +1,19 @@
 // SPDX-License-Identifier: MIT
-import type { InferHandlers } from '@sasakiuri/saika-ipc';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { settingsModule } from '@/main/modules/settings/settings.module';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
-import { PrintSettingsSchema, type AppSettingsDto } from '@/shared/ipc/contracts';
 import { settingsContract } from '@/shared/ipc/contracts';
 
 import { createMockStorage } from '../../../../helpers/mockDependencies';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type CapturedHandlers = InferHandlers<typeof settingsContract>;
-
-// ---------------------------------------------------------------------------
-// Mock factories
-// ---------------------------------------------------------------------------
-
-function createMockSettingsStore(): IAppSettingsStore {
-  let settings: AppSettingsDto = {
-    printing: PrintSettingsSchema.parse({}),
-    connection: {
-      portName: '',
-      manufacturer: 'KOHTO' as const,
-      deviceId: '',
-      serialNumber: '',
-      vendorId: '',
-      productId: '',
-    },
-    userPreferences: {
-      laneNumber: 1,
-      discipline: null,
-      competitionTypeId: '',
-      audioVolume: 50,
-    },
-    mqtt: {
-      enabled: false,
-      brokerUrl: '',
-      laneAlias: '',
-      autoConnect: false,
-      laneId: '550e8400-e29b-41d4-a716-446655440000',
-    },
-  };
-
-  return {
-    getAll: vi.fn(() => settings),
-    replaceAll: vi.fn((nextSettings) => {
-      settings = nextSettings;
-      return settings;
-    }),
-    getConnectionSettings: vi.fn(() =>
-      settings.connection.portName
-        ? {
-            portName: settings.connection.portName,
-            manufacturer: settings.connection.manufacturer,
-            ...(settings.connection.deviceId ? { deviceId: settings.connection.deviceId } : {}),
-            ...(settings.connection.serialNumber ? { serialNumber: settings.connection.serialNumber } : {}),
-            ...(settings.connection.vendorId ? { vendorId: settings.connection.vendorId } : {}),
-            ...(settings.connection.productId ? { productId: settings.connection.productId } : {}),
-          }
-        : null,
-    ),
-    saveConnectionSettings: vi.fn((connection) => {
-      settings = {
-        ...settings,
-        connection: {
-          portName: connection.portName,
-          manufacturer: connection.manufacturer,
-          deviceId: connection.deviceId ?? '',
-          serialNumber: connection.serialNumber ?? '',
-          vendorId: connection.vendorId ?? '',
-          productId: connection.productId ?? '',
-        },
-      };
-      return settings;
-    }),
-    getUserPreferences: vi.fn(() => ({
-      ...(settings.userPreferences.laneNumber !== 1 ? { laneNumber: settings.userPreferences.laneNumber } : {}),
-      ...(settings.userPreferences.audioVolume !== 50 ? { audioVolume: settings.userPreferences.audioVolume } : {}),
-      ...(settings.userPreferences.discipline ? { discipline: settings.userPreferences.discipline } : {}),
-      ...(settings.userPreferences.competitionTypeId
-        ? { competitionTypeId: settings.userPreferences.competitionTypeId }
-        : {}),
-    })),
-    saveUserPreferences: vi.fn((preferences) => {
-      settings = {
-        ...settings,
-        userPreferences: {
-          ...settings.userPreferences,
-          ...(preferences.laneNumber !== undefined ? { laneNumber: preferences.laneNumber } : {}),
-          ...(preferences.audioVolume !== undefined ? { audioVolume: preferences.audioVolume } : {}),
-          ...(preferences.discipline !== undefined ? { discipline: preferences.discipline } : {}),
-          ...(preferences.competitionTypeId !== undefined ? { competitionTypeId: preferences.competitionTypeId } : {}),
-        },
-      };
-      return settings;
-    }),
-    getMqttSettings: vi.fn(() => settings.mqtt),
-    saveMqttSettings: vi.fn((mqttSettings) => {
-      settings = {
-        ...settings,
-        mqtt: mqttSettings,
-      };
-      return settings;
-    }),
-    getFilePath: vi.fn(() => '/tmp/settings.json'),
-  };
-}
 
 function createMockIpcRouter() {
   let capturedHandlers: CapturedHandlers | null = null;
@@ -126,21 +30,56 @@ function createMockIpcRouter() {
 // ---------------------------------------------------------------------------
 
 describe('settings module handlers', () => {
-  let settingsStore: IAppSettingsStore;
+  let directory: string;
+  let database: ReturnType<typeof createSqliteDb>;
+  let storage: ReturnType<typeof createMockStorage>;
   let handlers: CapturedHandlers;
 
-  beforeEach(() => {
-    settingsStore = createMockSettingsStore();
+  function openSettings() {
+    const settingsStore = new AppSettingsStore({ filePath: join(directory, 'settings.json'), storage });
     const ipcRouter = createMockIpcRouter();
-
     settingsModule.register({
-      database: createSqliteDb(':memory:'),
+      database,
       ipcRouter: ipcRouter as unknown as Parameters<typeof settingsModule.register>[0]['ipcRouter'],
       settingsStore,
-      storage: createMockStorage(),
+      storage,
     });
+    return ipcRouter.getHandlers();
+  }
 
-    handlers = ipcRouter.getHandlers();
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'lane-settings-handlers-'));
+    database = createSqliteDb(':memory:');
+    storage = createMockStorage();
+    handlers = openSettings();
+  });
+  afterEach(() => {
+    database.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('preserves explicitly saved default preferences across restart', async () => {
+    await handlers.saveUserPreferences({ preferences: { laneNumber: 1, audioVolume: 50, competitionTypeId: '' } });
+    expect(await openSettings().getUserPreferences()).toEqual({
+      laneNumber: 1,
+      audioVolume: 50,
+      competitionTypeId: '',
+    });
+  });
+  it('keeps the same device identity through a partial connection update and restart', async () => {
+    const settings = {
+      portName: 'COM3',
+      manufacturer: 'KOHTO' as const,
+      serialNumber: 'device-1',
+      vendorId: '0403',
+      productId: '6001',
+      deviceId: 'MT201',
+    };
+    await handlers.saveConnectionSettings({ settings });
+    await handlers.saveConnectionSettings({
+      settings: { portName: 'COM3', manufacturer: 'KOHTO', deviceId: 'MT201-2' },
+    });
+    expect((await openSettings().getAppSettings()).connection).toEqual({ ...settings, deviceId: 'MT201-2' });
   });
 
   // -----------------------------------------------------------------------
@@ -227,7 +166,7 @@ describe('settings module handlers', () => {
       await handlers.saveUserPreferences({ preferences: { laneNumber: 5 } });
 
       // Read on restart
-      const prefs = await handlers.getUserPreferences();
+      const prefs = await openSettings().getUserPreferences();
       expect(prefs).toEqual({ discipline: 'AIR_RIFLE_10M', laneNumber: 5 });
     });
 
@@ -239,7 +178,7 @@ describe('settings module handlers', () => {
       await handlers.saveUserPreferences({ preferences: { discipline: 'AIR_PISTOL_10M' } });
 
       // Read on restart
-      const prefs = await handlers.getUserPreferences();
+      const prefs = await openSettings().getUserPreferences();
       expect(prefs).toEqual({ laneNumber: 3, discipline: 'AIR_PISTOL_10M' });
     });
   });
