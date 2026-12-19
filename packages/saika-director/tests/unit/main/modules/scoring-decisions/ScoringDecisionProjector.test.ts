@@ -34,6 +34,34 @@ function deduction() {
 }
 
 describe('ScoringDecisionProjector', () => {
+  it.each([
+    'MARK_MISS',
+    'ANNUL_SHOT',
+    'WARNING',
+    'REMARK',
+    'MALFUNCTION',
+    'EXTRA_TIME',
+    'REPEAT_SHOT',
+    'REPEAT_SERIES',
+  ] as const)('projects %s at its filed scope', (type) => {
+    const shot = type === 'MARK_MISS' || type === 'ANNUL_SHOT';
+    const decision = ScoringDecision.create({
+      ...target,
+      type,
+      applicationPolicy: shot ? 'SPECIFIC_SHOT' : 'NONE',
+      ...(shot ? { seriesIndex: 0, shotIndex: 0 } : {}),
+      ruleReference: '6.11',
+      publicRemark: 'Recorded',
+      officialName: 'Jury',
+    });
+    expect(new ScoringDecisionProjector().project(source, [decision])).toMatchObject({
+      shotsX10: shot ? [0, 100, 110, 100, 100, 105] : source.shotsX10,
+      totalScoreX10: shot ? 515 : 605,
+      seriesScoresX10: shot ? [210, 305] : source.seriesScoresX10,
+      applications: [{ decisionId: decision.id, seriesIndex: shot ? 0 : null, shotIndex: shot ? 0 : null }],
+    });
+  });
+
   it('records series and overall deductions at their filed scopes, without attributing either to a shot', () => {
     const evidence = {
       ...target,
