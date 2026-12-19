@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -418,7 +419,30 @@ test("the CLI enforces the threshold and missing reports for a committed workspa
   let result = run();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /ENOENT/u);
+  // Docs runs Vitest through its quality wrapper. Both commands need the same report.
+  const plain = readFileSync(resolve(f.directory, "package.json"));
+  const docs = JSON.parse(
+    readFileSync(
+      resolve(repository, "packages/saika-docs/package.json"),
+      "utf8",
+    ),
+  );
+  writeFileSync(
+    resolve(f.directory, "package.json"),
+    JSON.stringify({
+      name: "@coverage/example",
+      type: "module",
+      scripts: docs.scripts,
+    }),
+  );
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /ENOENT/u);
   f.save();
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /50.00%/u);
+  writeFileSync(resolve(f.directory, "package.json"), plain);
   result = run();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /50.00% \(1\/2\); required 90%/u);
