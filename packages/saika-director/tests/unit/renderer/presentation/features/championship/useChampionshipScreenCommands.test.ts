@@ -24,6 +24,7 @@ const championship: ChampionshipDetailDto = {
 const fields = { name: 'Cup', venue: 'Tokyo', date: '2026-03-01' };
 
 const actions = {
+  isMounted: () => true,
   loadChampionships: vi.fn(),
   loadChampionshipDetail: vi.fn(),
   loadEventRoster: vi.fn(),

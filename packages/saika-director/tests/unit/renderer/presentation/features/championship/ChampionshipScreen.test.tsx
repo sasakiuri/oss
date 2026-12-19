@@ -50,6 +50,7 @@ vi.mock('@/renderer/presentation/stores/ui/notifications.store', () => ({
 
 vi.mock('@/renderer/presentation/hooks/useChampionshipActions', () => ({
   useChampionshipActions: () => ({
+    isMounted: () => true,
     loadChampionships,
     loadChampionshipDetail,
     loadEventRoster: (eventId: string) => Promise.all([loadParticipants(eventId), loadFiringPointAssignments(eventId)]),

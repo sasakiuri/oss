@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useChampionshipScreenCommands } from '@/renderer/presentation/features/championship/useChampionshipScreenCommands';
 import { useChampionshipList } from '@/renderer/presentation/features/championship/useChampionshipList';
 import { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
@@ -56,6 +57,58 @@ describe('championship store readers on two screens', () => {
     });
     expect(useChampionshipStore.getState().participants).toEqual([saved]);
   });
+
+  it.each(['creation', 'refresh'])(
+    'leaves another screen selection intact on unmount during event %s',
+    async (phase) => {
+      const created = deferred<Awaited<ReturnType<typeof championshipService.createEvent>>>();
+      const refreshed = deferred<Awaited<ReturnType<typeof championshipService.getDetail>>>();
+      vi.mocked(championshipService.createEvent).mockReturnValueOnce(created.promise);
+      vi.mocked(championshipService.getDetail).mockReturnValue(refreshed.promise);
+      vi.mocked(championshipService.getParticipants).mockResolvedValue(ok({ participants: [] }));
+      vi.mocked(championshipService.getFiringPointAssignments).mockResolvedValue(ok({ assignments: [] }));
+      const navigation = {
+        showList: vi.fn(),
+        showDetail: vi.fn(),
+        closeChampionshipEdit: vi.fn(),
+        hideEventForm: vi.fn(),
+        closeEventForm: vi.fn(),
+      };
+      const { result, unmount } = renderHook(() =>
+        useChampionshipScreenCommands({
+          actions: useChampionshipActions(),
+          selectedChampionship: detail,
+          selectedEventId: null,
+          participants: [],
+          editTarget: null,
+          editEventTarget: null,
+          navigation,
+        }),
+      );
+      const operation = result.current.submitNewEvent({ name: 'BR60S', eventType: 'BR60S' });
+      if (phase === 'refresh') {
+        await act(async () => created.resolve(ok('new-event')));
+      }
+      expect(vi.mocked(championshipService.getDetail).mock.calls).toEqual(
+        phase === 'refresh' ? [[{ id: detail.id }]] : [],
+      );
+      unmount();
+      const store = useChampionshipStore.getState();
+      store.setSelectedEventId('other-event');
+      store.setParticipants([{ id: 'p', playerName: 'Kim', affiliation: 'Club', logoPath: null, sortOrder: 0 }]);
+      const before = useChampionshipStore.getState();
+      await act(async () => {
+        if (phase === 'creation') created.resolve(ok('new-event'));
+        refreshed.resolve(ok(detail));
+        await operation;
+      });
+      const after = useChampionshipStore.getState();
+      expect(after.selectedEventId).toEqual(before.selectedEventId);
+      expect(after.participants).toEqual(before.participants);
+      expect(after.requests).toEqual(before.requests);
+      expect(navigation.hideEventForm).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps the newer list when another screen receives an earlier list late', async () => {
     const pending = deferred<Awaited<ReturnType<typeof championshipService.getAll>>>();

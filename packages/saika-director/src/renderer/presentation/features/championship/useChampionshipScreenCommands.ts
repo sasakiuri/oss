@@ -17,6 +17,7 @@ import type {
 /** The reads, saves and selection of the shared championship store that the commands use. */
 type ChampionshipScreenActions = Pick<
   ReturnType<typeof useChampionshipActions>,
+  | 'isMounted'
   | 'loadChampionships'
   | 'loadChampionshipDetail'
   | 'loadEventRoster'
@@ -99,6 +100,7 @@ export function useChampionshipScreenCommands({
   const addNotification = useNotificationStore((state) => state.addNotification);
   const [exportingEvidence, setExportingEvidence] = useState(false);
   const {
+    isMounted,
     loadChampionships,
     loadChampionshipDetail,
     loadEventRoster,
@@ -204,6 +206,7 @@ export function useChampionshipScreenCommands({
       let eventId: string;
       try {
         const created = await championshipService.createEvent({ championshipId, ...data });
+        if (!isMounted()) return;
         if (created.success) {
           await refreshAfterCommand(
             () => loadChampionshipDetail(championshipId),
@@ -211,6 +214,7 @@ export function useChampionshipScreenCommands({
             notifyError,
           );
         }
+        if (!isMounted()) return;
         // A success without the new event's id fails like an unsuccessful response.
         eventId = unwrapData(created, 'Failed to add the event');
         hideEventForm();
@@ -231,6 +235,7 @@ export function useChampionshipScreenCommands({
       loadChampionshipDetail,
       notifyError,
       hideEventForm,
+      isMounted,
       setSelectedEventId,
       loadEventEntries,
     ],
