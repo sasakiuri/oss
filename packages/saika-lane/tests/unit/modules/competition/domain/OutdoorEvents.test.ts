@@ -12,8 +12,8 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { SessionStorageSchema } from '@/main/modules/session/domain/SessionStorageSchema';
 import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
-import { TargetDevice } from '@/main/modules/target/domain/TargetDevice';
 import { settingsContract } from '@/shared/ipc/contracts/settings.contract';
+import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
 describe('outdoor event integration', () => {
   it.each([...ISSF_2026_300M_RIFLE_RULE_PACKS, ...ISSF_2026_50M_PISTOL_RULE_PACKS])(
@@ -41,7 +41,7 @@ describe('outdoor event integration', () => {
         ),
       );
       expect(Discipline.fromValue(restored.discipline).value).toBe(pack.discipline);
-      expect(TargetDevice.fromId('CUSTOM').supportedDisciplines.some((item) => item.value === pack.discipline)).toBe(
+      expect(findTargetDeviceDefinition('CUSTOM')?.supportedDisciplines.some((item) => item === pack.discipline)).toBe(
         true,
       );
     },
