@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { deductionTargetIssue, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { optionalText, requiredText } from '@/main/domain/guards';
@@ -33,58 +34,54 @@ export interface CreateScoringDecisionProps extends ScoringDecisionTarget {
   decidedAt?: Date;
 }
 
+interface ScoringDecisionFields extends ScoringDecisionTarget {
+  readonly id: string;
+  readonly type: ScoringDecisionType;
+  readonly applicationPolicy: ScoringApplicationPolicy;
+  readonly pointsX10: number | null;
+  readonly seriesIndex: number | null;
+  readonly shotIndex: number | null;
+  readonly classificationCode: ScoringClassificationCode | null;
+  readonly ruleReference: string;
+  readonly incidentReportNumber: string | null;
+  readonly publicRemark: string;
+  readonly internalNote: string | null;
+  readonly officialName: string;
+  readonly decidedAt: Date;
+  readonly reversesDecisionId: string | null;
+}
+
 /** Immutable, append-only official scoring judgement. */
-export class ScoringDecision {
-  private constructor(
-    readonly id: string,
-    readonly eventId: string,
-    readonly participantId: string,
-    readonly relayNumber: number,
-    readonly resultScope: ResultScope,
-    readonly resultIdAtDecision: string,
-    readonly sourceCompetitionId: string | null,
-    readonly type: ScoringDecisionType,
-    readonly applicationPolicy: ScoringApplicationPolicy,
-    readonly pointsX10: number | null,
-    readonly seriesIndex: number | null,
-    readonly shotIndex: number | null,
-    readonly classificationCode: ScoringClassificationCode | null,
-    readonly ruleReference: string,
-    readonly incidentReportNumber: string | null,
-    readonly publicRemark: string,
-    readonly internalNote: string | null,
-    readonly officialName: string,
-    readonly decidedAt: Date,
-    readonly reversesDecisionId: string | null,
-  ) {
-    Object.freeze(this);
+export class ScoringDecision extends frozenRecord<ScoringDecisionFields>() {
+  private constructor(fields: ScoringDecisionFields) {
+    super(fields);
   }
 
   static create(props: CreateScoringDecisionProps): ScoringDecision {
     validateCommon(props);
     validateApplication(props);
-    return new ScoringDecision(
-      props.id ?? crypto.randomUUID(),
-      props.eventId,
-      props.participantId,
-      props.relayNumber,
-      props.resultScope,
-      props.resultIdAtDecision,
-      props.sourceCompetitionId,
-      props.type,
-      props.applicationPolicy,
-      props.pointsX10 ?? null,
-      props.seriesIndex ?? null,
-      props.shotIndex ?? null,
-      props.classificationCode ?? null,
-      props.ruleReference.trim(),
-      optionalText(props.incidentReportNumber),
-      props.publicRemark.trim(),
-      optionalText(props.internalNote),
-      props.officialName.trim(),
-      new Date((props.decidedAt ?? new Date()).getTime()),
-      null,
-    );
+    return new ScoringDecision({
+      id: props.id ?? crypto.randomUUID(),
+      eventId: props.eventId,
+      participantId: props.participantId,
+      relayNumber: props.relayNumber,
+      resultScope: props.resultScope,
+      resultIdAtDecision: props.resultIdAtDecision,
+      sourceCompetitionId: props.sourceCompetitionId,
+      type: props.type,
+      applicationPolicy: props.applicationPolicy,
+      pointsX10: props.pointsX10 ?? null,
+      seriesIndex: props.seriesIndex ?? null,
+      shotIndex: props.shotIndex ?? null,
+      classificationCode: props.classificationCode ?? null,
+      ruleReference: props.ruleReference.trim(),
+      incidentReportNumber: optionalText(props.incidentReportNumber),
+      publicRemark: props.publicRemark.trim(),
+      internalNote: optionalText(props.internalNote),
+      officialName: props.officialName.trim(),
+      decidedAt: new Date((props.decidedAt ?? new Date()).getTime()),
+      reversesDecisionId: null,
+    });
   }
 
   static createRevocation(
@@ -100,74 +97,32 @@ export class ScoringDecision {
   ): ScoringDecision {
     validateCommon({ ...props, publicRemark: props.reason });
     requiredText(props.reversesDecisionId, 'reversesDecisionId');
-    return new ScoringDecision(
-      crypto.randomUUID(),
-      props.eventId,
-      props.participantId,
-      props.relayNumber,
-      props.resultScope,
-      props.resultIdAtDecision,
-      props.sourceCompetitionId,
-      'REVOCATION',
-      'NONE',
-      null,
-      null,
-      null,
-      null,
-      props.ruleReference.trim(),
-      optionalText(props.incidentReportNumber),
-      props.reason.trim(),
-      optionalText(props.internalNote),
-      props.officialName.trim(),
-      new Date((props.decidedAt ?? new Date()).getTime()),
-      props.reversesDecisionId,
-    );
+    return new ScoringDecision({
+      id: crypto.randomUUID(),
+      eventId: props.eventId,
+      participantId: props.participantId,
+      relayNumber: props.relayNumber,
+      resultScope: props.resultScope,
+      resultIdAtDecision: props.resultIdAtDecision,
+      sourceCompetitionId: props.sourceCompetitionId,
+      type: 'REVOCATION',
+      applicationPolicy: 'NONE',
+      pointsX10: null,
+      seriesIndex: null,
+      shotIndex: null,
+      classificationCode: null,
+      ruleReference: props.ruleReference.trim(),
+      incidentReportNumber: optionalText(props.incidentReportNumber),
+      publicRemark: props.reason.trim(),
+      internalNote: optionalText(props.internalNote),
+      officialName: props.officialName.trim(),
+      decidedAt: new Date((props.decidedAt ?? new Date()).getTime()),
+      reversesDecisionId: props.reversesDecisionId,
+    });
   }
 
-  static reconstruct(data: {
-    id: string;
-    eventId: string;
-    participantId: string;
-    relayNumber: number;
-    resultScope: ResultScope;
-    resultIdAtDecision: string;
-    sourceCompetitionId: string | null;
-    type: ScoringDecisionType;
-    applicationPolicy: ScoringApplicationPolicy;
-    pointsX10: number | null;
-    seriesIndex: number | null;
-    shotIndex: number | null;
-    classificationCode: ScoringClassificationCode | null;
-    ruleReference: string;
-    incidentReportNumber: string | null;
-    publicRemark: string;
-    internalNote: string | null;
-    officialName: string;
-    decidedAt: Date;
-    reversesDecisionId: string | null;
-  }): ScoringDecision {
-    return new ScoringDecision(
-      data.id,
-      data.eventId,
-      data.participantId,
-      data.relayNumber,
-      data.resultScope,
-      data.resultIdAtDecision,
-      data.sourceCompetitionId,
-      data.type,
-      data.applicationPolicy,
-      data.pointsX10,
-      data.seriesIndex,
-      data.shotIndex,
-      data.classificationCode,
-      data.ruleReference,
-      data.incidentReportNumber,
-      data.publicRemark,
-      data.internalNote,
-      data.officialName,
-      data.decidedAt,
-      data.reversesDecisionId,
-    );
+  static reconstruct(data: ScoringDecisionFields): ScoringDecision {
+    return new ScoringDecision(data);
   }
 }
 

@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { requiredText, sha256Digest } from '@/main/domain/guards';
 import { withoutReversed } from '@/main/domain/withoutReversed';
@@ -14,25 +15,30 @@ export interface ResultListApprovalTarget {
   checkIds: readonly string[];
 }
 
+interface ResultListApprovalEntryFields {
+  readonly id: string;
+  readonly eventId: string;
+  readonly resultScope: ResultScope;
+  readonly type: ResultApprovalEntryType;
+  readonly snapshotRevision: string;
+  readonly requiredIndividualChecks: number;
+  readonly requiredTeamChecks: number;
+  readonly checkIds: readonly string[];
+  readonly statement: string;
+  readonly officialName: string;
+  readonly recordedAt: Date;
+  readonly reversesApprovalId: string | null;
+  readonly signingEvidence: OfficialSigningEvidence | null;
+}
+
 /** Append-only RTS Jury sign-off or an explicit revocation of one sign-off. */
-export class ResultListApprovalEntry {
-  private constructor(
-    readonly id: string,
-    readonly eventId: string,
-    readonly resultScope: ResultScope,
-    readonly type: ResultApprovalEntryType,
-    readonly snapshotRevision: string,
-    readonly requiredIndividualChecks: number,
-    readonly requiredTeamChecks: number,
-    readonly checkIds: readonly string[],
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-    readonly reversesApprovalId: string | null,
-    readonly signingEvidence: OfficialSigningEvidence | null,
-  ) {
-    Object.freeze(this.checkIds);
-    Object.freeze(this);
+export class ResultListApprovalEntry extends frozenRecord<ResultListApprovalEntryFields>() {
+  private constructor(fields: ResultListApprovalEntryFields) {
+    super({
+      ...fields,
+      checkIds: Object.freeze([...fields.checkIds]),
+      signingEvidence: fields.signingEvidence ? Object.freeze({ ...fields.signingEvidence }) : null,
+    });
   }
 
   static createApproval(
@@ -46,21 +52,21 @@ export class ResultListApprovalEntry {
     validateTarget(target);
     requiredText(target.statement, 'statement');
     requiredText(target.officialName, 'officialName');
-    return new ResultListApprovalEntry(
-      crypto.randomUUID(),
-      target.eventId,
-      target.resultScope,
-      'APPROVAL',
-      target.snapshotRevision,
-      target.requiredIndividualChecks,
-      target.requiredTeamChecks,
-      [...target.checkIds],
-      target.statement.trim(),
-      target.officialName.trim(),
-      validDate(target.recordedAt),
-      null,
-      target.signingEvidence ? Object.freeze({ ...target.signingEvidence }) : null,
-    );
+    return new ResultListApprovalEntry({
+      id: crypto.randomUUID(),
+      eventId: target.eventId,
+      resultScope: target.resultScope,
+      type: 'APPROVAL',
+      snapshotRevision: target.snapshotRevision,
+      requiredIndividualChecks: target.requiredIndividualChecks,
+      requiredTeamChecks: target.requiredTeamChecks,
+      checkIds: target.checkIds,
+      statement: target.statement.trim(),
+      officialName: target.officialName.trim(),
+      recordedAt: validDate(target.recordedAt),
+      reversesApprovalId: null,
+      signingEvidence: target.signingEvidence ?? null,
+    });
   }
 
   static createRevocation(
@@ -70,53 +76,43 @@ export class ResultListApprovalEntry {
     if (approval.type !== 'APPROVAL') throw new Error('Only an approval can be revoked');
     requiredText(props.reason, 'reason');
     requiredText(props.officialName, 'officialName');
-    return new ResultListApprovalEntry(
-      crypto.randomUUID(),
-      approval.eventId,
-      approval.resultScope,
-      'REVOCATION',
-      approval.snapshotRevision,
-      approval.requiredIndividualChecks,
-      approval.requiredTeamChecks,
-      [...approval.checkIds],
-      props.reason.trim(),
-      props.officialName.trim(),
-      validDate(props.recordedAt),
-      approval.id,
-      props.signingEvidence ? Object.freeze({ ...props.signingEvidence }) : null,
-    );
+    return new ResultListApprovalEntry({
+      id: crypto.randomUUID(),
+      eventId: approval.eventId,
+      resultScope: approval.resultScope,
+      type: 'REVOCATION',
+      snapshotRevision: approval.snapshotRevision,
+      requiredIndividualChecks: approval.requiredIndividualChecks,
+      requiredTeamChecks: approval.requiredTeamChecks,
+      checkIds: approval.checkIds,
+      statement: props.reason.trim(),
+      officialName: props.officialName.trim(),
+      recordedAt: validDate(props.recordedAt),
+      reversesApprovalId: approval.id,
+      signingEvidence: props.signingEvidence ?? null,
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    eventId: string;
-    resultScope: ResultScope;
-    type: ResultApprovalEntryType;
-    snapshotRevision: string;
-    requiredIndividualChecks: number;
-    requiredTeamChecks: number;
-    checkIds: readonly string[];
-    statement: string;
-    officialName: string;
-    recordedAt: Date;
-    reversesApprovalId: string | null;
-    signingEvidence?: OfficialSigningEvidence | null;
-  }): ResultListApprovalEntry {
-    return new ResultListApprovalEntry(
-      props.id,
-      props.eventId,
-      props.resultScope,
-      props.type,
-      props.snapshotRevision,
-      props.requiredIndividualChecks,
-      props.requiredTeamChecks,
-      [...props.checkIds],
-      props.statement,
-      props.officialName,
-      new Date(props.recordedAt.getTime()),
-      props.reversesApprovalId,
-      props.signingEvidence ? Object.freeze({ ...props.signingEvidence }) : null,
-    );
+  static reconstruct(
+    props: Omit<ResultListApprovalEntryFields, 'signingEvidence'> & {
+      signingEvidence?: OfficialSigningEvidence | null;
+    },
+  ): ResultListApprovalEntry {
+    return new ResultListApprovalEntry({
+      id: props.id,
+      eventId: props.eventId,
+      resultScope: props.resultScope,
+      type: props.type,
+      snapshotRevision: props.snapshotRevision,
+      requiredIndividualChecks: props.requiredIndividualChecks,
+      requiredTeamChecks: props.requiredTeamChecks,
+      checkIds: props.checkIds,
+      statement: props.statement,
+      officialName: props.officialName,
+      recordedAt: new Date(props.recordedAt.getTime()),
+      reversesApprovalId: props.reversesApprovalId,
+      signingEvidence: props.signingEvidence ?? null,
+    });
   }
 }
 
