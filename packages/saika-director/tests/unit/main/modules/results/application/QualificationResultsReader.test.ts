@@ -47,6 +47,33 @@ describe('QualificationResultsReader', () => {
     expect(issues([11, ...entries.slice(1)], subtotals, sum)).toEqual([FILED_RESULT_UNIT_ISSUE]);
   });
 
+  it('checks each older series against its own shots, allowing only the exact sum for off-unit totals', () => {
+    const shots = [9.9, 9.9, 9.9, 9.7, 9.9, 9.8];
+    const first = shots.slice(0, 3).reduce((sum, value) => sum + value, 0);
+    const second = shots.slice(3).reduce((sum, value) => sum + value, 0);
+    const issues = (seriesScores: number[]) =>
+      filedResultUnitIssues(
+        Result.reconstruct({
+          id: ResultId.create('11111111-1111-4111-8111-111111111111'),
+          eventId: EventId.create('22222222-2222-4222-8222-222222222222'),
+          participantId: ParticipantId.create('33333333-3333-4333-8333-333333333333'),
+          playerName: 'Legacy',
+          affiliation: '',
+          relayNumber: 1,
+          status: 'confirmed',
+          confirmedAt: new Date(0),
+          totalScore: first + second,
+          seriesScores,
+          shots,
+        }),
+        BR60S,
+      );
+    expect(first).not.toBe(29.7);
+    expect(issues([first, second])).toEqual([]);
+    expect(issues([second, first])).toEqual([FILED_RESULT_UNIT_ISSUE]);
+    expect(issues([first + 0.00000001, second])).toEqual([FILED_RESULT_UNIT_ISSUE]);
+  });
+
   it('adds evidence coverage and changes the revision when append-only decision history changes', async () => {
     const shots = Array.from({ length: 60 }, () => 10.2);
     const rankingShots = shots.map((score, index) => ({
