@@ -17,14 +17,122 @@ import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export { historicalMandate } from './records/authority/delegations.mjs';
 
-const operations = {
-  ConfirmRuleManifest: 'rules',
-  RegisterAuthorityPolicy: 'authority-policies',
-  RegisterProcedureBundle: 'procedure-bundles',
-  RegisterOfficialAppointment: 'appointments',
-  EndOfficialAppointment: 'appointments',
-  RecordDelegation: 'delegations',
-};
+/**
+ * Each registration names its resource before the duplicate check. Only a new filing reads its supporting
+ * documents and builds the next version.
+ * @typedef {import('@sasakiuri/saika-protocol/v3').Command} Command
+ * @typedef {ReturnType<typeof approvedAction>} Approval
+ * @typedef {{ db: import('node:sqlite').DatabaseSync, blobs:any, workspace:string, principal:any,
+ *   approval:Approval, now:number, row:any, id:string }} Registration
+ * @typedef {{record:any,version:string,refs?:any[],documents?:string[]}} Filing
+ */
+/**
+ * @template {Command['operation']} K
+ * @typedef {Extract<Command,{operation:K}>} CommandFor
+ */
+/**
+ * @template {Command['operation']} K
+ * @typedef {{kind:string, id:(payload:CommandFor<K>['payload'],approval:Approval)=>string,
+ *   file:(command:CommandFor<K>,context:Registration)=>Filing}} RegistrationSpec
+ */
+
+/** @satisfies {{ [K in Command['operation']]?: RegistrationSpec<K> }} */
+export const authorityOperations = Object.freeze({
+  ConfirmRuleManifest: {
+    kind: 'rules',
+    id: (payload) => payload.manifest.manifestId,
+    file({ payload, targetId }, { db, blobs, workspace, principal, approval, now, row, id }) {
+      const record = payload.manifest;
+      const version = record.revision;
+      if (
+        id !== targetId ||
+        payload.expectedManifestRevision !== (row?.current_version ?? '0') ||
+        BigInt(version) !== BigInt(payload.expectedManifestRevision) + 1n
+      )
+        throw new ApiError(409, 'MANIFEST_VERSION_CONFLICT');
+      verifyManifest(db, blobs, workspace, principal, record, approval, now, row && JSON.parse(row.record));
+      return { record, version };
+    },
+  },
+  RegisterAuthorityPolicy: {
+    kind: 'authority-policies',
+    id: (payload) => payload.policy.policyId,
+    file({ payload }) {
+      const record = payload.policy;
+      if (record.activation !== 'UNVERIFIED') throw new ApiError(409, 'RULE_ACTIVATION_UNAVAILABLE');
+      return {
+        record,
+        version: record.policyRevision,
+        refs: evidence(payload.approvalEvidence),
+        documents: record.ruleRefs.map((ref) => ref.documentDigest),
+      };
+    },
+  },
+  RegisterProcedureBundle: {
+    kind: 'procedure-bundles',
+    id: (payload) => payload.bundle.bundleId,
+    file({ payload }) {
+      const record = payload.bundle;
+      return {
+        record,
+        version: record.revision,
+        refs: evidence(payload.authorityEvidence),
+        documents: draftBundle(record),
+      };
+    },
+  },
+  RegisterOfficialAppointment: {
+    kind: 'appointments',
+    id: (payload) => payload.appointment.appointmentId,
+    file({ payload }, { db, blobs, workspace, principal, approval, now }) {
+      const record = payload.appointment;
+      if (record.appointingAuthorityId !== approval.authorityId)
+        throw new ApiError(403, 'APPOINTING_AUTHORITY_MISMATCH');
+      if (Object.hasOwn(record, 'endedAt') || Object.hasOwn(record, 'endReason'))
+        throw new ApiError(422, 'INVALID_APPOINTMENT_REGISTRATION');
+      if (approval.domesticAthleteReview)
+        checkDomesticAthleteReview(db, blobs, workspace, principal, record, approval, now);
+      return {
+        record,
+        version: record.generation,
+        refs: evidence(record.instrumentRefs),
+        documents: record.basis.map((ref) => ref.documentDigest),
+      };
+    },
+  },
+  EndOfficialAppointment: {
+    kind: 'appointments',
+    id: (payload) => payload.appointmentId,
+    file({ payload }, { row }) {
+      if (!row) throw new ApiError(404, 'NOT_FOUND');
+      if (row.operation === 'EndOfficialAppointment') throw new ApiError(409, 'APPOINTMENT_ALREADY_ENDED');
+      if (row.current_version !== payload.expectedGeneration) throw new ApiError(409, 'APPOINTMENT_GENERATION_STALE');
+      if (!payload.reason.trim()) throw new ApiError(422, 'APPOINTMENT_END_REASON_REQUIRED');
+      const version = String(BigInt(row.current_version) + 1n);
+      const record = {
+        ...JSON.parse(row.record),
+        generation: version,
+        endedAt: payload.effectiveAt,
+        endReason: payload.reason,
+      };
+      return { record, version, refs: evidence(payload.evidenceRefs) };
+    },
+  },
+  RecordDelegation: {
+    kind: 'delegations',
+    id: (_payload, approval) => approval.delegationTerms.delegationId,
+    file(command, { row, db, workspace, principal, approval, now }) {
+      if (row) throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
+      const record = delegationRecord(db, workspace, principal, command, approval, now);
+      return {
+        record,
+        version: '1',
+        refs: evidence(record.evidenceRefs),
+        documents: record.ruleRefs.map((ref) => ref.documentDigest),
+      };
+    },
+  },
+});
 
 function registrar(workspace, principal) {
   if (principal?.permission !== 'authority-registrar' || principal.workspaceId !== workspace)
@@ -224,7 +332,7 @@ export class AuthorityRegistry {
 
   #apply(workspace, principal, command, rawBytes) {
     const { operation, payload } = command;
-    if (!Object.hasOwn(operations, operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    if (!Object.hasOwn(authorityOperations, operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     validateRecord(/** @type {any} */ (operation + 'Command'), command);
     if (command.workspaceId !== workspace) throw new ApiError(404, 'NOT_FOUND');
     const digest = authorityPayloadDigest(payload);
@@ -232,14 +340,9 @@ export class AuthorityRegistry {
     const approval = approvedAction(workspace, principal, operation, digest, now, command.targetId);
     if (approval.domesticAthleteReview && command.targetId !== payload.appointment.appointmentId)
       throw new ApiError(422, 'APPOINTMENT_ID_MISMATCH');
-    const kind = operations[operation];
-    const id =
-      approval.delegationTerms?.delegationId ??
-      payload.manifest?.manifestId ??
-      payload.appointmentId ??
-      payload.appointment?.appointmentId ??
-      payload.policy?.policyId ??
-      payload.bundle.bundleId;
+    const registration = authorityOperations[operation];
+    const { kind } = registration;
+    const id = registration.id(payload, approval);
     const row = this.db
       .prepare(
         `SELECT meet,authority,operation,record,CAST(version AS TEXT) AS current_version FROM authority_registry
@@ -277,70 +380,19 @@ export class AuthorityRegistry {
       ...(approval.qualificationEvidenceRefs ?? []),
       ...(approval.compatibilityEvidenceRefs ?? []),
     ];
-    let record;
-    let version;
-    const documents = new Set();
-    if (operation === 'ConfirmRuleManifest') {
-      record = payload.manifest;
-      version = record.revision;
-      if (
-        id !== command.targetId ||
-        payload.expectedManifestRevision !== (row?.current_version ?? '0') ||
-        BigInt(version) !== BigInt(payload.expectedManifestRevision) + 1n
-      )
-        throw new ApiError(409, 'MANIFEST_VERSION_CONFLICT');
-      verifyManifest(
-        this.db,
-        this.blobs,
-        workspace,
-        principal,
-        record,
-        approval,
-        now,
-        row && JSON.parse(/** @type {string} */ (row.record)),
-      );
-    } else if (operation === 'RecordDelegation') {
-      if (row) throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
-      record = delegationRecord(this.db, workspace, principal, command, approval, now);
-      version = '1';
-      refs.push(...evidence(record.evidenceRefs));
-      for (const basis of record.ruleRefs) documents.add(basis.documentDigest);
-    } else if (operation === 'RegisterAuthorityPolicy') {
-      record = payload.policy;
-      version = record.policyRevision;
-      if (record.activation !== 'UNVERIFIED') throw new ApiError(409, 'RULE_ACTIVATION_UNAVAILABLE');
-      refs.push(...evidence(payload.approvalEvidence));
-      for (const ref of record.ruleRefs) documents.add(ref.documentDigest);
-    } else if (operation === 'RegisterProcedureBundle') {
-      record = payload.bundle;
-      version = record.revision;
-      refs.push(...evidence(payload.authorityEvidence));
-      for (const hash of draftBundle(record)) documents.add(hash);
-    } else if (operation === 'RegisterOfficialAppointment') {
-      record = payload.appointment;
-      version = record.generation;
-      if (record.appointingAuthorityId !== approval.authorityId)
-        throw new ApiError(403, 'APPOINTING_AUTHORITY_MISMATCH');
-      if (Object.hasOwn(record, 'endedAt') || Object.hasOwn(record, 'endReason'))
-        throw new ApiError(422, 'INVALID_APPOINTMENT_REGISTRATION');
-      if (approval.domesticAthleteReview)
-        checkDomesticAthleteReview(this.db, this.blobs, workspace, principal, record, approval, now);
-      refs.push(...evidence(record.instrumentRefs));
-      for (const basis of record.basis) documents.add(basis.documentDigest);
-    } else {
-      if (!row) throw new ApiError(404, 'NOT_FOUND');
-      if (row.operation === 'EndOfficialAppointment') throw new ApiError(409, 'APPOINTMENT_ALREADY_ENDED');
-      if (row.current_version !== payload.expectedGeneration) throw new ApiError(409, 'APPOINTMENT_GENERATION_STALE');
-      if (!payload.reason.trim()) throw new ApiError(422, 'APPOINTMENT_END_REASON_REQUIRED');
-      version = String(BigInt(/** @type {string} */ (row.current_version)) + 1n);
-      record = {
-        ...JSON.parse(/** @type {string} */ (row.record)),
-        generation: version,
-        endedAt: payload.effectiveAt,
-        endReason: payload.reason,
-      };
-      refs.push(...evidence(payload.evidenceRefs));
-    }
+    const filing = registration.file(command, {
+      db: this.db,
+      blobs: this.blobs,
+      workspace,
+      principal,
+      approval,
+      now,
+      row,
+      id,
+    });
+    const { record, version } = filing;
+    const documents = new Set(filing.documents ?? []);
+    refs.push(...(filing.refs ?? []));
     const scope = operation === 'RecordDelegation' ? record.terms.scope : record.scope;
     if (scope.meetId !== principal.meetId) throw new ApiError(403, 'SCOPE_DENIED');
     nextVersion(row?.current_version, version);
