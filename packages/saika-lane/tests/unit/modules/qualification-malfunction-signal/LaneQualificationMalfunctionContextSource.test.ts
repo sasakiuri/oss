@@ -80,7 +80,13 @@ function contextSource(
     ),
   } as unknown as Pick<ITimedTargetControl, 'getState'>;
 
-  return new LaneQualificationMalfunctionContextSource(competitions, sessions, assignments, timedTargets);
+  return new LaneQualificationMalfunctionContextSource({
+    competitions,
+    sessions,
+    assignments,
+    timedTargets,
+    interruptions: { get: () => null },
+  });
 }
 
 describe('LaneQualificationMalfunctionContextSource', () => {

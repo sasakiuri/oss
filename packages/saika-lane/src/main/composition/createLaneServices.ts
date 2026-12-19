@@ -242,18 +242,15 @@ export function createLaneServices(
   );
   const estComplaintSignalService = new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(db));
   // The signals and the firing workflows read the athlete assigned to this Lane from the assignment module.
-  const qualificationMalfunctionContextSource = new LaneQualificationMalfunctionContextSource(
-    competitionRepository,
-    sessionRepository,
-    laneAssignments,
-    timedTargetControl,
-  );
-  const estComplaintContextSource = new LaneEstComplaintContextSource(
-    competitionRepository,
-    sessionRepository,
-    laneAssignments,
-    timedTargetControl,
-  );
+  const signalSources = {
+    competitions: competitionRepository,
+    sessions: sessionRepository,
+    assignments: laneAssignments,
+    timedTargets: timedTargetControl,
+    interruptions: competitionInterruptionControl,
+  };
+  const qualificationMalfunctionContextSource = new LaneQualificationMalfunctionContextSource(signalSources);
+  const estComplaintContextSource = new LaneEstComplaintContextSource(signalSources);
   const malfunctionFiringControl = new MalfunctionFiringService(
     new SqliteMalfunctionFiringRepository(db),
     new AssignedMalfunctionFiringContextSource(
