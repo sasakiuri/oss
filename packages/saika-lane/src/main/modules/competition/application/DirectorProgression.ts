@@ -57,6 +57,7 @@ export class DirectorProgression {
     const state = await requireCompetition(this.deps.competitionRepository, competitionId);
     // The lookup yields: a leave or disconnect that landed meanwhile must still prevent the start.
     assertStillJoined();
+    assertSafetyStopCleared(this.deps.safetyStopControl, 'start-sighting');
     if (state.phase === 'IDLE') {
       await this.deps.commandBus.execute(StartStageToken, { competitionId });
       await this.startTimer(command, competitionId);
@@ -96,6 +97,7 @@ export class DirectorProgression {
     const state = await requireCompetition(this.deps.competitionRepository, competitionId);
     // The lookup yields: a leave or disconnect that landed meanwhile must still prevent the start.
     assertStillJoined();
+    assertSafetyStopCleared(this.deps.safetyStopControl, 'start-match');
     const matchStageIndex = state.firstScoredStageIndex();
     if (matchStageIndex < 0) {
       throw invalidDirectorTransition('start-match', state, 'a configured scored stage');
@@ -115,6 +117,7 @@ export class DirectorProgression {
         throw invalidDirectorTransition('start-match', state, 'a completed sighting stage');
       }
       await this.deps.commandBus.execute(AdvanceStageToken, { competitionId });
+      assertSafetyStopCleared(this.deps.safetyStopControl, 'start-match');
       await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
       await this.startTimer(command, competitionId);
       return;
