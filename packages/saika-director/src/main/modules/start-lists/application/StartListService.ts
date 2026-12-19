@@ -25,6 +25,8 @@ import type { IParticipantEligibilityReader } from '@/main/shared-infra/operatio
 import { requiredText } from '@/main/domain/guards';
 import { sha256Hex, sha256Json } from '@/main/domain/sha256Json';
 
+import { startListRefusal } from '@/shared/startListLifecycle';
+
 type StartListStatus = StartListVersionDto['status'];
 
 /** The championship data a Start List snapshot is built from. */
@@ -82,7 +84,7 @@ export class StartListService {
   approveContent(input: StartListApprovalPayload): StartListVersionDto {
     const value = this.requireVersion(input.versionId);
     this.assertDraftUsable(value);
-    if (findEntry(value, 'CONTENT_APPROVED')) throw new Error('This Start List version is already content-approved');
+    assertEntryAllowed(value, 'CONTENT_APPROVED');
     if (value.findings.some((finding) => finding.severity === 'BLOCKING')) {
       throw new Error('Resolve all blocking Start List findings and create a new version before approval');
     }
@@ -93,10 +95,7 @@ export class StartListService {
   approvePaperless(input: StartListApprovalPayload): StartListVersionDto {
     const value = this.requireVersion(input.versionId);
     this.assertDraftUsable(value);
-    if (value.distributionMode !== 'PAPERLESS') throw new Error('This Start List version uses printed distribution');
-    if (!findEntry(value, 'CONTENT_APPROVED'))
-      throw new Error('Content approval is required before paperless approval');
-    if (findEntry(value, 'PAPERLESS_APPROVED')) throw new Error('Paperless distribution is already approved');
+    assertEntryAllowed(value, 'PAPERLESS_APPROVED');
     if (input.officialRole !== 'TECHNICAL_DELEGATE') {
       throw new Error('Paperless distribution must be approved by the Technical Delegate');
     }
@@ -107,10 +106,7 @@ export class StartListService {
   distribute(input: DistributeStartListPayload): StartListVersionDto {
     const value = this.requireVersion(input.versionId);
     this.assertDraftUsable(value);
-    if (!findEntry(value, 'CONTENT_APPROVED')) throw new Error('Content approval is required before distribution');
-    if (value.distributionMode === 'PAPERLESS' && !findEntry(value, 'PAPERLESS_APPROVED')) {
-      throw new Error('Technical Delegate paperless approval is required before distribution');
-    }
+    assertEntryAllowed(value, 'DISTRIBUTED');
     if (value.listKind === 'FINAL' && !input.finalReleaseBasis) {
       throw new Error('A Final Start List requires the protest release basis');
     }
@@ -125,16 +121,14 @@ export class StartListService {
     const value = this.requireVersion(input.versionId);
     const status = statusOf(value);
     if (status === 'VOID') return this.projectOne(value.id, value.eventId);
-    if (status === 'DISTRIBUTED' || status === 'WITHDRAWN') {
-      throw new Error('A distributed Start List must be withdrawn, not voided');
-    }
+    assertEntryAllowed(value, 'VOID');
     this.repository.appendEntry(this.newEntry(value.id, 'VOID', input));
     return this.projectOne(value.id, value.eventId);
   }
 
   withdrawDistribution(input: StartListApprovalPayload): StartListVersionDto {
     const value = this.requireVersion(input.versionId);
-    if (statusOf(value) !== 'DISTRIBUTED') throw new Error('Only a distributed Start List can be withdrawn');
+    assertEntryAllowed(value, 'WITHDRAWN');
     this.repository.appendEntry(this.newEntry(value.id, 'WITHDRAWN', input));
     return this.projectOne(value.id, value.eventId);
   }
@@ -288,6 +282,19 @@ export class StartListService {
 function projectIneligibleEntryStatus(code: string | null): StartListRowDto['entryStatus'] {
   if (code === 'DSQ' || code === 'DQB' || code === 'AD_DSQ') return code;
   return 'DQB';
+}
+
+function assertEntryAllowed(value: StartListVersionRecord, action: StartListEntryType) {
+  const refusal = startListRefusal(
+    {
+      status: statusOf(value),
+      distributionMode: value.distributionMode,
+      contentApproval: findEntry(value, 'CONTENT_APPROVED'),
+      paperlessApproval: findEntry(value, 'PAPERLESS_APPROVED'),
+    },
+    action,
+  );
+  if (refusal) throw new Error(refusal);
 }
 
 function statusOf(value: StartListVersionRecord): StartListStatus {
