@@ -4,7 +4,25 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DotChart } from '@/features/reading/dot-chart';
+import { MermaidChart } from '@/features/reading/mermaid-chart';
 import { useFirstVisible } from '@/features/reading/use-first-visible';
+
+vi.mock('mermaid', () => ({
+  default: {
+    initialize: vi.fn(),
+    render: vi.fn().mockRejectedValue(new Error('Invalid diagram')),
+  },
+}));
+
+it('keeps a failed Mermaid diagram visible to the PDF export check', async () => {
+  const source = 'graph TD; A -->';
+  render(<MermaidChart source={source} />);
+  scroll(screen.getByRole('figure'), true);
+  const fallback = await screen.findByRole('alert');
+  expect(fallback).toHaveTextContent(source);
+  expect(fallback).toHaveAttribute('data-diagram-source', source);
+  expect(fallback).toHaveAttribute('data-diagram-state', 'error');
+});
 
 class FakeIntersectionObserver {
   static readonly instances: FakeIntersectionObserver[] = [];

@@ -54,7 +54,7 @@ function Diagram({ source }: { source: string }) {
   }, [source, resolvedTheme, id, visible]);
   if (result.error)
     return (
-      <div role="alert">
+      <div role="alert" data-diagram-source={source} data-diagram-state="error">
         <p>{result.error}</p>
         <pre>
           <code>{source}</code>
@@ -85,7 +85,7 @@ export function MermaidChart({ source }: { source: string }) {
   return (
     <ErrorBoundary
       fallback={
-        <pre>
+        <pre data-diagram-source={source} data-diagram-state="error">
           <code>{source}</code>
         </pre>
       }
