@@ -72,19 +72,11 @@ export function FinalResultSheet({ championship, event, results, shootoffs }: Fi
             ))}
           </tr>
         </thead>
-        {layout.paired ? (
-          <tbody>
-            {sortedResults.map((result) => (
-              <FinalResultSheetRow key={result.firingPointNumber} result={result} layout={layout} />
-            ))}
+        {sortedResults.map((result) => (
+          <tbody className="break-inside-avoid" key={result.firingPointNumber}>
+            <FinalResultSheetRow result={result} layout={layout} />
           </tbody>
-        ) : (
-          sortedResults.map((result) => (
-            <tbody className="break-inside-avoid" key={result.firingPointNumber}>
-              <FinalResultSheetRow result={result} layout={layout} />
-            </tbody>
-          ))
-        )}
+        ))}
       </table>
 
       {shootoffs && shootoffs.length > 0 && <FinalResultSheetShootoff shootoffs={shootoffs} />}

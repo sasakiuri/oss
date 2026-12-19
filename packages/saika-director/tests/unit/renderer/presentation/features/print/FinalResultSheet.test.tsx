@@ -220,3 +220,32 @@ it.each([
     expect(printed).toEqual(shots.map((value) => value.toFixed(1)));
   },
 );
+
+it('keeps each 24-shot finalist and all five shot rows in a single print group', () => {
+  const results = Array.from({ length: 8 }, (_, i) => ({
+    rank: i + 1,
+    firingPointNumber: i + 1,
+    playerName: 'Athlete-' + (i + 1),
+    affiliation: 'Club',
+    remarks: '',
+    stage1Shots: Array.from({ length: 10 }, () => 10),
+    stage1Total: 100,
+    stage2Shots: Array.from({ length: 14 }, () => 10),
+    stage2Total: 140,
+    totalScore: 240,
+  }));
+  const { container } = render(
+    <FinalResultSheet
+      championship={{ name: 'Cup', date: 'August 29, 2026', venue: 'Range' }}
+      event={{ name: 'Final', eventType: 'AR60_FINAL' }}
+      results={results}
+    />,
+  );
+  const groups = container.querySelectorAll('tbody.break-inside-avoid');
+  expect(groups).toHaveLength(8);
+  groups.forEach((group, i) => {
+    expect(group.querySelector('.col-name')).toHaveTextContent('Athlete-' + (i + 1));
+    expect(group.querySelectorAll('.result-row-shot')).toHaveLength(5);
+    expect([...group.querySelectorAll('.shot-cell')].filter((cell) => cell.textContent === '10.0')).toHaveLength(24);
+  });
+});
