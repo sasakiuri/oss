@@ -2316,7 +2316,9 @@ Run the package scripts from the repository root, for example
   edition. Procedure scenarios use `procedureOffice` (`tests/support/procedure-office.mjs`):
   a `NodeStore` in the test process with principals built from grant terms, helpers to
   adopt policies, file cases and run a decision from routing to closure, and refusals
-  reported as the HTTP status and problem code. Work directories are created under the repository's `.local/`, or under
+  reported as the HTTP status and problem code. Both kinds of scenarios use
+  `tests/support/procedure-fixtures.mjs` for approval and rule adoption data. The
+  scenarios select their own policies and appointment powers. Work directories are created under the repository's `.local/`, or under
   `SAIKA_TEST_WORKDIR` when it is set.
 - Command-line tools run their `main` through `runCli` (`src/app/cli.mjs`), which
   prints a failure as one line and exits with code 1. A desk whose first argument
@@ -2346,6 +2348,8 @@ paths do not change. The library modules are in layers:
   `evidence`, `authority`, `procedures`, `archive`, `results`, `office`, `personal`
   and `replay`). Personal profiles, simulator registration and original records
   live in `records/personal/`. `venue-sync/` holds the venue exchange.
+  Its `wire.mjs` maps each frame kind to the v3 definition of its body. A batch
+  carries individual record frames on a single directed topic.
 - `app/`: the roles registry, store composition, `NodeStore`, the configuration and
   request identity. `app/solo.mjs` starts the personal service and handles inbox delivery and retries.
 - `http/`: the HTTPS server and its route table.
@@ -2383,8 +2387,8 @@ receive the store and use its ledger, collaborators, owner identity and clock:
 
 - `procedure-operations.mjs` has one entry per command: when it runs (after the shared
   case checks for routing, disposition or a hearing), how a payload without a case ID
-  finds its case, and its handler. The roles registry lists the procedure official's
-  commands from it.
+  finds its case, and its handler. The command name determines the handler's command and
+  payload types. The roles registry lists the procedure official's commands from it.
 - `procedure-functions.mjs` states for each procedure function the policy methods,
   the appeal reviews and the reads it allows; `procedure-mandates.mjs` checks an
   official's appointments against it and `procedure-context.mjs` builds the checked
