@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdir, readFile, lstat } from 'node:fs/promises';
@@ -24,14 +25,20 @@ const excludedSources = new Set([
   'storybook-static',
   '.lighthouse.reports',
 ]);
-export const qualityReports = {
+export const qualityReports = /** @type {const} */ ({
   coverage: 'coverage/coverage-summary.json',
   lighthouse: '.lighthouse.reports/summary.json',
   playwright: 'test-results/playwright.xml',
   storybook: 'reports/storybook/storybook.xml',
-};
+});
+/** @param {string | NodeJS.ArrayBufferView} data */
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+/** @param {string} source */
 export const diagramAssetStem = (source) => `diagrams/${sha256(source.trim())}`;
+/**
+ * @param {string} root
+ * @returns {Promise<string[]>}
+ */
 export async function files(root, relative = '', source = false) {
   const output = [];
   for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {
@@ -74,6 +81,7 @@ export function sourceEpoch() {
   if (!/^\d+$/.test(value)) throw new Error('Invalid SOURCE_DATE_EPOCH');
   return Number(value);
 }
+/** @param {string} root */
 export async function inventory(root, omit = ['artifact-manifest.json']) {
   const result = [];
   for (const file of (await files(root)).filter((name) => !omit.includes(name))) {
@@ -82,6 +90,11 @@ export async function inventory(root, omit = ['artifact-manifest.json']) {
   }
   return result;
 }
+/**
+ * @typedef {Awaited<ReturnType<typeof inventory>>[number]} ArtifactEntry
+ * @param {string} root
+ * @returns {Promise<{files:ArtifactEntry[], treeHash:string}>}
+ */
 export async function verifyArtifact(root) {
   if (!(await lstat(root)).isDirectory()) throw new Error('Artifact must be a directory');
   const expected = JSON.parse(await readFile(path.join(root, 'artifact-manifest.json'), 'utf8'));

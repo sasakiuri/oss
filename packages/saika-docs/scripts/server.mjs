@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { setTimeout } from 'node:timers/promises';
 
 const require = createRequire(import.meta.url);
+/**
+ * Starts the Next.js server or serves the static directory and waits until the server answers.
+ * @param {number} port
+ * @param {'next'|'static'} [kind]
+ */
 export async function startServer(port, kind = 'next', directory = 'out') {
   const command =
     kind === 'next'
@@ -16,6 +22,7 @@ export async function startServer(port, kind = 'next', directory = 'out') {
     process.env.DOCS_PREVIEW_AUTH === '1'
       ? { username: process.env.PREVIEW_AUTH_USER ?? '', password: process.env.PREVIEW_AUTH_PASSWORD ?? '' }
       : undefined;
+  /** @type {Record<string,string>} */
   const headers = httpCredentials
     ? {
         Authorization: `Basic ${Buffer.from(`${httpCredentials.username}:${httpCredentials.password}`).toString('base64')}`,
@@ -35,3 +42,5 @@ export async function startServer(port, kind = 'next', directory = 'out') {
   child.kill();
   throw new Error('Server startup timed out');
 }
+
+/** @typedef {Awaited<ReturnType<typeof startServer>>} DocsServer */
