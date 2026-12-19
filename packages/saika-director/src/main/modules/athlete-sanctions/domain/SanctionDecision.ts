@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { sanctionRules, sanctionAuthorities } from '@/shared/sanctionRules';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
@@ -26,25 +27,27 @@ export interface SanctionAuthorization {
   readonly mode: SanctionAuthorizationMode;
 }
 
-export class SanctionDecision {
-  private constructor(
-    readonly id: string,
-    readonly athleteIdentityId: string,
-    readonly sourceEventId: string,
-    readonly decisionType: SanctionDecisionType,
-    readonly classificationCode: SanctionClassificationCode,
-    readonly scope: SanctionScope,
-    readonly authorization: SanctionAuthorization,
-    readonly ruleReference: string,
-    readonly incidentReportNumber: string | null,
-    readonly publicRemark: string,
-    readonly internalNote: string | null,
-    readonly decidedAt: Date,
-    readonly recordedAt: Date,
-    readonly reversesDecisionId: string | null,
-  ) {
-    Object.freeze(this.authorization);
-    Object.freeze(this);
+interface SanctionDecisionFields {
+  readonly id: string;
+  readonly athleteIdentityId: string;
+  readonly sourceEventId: string;
+  readonly decisionType: SanctionDecisionType;
+  readonly classificationCode: SanctionClassificationCode;
+  readonly scope: SanctionScope;
+  readonly authorization: SanctionAuthorization;
+  readonly ruleReference: string;
+  readonly incidentReportNumber: string | null;
+  readonly publicRemark: string;
+  readonly internalNote: string | null;
+  readonly decidedAt: Date;
+  readonly recordedAt: Date;
+  readonly reversesDecisionId: string | null;
+}
+
+export class SanctionDecision extends frozenRecord<SanctionDecisionFields>() {
+  private constructor(fields: SanctionDecisionFields) {
+    Object.freeze(fields.authorization);
+    super(fields);
   }
 
   static impose(props: {
@@ -90,22 +93,7 @@ export class SanctionDecision {
     });
   }
 
-  static reconstruct(props: {
-    id: string;
-    athleteIdentityId: string;
-    sourceEventId: string;
-    decisionType: SanctionDecisionType;
-    classificationCode: SanctionClassificationCode;
-    scope: SanctionScope;
-    authorization: SanctionAuthorization;
-    ruleReference: string;
-    incidentReportNumber: string | null;
-    publicRemark: string;
-    internalNote: string | null;
-    decidedAt: Date;
-    recordedAt: Date;
-    reversesDecisionId: string | null;
-  }): SanctionDecision {
+  static reconstruct(props: SanctionDecisionFields): SanctionDecision {
     return SanctionDecision.build(props);
   }
 
@@ -130,22 +118,24 @@ export class SanctionDecision {
     if ((props.decisionType === 'IMPOSED') !== (props.reversesDecisionId === null)) {
       throw new Error('Only REVOKED sanction decisions may reverse an imposed decision');
     }
-    return new SanctionDecision(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      requiredText(props.athleteIdentityId, 'athleteIdentityId'),
-      requiredText(props.sourceEventId, 'sourceEventId'),
-      props.decisionType,
-      props.classificationCode,
-      props.scope,
-      normalizeAuthorization(props.authorization),
-      requiredText(props.ruleReference, 'ruleReference'),
-      optionalText(props.incidentReportNumber),
-      requiredText(props.publicRemark, 'publicRemark'),
-      optionalText(props.internalNote),
-      validDate(props.decidedAt ?? new Date(), 'decidedAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-      props.reversesDecisionId ? requiredText(props.reversesDecisionId, 'reversesDecisionId') : null,
-    );
+    return new SanctionDecision({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      athleteIdentityId: requiredText(props.athleteIdentityId, 'athleteIdentityId'),
+      sourceEventId: requiredText(props.sourceEventId, 'sourceEventId'),
+      decisionType: props.decisionType,
+      classificationCode: props.classificationCode,
+      scope: props.scope,
+      authorization: normalizeAuthorization(props.authorization),
+      ruleReference: requiredText(props.ruleReference, 'ruleReference'),
+      incidentReportNumber: optionalText(props.incidentReportNumber),
+      publicRemark: requiredText(props.publicRemark, 'publicRemark'),
+      internalNote: optionalText(props.internalNote),
+      decidedAt: validDate(props.decidedAt ?? new Date(), 'decidedAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+      reversesDecisionId: props.reversesDecisionId
+        ? requiredText(props.reversesDecisionId, 'reversesDecisionId')
+        : null,
+    });
   }
 }
 

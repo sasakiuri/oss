@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import type { CaseEntryType } from '@/shared/caseLifecycle';
 import { CASE_ENTRY_TYPES } from '@/shared/ipc/contracts/caseEntry.schema';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
@@ -108,21 +109,23 @@ export class AdjudicationCaseEntry {
 
 export type AdjudicationCaseLinkOperation = 'ADD' | 'REMOVE';
 
-export class AdjudicationCaseLink {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly operation: AdjudicationCaseLinkOperation,
-    readonly artifactType: AdjudicationArtifactType,
-    readonly artifactId: string,
-    readonly relation: AdjudicationLinkRelation,
-    readonly labelSnapshot: string,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-    readonly reversesLinkId: string | null,
-  ) {
-    Object.freeze(this);
+interface AdjudicationCaseLinkFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly operation: AdjudicationCaseLinkOperation;
+  readonly artifactType: AdjudicationArtifactType;
+  readonly artifactId: string;
+  readonly relation: AdjudicationLinkRelation;
+  readonly labelSnapshot: string;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly recordedAt: Date;
+  readonly reversesLinkId: string | null;
+}
+
+export class AdjudicationCaseLink extends frozenRecord<AdjudicationCaseLinkFields>() {
+  private constructor(fields: AdjudicationCaseLinkFields) {
+    super(fields);
   }
 
   static add(props: {
@@ -158,19 +161,7 @@ export class AdjudicationCaseLink {
     });
   }
 
-  static reconstruct(props: {
-    id: string;
-    caseId: string;
-    operation: AdjudicationCaseLinkOperation;
-    artifactType: AdjudicationArtifactType;
-    artifactId: string;
-    relation: AdjudicationLinkRelation;
-    labelSnapshot: string;
-    statement: string;
-    officialName: string;
-    recordedAt: Date;
-    reversesLinkId: string | null;
-  }): AdjudicationCaseLink {
+  static reconstruct(props: AdjudicationCaseLinkFields): AdjudicationCaseLink {
     return this.create(props.operation, props);
   }
 
@@ -194,19 +185,19 @@ export class AdjudicationCaseLink {
     if ((operation === 'REMOVE') !== Boolean(props.reversesLinkId)) {
       throw new Error('A removed artifact link must identify the link it reverses');
     }
-    return new AdjudicationCaseLink(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
+    return new AdjudicationCaseLink({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
       operation,
-      props.artifactType,
-      requiredText(props.artifactId, 'artifactId'),
-      props.relation,
-      requiredText(props.labelSnapshot, 'labelSnapshot'),
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-      props.reversesLinkId,
-    );
+      artifactType: props.artifactType,
+      artifactId: requiredText(props.artifactId, 'artifactId'),
+      relation: props.relation,
+      labelSnapshot: requiredText(props.labelSnapshot, 'labelSnapshot'),
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+      reversesLinkId: props.reversesLinkId,
+    });
   }
 }
 

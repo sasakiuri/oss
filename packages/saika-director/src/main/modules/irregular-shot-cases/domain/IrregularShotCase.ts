@@ -25,25 +25,27 @@ export type IrregularShotKind = (typeof IRREGULAR_SHOT_KINDS)[number];
 export type IrregularShotEvidenceRelation = (typeof IRREGULAR_SHOT_EVIDENCE_RELATIONS)[number];
 export type IrregularShotResolutionCode = (typeof IRREGULAR_SHOT_RESOLUTION_CODES)[number];
 
-export class IrregularShotCase {
-  private constructor(
-    readonly id: string,
-    readonly eventId: string,
-    readonly competitionId: string,
-    readonly resultScope: ResultScope,
-    readonly kind: IrregularShotKind,
-    readonly subjectLaneId: string,
-    readonly adjacentLaneIds: readonly string[],
-    readonly windowStartAt: Date,
-    readonly windowEndAt: Date,
-    readonly summary: string,
-    readonly ruleReference: string,
-    readonly openedBy: string,
-    readonly occurredAt: Date,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this.adjacentLaneIds);
-    Object.freeze(this);
+interface IrregularShotCaseFields {
+  readonly id: string;
+  readonly eventId: string;
+  readonly competitionId: string;
+  readonly resultScope: ResultScope;
+  readonly kind: IrregularShotKind;
+  readonly subjectLaneId: string;
+  readonly adjacentLaneIds: readonly string[];
+  readonly windowStartAt: Date;
+  readonly windowEndAt: Date;
+  readonly summary: string;
+  readonly ruleReference: string;
+  readonly openedBy: string;
+  readonly occurredAt: Date;
+  readonly createdAt: Date;
+}
+
+export class IrregularShotCase extends frozenRecord<IrregularShotCaseFields>() {
+  private constructor(fields: IrregularShotCaseFields) {
+    Object.freeze(fields.adjacentLaneIds);
+    super(fields);
   }
 
   static create(props: {
@@ -79,22 +81,22 @@ export class IrregularShotCase {
       throw new Error('Evidence window must not exceed 30 minutes');
     }
     const defaultRule = defaultRuleReference(props.kind);
-    return new IrregularShotCase(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.eventId, 'eventId'),
-      requiredText(props.competitionId, 'competitionId'),
-      props.resultScope,
-      props.kind,
+    return new IrregularShotCase({
+      id: props.id ?? crypto.randomUUID(),
+      eventId: requiredText(props.eventId, 'eventId'),
+      competitionId: requiredText(props.competitionId, 'competitionId'),
+      resultScope: props.resultScope,
+      kind: props.kind,
       subjectLaneId,
       adjacentLaneIds,
       windowStartAt,
       windowEndAt,
-      requiredText(props.summary, 'summary'),
-      requiredText(props.ruleReference ?? defaultRule, 'ruleReference'),
-      requiredText(props.openedBy, 'openedBy'),
-      validDate(props.occurredAt, 'occurredAt'),
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-    );
+      summary: requiredText(props.summary, 'summary'),
+      ruleReference: requiredText(props.ruleReference ?? defaultRule, 'ruleReference'),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
+      occurredAt: validDate(props.occurredAt, 'occurredAt'),
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+    });
   }
 
   static reconstruct(props: Parameters<typeof IrregularShotCase.create>[0] & { id: string; createdAt: Date }) {
@@ -198,22 +200,24 @@ export class IrregularShotEvidence extends frozenRecord<IrregularShotEvidenceFie
   }
 }
 
-export class IrregularShotCaseEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: CaseEntryType,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly ruleReference: string | null,
-    readonly resolutionCode: IrregularShotResolutionCode | null,
-    readonly incidentReportId: string | null,
-    readonly scoringDecisionIds: readonly string[],
-    readonly occurredAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this.scoringDecisionIds);
-    Object.freeze(this);
+interface IrregularShotCaseEntryFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly type: CaseEntryType;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly ruleReference: string | null;
+  readonly resolutionCode: IrregularShotResolutionCode | null;
+  readonly incidentReportId: string | null;
+  readonly scoringDecisionIds: readonly string[];
+  readonly occurredAt: Date;
+  readonly recordedAt: Date;
+}
+
+export class IrregularShotCaseEntry extends frozenRecord<IrregularShotCaseEntryFields>() {
+  private constructor(fields: IrregularShotCaseEntryFields) {
+    Object.freeze(fields.scoringDecisionIds);
+    super(fields);
   }
 
   static create(props: {
@@ -242,19 +246,19 @@ export class IrregularShotCaseEntry {
     if (resolution && props.resolutionCode !== 'NO_SCORE_CHANGE' && decisionIds.length === 0) {
       throw new Error('A score-affecting resolution requires at least one scoring decision');
     }
-    return new IrregularShotCaseEntry(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      optionalText(props.ruleReference),
-      props.resolutionCode ?? null,
+    return new IrregularShotCaseEntry({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      ruleReference: optionalText(props.ruleReference),
+      resolutionCode: props.resolutionCode ?? null,
       incidentReportId,
-      decisionIds,
-      validDate(props.occurredAt ?? new Date(), 'occurredAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+      scoringDecisionIds: decisionIds,
+      occurredAt: validDate(props.occurredAt ?? new Date(), 'occurredAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
   static reconstruct(props: Parameters<typeof IrregularShotCaseEntry.create>[0] & { id: string; recordedAt: Date }) {

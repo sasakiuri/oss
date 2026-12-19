@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
 import { TARGET_EXAMINATION_ISSUE_KINDS } from '@/shared/ipc/contracts/targetExaminations.contract';
 
@@ -18,24 +19,26 @@ export interface CreateTargetExaminationCaseProps {
   createdAt?: Date;
 }
 
+interface TargetExaminationCaseFields {
+  readonly id: string;
+  readonly issueKind: TargetExaminationIssueKind;
+  readonly occurredAt: Date;
+  readonly laneId: string | null;
+  readonly firingPointNumber: number | null;
+  readonly relayNumber: number | null;
+  readonly athleteName: string | null;
+  readonly shotId: string | null;
+  readonly summary: string;
+  readonly details: string;
+  readonly ruleReferences: string;
+  readonly openedBy: string;
+  readonly createdAt: Date;
+}
+
 /** Immutable facts captured when an EST target examination starts. */
-export class TargetExaminationCase {
-  private constructor(
-    readonly id: string,
-    readonly issueKind: TargetExaminationIssueKind,
-    readonly occurredAt: Date,
-    readonly laneId: string | null,
-    readonly firingPointNumber: number | null,
-    readonly relayNumber: number | null,
-    readonly athleteName: string | null,
-    readonly shotId: string | null,
-    readonly summary: string,
-    readonly details: string,
-    readonly ruleReferences: string,
-    readonly openedBy: string,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this);
+export class TargetExaminationCase extends frozenRecord<TargetExaminationCaseFields>() {
+  private constructor(fields: TargetExaminationCaseFields) {
+    super(fields);
   }
 
   static create(props: CreateTargetExaminationCaseProps): TargetExaminationCase {
@@ -45,54 +48,40 @@ export class TargetExaminationCase {
     validPositiveInteger(props.firingPointNumber, 'firingPointNumber');
     validPositiveInteger(props.relayNumber, 'relayNumber');
 
-    return new TargetExaminationCase(
-      crypto.randomUUID(),
-      props.issueKind,
+    return new TargetExaminationCase({
+      id: crypto.randomUUID(),
+      issueKind: props.issueKind,
       occurredAt,
-      optionalText(props.laneId),
-      props.firingPointNumber ?? null,
-      props.relayNumber ?? null,
-      optionalText(props.athleteName),
-      optionalText(props.shotId),
-      requiredText(props.summary, 'summary'),
-      requiredText(props.details, 'details'),
-      requiredText(props.ruleReferences, 'ruleReferences'),
-      requiredText(props.openedBy, 'openedBy'),
+      laneId: optionalText(props.laneId),
+      firingPointNumber: props.firingPointNumber ?? null,
+      relayNumber: props.relayNumber ?? null,
+      athleteName: optionalText(props.athleteName),
+      shotId: optionalText(props.shotId),
+      summary: requiredText(props.summary, 'summary'),
+      details: requiredText(props.details, 'details'),
+      ruleReferences: requiredText(props.ruleReferences, 'ruleReferences'),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
       createdAt,
-    );
+    });
   }
 
-  static reconstruct(props: {
-    id: string;
-    issueKind: TargetExaminationIssueKind;
-    occurredAt: Date;
-    laneId: string | null;
-    firingPointNumber: number | null;
-    relayNumber: number | null;
-    athleteName: string | null;
-    shotId: string | null;
-    summary: string;
-    details: string;
-    ruleReferences: string;
-    openedBy: string;
-    createdAt: Date;
-  }): TargetExaminationCase {
+  static reconstruct(props: TargetExaminationCaseFields): TargetExaminationCase {
     validateIssueKind(props.issueKind);
-    return new TargetExaminationCase(
-      requiredText(props.id, 'id'),
-      props.issueKind,
-      validDate(props.occurredAt, 'occurredAt'),
-      props.laneId,
-      props.firingPointNumber,
-      props.relayNumber,
-      props.athleteName,
-      props.shotId,
-      props.summary,
-      props.details,
-      props.ruleReferences,
-      props.openedBy,
-      validDate(props.createdAt, 'createdAt'),
-    );
+    return new TargetExaminationCase({
+      id: requiredText(props.id, 'id'),
+      issueKind: props.issueKind,
+      occurredAt: validDate(props.occurredAt, 'occurredAt'),
+      laneId: props.laneId,
+      firingPointNumber: props.firingPointNumber,
+      relayNumber: props.relayNumber,
+      athleteName: props.athleteName,
+      shotId: props.shotId,
+      summary: props.summary,
+      details: props.details,
+      ruleReferences: props.ruleReferences,
+      openedBy: props.openedBy,
+      createdAt: validDate(props.createdAt, 'createdAt'),
+    });
   }
 }
 

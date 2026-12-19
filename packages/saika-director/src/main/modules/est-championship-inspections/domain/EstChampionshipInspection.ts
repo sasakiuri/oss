@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import { EST_INSPECTION_OUTCOMES } from '@/shared/ipc/contracts/estChampionshipInspections.contract';
 
@@ -49,21 +50,23 @@ export class EstInspectionPlan {
   }
 }
 
-export class EstInspectionEntry {
-  private constructor(
-    readonly id: string,
-    readonly planId: string,
-    readonly targetIdentifier: string,
-    readonly outcome: EstInspectionOutcome,
-    readonly statement: string,
-    readonly evidenceReference: string | null,
-    readonly performedBy: string,
-    readonly technicalDelegateName: string,
-    readonly inspectedAt: Date,
-    readonly recordedAt: Date,
-    readonly revokedEntryId: string | null,
-  ) {
-    Object.freeze(this);
+interface EstInspectionEntryFields {
+  readonly id: string;
+  readonly planId: string;
+  readonly targetIdentifier: string;
+  readonly outcome: EstInspectionOutcome;
+  readonly statement: string;
+  readonly evidenceReference: string | null;
+  readonly performedBy: string;
+  readonly technicalDelegateName: string;
+  readonly inspectedAt: Date;
+  readonly recordedAt: Date;
+  readonly revokedEntryId: string | null;
+}
+
+export class EstInspectionEntry extends frozenRecord<EstInspectionEntryFields>() {
+  private constructor(fields: EstInspectionEntryFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -80,19 +83,19 @@ export class EstInspectionEntry {
     revokedEntryId?: string;
   }): EstInspectionEntry {
     if (!EST_INSPECTION_OUTCOMES.includes(props.outcome)) throw new Error('outcome is invalid');
-    return new EstInspectionEntry(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.planId, 'planId'),
-      requiredText(props.targetIdentifier, 'targetIdentifier'),
-      props.outcome,
-      requiredText(props.statement, 'statement'),
-      optionalText(props.evidenceReference),
-      requiredText(props.performedBy, 'performedBy'),
-      requiredText(props.technicalDelegateName, 'technicalDelegateName'),
-      validDate(props.inspectedAt, 'inspectedAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-      optionalText(props.revokedEntryId),
-    );
+    return new EstInspectionEntry({
+      id: props.id ?? crypto.randomUUID(),
+      planId: requiredText(props.planId, 'planId'),
+      targetIdentifier: requiredText(props.targetIdentifier, 'targetIdentifier'),
+      outcome: props.outcome,
+      statement: requiredText(props.statement, 'statement'),
+      evidenceReference: optionalText(props.evidenceReference),
+      performedBy: requiredText(props.performedBy, 'performedBy'),
+      technicalDelegateName: requiredText(props.technicalDelegateName, 'technicalDelegateName'),
+      inspectedAt: validDate(props.inspectedAt, 'inspectedAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+      revokedEntryId: optionalText(props.revokedEntryId),
+    });
   }
 
   static reconstruct(props: Parameters<typeof EstInspectionEntry.create>[0] & { id: string; recordedAt: Date }) {
