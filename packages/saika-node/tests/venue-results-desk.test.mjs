@@ -214,8 +214,8 @@ test('entry-order returns the archived order of an entry under a decision, only 
   const path = `resources/decisions/${decision}/entry-order?entryId=${entry}`;
   const order = wireSample('ArchivedEntryOrder', { ...ours(), decisionId: decision, input: { entryId: entry } });
   office.reply(path, order);
-  const read = (/** @type {Record<string, any>} */ caps) =>
-    venueResultsDesk('entry-order', { enrollment: enrollment(caps), decision, entry });
+  /** @param {Record<string, any>} [caps] */
+  const read = (caps) => venueResultsDesk('entry-order', { enrollment: enrollment(caps), decision, entry });
   assert.deepEqual(await read(), order);
   assert.deepEqual(office.sent(), ['GET capabilities', 'GET ' + path]);
   // The mode is judged after the order is read.
