@@ -3,7 +3,7 @@ import { type RulePack } from '../RulePack';
 
 import { type AirDiscipline, ISSF_2026_AUTHORITY, PUBLICATION } from './common';
 import { ISSF_2026_FINAL_EST_COMPLAINTS } from './estComplaint';
-import { buildIssf10mFinalCommandScript } from './finalCommandScript';
+import { build10mFinalCommands } from './finalCommandScript';
 import { buildIssfGeneralQualificationMalfunction } from './qualificationMalfunction';
 
 const authority = {
@@ -177,28 +177,22 @@ function mixedFinal(
       },
       verification: { topIndividualResults: 0, topTeamResultsWhenPublished: 3 },
       team: { format: 'MIXED_PAIR', membersPerTeam: 2, maximumTeamsPerNation: 2, requiredGenders: ['F', 'M'] },
-      commands: {
-        preparationAndSightingSeconds: 300,
-        preparationWarningsAtRemainingSeconds: [30],
-        matchWarningsAtRemainingSeconds: [],
-        resetPauseSeconds: 60,
-        finalScript: buildIssf10mFinalCommandScript({
-          idPrefix: `issf.2026.${eventCode.toLowerCase()}`,
-          callToLineLeadSeconds: 510,
-          takePositionsLeadSeconds: rifle ? 395 : 375,
-          stages: finalCourse.stages,
-          ruleReferences: {
-            reporting: '6.18.3.4',
-            callToLine: '6.18.3.8',
-            preparation: '6.18.3.9',
-            multiShot: '6.18.4(b)-(g)',
-            singleShot: '6.18.4(h)',
-            checkpoint: '6.18.3.6, 6.18.4(h)',
-            completion: '6.18.4.2',
-            shootOff: '6.18.3.6',
-          },
-        }),
-      },
+      commands: build10mFinalCommands({
+        idPrefix: `issf.2026.${eventCode.toLowerCase()}`,
+        callToLineLeadSeconds: 510,
+        takePositionsLeadSeconds: rifle ? 395 : 375,
+        stages: finalCourse.stages,
+        ruleReferences: {
+          reporting: '6.18.3.4',
+          callToLine: '6.18.3.8',
+          preparation: '6.18.3.9',
+          multiShot: '6.18.4(b)-(g)',
+          singleShot: '6.18.4(h)',
+          checkpoint: '6.18.3.6, 6.18.4(h)',
+          completion: '6.18.4.2',
+          shootOff: '6.18.3.6',
+        },
+      }),
     },
   });
 }
