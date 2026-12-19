@@ -84,6 +84,10 @@ Docs measures all `src` TypeScript except declarations and Storybook stories,
 while retaining higher thresholds on its previously verified boundaries.
 Storybook stories use the separate Storybook checks.
 Reports include text, HTML, JSON, and a JSON summary.
+In Vista's `tests/applicationFixtures.ts`, `tickOnce` starts a polling round and
+prevents rescheduling. Use it to inspect pending requests, or use `pollOnce` to
+wait for completion. `pausePolling` cancels the next round and waits for all
+outstanding requests to settle.
 Lane, Director, and Vista run main-process tests in Node.js and renderer tests in
 jsdom. Lane and Director select the environment by Vitest project: tests under
 `tests/unit/renderer/` run in the `renderer` project, all others in the Node.js
