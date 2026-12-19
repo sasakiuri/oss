@@ -10,48 +10,40 @@ import type { FiringCommandBoundary, FiringWindowViolation } from '@/main/module
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  applyQualificationRecoveryDirector,
-  settleQualificationRecoveryDirector,
-  cancelQualificationRecoveryDirector,
   connectDirector,
   createDirectorCompetition,
   disconnectDirector,
-  finishCompetition,
   getSnapshot,
   getClockStartIssues,
   getTimedTargetStartIssues,
   getTimingEvidenceStartIssues,
   getOperationalStartIssues,
-  startMatchDirector,
-  startQualificationRecoveryDirector,
-  startSightingDirector,
-  startTimedTargetDirector,
   startEmbeddedBroker,
   stopEmbeddedBroker,
   setClockQualityPolicyDirector,
   transportCommands,
   directorCallbacks,
 } = vi.hoisted(() => ({
-  applyQualificationRecoveryDirector: vi.fn(),
-  settleQualificationRecoveryDirector: vi.fn(),
-  cancelQualificationRecoveryDirector: vi.fn(),
-  connectDirector: vi.fn().mockResolvedValue(undefined),
+  connectDirector: vi.fn<DirectorMqttService['connect']>().mockResolvedValue(undefined),
   createDirectorCompetition: vi.fn(),
-  disconnectDirector: vi.fn().mockResolvedValue(undefined),
-  finishCompetition: vi.fn(),
+  disconnectDirector: vi.fn<DirectorMqttService['connect']>().mockResolvedValue(undefined),
   getSnapshot: vi.fn(),
-  getClockStartIssues: vi.fn(() => []),
-  getTimedTargetStartIssues: vi.fn(() => []),
-  getTimingEvidenceStartIssues: vi.fn(() => []),
+  getClockStartIssues: vi.fn<DirectorMqttService['getClockStartIssues']>(() => []),
+  getTimedTargetStartIssues: vi.fn<DirectorMqttService['getTimedTargetStartIssues']>(() => []),
+  getTimingEvidenceStartIssues: vi.fn<DirectorMqttService['getTimingEvidenceStartIssues']>(() => []),
   getOperationalStartIssues: vi.fn(() => []),
-  startMatchDirector: vi.fn(),
-  startQualificationRecoveryDirector: vi.fn(),
-  startSightingDirector: vi.fn(),
-  startTimedTargetDirector: vi.fn(),
   startEmbeddedBroker: vi.fn().mockResolvedValue(undefined),
   stopEmbeddedBroker: vi.fn().mockResolvedValue(undefined),
-  setClockQualityPolicyDirector: vi.fn(),
+  setClockQualityPolicyDirector: vi.fn<DirectorMqttService['setClockQualityPolicy']>(),
   transportCommands: {
+    finishCompetition: vi.fn<DirectorMqttService['finishCompetition']>(),
+    startTimedTarget: vi.fn<DirectorMqttService['startTimedTarget']>(),
+    startSighting: vi.fn<DirectorMqttService['startSighting']>(),
+    startMatch: vi.fn<DirectorMqttService['startMatch']>(),
+    startQualificationRecovery: vi.fn<DirectorMqttService['startQualificationRecovery']>(),
+    cancelQualificationRecovery: vi.fn<DirectorMqttService['cancelQualificationRecovery']>(),
+    settleQualificationRecovery: vi.fn<DirectorMqttService['settleQualificationRecovery']>(),
+    applyQualificationRecovery: vi.fn<DirectorMqttService['applyQualificationRecovery']>(),
     getFinalFiringContext: vi.fn<DirectorMqttService['getFinalFiringContext']>(),
     executeFinalFiring: vi.fn<DirectorMqttService['executeFinalFiring']>(),
     transferReserveLane: vi.fn<DirectorMqttService['transferReserveLane']>(),
@@ -74,9 +66,6 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
     }
 
     connect = connectDirector;
-    applyQualificationRecovery = applyQualificationRecoveryDirector;
-    settleQualificationRecovery = settleQualificationRecoveryDirector;
-    cancelQualificationRecovery = cancelQualificationRecoveryDirector;
     createCompetition = createDirectorCompetition;
     disconnect = disconnectDirector;
     getSnapshot = getSnapshot;
@@ -91,11 +80,6 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
     setClockQualityPolicy = setClockQualityPolicyDirector;
     setTimingEvidencePolicy = vi.fn();
     getTimingEvidenceStartIssues = getTimingEvidenceStartIssues;
-    startMatch = startMatchDirector;
-    startQualificationRecovery = startQualificationRecoveryDirector;
-    startSighting = startSightingDirector;
-    startTimedTarget = startTimedTargetDirector;
-    finishCompetition = finishCompetition;
   },
 }));
 
@@ -195,15 +179,6 @@ function registerModule(
   assertCompetitionDataAllowed: ReturnType<typeof vi.fn>;
   getFinalDeclarationStatus: ReturnType<typeof vi.fn>;
   declareFinalResults: ReturnType<typeof vi.fn>;
-  startQualificationRecoveryTransport: (
-    input: (typeof StartQualificationRecoveryTransportToken)['_input'],
-  ) => Promise<unknown>;
-  applyQualificationRecoveryTransport: (
-    input: (typeof ApplyQualificationRecoveryTransportToken)['_input'],
-  ) => Promise<unknown>;
-  applyQualificationRecoverySettlementTransport: (
-    input: (typeof ApplyQualificationRecoverySettlementTransportToken)['_input'],
-  ) => Promise<unknown>;
   output: ModuleOutput;
   executeCommand: CommandBus['execute'];
   executeQuery: QueryBus['execute'];
@@ -359,10 +334,6 @@ function registerModule(
     assertCompetitionDataAllowed,
     getFinalDeclarationStatus,
     declareFinalResults,
-    startQualificationRecoveryTransport: (input) => commandBus.execute(StartQualificationRecoveryTransportToken, input),
-    applyQualificationRecoveryTransport: (input) => commandBus.execute(ApplyQualificationRecoveryTransportToken, input),
-    applyQualificationRecoverySettlementTransport: (input) =>
-      commandBus.execute(ApplyQualificationRecoverySettlementTransportToken, input),
     output,
     executeCommand: commandBus.execute.bind(commandBus),
     executeQuery: queryBus.execute.bind(queryBus),
@@ -464,6 +435,34 @@ const rangePaused = { success: true, commands: [paused] };
 const rangeResumed = { success: true, commands: [resumed] };
 const rangeMatching = { success: true, commands: [matching] };
 
+function completed<A extends CommandExecutionResult['action']>(
+  action: A,
+  commandId: string,
+): CommandExecutionResult<A> {
+  return { commandId, action, success: true, lanes: [] };
+}
+const finished = completed('finish-competition', '33333333-3333-4333-8333-333333333333');
+
+function successfulCommands() {
+  transportCommands.finishCompetition.mockResolvedValue(finished);
+  transportCommands.startMatch.mockResolvedValue(completed('start-match', '66666666-6666-4666-8666-666666666666'));
+  transportCommands.startQualificationRecovery.mockResolvedValue(
+    completed('start-qualification-recovery', '99999999-9999-4999-8999-999999999999'),
+  );
+  transportCommands.applyQualificationRecovery.mockResolvedValue(
+    completed('apply-qualification-recovery', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+  );
+  transportCommands.settleQualificationRecovery.mockResolvedValue(
+    completed('settle-qualification-recovery', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+  );
+  transportCommands.startSighting.mockResolvedValue(
+    completed('start-sighting', '77777777-7777-4777-8777-777777777777'),
+  );
+  transportCommands.startTimedTarget.mockResolvedValue(
+    completed('start-timed-target', '88888888-8888-4888-8888-888888888888'),
+  );
+}
+
 describe('mqttModule broker transitions', () => {
   it('never routes unrelated tokens to the event or results handlers', async () => {
     const { executeCommand, executeQuery, publishResults, queryEvent } = registerModule('BR60S');
@@ -503,6 +502,7 @@ describe('mqttModule broker transitions', () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
+    successfulCommands();
     connectDirector.mockResolvedValue(undefined);
     createDirectorCompetition.mockResolvedValue({ competitionId: COMPETITION_ID });
     disconnectDirector.mockResolvedValue(undefined);
@@ -513,48 +513,6 @@ describe('mqttModule broker transitions', () => {
       lanes: [],
       competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', phase: 'MATCH' }],
       lastCommand: null,
-    });
-    finishCompetition.mockResolvedValue({
-      commandId: '33333333-3333-4333-8333-333333333333',
-      action: 'finish-competition',
-      success: true,
-      lanes: [],
-    });
-    startMatchDirector.mockResolvedValue({
-      commandId: '66666666-6666-4666-8666-666666666666',
-      action: 'start-match',
-      success: true,
-      lanes: [],
-    });
-    startQualificationRecoveryDirector.mockResolvedValue({
-      commandId: '99999999-9999-4999-8999-999999999999',
-      action: 'start-qualification-recovery',
-      success: true,
-      lanes: [],
-    });
-    applyQualificationRecoveryDirector.mockResolvedValue({
-      commandId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      action: 'apply-qualification-recovery',
-      success: true,
-      lanes: [],
-    });
-    settleQualificationRecoveryDirector.mockResolvedValue({
-      commandId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      action: 'settle-qualification-recovery',
-      success: true,
-      lanes: [],
-    });
-    startSightingDirector.mockResolvedValue({
-      commandId: '77777777-7777-4777-8777-777777777777',
-      action: 'start-sighting',
-      success: true,
-      lanes: [],
-    });
-    startTimedTargetDirector.mockResolvedValue({
-      commandId: '88888888-8888-4888-8888-888888888888',
-      action: 'start-timed-target',
-      success: true,
-      lanes: [],
     });
   });
 
@@ -569,8 +527,8 @@ describe('mqttModule broker transitions', () => {
     expect(getClockStartIssues).toHaveBeenCalledWith(['joined-lane']);
     expect(getTimingEvidenceStartIssues).toHaveBeenCalledWith(['joined-lane']);
     expect(getTimedTargetStartIssues).not.toHaveBeenCalled();
-    expect(startMatchDirector).not.toHaveBeenCalled();
-    expect(startSightingDirector).not.toHaveBeenCalled();
+    expect(transportCommands.startMatch).not.toHaveBeenCalled();
+    expect(transportCommands.startSighting).not.toHaveBeenCalled();
     getSnapshot.mockReturnValue({ competitions: [] });
     await expect(handlers.getStartReadiness(scope)).rejects.toThrow('Competition not found');
   });
@@ -752,19 +710,14 @@ describe('mqttModule broker transitions', () => {
     const finishBarrier = new Promise<void>((resolve) => {
       releaseFinish = resolve;
     });
-    finishCompetition.mockImplementationOnce(async () => {
+    transportCommands.finishCompetition.mockImplementationOnce(async () => {
       await finishBarrier;
-      return {
-        commandId: '33333333-3333-4333-8333-333333333333',
-        action: 'finish-competition',
-        success: true,
-        lanes: [],
-      };
+      return finished;
     });
     const { handlers } = registerModule('BR60S');
 
     const finishing = handlers.finishCompetition({ competitionId: COMPETITION_ID });
-    await vi.waitFor(() => expect(finishCompetition).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(transportCommands.finishCompetition).toHaveBeenCalledTimes(1));
     const changingBroker = handlers.setBrokerConfig({ mode: 'external', url: 'mqtt://broker-b:1883' });
     await Promise.resolve();
 
@@ -1205,43 +1158,8 @@ describe('mqttModule Final script steps', () => {
 describe('mqttModule competition definition adapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    successfulCommands();
     createDirectorCompetition.mockResolvedValue({ competitionId: COMPETITION_ID });
-    startMatchDirector.mockResolvedValue({
-      commandId: '66666666-6666-4666-8666-666666666666',
-      action: 'start-match',
-      success: true,
-      lanes: [],
-    });
-    startSightingDirector.mockResolvedValue({
-      commandId: '77777777-7777-4777-8777-777777777777',
-      action: 'start-sighting',
-      success: true,
-      lanes: [],
-    });
-    startTimedTargetDirector.mockResolvedValue({
-      commandId: '88888888-8888-4888-8888-888888888888',
-      action: 'start-timed-target',
-      success: true,
-      lanes: [],
-    });
-    startQualificationRecoveryDirector.mockResolvedValue({
-      commandId: '99999999-9999-4999-8999-999999999999',
-      action: 'start-qualification-recovery',
-      success: true,
-      lanes: [],
-    });
-    applyQualificationRecoveryDirector.mockResolvedValue({
-      commandId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      action: 'apply-qualification-recovery',
-      success: true,
-      lanes: [],
-    });
-    settleQualificationRecoveryDirector.mockResolvedValue({
-      commandId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      action: 'settle-qualification-recovery',
-      success: true,
-      lanes: [],
-    });
   });
 
   it('creates an AR60 competition with Rule Pack-derived Lane metadata', async () => {
@@ -1385,7 +1303,7 @@ describe('mqttModule competition definition adapter', () => {
     await expect(handlers.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 })).rejects.toThrow(
       new RegExp(`requires SIGHTING start acknowledgement.*${RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID}`),
     );
-    expect(startSightingDirector).not.toHaveBeenCalled();
+    expect(transportCommands.startSighting).not.toHaveBeenCalled();
 
     await expect(
       handlers.startSighting({
@@ -1400,7 +1318,10 @@ describe('mqttModule competition definition adapter', () => {
       durationSeconds: 900,
       acknowledgedRequirementIds: ISSF_SIGHTING_REQUIREMENT_IDS,
     });
-    expect(startSightingDirector).toHaveBeenCalledWith({ competitionId: COMPETITION_ID, durationSeconds: 900 });
+    expect(transportCommands.startSighting).toHaveBeenCalledWith({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 900,
+    });
   });
 
   it('does not repeat initial setup acknowledgement for a pending-Lane sighting retry', async () => {
@@ -1420,7 +1341,7 @@ describe('mqttModule competition definition adapter', () => {
       targetLaneIds: [EVENT_ID],
     });
 
-    expect(startSightingDirector).toHaveBeenCalledWith({
+    expect(transportCommands.startSighting).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
       durationSeconds: 900,
       targetLaneIds: [EVENT_ID],
@@ -1440,7 +1361,7 @@ describe('mqttModule competition definition adapter', () => {
     await expect(handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 4500 })).rejects.toThrow(
       new RegExp(RULE_PACK_TARGET_RESET_REQUIREMENT_ID),
     );
-    expect(startMatchDirector).not.toHaveBeenCalled();
+    expect(transportCommands.startMatch).not.toHaveBeenCalled();
   });
 
   it('requires target-reset confirmation for a Rule Pack-backed MATCH start', async () => {
@@ -1457,7 +1378,7 @@ describe('mqttModule competition definition adapter', () => {
     await expect(handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 4_500 })).rejects.toThrow(
       new RegExp(`requires MATCH start acknowledgement.*${RULE_PACK_TARGET_RESET_REQUIREMENT_ID}`),
     );
-    expect(startMatchDirector).not.toHaveBeenCalled();
+    expect(transportCommands.startMatch).not.toHaveBeenCalled();
 
     await expect(
       handlers.startMatch({
@@ -1472,7 +1393,10 @@ describe('mqttModule competition definition adapter', () => {
       durationSeconds: 4_500,
       acknowledgedRequirementIds: [RULE_PACK_TARGET_RESET_REQUIREMENT_ID],
     });
-    expect(startMatchDirector).toHaveBeenCalledWith({ competitionId: COMPETITION_ID, durationSeconds: 4_500 });
+    expect(transportCommands.startMatch).toHaveBeenCalledWith({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 4_500,
+    });
   });
 
   it('keeps local competition MATCH starts independent of ISSF target-reset policy', async () => {
@@ -1488,7 +1412,10 @@ describe('mqttModule competition definition adapter', () => {
 
     await handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
 
-    expect(startMatchDirector).toHaveBeenCalledWith({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
+    expect(transportCommands.startMatch).toHaveBeenCalledWith({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 2_700,
+    });
   });
 
   it('separates conventional MATCH timers from independently timed 25m programs', async () => {
@@ -1516,7 +1443,7 @@ describe('mqttModule competition definition adapter', () => {
     const timed = registerModule('P25');
     await timed.handlers.startMatch({ competitionId: COMPETITION_ID });
 
-    expect(startMatchDirector).toHaveBeenCalledWith({ competitionId: COMPETITION_ID });
+    expect(transportCommands.startMatch).toHaveBeenCalledWith({ competitionId: COMPETITION_ID });
   });
 
   it('accepts only the Rule Pack program bound to the current 25m stage and series', async () => {
@@ -1545,12 +1472,12 @@ describe('mqttModule competition definition adapter', () => {
     };
 
     await handlers.startTimedTarget(validInput);
-    expect(startTimedTargetDirector).toHaveBeenCalledWith(validInput);
+    expect(transportCommands.startTimedTarget).toHaveBeenCalledWith(validInput);
 
     await expect(handlers.startTimedTarget({ ...validInput, programId: 'P25_MATCH_RAPID_3_7' })).rejects.toThrow(
       'does not match MATCH at 1:0',
     );
-    expect(startTimedTargetDirector).toHaveBeenCalledTimes(1);
+    expect(transportCommands.startTimedTarget).toHaveBeenCalledTimes(1);
   });
 
   it('passes an explicit Qualification recovery authorization only when its Rule Pack facts match', async () => {
@@ -1569,7 +1496,7 @@ describe('mqttModule competition definition adapter', () => {
       ],
       lastCommand: null,
     });
-    const { startQualificationRecoveryTransport } = registerModule('P25');
+    const { executeCommand } = registerModule('P25');
     const validInput = {
       competitionId: COMPETITION_ID,
       laneId: '22222222-2222-4222-8222-222222222222',
@@ -1594,13 +1521,16 @@ describe('mqttModule competition definition adapter', () => {
       decidedAt: '2026-09-03T00:00:00.000Z',
     };
 
-    await startQualificationRecoveryTransport(validInput);
-    expect(startQualificationRecoveryDirector).toHaveBeenCalledWith(validInput);
+    await executeCommand(StartQualificationRecoveryTransportToken, validInput);
+    expect(transportCommands.startQualificationRecovery).toHaveBeenCalledWith(validInput);
 
     await expect(
-      startQualificationRecoveryTransport({ ...validInput, expectedMatchProgramId: 'P25_MATCH_RAPID_3_7' }),
+      executeCommand(StartQualificationRecoveryTransportToken, {
+        ...validInput,
+        expectedMatchProgramId: 'P25_MATCH_RAPID_3_7',
+      }),
     ).rejects.toThrow('does not match 1:0');
-    expect(startQualificationRecoveryDirector).toHaveBeenCalledTimes(1);
+    expect(transportCommands.startQualificationRecovery).toHaveBeenCalledTimes(1);
   });
 
   it('names the failed competition-definition precondition of each control', async () => {
@@ -1684,26 +1614,29 @@ describe('mqttModule competition definition adapter', () => {
       new Error('Timed target program P25_MATCH_RAPID_3_7 does not match MATCH at 1:0'),
     );
 
-    await expect(timed.startQualificationRecoveryTransport({ ...recovery, stageIndex: 9 })).rejects.toThrow(
-      new Error('Qualification recovery position 9:0 is not configured'),
-    );
     await expect(
-      timed.startQualificationRecoveryTransport({ ...recovery, expectedMatchProgramId: 'P25_MATCH_RAPID_3_7' }),
+      timed.executeCommand(StartQualificationRecoveryTransportToken, { ...recovery, stageIndex: 9 }),
+    ).rejects.toThrow(new Error('Qualification recovery position 9:0 is not configured'));
+    await expect(
+      timed.executeCommand(StartQualificationRecoveryTransportToken, {
+        ...recovery,
+        expectedMatchProgramId: 'P25_MATCH_RAPID_3_7',
+      }),
     ).rejects.toThrow(new Error('Recovery program P25_MATCH_RAPID_3_7 does not match 1:0'));
     await expect(
-      timed.startQualificationRecoveryTransport({ ...recovery, expectedSeriesShotLimit: 4 }),
+      timed.executeCommand(StartQualificationRecoveryTransportToken, { ...recovery, expectedSeriesShotLimit: 4 }),
     ).rejects.toThrow(new Error('Recovery shot limit 4 does not match 1:0'));
-    await expect(timed.applyQualificationRecoverySettlementTransport(settlement)).rejects.toThrow(
+    await expect(timed.executeCommand(ApplyQualificationRecoverySettlementTransportToken, settlement)).rejects.toThrow(
       new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded'),
     );
     competitionOf('P25', 'MATCH', 'Final');
-    await expect(timed.startQualificationRecoveryTransport(recovery)).rejects.toThrow(
+    await expect(timed.executeCommand(StartQualificationRecoveryTransportToken, recovery)).rejects.toThrow(
       new Error('Qualification recovery requires a Qualification competition'),
     );
     competitionOf('AR60', 'MATCH');
-    await expect(registerModule('AR60').startQualificationRecoveryTransport(recovery)).rejects.toThrow(
-      new Error('Competition type AR60 has no Qualification recovery capability'),
-    );
+    await expect(
+      registerModule('AR60').executeCommand(StartQualificationRecoveryTransportToken, recovery),
+    ).rejects.toThrow(new Error('Competition type AR60 has no Qualification recovery capability'));
     getSnapshot.mockReturnValue({ competitions: [] });
     await expect(timed.handlers.startMatch({ competitionId: COMPETITION_ID })).rejects.toThrow(
       new Error(`Competition not found: ${COMPETITION_ID}`),
@@ -1711,14 +1644,14 @@ describe('mqttModule competition definition adapter', () => {
     await expect(timed.handlers.getStartReadiness({ competitionId: COMPETITION_ID, phase: 'MATCH' })).rejects.toThrow(
       new Error('Competition not found'),
     );
-    expect(startMatchDirector).not.toHaveBeenCalled();
-    expect(startTimedTargetDirector).not.toHaveBeenCalled();
-    expect(startQualificationRecoveryDirector).not.toHaveBeenCalled();
-    expect(settleQualificationRecoveryDirector).not.toHaveBeenCalled();
+    expect(transportCommands.startMatch).not.toHaveBeenCalled();
+    expect(transportCommands.startTimedTarget).not.toHaveBeenCalled();
+    expect(transportCommands.startQualificationRecovery).not.toHaveBeenCalled();
+    expect(transportCommands.settleQualificationRecovery).not.toHaveBeenCalled();
   });
 
   it('registers score adjudication as a separate recovery transport command', async () => {
-    const { applyQualificationRecoveryTransport } = registerModule('P25');
+    const { executeCommand } = registerModule('P25');
     const input = {
       competitionId: COMPETITION_ID,
       laneId: '22222222-2222-4222-8222-222222222222',
@@ -1728,9 +1661,9 @@ describe('mqttModule competition definition adapter', () => {
       appliedAt: '2026-09-03T00:03:01.000Z',
     };
 
-    await applyQualificationRecoveryTransport(input);
+    await executeCommand(ApplyQualificationRecoveryTransportToken, input);
 
-    expect(applyQualificationRecoveryDirector).toHaveBeenCalledWith(input);
+    expect(transportCommands.applyQualificationRecovery).toHaveBeenCalledWith(input);
   });
 
   it('registers no-fire settlement as a separate recovery transport command', async () => {
@@ -1749,7 +1682,7 @@ describe('mqttModule competition definition adapter', () => {
       ],
       lastCommand: null,
     });
-    const { applyQualificationRecoverySettlementTransport } = registerModule('P25');
+    const { executeCommand } = registerModule('P25');
     const input = {
       competitionId: COMPETITION_ID,
       laneId: '22222222-2222-4222-8222-222222222222',
@@ -1769,15 +1702,16 @@ describe('mqttModule competition definition adapter', () => {
       appliedAt: '2026-09-03T00:03:01.000Z',
     };
 
-    await applyQualificationRecoverySettlementTransport(input);
+    await executeCommand(ApplyQualificationRecoverySettlementTransportToken, input);
 
-    expect(settleQualificationRecoveryDirector).toHaveBeenCalledWith(input);
+    expect(transportCommands.settleQualificationRecovery).toHaveBeenCalledWith(input);
   });
 });
 
 describe('mqttModule finishCompetition', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    successfulCommands();
     getSnapshot.mockReturnValue({
       connected: true,
       brokerUrl: 'mqtt://localhost:1883',
@@ -1785,12 +1719,6 @@ describe('mqttModule finishCompetition', () => {
       lanes: [],
       competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'BR60S', phase: 'MATCH' }],
       lastCommand: null,
-    });
-    finishCompetition.mockResolvedValue({
-      commandId: '33333333-3333-4333-8333-333333333333',
-      action: 'finish-competition',
-      success: true,
-      lanes: [],
     });
   });
 
@@ -1805,7 +1733,7 @@ describe('mqttModule finishCompetition', () => {
     ).rejects.toThrow(/uses competition type BP60.*active competition uses BR60S/);
 
     expect(queryEvent).toHaveBeenCalledWith(expect.anything(), { eventId: EVENT_ID });
-    expect(finishCompetition).not.toHaveBeenCalled();
+    expect(transportCommands.finishCompetition).not.toHaveBeenCalled();
   });
 
   it('starts finishing after a matching result event passes validation', async () => {
@@ -1816,7 +1744,7 @@ describe('mqttModule finishCompetition', () => {
       resultContext: { eventId: EVENT_ID, relayNumber: 1 },
     });
 
-    expect(finishCompetition).toHaveBeenCalledWith({
+    expect(transportCommands.finishCompetition).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
       beforeCleanup: expect.any(Function),
       beforeDataClear: expect.any(Function),
@@ -1843,19 +1771,14 @@ describe('mqttModule finishCompetition', () => {
 
     expect(queryEvent).not.toHaveBeenCalled();
     expect(publishResults).not.toHaveBeenCalled();
-    expect(finishCompetition).not.toHaveBeenCalled();
+    expect(transportCommands.finishCompetition).not.toHaveBeenCalled();
   });
 
   it('keeps finishing recoverable when the selected result event was deleted', async () => {
     const { handlers, publishResults, queryEvent } = registerModule(null);
-    finishCompetition.mockImplementationOnce(async ({ beforeCleanup }) => {
-      expect(await beforeCleanup([])).toBe(false);
-      return {
-        commandId: '33333333-3333-4333-8333-333333333333',
-        action: 'finish-competition',
-        success: true,
-        lanes: [],
-      };
+    transportCommands.finishCompetition.mockImplementationOnce(async ({ beforeCleanup }) => {
+      expect(await beforeCleanup!([])).toBe(false);
+      return finished;
     });
 
     const response = await handlers.finishCompetition({
@@ -1877,7 +1800,7 @@ describe('mqttModule finishCompetition', () => {
     await handlers.finishCompetition({ competitionId: COMPETITION_ID });
 
     expect(queryEvent).not.toHaveBeenCalled();
-    expect(finishCompetition).toHaveBeenCalledWith({
+    expect(transportCommands.finishCompetition).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
       beforeDataClear: expect.any(Function),
     });
@@ -1885,14 +1808,9 @@ describe('mqttModule finishCompetition', () => {
 
   it('passes the independent competition-data guard into cleanup', async () => {
     const { handlers, assertCompetitionDataAllowed } = registerModule('BR60S');
-    finishCompetition.mockImplementationOnce(async ({ beforeDataClear }) => {
-      beforeDataClear();
-      return {
-        commandId: '33333333-3333-4333-8333-333333333333',
-        action: 'finish-competition',
-        success: true,
-        lanes: [],
-      };
+    transportCommands.finishCompetition.mockImplementationOnce(async ({ beforeDataClear }) => {
+      beforeDataClear!();
+      return finished;
     });
 
     await handlers.finishCompetition({ competitionId: COMPETITION_ID });
@@ -1926,7 +1844,7 @@ describe('mqttModule finishCompetition', () => {
     });
 
     expect(queryEvent).not.toHaveBeenCalled();
-    expect(finishCompetition).toHaveBeenCalledWith({
+    expect(transportCommands.finishCompetition).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
       beforeCleanup: expect.any(Function),
       beforeDataClear: expect.any(Function),
