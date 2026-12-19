@@ -100,24 +100,45 @@ export function sourceServer({
   });
 }
 
-/** Private scheduling members that tests drive directly instead of waiting for the 200 ms poll. */
-export interface ApplicationInternals {
-  timer: ReturnType<typeof setTimeout> | null;
-  activePolls: Map<string, Promise<void>>;
-  tick(): Promise<void>;
-  peers: { sync(id: string): Promise<void> };
-  display: { handle(method: string, path: string, body: unknown): Promise<unknown> };
-  sources: { views: Map<string, unknown>; lastCatalog: Map<string, number> };
+/** Keep the receiver when calling or spying on private application methods. */
+interface ApplicationInternals {
+  timer: VistaApplication['timer'];
+  activePolls: VistaApplication['activePolls'];
+  tick: VistaApplication['tick'];
+  peers: VistaApplication['peers'];
+  display: { handle: VistaApplication['display']['handle'] };
+  sources: {
+    views: VistaApplication['sources']['views'];
+    lastCatalog: VistaApplication['sources']['lastCatalog'];
+    poll: VistaApplication['sources']['poll'];
+  };
 }
 
 export function internals(app: VistaApplication): ApplicationInternals {
   return app as unknown as ApplicationInternals;
 }
 
-/** Cancels the next scheduled poll and waits for the polls already running. */
-export async function pausePolling(app: VistaApplication): Promise<ApplicationInternals> {
+/** Cancel the next round without waiting for work that a test may be holding open. */
+export function stopScheduling(app: VistaApplication) {
   const scheduled = internals(app);
   if (scheduled.timer) clearTimeout(scheduled.timer);
+  return scheduled;
+}
+
+/** Start one round. Its requests can still be pending when this returns. */
+export async function tickOnce(app: VistaApplication) {
+  await internals(app).tick();
+  return stopScheduling(app);
+}
+
+/** Cancel the schedule and drain all outstanding requests. */
+export async function pausePolling(app: VistaApplication) {
+  const scheduled = stopScheduling(app);
   await Promise.allSettled(scheduled.activePolls.values());
   return scheduled;
+}
+
+export async function pollOnce(app: VistaApplication) {
+  const scheduled = await tickOnce(app);
+  await Promise.all(scheduled.activePolls.values());
 }
