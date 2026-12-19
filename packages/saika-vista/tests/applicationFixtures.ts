@@ -105,7 +105,11 @@ interface ApplicationInternals {
   timer: VistaApplication['timer'];
   activePolls: VistaApplication['activePolls'];
   tick: VistaApplication['tick'];
-  peers: VistaApplication['peers'];
+  peers: {
+    sync: VistaApplication['peers']['sync'];
+    connect: VistaApplication['peers']['connect'];
+    request: VistaApplication['peers']['request'];
+  };
   display: { handle: VistaApplication['display']['handle'] };
   sources: {
     views: VistaApplication['sources']['views'];
