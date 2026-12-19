@@ -47,15 +47,28 @@ describe('ProfilePublicationReview', () => {
   /** Files bytes as evidence of a case; the file snapshot may name another case or evidence. */
   function attach(
     bytes: Buffer,
-    options: { caseId?: string; snapshotCaseId?: string; snapshotEvidenceId?: string; contentHash?: string } = {},
+    options: {
+      caseId?: string;
+      snapshotCaseId?: string;
+      snapshotEvidenceId?: string;
+      contentHash?: string | null;
+      evidenceId?: string;
+      fileName?: string;
+    } = {},
   ): string {
-    const evidenceId = randomUUID();
+    const evidenceId = options.evidenceId ?? randomUUID();
     const fileId = randomUUID();
     const digest = sha256(bytes);
     db.prepare(
       `INSERT INTO target_examination_evidence (id, case_id, evidence_type, description, content_hash_sha256, collected_by, collected_at, recorded_at)
        VALUES (?, ?, 'OTHER', 'Original', ?, 'RTS', ?, ?)`,
-    ).run(evidenceId, options.caseId ?? caseId, options.contentHash ?? digest, RECORDED_AT, RECORDED_AT);
+    ).run(
+      evidenceId,
+      options.caseId ?? caseId,
+      options.contentHash === undefined ? digest : options.contentHash,
+      RECORDED_AT,
+      RECORDED_AT,
+    );
     db.prepare('INSERT OR IGNORE INTO evidence_file_contents (sha256, content) VALUES (?, ?)').run(digest, bytes);
     db.prepare('INSERT INTO evidence_files (id, evidence_id, snapshot_json) VALUES (?, ?, ?)').run(
       fileId,
@@ -64,7 +77,7 @@ describe('ProfilePublicationReview', () => {
         id: fileId,
         caseId: options.snapshotCaseId ?? options.caseId ?? caseId,
         evidenceId: options.snapshotEvidenceId ?? evidenceId,
-        fileName: 'original.json',
+        fileName: options.fileName ?? 'original.json',
         sha256: digest,
         sizeBytes: bytes.byteLength,
       }),
@@ -102,6 +115,25 @@ describe('ProfilePublicationReview', () => {
       new SqliteTargetExaminationRepository(db),
       VERSION,
     );
+
+  it('lists matching custody files in name and ID order and selects the first case evidence with that digest', () => {
+    const original = Buffer.from('target log');
+    const later = attach(original, { evidenceId: 'evidence-b', fileName: 'a.log' });
+    const first = attach(original, { evidenceId: 'evidence-a', fileName: 'z.log', contentHash: null });
+    const sameName = attach(original, { evidenceId: 'evidence-c', fileName: 'a.log' });
+    const mismatch = attach(original, { contentHash: 'e'.repeat(64) });
+    attach(original, { snapshotCaseId: randomUUID() });
+    attach(original, { snapshotEvidenceId: randomUUID() });
+    const originals = new SqliteEventEvidenceOriginals(db);
+    const listed = originals.list(EVENT_ID);
+    expect(listed.map((file) => file.fileId)).toEqual([...[later, sameName].sort(), first]);
+    expect(originals.find(EVENT_ID, first)).toEqual(listed[2]);
+    expect(originals.find(EVENT_ID, mismatch)).toBeUndefined();
+    expect(originals.findInCase(caseId, sha256(original))).toEqual(listed[2]);
+    expect(originals.findInCase(randomUUID(), sha256(original))).toBeUndefined();
+    expect(originals.list(randomUUID())).toEqual([]);
+    expect(originals.find(randomUUID(), first)).toBeUndefined();
+  });
 
   it('accepts a closed review whose file and cited original match their custody records', () => {
     const original = Buffer.from('signed decision');
