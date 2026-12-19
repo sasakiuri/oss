@@ -47,6 +47,7 @@ export function StartupRecovery({ state, onRetry }: { state: StartupStateDto; on
             Set aside saved run
           </button>
           <ModeSwitchConfirmation
+            purpose="set-aside"
             message={
               setAsideConfirmation
                 ? 'Set aside the saved run? Only its active reference will be cleared. Saved competitions, sessions and shots will be preserved.'

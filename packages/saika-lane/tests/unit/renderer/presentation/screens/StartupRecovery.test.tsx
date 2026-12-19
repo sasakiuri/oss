@@ -37,6 +37,32 @@ beforeEach(() => {
   });
 });
 
+it.each([
+  ['Finish saved run', { competitionId: 'run', canFinish: true }],
+  ['Set aside saved run', { canSetAside: true }],
+] as const)('keeps %s available after five seconds without advertising a timeout', async (action, options) => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(competitionService.finishCompetition).mockResolvedValue(undefined);
+    const retry = vi.fn().mockResolvedValue(undefined);
+    render(<StartupRecovery state={{ ...state, ...options }} onRetry={retry} />);
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    expect(screen.queryByText(/5 seconds/)).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: action })).toBeVisible();
+    expect(screen.getByText('Press Enter to confirm. Any other key cancels.')).toBeVisible();
+    expect(retry).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
+    });
+    expect(retry).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('requires confirmation to set aside an unreadable saved run', async () => {
   const retry = vi.fn().mockResolvedValue(undefined);
   render(<StartupRecovery state={{ ...state, canSetAside: true }} onRetry={retry} />);
