@@ -46,23 +46,23 @@ describe('CommandBus', () => {
   // ============================
   describe('defineCommand()', () => {
     it('creates a token with the specified name', () => {
-      const token = defineCommand<CreateUserInput>('CreateUser');
+      const token = defineCommand<CreateUserInput>('CreateUser', { changesRun: false });
       expect(token.name).toBe('CreateUser');
     });
 
     it('creates different tokens for different names', () => {
-      const token1 = defineCommand<CreateUserInput>('CreateUser');
-      const token2 = defineCommand<DeleteUserInput>('DeleteUser');
+      const token1 = defineCommand<CreateUserInput>('CreateUser', { changesRun: false });
+      const token2 = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       expect(token1.name).not.toBe(token2.name);
     });
 
     it('phantom types are correctly inferred (void output)', () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       expectTypeOf(token).toMatchTypeOf<CommandToken<DeleteUserInput, void>>();
     });
 
     it('phantom types are correctly inferred (non-void output)', () => {
-      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser');
+      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser', { changesRun: false });
       expectTypeOf(token).toMatchTypeOf<CommandToken<CreateUserInput, CreateUserOutput>>();
     });
   });
@@ -72,7 +72,7 @@ describe('CommandBus', () => {
   // ============================
   describe('register()', () => {
     it('registers a handler', () => {
-      const token = defineCommand<CreateUserInput>('CreateUser');
+      const token = defineCommand<CreateUserInput>('CreateUser', { changesRun: false });
       const handler: CommandHandler<CreateUserInput> = vi.fn().mockResolvedValue(undefined);
 
       expect(() => {
@@ -81,7 +81,7 @@ describe('CommandBus', () => {
     });
 
     it('throws a COMMAND_DUPLICATE_HANDLER error when re-registering the same token', () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
 
       const handler1: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
       const handler2: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
@@ -98,7 +98,7 @@ describe('CommandBus', () => {
   // ============================
   describe('execute()', () => {
     it('calls the registered handler with the correct input', async () => {
-      const token = defineCommand<CreateUserInput>('CreateUser');
+      const token = defineCommand<CreateUserInput>('CreateUser', { changesRun: false });
       const handler: CommandHandler<CreateUserInput> = vi.fn().mockResolvedValue(undefined);
 
       bus.register(token, handler);
@@ -114,7 +114,7 @@ describe('CommandBus', () => {
     });
 
     it('returns the handler return value (non-void output)', async () => {
-      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser');
+      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser', { changesRun: false });
       const expectedOutput: CreateUserOutput = { id: 'u123', name: 'Taro' };
       const handler: CommandHandler<CreateUserInput, CreateUserOutput> = vi.fn().mockResolvedValue(expectedOutput);
 
@@ -129,13 +129,13 @@ describe('CommandBus', () => {
     });
 
     it('throws an error when executing with an unregistered token', async () => {
-      const token = defineCommand<DeleteUserInput>('UnregisteredCommand');
+      const token = defineCommand<DeleteUserInput>('UnregisteredCommand', { changesRun: false });
 
       await expect(bus.execute(token, { userId: 'u1' })).rejects.toThrow('Command handler not found');
     });
 
     it('propagates handler errors', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const expectedError = new Error('Database connection lost');
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockRejectedValue(expectedError);
 
@@ -145,7 +145,7 @@ describe('CommandBus', () => {
     });
 
     it('can execute the same token multiple times', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
 
       bus.register(token, handler);
@@ -164,7 +164,7 @@ describe('CommandBus', () => {
   // ============================
   describe('middleware', () => {
     it('middleware is executed during execute', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
       bus.register(token, handler);
 
@@ -184,7 +184,7 @@ describe('CommandBus', () => {
     });
 
     it('middleware chain executes in the correct order (first registered = outermost)', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const order: string[] = [];
 
       const handler: CommandHandler<DeleteUserInput> = async () => {
@@ -219,7 +219,7 @@ describe('CommandBus', () => {
     });
 
     it('middleware can modify the result of next()', async () => {
-      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser');
+      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser', { changesRun: false });
       const handler: CommandHandler<CreateUserInput, CreateUserOutput> = async () => ({
         id: 'original',
         name: 'Original',
@@ -243,7 +243,7 @@ describe('CommandBus', () => {
     });
 
     it('propagates middleware errors', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
       bus.register(token, handler);
 
@@ -261,7 +261,7 @@ describe('CommandBus', () => {
     });
 
     it('does not execute the rest of the chain when an error occurs in a middleware', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
       bus.register(token, handler);
 
@@ -286,7 +286,7 @@ describe('CommandBus', () => {
     });
 
     it('passes the correct command name to middleware', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
       bus.register(token, handler);
 
@@ -305,7 +305,7 @@ describe('CommandBus', () => {
     });
 
     it('passes the correct command data to middleware', async () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       const handler: CommandHandler<DeleteUserInput> = vi.fn().mockResolvedValue(undefined);
       bus.register(token, handler);
 
@@ -330,7 +330,7 @@ describe('CommandBus', () => {
   // ============================
   describe('type safety', () => {
     it('return type of execute() is correctly inferred (void)', () => {
-      const token = defineCommand<DeleteUserInput>('DeleteUser');
+      const token = defineCommand<DeleteUserInput>('DeleteUser', { changesRun: false });
       // Verify at type level only without actually calling bus.execute
       type Result = ReturnType<typeof bus.execute<DeleteUserInput, void>>;
       expectTypeOf<Result>().toEqualTypeOf<Promise<void>>();
@@ -339,14 +339,14 @@ describe('CommandBus', () => {
     });
 
     it('return type of execute() is correctly inferred (non-void)', () => {
-      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser');
+      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser', { changesRun: false });
       type Result = ReturnType<typeof bus.execute<CreateUserInput, CreateUserOutput>>;
       expectTypeOf<Result>().toEqualTypeOf<Promise<CreateUserOutput>>();
       expectTypeOf(token._output).toEqualTypeOf<CreateUserOutput>();
     });
 
     it('register() handler type matches the token', () => {
-      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser');
+      const token = defineCommand<CreateUserInput, CreateUserOutput>('CreateUser', { changesRun: false });
       // This function type compiling without errors proves type safety
       const handler: CommandHandler<CreateUserInput, CreateUserOutput> = async (input) => {
         expectTypeOf(input).toEqualTypeOf<CreateUserInput>();

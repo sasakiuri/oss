@@ -4,8 +4,13 @@
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 
+export interface CommandEffects {
+  /** Modifies a competition or session captured by a reserve transfer. */
+  readonly changesRun: boolean;
+}
+
 /** Token for type-safe command dispatch */
-export interface CommandToken<TInput, TOutput = void> {
+export interface CommandToken<TInput, TOutput = void> extends CommandEffects {
   readonly name: string;
   /** @internal phantom type */
   readonly _input: TInput;
@@ -14,18 +19,21 @@ export interface CommandToken<TInput, TOutput = void> {
 }
 
 /** Define a command token */
-export function defineCommand<TInput, TOutput = void>(name: string): CommandToken<TInput, TOutput> {
-  return { name } as CommandToken<TInput, TOutput>;
+export function defineCommand<TInput, TOutput = void>(
+  name: string,
+  effects: CommandEffects,
+): CommandToken<TInput, TOutput> {
+  return { name, changesRun: effects.changesRun } as CommandToken<TInput, TOutput>;
 }
 
 export type CommandHandler<T, R = void> = (command: T) => Promise<R>;
 
 export interface CommandMiddleware {
-  execute<R>(name: string, cmd: unknown, next: () => Promise<R>): Promise<R>;
+  execute<R>(name: string, cmd: unknown, next: () => Promise<R>, effects: CommandEffects): Promise<R>;
 }
 
 export class CommandBus {
-  private handlers = new Map<string, CommandHandler<unknown, unknown>>();
+  private handlers = new Map<string, { handler: CommandHandler<unknown, unknown>; effects: CommandEffects }>();
   private middlewares: CommandMiddleware[] = [];
 
   use(middleware: CommandMiddleware): void {
@@ -41,20 +49,21 @@ export class CommandBus {
         detail: `Duplicate command handler registration: "${name}"`,
       });
     }
-    this.handlers.set(name, handler as CommandHandler<unknown, unknown>);
+    this.handlers.set(name, { handler: handler as CommandHandler<unknown, unknown>, effects: token });
   }
 
   async execute<TInput, TOutput>(token: CommandToken<TInput, TOutput>, command: TInput): Promise<TOutput> {
     const name = token.name;
-    const handler = this.handlers.get(name);
-    if (!handler) {
+    const registration = this.handlers.get(name);
+    if (!registration) {
       throw ErrorCatalog.createError('COMMAND_HANDLER_NOT_FOUND', {
         detail: `No handler registered for command: ${name}`,
       });
     }
 
+    const { handler, effects } = registration;
     const chain = this.middlewares.reduceRight<() => Promise<unknown>>(
-      (next, mw) => () => mw.execute(name, command, next),
+      (next, mw) => () => mw.execute(name, command, next, effects),
       () => handler(command),
     );
 

@@ -22,6 +22,10 @@ export interface DisconnectFromTargetInput {
   connectionId: string;
 }
 
-export const ConnectToTargetToken = defineCommand<ConnectToTargetInput, ConnectToTargetResult>('ConnectToTarget');
+export const ConnectToTargetToken = defineCommand<ConnectToTargetInput, ConnectToTargetResult>('ConnectToTarget', {
+  changesRun: false,
+});
 
-export const DisconnectFromTargetToken = defineCommand<DisconnectFromTargetInput>('DisconnectFromTarget');
+export const DisconnectFromTargetToken = defineCommand<DisconnectFromTargetInput>('DisconnectFromTarget', {
+  changesRun: false,
+});

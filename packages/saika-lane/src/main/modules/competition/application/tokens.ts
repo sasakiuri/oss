@@ -61,21 +61,24 @@ export interface GetCompetitionStateInput {
   competitionId: string;
 }
 
-export const StartCompetitionToken = defineCommand<StartCompetitionInput, StartCompetitionResult>('StartCompetition');
+export const StartCompetitionToken = defineCommand<StartCompetitionInput, StartCompetitionResult>('StartCompetition', {
+  changesRun: true,
+});
 
-export const StartStageToken = defineCommand<StartStageInput, StartStageResult>('StartStage');
+export const StartStageToken = defineCommand<StartStageInput, StartStageResult>('StartStage', { changesRun: true });
 
-export const StartNextSeriesToken = defineCommand<StartNextSeriesInput>('StartNextSeries');
+export const StartNextSeriesToken = defineCommand<StartNextSeriesInput>('StartNextSeries', { changesRun: true });
 
-export const AdvanceStageToken = defineCommand<AdvanceStageInput>('AdvanceStage');
+export const AdvanceStageToken = defineCommand<AdvanceStageInput>('AdvanceStage', { changesRun: true });
 
-export const FinishCompetitionToken = defineCommand<FinishCompetitionInput>('FinishCompetition');
+export const FinishCompetitionToken = defineCommand<FinishCompetitionInput>('FinishCompetition', { changesRun: true });
 
 export const SetAthleteTargetModeToken = defineCommand<SetAthleteTargetModeInput, CompetitionStateDto>(
   'SetAthleteTargetMode',
+  { changesRun: true },
 );
 
-export const EndStageToken = defineCommand<EndStageInput>('EndStage');
+export const EndStageToken = defineCommand<EndStageInput>('EndStage', { changesRun: true });
 
 export const GetCompetitionStateToken = defineQuery<GetCompetitionStateInput, CompetitionStateDto>(
   'GetCompetitionState',

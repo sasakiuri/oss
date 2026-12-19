@@ -56,11 +56,11 @@ export interface GetShotHistoryInput {
   sessionId: string;
 }
 
-export const RecordShotToken = defineCommand<RecordShotInput>('RecordShot');
+export const RecordShotToken = defineCommand<RecordShotInput>('RecordShot', { changesRun: true });
 
-export const SwitchModeToken = defineCommand<SwitchModeInput>('SwitchMode');
+export const SwitchModeToken = defineCommand<SwitchModeInput>('SwitchMode', { changesRun: true });
 
-export const ResetSessionToken = defineCommand<ResetSessionInput>('ResetSession');
+export const ResetSessionToken = defineCommand<ResetSessionInput>('ResetSession', { changesRun: true });
 
 export const GetSessionScoreToken = defineQuery<GetSessionScoreInput, SessionScoreDto>('GetSessionScore');
 
