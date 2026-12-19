@@ -94,6 +94,35 @@ export function openPanelDeliberation(store, c) {
 }
 
 /**
+ * @param {'RecordBallot'|'RecordCastingVote'} operation
+ */
+function votingAppointment(present, personId, operation) {
+  const appointment = present.find((member) => member.personId === personId);
+  return appointment?.eligibleFunctions.includes(operation) ? appointment : undefined;
+}
+
+/** @typedef {import('@sasakiuri/saika-protocol/v3').AuthorityPolicy} AuthorityPolicy */
+
+/** @param {AuthorityPolicy} policy */
+function canSubmitBallot(policy, previous) {
+  return !previous || policy.ballotReplacement === 'BEFORE_CLOSE';
+}
+
+/** @param {AuthorityPolicy} policy */
+function allowsAbstention(policy) {
+  return policy.abstentionHandling !== 'NOT_PERMITTED';
+}
+
+/** @param {AuthorityPolicy} policy */
+function allowsDocumentedClose(policy) {
+  return policy.outstandingBallots === 'ALLOW_DOCUMENTED_CLOSE';
+}
+
+function outstandingVoters(present, votes) {
+  return present.map((member) => member.personId).filter((person) => !votes.has(person));
+}
+
+/**
  * RecordBallot, CloseBallot, RecordCastingVote and IssueDecision of a panel.
  * @param {DeliberationStore} store
  * @param {import('./procedure-operations.mjs').CaseCommand<'RecordBallot'|'CloseBallot'|'RecordCastingVote'|'IssueDecision'>} c
@@ -104,9 +133,9 @@ export function panelVote(store, c) {
   let { deliberation } = c;
   if (op === 'IssueDecision') deliberation = get('deliberations', x.proposalId);
   const { panel, proposal, present, eligible, advice } = votingContext(store, w, ctx, deliberation);
-  const active = present.find((a) => a.personId === actor.personId);
-  if (op === 'RecordBallot' || op === 'RecordCastingVote')
-    requireValue(active?.eligibleFunctions.includes(op), 'NOT_PRESENT_ELIGIBLE', 403);
+  const voting = op === 'RecordBallot' || op === 'RecordCastingVote';
+  const active = voting && votingAppointment(present, actor.personId, op);
+  if (voting) requireValue(active, 'NOT_PRESENT_ELIGIBLE', 403);
   if (op !== 'IssueDecision') {
     const b = op === 'RecordBallot' ? x.ballot : op === 'RecordCastingVote' ? x.castingVote : x;
     requireValue(
@@ -123,10 +152,10 @@ export function panelVote(store, c) {
     requireValue(!deliberation.closedCutId, 'VOTING_CLOSED');
     const previous = votes.get(actor.personId);
     requireValue(
-      (previous?.ballotId ?? null) === b.replacesBallotId && (!previous || policy.ballotReplacement === 'BEFORE_CLOSE'),
+      (previous?.ballotId ?? null) === b.replacesBallotId && canSubmitBallot(policy, previous),
       'BALLOT_REPLACEMENT_DENIED',
     );
-    requireValue(b.choice !== 'ABSTAIN' || policy.abstentionHandling !== 'NOT_PERMITTED', 'ABSTENTION_DENIED');
+    requireValue(b.choice !== 'ABSTAIN' || allowsAbstention(policy), 'ABSTENTION_DENIED');
     save('ballots', b.ballotId, 1, {
       ...b,
       proposalDigest: proposal.proposalDigest,
@@ -142,15 +171,9 @@ export function panelVote(store, c) {
       !deliberation.closedCutId && x.expectedBallotRevision === deliberation.ballotRevision,
       'BALLOT_REVISION_STALE',
     );
-    const outstanding = present
-      .map((a) => a.personId)
-      .filter((person) => !votes.has(person))
-      .sort();
+    const outstanding = outstandingVoters(present, votes).sort();
     if (outstanding.length) {
-      requireValue(
-        policy.outstandingBallots === 'ALLOW_DOCUMENTED_CLOSE' && x.outstandingReason,
-        'BALLOTS_OUTSTANDING',
-      );
+      requireValue(allowsDocumentedClose(policy) && x.outstandingReason, 'BALLOTS_OUTSTANDING');
     } else requireValue(x.outstandingReason === undefined, 'NO_OUTSTANDING_BALLOTS');
     const records = [...votes.values()]
       .sort((a, b) => (a.personId < b.personId ? -1 : 1))
@@ -320,7 +343,7 @@ export function deliberationViewer(store, w, actor, ctx, meeting) {
     myBallot: own ? { ballotId: own.ballotId, choice: own.choice } : null,
     canVote: false,
     canClose: false,
-    allowAbstain: policy.abstentionHandling !== 'NOT_PERMITTED',
+    allowAbstain: allowsAbstention(policy),
     requiresOutstandingReason: false,
     closedBallotIds: [],
   };
@@ -336,14 +359,12 @@ export function deliberationViewer(store, w, actor, ctx, meeting) {
   ) {
     try {
       const { present } = votingContext(store, w, ctx, meeting);
-      const active = present.find((appointment) => appointment.personId === actor.personId);
-      viewer.canVote =
-        Boolean(active?.eligibleFunctions.includes('RecordBallot')) &&
-        (!own || policy.ballotReplacement === 'BEFORE_CLOSE');
-      const outstanding = present.some((appointment) => !votes.has(appointment.personId));
+      const active = votingAppointment(present, actor.personId, 'RecordBallot');
+      viewer.canVote = Boolean(active) && canSubmitBallot(policy, own);
+      const outstanding = outstandingVoters(present, votes).length > 0;
       viewer.canClose =
         mandated(store, w, actor.personId, current.scope, policy, 'CloseBallot') &&
-        (!outstanding || policy.outstandingBallots === 'ALLOW_DOCUMENTED_CLOSE');
+        (!outstanding || allowsDocumentedClose(policy));
       viewer.requiresOutstandingReason = viewer.canClose && outstanding;
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 409) throw error;
