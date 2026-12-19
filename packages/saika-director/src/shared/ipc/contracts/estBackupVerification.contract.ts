@@ -4,29 +4,29 @@ import { z } from 'zod';
 import { resultScopeSchema } from './resultScope.schema';
 import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
+import {
+  BACKUP_DELIMITERS,
+  BACKUP_DECIMAL_SEPARATORS,
+  MAX_BACKUP_COLUMN_LENGTH,
+  MAX_BACKUP_DETAIL_COLUMNS,
+  DUPLICATE_BACKUP_COLUMN,
+  hasDistinctBackupColumns,
+} from '@/shared/estBackupColumns';
+
 const resultKind = z.enum(['INDIVIDUAL', 'TEAM', 'MIXED_TEAM']);
 const keyType = z.enum(['PARTICIPANT_ID', 'START_NUMBER', 'ISSF_ID', 'TEAM_ID']);
-const columnName = z.string().trim().min(1).max(100);
+const columnName = z.string().trim().min(1).max(MAX_BACKUP_COLUMN_LENGTH);
 const columnMapping = z
   .object({
-    delimiter: z.enum([',', ';', '\t']),
-    decimalSeparator: z.enum(['.', ',']),
+    delimiter: z.enum(BACKUP_DELIMITERS),
+    decimalSeparator: z.enum(BACKUP_DECIMAL_SEPARATORS),
     keyColumn: columnName,
     totalScoreColumn: columnName,
     rankColumn: columnName.nullable(),
-    shotScoreColumns: z.array(columnName).max(1000).optional(),
-    seriesScoreColumns: z.array(columnName).max(1000).optional(),
+    shotScoreColumns: z.array(columnName).max(MAX_BACKUP_DETAIL_COLUMNS).optional(),
+    seriesScoreColumns: z.array(columnName).max(MAX_BACKUP_DETAIL_COLUMNS).optional(),
   })
-  .refine((value) => {
-    const columns = [
-      value.keyColumn,
-      value.totalScoreColumn,
-      value.rankColumn,
-      ...(value.shotScoreColumns ?? []),
-      ...(value.seriesScoreColumns ?? []),
-    ].filter((column) => column !== null);
-    return new Set(columns).size === columns.length;
-  }, 'Select different columns for key, total score, and rank');
+  .refine(hasDistinctBackupColumns, DUPLICATE_BACKUP_COLUMN);
 const scoreDetails = {
   shotScores: z.array(z.number().finite()).max(1000).optional(),
   seriesScores: z.array(z.number().finite()).max(1000).optional(),

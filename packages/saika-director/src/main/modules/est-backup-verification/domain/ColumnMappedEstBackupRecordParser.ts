@@ -2,32 +2,35 @@ import type { BackupRecord } from './EstBackupComparator';
 import type { EstBackupRecordParser } from './EstBackupRecordParser';
 import { parseDelimitedRows } from '@/main/shared-infra/files/parseDelimitedRows';
 
-export interface EstBackupColumnMapping {
-  readonly delimiter: ',' | ';' | '\t';
-  readonly decimalSeparator: '.' | ',';
-  readonly keyColumn: string;
-  readonly totalScoreColumn: string;
-  readonly rankColumn: string | null;
-  readonly shotScoreColumns?: readonly string[];
-  readonly seriesScoreColumns?: readonly string[];
-}
+import {
+  BACKUP_DELIMITERS,
+  BACKUP_DECIMAL_SEPARATORS,
+  MAX_BACKUP_COLUMN_LENGTH,
+  MAX_BACKUP_DETAIL_COLUMNS,
+  DUPLICATE_BACKUP_COLUMN,
+  hasDistinctBackupColumns,
+  type EstBackupColumnMapping,
+} from '@/shared/estBackupColumns';
 
 /** Explicit mappings preserve exporter-specific column names without guessing a device protocol. */
 export class ColumnMappedEstBackupRecordParser implements EstBackupRecordParser {
-  readonly format = 'MAPPED_DELIMITED_V1';
+  static readonly format = 'MAPPED_DELIMITED_V1';
+  readonly format = ColumnMappedEstBackupRecordParser.format;
   readonly extensions = ['.csv', '.tsv', '.txt'];
   readonly mapping: EstBackupColumnMapping;
   readonly sourceDescription: string;
 
   constructor(mapping: EstBackupColumnMapping) {
-    if (![',', ';', '\t'].includes(mapping.delimiter)) throw new Error('Unsupported delimiter');
-    if (!['.', ','].includes(mapping.decimalSeparator)) throw new Error('Unsupported decimal separator');
+    if (!BACKUP_DELIMITERS.includes(mapping.delimiter)) throw new Error('Unsupported delimiter');
+    if (!BACKUP_DECIMAL_SEPARATORS.includes(mapping.decimalSeparator)) throw new Error('Unsupported decimal separator');
     const column = (value: string) => {
-      if (!value.trim() || value.trim().length > 100) throw new Error('Column names must contain 1 to 100 characters');
+      if (!value.trim() || value.trim().length > MAX_BACKUP_COLUMN_LENGTH)
+        throw new Error(`Column names must contain 1 to ${MAX_BACKUP_COLUMN_LENGTH} characters`);
       return value.trim();
     };
     const columns = (values: readonly string[]) => {
-      if (values.length > 1000) throw new Error('At most 1000 detail columns are supported');
+      if (values.length > MAX_BACKUP_DETAIL_COLUMNS)
+        throw new Error(`At most ${MAX_BACKUP_DETAIL_COLUMNS} detail columns are supported`);
       return Object.freeze(values.map(column));
     };
     this.mapping = Object.freeze({
@@ -39,15 +42,7 @@ export class ColumnMappedEstBackupRecordParser implements EstBackupRecordParser 
       ...(mapping.shotScoreColumns?.length ? { shotScoreColumns: columns(mapping.shotScoreColumns) } : {}),
       ...(mapping.seriesScoreColumns?.length ? { seriesScoreColumns: columns(mapping.seriesScoreColumns) } : {}),
     });
-    const selected = [
-      this.mapping.keyColumn,
-      this.mapping.totalScoreColumn,
-      this.mapping.rankColumn,
-      ...(this.mapping.shotScoreColumns ?? []),
-      ...(this.mapping.seriesScoreColumns ?? []),
-    ].filter((value) => value !== null);
-    if (new Set(selected).size !== selected.length)
-      throw new Error('Select different columns for key, total score, and rank');
+    if (!hasDistinctBackupColumns(this.mapping)) throw new Error(DUPLICATE_BACKUP_COLUMN);
     this.sourceDescription = `Mapping ${JSON.stringify(this.mapping)}`;
   }
 
