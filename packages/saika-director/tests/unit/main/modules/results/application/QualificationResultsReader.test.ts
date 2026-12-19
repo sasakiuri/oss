@@ -8,10 +8,8 @@ import {
   FILED_RESULT_UNIT_ISSUE,
 } from '@/main/modules/results/application/ResultScoreCorrectionSource';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
-import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
@@ -79,11 +77,8 @@ describe('QualificationResultsReader', () => {
     const resultRepository = {
       findByEventId: vi.fn(() => [result]),
       findByEventIdAndRelay: vi.fn(() => [result]),
-    } as unknown as IResultRepository;
-    const decisionRepository: IScoringDecisionRepository = {
-      append: vi.fn((decision) => history.push(decision)),
-      findById: vi.fn(() => null),
-      findByTarget: vi.fn(() => [...history]),
+    };
+    const decisionRepository = {
       findByEventId: vi.fn(() => [...history]),
     };
     const registry = new CompetitionTypeRegistry();
