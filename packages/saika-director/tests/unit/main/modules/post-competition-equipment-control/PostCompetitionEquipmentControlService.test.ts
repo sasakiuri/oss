@@ -190,7 +190,7 @@ describe('PostCompetitionEquipmentControlService', () => {
   });
 
   it('requires written notice before recording failure to report', () => {
-    const { service } = createService();
+    const { service, repository } = createService();
     const selected = select(service);
     const nonReport = {
       checkId: selected.id,
@@ -206,16 +206,96 @@ describe('PostCompetitionEquipmentControlService', () => {
     };
 
     expect(() => service.recordTest(nonReport)).toThrow('recorded written notice');
-    service.issueNotice({
+    const notice = {
       checkId: selected.id,
       deliveryMethod: 'Printed notice handed to athlete',
       noticeReference: 'NOTICE-001',
       officialName: 'Equipment Control Officer',
       statement: 'Report immediately after the last series.',
       issuedAt: '2026-09-07T01:01:00.000Z',
+    };
+    service.issueNotice(notice);
+    const report = service.recordTest(nonReport);
+    expect(report.status).toBe('DID_NOT_REPORT_PENDING_CONFIRMATION');
+    expect(() => service.issueNotice(notice)).toThrow('Written notice is already recorded');
+    expect(() => service.recordTest(nonReport)).toThrow('A test result is already recorded');
+    const confirmation = {
+      checkId: selected.id,
+      calibrationReference: 'CAL-2026-09-07-A; ISSF calibration test passed',
+      confirmedBy: 'EC Jury Chair',
+      confirmerRole: 'EQUIPMENT_CONTROL_JURY_CHAIR' as const,
+      statement: 'Confirmed that the test was performed correctly.',
+      confirmedAt: '2026-09-07T01:08:00.000Z',
+    };
+    const confirmed = service.confirmFailure(confirmation);
+    expect(confirmed.status).toBe('DID_NOT_REPORT_CONFIRMED');
+    expect(confirmed.entries.at(-1)).toMatchObject({ confirmsEntryId: report.entries.at(-1)?.id });
+    // The projected status follows the reference. Any confirmation still closes the journal to these writes.
+    const entry = repository.entries.pop();
+    if (entry?.type !== 'FAILURE_CONFIRMED') throw new Error('Missing confirmation');
+    repository.appendEntry({ ...entry, confirmsEntryId: CHAMPIONSHIP_ID });
+    expect(service.list(CHAMPIONSHIP_ID)[0]).toMatchObject({
+      status: 'DID_NOT_REPORT_PENDING_CONFIRMATION',
+      separateDisqualificationActionRequired: false,
     });
+    expect(() => service.confirmFailure(confirmation)).toThrow('Failure is already confirmed');
+    expect(() =>
+      service.voidCheck({
+        checkId: selected.id,
+        reason: 'The wrong participant was selected.',
+        officialName: 'EC Jury A',
+        voidedAt: '2026-09-07T01:02:00.000Z',
+      }),
+    ).toThrow('A confirmed failure cannot be voided');
+    expect(repository.entries).toHaveLength(3);
+  });
 
-    expect(service.recordTest(nonReport).status).toBe('DID_NOT_REPORT_PENDING_CONFIRMATION');
+  it('permits a test without notice, then voids a pass and rejects further entries', () => {
+    const { service, repository } = createService();
+    const selected = select(service);
+    const notice = {
+      checkId: selected.id,
+      deliveryMethod: 'Printed notice handed to athlete',
+      noticeReference: 'NOTICE-001',
+      officialName: 'Equipment Control Officer',
+      statement: 'Report immediately after the last series.',
+      issuedAt: '2026-09-07T01:01:00.000Z',
+    };
+    const confirmation = {
+      checkId: selected.id,
+      calibrationReference: 'CAL-2026-09-07-A; ISSF calibration test passed',
+      confirmedBy: 'EC Jury Chair',
+      confirmerRole: 'EQUIPMENT_CONTROL_JURY_CHAIR' as const,
+      statement: 'Confirmed that the test was performed correctly.',
+      confirmedAt: '2026-09-07T01:08:00.000Z',
+    };
+    const cancel = {
+      checkId: selected.id,
+      reason: 'The wrong participant was selected.',
+      officialName: 'EC Jury A',
+      voidedAt: '2026-09-07T01:02:00.000Z',
+    };
+    const test = {
+      checkId: selected.id,
+      outcome: 'PASSED' as const,
+      testedItems: ['Trigger weight'],
+      clothingOrTapingCheck: false,
+      sameGenderJudgeAvailable: null,
+      attempts: 1,
+      performedBy: 'EC',
+      equipmentControlJurySupervisor: 'Jury',
+      statement: 'Pass',
+      testedAt: '2026-09-07T01:01:05.000Z',
+    };
+    expect(service.recordTest(test).status).toBe('PASSED');
+    expect(() => service.issueNotice(notice)).toThrow('A test result is already recorded');
+    expect(() => service.confirmFailure(confirmation)).toThrow('Only a failed or non-report result');
+    expect(service.voidCheck(cancel).status).toBe('VOIDED');
+    expect(() => service.issueNotice(notice)).toThrow('The equipment check is voided');
+    expect(() => service.confirmFailure(confirmation)).toThrow('The equipment check is voided');
+    expect(() => service.recordTest(test)).toThrow('The equipment check is voided');
+    expect(() => service.voidCheck(cancel)).toThrow('The equipment check is voided');
+    expect(repository.entries).toHaveLength(2);
   });
 
   it('rejects clothing or taping results without a same-gender judge available', () => {
