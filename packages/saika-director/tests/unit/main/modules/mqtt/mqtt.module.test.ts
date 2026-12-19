@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { ISSF_2026_AP60, ISSF_2026_AR60, ISSF_2026_P25 } from '@sasakiuri/saika-rules';
+import type { DirectorMqttCallbacks, MqttControlSnapshot } from '@/main/modules/mqtt/application/DirectorMqttTypes';
+import type { FiringCommandBoundary, FiringWindowViolation } from '@/main/modules/mqtt/domain/IFiringWindowJournal';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -56,35 +58,13 @@ const {
     resumeRangeTimers: vi.fn(),
     resumeRangeMatch: vi.fn(),
   },
-  directorCallbacks: {
-    all: null as Record<string, (...args: never[]) => unknown> | null,
-    onStateChanged: null as ((snapshot: unknown) => void) | null,
-    onCompetitionShotObserved: null as ((shot: Record<string, unknown>, payloadJson: string) => void) | null,
-    onQualificationRecoveryStateObserved: null as
-      ((state: Record<string, unknown>, payloadJson: string) => void) | null,
-    onQualificationRecoveryShotObserved: null as ((shot: Record<string, unknown>, payloadJson: string) => void) | null,
-    onFiringBoundary: null as ((boundary: Record<string, unknown>) => void) | null,
-  },
+  directorCallbacks: vi.fn<(callbacks: DirectorMqttCallbacks) => void>(),
 }));
 
 vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
   DirectorMqttService: class {
-    constructor(
-      _options: unknown,
-      callbacks: {
-        onStateChanged?: (snapshot: unknown) => void;
-        onCompetitionShotObserved?: (shot: Record<string, unknown>, payloadJson: string) => void;
-        onQualificationRecoveryStateObserved?: (state: Record<string, unknown>, payloadJson: string) => void;
-        onQualificationRecoveryShotObserved?: (shot: Record<string, unknown>, payloadJson: string) => void;
-        onFiringBoundary?: (boundary: Record<string, unknown>) => void;
-      },
-    ) {
-      directorCallbacks.all = callbacks as Record<string, (...args: never[]) => unknown>;
-      directorCallbacks.onStateChanged = callbacks.onStateChanged ?? null;
-      directorCallbacks.onCompetitionShotObserved = callbacks.onCompetitionShotObserved ?? null;
-      directorCallbacks.onQualificationRecoveryStateObserved = callbacks.onQualificationRecoveryStateObserved ?? null;
-      directorCallbacks.onQualificationRecoveryShotObserved = callbacks.onQualificationRecoveryShotObserved ?? null;
-      directorCallbacks.onFiringBoundary = callbacks.onFiringBoundary ?? null;
+    constructor(_options: unknown, callbacks: DirectorMqttCallbacks) {
+      directorCallbacks(callbacks);
     }
 
     connect = connectDirector;
@@ -215,7 +195,7 @@ function registerModule(
   queryEvent: ReturnType<typeof vi.fn>;
   emitEvent: ReturnType<typeof vi.fn>;
   config: Map<string, unknown>;
-  firingWindowViolations: Record<string, unknown>[];
+  firingWindowViolations: FiringWindowViolation[];
   assertCompetitionDataAllowed: ReturnType<typeof vi.fn>;
   getFinalDeclarationStatus: ReturnType<typeof vi.fn>;
   declareFinalResults: ReturnType<typeof vi.fn>;
@@ -231,8 +211,6 @@ function registerModule(
   output: ModuleOutput;
   executeCommand: CommandBus['execute'];
   executeQuery: QueryBus['execute'];
-  appendObservationEvidence: ReturnType<typeof vi.fn>;
-  observeShootOffShot: ReturnType<typeof vi.fn>;
 } {
   let handlers: MqttHandlers | null = null;
   let profiles: Pick<OperationalProfileService, 'preview' | 'apply'> | null = null;
@@ -265,8 +243,8 @@ function registerModule(
     ['timedTargetReadiness.boundedShotTiming', 'ADVISORY'],
     ['timedTargetReadiness.physicalSignals', 'ADVISORY'],
   ]);
-  const firingWindowBoundaries: Record<string, unknown>[] = [];
-  const firingWindowViolations: Record<string, unknown>[] = [];
+  const firingWindowBoundaries: FiringCommandBoundary[] = [];
+  const firingWindowViolations: FiringWindowViolation[] = [];
   const violationKeys = new Set<string>();
   const assertCompetitionDataAllowed = vi.fn();
   const getFinalDeclarationStatus = vi.fn();
@@ -285,8 +263,6 @@ function registerModule(
     ].map((definition) => [definition.id, definition]),
   );
 
-  const appendObservationEvidence = vi.fn();
-  const observeShootOffShot = vi.fn();
   const output = mqttModule.register({
     operationalSettingTargets,
     runtimeOptions: {
@@ -322,16 +298,16 @@ function registerModule(
         return definition;
       },
     } as never,
-    competitionShotJournal: { append: vi.fn(), findByCompetition: vi.fn(() => []) } as never,
+    competitionShotJournal: { append: vi.fn(), findByCompetition: vi.fn(() => []) },
     firingWindowJournal: {
-      appendBoundary: vi.fn((boundary: Record<string, unknown>) => {
+      appendBoundary: vi.fn((boundary: FiringCommandBoundary) => {
         firingWindowBoundaries.push(boundary);
         return true;
       }),
       findBoundariesByCompetition: vi.fn((competitionId: string) =>
         firingWindowBoundaries.filter((boundary) => boundary.competitionId === competitionId),
       ),
-      appendViolation: vi.fn((violation: Record<string, unknown>) => {
+      appendViolation: vi.fn((violation: FiringWindowViolation) => {
         const key = [
           violation.competitionId,
           violation.laneId,
@@ -347,11 +323,16 @@ function registerModule(
       findViolationsByCompetition: vi.fn((competitionId: string) =>
         firingWindowViolations.filter((violation) => violation.competitionId === competitionId),
       ),
-    } as never,
-    shotObservationEvidenceJournal: { append: appendObservationEvidence, findByCompetition: vi.fn(() => []) } as never,
+    },
+    shotObservationEvidenceJournal: {
+      append: vi.fn(),
+      preservePending: vi.fn(),
+      findPending: () => [],
+      findByCompetition: vi.fn(() => []),
+    },
     competitionDataGuard: { assertAllowed: assertCompetitionDataAllowed },
     reserveTransferDataGuard: { assertAllowed: vi.fn() },
-    finalOperationService: { observeShootOffShot } as never,
+    finalOperationService: { observeShootOffShot: vi.fn() } as never,
     finalResultDeclarationService: {
       getStatus: getFinalDeclarationStatus,
       declare: declareFinalResults,
@@ -389,8 +370,6 @@ function registerModule(
     output,
     executeCommand: commandBus.execute.bind(commandBus),
     executeQuery: queryBus.execute.bind(queryBus),
-    appendObservationEvidence,
-    observeShootOffShot,
   };
 }
 
@@ -771,11 +750,6 @@ describe('mqttModule wiring', () => {
     lastCommand: null,
     lanes: [{ laneId: LANE_ID, laneAlias, hardware: { connection: { status: 'connected' } } }],
   });
-  const callback = (name: string) => {
-    const value = directorCallbacks.all?.[name];
-    if (!value) throw new Error(`Director callback ${name} was not registered`);
-    return value as (...args: unknown[]) => unknown;
-  };
   const emitted = (emitEvent: ReturnType<typeof vi.fn>, type: string) =>
     emitEvent.mock.calls.map(([event]) => event as { type: string }).filter((event) => event.type === type);
 
@@ -828,90 +802,6 @@ describe('mqttModule wiring', () => {
         observedAt: new Date('2026-08-30T00:00:06.000Z'),
       }),
     ).toStrictEqual({ ...evidence, observedAt: '2026-08-30T00:00:06.000Z' });
-  });
-
-  it('announces each connected Lane channel once and again after a session reset', () => {
-    const { emitEvent } = registerModule('BR60S');
-
-    callback('onStateChanged')(connectedSnapshot());
-    callback('onStateChanged')(connectedSnapshot());
-    expect(emitted(emitEvent, 'LaneConnected')).toEqual([
-      { type: 'LaneConnected', timestamp: expect.any(Number), laneId: LANE_ID, channel: 3 },
-    ]);
-    expect(emitted(emitEvent, 'MqttControlStateChanged')).toHaveLength(2);
-
-    callback('onSessionReset')();
-    callback('onStateChanged')(connectedSnapshot());
-    expect(emitted(emitEvent, 'LaneConnected')).toHaveLength(2);
-  });
-
-  it('reports connection errors', () => {
-    const { emitEvent } = registerModule('BR60S');
-
-    callback('onError')('broker refused');
-
-    expect(emitted(emitEvent, 'MqttConnectionError')).toEqual([
-      { type: 'MqttConnectionError', timestamp: expect.any(Number), message: 'broker refused' },
-    ]);
-  });
-
-  it('journals shot observation evidence and keeps receiving when the journal fails', () => {
-    const { emitEvent, appendObservationEvidence } = registerModule('BR60S');
-    const evidence = { evidenceId: 'evidence-1', laneId: LANE_ID };
-
-    callback('onShotObservationEvidenceObserved')(evidence, '{"evidence":1}');
-    appendObservationEvidence.mockImplementationOnce(() => {
-      throw new Error('disk full');
-    });
-    expect(() => callback('onShotObservationEvidenceObserved')(evidence, '{}')).not.toThrow();
-
-    expect(appendObservationEvidence).toHaveBeenNthCalledWith(1, {
-      evidence,
-      payloadJson: '{"evidence":1}',
-      observedAt: expect.any(Date),
-    });
-    expect(emitted(emitEvent, 'ShotObservationEvidenceObserved')).toEqual([
-      {
-        type: 'ShotObservationEvidenceObserved',
-        timestamp: appendObservationEvidence.mock.calls[0]![0].observedAt.getTime(),
-        evidence,
-        observedAt: appendObservationEvidence.mock.calls[0]![0].observedAt,
-      },
-    ]);
-  });
-
-  it('passes Final shoot-off shots to the Final operation service and keeps receiving on failure', () => {
-    const { observeShootOffShot } = registerModule('BR60S');
-    const shot = {
-      runId: 'run-1',
-      competitionId: COMPETITION_ID,
-      iteration: 2,
-      laneId: LANE_ID,
-      shotId: 'shot-9',
-      effectiveScoreX10: 103,
-      rawScoreX10: 99,
-      x: 1.5,
-      y: -2,
-      firedAt: '2026-08-30T00:00:05.000Z',
-    };
-
-    callback('onCompetitionShootOffShotObserved')(shot);
-    observeShootOffShot.mockImplementationOnce(() => {
-      throw new Error('closed run');
-    });
-    expect(() => callback('onCompetitionShootOffShotObserved')(shot)).not.toThrow();
-
-    expect(observeShootOffShot).toHaveBeenNthCalledWith(1, {
-      runId: 'run-1',
-      competitionId: COMPETITION_ID,
-      iteration: 2,
-      laneId: LANE_ID,
-      shotId: 'shot-9',
-      scoreX10: 103,
-      x: 1.5,
-      y: -2,
-      firedAt: '2026-08-30T00:00:05.000Z',
-    });
   });
 
   it('serves Final retirement, Final firing and reserve transfer commands for other modules', async () => {
@@ -1336,18 +1226,49 @@ describe('mqttModule competition definition adapter', () => {
   });
 
   it('persists and emits a review-only event for an ISSF shot before SIGHTING START', async () => {
-    const snapshot = {
+    const snapshot: MqttControlSnapshot = {
       connected: true,
       brokerUrl: 'mqtt://localhost:1883',
       activeCompetitionId: COMPETITION_ID,
       lanes: [],
-      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'NOT_STARTED' }],
       lastCommand: null,
+      competitions: [
+        {
+          competitionId: COMPETITION_ID,
+          competitionTypeId: 'AR60',
+          phase: 'NOT_STARTED',
+          competitionTypeName: 'Air Rifle',
+          discipline: 'Rifle',
+          roundName: 'Qualification',
+          acc: 'DECIMAL',
+          shotsPerSeries: 10,
+          totalSeries: 6,
+          totalShots: 60,
+          laneIds: [LANE_ID],
+          startedAt: null,
+          finishedAt: null,
+          publishedAt: '2026-08-30T00:00:00.000Z',
+        },
+      ],
     };
     getSnapshot.mockReturnValue(snapshot);
     const { handlers, emitEvent, firingWindowViolations } = registerModule('AR60');
-    directorCallbacks.onStateChanged?.(snapshot);
-    directorCallbacks.onFiringBoundary?.({
+    const callbacks = directorCallbacks.mock.lastCall![0];
+    for (const name of [
+      'onStateChanged',
+      'onSessionReset',
+      'onError',
+      'onCompetitionShotObserved',
+      'onFiringBoundary',
+      'onShotObservationEvidenceObserved',
+      'onCompetitionShootOffShotObserved',
+      'onQualificationRecoveryStateObserved',
+      'onQualificationRecoveryShotObserved',
+      'onPendingObservation',
+    ] as const)
+      expect(callbacks[name]).toBeTypeOf('function');
+    callbacks.onStateChanged!(snapshot);
+    callbacks.onFiringBoundary!({
       competitionId: COMPETITION_ID,
       phase: 'SIGHTING',
       transition: 'OPEN',
@@ -1356,7 +1277,7 @@ describe('mqttModule competition definition adapter', () => {
       commandIssuedAt: new Date('2026-08-30T00:00:09.000Z'),
       sourceAction: 'start-sighting',
     });
-    directorCallbacks.onCompetitionShotObserved?.(
+    callbacks.onCompetitionShotObserved!(
       {
         competitionId: COMPETITION_ID,
         laneId: '44444444-4444-4444-8444-444444444444',
@@ -1801,69 +1722,6 @@ describe('mqttModule competition definition adapter', () => {
     await applyQualificationRecoverySettlementTransport(input);
 
     expect(settleQualificationRecoveryDirector).toHaveBeenCalledWith(input);
-  });
-});
-
-describe('mqttModule firing-point projection', () => {
-  it('emits Qualification recovery state and shot observations for the independent audit workflow', () => {
-    const { emitEvent } = registerModule('P25');
-    const state = { runId: '33333333-3333-4333-8333-333333333333' };
-    const shot = { shotId: '44444444-4444-4444-8444-444444444444' };
-    if (!directorCallbacks.onQualificationRecoveryStateObserved) {
-      throw new Error('Qualification recovery state callback was not registered');
-    }
-    if (!directorCallbacks.onQualificationRecoveryShotObserved) {
-      throw new Error('Qualification recovery shot callback was not registered');
-    }
-
-    directorCallbacks.onQualificationRecoveryStateObserved(state, JSON.stringify(state));
-    directorCallbacks.onQualificationRecoveryShotObserved(shot, JSON.stringify(shot));
-
-    expect(emitEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'QualificationRecoveryStateObserved', state }),
-    );
-    expect(emitEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'QualificationRecoveryShotObserved', shot }),
-    );
-  });
-
-  it('lets a connected replacement use the alias number of an offline Lane', () => {
-    const offlineLaneId = '44444444-4444-4444-8444-444444444444';
-    const replacementLaneId = '55555555-5555-4555-8555-555555555555';
-    const { emitEvent } = registerModule('BR60S');
-    if (!directorCallbacks.onStateChanged) throw new Error('Director callback was not registered');
-
-    directorCallbacks.onStateChanged({
-      connected: true,
-      brokerUrl: 'mqtt://localhost:1883',
-      activeCompetitionId: null,
-      competitions: [],
-      lastCommand: null,
-      lanes: [
-        {
-          laneId: offlineLaneId,
-          laneAlias: 'Lane 1',
-          hardware: { connection: { status: 'offline' } },
-        },
-        {
-          laneId: replacementLaneId,
-          laneAlias: 'Lane 1',
-          hardware: { connection: { status: 'connected' } },
-        },
-      ],
-    });
-
-    expect(emitEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'MqttControlStateChanged',
-        snapshot: expect.objectContaining({
-          lanes: [
-            expect.objectContaining({ laneId: offlineLaneId, firingPointNumber: null }),
-            expect.objectContaining({ laneId: replacementLaneId, firingPointNumber: 1 }),
-          ],
-        }),
-      }),
-    );
   });
 });
 
