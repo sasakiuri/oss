@@ -10,6 +10,7 @@ import type {
   MixedTeamFinalSnapshotDto,
 } from '@/shared/ipc/contracts';
 
+import { pendingRetirement, retireAtCheckpoint } from '@/renderer/services/finalRetirement';
 import { laneName } from '../shared/lanes/laneLabels';
 
 /** What the official entered for a team retirement. */
@@ -61,7 +62,7 @@ export function useMixedTeamFinalControl(
   });
   const assessment = checkpoint.data?.assessment ?? null;
   const decisions = checkpoint.data?.decisions ?? noDecisions;
-  const pending = [...decisions].reverse().find((decision) => !decision.voided && !decision.commandCompleted) ?? null;
+  const pending = pendingRetirement(decisions);
   const canDecide = assessment?.status === 'READY' || assessment?.status === 'TIE';
 
   /**
@@ -71,22 +72,17 @@ export function useMixedTeamFinalControl(
   const retire = ({ officialName, statement }: MixedTeamRetirementEntry, onSaved: () => void) =>
     run(async () => {
       try {
-        let decision = pending;
-        if (!decision) {
+        await retireAtCheckpoint(pending, officialName, mixedTeamFinalControlService, (name) => {
           if (!canDecide || !selectedTeamId) throw new Error('No Mixed Team checkpoint is ready');
-          const recorded = await mixedTeamFinalControlService.recordDecision({
+          return mixedTeamFinalControlService.recordDecision({
             ...input,
             ...(eventId ? { eventId } : {}),
             selectedTeamId,
             resolution,
             ...(statement.trim() ? { resolutionStatement: statement.trim() } : {}),
-            officialName: officialName.trim(),
+            officialName: name,
           });
-          decision = unwrap(recorded);
-        }
-        unwrap(
-          await mixedTeamFinalControlService.retire({ decisionId: decision.id, officialName: officialName.trim() }),
-        );
+        });
         await checkpoint.reload();
         onSaved();
       } catch (caught) {
