@@ -27,7 +27,7 @@ export class DomainEventForwarder {
 
   constructor(
     private readonly eventBus: IEventBus,
-    private readonly windowManager: WindowManager,
+    private readonly windowManager: Pick<WindowManager, 'broadcast'>,
     private readonly rules: (EventForwardingRule | TransformerForwardingRule)[],
   ) {}
 
