@@ -1,3 +1,5 @@
+import { lifecycleStatus, lifecycleAllows, type Lifecycle } from '@/shared/procedureLifecycle';
+import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 import { requiredText } from '@/main/domain/guards';
 import { PROTEST_ENTRY_TYPES } from '@/shared/ipc/contracts/protests.contract';
 
@@ -47,12 +49,27 @@ export class ProtestEntry {
   }
 }
 
-export function protestStatus(entries: readonly ProtestEntry[]): 'OPEN' | 'DECIDED' | 'CLOSED' | 'VOID' {
-  let status: 'OPEN' | 'DECIDED' | 'CLOSED' | 'VOID' = 'OPEN';
-  for (const entry of entries) {
-    if (entry.type.startsWith('DECIDED_')) status = 'DECIDED';
-    if (entry.type === 'CLOSED') status = 'CLOSED';
-    if (entry.type === 'VOID') status = 'VOID';
-  }
-  return status;
+type Status = ProtestCaseDto['status'];
+const decide = { from: ['OPEN'], to: 'DECIDED', refusal: 'A protest can only be decided once' } as const;
+const fee = { from: ['DECIDED'], to: null, refusal: 'Record the Jury decision before the fee disposition' } as const;
+const active = ['OPEN', 'DECIDED'] as const;
+const transitions: Lifecycle<ProtestEntryType, Status> = {
+  FORWARDED_TO_JURY: { from: active, to: null },
+  DECIDED_UPHELD: decide,
+  DECIDED_PARTLY_UPHELD: decide,
+  DECIDED_REJECTED: decide,
+  FEE_REFUNDED: fee,
+  FEE_RETAINED: fee,
+  NOTE: { from: active, to: null },
+  CLOSED: { from: active, to: 'CLOSED' },
+  VOID: { from: active, to: 'VOID' },
+};
+
+export function protestStatus(entries: readonly ProtestEntry[]): Status {
+  return lifecycleStatus(transitions, 'OPEN', entries);
+}
+export function assertProtestEntry(status: Status, type: ProtestEntryType) {
+  if (lifecycleAllows(transitions, status, type)) return;
+  if (status === 'CLOSED' || status === 'VOID') throw new Error(`A ${status.toLowerCase()} protest cannot be changed`);
+  throw new Error(transitions[type].refusal);
 }
