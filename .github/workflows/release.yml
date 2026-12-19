@@ -131,27 +131,16 @@ jobs:
         with:
           enable-electron-cache: "true"
 
-      - name: Build Saika Lane artifacts
-        run: npm run build:${{ matrix.platform }} --workspace=@sasakiuri/saika-lane
+      - name: Build Saika applications
         env:
+          CI_PACKAGES_JSON: ${{ fromJSON(needs.preflight.outputs.artifacts).workspaces }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Saika Director artifacts
-        run: npm run build:${{ matrix.platform }} --workspace=@sasakiuri/saika-director
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Saika Vista artifacts
-        run: npm run build:${{ matrix.platform }} --workspace=@sasakiuri/saika-vista
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run ci:packages -- build:${{ matrix.platform }}
 
       - name: Verify packaged legal notices
-        shell: bash
-        run: |
-          npm run license-artifacts:check --workspace=@sasakiuri/saika-lane
-          npm run license-artifacts:check --workspace=@sasakiuri/saika-director
-          npm run license-artifacts:check --workspace=@sasakiuri/saika-vista
+        env:
+          CI_PACKAGES_JSON: ${{ fromJSON(needs.preflight.outputs.artifacts).workspaces }}
+        run: npm run ci:packages -- license-artifacts:check
 
       - name: Validate artifact inventories
         env:
@@ -191,6 +180,8 @@ jobs:
         run: sudo apt-get update && (sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2)
 
       - name: Smoke test AppImage launches
+        env:
+          APPLICATIONS: ${{ fromJSON(needs.preflight.outputs.artifacts).applications }}
         if: runner.os == 'Linux'
         run: |
           smoke_test_appimage() {
@@ -216,9 +207,9 @@ jobs:
             popd >/dev/null
           }
 
-          smoke_test_appimage "Saika Lane" packages/saika-lane/release
-          smoke_test_appimage "Saika Director" packages/saika-director/release
-          smoke_test_appimage "Saika Vista" packages/saika-vista/release
+          while IFS='|' read -r name product directory; do
+            smoke_test_appimage "$product" "$directory"
+          done <<< "$APPLICATIONS"
         shell: bash
 
       - name: Attest build provenance

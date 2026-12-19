@@ -45,6 +45,13 @@ export function packageCommands(
       ["exec", "--", "turbo", task, ...names.map((name) => `--filter=${name}`)],
     ];
   }
+  if (["build:linux", "build:win", "license-artifacts:check"].includes(task)) {
+    return packages.map((pkg) => {
+      if (!pkg.scripts?.[task])
+        throw new Error(`Missing ${task} for ${pkg.name}.`);
+      return ["run", task, `--workspace=${pkg.name}`];
+    });
+  }
   if (["test", "test:e2e", "test:mutation"].includes(task)) {
     return packages.flatMap((pkg) => {
       if (

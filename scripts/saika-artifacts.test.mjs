@@ -15,6 +15,8 @@ import { test } from "node:test";
 
 import yaml from "js-yaml";
 
+import { packageCommands, readWorkingWorkspaces } from "./run-package-ci.mjs";
+
 const apps = ["lane", "director", "vista"];
 const binaries = ["*.exe", "*.zip", "*.AppImage", "*.deb"];
 const stable = {
@@ -62,6 +64,50 @@ function paths(value) {
   return value.trim().split("\n");
 }
 for (const [channel, metadata] of Object.entries({ release: stable, canary })) {
+  test(`${channel} builds all desktop applications before checking notices`, () => {
+    const { steps, strategy } = jobs(channel).build;
+    const workspaces = readWorkingWorkspaces();
+    const expected = apps.map((name) => "@sasakiuri/saika-" + name);
+    const tasks = steps.filter((step) => step.env?.CI_PACKAGES_JSON);
+    assert.deepEqual(
+      tasks.map((step) => step.run),
+      [
+        "npm run ci:packages -- build:${{ matrix.platform }}",
+        "npm run ci:packages -- license-artifacts:check",
+      ],
+    );
+    assert.equal(tasks[0].env.GH_TOKEN, "${{ secrets.GITHUB_TOKEN }}");
+    assert.equal(tasks[1].env.GH_TOKEN, undefined);
+    for (const { platform } of strategy.matrix.include) {
+      const actual = tasks.flatMap((step) =>
+        packageCommands(
+          step.run.split(" -- ")[1].replace("${{ matrix.platform }}", platform),
+          JSON.parse(step.env.CI_PACKAGES_JSON),
+          workspaces,
+        ),
+      );
+      assert.deepEqual(
+        actual,
+        [`build:${platform}`, "license-artifacts:check"].flatMap((task) =>
+          expected.map((name) => ["run", task, "--workspace=" + name]),
+        ),
+      );
+    }
+    if (channel === "release") {
+      const launch = steps.find(
+        (step) => step.name === "Smoke test AppImage launches",
+      );
+      assert.deepEqual(paths(launch.env.APPLICATIONS), [
+        "lane|Saika Lane|packages/saika-lane/release",
+        "director|Saika Director|packages/saika-director/release",
+        "vista|Saika Vista|packages/saika-vista/release",
+      ]);
+      assert.ok(
+        launch.run.includes('smoke_test_appimage "$product" "$directory"'),
+      );
+      assert.ok(launch.run.includes('done <<< "$APPLICATIONS"'));
+    }
+  });
   test(`${channel} includes the expected installers and update files in order`, () => {
     const workflow = jobs(channel);
     const build = workflow.build.steps;

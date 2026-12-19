@@ -13,7 +13,7 @@ const binaries = binaryExtensions.map((extension) => "*." + extension);
 
 const apps = applications
   .filter(({ electron }) => electron)
-  .map(({ directory, electron }) => {
+  .map(({ directory, electron, workspace }) => {
     const name = basename(directory).replace(/^saika-/, "");
     const namespace = electron.updateMetadataNamespace;
     const metadata =
@@ -31,6 +31,7 @@ const apps = applications
     return {
       name,
       product: electron.product,
+      workspace,
       directory,
       metadata,
       source,
@@ -42,6 +43,7 @@ const lines = (paths) => paths.join("\n");
 // order, then each application's metadata. Checksums use only the binaries.
 const [lane, ...others] = apps;
 const plan = {
+  workspaces: JSON.stringify(apps.map((app) => app.workspace)),
   extensions: binaryExtensions.join(" "),
   applications: lines(
     apps.map(({ name, product, directory }) =>

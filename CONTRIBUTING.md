@@ -512,7 +512,9 @@ Keep the applications in `scripts/saika-suite.json` aligned with the fixed group
 `scripts/saika-suite.test.mjs` checks membership. Both the local pre-release check
 and CI use `scripts/saika-suite-version.mjs` to compare versions. The release and
 canary workflows use `scripts/saika-artifacts.mjs` to derive installer, update
-and checksum paths from the same manifest.
+and checksum paths from the same manifest. They build the Electron workspaces
+in manifest order, then check their packaged notices in that order. The Linux
+release job uses the same products and directories to check AppImage startup.
 
 ## Pull Request Process
 
