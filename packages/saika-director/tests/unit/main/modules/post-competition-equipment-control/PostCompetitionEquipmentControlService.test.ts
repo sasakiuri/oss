@@ -34,8 +34,8 @@ class InMemoryRepository implements IPostCompetitionEquipmentCheckRepository {
     return this.checks.filter((check) => check.championshipId === championshipId);
   }
 
-  findEntries(checkId: string): EquipmentControlEntry[] {
-    return this.entries.filter((entry) => entry.checkId === checkId);
+  findEntries(checkIds: readonly string[]): Map<string, EquipmentControlEntry[]> {
+    return new Map(checkIds.map((id) => [id, this.entries.filter((entry) => entry.checkId === id)]));
   }
 }
 

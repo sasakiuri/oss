@@ -1,7 +1,7 @@
 import { allPublicationReviews } from '../../../../helpers/resultCollaborators';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AthleteIdentity, AthleteIdentityLinkEntry, SanctionDecision } from '@/main/modules/athlete-sanctions';
 import { ChampionshipAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/ChampionshipAthleteEntryReferenceSource';
@@ -130,6 +130,18 @@ describe('Equipment publication review', () => {
       }),
     );
   }
+  it('reads the histories of all selected checks once and keeps confirmations in order', () => {
+    select();
+    select('other-check');
+    const entry = test('FAILED');
+    confirm(entry.id);
+    const reads = vi.spyOn(checks, 'findEntries');
+    const items = source.load('event');
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(items).toHaveLength(2);
+    expect(items.find((item) => item.checkId === 'check')?.status).toBe('FAILED_CONFIRMED');
+    expect(items.find((item) => item.checkId === 'other-check')?.status).toBe('SELECTED');
+  });
   function impose(overrides: Partial<Parameters<typeof SanctionDecision.impose>[0]> = {}) {
     const decision = SanctionDecision.impose({
       athleteIdentityId: 'identity',
