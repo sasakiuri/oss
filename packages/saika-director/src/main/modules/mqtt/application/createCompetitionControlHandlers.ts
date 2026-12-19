@@ -160,9 +160,8 @@ export function createCompetitionControlHandlers({
         const competition = preconditions.requireCompetition(input.competitionId);
         const definition = preconditions.definitionOf(competition);
         preconditions.assertMatchTimer(definition, input.durationSeconds);
-        if (competition.phase === 'SIGHTING_COMPLETE') {
-          preconditions.assertPhaseStartAcknowledged(definition, 'MATCH', acknowledgedRequirementIds);
-        }
+        // The queued start can run after a pending end-sighting command changes the phase.
+        preconditions.assertPhaseStartAcknowledged(definition, 'MATCH', acknowledgedRequirementIds);
         return mqttService.startMatch(input);
       },
       startTimedTarget: async (input) => {
