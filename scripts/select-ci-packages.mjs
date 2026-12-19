@@ -23,7 +23,7 @@ const dependencyFields = [
 ];
 export const usesElectron = (pkg) =>
   dependencyFields.some((field) => Boolean(pkg[field]?.electron));
-// These tools are verified in the text job and do not affect package builds.
+// These tools also trigger text lint and do not affect package builds.
 const textToolingInputs = new Set([
   "scripts/lint-text.mjs",
   "scripts/lint-text.test.mjs",
@@ -33,7 +33,7 @@ const textToolingInputs = new Set([
   ".github/dependabot.yml",
   ".textlintignore",
 ]);
-// The suite manifest test in the text job checks the manifest against these release inputs.
+// Keep text lint on release inputs. The repository job checks all suite sources on every run.
 const suiteManifestInput = (file) =>
   file === ".changeset/config.json" ||
   /^packages\/[^/]+\/electron-builder\.json$/.test(file);

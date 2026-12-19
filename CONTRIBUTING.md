@@ -168,7 +168,7 @@ Test Report for forks. Both write jobs require owner approval.
 CI selects changed workspaces and their transitive dependents from the workspace
 manifests, including development, peer, and optional dependencies. Package content
 and assets also count as changes. For example, a Lane change tests Lane, while a
-Protocol change also tests Lane, Director, and Vista. Turbo builds any prerequisites.
+Protocol change also tests Lane, Director, Vista, and Saika Node. Turbo builds any prerequisites.
 
 Electron changes retain build and unit tests on Linux and Windows.
 Nilay Knowledge, About, and News use Linux for builds and tests, including when
@@ -192,8 +192,10 @@ Changes to `knip.config.ts` run the repository-wide unused-code check without
 selecting application builds or tests. When combined with application changes,
 only the affected applications and their dependents run their normal checks.
 
-Repository formatting, CSS, document links, spelling, and tooling tests run
-on every CI invocation. Pull requests also validate every commit in the PR
+Repository formatting, CSS, document links, spelling, boundaries, contract
+checks and tooling tests run on every CI invocation. The tooling tests check
+the release manifest against the application sources, including shared window
+guards and MQTT credential checks. Pull requests also validate every commit in the PR
 range. Direct PRs use change detection. A PR from `integration/**/*` to `1.x`
 checks every workspace, platform and applicable test suite, including infrastructure,
 label preview and Knowledge links. For a separate full diagnostic run, use
@@ -591,10 +593,11 @@ release scripts; `scripts/saika-suite.test.mjs` keeps it equal to the fixed grou
 3. **Add a changeset** -- run `npx changeset` if your changes affect package consumers.
 4. **Run checks** -- ensure the following all pass:
    ```bash
-   npx turbo test
-   npm run lint
-   npx turbo depcruise
-   npm run syncpack
+   npm run check
+   npm run test:tooling
+   npm rebuild better-sqlite3
+   npm test
+   npm run postinstall # Also run after a test failure
    ```
 5. **Submit a PR** to that target with a clear description and local test results.
 6. **Address review feedback** promptly.
