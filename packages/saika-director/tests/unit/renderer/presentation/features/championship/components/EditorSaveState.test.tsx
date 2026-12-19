@@ -24,6 +24,36 @@ function createDeferred() {
 }
 
 describe('championship editor save state', () => {
+  it('saves the swap accepted during a cross-relay drag without mutating the original assignments', async () => {
+    const other = { ...participant, id: crypto.randomUUID(), playerName: 'Jordan Smith', sortOrder: 1 };
+    const participants = [participant, other];
+    const assignments = participants.map(({ id }, i) => ({
+      id: crypto.randomUUID(),
+      relayNumber: i + 1,
+      firingPointNumber: 1,
+      participantId: id,
+    }));
+    const original = structuredClone(assignments);
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(<FiringPointAssignmentEditor assignments={assignments} participants={participants} onSave={onSave} />);
+    const dataTransfer = { setData: vi.fn(), getData: () => participant.id };
+    const from = screen.getByRole('cell', { name: participant.playerName });
+    const to = screen.getByRole('cell', { name: other.playerName });
+    fireEvent.dragStart(from, { dataTransfer });
+    fireEvent.dragOver(to, { dataTransfer });
+    fireEvent.drop(to, { dataTransfer });
+    expect(from).toHaveTextContent(other.playerName);
+    expect(to).toHaveTextContent(participant.playerName);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith([
+        { relayNumber: 1, firingPointNumber: 1, participantId: other.id },
+        { relayNumber: 2, firingPointNumber: 1, participantId: participant.id },
+      ]),
+    );
+    expect(assignments).toEqual(original);
+  });
+
   it.each(['Firing points', 'Relays'])('preserves all assignments while typing a larger %s count', async (label) => {
     const participants = Array.from({ length: 10 }, (_, index) => ({
       ...participant,
