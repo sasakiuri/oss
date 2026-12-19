@@ -506,9 +506,8 @@ check_electron_security() {
           if (!pattern.test(source)) console.log(documentFile + ': ' + problem);
         }
       }
-      const guard = app.electron?.windowGuard;
-      if (!guard) continue;
-      const guardFile = app.directory + '/' + guard;
+      const guardFile = app.electron?.windowGuard;
+      if (!guardFile) continue;
       if (!fs.existsSync(guardFile)) {
         console.log(guardFile + ': window guard file not found');
         continue;
@@ -517,7 +516,7 @@ check_electron_security() {
       for (const [pattern, problem] of requirements) {
         if (!pattern.test(source)) console.log(guardFile + ': ' + problem);
       }
-      const guardFunction = path.basename(guard, '.ts');
+      const guardFunction = path.basename(guardFile, '.ts');
       for (const file of app.electron.windowFiles) {
         const windowFile = app.directory + '/' + file;
         if (fs.existsSync(windowFile) && !fs.readFileSync(windowFile, 'utf8').includes(guardFunction + '(')) {
