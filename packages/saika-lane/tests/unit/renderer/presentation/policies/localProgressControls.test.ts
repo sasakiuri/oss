@@ -151,6 +151,35 @@ describe('progress buttons and commands', () => {
     });
   });
 
+  it.each(['PAUSED', 'RESUME_PENDING'] as const)(
+    'blocks standalone progress buttons and keys in %s without blocking athlete selection or retries',
+    (status) => {
+      const stopped = competition({ phase: 'ACTIVE', interruption: { status } });
+      const buttons = localProgressButtons(standalone, stopped);
+      for (const action of ['sighting', 'match'] as const) {
+        expect(buttons[action].enabled).toBe(false);
+        expect(buttons[action].reason).toBe('Finish the stopped saved run before starting again');
+        for (const session of [noShots, shotInSeries]) {
+          expect(localProgressCommand(action, standalone, stopped, session)).toEqual({ kind: 'none' });
+        }
+        const unavailable = competition({
+          ...stopped,
+          targetControl: { status: 'unavailable', retryCompetitionId: null },
+        });
+        expect(localProgressCommand(action, standalone, unavailable, noShots)).toEqual({ kind: 'retryTargetControl' });
+      }
+      const athlete = competition({
+        ...stopped,
+        scored: true,
+        targetControl: { status: 'loaded', value: athleteControl },
+      });
+      expect(localProgressCommand('sighting', standalone, athlete, noShots)).toEqual({
+        kind: 'selectTargetMode',
+        mode: 'SIGHTING',
+      });
+    },
+  );
+
   it('retries unavailable target controls from the disabled mode buttons', () => {
     const unavailable = competition({
       phase: 'ACTIVE',
