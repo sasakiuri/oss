@@ -275,6 +275,9 @@ Common additions touch a fixed set of places:
   workflow takes the token's input type from the procedure module, and Lane
   answers use `LaneCommandOutcome` from `src/shared/laneCommandOutcome.ts`. Add its
   payload to `mqttCommandPayloads.test.ts` and review `mqtt-command-payloads.txt`.
+  In transport tests, use `waitForPublication` with the exact topic and expected
+  count before acknowledging a command. The default polling interval can exhaust
+  the command's acknowledgement timeout.
 - **Director procedure case**: an entry lifecycle that only moves a status is a
   table in `src/shared/*Lifecycle.ts`, read through `procedureLifecycle`: main
   folds and guards by it and the renderer offers its entry types. Rules that also
