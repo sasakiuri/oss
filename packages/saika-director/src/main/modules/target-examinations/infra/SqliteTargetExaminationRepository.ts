@@ -10,7 +10,8 @@ import type {
 import { TargetExaminationCase, type TargetExaminationIssueKind } from '../domain/TargetExaminationCase';
 import { TargetExaminationEntry, type TargetExaminationEntryType } from '../domain/TargetExaminationEntry';
 import { TargetExaminationEvidence, type TargetExaminationEvidenceType } from '../domain/TargetExaminationEvidence';
-import { CaseScopeLink, type CaseScopeType } from '@/main/domain/caseScope';
+import { insertCaseScope, readCaseScopes } from '@/main/infrastructure/database/caseScopeLinks';
+import type { CaseScopeLink } from '@/main/domain/caseScope';
 
 interface CaseRow {
   id: string;
@@ -26,16 +27,6 @@ interface CaseRow {
   rule_references: string;
   opened_by: string;
   created_at: string;
-}
-
-interface ScopeRow {
-  id: string;
-  case_id: string;
-  scope_type: CaseScopeType;
-  scope_id: string;
-  linked_by: string;
-  note: string | null;
-  linked_at: string;
 }
 
 interface EvidenceRow {
@@ -89,7 +80,7 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
           occurredAt: examination.occurredAt.toISOString(),
           createdAt: examination.createdAt.toISOString(),
         });
-      for (const scope of scopes) this.insertScope(scope);
+      for (const scope of scopes) this.appendScope(scope);
     })();
   }
 
@@ -129,20 +120,11 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
   }
 
   appendScope(scope: CaseScopeLink): void {
-    this.insertScope(scope);
+    insertCaseScope(this.db, 'target_examination_scope_links', scope);
   }
 
   findScopesByCaseIds(caseIds: readonly string[]): Map<string, CaseScopeLink[]> {
-    return selectGroupedBy(
-      this.db,
-      caseIds,
-      (placeholders) =>
-        `SELECT * FROM target_examination_scope_links
-         WHERE case_id IN (${placeholders})
-         ORDER BY linked_at, rowid`,
-      (row: ScopeRow) => row.case_id,
-      toScope,
-    );
+    return readCaseScopes(this.db, 'target_examination_scope_links', caseIds);
   }
 
   forEvent(eventId: string): TargetEvidenceReference[] {
@@ -221,18 +203,6 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
       toEntry,
     );
   }
-
-  private insertScope(scope: CaseScopeLink): void {
-    this.db
-      .prepare(
-        `INSERT INTO target_examination_scope_links (
-           id, case_id, scope_type, scope_id, linked_by, note, linked_at
-         ) VALUES (
-           @id, @caseId, @scopeType, @scopeId, @linkedBy, @note, @linkedAt
-         )`,
-      )
-      .run({ ...scope, linkedAt: scope.linkedAt.toISOString() });
-  }
 }
 
 function toCase(row: CaseRow): TargetExaminationCase {
@@ -250,18 +220,6 @@ function toCase(row: CaseRow): TargetExaminationCase {
     ruleReferences: row.rule_references,
     openedBy: row.opened_by,
     createdAt: new Date(row.created_at),
-  });
-}
-
-function toScope(row: ScopeRow): CaseScopeLink {
-  return CaseScopeLink.reconstruct({
-    id: row.id,
-    caseId: row.case_id,
-    scopeType: row.scope_type,
-    scopeId: row.scope_id,
-    linkedBy: row.linked_by,
-    note: row.note,
-    linkedAt: new Date(row.linked_at),
   });
 }
 
