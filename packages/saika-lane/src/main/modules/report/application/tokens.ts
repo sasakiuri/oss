@@ -15,6 +15,6 @@ export interface GetScoreSheetInput {
   sessionId: string;
 }
 
-export const OpenPrintWindowToken = defineCommand<OpenPrintWindowInput>('OpenPrintWindow');
+export const OpenPrintWindowToken = defineCommand<OpenPrintWindowInput>('OpenPrintWindow', { changesRun: false });
 
 export const GetScoreSheetToken = defineQuery<GetScoreSheetInput, ScoreSheetDto>('GetScoreSheet');
