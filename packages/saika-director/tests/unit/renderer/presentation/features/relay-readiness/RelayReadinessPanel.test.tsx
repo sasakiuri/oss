@@ -97,6 +97,20 @@ describe('RelayReadinessPanel', () => {
     expect(assess).toHaveBeenCalledTimes(1);
   });
 
+  it('does not allow sighting confirmations after switching to a match that fails to load', async () => {
+    assess
+      .mockResolvedValueOnce(ok({ mode: 'ADVISORY', ready: false, mayStart: true, items: [item] }))
+      .mockResolvedValueOnce(fail('Match checks unavailable'));
+    getStartSettings.mockResolvedValue(ok({ competitionId: 'competition-a', relayNumber: 1, mode: 'ADVISORY' }));
+    render(<RelayReadinessPanel competitionId="competition-a" relayNumber={1} phase="SIGHTING" lanes={lanes} />);
+    fireEvent.change(await screen.findByLabelText('Official name'), { target: { value: 'Range Officer' } });
+    expect(await screen.findByRole('button', { name: 'Confirm' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Check target mode'), { target: { value: 'MATCH' } });
+    expect(await screen.findByText('Match checks unavailable')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Official name')).toHaveValue('Range Officer');
+  });
+
   it('reloads on a refresh signal and keeps the official, the statement and the checked phase', async () => {
     let mode = 'ADVISORY';
     assess.mockImplementation(async () => ok({ mode, ready: false, mayStart: true, items: [item] }));
