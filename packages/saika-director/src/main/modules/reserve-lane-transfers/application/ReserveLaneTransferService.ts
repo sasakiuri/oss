@@ -17,7 +17,11 @@ import {
   type BundleOperation,
   type ResumeOperation,
 } from '../domain/IReserveTransferRepository';
-import type { IReserveTransferTransport, ReserveTransferGrant } from '../domain/IReserveTransferTransport';
+import type {
+  ReserveTransferGrant,
+  ReserveTransferWorkspaceDto,
+} from '@/shared/ipc/contracts/reserveLaneTransfers.contract';
+import type { IReserveTransferTransport } from '../domain/IReserveTransferTransport';
 
 /** A durable sequence of independently acknowledged operations, never a distributed transaction. */
 export class ReserveLaneTransferService {
@@ -26,12 +30,18 @@ export class ReserveLaneTransferService {
     private readonly repository: IReserveTransferRepository,
     private readonly transport: IReserveTransferTransport,
   ) {}
-  workspace(competitionId: string) {
+  workspace(competitionId: string): ReserveTransferWorkspaceDto {
     const requests = this.repository.list(competitionId);
     const histories = this.repository.entriesByTransfer(requests.map(({ id }) => id));
     return requests.map((request) => {
       const entries = histories.get(request.id) ?? [];
-      return { request, entries, bundle: this.bundle(entries) };
+      const bundle = this.bundle(entries);
+      return {
+        request,
+        bundle: bundle ? { summary: bundle.summary, digest: bundle.digest } : null,
+        operations: entries.map(({ operation }) => operation),
+        recordedGrant: entries.find((entry) => entry.operation === 'RESUME_AUTHORIZED')?.detail,
+      };
     });
   }
   prepare(request: ReserveLaneTransferRequest) {

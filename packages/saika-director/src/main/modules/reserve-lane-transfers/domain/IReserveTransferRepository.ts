@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ReserveTransferGrant } from './IReserveTransferTransport';
+import type { ReserveTransferGrant } from '@/shared/ipc/contracts/reserveLaneTransfers.contract';
 import type {
   ReserveLaneTransferBundle,
   ReserveLaneTransferRequest,
