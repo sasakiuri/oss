@@ -1,3 +1,7 @@
+import type {
+  CreateEstBackupVerificationPayload,
+  EstBackupVerificationRunDto,
+} from '@/shared/ipc/contracts/estBackupVerification.contract';
 export interface BackupResultBinding {
   resultId: string;
   participantId: string;
@@ -7,11 +11,12 @@ export interface BackupScoreDetails {
   shotScores?: number[];
   seriesScores?: number[];
 }
-export type BackupDetailRequirement = 'AVAILABLE' | 'SERIES' | 'SHOTS' | 'BOTH';
+type VerificationItem = EstBackupVerificationRunDto['items'][number];
+export type BackupDetailRequirement = NonNullable<CreateEstBackupVerificationPayload['detailRequirement']>;
 export interface BackupDetailCheck {
   kind: 'SERIES' | 'SHOTS';
   required: boolean;
-  status: 'MATCH' | 'MISMATCH' | 'MISSING' | 'UNAVAILABLE' | 'NOT_REQUESTED';
+  status: NonNullable<VerificationItem['detailChecks']>[number]['status'];
   values: { position: number; official: number | null; backup: number | null }[];
 }
 export interface OfficialBackupSubject extends BackupScoreDetails {
@@ -40,7 +45,7 @@ export interface BackupComparisonItem {
   backupRank: number | null;
   officialTotalScore: number | null;
   backupTotalScore: number | null;
-  status: 'MATCH' | 'MISMATCH' | 'MISSING' | 'EXTRA';
+  status: VerificationItem['status'];
   interventionCount: number;
 }
 

@@ -1,4 +1,4 @@
-import type { VenueCapacityDto } from '@/shared/ipc/contracts/eliminationPlanning.contract';
+import type { OutdoorEliminationPlanDto, VenueCapacityDto } from '@/shared/ipc/contracts/eliminationPlanning.contract';
 import type { OutdoorEliminationPlanningCapability } from '@sasakiuri/saika-rules';
 
 export interface TechnicalDelegateEliminationWaiver {
@@ -26,13 +26,13 @@ export interface EliminationRelayQuota {
 
 export interface EliminationPlanningFinding {
   readonly code: string;
-  readonly severity: 'INFO' | 'WARNING' | 'BLOCKING';
+  readonly severity: OutdoorEliminationPlanDto['findings'][number]['severity'];
   readonly message: string;
   readonly ruleReference: string;
 }
 
 export interface OutdoorEliminationPlan {
-  readonly status: 'NOT_REQUIRED' | 'REQUIRED' | 'PLANNED' | 'WAIVED';
+  readonly status: OutdoorEliminationPlanDto['status'];
   readonly eliminationRequired: boolean;
   readonly entryCount: number;
   readonly usableFiringPoints: number;

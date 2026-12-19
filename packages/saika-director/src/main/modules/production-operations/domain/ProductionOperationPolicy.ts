@@ -1,7 +1,8 @@
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 import type { ProductionOperationAssessmentDto } from '@/shared/ipc/contracts';
 import type { ProductionOperationAction, ProductionOperationEntry } from './IProductionOperationRepository';
 
-export type ProductionOperationMode = 'DISABLED' | 'ADVISORY' | 'REQUIRED';
+export type ProductionOperationMode = OperationalMode;
 
 export interface IProductionOperationPolicy {
   assess(input: {

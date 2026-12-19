@@ -1,11 +1,5 @@
-export type ProductionOperationAction =
-  | 'MUSIC_PROGRAM_APPROVED'
-  | 'MUSIC_PROGRAM_APPROVAL_REVOKED'
-  | 'MUSIC_STARTED'
-  | 'MUSIC_STOPPED'
-  | 'FINAL_PRODUCTION_CONFIRMED'
-  | 'FINAL_PRODUCTION_REVOKED'
-  | 'ANNOUNCEMENT_NOTE';
+import type { ProductionOperationEntryDto } from '@/shared/ipc/contracts/productionOperations.contract';
+export type ProductionOperationAction = ProductionOperationEntryDto['action'];
 
 export interface ProductionOperationEntry {
   id: string;

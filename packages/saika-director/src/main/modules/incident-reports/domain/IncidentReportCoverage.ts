@@ -1,3 +1,4 @@
+import type { UncoveredIncidentDecisionDto } from '@/shared/ipc/contracts/incidentReports.contract';
 import type { ScoringDecision } from '@/main/modules/scoring-decisions';
 
 import type { IRangeIncidentReportRepository } from './IRangeIncidentReportRepository';
@@ -15,7 +16,7 @@ export const REPORT_REQUIRED_DECISION_TYPES: ReadonlySet<string> = new Set([
   'REPEAT_SHOT',
   'REPEAT_SERIES',
 ]);
-export type IncidentReportCoverageIssue = 'MISSING_REFERENCE' | 'REPORT_NOT_FOUND' | 'REPORT_VOIDED';
+export type IncidentReportCoverageIssue = UncoveredIncidentDecisionDto['coverageIssue'];
 export function normalizeIncidentReportSerial(value: string): string {
   return value.trim().toUpperCase();
 }

@@ -2,6 +2,7 @@ import { equipmentTestIssues } from '@/shared/equipmentControlStatus';
 import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
+  type ConfirmEquipmentControlFailurePayload,
   type PostCompetitionEquipmentCheckDto,
   EQUIPMENT_CONTROL_SELECTION_BASES,
   EQUIPMENT_CONTROL_OUTCOMES,
@@ -11,8 +12,7 @@ export type EquipmentControlSelectionBasis = (typeof EQUIPMENT_CONTROL_SELECTION
 
 export type EquipmentControlOutcome = (typeof EQUIPMENT_CONTROL_OUTCOMES)[number];
 
-export type EquipmentControlConfirmationRole =
-  'EQUIPMENT_CONTROL_JURY_CHAIR' | 'EQUIPMENT_CONTROL_JURY_MEMBER' | 'COMPETITION_JURY_MEMBER';
+export type EquipmentControlConfirmationRole = ConfirmEquipmentControlFailurePayload['confirmerRole'];
 
 interface PostCompetitionEquipmentCheckFields {
   readonly id: string;
