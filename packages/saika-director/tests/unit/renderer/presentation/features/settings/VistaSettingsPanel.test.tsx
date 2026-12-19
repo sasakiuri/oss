@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 const { getSettings, setSettings } = vi.hoisted(() => ({ getSettings: vi.fn(), setSettings: vi.fn() }));
 vi.mock('@/renderer/services', () => ({ vistaService: { getSettings, setSettings } }));
 import { VistaSettingsPanel } from '@/renderer/presentation/features/settings/VistaSettingsPanel';
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
+import type { OperatorAccessStatus } from '@/shared/ipc/contracts';
+
 const settings = {
   enabled: false,
   port: 45832,
@@ -14,7 +17,11 @@ const settings = {
   pairingSecret: 'private-pairing-secret',
   error: null,
 };
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  getSettings.mockReset();
+  useOperatorSessionStore.setState(useOperatorSessionStore.getInitialState());
+});
 describe('Vista settings', () => {
   it('applies sharing settings and exposes the pairing secret only on request', async () => {
     getSettings.mockResolvedValue(ok(settings));
@@ -47,3 +54,35 @@ describe('Vista settings', () => {
     expect(screen.getByRole('button', { name: 'Apply Vista settings' })).toBeEnabled();
   });
 });
+
+const signedOut: OperatorAccessStatus = { enabled: true, setupRequired: false, actor: null, expiresAt: null };
+const admin: OperatorAccessStatus = {
+  ...signedOut,
+  actor: {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'Admin',
+    permissions: ['ADMIN'],
+    officialRoles: [],
+    disabled: false,
+  },
+  expiresAt: '2026-12-19T12:00:00.000Z',
+};
+
+it.each([admin, { ...signedOut, enabled: false }])(
+  'discards the previous pairing secret when access ends ($enabled)',
+  async (initial) => {
+    const { setStatus } = useOperatorSessionStore.getState();
+    setStatus(initial);
+    getSettings
+      .mockResolvedValueOnce(ok(settings))
+      .mockResolvedValueOnce(fail('Sign in required'))
+      .mockResolvedValueOnce(ok(settings));
+    render(<VistaSettingsPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show pairing secret' }));
+    act(() => setStatus(signedOut));
+    expect(screen.queryByLabelText('Vista pairing secret')).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in required');
+    act(() => setStatus(admin));
+    expect(await screen.findByLabelText('Vista pairing secret')).toHaveAttribute('type', 'password');
+  },
+);
