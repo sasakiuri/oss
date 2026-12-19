@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 
-import { example, seal } from './procedure-fixtures.mjs';
+import { appealFeeBundle, example, reviseEdition, seal } from './procedure-fixtures.mjs';
 
 export function officeCommands({ send, call, command }) {
   const acted = async (c) => {
@@ -204,4 +204,17 @@ export function officeDecisions(
     return proofDigest;
   }
   return { buildProposal, draft, applyAndServe, serveDecision };
+}
+
+export async function adoptAppealFee(node, { refs, meetingContext }) {
+  const { registrar, register, routingPolicy } = meetingContext;
+  node.saveGrants(registrar);
+  const bundle = appealFeeBundle(meetingContext.bundle, routingPolicy);
+  seal(bundle, 'bundleDigest');
+  await register('RegisterProcedureBundle', { bundle, authorityEvidence: refs }, bundle.bundleId);
+  const manifest = await reviseEdition(meetingContext, refs, {
+    bundle,
+    impact: 'Review the new appeal fee and ordinary appeal procedure.',
+  });
+  return { ...meetingContext, manifest, bundle };
 }

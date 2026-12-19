@@ -181,3 +181,30 @@ export async function reviseEdition(
   );
   return updated;
 }
+
+/** Allow ordinary appeals with a fixed fee under the successor edition. */
+export function appealFeeBundle(bundle, individual) {
+  const {
+    scope,
+    ruleRefs: [doc],
+  } = individual;
+  const newBundle = structuredClone(bundle);
+  newBundle.bundleId = randomUUID();
+  Object.assign(newBundle.appealPolicies[0], {
+    ordinaryAppealAllowed: true,
+    meritsAuthorityPolicyId: individual.policyId,
+    admissibilityAuthorityPolicyId: individual.policyId,
+  });
+  const appealFee = {
+    policyId: randomUUID(),
+    scope,
+    caseKind: 'APPEAL',
+    currency: 'EUR',
+    liabilityMinorUnits: '8500',
+    ruleRefs: [doc],
+    waiverRuleRefs: [],
+  };
+  newBundle.feePolicies = [appealFee];
+  newBundle.appealPolicies[0].feePolicyRef = appealFee.policyId;
+  return newBundle;
+}

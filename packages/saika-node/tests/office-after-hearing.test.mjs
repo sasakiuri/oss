@@ -11,6 +11,7 @@ import { verifyExternalRuling } from './support/external-ruling.mjs';
 import { verifyFeeRegister } from './support/fee-register.mjs';
 import { meetingWorld } from './support/meeting-world.mjs';
 import { startTestNode } from './support/node-harness.mjs';
+import { adoptAppealFee, officeCommands, officeDecisions } from './support/office-procedure.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import { registerSpecialist, reviseEdition } from './support/procedure-fixtures.mjs';
 import { heardOffice } from './support/referral-hearing.mjs';
@@ -18,9 +19,31 @@ import { inspectRestored } from './support/restored-host.mjs';
 import { verifyRetentionReview } from './support/retention-review.mjs';
 
 test('independent review of a historical paper decision over mTLS, including application and service', async (t) => {
-  const { node, refs, handover } = await heardOffice(t);
+  const node = await startTestNode(t);
+  const world = await meetingWorld(node);
+  const originalEditionConfirmedAt = new Date().toISOString();
+  const {
+    refs,
+    meetingContext: { manifest: originalManifest },
+  } = world;
+  const meetingContext = await adoptAppealFee(node, world);
+  const { buildProposal, applyAndServe } = officeDecisions(node, meetingContext, officeCommands(node));
   const { dir, grant, call, send, saveGrants, command, approve } = node;
-  const external = await verifyExternalRuling({ dir, grant, call, send, saveGrants, command, approve, refs, handover });
+  const external = await verifyExternalRuling({
+    dir,
+    grant,
+    call,
+    send,
+    saveGrants,
+    command,
+    approve,
+    refs,
+    meetingContext,
+    originalEditionConfirmedAt,
+    originalManifest,
+    buildProposal,
+    applyAndServe,
+  });
   await inspectRestored(node, async (inspectAs) => {
     for (const [actor, url, expected] of [
       [external.reviewer, external.auditPath, external.audit],
