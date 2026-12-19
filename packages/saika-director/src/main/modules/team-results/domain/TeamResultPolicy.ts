@@ -98,7 +98,8 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
     if (left.totalScore === null || right.totalScore === null) {
       throw new Error('Incomplete team results cannot be ranked');
     }
-    if (left.totalScore !== right.totalScore) return right.totalScore - left.totalScore;
+    const totalOrder = scoreOrder(left.totalScore, right.totalScore);
+    if (totalOrder !== 0) return totalOrder;
     const leftEvidence = left.tieEvidence;
     const rightEvidence = right.tieEvidence;
     if (left.tieBreakPolicy === 'ISSF_FULL_RING') {
@@ -136,14 +137,9 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
       }
       const leftDecimal = leftEvidence.decimalShotTotals[index];
       const rightDecimal = rightEvidence.decimalShotTotals[index];
-      if (
-        leftDecimal !== null &&
-        leftDecimal !== undefined &&
-        rightDecimal !== null &&
-        rightDecimal !== undefined &&
-        leftDecimal !== rightDecimal
-      ) {
-        return rightDecimal - leftDecimal;
+      if (leftDecimal !== null && leftDecimal !== undefined && rightDecimal !== null && rightDecimal !== undefined) {
+        const order = scoreOrder(leftDecimal, rightDecimal);
+        if (order !== 0) return order;
       }
     }
     return 0;
@@ -182,9 +178,14 @@ function aggregateTieEvidence(members: readonly TeamResultMemberInput[]): TeamTi
   };
 }
 
+/** Compare in tenths without changing the recorded totals or the evidence used by verification. */
+function scoreOrder(left: number, right: number): number {
+  return Math.round(right * 10) - Math.round(left * 10);
+}
+
 function compareBackward(left: readonly number[], right: readonly number[]): number {
   for (let index = Math.max(left.length, right.length) - 1; index >= 0; index -= 1) {
-    const difference = (right[index] ?? 0) - (left[index] ?? 0);
+    const difference = scoreOrder(left[index] ?? 0, right[index] ?? 0);
     if (difference !== 0) return difference;
   }
   return 0;
@@ -195,7 +196,7 @@ function compareNullableBackward(left: readonly (number | null)[], right: readon
     const leftValue = left[index];
     const rightValue = right[index];
     if (leftValue === null || leftValue === undefined || rightValue === null || rightValue === undefined) return 0;
-    const difference = rightValue - leftValue;
+    const difference = scoreOrder(leftValue, rightValue);
     if (difference !== 0) return difference;
   }
   return 0;
