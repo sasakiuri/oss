@@ -210,14 +210,14 @@ export class NodeStore {
    * Executes the command once in its transaction (a savepoint of the receipt group when grouped) and records its
    * result, or replays the recorded result of the same command.
    * @param {import('./auth.mjs').Principal} principal
-   * @param {any} cmd
+   * @param {ReturnType<typeof readCommand>} cmd
    * @param {Buffer} bytes
    * @param {{ prepared?: any, groupedReceipt?: boolean }} [options] `prepared`: the value of the command's
    *   preparation or enrollment-grant check.
    */
   #commitCommand(principal, cmd, bytes, { prepared, groupedReceipt = false } = {}) {
     const role = roleOf(principal.permission);
-    const command = role.commands[cmd.operation];
+    const command = commandOf(principal.permission, cmd.operation);
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     if (command.measure) prepared = command.measure(this, principal, cmd);
     const save = (status, result) =>
