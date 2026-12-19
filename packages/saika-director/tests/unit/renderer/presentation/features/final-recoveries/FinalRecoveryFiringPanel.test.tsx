@@ -1,15 +1,15 @@
+import { finalRecoveryFiringService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FinalRecoveryFiringPanel } from '@/renderer/presentation/features/final-recoveries/FinalRecoveryFiringPanel';
-import type { FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
+import type { FinalFiringRecordDto, FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
-const { list, start, read, cancel } = vi.hoisted(() => ({
-  list: vi.fn(),
-  start: vi.fn(),
-  read: vi.fn(),
-  cancel: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({ finalRecoveryFiringService: { list, start, read, cancel } }));
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { list, start, read, cancel } = vi.mocked(finalRecoveryFiringService, true);
+
 const value = {
   id: 'case',
   affectedLaneIds: ['lane'],
@@ -18,10 +18,36 @@ const value = {
   status: 'RECOVERY_AUTHORIZED',
   entries: [{ id: 'authorization', type: 'REMEDY_AUTHORIZED' }],
 } as FinalRecoveryCaseDto;
+function firingRecord(intent: FinalFiringRecordDto['intent']): FinalFiringRecordDto {
+  return {
+    intent,
+    request: {
+      workflow: 'FINAL_RECOVERY',
+      finalIncident: 'MALFUNCTION',
+      runId: intent.id,
+      caseId: intent.caseId,
+      authorizationId: intent.authorizationId,
+      competitionId: crypto.randomUUID(),
+      sessionId: crypto.randomUUID(),
+      participantId: 'athlete',
+      rulePackFingerprint: 'a'.repeat(64),
+      stageIndex: 1,
+      seriesIndex: 0,
+      recordedShots: 3,
+      remedy: 'COMPLETE_REMAINING_SHOTS',
+      shotsToFire: 2,
+      officialName: 'Jury',
+      decidedAt: '2026-09-07T00:00:00Z',
+      loadAt: intent.loadAt,
+    },
+    evidence: null,
+  };
+}
+
 describe('FinalRecoveryFiringPanel', () => {
   it('requires readiness confirmation and does not start firing while reading the ledger', async () => {
     list.mockResolvedValue(ok([]));
-    start.mockResolvedValue({ success: true });
+    start.mockImplementation(async (intent) => ok(firingRecord(intent)));
     render(<FinalRecoveryFiringPanel value={value} disabled={false} />);
     await waitFor(() => expect(list).toHaveBeenCalledWith({ caseId: 'case' }));
     const button = screen.getByRole('button', { name: 'Start isolated firing' });
@@ -44,14 +70,18 @@ describe('FinalRecoveryFiringPanel', () => {
   });
 
   it('shows a failed command as its message or the fallback text, and a failed reload after it', async () => {
-    const run = {
-      intent: { id: 'run', authorizationId: 'other', laneId: 'lane', loadAt: '2026-09-07T00:00:10.000Z' },
-      request: { shotsToFire: 2 },
-      evidence: null,
-    };
+    const run = firingRecord({
+      id: 'run',
+      caseId: value.id,
+      readinessConfirmed: true,
+      authorizationId: 'other',
+      laneId: 'lane',
+      loadAt: '2026-09-07T00:00:10.000Z',
+    });
     list.mockResolvedValue(ok([run]));
     start.mockResolvedValue(fail('The Lane is not under safety STOP'));
-    read.mockResolvedValue({ success: false });
+    // Exercise the fallback when a failed read omits its error.
+    vi.mocked(read, { partial: true }).mockResolvedValue({ success: false });
     render(<FinalRecoveryFiringPanel value={value} disabled={false} />);
     const readButton = await screen.findByRole('button', { name: 'Read Lane evidence' });
 

@@ -1,3 +1,4 @@
+import { incidentReportsService, boardService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,17 +18,11 @@ const DECISION_ID = '33333333-3333-4333-8333-333333333333';
 const RESULT_ID = '44444444-4444-4444-8444-444444444444';
 const EVENT_TWO_ID = '66666666-6666-4666-8666-666666666666';
 
-const { listByEvent, create, appendEntry, openIncidentReportPrint } = vi.hoisted(() => ({
-  listByEvent: vi.fn(),
-  create: vi.fn(),
-  appendEntry: vi.fn(),
-  openIncidentReportPrint: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  incidentReportsService: { listByEvent, create, appendEntry },
-  boardService: { openIncidentReportPrint },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { listByEvent, create, appendEntry } = vi.mocked(incidentReportsService, true);
+const { openIncidentReportPrint } = vi.mocked(boardService, true);
 
 function reportFixture(): RangeIncidentReportDto {
   return {
@@ -790,7 +785,7 @@ describe('IncidentReportsView workspace', () => {
       failAppend();
       // Delay the configured failure so that the busy state can be observed first.
       const pendingResult = deferred<void>();
-      appendEntry.mockImplementationOnce(async (...args: unknown[]) => {
+      appendEntry.mockImplementationOnce(async (...args) => {
         await pendingResult.promise;
         return appendEntry(...args);
       });

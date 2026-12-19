@@ -1,3 +1,4 @@
+import { mqttService } from '@/renderer/services';
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,15 +9,10 @@ import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { activateSafetyStop, clearSafetyStop, getSafetyStopAudit } = vi.hoisted(() => ({
-  activateSafetyStop: vi.fn(),
-  clearSafetyStop: vi.fn(),
-  getSafetyStopAudit: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  mqttService: { activateSafetyStop, clearSafetyStop, getSafetyStopAudit },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { activateSafetyStop, clearSafetyStop, getSafetyStopAudit } = vi.mocked(mqttService, true);
 
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const SECOND_LANE_ID = '33333333-3333-4333-8333-333333333333';
@@ -64,10 +60,16 @@ describe('SafetyStopPanel', () => {
     vi.clearAllMocks();
     getSafetyStopAudit.mockResolvedValue(ok([]));
     activateSafetyStop.mockResolvedValue(
-      ok({ success: true, commands: [{ success: true, action: 'activate-safety-stop', lanes: [] }] }),
+      ok({
+        success: true,
+        commands: [{ commandId: crypto.randomUUID(), success: true, action: 'activate-safety-stop', lanes: [] }],
+      }),
     );
     clearSafetyStop.mockResolvedValue(
-      ok({ success: true, commands: [{ success: true, action: 'clear-safety-stop', lanes: [] }] }),
+      ok({
+        success: true,
+        commands: [{ commandId: crypto.randomUUID(), success: true, action: 'clear-safety-stop', lanes: [] }],
+      }),
     );
   });
 

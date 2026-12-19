@@ -1,3 +1,4 @@
+import { incidentReportsService } from '@/renderer/services';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,9 +7,11 @@ import { IncidentReportPrintScreen } from '@/renderer/presentation/features/prin
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
 const REPORT_ID = '11111111-1111-4111-8111-111111111111';
-const { getById } = vi.hoisted(() => ({ getById: vi.fn() }));
 
-vi.mock('@/renderer/services', () => ({ incidentReportsService: { getById } }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getById } = vi.mocked(incidentReportsService, true);
 
 describe('IncidentReportPrintScreen', () => {
   beforeEach(() => {

@@ -1,3 +1,4 @@
+import { resultsBooksService, operatorAccessService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResultsBookPanel } from '@/renderer/presentation/features/results-books/ResultsBookPanel';
@@ -5,47 +6,22 @@ import type { ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
+vi.mock('@/renderer/presentation/hooks/useEvent', () => ({ useEvent: vi.fn() }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
 const {
   getWorkspace,
   signBook,
-  getSigningAccounts,
   appointOfficial,
   revokeOfficial,
   createRecordClaim,
   appendRecordClaimEntry,
   generateBook,
   prepareBookPdf,
-  finalizeBook,
   exportBook,
-} = vi.hoisted(() => ({
-  getWorkspace: vi.fn(),
-  signBook: vi.fn(),
-  getSigningAccounts: vi.fn(),
-  appointOfficial: vi.fn(),
-  revokeOfficial: vi.fn(),
-  createRecordClaim: vi.fn(),
-  appendRecordClaimEntry: vi.fn(),
-  generateBook: vi.fn(),
-  prepareBookPdf: vi.fn(),
-  finalizeBook: vi.fn(),
-  exportBook: vi.fn(),
-}));
-vi.mock('@/renderer/presentation/hooks/useEvent', () => ({ useEvent: vi.fn() }));
-vi.mock('@/renderer/services', () => ({
-  resultsBooksService: {
-    getWorkspace,
-    signBook,
-    appointOfficial,
-    revokeOfficial,
-    createRecordClaim,
-    appendRecordClaimEntry,
-    generateBook,
-    prepareBookPdf,
-    finalizeBook,
-    exportBook,
-  },
-  operatorAccessService: { getSigningAccounts },
-}));
+} = vi.mocked(resultsBooksService, true);
+const { getSigningAccounts } = vi.mocked(operatorAccessService, true);
 
 describe('ResultsBookPanel signing', () => {
   it('requires external evidence and displays the separate recorder returned by the service', async () => {
@@ -80,7 +56,7 @@ describe('ResultsBookPanel signing', () => {
         ...workspace,
         books: [
           {
-            ...workspace.books[0],
+            ...workspace.books[0]!,
             signatures: [
               {
                 ...signer,
@@ -654,7 +630,7 @@ describe('ResultsBookPanel commands', () => {
       currentBookId: 'book-1',
       books: [book({ id: 'book-1', status: 'CERTIFIED' })],
     });
-    let finish: (value: unknown) => void = () => {};
+    let finish!: (value: Awaited<ReturnType<typeof generateBook>>) => void;
     generateBook.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     fireEvent.change(screen.getByLabelText('Version prepared by'), { target: { value: 'Recorder' } });
     fireEvent.change(screen.getByLabelText('Recorded by'), { target: { value: 'Recorder' } });

@@ -1,3 +1,4 @@
+import { protestsService } from '@/renderer/services';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,8 +7,10 @@ import { ProtestPrintScreen } from '@/renderer/presentation/features/print/Prote
 import { APPEAL_ID, PROTEST_ID, protestFixture } from '../../../../../helpers/protestFixture';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getById } = vi.hoisted(() => ({ getById: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ protestsService: { getById } }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getById } = vi.mocked(protestsService, true);
 
 describe('ProtestPrintScreen', () => {
   beforeEach(() => vi.clearAllMocks());

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
+import { vistaService } from '@/renderer/services';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
-const { getSettings, setSettings } = vi.hoisted(() => ({ getSettings: vi.fn(), setSettings: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ vistaService: { getSettings, setSettings } }));
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getSettings, setSettings } = vi.mocked(vistaService, true);
+
 import { VistaSettingsPanel } from '@/renderer/presentation/features/settings/VistaSettingsPanel';
 import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 import type { OperatorAccessStatus } from '@/shared/ipc/contracts';

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { championshipService } from '@/renderer/services';
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,21 +9,15 @@ import { useChampionshipStore } from '@/renderer/presentation/stores/domain/cham
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 import { ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getChampionships, getChampionshipDetail, getParticipants, getFiringPointAssignments } = vi.hoisted(() => ({
-  getChampionships: vi.fn(),
-  getChampionshipDetail: vi.fn(),
-  getParticipants: vi.fn(),
-  getFiringPointAssignments: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  championshipService: {
-    getAll: getChampionships,
-    getDetail: getChampionshipDetail,
-    getParticipants,
-    getFiringPointAssignments,
-  },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const {
+  getAll: getChampionships,
+  getDetail: getChampionshipDetail,
+  getParticipants,
+  getFiringPointAssignments,
+} = vi.mocked(championshipService, true);
 
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';

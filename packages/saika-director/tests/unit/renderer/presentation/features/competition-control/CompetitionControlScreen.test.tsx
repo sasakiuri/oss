@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { mqttService, championshipService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,34 +17,6 @@ import {
 } from '@/shared/competitionTypes';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
-
-const {
-  assignAthlete,
-  createCompetition,
-  finishCompetition,
-  getControlState,
-  getFiringWindowViolations,
-  getShotObservationEvidence,
-  getParticipants,
-  joinCompetition,
-  leaveCompetition,
-  resetSession,
-  startMatch,
-  startSighting,
-} = vi.hoisted(() => ({
-  assignAthlete: vi.fn(),
-  createCompetition: vi.fn(),
-  finishCompetition: vi.fn(),
-  getControlState: vi.fn(),
-  getFiringWindowViolations: vi.fn(),
-  getShotObservationEvidence: vi.fn(),
-  getParticipants: vi.fn(),
-  joinCompetition: vi.fn(),
-  leaveCompetition: vi.fn(),
-  resetSession: vi.fn(),
-  startMatch: vi.fn(),
-  startSighting: vi.fn(),
-}));
 
 vi.mock('@/renderer/presentation/features/operational-profiles/OperationalProfilePanel', () => ({
   OperationalProfilePanel: ({ onApplied }: { onApplied: () => void }) => (
@@ -67,29 +40,25 @@ const startCheckPanel = vi.hoisted(() => async (testId: string) => {
 vi.mock('@/renderer/presentation/features/backup-capture-readiness/BackupCaptureReadinessPanel', async () => ({
   BackupCaptureReadinessPanel: await startCheckPanel('backup-capture-readiness-panel'),
 }));
-vi.mock('@/renderer/services', () => ({
-  mqttService: {
-    getControlState,
-    getStartReadiness: vi.fn(async (scope) =>
-      ok({ ...scope, checkedAt: new Date().toISOString(), laneIds: [], issues: [] }),
-    ),
-    getFiringWindowViolations,
-    getShotObservationEvidence,
-    createCompetition,
-    joinCompetition,
-    leaveCompetition,
-    assignAthlete,
-    resetSession,
-    startSighting,
-    endSighting: vi.fn(),
-    startMatch,
-    advanceSeries: vi.fn(),
-    finishCompetition,
-  },
-  championshipService: {
-    getParticipants,
-  },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const {
+  getControlState,
+  getFiringWindowViolations,
+  getShotObservationEvidence,
+  createCompetition,
+  joinCompetition,
+  leaveCompetition,
+  assignAthlete,
+  resetSession,
+  startSighting,
+
+  startMatch,
+
+  finishCompetition,
+} = vi.mocked(mqttService, true);
+const { getParticipants } = vi.mocked(championshipService, true);
 
 vi.mock('@/renderer/presentation/features/competition-control/components/ChampionshipAssignmentPanel', () => ({
   ChampionshipAssignmentPanel: ({ disabled }: { disabled: boolean }) => (
@@ -213,6 +182,9 @@ const eventBus: EventBus = {
 
 describe('CompetitionControlScreen', () => {
   beforeEach(() => {
+    vi.mocked(mqttService.getStartReadiness).mockImplementation(async (scope) =>
+      ok({ ...scope, checkedAt: new Date().toISOString(), laneIds: [], issues: [] }),
+    );
     vi.clearAllMocks();
     eventHandlers.clear();
     useCompetitionControlStore.getState().reset();
@@ -454,7 +426,6 @@ describe('CompetitionControlScreen', () => {
             ...completedSnapshot.competitions[0]!,
             phase: 'MATCH',
             finishedAt: null,
-            publishedAt: null,
           },
         ],
       }),
@@ -499,7 +470,6 @@ describe('CompetitionControlScreen', () => {
             ...completedSnapshot.competitions[0]!,
             phase: 'MATCH',
             finishedAt: null,
-            publishedAt: null,
           },
         ],
       }),

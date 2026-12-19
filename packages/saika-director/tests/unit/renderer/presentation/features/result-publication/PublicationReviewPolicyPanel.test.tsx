@@ -1,3 +1,4 @@
+import { publicationReviewPolicyService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicationReviewPolicyPanel } from '@/renderer/presentation/features/result-publication/PublicationReviewPolicyPanel';
@@ -5,8 +6,11 @@ import type { PublicationReviewPolicyStatus } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { get, save } = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ publicationReviewPolicyService: { get, save } }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { get, save } = vi.mocked(publicationReviewPolicyService, true);
+
 const defaults = {
   requireObservationReviews: true,
   requireIncidentReports: true,

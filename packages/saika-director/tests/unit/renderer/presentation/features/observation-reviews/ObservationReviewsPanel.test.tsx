@@ -1,9 +1,14 @@
+import { observationReviewsService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ObservationReviewsPanel } from '@/renderer/presentation/features/observation-reviews/ObservationReviewsPanel';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
-const api = vi.hoisted(() => ({ list: vi.fn(), listEvent: vi.fn(), record: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ observationReviewsService: api }));
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const api = vi.mocked(observationReviewsService, true);
+
 const subject = {
   id: 'observation:e1',
   competitionId: 'competition',

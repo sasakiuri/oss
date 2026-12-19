@@ -1,3 +1,4 @@
+import { estBackupVerificationService } from '@/renderer/services';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -5,25 +6,30 @@ import { EstBackupSourcePrintScreen } from '@/renderer/presentation/features/pri
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getSource } = vi.hoisted(() => ({ getSource: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ estBackupVerificationService: { getSource } }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getSource } = vi.mocked(estBackupVerificationService, true);
+
+const source = {
+  id: 'source',
+  eventId: 'event',
+  fileName: 'memory.csv',
+  sourceName: 'Memory export',
+  recordsSha256: 'b'.repeat(64),
+  importedAt: '2026-09-09T00:00:00Z',
+  format: 'CSV',
+  sha256: 'a'.repeat(64),
+  sourceReference: 'Source reference',
+  recordCount: 1,
+  sizeBytes: 40,
+  content: '<script>source text</script>',
+  records: [{ key: '001', totalScore: 601.2, shotScores: [10.2, 9.8], seriesScores: [100.1] }],
+};
+
 describe('EST source printing', () => {
   it('prints acquired values without querying live scores and only includes original text when selected', async () => {
-    getSource.mockResolvedValue(
-      ok({
-        id: 'source',
-        eventId: 'event',
-        fileName: 'memory.csv',
-        importedAt: '2026-09-09T00:00:00Z',
-        format: 'CSV',
-        sha256: 'a'.repeat(64),
-        sourceReference: 'Source reference',
-        recordCount: 1,
-        sizeBytes: 40,
-        content: '<script>source text</script>',
-        records: [{ key: '001', totalScore: 601.2, shotScores: [10.2, 9.8], seriesScores: [100.1] }],
-      }),
-    );
+    getSource.mockResolvedValue(ok(source));
     const { container, rerender } = render(
       <EstBackupSourcePrintScreen config={{ type: 'est-backup-source-print', sourceId: 'source' }} />,
     );
@@ -52,7 +58,7 @@ describe('EST source printing', () => {
     rerender(<EstBackupSourcePrintScreen config={config} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Source file is missing$/);
 
-    getSource.mockResolvedValueOnce(ok({ id: 'another' }));
+    getSource.mockResolvedValueOnce(ok({ ...source, id: 'another' }));
     rerender(<EstBackupSourcePrintScreen config={{ ...config, sourceId: 'second' }} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/^The returned backup source does not match$/);
 

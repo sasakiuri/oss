@@ -1,12 +1,14 @@
+import { mqttService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getSettings, setSettings } = vi.hoisted(() => ({ getSettings: vi.fn(), setSettings: vi.fn() }));
-vi.mock('@/renderer/services', () => ({
-  mqttService: { getClockQualitySettings: getSettings, setClockQualitySettings: setSettings },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getClockQualitySettings: getSettings, setClockQualitySettings: setSettings } = vi.mocked(mqttService, true);
+
 import { ClockQualitySettingsPanel } from '@/renderer/presentation/features/settings/ClockQualitySettingsPanel';
 
 describe('ClockQualitySettingsPanel', () => {
