@@ -5,7 +5,7 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
+import { CompetitionShotHistory } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -152,8 +152,9 @@ export class RetainPublisher {
     const laneId = this.deps.laneIdentity.laneId();
     const topic = mqttTopics.competitionShot(competitionId, laneId);
 
+    const history = new CompetitionShotHistory(competition, session.allShots);
     for (const shot of backlogShots) {
-      const placement = resolveCompetitionShotPlacement(shot, session.allShots, competition);
+      const placement = history.placement(shot);
       const payload = JSON.stringify(
         toCompetitionShotPayload({
           laneId,
