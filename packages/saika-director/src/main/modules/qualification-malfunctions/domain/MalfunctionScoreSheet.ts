@@ -1,3 +1,7 @@
+import type {
+  MalfunctionScoreSheetInputDto,
+  MalfunctionScoreSheetDto,
+} from '@/shared/ipc/contracts/qualificationMalfunctions.contract';
 import { type MalfunctionScoringRole, isMalfunctionScoringRole } from '@/shared/qualificationMalfunctionEntries';
 import { requiredText } from '@/main/domain/guards';
 import {
@@ -18,7 +22,7 @@ export interface MalfunctionScoreEvidence {
   readonly scoreX10: number;
   readonly targetIndex?: number;
   readonly evidenceReference: string;
-  readonly outcome: 'HIT' | 'MISS' | 'LATE' | 'UNFIRED';
+  readonly outcome: MalfunctionScoreSheetInputDto['original'][number]['outcome'];
 }
 
 export interface MalfunctionScoreSheetInput {
@@ -32,12 +36,12 @@ export interface MalfunctionScoreSheetInput {
 }
 
 export interface MalfunctionScoreCalculation {
-  readonly form: 'RFPM' | 'STDP' | 'IR';
+  readonly form: MalfunctionScoreSheetDto['calculation']['form'];
   readonly ruleReference: string;
   readonly authorizationId: string;
   readonly executionEntryId: string;
   readonly executionArtifactId: string;
-  readonly combination: 'LOWEST_PER_TARGET' | 'LOWEST_OVERALL' | 'NORMAL_SERIES';
+  readonly combination: MalfunctionScoreSheetDto['calculation']['combination'];
   readonly countedShots: readonly QualificationMalfunctionCountedShot[];
   readonly discardedShotIds: readonly string[];
   readonly addedZeros: readonly QualificationMalfunctionCountedShot[];

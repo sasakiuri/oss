@@ -1,7 +1,8 @@
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 export interface EstInspectionStartSettings {
   readonly competitionId: string;
   readonly championshipId: string | null;
-  readonly mode: 'DISABLED' | 'ADVISORY' | 'REQUIRED';
+  readonly mode: OperationalMode;
   readonly laneTargets: readonly { readonly laneId: string; readonly targetIdentifiers: readonly string[] }[];
 }
 export interface IEstInspectionStartSettingsRepository {
