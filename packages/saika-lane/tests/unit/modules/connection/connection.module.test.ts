@@ -159,13 +159,32 @@ describe('connection.module', () => {
       return provider;
     }
 
+    it('delivers to current USB subscriptions and waits for async shot listeners', async () => {
+      const shot = { x: 0, y: 1, timestamp: new Date() };
+      const received: number[] = [];
+      const listener = async () => {
+        await Promise.resolve();
+        received.push(1);
+      };
+      const off = usbManager.on('data', listener);
+      usbManager.on('data', () => {
+        received.push(2);
+      });
+      await usbManager.emit('data', shot);
+      expect(received).toEqual([2, 1]);
+      off();
+      await usbManager.emit('data', shot);
+      expect(received).toEqual([2, 1, 2]);
+      usbManager.on('data', listener);
+      await usbManager.emit('data', shot);
+      expect(received).toEqual([2, 1, 2, 2, 1]);
+    });
+
     it('drops target data while startup is ERROR', async () => {
       persistStage(true);
       registerModule(false);
-      const data = vi.mocked(usbManager.on).mock.calls.find(([event]) => event === 'data')![1] as (
-        input: unknown,
-      ) => Promise<void>;
-      await data({ x: 0, y: 0, score: 100, mode: 'MATCH', timestamp: new Date() });
+      expect(usbManager.hasListener('data')).toBe(true);
+      await usbManager.emit('data', { x: 0, y: 0, score: 100, mode: 'MATCH', timestamp: new Date() });
       expect(commandBus.execute).not.toHaveBeenCalled();
     });
 
@@ -313,10 +332,7 @@ describe('connection.module', () => {
       vi.mocked(sessionRepository.findById).mockResolvedValue(session);
       getInterruption.mockReturnValue({ competitionId: competition.id, status: 'SIGHTING' });
       registerModule();
-      const dataHandler = vi.mocked(usbManager.on).mock.calls.find((call) => call[0] === 'data')?.[1] as (
-        data: unknown,
-      ) => Promise<void>;
-      await dataHandler({ x: 0, y: 0, score: 100, mode: 'MATCH', timestamp: new Date() });
+      await usbManager.emit('data', { x: 0, y: 0, score: 100, mode: 'MATCH', timestamp: new Date() });
       expect(getInterruption).toHaveBeenCalledWith(competition.id);
       expect(commandBus.execute).toHaveBeenCalledWith(
         RecordShotToken,
@@ -381,7 +397,7 @@ describe('connection.module', () => {
       it('should send shotReceived IPC event when callback is invoked', () => {
         registerModule();
 
-        const callback = vi.mocked(usbManager.setOnShotDetected).mock.calls[0]![0] as () => void;
+        const callback = vi.mocked(usbManager.setOnShotDetected).mock.calls[0]![0];
         callback();
 
         expect(mockWebContentsSend).toHaveBeenCalledWith(eventsContract.channels.shotReceived, {});
@@ -394,7 +410,7 @@ describe('connection.module', () => {
         registerModule();
         mockIsDestroyed.mockReturnValue(true);
 
-        const callback = vi.mocked(usbManager.setOnShotDetected).mock.calls[0]![0] as () => void;
+        const callback = vi.mocked(usbManager.setOnShotDetected).mock.calls[0]![0];
         callback();
 
         expect(mockWebContentsSend).not.toHaveBeenCalled();
@@ -403,14 +419,10 @@ describe('connection.module', () => {
       it('routes valid data to ingestion without sending the detection IPC twice', async () => {
         registerModule();
 
-        const dataHandler = vi.mocked(usbManager.on).mock.calls.find((call) => call[0] === 'data')?.[1] as (
-          data: unknown,
-        ) => Promise<void>;
-
-        expect(dataHandler).toBeDefined();
+        expect(usbManager.hasListener('data')).toBe(true);
 
         // Shot detection sends the IPC notification before data ingestion.
-        await dataHandler({ x: 0, y: 0, score: 10, timestamp: new Date() });
+        await usbManager.emit('data', { x: 0, y: 0, score: 10, timestamp: new Date() });
 
         expect(mockWebContentsSend).not.toHaveBeenCalled();
       });
@@ -434,11 +446,6 @@ describe('connection.module', () => {
         }).connect();
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-        const disconnectedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'disconnected')?.[1] as (() => void) | undefined;
-        const connectedCallback = vi.mocked(usbManager.on).mock.calls.find((call) => call[0] === 'connected')?.[1] as
-          ((connection: Connection) => void) | undefined;
         const connectHandler = vi
           .mocked(commandBus.register)
           .mock.calls.find((call) => call[0] === ConnectToTargetToken)?.[1] as
@@ -450,16 +457,16 @@ describe('connection.module', () => {
             }) => Promise<void>)
           | undefined;
 
-        expect(disconnectedCallback).toBeDefined();
-        expect(connectedCallback).toBeDefined();
+        expect(usbManager.hasListener('disconnected')).toBe(true);
+        expect(usbManager.hasListener('connected')).toBe(true);
         expect(connectHandler).toBeDefined();
 
         vi.mocked(usbManager.connect).mockImplementation(async () => {
-          connectedCallback?.(manuallyReconnectedConnection);
+          void usbManager.emit('connected', manuallyReconnectedConnection);
           return manuallyReconnectedConnection;
         });
 
-        disconnectedCallback?.();
+        void usbManager.emit('disconnected', undefined);
 
         await connectHandler?.({
           portName: '/dev/ttyUSB1',
@@ -498,17 +505,9 @@ describe('connection.module', () => {
         }).connect();
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-        const disconnectedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'disconnected')?.[1] as (() => void) | undefined;
-        const reconnectFailedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'reconnectFailed')?.[1] as
-          ((payload: { attempts: number; lastError: Error }) => void) | undefined;
-
-        expect(disconnectedCallback).toBeDefined();
-        expect(reconnectFailedCallback).toBeDefined();
-        disconnectedCallback?.();
+        expect(usbManager.hasListener('disconnected')).toBe(true);
+        expect(usbManager.hasListener('reconnectFailed')).toBe(true);
+        void usbManager.emit('disconnected', undefined);
 
         await vi.waitFor(() => {
           expect(connectionRepository.findActive).toHaveBeenCalledTimes(1);
@@ -516,7 +515,7 @@ describe('connection.module', () => {
 
         expect(connectionRepository.save).not.toHaveBeenCalled();
 
-        reconnectFailedCallback?.({ attempts: 3, lastError: new Error('Reconnect failed') });
+        void usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
 
         await vi.waitFor(() => {
           expect(connectionRepository.save).toHaveBeenCalledWith(
@@ -553,16 +552,10 @@ describe('connection.module', () => {
         }).connect();
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-        const disconnectedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'disconnected')?.[1] as (() => void) | undefined;
-        const connectedCallback = vi.mocked(usbManager.on).mock.calls.find((call) => call[0] === 'connected')?.[1] as
-          ((connection: Connection) => void) | undefined;
-
-        expect(disconnectedCallback).toBeDefined();
-        expect(connectedCallback).toBeDefined();
-        disconnectedCallback?.();
-        connectedCallback?.(reconnectedConnection);
+        expect(usbManager.hasListener('disconnected')).toBe(true);
+        expect(usbManager.hasListener('connected')).toBe(true);
+        void usbManager.emit('disconnected', undefined);
+        void usbManager.emit('connected', reconnectedConnection);
 
         await vi.waitFor(() => {
           expect(connectionRepository.save).toHaveBeenCalledWith(
@@ -618,14 +611,8 @@ describe('connection.module', () => {
           }).connect();
           vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-          const disconnectedCallback = vi
-            .mocked(usbManager.on)
-            .mock.calls.find((call) => call[0] === 'disconnected')?.[1] as (() => void) | undefined;
-          const connectedCallback = vi.mocked(usbManager.on).mock.calls.find((call) => call[0] === 'connected')?.[1] as
-            ((connection: Connection) => void) | undefined;
-
-          disconnectedCallback?.();
-          connectedCallback?.(reconnectedConnection);
+          void usbManager.emit('disconnected', undefined);
+          void usbManager.emit('connected', reconnectedConnection);
 
           await vi.waitFor(() => {
             expect(usbManager.sendMode).toHaveBeenCalledWith(Mode.match());
@@ -645,30 +632,23 @@ describe('connection.module', () => {
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
         vi.mocked(connectionRepository.findById).mockResolvedValue(activeConnection);
 
-        const disconnectedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'disconnected')?.[1] as (() => void) | undefined;
-        const reconnectFailedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'reconnectFailed')?.[1] as
-          ((payload: { attempts: number; lastError: Error }) => void) | undefined;
         const disconnectHandler = vi
           .mocked(commandBus.register)
           .mock.calls.find((call) => call[0] === DisconnectFromTargetToken)?.[1] as
           ((input: { connectionId: string }) => Promise<void>) | undefined;
 
-        expect(disconnectedCallback).toBeDefined();
-        expect(reconnectFailedCallback).toBeDefined();
+        expect(usbManager.hasListener('disconnected')).toBe(true);
+        expect(usbManager.hasListener('reconnectFailed')).toBe(true);
         expect(disconnectHandler).toBeDefined();
 
-        disconnectedCallback?.();
+        void usbManager.emit('disconnected', undefined);
 
         await vi.waitFor(() => {
           expect(connectionRepository.findActive).toHaveBeenCalledTimes(1);
         });
 
         await disconnectHandler?.({ connectionId: activeConnection.id });
-        reconnectFailedCallback?.({ attempts: 3, lastError: new Error('Reconnect failed') });
+        void usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
 
         await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -695,9 +675,6 @@ describe('connection.module', () => {
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
         vi.mocked(usbManager.connect).mockRejectedValue(new Error('Manual reconnect failed'));
 
-        const disconnectedCallback = vi
-          .mocked(usbManager.on)
-          .mock.calls.find((call) => call[0] === 'disconnected')?.[1] as (() => void) | undefined;
         const connectHandler = vi
           .mocked(commandBus.register)
           .mock.calls.find((call) => call[0] === ConnectToTargetToken)?.[1] as
@@ -709,10 +686,10 @@ describe('connection.module', () => {
             }) => Promise<void>)
           | undefined;
 
-        expect(disconnectedCallback).toBeDefined();
+        expect(usbManager.hasListener('disconnected')).toBe(true);
         expect(connectHandler).toBeDefined();
 
-        disconnectedCallback?.();
+        void usbManager.emit('disconnected', undefined);
 
         await vi.waitFor(() => {
           expect(connectionRepository.findActive).toHaveBeenCalledTimes(1);
@@ -1101,10 +1078,6 @@ describe('connection.module', () => {
         });
       }
 
-      function usbCallback<T>(event: string): (payload?: unknown) => T {
-        return vi.mocked(usbManager.on).mock.calls.find((call) => call[0] === event)![1] as (payload?: unknown) => T;
-      }
-
       it('sends a direct mode event at once while a refresh is pending, and the stale refresh sends nothing', async () => {
         await registerWithStage(false);
         const { session } = persistStage(true);
@@ -1156,8 +1129,8 @@ describe('connection.module', () => {
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
         emitStageAdvanced();
-        usbCallback<void>('disconnected')();
-        usbCallback<void>('connected')(activeConnection);
+        void usbManager.emit('disconnected', undefined);
+        void usbManager.emit('connected', activeConnection);
         await vi.waitFor(() =>
           expect(eventBus.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'ConnectionEstablished' })),
         );
@@ -1181,14 +1154,14 @@ describe('connection.module', () => {
         }).connect();
         vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-        usbCallback<void>('disconnected')();
-        usbCallback<void>('connected')(activeConnection);
+        void usbManager.emit('disconnected', undefined);
+        void usbManager.emit('connected', activeConnection);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(connectionRepository.save).not.toHaveBeenCalled();
         expect(eventBus.emit).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ConnectionEstablished' }));
 
         status = 'READY';
-        usbCallback<void>('reconnectFailed')({ attempts: 3, lastError: new Error('Reconnect failed') });
+        void usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
 
         await vi.waitFor(() =>
           expect(eventBus.emit).toHaveBeenCalledWith(
