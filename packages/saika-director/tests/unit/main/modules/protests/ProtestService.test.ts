@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { PROTEST_ENTRY_TYPES } from '@/shared/ipc/contracts/protests.contract';
 import { ProtestService } from '@/main/modules/protests';
 import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqliteProtestRepository';
 import type { CreateProtestPayload } from '@/shared/ipc/contracts';
@@ -30,6 +31,50 @@ describe('Protest receipt and history', () => {
   });
   afterEach(() => db.close());
 
+  it.each(['OPEN', 'DECIDED', 'CLOSED', 'VOID'] as const)(
+    'enforces and replays all actions from %s',
+    async (status) => {
+      const fee = 'Record the Jury decision before the fee disposition';
+      const decided = 'A protest can only be decided once';
+      const afterDecision = status === 'OPEN' ? 'DECIDED' : decided;
+      const afterFee = status === 'DECIDED' ? 'DECIDED' : fee;
+      const outcomes = {
+        FORWARDED_TO_JURY: status,
+        NOTE: status,
+        VOID: 'VOID',
+        CLOSED: 'CLOSED',
+        DECIDED_REJECTED: afterDecision,
+        DECIDED_UPHELD: afterDecision,
+        DECIDED_PARTLY_UPHELD: afterDecision,
+        FEE_REFUNDED: afterFee,
+        FEE_RETAINED: afterFee,
+      };
+      for (const type of PROTEST_ENTRY_TYPES) {
+        const { id: caseId } = await service.create(receipt);
+        const input = {
+          caseId,
+          statement: 'Paper record',
+          officialName: 'Jury',
+          occurredAt: '2026-09-08T01:00:00.000Z',
+        };
+        if (status !== 'OPEN')
+          await service.recordEntry({ ...input, type: status === 'DECIDED' ? 'DECIDED_UPHELD' : status });
+        const expected =
+          status === 'CLOSED' || status === 'VOID'
+            ? 'A ' + status.toLowerCase() + ' protest cannot be changed'
+            : outcomes[type];
+        const result = await service.recordEntry({ ...input, type }).then(
+          (item) => item.status,
+          (error: Error) => error.message,
+        );
+        expect(result).toBe(expected);
+        const restored = new ProtestService(new SqliteProtestRepository(db));
+        expect((await restored.getById(caseId)).status).toBe(
+          ['DECIDED', 'CLOSED', 'VOID', 'OPEN'].includes(expected) ? expected : status,
+        );
+      }
+    },
+  );
   it('preserves missing receipt facts while assessing them separately from acceptance', async () => {
     const created = await service.create(receipt);
     const read = await service.getById(created.id);
