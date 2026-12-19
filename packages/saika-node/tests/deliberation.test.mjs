@@ -97,6 +97,47 @@ test('opening and sealing a ballot only exposes the authenticated voter’s choi
   assert.equal(view(closer).canClose, false);
   assert.equal(view(second).canVote, false);
 });
+test('the desk shows the voting and closing options that the panel can exercise', (t) => {
+  const f = setup(t, { ballotReplacement: 'FORBIDDEN', abstentionHandling: 'NOT_PERMITTED' });
+  const [first, second, closer] = f.officials;
+  const meeting = f.open();
+  const view = (actor) => f.store.get(f.workspace, actor, 'deliberations', meeting.p.proposalId).viewer;
+  assert.equal(view(closer).canVote, false);
+  assert.throws(() => meeting.vote(closer, 'YES'), { code: 'NOT_PRESENT_ELIGIBLE' });
+  assert.equal(view(first).allowAbstain, false);
+  assert.throws(() => meeting.vote(first, 'ABSTAIN'), { code: 'ABSTENTION_DENIED' });
+  const vote = meeting.vote(first, 'YES');
+  assert.equal(view(first).canVote, false);
+  assert.throws(() => meeting.vote(first, 'ABSTAIN', vote), { code: 'BALLOT_REPLACEMENT_DENIED' });
+  assert.equal(view(closer).canClose, false);
+  assert.equal(view(closer).requiresOutstandingReason, false);
+  assert.throws(() => meeting.close(1, 'Time elapsed'), { code: 'BALLOTS_OUTSTANDING' });
+  meeting.vote(second, 'YES');
+  assert.equal(view(closer).canClose, true);
+  assert.throws(() => meeting.close(2, 'Time elapsed'), { code: 'NO_OUTSTANDING_BALLOTS' });
+  meeting.close(2);
+});
+
+test('the desk allows abstention, replacement and documented early closure when authorized', (t) => {
+  const f = setup(t, {
+    ballotReplacement: 'BEFORE_CLOSE',
+    abstentionHandling: 'COUNT_IN_DENOMINATOR',
+    outstandingBallots: 'ALLOW_DOCUMENTED_CLOSE',
+  });
+  const [first, , closer] = f.officials;
+  const meeting = f.open();
+  const view = (actor) => f.store.get(f.workspace, actor, 'deliberations', meeting.p.proposalId).viewer;
+  assert.equal(view(first).allowAbstain, true);
+  const vote = meeting.vote(first, 'ABSTAIN');
+  assert.equal(view(first).canVote, true);
+  meeting.vote(first, 'YES', vote);
+  assert.equal(view(closer).canClose, true);
+  assert.equal(view(closer).requiresOutstandingReason, true);
+  assert.throws(() => meeting.close(2), { code: 'BALLOTS_OUTSTANDING' });
+  meeting.close(2, 'Time elapsed');
+  assert.equal(view(first).canVote, false);
+});
+
 test('a tied cut accepts only the authorized chair casting record and keeps it separate from ordinary ballots', (t) => {
   const f = setup(t),
     v = f.open(),
