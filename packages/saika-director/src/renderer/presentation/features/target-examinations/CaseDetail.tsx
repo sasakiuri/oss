@@ -91,7 +91,7 @@ export function CaseDetail({
           onSubmitCommand={commands.addEvidence}
         />
       )}
-      {form === 'entry' && (
+      {examination.status !== 'VOID' && form === 'entry' && (
         <EntryForm
           examination={examination}
           saving={saving}

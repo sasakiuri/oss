@@ -720,6 +720,20 @@ describe('RangeInterruptionsPanel', () => {
     expect(applyLaneCommand).toHaveBeenCalledTimes(2);
   });
 
+  it('closes the entry form when a lost reply reloads a void record', async () => {
+    appendEntry.mockResolvedValueOnce(fail('Reply lost'));
+    render(<RangeInterruptionsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+    listByScope.mockResolvedValue(ok([fixture({ status: 'VOID' })]));
+    fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'VOID' } });
+    fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Official' } });
+    fireEvent.change(screen.getByLabelText('Statement'), { target: { value: 'Duplicate' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Append action' }));
+    expect(await screen.findByText('Reply lost')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Record action' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Append action' })).toBeNull();
+  });
+
   it('shows failed end and audit entries as the response message and keeps the form open', async () => {
     appendEntry.mockResolvedValue(fail('The record is not open'));
     render(

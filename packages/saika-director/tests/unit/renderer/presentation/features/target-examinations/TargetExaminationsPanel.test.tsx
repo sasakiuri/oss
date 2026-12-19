@@ -208,6 +208,20 @@ describe('TargetExaminationsPanel', () => {
     expect(screen.getByLabelText('Statement / authorization')).toHaveValue('');
   });
 
+  it('closes the entry form when a lost reply reloads a void record', async () => {
+    appendEntry.mockResolvedValueOnce(fail('Reply lost'));
+    render(<TargetExaminationsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+    listByScope.mockResolvedValue(ok([caseFixture({ status: 'VOID', evidenceHoldActive: false })]));
+    fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'VOID' } });
+    fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Official' } });
+    fireEvent.change(screen.getByLabelText('Statement / authorization'), { target: { value: 'Duplicate' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Append action' }));
+    expect(await screen.findByText('Reply lost')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Record action' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Append action' })).toBeNull();
+  });
+
   it('retains an action draft when its command fails so the official can retry', async () => {
     appendEntry.mockResolvedValueOnce(fail('Unable to append action'));
     render(<TargetExaminationsPanel primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }} />);
