@@ -5,25 +5,15 @@ import type { ICompetitionInterruptionRepository } from '../domain/ICompetitionI
 import {
   LANE_INTERRUPTION_STATUSES,
   LaneInterruptionRecord,
-  type LaneInterruptionStatus,
+  type RestoredInterruption,
 } from '../domain/LaneInterruptionRecord';
 
-interface StoredInterruptionRecord {
-  competitionId: string;
-  interruptionId: string;
-  status: LaneInterruptionStatus;
+type StoredInterruptionRecord = Omit<RestoredInterruption, 'pausedAt' | 'capturedAt' | 'resumeAt' | 'updatedAt'> & {
   pausedAt: string;
   capturedAt: string;
-  capturedRemainingSeconds: number;
-  capturedTotalSeconds: number;
   resumeAt: string | null;
-  authorizedRemainingSeconds: number | null;
-  unlimitedSightingShots: boolean | null;
   updatedAt: string;
-  restartHold?: boolean;
-  remainingTimeVerified?: boolean;
-  clockContinuityLost?: boolean;
-}
+};
 
 export class LocalCompetitionInterruptionRepository implements ICompetitionInterruptionRepository {
   private static readonly STORAGE_PREFIX = 'competitionInterruption:';

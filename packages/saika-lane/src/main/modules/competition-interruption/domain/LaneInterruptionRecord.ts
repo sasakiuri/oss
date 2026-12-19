@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { requiredText, validTime } from '@/main/shared-infra/validation';
 
+import type { ResumeLaneCompetitionInput } from './ICompetitionInterruptionControl';
+
 export const LANE_INTERRUPTION_STATUSES = ['PAUSED', 'RESUME_PENDING', 'SIGHTING', 'RUNNING_MATCH'] as const;
 
 export type LaneInterruptionStatus = (typeof LANE_INTERRUPTION_STATUSES)[number];
@@ -22,65 +24,101 @@ export interface LaneInterruptionRecordProps {
   clockContinuityLost?: boolean;
 }
 
+export type RestoredInterruption = Omit<
+  LaneInterruptionRecordProps,
+  'resumeAt' | 'authorizedRemainingSeconds' | 'unlimitedSightingShots' | 'updatedAt'
+> & {
+  resumeAt: Date | null;
+  authorizedRemainingSeconds: number | null;
+  unlimitedSightingShots: boolean | null;
+  updatedAt: Date;
+};
+
 /** Durable, independent state for one Lane interruption command sequence. */
 export class LaneInterruptionRecord {
-  private constructor(
-    readonly competitionId: string,
-    readonly interruptionId: string,
-    readonly status: LaneInterruptionStatus,
-    readonly pausedAt: Date,
-    readonly capturedAt: Date,
-    readonly capturedRemainingSeconds: number,
-    readonly capturedTotalSeconds: number,
-    readonly resumeAt: Date | null,
-    readonly authorizedRemainingSeconds: number | null,
-    readonly unlimitedSightingShots: boolean | null,
-    readonly updatedAt: Date,
-    readonly restartHold: boolean,
-    readonly remainingTimeVerified: boolean,
-    readonly clockContinuityLost: boolean,
-  ) {
+  readonly competitionId: string;
+  readonly interruptionId: string;
+  readonly status: LaneInterruptionStatus;
+  readonly pausedAt: Date;
+  readonly capturedAt: Date;
+  readonly capturedRemainingSeconds: number;
+  readonly capturedTotalSeconds: number;
+  readonly resumeAt: Date | null;
+  readonly authorizedRemainingSeconds: number | null;
+  readonly unlimitedSightingShots: boolean | null;
+  readonly updatedAt: Date;
+  readonly restartHold: boolean;
+  readonly remainingTimeVerified: boolean;
+  readonly clockContinuityLost: boolean;
+
+  private constructor(props: LaneInterruptionRecordProps) {
+    validateStatus(props.status);
+    this.competitionId = requiredText(props.competitionId, 'competitionId');
+    this.interruptionId = requiredText(props.interruptionId, 'interruptionId');
+    this.status = props.status;
+    this.pausedAt = validTime(props.pausedAt, 'pausedAt');
+    this.capturedAt = validTime(props.capturedAt, 'capturedAt');
+    this.capturedRemainingSeconds = nonNegativeSeconds(props.capturedRemainingSeconds, 'capturedRemainingSeconds');
+    this.capturedTotalSeconds = nonNegativeSeconds(props.capturedTotalSeconds, 'capturedTotalSeconds');
+    this.resumeAt = props.resumeAt ? validTime(props.resumeAt, 'resumeAt') : null;
+    this.authorizedRemainingSeconds =
+      props.authorizedRemainingSeconds === undefined
+        ? null
+        : nonNegativeSeconds(props.authorizedRemainingSeconds, 'authorizedRemainingSeconds');
+    this.unlimitedSightingShots = props.unlimitedSightingShots ?? null;
+    this.updatedAt = validTime(props.updatedAt ?? new Date(), 'updatedAt');
+    this.restartHold = props.restartHold === true;
+    this.remainingTimeVerified = props.remainingTimeVerified ?? props.restartHold !== true;
+    this.clockContinuityLost = props.clockContinuityLost === true;
     Object.freeze(this);
   }
 
   static create(props: LaneInterruptionRecordProps): LaneInterruptionRecord {
-    validateStatus(props.status);
-    return new LaneInterruptionRecord(
-      requiredText(props.competitionId, 'competitionId'),
-      requiredText(props.interruptionId, 'interruptionId'),
-      props.status,
-      validTime(props.pausedAt, 'pausedAt'),
-      validTime(props.capturedAt, 'capturedAt'),
-      nonNegativeSeconds(props.capturedRemainingSeconds, 'capturedRemainingSeconds'),
-      nonNegativeSeconds(props.capturedTotalSeconds, 'capturedTotalSeconds'),
-      props.resumeAt ? validTime(props.resumeAt, 'resumeAt') : null,
-      props.authorizedRemainingSeconds === undefined
-        ? null
-        : nonNegativeSeconds(props.authorizedRemainingSeconds, 'authorizedRemainingSeconds'),
-      props.unlimitedSightingShots ?? null,
-      validTime(props.updatedAt ?? new Date(), 'updatedAt'),
-      props.restartHold === true,
-      props.remainingTimeVerified ?? props.restartHold !== true,
-      props.clockContinuityLost === true,
-    );
+    return new LaneInterruptionRecord(props);
   }
 
-  static reconstruct(props: {
-    competitionId: string;
-    interruptionId: string;
-    status: LaneInterruptionStatus;
-    pausedAt: Date;
-    capturedAt: Date;
-    capturedRemainingSeconds: number;
-    capturedTotalSeconds: number;
-    resumeAt: Date | null;
-    authorizedRemainingSeconds: number | null;
-    unlimitedSightingShots: boolean | null;
-    updatedAt: Date;
-    restartHold?: boolean;
-    remainingTimeVerified?: boolean;
-    clockContinuityLost?: boolean;
-  }): LaneInterruptionRecord {
+  /** The capture survives a grant. Restart holds and lost continuity apply only while paused. */
+  private capture() {
+    return {
+      competitionId: this.competitionId,
+      interruptionId: this.interruptionId,
+      pausedAt: this.pausedAt,
+      capturedAt: this.capturedAt,
+      capturedRemainingSeconds: this.capturedRemainingSeconds,
+      capturedTotalSeconds: this.capturedTotalSeconds,
+      remainingTimeVerified: this.remainingTimeVerified,
+    };
+  }
+
+  prepareResume(input: ResumeLaneCompetitionInput): LaneInterruptionRecord {
+    return LaneInterruptionRecord.create({
+      ...this.capture(),
+      status: 'RESUME_PENDING',
+      resumeAt: input.timerStartAt,
+      authorizedRemainingSeconds: input.authorizedRemainingSeconds,
+      unlimitedSightingShots: input.unlimitedSightingShots,
+    });
+  }
+
+  applyResume(): LaneInterruptionRecord {
+    return this.withGrant(this.unlimitedSightingShots ? 'SIGHTING' : 'RUNNING_MATCH');
+  }
+
+  resumeMatch(): LaneInterruptionRecord {
+    return this.withGrant('RUNNING_MATCH');
+  }
+
+  private withGrant(status: 'SIGHTING' | 'RUNNING_MATCH'): LaneInterruptionRecord {
+    return LaneInterruptionRecord.create({
+      ...this.capture(),
+      status,
+      resumeAt: this.resumeAt ?? undefined,
+      authorizedRemainingSeconds: this.authorizedRemainingSeconds ?? undefined,
+      unlimitedSightingShots: this.unlimitedSightingShots ?? undefined,
+    });
+  }
+
+  static reconstruct(props: RestoredInterruption): LaneInterruptionRecord {
     return LaneInterruptionRecord.create({
       ...props,
       resumeAt: props.resumeAt ?? undefined,

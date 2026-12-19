@@ -85,19 +85,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       throw new Error(`Cannot resume an interruption in status ${current.status}`);
     }
 
-    const pending = LaneInterruptionRecord.create({
-      competitionId: current.competitionId,
-      interruptionId: current.interruptionId,
-      status: 'RESUME_PENDING',
-      pausedAt: current.pausedAt,
-      capturedAt: current.capturedAt,
-      capturedRemainingSeconds: current.capturedRemainingSeconds,
-      capturedTotalSeconds: current.capturedTotalSeconds,
-      remainingTimeVerified: current.remainingTimeVerified,
-      resumeAt: input.timerStartAt,
-      authorizedRemainingSeconds: input.authorizedRemainingSeconds,
-      unlimitedSightingShots: input.unlimitedSightingShots,
-    });
+    const pending = current.prepareResume(input);
     this.repository.save(pending);
 
     let competition = await this.requireActiveCompetition(input.competitionId);
@@ -130,19 +118,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       throw new Error('The authorized Lane timer expired before the resume operation completed');
     }
 
-    const applied = LaneInterruptionRecord.create({
-      competitionId: pending.competitionId,
-      interruptionId: pending.interruptionId,
-      status: input.unlimitedSightingShots ? 'SIGHTING' : 'RUNNING_MATCH',
-      pausedAt: pending.pausedAt,
-      capturedAt: pending.capturedAt,
-      capturedRemainingSeconds: pending.capturedRemainingSeconds,
-      capturedTotalSeconds: pending.capturedTotalSeconds,
-      remainingTimeVerified: pending.remainingTimeVerified,
-      resumeAt: input.timerStartAt,
-      authorizedRemainingSeconds: input.authorizedRemainingSeconds,
-      unlimitedSightingShots: input.unlimitedSightingShots,
-    });
+    const applied = pending.applyResume();
     this.repository.save(applied);
     this.emit(applied);
     return applied;
@@ -154,19 +130,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     if (current.status === 'RUNNING_MATCH') return current;
     if (current.status !== 'SIGHTING') throw new Error('MATCH fire can only resume after authorized sighting shots');
 
-    const applied = LaneInterruptionRecord.create({
-      competitionId: current.competitionId,
-      interruptionId: current.interruptionId,
-      status: 'RUNNING_MATCH',
-      pausedAt: current.pausedAt,
-      capturedAt: current.capturedAt,
-      capturedRemainingSeconds: current.capturedRemainingSeconds,
-      capturedTotalSeconds: current.capturedTotalSeconds,
-      remainingTimeVerified: current.remainingTimeVerified,
-      resumeAt: current.resumeAt ?? undefined,
-      authorizedRemainingSeconds: current.authorizedRemainingSeconds ?? undefined,
-      unlimitedSightingShots: current.unlimitedSightingShots ?? undefined,
-    });
+    const applied = current.resumeMatch();
     const competition = await this.requireActiveCompetition(input.competitionId);
     this.repository.save(applied);
     await this.commandBus.execute(SwitchModeToken, {
