@@ -206,11 +206,7 @@ export function readWithdrawalStandings(
 ) {
   const issued = readIssuedPublication(db, identity, list.publicationId);
   const head = readNativePublicationHead(db, identity.workspaceId, list.publicationId);
-  if (requireCurrent)
-    check(
-      head?.head === list.publicationId && head.state === 'CURRENT',
-      'withdrawal requires current issued standings',
-    );
+  if (requireCurrent) check(head?.currentStatus === 'CURRENT', 'withdrawal requires current issued standings');
   check(
     issued.r.scope === list.scopeId &&
       issued.artifact.digest === list.documentDigest &&
