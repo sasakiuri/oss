@@ -23,7 +23,14 @@ test('Pandoc embeds diagram blocks in their Markdown context and preserves liter
   const source = 'digraph { a -> b }';
   const image = `diagrams/${createHash('sha256').update(source).digest('hex')}.png`;
   const example = ['````markdown', '```mermaid', 'flowchart LR', 'a --> b', '```', '````'].join('\n');
-  const markdown = [example, `> ~~~graphviz:example.dot\n> ${source}\n> ~~~`].join('\n\n');
+  const links = [
+    '[manual](./README.md)',
+    '[settings](../saika-vista/README.md#settings)',
+    '[sources][files]',
+    '[files]: ../saika-vista/src/',
+    '[external](https://example.test/guide)',
+  ];
+  const markdown = [...links, example, `> ~~~graphviz:example.dot\n> ${source}\n> ~~~`].join('\n\n');
   await writeFile(
     path.join(cwd, '.generated/documents.json'),
     JSON.stringify([{ href: '/', sourcePath: 'README.md', headings: [], markdown }]),
@@ -34,6 +41,7 @@ test('Pandoc embeds diagram blocks in their Markdown context and preserves liter
       ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('pandoc-book.ts', scripts))],
       {
         cwd,
+        env: { ...process.env, DOCS_SOURCE_REF: 'docs/regression' },
         stdio: 'pipe',
       },
     );
@@ -42,6 +50,11 @@ test('Pandoc embeds diagram blocks in their Markdown context and preserves liter
   await copyFile(new URL('../../public/icon-192.png', import.meta.url), path.join(output, image));
   generate();
   const book = await readFile(path.join(output, 'saika-manual.md'), 'utf8');
+  const repository = 'https://github.com/sasakiuri/oss';
+  assert.ok(book.includes('[manual](#chapter-0)'));
+  assert.ok(book.includes('[external](https://example.test/guide)'));
+  assert.ok(book.includes(`[settings](${repository}/blob/docs%2Fregression/packages/saika-vista/README.md#settings)`));
+  assert.ok(book.includes(`[files]: ${repository}/tree/docs%2Fregression/packages/saika-vista/src`));
   assert.ok(book.includes(example));
   assert.ok(book.includes(`> ![文書内の図](${image})`));
 });
