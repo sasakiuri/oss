@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 import { Button } from '../shared/common/Button';
-import { useVistaSettings } from './useVistaSettings';
+import { useVistaAccessKey, useVistaSettings } from './useVistaSettings';
 
 export function VistaSettingsPanel() {
+  const accessKey = useVistaAccessKey();
+  return <VistaSettings key={accessKey} />;
+}
+
+function VistaSettings() {
   const { settings, setSettings, busy, error, save } = useVistaSettings();
   const [reveal, setReveal] = useState(false);
   return (
