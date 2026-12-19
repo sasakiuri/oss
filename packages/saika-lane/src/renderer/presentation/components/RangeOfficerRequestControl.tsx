@@ -2,21 +2,24 @@
 import { BellRing, CheckCircle2 } from 'lucide-react';
 
 import type { RequestRangeOfficerInput } from '@/shared/ipc/contracts';
+import { mqttContract } from '@/shared/ipc/contracts/mqtt.contract';
 
 import { Button } from './common/Button';
 import { Modal } from './common/Modal';
 import type { IncidentReportDialogProps } from './IncidentReportDialogProps';
-import { StoredOnLaneNotice } from './IncidentSignalParts';
+import { IncidentMessage, StoredOnLaneNotice } from './IncidentSignalParts';
 import { useRangeOfficerRequestControl } from './useRangeOfficerRequestControl';
 
-const categories: Array<{ value: RequestRangeOfficerInput['category']; label: string }> = [
-  { value: 'ASSISTANCE', label: 'General assistance' },
-  { value: 'EQUIPMENT', label: 'Equipment' },
-  { value: 'TARGET', label: 'Target' },
-  { value: 'SCORING', label: 'Scoring' },
-  { value: 'SAFETY', label: 'Safety concern' },
-  { value: 'OTHER', label: 'Other' },
-];
+const categorySchema = mqttContract.procedures.requestRangeOfficer.input.shape.category;
+const categoryLabels: Record<RequestRangeOfficerInput['category'], string> = {
+  ASSISTANCE: 'General assistance',
+  EQUIPMENT: 'Equipment',
+  TARGET: 'Target',
+  SCORING: 'Scoring',
+  SAFETY: 'Safety concern',
+  OTHER: 'Other',
+};
+const categories = categorySchema.options.map((value) => ({ value, label: categoryLabels[value] }));
 
 export function RangeOfficerRequestControl({ isOpen, onClose, onActiveChange }: IncidentReportDialogProps) {
   const { category, setCategory, active, message, setMessage, mqttConnected, busy, error, request, clear } =
@@ -52,7 +55,7 @@ export function RangeOfficerRequestControl({ isOpen, onClose, onActiveChange }: 
             <select
               className="mt-1 w-full rounded border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
               value={category}
-              onChange={(event) => setCategory(event.target.value as RequestRangeOfficerInput['category'])}
+              onChange={(event) => setCategory(categorySchema.parse(event.target.value))}
             >
               {categories.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -61,15 +64,7 @@ export function RangeOfficerRequestControl({ isOpen, onClose, onActiveChange }: 
               ))}
             </select>
           </label>
-          <label className="block text-sm font-medium text-zinc-200">
-            Details (optional)
-            <textarea
-              className="mt-1 min-h-24 w-full rounded border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
-              maxLength={500}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-          </label>
+          <IncidentMessage label="Details (optional)" message={message} onChange={setMessage} />
           {category === 'SAFETY' && (
             <p className="rounded border border-red-500 bg-red-950/40 p-3 text-sm text-red-200">
               This button calls an official but does not issue a STOP. Follow the range emergency procedure for an

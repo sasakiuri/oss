@@ -5,7 +5,7 @@ import { CheckCircle2, TriangleAlert } from 'lucide-react';
 import { Button } from './common/Button';
 import { Modal } from './common/Modal';
 import type { IncidentReportDialogProps } from './IncidentReportDialogProps';
-import { IncidentSnapshot, StoredOnLaneNotice } from './IncidentSignalParts';
+import { IncidentSnapshot, IncidentMessage, StoredOnLaneNotice } from './IncidentSignalParts';
 import { useQualificationMalfunctionSignalControl } from './useQualificationMalfunctionSignalControl';
 
 export function QualificationMalfunctionSignalControl({ isOpen, onClose, onActiveChange }: IncidentReportDialogProps) {
@@ -46,15 +46,7 @@ export function QualificationMalfunctionSignalControl({ isOpen, onClose, onActiv
             Declaring a possible malfunction does not stop firing or the timer and is not an official classification or
             claim decision.
           </p>
-          <label className="block text-sm font-medium text-zinc-200">
-            Observation (optional)
-            <textarea
-              className="mt-1 min-h-24 w-full rounded border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
-              maxLength={500}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-          </label>
+          <IncidentMessage label="Observation (optional)" message={message} onChange={setMessage} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" disabled={busy} onClick={onClose}>
               Cancel

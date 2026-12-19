@@ -80,22 +80,25 @@ const ConnectMqttInputSchema = z.object({
   autoConnect: z.boolean().optional(),
 });
 
+export const INCIDENT_MESSAGE_LIMIT = 500;
+const IncidentMessageSchema = z.string().trim().max(INCIDENT_MESSAGE_LIMIT).optional();
+
 const RequestRangeOfficerInputSchema = z.object({
-  category: z.enum(['ASSISTANCE', 'EQUIPMENT', 'TARGET', 'SCORING', 'SAFETY', 'OTHER']),
-  message: z.string().trim().max(500).optional(),
+  category: RangeOfficerRequestPayloadSchema.shape.category.unwrap(),
+  message: IncidentMessageSchema,
 });
 
 const ClearRangeOfficerRequestInputSchema = z.object({ requestId: z.string().uuid() });
 
 const DeclareQualificationMalfunctionInputSchema = z.object({
-  message: z.string().trim().max(500).optional(),
+  message: IncidentMessageSchema,
 });
 
 const ClearQualificationMalfunctionSignalInputSchema = z.object({ signalId: z.string().uuid() });
 
 const DeclareEstComplaintInputSchema = z.object({
   issue: EstComplaintIssueSchema,
-  message: z.string().trim().max(500).optional(),
+  message: IncidentMessageSchema,
 });
 
 const ClearEstComplaintSignalInputSchema = z.object({ signalId: z.string().uuid() });
