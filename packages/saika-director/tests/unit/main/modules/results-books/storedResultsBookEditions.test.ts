@@ -8,6 +8,7 @@ import { MigrationRunner } from '@/main/infrastructure/database/migrations/Migra
 import { renderResultsBookHtml } from '@/main/modules/results-books/domain/renderResultsBookHtml';
 import { storedResultsBookEditionSchema } from '@/main/modules/results-books/domain/StoredResultsBookEdition';
 
+import certifiedIndividualResult from './certified-individual-result.json';
 import {
   appointCertifiers,
   CHAMPIONSHIP_ID,
@@ -174,6 +175,10 @@ describe('Stored Results Book editions', () => {
       fixture.database.close();
     }
   }
+
+  it('stores the event, participant, result and score read by the individual publication display', async () => {
+    expect(await currentShape()).toMatchObject(certifiedIndividualResult);
+  });
 
   it('exports and renders certified editions of every stored shape as before', async () => {
     const shapes: Record<string, unknown> = {
