@@ -503,11 +503,16 @@ current, approved and unheld list; the publication and declaration status, the b
 and the Results Book take its answer, and other modules ask `OfficialResultLists`
 instead of reading the journal. Each publication journal rule is one function that a
 command checks before it writes an entry and the replay checks on every stored entry.
+For an existing preliminary publication, `officialProtestHolds` lists the reasons to
+wait before publishing official results. The status view includes all the reasons.
+Journal commands and replay refuse the first one.
 Both result readers project a filed result with the steps in `ResultScoreProjection`:
 the Jury correction's shots, then the scoring decisions and a wider-scoped
 classification; each reader keeps its own ranking and revision. Every reader of a
 filed result takes its series from `qualificationSeriesLayout`, the series its
 definition declares (even series for older rows), or `finalSeriesLayout`.
+For decimal scores, the unit check also accepts a series total that is the exact
+sum of that series' filed shots, including floating-point rounding.
 A damaged item of the filed Qualification ranking evidence keeps its position.
 Readers use the score and series at that position, leaving the shot ID, decimal
 evidence and inner ten unknown. Re-filing the same immutable result retains the

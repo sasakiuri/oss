@@ -38,7 +38,7 @@ unverified. See the [Vista guide](../saika-vista/README.md) for display recovery
 - Record interruptions, malfunction claims, target examinations, recovery firing, and scoring decisions while preserving their evidence. Director stores each imported original and its custody record together.
 - Run Individual and Mixed Team Finals with recorded official confirmations, retirement decisions, shoot-offs, recovery, and timeout records.
 - Control 25m timed-target schedules and review shots outside the firing window. Original observations remain available for review.
-- Draw firing points, plan outdoor Elimination relays, approve Start Lists, and export assignments.
+- Draw firing points, plan outdoor Elimination relays, approve Start Lists, and export assignments. Paperless distribution requires Technical Delegate approval after content approval.
 - Verify individual and team results, process score protests and official publication, and record Final result declarations.
 - Produce Results Books in HTML, A4 PDF, or JSON; retain official appointments, record claims, certifications, and supporting evidence.
 - Restore retained competition and Lane state after reconnecting; receive range-officer requests and track athlete status.
