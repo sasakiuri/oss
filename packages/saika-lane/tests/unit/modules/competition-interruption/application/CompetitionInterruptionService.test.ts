@@ -201,6 +201,48 @@ describe('CompetitionInterruptionService', () => {
     },
   );
 
+  it.each(['read', 'switch', 'completed'] as const)(
+    'keeps match resumption retryable after failure unless the interruption ended (%s)',
+    async (failure) => {
+      const identity = { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID };
+      const competition = CompetitionState.create(COMPETITION_ID, 'session-1', BR60S.config)
+        .startStage()
+        .endStage()
+        .advanceToNextStage()
+        .startNextSeries();
+      vi.mocked(competitionRepository.findById).mockResolvedValue(competition);
+      await service.pause({ ...identity, pausedAt: new Date() });
+      const sighting = await service.resume({
+        ...identity,
+        timerStartAt: new Date(),
+        authorizedRemainingSeconds: 240,
+        unlimitedSightingShots: true,
+      });
+      vi.mocked(eventBus.emit).mockClear();
+      vi.mocked(commandBus.execute).mockClear();
+      const fault = new Error('mode unavailable');
+      if (failure === 'read') vi.mocked(sessions.findById).mockRejectedValueOnce(fault);
+      else
+        vi.mocked(commandBus.execute).mockImplementationOnce(async () => {
+          if (failure === 'completed') service.clear(COMPETITION_ID);
+          throw fault;
+        });
+      await expect(service.resumeMatch(identity)).rejects.toBe(fault);
+      expect(eventBus.emit).not.toHaveBeenCalled();
+      expect(service.get(COMPETITION_ID)).toEqual(failure === 'completed' ? null : sighting);
+      if (failure === 'completed') return;
+      vi.mocked(commandBus.execute).mockClear();
+      const applied = await service.resumeMatch(identity);
+      expect(applied.status).toBe('RUNNING_MATCH');
+      expect(await service.resumeMatch(identity)).toEqual(applied);
+      expect(eventBus.emit).toHaveBeenCalledOnce();
+      expect(commandBus.execute).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ mode: expect.objectContaining({ value: 'MATCH' }), preserveSeries: true }),
+      );
+    },
+  );
+
   it('persists RUNNING_MATCH before switching mode so a concurrent refresh reads the resumed mode', async () => {
     const competition = CompetitionState.create(COMPETITION_ID, 'session-1', BR60S.config)
       .startStage()

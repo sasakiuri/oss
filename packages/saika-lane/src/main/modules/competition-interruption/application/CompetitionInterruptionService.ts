@@ -132,12 +132,23 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
 
     const applied = current.resumeMatch();
     const competition = await this.requireActiveCompetition(input.competitionId);
+    // ModeSwitched subscribers refresh from this record before execute returns.
     this.repository.save(applied);
-    await this.commandBus.execute(SwitchModeToken, {
-      sessionId: competition.sessionId,
-      mode: await this.resumedMode(competition, applied),
-      preserveSeries: true,
-    });
+    try {
+      const mode = await this.resumedMode(competition, applied);
+      await this.commandBus.execute(SwitchModeToken, { sessionId: competition.sessionId, mode, preserveSeries: true });
+    } catch (error) {
+      // A completed series or a subsequent pause supersedes this transition.
+      const latest = this.repository.findByCompetitionId(input.competitionId);
+      if (
+        latest?.status === 'RUNNING_MATCH' &&
+        latest.interruptionId === applied.interruptionId &&
+        latest.updatedAt.getTime() === applied.updatedAt.getTime()
+      ) {
+        this.repository.save(current);
+      }
+      throw error;
+    }
     this.emit(applied);
     return applied;
   }
