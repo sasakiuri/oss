@@ -41,9 +41,7 @@ function setCompetitionState(overrides: Partial<{ competitionId: string | null; 
           scored: overrides.scored ?? false,
         }
       : {}),
-    athleteTargetControl: null,
-    athleteTargetControlLoaded: true,
-    athleteTargetControlPending: false,
+    targetControl: { status: 'loaded', value: null },
   });
 }
 
@@ -660,16 +658,19 @@ describe('confirmation context for athlete series changes', () => {
       await act(async () => {
         if (change === 'series') useCompetitionStore.setState({ seriesIndex: 2 });
         else if (change === 'unloaded')
-          useCompetitionStore.setState({ athleteTargetControl: null, athleteTargetControlLoaded: false });
+          useCompetitionStore.setState({ targetControl: { status: 'unavailable', retryCompetitionId: null } });
         else
           useCompetitionStore.setState({
-            athleteTargetControl: {
-              officialSighting: false,
-              sightingAllowed: true,
-              matchAllowed: true,
-              matchUnavailableReason: null,
-              selected: null,
-              effective: 'MATCH',
+            targetControl: {
+              status: 'loaded',
+              value: {
+                officialSighting: false,
+                sightingAllowed: true,
+                matchAllowed: true,
+                matchUnavailableReason: null,
+                selected: null,
+                effective: 'MATCH',
+              },
             },
           });
         await result.current.confirm();

@@ -15,15 +15,7 @@ export const SettingsTargetTab: React.FC = () => {
     useShallow(({ membership, hydrated, hydrationFailed }) => ({ membership, hydrated, hydrationFailed })),
   );
   const competition = useCompetitionStore(
-    useShallow(
-      ({ phase, interruption, athleteTargetControl, athleteTargetControlPending, athleteTargetControlLoaded }) => ({
-        phase,
-        interruption,
-        athleteTargetControl,
-        athleteTargetControlPending,
-        athleteTargetControlLoaded,
-      }),
-    ),
+    useShallow(({ phase, interruption, targetControl }) => ({ phase, interruption, targetControl })),
   );
   const permission = localProgressControls(membershipState, 'progress', competition);
   const reasonId = useId();

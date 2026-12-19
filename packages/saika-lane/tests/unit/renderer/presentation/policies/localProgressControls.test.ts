@@ -20,14 +20,16 @@ describe('interruption progress and athlete controls', () => {
       const competition = {
         phase: 'ACTIVE' as const,
         interruption: { status },
-        athleteTargetControlLoaded: true,
-        athleteTargetControl: {
-          officialSighting: false,
-          matchUnavailableReason: null,
-          sightingAllowed: true,
-          matchAllowed: true,
-          selected: null,
-          effective: 'MATCH' as const,
+        targetControl: {
+          status: 'loaded' as const,
+          value: {
+            officialSighting: false,
+            matchUnavailableReason: null,
+            sightingAllowed: true,
+            matchAllowed: true,
+            selected: null,
+            effective: 'MATCH' as const,
+          },
         },
       };
       expect(localProgressControls(membership, 'sighting', competition).allowed).toBe(true);
@@ -43,7 +45,7 @@ describe('interruption progress and athlete controls', () => {
       localProgressControls({ membership: null, hydrated: false, hydrationFailed: false }, 'progress', {
         phase: 'ACTIVE',
         interruption: { status: 'PAUSED' },
-        athleteTargetControl: null,
+        targetControl: { status: 'unavailable', retryCompetitionId: null },
       }),
     ).toMatchObject({ reason: 'Director membership is not yet available' });
   });
@@ -51,7 +53,11 @@ describe('interruption progress and athlete controls', () => {
     [{ membership: null, hydrated: false, hydrationFailed: true }, 'Director membership could not be loaded'],
     [{ membership: null, hydrated: true, hydrationFailed: false }, 'Director membership is not yet available'],
   ])('gives the membership reason during an interruption and without one', (membershipState, reason) => {
-    const interrupted = { phase: 'ACTIVE', interruption: { status: 'PAUSED' }, athleteTargetControl: null } as const;
+    const interrupted = {
+      phase: 'ACTIVE',
+      interruption: { status: 'PAUSED' },
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
+    } as const;
 
     expect(localProgressControls(membershipState, 'progress', interrupted)).toEqual({ allowed: false, reason });
     expect(localProgressControls(membershipState)).toEqual({ allowed: false, reason });
@@ -60,7 +66,7 @@ describe('interruption progress and athlete controls', () => {
     const interrupted = {
       phase: 'ACTIVE',
       interruption: { status: 'RESUME_PENDING' },
-      athleteTargetControl: null,
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
     } as const;
     const standalone = { membership: { competitionId: null, revision: 1 }, hydrated: true, hydrationFailed: false };
 
@@ -93,9 +99,7 @@ describe('progress buttons and commands', () => {
     competitionId: 'comp-1',
     scored: false,
     interruption: null,
-    athleteTargetControl: null,
-    athleteTargetControlPending: false,
-    athleteTargetControlLoaded: true,
+    targetControl: { status: 'loaded', value: null },
     ...overrides,
   });
   const noShots = { shotCount: 0, currentSeriesStartIndex: 0 };
@@ -132,7 +136,7 @@ describe('progress buttons and commands', () => {
   it('labels the athlete series Sighting / Match and follows the effective mode', () => {
     const buttons = localProgressButtons(
       joined,
-      competition({ phase: 'ACTIVE', athleteTargetControl: athleteControl }),
+      competition({ phase: 'ACTIVE', targetControl: { status: 'loaded', value: athleteControl } }),
     );
     expect(buttons.sighting).toMatchObject({ label: 'Sighting', enabled: true, active: true });
     expect(buttons.match).toMatchObject({
@@ -148,7 +152,10 @@ describe('progress buttons and commands', () => {
   });
 
   it('retries unavailable target controls from the disabled mode buttons', () => {
-    const unavailable = competition({ phase: 'ACTIVE', athleteTargetControlLoaded: false });
+    const unavailable = competition({
+      phase: 'ACTIVE',
+      targetControl: { status: 'unavailable', retryCompetitionId: null },
+    });
     const buttons = localProgressButtons(standalone, unavailable);
     expect([buttons.sighting.retriesWhileDisabled, buttons.sighting.enabled, buttons.sighting.active]).toEqual([
       true,
@@ -157,7 +164,12 @@ describe('progress buttons and commands', () => {
     ]);
     expect(localProgressCommand('match', standalone, unavailable, noShots)).toEqual({ kind: 'retryTargetControl' });
     expect(
-      localProgressCommand('match', standalone, { ...unavailable, athleteTargetControlPending: true }, noShots),
+      localProgressCommand(
+        'match',
+        standalone,
+        { ...unavailable, targetControl: { status: 'loading', retryCompetitionId: null } },
+        noShots,
+      ),
     ).toEqual({ kind: 'none' });
   });
 
@@ -173,7 +185,10 @@ describe('progress buttons and commands', () => {
   });
 
   it('selects the target mode in the athlete series, also while Director controls the progress', () => {
-    const athlete = competition({ phase: 'ACTIVE', athleteTargetControl: { ...athleteControl, matchAllowed: true } });
+    const athlete = competition({
+      phase: 'ACTIVE',
+      targetControl: { status: 'loaded', value: { ...athleteControl, matchAllowed: true } },
+    });
     expect(localProgressCommand('sighting', joined, athlete, shotInSeries)).toEqual({
       kind: 'selectTargetMode',
       mode: 'SIGHTING',
