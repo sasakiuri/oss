@@ -88,6 +88,10 @@ types, in `application/tokens.ts` and exports them from its `index.ts`; other mo
 composition and startup import them from there. Module `index.ts` files export no
 `infra/` classes; composition imports them by path.
 
+In Director, command and query tokens carry their bus kind at compile time.
+Both buses dispatch by name through `DispatchBus`. Each has its own registry
+and middleware chain.
+
 Director's `createApp` in `createContainer.ts` combines service factories. Each
 factory builds its services once; `createApp` passes the factory results to later
 factories and spreads them into the registry. Repositories and services used by
@@ -422,7 +426,11 @@ unlisted one, and imports of application or protocol code.
 Lane keeps reviewed software inventory originals in `saika-lane.db` by their
 SHA-256; electron-store, which rewrites its whole file on every change, holds only
 each profile's latest digest. Director stores evidence originals as content-addressed
-SQLite BLOBs alongside their custody records. Backup restoration verifies each original's size and
+SQLite BLOBs alongside their custody records. After file selection, Director checks
+the case again and stores the bytes and the custody record in one transaction.
+The examination repository supplies the evidence IDs, case IDs and recorded hashes
+that the file reader matches against each custody record.
+Backup restoration verifies each original's size and
 SHA-256 and rejects missing or corrupt originals before replacing the database.
 The migration from external files uses the same checks and retains source files.
 

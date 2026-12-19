@@ -285,7 +285,9 @@ Common additions touch a fixed set of places:
   grant and recovery runs, a Final run's step) are functions in the same kind of
   shared module (`src/shared/*Lifecycle.ts`, `finalOperationRules.ts`) that return
   main's refusal or a code, so both sides keep one rule. A ledger entity extends
-  `frozenRecord` with one fields type and is built by name. Link the case
+  `frozenRecord` with one fields type and is built by name. For a Qualification
+  malfunction, keep entry requirements and scoring roles in
+  `src/shared/qualificationMalfunctionEntries.ts`. Link the case
   to its competition or event with `CaseScopeLink`; a case that holds competition
   data adds a `CaseHoldCompetitionDataGuard` to the composite guard in
   `createCompetitionServices`. Lane commands follow the Director MQTT command item.
