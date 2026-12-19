@@ -16,19 +16,15 @@ export interface FinalOperationRun {
   readonly createdAt: string;
 }
 
-export type FinalOperationExecutionStatus = LaneCommandRecordStatus;
+type FinalOperationExecutionStatus = LaneCommandRecordStatus;
 export type FinalOperationBranch = 'MAIN' | 'SHOOT_OFF';
 
 /** The fields every Final run entry has. */
-export interface FinalOperationEntryFields {
+interface FinalOperationEntryFields {
   readonly id: string;
   readonly runId: string;
   readonly branch: FinalOperationBranch;
   readonly iteration: number;
-  readonly stepId: string | null;
-  readonly stepSnapshot: RuleCommandScriptStep | null;
-  readonly confirmationEntryId: string | null;
-  readonly executionStatus: FinalOperationExecutionStatus | null;
   readonly commandId: string | null;
   readonly eligibleLaneIds: readonly string[];
   readonly statement: string;
@@ -36,18 +32,40 @@ export interface FinalOperationEntryFields {
   readonly recordedAt: string;
 }
 
-/** A Final run entry; the shoot-off entries keep metadata of their own type. */
-export type FinalOperationEntry = FinalOperationEntryFields &
-  (
-    | { readonly entryType: 'SHOOT_OFF_STARTED'; readonly metadata: ShootOffStartedMetadata | null }
-    | { readonly entryType: 'SHOOT_OFF_ROUND_CLOSED'; readonly metadata: ShootOffRoundClosedMetadata | null }
-    | {
-        readonly entryType: 'STEP_CONFIRMED' | 'STEP_SKIPPED' | 'EXECUTION_RESULT' | 'ABORTED';
-        readonly metadata: null;
-      }
-  );
+interface NoExecution {
+  readonly confirmationEntryId: null;
+  readonly executionStatus: null;
+}
 
-export type FinalOperationEntryType = FinalOperationEntry['entryType'];
+interface StepFields {
+  readonly stepId: string;
+  readonly stepSnapshot: RuleCommandScriptStep;
+}
+
+export type FinalOperationStepFields = FinalOperationEntryFields & StepFields & NoExecution;
+
+/** The stored step and execution columns follow the checks on final_operation_entries. */
+export type FinalOperationEntry =
+  | (FinalOperationStepFields &
+      (
+        | { readonly entryType: 'SHOOT_OFF_STARTED'; readonly metadata: ShootOffStartedMetadata | null }
+        | { readonly entryType: 'SHOOT_OFF_ROUND_CLOSED'; readonly metadata: ShootOffRoundClosedMetadata | null }
+        | { readonly entryType: 'STEP_CONFIRMED' | 'STEP_SKIPPED'; readonly metadata: null }
+      ))
+  | (FinalOperationEntryFields &
+      StepFields & {
+        readonly entryType: 'EXECUTION_RESULT';
+        readonly confirmationEntryId: string;
+        readonly executionStatus: FinalOperationExecutionStatus;
+        readonly metadata: null;
+      })
+  | (FinalOperationEntryFields &
+      NoExecution & {
+        readonly entryType: 'ABORTED';
+        readonly stepId: null;
+        readonly stepSnapshot: null;
+        readonly metadata: null;
+      });
 
 export interface FinalOperationShootOffShot {
   readonly id: string;
