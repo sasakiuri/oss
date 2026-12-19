@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { startSolo } from '../src/solo.mjs';
+import { startSolo } from '../src/app/solo.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

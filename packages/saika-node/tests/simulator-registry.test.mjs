@@ -8,7 +8,11 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { enrollSharedSimulator, openSimulatorClaims, operateSimulatorRegistry } from '../src/simulator-registry.mjs';
+import {
+  enrollSharedSimulator,
+  openSimulatorClaims,
+  operateSimulatorRegistry,
+} from '../src/records/personal/simulator-registry.mjs';
 
 import { unpadded } from './support/signature-text.mjs';
 import { testDirectory, workDirectory } from './support/work-dir.mjs';
