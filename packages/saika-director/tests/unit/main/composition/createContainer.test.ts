@@ -178,6 +178,24 @@ describe('Director application composition', () => {
     await expect(registry.estBackupCaptureService.start(randomUUID(), 1000)).rejects.toThrow('existing event');
   });
 
+  it('keeps the displayed, printed and queried status consistent with each result list', async () => {
+    const { eventId } = await createEvent();
+    const status = registry.resultPublicationService.getStatus(eventId, 'QUALIFICATION');
+    const board = registry.resultBoardSnapshotService.getSnapshot(eventId, 'QUALIFICATION');
+    const print = registry.printableResultLists.read(eventId);
+    expect(status.status).toBe('DRAFT');
+    expect(board.state).toBe(status.status);
+    expect(board.snapshotRevision).toBe(status.currentSnapshotRevision);
+    expect(print.certification.status).toBe(status.status);
+    expect(print.certification.publicationCurrent).toBe(status.publicationCurrent);
+    const final = await createEvent('BR60S_FINAL');
+    const declaration = registry.finalResultDeclarationService.getStatus(final.eventId);
+    const finalBoard = registry.resultBoardSnapshotService.getSnapshot(final.eventId, 'FINAL');
+    expect(declaration.declaration).toBeNull();
+    expect(finalBoard.state).toBe('DRAFT');
+    expect(finalBoard.snapshotRevision).toBe(declaration.currentSnapshotRevision);
+  });
+
   it('uses current operator identity for publication signatures and denies unauthenticated writes', async () => {
     const { eventId } = await createEvent();
     expect(
