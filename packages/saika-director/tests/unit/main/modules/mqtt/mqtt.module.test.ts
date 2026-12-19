@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { ISSF_2026_AP60, ISSF_2026_AR60, ISSF_2026_P25 } from '@sasakiuri/saika-rules';
-import type { DirectorMqttCallbacks, MqttControlSnapshot } from '@/main/modules/mqtt/application/DirectorMqttTypes';
+import type { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';
+import type {
+  CommandExecutionResult,
+  DirectorMqttCallbacks,
+  MqttControlSnapshot,
+} from '@/main/modules/mqtt/application/DirectorMqttTypes';
 import type { FiringCommandBoundary, FiringWindowViolation } from '@/main/modules/mqtt/domain/IFiringWindowJournal';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,16 +52,16 @@ const {
   stopEmbeddedBroker: vi.fn().mockResolvedValue(undefined),
   setClockQualityPolicyDirector: vi.fn(),
   transportCommands: {
-    getFinalFiringContext: vi.fn(),
-    executeFinalFiring: vi.fn(),
-    transferReserveLane: vi.fn(),
-    retireFinalist: vi.fn(),
-    pauseLaneTimer: vi.fn(),
-    resumeLaneTimer: vi.fn(),
-    resumeLaneMatch: vi.fn(),
-    pauseRangeTimers: vi.fn(),
-    resumeRangeTimers: vi.fn(),
-    resumeRangeMatch: vi.fn(),
+    getFinalFiringContext: vi.fn<DirectorMqttService['getFinalFiringContext']>(),
+    executeFinalFiring: vi.fn<DirectorMqttService['executeFinalFiring']>(),
+    transferReserveLane: vi.fn<DirectorMqttService['transferReserveLane']>(),
+    retireFinalist: vi.fn<DirectorMqttService['retireFinalist']>(),
+    pauseLaneTimer: vi.fn<DirectorMqttService['pauseLaneTimer']>(),
+    resumeLaneTimer: vi.fn<DirectorMqttService['resumeLaneTimer']>(),
+    resumeLaneMatch: vi.fn<DirectorMqttService['resumeLaneMatch']>(),
+    pauseRangeTimers: vi.fn<DirectorMqttService['pauseRangeTimers']>(),
+    resumeRangeTimers: vi.fn<DirectorMqttService['resumeRangeTimers']>(),
+    resumeRangeMatch: vi.fn<DirectorMqttService['resumeRangeMatch']>(),
   },
   directorCallbacks: vi.fn<(callbacks: DirectorMqttCallbacks) => void>(),
 }));
@@ -65,6 +70,7 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
   DirectorMqttService: class {
     constructor(_options: unknown, callbacks: DirectorMqttCallbacks) {
       directorCallbacks(callbacks);
+      Object.assign(this, transportCommands);
     }
 
     connect = connectDirector;
@@ -83,16 +89,6 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
     getTimedTargetStartIssues = getTimedTargetStartIssues;
     setTimedTargetReadinessPolicy = vi.fn();
     setClockQualityPolicy = setClockQualityPolicyDirector;
-    getFinalFiringContext = transportCommands.getFinalFiringContext;
-    executeFinalFiring = transportCommands.executeFinalFiring;
-    transferReserveLane = transportCommands.transferReserveLane;
-    retireFinalist = transportCommands.retireFinalist;
-    pauseLaneTimer = transportCommands.pauseLaneTimer;
-    resumeLaneTimer = transportCommands.resumeLaneTimer;
-    resumeLaneMatch = transportCommands.resumeLaneMatch;
-    pauseRangeTimers = transportCommands.pauseRangeTimers;
-    resumeRangeTimers = transportCommands.resumeRangeTimers;
-    resumeRangeMatch = transportCommands.resumeRangeMatch;
     setTimingEvidencePolicy = vi.fn();
     getTimingEvidenceStartIssues = getTimingEvidenceStartIssues;
     startMatch = startMatchDirector;
@@ -423,6 +419,51 @@ const retirement = {
   afterShot: 12,
 };
 
+const firingEvidence = {
+  request: firing.request,
+  status: 'RUNNING' as const,
+  terminalReason: null,
+  captureIssues: [],
+  startedAt: '2026-09-03T00:01:00.000Z',
+  targetProfileId: null,
+  shots: [],
+};
+const snapshot = {
+  version: 1 as const,
+  request: {
+    id: EVENT_ID,
+    competitionId: COMPETITION_ID,
+    sourceLaneId: LANE_ID,
+    destinationLaneId: '88888888-8888-4888-8888-888888888888',
+    officialName: 'Jury A',
+    statement: 'Target failure',
+  },
+  sourceSafetyStopId: '99999999-9999-4999-8999-999999999999',
+  capturedAt: '2026-09-03T00:00:00.000Z',
+  summary: {
+    athleteId: firing.request.participantId,
+    athleteName: 'Pat',
+    matchShots: 3,
+    totalScoreX10: 310,
+    remainingSeconds: 120,
+    rulePackFingerprint: firing.request.rulePackFingerprint,
+  },
+  competitionJson: '{}',
+  sessionJson: '{}',
+  assignmentJson: '{}',
+  digest: transfer.transfer.digest,
+};
+function acknowledged<A extends CommandExecutionResult['action']>(action: A): CommandExecutionResult<A> {
+  return { commandId: EVENT_ID, action, success: true, lanes: [{ laneId: LANE_ID, status: 'done' }] };
+}
+const retired = acknowledged('retire-finalist');
+const paused = acknowledged('pause-timer');
+const resumed = acknowledged('resume-timer');
+const matching = acknowledged('resume-match');
+const rangePaused = { success: true, commands: [paused] };
+const rangeResumed = { success: true, commands: [resumed] };
+const rangeMatching = { success: true, commands: [matching] };
+
 describe('mqttModule broker transitions', () => {
   it('never routes unrelated tokens to the event or results handlers', async () => {
     const { executeCommand, executeQuery, publishResults, queryEvent } = registerModule('BR60S');
@@ -638,28 +679,28 @@ describe('mqttModule broker transitions', () => {
     const commands = [
       {
         execute: (send: CommandBus['execute']) => send(FinalFiringTransportToken, firing),
-        run: transportCommands.executeFinalFiring,
-        result: 'fired',
+        block: (barrier: Promise<void>) =>
+          transportCommands.executeFinalFiring.mockReturnValueOnce(barrier.then(() => firingEvidence)),
       },
       {
         execute: (send: CommandBus['execute']) => send(TransferReserveLaneToken, transfer),
-        run: transportCommands.transferReserveLane,
-        result: 'transferred',
+        block: (barrier: Promise<void>) =>
+          transportCommands.transferReserveLane.mockReturnValueOnce(barrier.then(() => snapshot)),
       },
       {
         execute: (send: CommandBus['execute']) => send(ResumeReserveLaneToken, resume),
-        run: transportCommands.resumeLaneTimer,
-        result: { success: true, lanes: [] },
+        block: (barrier: Promise<void>) =>
+          transportCommands.resumeLaneTimer.mockReturnValueOnce(barrier.then(() => resumed)),
       },
       {
         execute: (send: CommandBus['execute']) => send(ResumeReserveMatchToken, resume),
-        run: transportCommands.resumeLaneMatch,
-        result: { success: true, lanes: [] },
+        block: (barrier: Promise<void>) =>
+          transportCommands.resumeLaneMatch.mockReturnValueOnce(barrier.then(() => matching)),
       },
       {
         execute: (send: CommandBus['execute']) => send(RetireFinalistTransportToken, retirement),
-        run: transportCommands.retireFinalist,
-        result: 'retired',
+        block: (barrier: Promise<void>) =>
+          transportCommands.retireFinalist.mockReturnValueOnce(barrier.then(() => retired)),
       },
       {
         execute: (send: CommandBus['execute']) =>
@@ -669,8 +710,8 @@ describe('mqttModule broker transitions', () => {
             interruptionId: 'interruption-1',
             operation: 'PAUSE',
           }),
-        run: transportCommands.pauseLaneTimer,
-        result: 'paused',
+        block: (barrier: Promise<void>) =>
+          transportCommands.pauseLaneTimer.mockReturnValueOnce(barrier.then(() => paused)),
       },
       {
         execute: (send: CommandBus['execute']) =>
@@ -680,20 +721,17 @@ describe('mqttModule broker transitions', () => {
             interruptionId: 'interruption-1',
             operation: 'PAUSE',
           }),
-        run: transportCommands.pauseRangeTimers,
-        result: 'paused',
+        block: (barrier: Promise<void>) =>
+          transportCommands.pauseRangeTimers.mockReturnValueOnce(barrier.then(() => rangePaused)),
       },
     ];
-    for (const { execute, run, result } of commands) {
+    for (const { execute, block } of commands) {
       vi.clearAllMocks();
       let releaseCommand!: () => void;
       const commandBarrier = new Promise<void>((resolve) => {
         releaseCommand = resolve;
       });
-      run.mockImplementationOnce(async () => {
-        await commandBarrier;
-        return result;
-      });
+      const run = block(commandBarrier);
       const { handlers, executeCommand } = registerModule('BR60S');
       const commandRun = execute(executeCommand);
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
@@ -806,10 +844,19 @@ describe('mqttModule wiring', () => {
 
   it('serves Final retirement, Final firing and reserve transfer commands for other modules', async () => {
     const { executeCommand, executeQuery } = registerModule('BR60S');
-    const context = { laneId: LANE_ID };
+    const { sessionId, participantId, rulePackFingerprint, stageIndex, seriesIndex, recordedShots } = firing.request;
+    const context = {
+      sessionId,
+      participantId,
+      rulePackFingerprint,
+      stageIndex,
+      seriesIndex,
+      recordedShots,
+      seriesShotLimit: 5,
+    };
     transportCommands.getFinalFiringContext.mockReturnValue(context);
-    transportCommands.executeFinalFiring.mockResolvedValue('fired');
-    transportCommands.transferReserveLane.mockResolvedValue('transferred');
+    transportCommands.executeFinalFiring.mockResolvedValue(firingEvidence);
+    transportCommands.transferReserveLane.mockResolvedValue(snapshot);
     await expect(
       executeQuery(FinalFiringContextToken, { competitionId: COMPETITION_ID, laneId: LANE_ID }),
     ).resolves.toBe(context);
@@ -825,15 +872,15 @@ describe('mqttModule wiring', () => {
       'AR60_FINAL',
     );
     await expect(executeQuery(FinalCompetitionTypeToken, { competitionId: EVENT_ID })).resolves.toBeNull();
-    await expect(executeCommand(FinalFiringTransportToken, firing)).resolves.toBe('fired');
+    await expect(executeCommand(FinalFiringTransportToken, firing)).resolves.toBe(firingEvidence);
     expect(transportCommands.executeFinalFiring).toHaveBeenCalledWith(firing);
-    await expect(executeCommand(TransferReserveLaneToken, transfer)).resolves.toBe('transferred');
+    await expect(executeCommand(TransferReserveLaneToken, transfer)).resolves.toBe(snapshot);
     expect(transportCommands.transferReserveLane).toHaveBeenCalledWith(transfer);
-    transportCommands.retireFinalist.mockResolvedValueOnce('retired');
-    await expect(executeCommand(RetireFinalistTransportToken, retirement)).resolves.toBe('retired');
+    transportCommands.retireFinalist.mockResolvedValueOnce(retired);
+    await expect(executeCommand(RetireFinalistTransportToken, retirement)).resolves.toBe(retired);
     expect(transportCommands.retireFinalist).toHaveBeenCalledWith(retirement);
 
-    transportCommands.resumeLaneTimer.mockResolvedValueOnce({ success: true, lanes: [] });
+    transportCommands.resumeLaneTimer.mockResolvedValueOnce(resumed);
     await expect(executeCommand(ResumeReserveLaneToken, resume)).resolves.toBeUndefined();
     expect(transportCommands.resumeLaneTimer).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
@@ -843,16 +890,17 @@ describe('mqttModule wiring', () => {
       unlimitedSightingShots: true,
     });
     transportCommands.resumeLaneTimer.mockResolvedValueOnce({
+      ...resumed,
       success: false,
-      lanes: [{ error: { message: 'Lane busy' } }],
+      lanes: [{ laneId: LANE_ID, status: 'error', error: { code: 'REFUSED', message: 'Lane busy' } }],
     });
     await expect(executeCommand(ResumeReserveLaneToken, resume)).rejects.toThrow(new Error('Lane busy'));
-    transportCommands.resumeLaneTimer.mockResolvedValueOnce({ success: false, lanes: [] });
+    transportCommands.resumeLaneTimer.mockResolvedValueOnce({ ...resumed, success: false, lanes: [] });
     await expect(executeCommand(ResumeReserveLaneToken, resume)).rejects.toThrow(
       new Error('Lane resume was not acknowledged'),
     );
 
-    transportCommands.resumeLaneMatch.mockResolvedValueOnce({ success: true, lanes: [] });
+    transportCommands.resumeLaneMatch.mockResolvedValueOnce(matching);
     await expect(executeCommand(ResumeReserveMatchToken, resume)).resolves.toBeUndefined();
     expect(transportCommands.resumeLaneMatch).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
@@ -860,11 +908,12 @@ describe('mqttModule wiring', () => {
       interruptionId: 'transfer-1',
     });
     transportCommands.resumeLaneMatch.mockResolvedValueOnce({
+      ...matching,
       success: false,
-      lanes: [{ error: { message: 'No MATCH' } }],
+      lanes: [{ laneId: LANE_ID, status: 'error', error: { code: 'REFUSED', message: 'No MATCH' } }],
     });
     await expect(executeCommand(ResumeReserveMatchToken, resume)).rejects.toThrow(new Error('No MATCH'));
-    transportCommands.resumeLaneMatch.mockResolvedValueOnce({ success: false, lanes: [] });
+    transportCommands.resumeLaneMatch.mockResolvedValueOnce({ ...matching, success: false, lanes: [] });
     await expect(executeCommand(ResumeReserveMatchToken, resume)).rejects.toThrow(
       new Error('MATCH resume was not acknowledged'),
     );
@@ -875,27 +924,28 @@ describe('mqttModule wiring', () => {
     const lane = { competitionId: COMPETITION_ID, laneId: LANE_ID, interruptionId: 'interruption-1' };
     const range = { competitionId: COMPETITION_ID, laneIds: [LANE_ID], interruptionId: 'interruption-1' };
     const grant = { authorizedRemainingSeconds: 120, unlimitedSightingShots: true };
-    for (const name of Object.keys(transportCommands) as (keyof typeof transportCommands)[]) {
-      transportCommands[name].mockResolvedValue(name);
-    }
+    transportCommands.pauseLaneTimer.mockResolvedValueOnce(paused);
+    transportCommands.resumeLaneTimer.mockResolvedValueOnce(resumed);
+    transportCommands.resumeLaneMatch.mockResolvedValueOnce(matching);
+    transportCommands.pauseRangeTimers.mockResolvedValueOnce(rangePaused);
+    transportCommands.resumeRangeTimers.mockResolvedValueOnce(rangeResumed);
+    transportCommands.resumeRangeMatch.mockResolvedValueOnce(rangeMatching);
 
-    await expect(executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'PAUSE' })).resolves.toBe(
-      'pauseLaneTimer',
-    );
+    await expect(executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'PAUSE' })).resolves.toBe(paused);
     await expect(
       executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'RESUME', ...grant }),
-    ).resolves.toBe('resumeLaneTimer');
+    ).resolves.toBe(resumed);
     await expect(executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'MATCH_RESUME' })).resolves.toBe(
-      'resumeLaneMatch',
+      matching,
     );
     await expect(executeCommand(RangeInterruptionCommandToken, { ...range, operation: 'PAUSE' })).resolves.toBe(
-      'pauseRangeTimers',
+      rangePaused,
     );
     await expect(
       executeCommand(RangeInterruptionCommandToken, { ...range, operation: 'RESUME', ...grant }),
-    ).resolves.toBe('resumeRangeTimers');
+    ).resolves.toBe(rangeResumed);
     await expect(executeCommand(RangeInterruptionCommandToken, { ...range, operation: 'MATCH_RESUME' })).resolves.toBe(
-      'resumeRangeMatch',
+      rangeMatching,
     );
     expect(transportCommands.pauseLaneTimer).toHaveBeenCalledWith(lane);
     expect(transportCommands.resumeLaneTimer).toHaveBeenCalledWith({ ...lane, ...grant });
