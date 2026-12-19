@@ -212,6 +212,11 @@ export class BroadcastCommandHandler {
    * Processes a command
    */
   private handleCommand(parsed: BroadcastTopic, payload: Buffer): Promise<void> {
+    // Sending the executing acknowledgement yields before the start handler runs.
+    const generation = this.subscriptionGeneration;
+    const assertStillJoined = () => {
+      if (generation !== this.subscriptionGeneration) throw ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION');
+    };
     return this.deps.processor.handle({
       logContext: 'BroadcastCommandHandler',
       action: parsed.action,
@@ -228,7 +233,7 @@ export class BroadcastCommandHandler {
         action === 'advance-series'
           ? this.deps.progression.continuesInterruptedStage(parsed.competitionId, command, interruption)
           : Promise.resolve(false),
-      execute: (...received) => this.executeAction(received, parsed.competitionId),
+      execute: (...received) => this.executeAction(received, parsed.competitionId, assertStillJoined),
     });
   }
 
@@ -274,9 +279,14 @@ export class BroadcastCommandHandler {
   /**
    * Executes an action
    */
-  private async executeAction([action, command]: ReceivedBroadcastCommand, competitionId: string): Promise<void> {
+  private async executeAction(
+    [action, command]: ReceivedBroadcastCommand,
+    competitionId: string,
+    assertStillJoined: () => void,
+  ): Promise<void> {
     const { progression, shootOff, timedTarget } = this.deps;
-    const waitUntil: WaitForDirectorStart = (startAt) => this.waitUntil(startAt);
+    if ('timerStartAt' in command) assertStillJoined();
+    const waitUntil: WaitForDirectorStart = (startAt) => this.waitUntil(startAt, assertStillJoined);
     switch (action) {
       case 'start-sighting':
         await progression.startSighting(competitionId, command, waitUntil);
@@ -326,11 +336,8 @@ export class BroadcastCommandHandler {
    * Waits for a Director start time; rejects if the Lane leaves the competition or disconnects first. The returned
    * check rejects the same way later, for callers that yield again before they change the competition.
    */
-  private async waitUntil(absoluteTime: string): Promise<() => void> {
-    const generation = this.subscriptionGeneration;
-    const assertStillJoined = () => {
-      if (generation !== this.subscriptionGeneration) throw ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION');
-    };
+  private async waitUntil(absoluteTime: string, assertStillJoined: () => void): Promise<() => void> {
+    assertStillJoined();
     const delayMs = new Date(absoluteTime).getTime() - Date.now();
     if (delayMs > 0) {
       await new Promise<void>((resolve, reject) => {

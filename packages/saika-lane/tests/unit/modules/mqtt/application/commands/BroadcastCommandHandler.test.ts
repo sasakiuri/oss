@@ -837,6 +837,23 @@ describe('BroadcastCommandHandler', () => {
       },
     );
 
+    it.each(actions)('cancels %s if the Lane rejoins while the executing ACK is pending', async (action) => {
+      let release!: () => void;
+      const sent = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(mqttClient.publish).mockImplementationOnce(() => sent);
+      await receiveWaitingStart(action);
+      expect(mqttClient.publish).toHaveBeenCalledTimes(1);
+      await handler.unsubscribeFromCompetition();
+      await handler.subscribeToCompetition(COMPETITION_ID);
+      release();
+      await vi.advanceTimersByTimeAsync(5000);
+      expectNothingStarted();
+      expect(vi.getTimerCount()).toBe(0);
+      expectCancelledAcknowledgements();
+    });
+
     it('does not run a pending start of the previous competition after joining again', async () => {
       await receiveWaitingStart('start-sighting');
 
