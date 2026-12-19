@@ -41,6 +41,16 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
       .all(championshipId) as ParticipantEntryRecord[];
   }
 
+  participantEntriesById(ids: readonly string[]) {
+    const rows = this.db
+      .prepare(
+        `SELECT id,player_name AS playerName,family_name AS familyName,start_number AS startNumber,
+        issf_id AS issfId,nation_code AS nationCode,entry_status AS entryStatus
+        FROM participants WHERE id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(ids)) as (ParticipantEntryRecord & { id: string; entryStatus: string })[];
+    return new Map(rows.map((row) => [row.id, row]));
+  }
   participant(participantId: string): ParticipantRecord | undefined {
     return this.db
       .prepare(

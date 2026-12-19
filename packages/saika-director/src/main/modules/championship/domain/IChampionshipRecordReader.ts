@@ -77,6 +77,7 @@ export interface IChampionshipRecordReader {
   event(eventId: string): EventRecord | undefined;
   /** The official entries of the championship's participants by event sort order, then their own order and ID. */
   participantEntries(championshipId: string): ParticipantEntryRecord[];
+  participantEntriesById(ids: readonly string[]): ReadonlyMap<string, ParticipantEntryRecord & { entryStatus: string }>;
   participant(participantId: string): ParticipantRecord | undefined;
   eventLabels(eventId: string): EventLabels | undefined;
   eventReference(eventId: string): EventReferenceRecord | undefined;

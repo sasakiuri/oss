@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IResultsBookResultSnapshotSource, ResultsBookProjectedResult } from '@/main/modules/results-books';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { ResultsBookSource } from '@/main/modules/results-books';
-import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
@@ -77,7 +77,7 @@ function resultsBookSource(db: Database.Database) {
   return new ResultsBookSource(
     new SqliteChampionshipRecordReader(db),
     new SqliteStartListScheduleReader(db),
-    new SqliteEventResultRows(db),
+    createResultStorage(db).eventResultRows,
     snapshots,
     [],
   );
@@ -159,7 +159,7 @@ describe('Results Book source', () => {
   it('reads each result scope once per edition across claims and Team candidates, including unavailable projections', () => {
     const db = championshipDatabase();
     const championships = new SqliteChampionshipRecordReader(db);
-    const rows = new SqliteEventResultRows(db);
+    const rows = createResultStorage(db).eventResultRows;
     const load = vi.fn(snapshots.load);
     const source = new ResultsBookSource(championships, new SqliteStartListScheduleReader(db), rows, { load }, [
       { eligibleRecordResults: () => [] },

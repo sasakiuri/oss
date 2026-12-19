@@ -17,6 +17,7 @@ export class SqliteResultCompetitionScope {
       sessionsByLane(competitionId: string): ReadonlyMap<string, string | null>;
     },
     private readonly assignments: { sharedParticipantIds(eventId: string): ReadonlySet<string> },
+    private readonly finals: readonly { competitionIdsForEvent(eventId: string): readonly string[] }[],
   ) {}
 
   qualificationSourceSessions(competitionId: string): ReadonlyMap<string, ReadonlyMap<string, string | null>> {
@@ -83,15 +84,14 @@ export class SqliteResultCompetitionScope {
   }
 
   competitionIds(eventId: string, resultScope: ResultScope): string[] {
-    const query =
-      resultScope === 'QUALIFICATION'
-        ? `SELECT DISTINCT source_competition_id AS competition_id FROM results
+    if (resultScope === 'FINAL') {
+      const ids = this.finals.flatMap((source) => source.competitionIdsForEvent(eventId));
+      // Match the BINARY ordering and duplicate elimination of a SQLite UNION.
+      return [...new Set(ids)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    }
+    const query = `SELECT source_competition_id AS competition_id FROM results
            WHERE event_id = @eventId AND source_competition_id IS NOT NULL
-           UNION SELECT competition_id FROM archived_result_holds WHERE event_id = @eventId`
-        : `SELECT competition_id FROM final_operation_runs WHERE event_id = @eventId
-           UNION SELECT competition_id FROM final_control_decisions WHERE event_id = @eventId
-           UNION SELECT competition_id FROM mixed_team_final_decisions WHERE event_id = @eventId
-           UNION SELECT source_competition_id AS competition_id FROM mixed_team_final_results WHERE event_id = @eventId`;
+           UNION SELECT competition_id FROM archived_result_holds WHERE event_id = @eventId`;
     const rows = this.db.prepare(query).all({ eventId }) as { competition_id: string }[];
     return rows.map((row) => row.competition_id);
   }

@@ -36,6 +36,13 @@ type EntryRow = {
 
 export class SqliteMixedTeamFinalControlRepository implements IMixedTeamFinalControlRepository {
   constructor(private readonly db: Database.Database) {}
+  competitionIdsForEvent(eventId: string): string[] {
+    const rows = this.db
+      .prepare('SELECT DISTINCT competition_id AS id FROM mixed_team_final_decisions WHERE event_id=?')
+      .all(eventId) as { id: string }[];
+    return rows.map((row) => row.id);
+  }
+
   appendDecision(
     decision: Omit<MixedTeamFinalDecisionDto, 'voided' | 'commandCompleted' | 'latestLaneStatuses' | 'commandAttempts'>,
   ): void {

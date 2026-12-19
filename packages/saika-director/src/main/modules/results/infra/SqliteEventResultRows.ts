@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
+import type { IChampionshipRecordReader } from '@/main/modules/championship';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
 import type { EventResultLink, EventResultSubject, IEventResultRows } from '../domain/IEventResultRows';
 
 export class SqliteEventResultRows implements IEventResultRows {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly participants: Pick<IChampionshipRecordReader, 'participantEntriesById'>,
+    private readonly teams: {
+      hasResults(eventId: string): boolean;
+      subjectsForEvent(
+        eventId: string,
+      ): readonly { id: string; teamId: string; teamName: string; nationCode: string | null; remarks: string }[];
+    },
+  ) {}
 
   scopes(eventId: string): ResultScope[] {
     const scopes: ResultScope[] = [];
     if (this.hasRows('results', eventId)) scopes.push('QUALIFICATION');
-    if (this.hasRows('final_results', eventId) || this.hasRows('mixed_team_final_results', eventId)) {
+    if (this.hasRows('final_results', eventId) || this.teams.hasResults(eventId)) {
       scopes.push('FINAL');
     }
     return scopes;
@@ -43,33 +53,50 @@ export class SqliteEventResultRows implements IEventResultRows {
   subjects(eventId: string, scope: ResultScope): EventResultSubject[] {
     const individualTable = scope === 'FINAL' ? 'final_results' : 'results';
     const individualRemarks = scope === 'FINAL' ? 'r.remarks' : "''";
-    const rows = this.db
+    const filed = this.db
       .prepare(
-        `SELECT r.id AS resultId, r.participant_id AS subjectId, 'INDIVIDUAL' AS subjectKind,
-                p.player_name AS officialName, p.family_name AS officialFamilyName,
-                p.start_number AS startNumber, p.issf_id AS issfId, p.nation_code AS nationCode,
-                p.entry_status AS entryStatus, ${individualRemarks} AS remarks
-         FROM ${individualTable} r JOIN participants p ON p.id = r.participant_id
-         WHERE r.event_id = ?`,
+        `SELECT r.id AS resultId,r.participant_id AS subjectId,${individualRemarks} AS remarks
+ FROM ${individualTable} r WHERE r.event_id=?`,
       )
-      .all(eventId) as EventResultSubject[];
+      .all(eventId) as { resultId: string; subjectId: string; remarks: string }[];
+    const entries = this.participants.participantEntriesById(filed.map((row) => row.subjectId));
+    const rows: EventResultSubject[] = [];
+    for (const row of filed) {
+      const participant = entries.get(row.subjectId);
+      if (!participant) continue;
+      rows.push({
+        resultId: row.resultId,
+        subjectId: row.subjectId,
+        subjectKind: 'INDIVIDUAL',
+        officialName: participant.playerName,
+        officialFamilyName: participant.familyName,
+        startNumber: participant.startNumber,
+        issfId: participant.issfId,
+        nationCode: participant.nationCode,
+        entryStatus: participant.entryStatus,
+        remarks: row.remarks,
+      });
+    }
     if (scope === 'FINAL') {
-      rows.push(
-        ...(this.db
-          .prepare(
-            `SELECT r.id AS resultId, r.team_id AS subjectId, 'MIXED_TEAM' AS subjectKind,
-                    r.team_name AS officialName, NULL AS officialFamilyName,
-                    NULL AS startNumber, NULL AS issfId, r.nation_code AS nationCode,
-                    'COMPETING' AS entryStatus, r.remarks
-             FROM mixed_team_final_results r WHERE r.event_id = ?`,
-          )
-          .all(eventId) as EventResultSubject[]),
-      );
+      for (const team of this.teams.subjectsForEvent(eventId)) {
+        rows.push({
+          resultId: team.id,
+          subjectId: team.teamId,
+          subjectKind: 'MIXED_TEAM',
+          officialName: team.teamName,
+          officialFamilyName: null,
+          startNumber: null,
+          issfId: null,
+          nationCode: team.nationCode,
+          entryStatus: 'COMPETING',
+          remarks: team.remarks,
+        });
+      }
     }
     return rows;
   }
 
-  private hasRows(table: 'results' | 'final_results' | 'mixed_team_final_results', eventId: string): boolean {
+  private hasRows(table: 'results' | 'final_results', eventId: string): boolean {
     return Boolean(this.db.prepare(`SELECT 1 FROM ${table} WHERE event_id = ? LIMIT 1`).get(eventId));
   }
 }

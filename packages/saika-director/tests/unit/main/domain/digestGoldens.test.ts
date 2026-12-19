@@ -63,7 +63,7 @@ import {
   QualificationTeamRecordCandidateSource,
   ResultsBookSource,
 } from '@/main/modules/results-books';
-import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
 import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/SqliteSquaddingRepository';
@@ -811,7 +811,7 @@ describe('results books', () => {
     const source = new ResultsBookSource(
       new SqliteChampionshipRecordReader(database),
       new SqliteStartListScheduleReader(database),
-      new SqliteEventResultRows(database),
+      createResultStorage(database).eventResultRows,
       snapshots,
       [],
     );
