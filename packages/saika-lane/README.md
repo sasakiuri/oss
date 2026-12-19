@@ -60,6 +60,8 @@ renderer. Target device definitions live in `src/shared/target/targetDevices.ts`
 such as the error catalog, the storage port and the field validators live in
 `src/main/shared-infra/`, and dependency-cruiser limits what renderer and
 preload code may import from `src/shared/`.
+The renderer restores the saved shot history at startup. Session events refresh
+the history for a new session, a nullified extra shot or a recovery adjudication.
 See the [architecture guide](../../ARCHITECTURE.md) for composition, serial data
 flow, message validation and persistence requirements.
 

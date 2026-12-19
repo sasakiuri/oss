@@ -210,6 +210,8 @@ Director は `probe-clock` の往復から時計差と不確かさを検査し�
 
 ## 切断・再接続とデータの保持
 
+接続状態の照会中に新しい状態の通知が届いた場合は、通知の内容を表示します。先に始めた照会が後から失敗しても、表示中の接続状態やエラーは変わりません。
+
 MQTT の Auto Connect は enabled と autoConnect の両方が有効で、メイン側の競技復元が READY になってから開始します。同じ入力の手動 Connect は接続中の処理を共有します。接続先・別名・自動接続設定が異なる手動操作は、先の試行が終わるのを待ち、自分の入力で接続します。初回再送の失敗は MQTT 設定に表示し、手動 Connect で再試行できます。復元エラー時は自動接続しません。復旧画面から手動接続し、Director の leave-competition で参加状態を解除できます。ERROR 中の finish-competition は拒否します。
 
 再起動した参加 Lane の通常時計は次シリーズを開始できる待機フェーズも含めて PAUSED にします。最終シリーズ完了後は Lane が作った再起動停止だけを解除し、新しい停止案件を作らず Director の満了・終了を待ちます。新しい Director 案件の pause-timer で Lane の再起動停止を採用し、保存した残り時間を応答します。採用前の resume-timer / resume-match は拒否します。既存の PAUSED / RESUME_PENDING 案件は同じ ID で継続します。同一ステージの再開後 advance-series は時計を引き継ぎます。PAUSED は着弾の隔離を意味せず、安全停止だけが独立に隔離します。
