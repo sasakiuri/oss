@@ -435,6 +435,25 @@ describe('IrregularShotCasesPanel workspace', () => {
     expect(within(card).getByRole('button', { name: 'Link' })).toBeDisabled();
   });
 
+  it('keeps a newly opened case when an older refresh finishes last', async () => {
+    renderWorkspace();
+    await caseCard();
+    const pending = deferred<ReturnType<typeof ok<IrregularShotCaseDto[]>>>();
+    list.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    create.mockResolvedValueOnce(
+      ok({ ...irregularCase('OPEN'), id: 'abababab-abab-4bab-8bab-abababababab', summary: 'New shot review' }),
+    );
+    const section = fillCreateForm();
+    fireEvent.click(within(section).getByLabelText('FP 3'));
+    fireEvent.change(within(section).getByLabelText('ISSF rule reference'), { target: { value: 'ISSF 6.11.6' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Open case and hold official publication' }));
+    expect(await screen.findByText('New shot review')).toBeInTheDocument();
+    await act(async () => pending.resolve(ok([timelineCase()])));
+    expect(screen.getByText('New shot review')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
+
   it('keeps a draft in its own case card, also through a refresh', async () => {
     const second = { ...irregularCase('OPEN'), id: 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd', summary: 'Second case' };
     list.mockResolvedValue(ok([timelineCase(), second]));

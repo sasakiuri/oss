@@ -78,7 +78,7 @@ export function useIrregularShotCases({
   const records = query.data ?? noRecords;
 
   const updateCases = (update: (cases: readonly IrregularShotCaseDto[]) => readonly IrregularShotCaseDto[]) =>
-    query.set((current) => {
+    query.setNewest((current) => {
       const data = current ?? noRecords;
       return { ...data, cases: update(data.cases) };
     });
