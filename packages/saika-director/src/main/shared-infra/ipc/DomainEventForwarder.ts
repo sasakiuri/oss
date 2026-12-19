@@ -1,18 +1,16 @@
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
-import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
-import type { EventForwardingRule, SendRendererEvent, TransformerForwardingRule } from './EventForwardingRule';
+import type { EventName } from '@/main/shared-infra/events/EventBus';
+import type {
+  EventForwardingRule,
+  SendRendererEvent,
+  TransformerForwardingRule,
+  RendererEventName,
+} from './EventForwardingRule';
 import { rendererEventSender } from './rendererEvents';
 import { Logger } from '@/shared/logging';
 
 const logger = Logger.create('DomainEventForwarder');
-
-/**
- * Checks whether a rule is a TransformerForwardingRule.
- */
-function isTransformerRule(rule: EventForwardingRule | TransformerForwardingRule): rule is TransformerForwardingRule {
-  return 'transformer' in rule;
-}
 
 /**
  * Data-driven domain event forwarding.
@@ -42,19 +40,14 @@ export class DomainEventForwarder {
     for (const rule of this.rules) this.unsubscribers.push(this.subscribe(rule, send));
   }
 
-  /** The bus delivers only events of the subscribed type, which is the type the rule's functions accept. */
-  private subscribe(rule: EventForwardingRule | TransformerForwardingRule, send: SendRendererEvent): () => void {
-    if (isTransformerRule(rule)) {
-      // Custom forwarding such as diff calculation.
-      const forward = rule.transformer.forward.bind(rule.transformer) as (
-        event: AnyDomainEvent,
-        send: SendRendererEvent,
-      ) => void;
-      return this.eventBus.on(rule.eventType, (event) => forward(event, send));
+  private subscribe<N extends EventName, K extends RendererEventName>(
+    rule: EventForwardingRule<N, K> | TransformerForwardingRule<N>,
+    send: SendRendererEvent,
+  ): () => void {
+    if ('transformer' in rule) {
+      return this.eventBus.on(rule.eventType, (event) => rule.transformer.forward(event, send));
     }
-    // Simple payload extraction and broadcast.
-    const extractPayload = rule.extractPayload.bind(rule) as (event: AnyDomainEvent) => never;
-    return this.eventBus.on(rule.eventType, (event) => send(rule.event, extractPayload(event)));
+    return this.eventBus.on(rule.eventType, (event) => send(rule.event, rule.extractPayload(event)));
   }
 
   stop(): void {
@@ -64,7 +57,7 @@ export class DomainEventForwarder {
 
     // Run optional transformer cleanup.
     for (const rule of this.rules) {
-      if (isTransformerRule(rule)) rule.transformer.cleanup?.();
+      if ('transformer' in rule) rule.transformer.cleanup?.();
     }
   }
 }
