@@ -24,6 +24,7 @@ const validNonce = (s) => /^[A-Za-z0-9_-]{43}$/.test(s) && Buffer.from(s, 'base6
 const holds = new Set(['STORE_REGRESSION', 'CONTENT_CONFLICT', 'UNRECOVERABLE_RANGE']);
 
 export class VenueExchange {
+  /** @param {import('./store.mjs').VenueStore} store */
   constructor(store, publish, now = Date.now) {
     this.store = store;
     this.config = store.config;
@@ -91,6 +92,11 @@ export class VenueExchange {
     return streamId(this.config.workspaceId, this.config.meetId, identity.id);
   }
 
+  /**
+   * @template {import('./wire.mjs').Kind} K
+   * @param {K} kind
+   * @param {import('./wire.mjs').Body<K>} body
+   */
   send(peer, kind, body) {
     return this.publish(encodeFrame(this.config, peer, kind, body));
   }
@@ -314,6 +320,7 @@ export class VenueExchange {
     this.send(peer, 'reject', { type: 'SyncReject', requestId, code, reason: code });
   }
 
+  /** @param {import('./wire.mjs').Body<'hello'>} body */
   hello(peer, current, body) {
     const self = this.config.self;
     if (
@@ -346,6 +353,7 @@ export class VenueExchange {
       return;
     }
     // A new hello can supersede an active session only after fresh proof of control of the sender key.
+    /** @type {import('./wire.mjs').Body<'challenge'>} */
     const challenge = {
       type: 'SyncChallenge',
       requestId: body.requestId,
@@ -363,6 +371,7 @@ export class VenueExchange {
     this.send(peer, 'challenge', challenge);
   }
 
+  /** @param {import('./wire.mjs').Body<'proof'>} body */
   proof(peer, current, body) {
     if (!current) return;
     const state = current.pending?.hello.requestId === body.requestId ? current.pending : current;
@@ -399,6 +408,7 @@ export class VenueExchange {
     this.send(peer, 'accept', state.accept);
   }
 
+  /** @param {import('./wire.mjs').Body<'receipt'>} body */
   receipt(peer, state, body, bytes) {
     const a = state?.accept,
       self = this.config.self;

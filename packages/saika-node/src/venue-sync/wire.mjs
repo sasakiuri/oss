@@ -10,6 +10,11 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 import { decodeSignature, encodeSignature, verifySignature } from '../records/evidence/signed-statement.mjs';
 import { validateRecord } from '../wire.mjs';
 
+/**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').VenueSyncEnvelope['kind']} Kind
+ * @typedef {import('@sasakiuri/saika-protocol/v3').WireRecords} WireRecords
+ */
+/** @satisfies {Record<Kind,keyof WireRecords>} */
 const bodyTypes = {
   hello: 'SyncHello',
   challenge: 'SyncChallenge',
@@ -20,6 +25,12 @@ const bodyTypes = {
   receipt: 'Receipt',
   reject: 'SyncReject',
 };
+/**
+ * @template {Kind} K
+ * @typedef {WireRecords[typeof bodyTypes[K]]} Body
+ */
+/** @typedef {{ [K in Kind]: {peer:any,kind:K,body:Body<K>} }[Kind]} VenueFrame */
+/** @typedef {Extract<VenueFrame,{kind:'record'}> & {bytes:Uint8Array}} RecordFrame */
 export const windowLimit = 64;
 export const capabilityDigest = digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit });
 export const simulatorCapabilityDigest = digest({ profile: 'saika.simulator.originals.v1', wireMajor: 3, windowLimit });
@@ -148,6 +159,11 @@ function signatureBytes(channel, envelope) {
   return canonical({ domain: 'saika.venue.case-register.signature.v1', topic: channel, envelope });
 }
 
+/**
+ * @template {Kind} K
+ * @param {K} kind
+ * @param {Body<K>} body
+ */
 export function encodeFrame(config, peer, kind, body) {
   validateRecord(bodyTypes[kind], body);
   const envelope = {
@@ -170,6 +186,7 @@ export function decodeFrame(config, channel, bytes) {
   return decodeEnvelope(config, channel, parseWireJson(bytes));
 }
 
+/** @returns {VenueFrame} */
 function decodeEnvelope(config, channel, frame) {
   const peer = config.peers.get(frame?.senderId);
   if (
@@ -188,22 +205,20 @@ function decodeEnvelope(config, channel, frame) {
   const detached = decodeSignature(signature, 'base64url', 'exact');
   if (!verifySignature(signatureBytes(channel, envelope), peer.publicKey, detached))
     throw new Error('Invalid venue signature');
-  validateRecord(bodyTypes[frame.kind], frame.body);
+  const body = validateRecord(bodyTypes[frame.kind], frame.body);
   if (frame.kind === 'record' || frame.kind === 'notice') {
     const simulated = frame.body.record.type === 'SIMULATOR_ORIGINAL';
     if (simulated !== !!config.simulator || (simulated && frame.kind === 'notice'))
       throw new Error('Unexpected record for the registered exchange.');
   }
-  return { peer, kind: frame.kind, body: frame.body };
+  // The selected definition validates the body for this exact kind.
+  return /** @type {VenueFrame} */ ({ peer, kind: frame.kind, body });
 }
 
 /**
- * @typedef {object} VenueDelivery A verified delivery: one envelope, or a case register batch led by its first record.
- * @property {any} peer
- * @property {string} kind
- * @property {any} body
- * @property {Uint8Array} bytes
- * @property {VenueDelivery[]} [records] Every record of a batch, the first included.
+ * A case batch contains only individual record frames, including the leading one.
+ * @typedef {(RecordFrame & {records?:RecordFrame[]}) |
+ * (Exclude<VenueFrame,{kind:'record'}> & {bytes:Uint8Array,records?:never})} VenueDelivery
  */
 
 /** @returns {VenueDelivery} */
@@ -220,6 +235,6 @@ export function decodeDelivery(config, channel, bytes) {
   if (first.kind !== 'record' || !first.peer.batchCaseRegister || !first.peer.receive)
     throw new Error('Invalid venue batch route');
   // Every member verifies against the same directed record topic, which binds both endpoints and the frame kind.
-  const records = [first, ...value.slice(1).map(readMember)];
+  const records = [first, .../** @type {RecordFrame[]} */ (value.slice(1).map(readMember))];
   return { ...first, records };
 }

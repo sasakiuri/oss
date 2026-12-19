@@ -297,6 +297,7 @@ export class VenueStore {
     });
   }
 
+  /** @param {import('./wire.mjs').Body<'notice'>} body */
   notice(sender, body, bytes) {
     const seq = BigInt(body.seq);
     if (seq > limit || digest(body.record) !== body.eventDigest) throw new Error('Invalid venue notice content');
@@ -320,6 +321,11 @@ export class VenueStore {
       .run(sender.id, sender.epoch, seq, body.eventDigest, JSON.stringify(body.record), bytes);
   }
 
+  /**
+   * @param {import('./wire.mjs').Body<'accept'>} session
+   * @param {readonly Pick<import('./wire.mjs').RecordFrame,'body'|'bytes'>[]} records
+   * @returns {import('./wire.mjs').Body<'receipt'>}
+   */
   receive(sender, session, records) {
     const self = this.config.self,
       from = BigInt(session.fromSeq),
@@ -352,6 +358,7 @@ export class VenueStore {
         }
         if (seq === contiguous + 1n) contiguous = seq;
       }
+      /** @type {import('./wire.mjs').Body<'receipt'>} */
       const receipt = {
         schemaVersion: '3.0',
         workspaceId: this.config.workspaceId,
