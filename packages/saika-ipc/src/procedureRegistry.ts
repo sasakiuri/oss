@@ -18,14 +18,14 @@ interface RegistrationErrors {
 }
 
 /** Owns the Electron channels installed by one router. Each contract registers as a unit. */
-export class IpcProcedureRegistry {
+export class IpcProcedureRegistry<Payload extends 'received' | 'parsed' = 'parsed'> {
   private readonly channels = new Set<string>();
 
   constructor(private readonly errors: RegistrationErrors) {}
 
   register<C extends Contract<string, ProcedureMap>>(
     contract: C,
-    handlers: InferHandlers<C>,
+    handlers: InferHandlers<C, Payload>,
     createListener: (binding: ProcedureBinding) => Listener,
   ): void {
     const pending = new Map<string, Listener>();

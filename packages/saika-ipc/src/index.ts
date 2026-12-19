@@ -213,25 +213,32 @@ export type InferEventBridge<
 /** The router only validates and forwards a handler result, so readonly domain values are accepted. */
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 
-/**
- * The `data` of a successful response, as the output schema accepts it. A response without `data`
- * (`CommandResponseSchema`) accepts any handler result.
- */
-type InferHandlerResult<P> =
+/** Commands without success data place no restriction on the handler's return value. */
+type SuccessData<Response, Success = Extract<Response, { success: true }>> = [Success] extends [never]
+  ? unknown
+  : 'data' extends keyof Success
+    ? DeepReadonly<Success['data']>
+    : unknown;
+
+type InferHandlerResult<P, Payload> =
   P extends ProcedureDef<z.ZodTypeAny, infer O>
-    ? [Extract<z.input<O>, { success: true }>] extends [never]
-      ? unknown
-      : Extract<z.input<O>, { success: true }> extends { data: infer Data }
-        ? DeepReadonly<Data>
-        : unknown
+    ? SuccessData<z.input<O>> & (Payload extends 'received' ? SuccessData<z.output<O>> : unknown)
     : never;
 
 /**
- * Handlers return domain values; the app's IpcRouter wraps them in command or query response objects.
- * A z.void() input produces a handler with no arguments.
+ * Handlers return domain values. The router wraps them in command or query responses.
+ * Routers that forward the received response unchanged need the data to satisfy both
+ * the schema input and the renderer's output type, including fields with defaults.
+ * A z.void() input produces a handler with no payload argument.
  */
-export type InferHandlers<C extends Contract<string, ProcedureMap>> = {
+export type InferHandlers<
+  C extends Contract<string, ProcedureMap>,
+  Payload extends 'received' | 'parsed' = 'parsed',
+> = {
   [K in keyof C['procedures']]: C['procedures'][K]['input'] extends z.ZodVoid
-    ? (event?: unknown) => Promise<InferHandlerResult<C['procedures'][K]>>
-    : (input: InferInput<C['procedures'][K]>, event?: unknown) => Promise<InferHandlerResult<C['procedures'][K]>>;
+    ? (event?: unknown) => Promise<InferHandlerResult<C['procedures'][K], Payload>>
+    : (
+        input: InferInput<C['procedures'][K]>,
+        event?: unknown,
+      ) => Promise<InferHandlerResult<C['procedures'][K], Payload>>;
 };
