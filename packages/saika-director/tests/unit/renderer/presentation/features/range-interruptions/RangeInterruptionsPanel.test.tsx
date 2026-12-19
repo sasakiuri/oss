@@ -34,6 +34,7 @@ const {
   adjudicateQualificationRecoveryExecution,
   applyQualificationRecoverySettlement,
   applyLaneCommand,
+  applyRangeCommand,
 } = vi.mocked(rangeInterruptionsService);
 function qualificationFixture(executionStatus?: QualificationRecoveryExecutionDto['status']): RangeInterruptionCaseDto {
   const seriesRecovery = {
@@ -238,22 +239,6 @@ describe('RangeInterruptionsPanel', () => {
   ] as const)(
     'offers the Lane actions and audit entries of a %s interruption',
     async (status, types, actions, entries) => {
-      const entry = (type: RangeInterruptionCaseDto['entries'][number]['type'], index: number) => ({
-        id: `7777777${index}-7777-4777-8777-777777777777`,
-        caseId: INTERRUPTION_ID,
-        type,
-        occurredAt: '2026-08-31T01:06:00.000Z',
-        statement: `${type} statement`,
-        officialName: 'Officer A',
-        ruleReference: null,
-        lostTimeSeconds: type === 'ENDED' ? 360 : null,
-        extensionSeconds: type === 'TIME_GRANTED' ? 60 : null,
-        authorizedRemainingSeconds: type === 'TIME_GRANTED' ? 300 : null,
-        unlimitedSightingShots: type === 'TIME_GRANTED' ? true : null,
-        incidentReportReference: null,
-        commandId: null,
-        recordedAt: '2026-08-31T01:06:00.000Z',
-      });
       listByScope.mockResolvedValue(ok([fixture({ status, entries: types.map(entry) })]));
       render(
         <RangeInterruptionsPanel
@@ -443,6 +428,92 @@ describe('RangeInterruptionsPanel', () => {
         }),
       ),
     );
+  });
+
+  it.each([
+    ['GRANTED', 'RESUME', 'Apply Lane resume', 'Resume Lane timer', 'Lane'],
+    ['RESUMED', 'MATCH_RESUME', 'Resume MATCH fire', 'Resume MATCH', 'Lane'],
+    ['GRANTED', 'RESUME', 'Apply range resume', 'Resume range timers', 'range'],
+    ['RESUMED', 'MATCH_RESUME', 'Resume MATCH fire', 'Resume range MATCH', 'range'],
+  ] as const)('routes %s → %s via %s to %s (%s)', async (status, operation, button, submit, target) => {
+    const entries = [entry('ENDED', 0), entry('TIME_GRANTED', 1)];
+    if (status === 'RESUMED') entries.push(entry('RESUME_APPLIED', 2));
+    const current = fixture({ status, laneId: target === 'Lane' ? LANE_ID : null, entries });
+    listByScope.mockResolvedValue(ok([current]));
+    applyRangeCommand.mockResolvedValue(ok(current));
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+        lanes={[{ laneId: LANE_ID, label: 'Firing point 12', firingPointNumber: 12 }]}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    const official = screen.getByRole('textbox', { name: 'Official name' });
+    expect(official).toHaveValue('Officer A');
+    fireEvent.change(official, { target: { value: 'Retry official' } });
+    fireEvent.click(screen.getByRole('button', { name: submit }));
+    const payload = {
+      caseId: INTERRUPTION_ID,
+      competitionId: COMPETITION_ID,
+      operation,
+      officialName: 'Retry official',
+    };
+    const lane = target === 'Lane';
+    expect(applyLaneCommand.mock.calls).toEqual(lane ? [[payload]] : []);
+    expect(applyRangeCommand.mock.calls).toEqual(lane ? [] : [[{ ...payload, targetLaneIds: [LANE_ID] }]]);
+    await waitFor(() => expect(screen.queryByRole('button', { name: submit })).toBeNull());
+  });
+
+  it('counts incomplete Lanes on a range STOP retry but sends the original set', async () => {
+    const targetLaneIds = [LANE_ID, 'other'];
+    const now = '2026-08-31T01:06:00.000Z';
+    const current = fixture({
+      laneId: null,
+      commandBatches: [
+        {
+          id: crypto.randomUUID(),
+          caseId: INTERRUPTION_ID,
+          competitionId: COMPETITION_ID,
+          operation: 'PAUSE',
+          targetLaneIds,
+          success: false,
+          officialName: 'Officer A',
+          occurredAt: now,
+          recordedAt: now,
+          outcomes: targetLaneIds.map((laneId) => ({
+            commandId: crypto.randomUUID(),
+            action: 'pause-timer',
+            laneId,
+            status: laneId === LANE_ID ? 'done' : 'timeout',
+            errorCode: null,
+            errorMessage: null,
+            acknowledgedAt: laneId === LANE_ID ? now : null,
+          })),
+        },
+      ],
+    });
+    listByScope.mockResolvedValue(ok([current]));
+    applyRangeCommand.mockResolvedValue(ok(current));
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+        lanes={[{ laneId: LANE_ID, label: 'Firing point 12', firingPointNumber: 12 }]}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply range STOP' }));
+    expect(screen.getByText(/Send independent STOP commands to 1 Lane/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Send range STOP' }));
+    expect(applyRangeCommand).toHaveBeenCalledExactlyOnceWith({
+      caseId: INTERRUPTION_ID,
+      competitionId: COMPETITION_ID,
+      operation: 'PAUSE',
+      targetLaneIds,
+      officialName: 'Range Officer A',
+    });
+    expect(applyLaneCommand).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send range STOP' })).toBeNull());
   });
 
   it('sends a Lane STOP through the interruption record, which keeps the acknowledged command', async () => {
@@ -992,4 +1063,21 @@ it('discards a pending recovery form on switching records', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Second interruption/ }));
   expect(screen.getByRole('heading', { name: 'Second interruption' })).toBeInTheDocument();
   expect(screen.queryByLabelText(/I confirm the Lane is paused, clear and ready/i)).toBeNull();
+});
+
+const entry = (type: RangeInterruptionCaseDto['entries'][number]['type'], index: number) => ({
+  id: `7777777${index}-7777-4777-8777-777777777777`,
+  caseId: INTERRUPTION_ID,
+  type,
+  occurredAt: '2026-08-31T01:06:00.000Z',
+  statement: `${type} statement`,
+  officialName: 'Officer A',
+  ruleReference: null,
+  lostTimeSeconds: type === 'ENDED' ? 360 : null,
+  extensionSeconds: type === 'TIME_GRANTED' ? 60 : null,
+  authorizedRemainingSeconds: type === 'TIME_GRANTED' ? 300 : null,
+  unlimitedSightingShots: type === 'TIME_GRANTED' ? true : null,
+  incidentReportReference: null,
+  commandId: null,
+  recordedAt: '2026-08-31T01:06:00.000Z',
 });
