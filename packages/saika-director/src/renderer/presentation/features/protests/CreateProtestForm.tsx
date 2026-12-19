@@ -1,3 +1,10 @@
+import { PROTEST_KINDS } from '@/shared/ipc/contracts/protests.contract';
+const KIND_LABELS: Record<(typeof PROTEST_KINDS)[number], string> = {
+  VERBAL: 'Verbal protest',
+  WRITTEN: 'Written Form P',
+  FINAL_VERBAL: 'Final — immediate verbal',
+  APPEAL: 'Appeal Form AP',
+};
 import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
@@ -21,7 +28,7 @@ export function CreateProtestForm({
   /** Records the protest; throws on failure, so the form shows the error and keeps its draft. */
   onCreate: (payload: CreateProtestPayload) => Promise<void>;
 }) {
-  const [kind, setKind] = useState<'VERBAL' | 'WRITTEN' | 'FINAL_VERBAL' | 'APPEAL'>('VERBAL');
+  const [kind, setKind] = useState<CreateProtestPayload['kind']>('VERBAL');
   const [subject, setSubject] = useState('');
   const [statement, setStatement] = useState('');
   const [lodgedBy, setLodgedBy] = useState('');
@@ -73,10 +80,11 @@ export function CreateProtestForm({
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Type">
             <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={inputClass}>
-              <option value="VERBAL">Verbal protest</option>
-              <option value="WRITTEN">Written Form P</option>
-              <option value="FINAL_VERBAL">Final — immediate verbal</option>
-              <option value="APPEAL">Appeal Form AP</option>
+              {PROTEST_KINDS.map((value) => (
+                <option key={value} value={value}>
+                  {KIND_LABELS[value]}
+                </option>
+              ))}
             </select>
           </Field>
           {kind === 'APPEAL' && (

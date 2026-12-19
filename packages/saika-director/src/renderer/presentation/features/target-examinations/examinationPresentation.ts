@@ -1,3 +1,7 @@
+import {
+  TARGET_EXAMINATION_ISSUE_KINDS,
+  TARGET_EXAMINATION_EVIDENCE_TYPES,
+} from '@/shared/ipc/contracts/targetExaminations.contract';
 import { HOLD_RELEASE_RULE_REFERENCE, targetExaminationEntryTypes } from '@/shared/targetExaminationLifecycle';
 import type {
   TargetExaminationCaseDto,
@@ -6,38 +10,33 @@ import type {
   TargetExaminationIssueKindDto,
 } from '@/shared/ipc/contracts';
 
-export const ISSUE_OPTIONS: ReadonlyArray<{
-  value: TargetExaminationIssueKindDto;
-  label: string;
-  ruleReferences: string;
-}> = [
-  { value: 'SIGHTING_COMPLAINT', label: 'Sighting complaint', ruleReferences: 'ISSF 6.10.5, 6.10.8' },
-  { value: 'NO_SHOT_INDICATION', label: 'No shot indication', ruleReferences: 'ISSF 6.10.8, 6.10.9.3' },
-  { value: 'UNEXPECTED_ZERO', label: 'Unexpected zero in Final', ruleReferences: 'ISSF 6.17.1.8' },
-  { value: 'SCORE_VALUE_PROTEST', label: 'Shot-value protest', ruleReferences: 'ISSF 6.10.7, 6.10.8' },
-  {
-    value: 'PAPER_OR_RUBBER_FAILURE',
-    label: 'Paper or rubber failure',
-    ruleReferences: 'ISSF 6.10.6, 6.10.8',
-  },
-  { value: 'SINGLE_TARGET_FAILURE', label: 'Single target failure', ruleReferences: 'ISSF 6.10.9.2' },
-  { value: 'RANGE_TARGET_FAILURE', label: 'Range target failure', ruleReferences: 'ISSF 6.10.9.1' },
-  { value: 'OTHER', label: 'Other target issue', ruleReferences: 'ISSF 6.10.8' },
-];
-
-export const EVIDENCE_OPTIONS: ReadonlyArray<{ value: TargetExaminationEvidenceTypeDto; label: string }> = [
-  { value: 'CONTROL_SHEET', label: 'Control sheet' },
-  { value: 'BACKING_CARD', label: 'Backing card' },
-  { value: 'BACKING_TARGET', label: 'Backing target' },
-  { value: 'WITNESS_STRIP', label: 'Witness strip' },
-  { value: 'RUBBER_BAND', label: 'Rubber band' },
-  { value: 'RANGE_INCIDENT_REPORT', label: 'Range Incident Report' },
-  { value: 'EST_LOG_PRINT', label: 'EST LOG print' },
-  { value: 'EST_COMPUTER_RECORD', label: 'EST computer record' },
-  { value: 'TARGET_FACE', label: 'Target face or frame' },
-  { value: 'OTHER', label: 'Other evidence' },
-];
-
+const ISSUE_DETAILS: Record<TargetExaminationIssueKindDto, { label: string; ruleReferences: string }> = {
+  SIGHTING_COMPLAINT: { label: 'Sighting complaint', ruleReferences: 'ISSF 6.10.5, 6.10.8' },
+  NO_SHOT_INDICATION: { label: 'No shot indication', ruleReferences: 'ISSF 6.10.8, 6.10.9.3' },
+  UNEXPECTED_ZERO: { label: 'Unexpected zero in Final', ruleReferences: 'ISSF 6.17.1.8' },
+  SCORE_VALUE_PROTEST: { label: 'Shot-value protest', ruleReferences: 'ISSF 6.10.7, 6.10.8' },
+  PAPER_OR_RUBBER_FAILURE: { label: 'Paper or rubber failure', ruleReferences: 'ISSF 6.10.6, 6.10.8' },
+  SINGLE_TARGET_FAILURE: { label: 'Single target failure', ruleReferences: 'ISSF 6.10.9.2' },
+  RANGE_TARGET_FAILURE: { label: 'Range target failure', ruleReferences: 'ISSF 6.10.9.1' },
+  OTHER: { label: 'Other target issue', ruleReferences: 'ISSF 6.10.8' },
+};
+export const ISSUE_OPTIONS = TARGET_EXAMINATION_ISSUE_KINDS.map((value) => ({ value, ...ISSUE_DETAILS[value] }));
+const EVIDENCE_LABELS: Record<TargetExaminationEvidenceTypeDto, string> = {
+  CONTROL_SHEET: 'Control sheet',
+  BACKING_CARD: 'Backing card',
+  BACKING_TARGET: 'Backing target',
+  WITNESS_STRIP: 'Witness strip',
+  RUBBER_BAND: 'Rubber band',
+  RANGE_INCIDENT_REPORT: 'Range Incident Report',
+  EST_LOG_PRINT: 'EST LOG print',
+  EST_COMPUTER_RECORD: 'EST computer record',
+  TARGET_FACE: 'Target face or frame',
+  OTHER: 'Other evidence',
+};
+export const EVIDENCE_OPTIONS = TARGET_EXAMINATION_EVIDENCE_TYPES.map((value) => ({
+  value,
+  label: EVIDENCE_LABELS[value],
+}));
 const ENTRY_LABELS: Readonly<Record<TargetExaminationEntryTypeDto, string>> = {
   NOTE: 'Note',
   DECISION: 'Jury / RTS decision',

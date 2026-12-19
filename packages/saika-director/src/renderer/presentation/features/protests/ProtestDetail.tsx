@@ -1,3 +1,4 @@
+import { PROTEST_ENTRY_TYPES } from '@/shared/ipc/contracts/protests.contract';
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
 
@@ -76,17 +77,7 @@ export function ProtestDetail({
             <div className="grid gap-3 md:grid-cols-2">
               <Field label="Action">
                 <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className={inputClass}>
-                  {[
-                    'FORWARDED_TO_JURY',
-                    'DECIDED_UPHELD',
-                    'DECIDED_PARTLY_UPHELD',
-                    'DECIDED_REJECTED',
-                    'FEE_REFUNDED',
-                    'FEE_RETAINED',
-                    'NOTE',
-                    'CLOSED',
-                    'VOID',
-                  ].map((value) => (
+                  {PROTEST_ENTRY_TYPES.map((value) => (
                     <option key={value}>{value}</option>
                   ))}
                 </select>

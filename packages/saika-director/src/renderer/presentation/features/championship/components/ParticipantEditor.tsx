@@ -1,51 +1,35 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { Button } from '../../shared/common/Button';
-import { ParticipantRow as ParticipantRowComponent } from './ParticipantRow';
+import { ParticipantRow, type ParticipantDraft, type UpdateParticipant } from './ParticipantRow';
 import { teamEntryIssues } from '@/shared/teamEntryIssues';
-import type { ParticipantDto } from '@/shared/ipc/contracts';
+import type { ParticipantDto, SaveParticipantsPayload } from '@/shared/ipc/contracts';
 import { PARTICIPANT_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 
-type ParticipantGender = Exclude<ParticipantDto['gender'], undefined>;
-type ParticipantEntryStatus = Exclude<ParticipantDto['entryStatus'], undefined>;
-
-interface ParticipantRow {
-  id?: string;
-  tempId: string;
-  playerName: string;
-  familyName: string;
-  affiliation: string;
-  startNumber: string;
-  issfId: string;
-  nationCode: string;
-  gender: ParticipantGender;
-  entryStatus: ParticipantEntryStatus;
-  teamId: string;
-  teamName: string;
+function participantDraft(p: ParticipantDto, tempId: string = crypto.randomUUID()): ParticipantDraft {
+  return {
+    id: p.id,
+    tempId,
+    playerName: p.playerName,
+    familyName: p.familyName ?? p.playerName,
+    affiliation: p.affiliation,
+    startNumber: p.startNumber ?? '',
+    issfId: p.issfId ?? '',
+    nationCode: p.nationCode ?? '',
+    gender: p.gender ?? 'UNSPECIFIED',
+    entryStatus: p.entryStatus ?? 'COMPETING',
+    teamId: p.teamId ?? '',
+    teamName: p.teamName ?? '',
+  };
 }
-
 interface ParticipantEditorProps {
   mixedTeamEntries?: boolean;
   onOpenRosterImport?: () => void;
   participants: ParticipantDto[];
-  onSave: (
-    participants: Array<{
-      id?: string;
-      playerName: string;
-      familyName: string;
-      affiliation: string;
-      startNumber: string | null;
-      issfId: string | null;
-      nationCode: string | null;
-      gender: ParticipantGender;
-      entryStatus: ParticipantEntryStatus;
-      teamId: string | null;
-      teamName: string | null;
-    }>,
-  ) => Promise<ParticipantDto[] | null>;
+  onSave: (participants: SaveParticipantsPayload['participants']) => Promise<ParticipantDto[] | null>;
 }
 
-function parseClipboardText(text: string): ParticipantRow[] {
+function parseClipboardText(text: string): ParticipantDraft[] {
   return text
     .split(/\r?\n/)
     .map((line) => {
@@ -67,8 +51,8 @@ function parseClipboardText(text: string): ParticipantRow[] {
     .filter((row) => row.playerName !== '');
 }
 
-function mixedTeamEntryFindings(rows: readonly ParticipantRow[]) {
-  const entries = new Map<string, ParticipantRow[]>();
+function mixedTeamEntryFindings(rows: readonly ParticipantDraft[]) {
+  const entries = new Map<string, ParticipantDraft[]>();
   const findings: { key: string; reason: string }[] = [];
   for (const row of rows) {
     if (!row.playerName.trim()) continue;
@@ -100,7 +84,7 @@ export function ParticipantEditor({
   onOpenRosterImport,
   mixedTeamEntries,
 }: ParticipantEditorProps) {
-  const [rows, setRows] = useState<ParticipantRow[]>([]);
+  const [rows, setRows] = useState<ParticipantDraft[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -121,22 +105,7 @@ export function ParticipantEditor({
   useEffect(() => {
     if (isDirtyRef.current) return;
 
-    setRows(
-      participants.map((p) => ({
-        id: p.id,
-        tempId: crypto.randomUUID(),
-        playerName: p.playerName,
-        familyName: p.familyName ?? p.playerName,
-        affiliation: p.affiliation,
-        startNumber: p.startNumber ?? '',
-        issfId: p.issfId ?? '',
-        nationCode: p.nationCode ?? '',
-        gender: p.gender ?? 'UNSPECIFIED',
-        entryStatus: p.entryStatus ?? 'COMPETING',
-        teamId: p.teamId ?? '',
-        teamName: p.teamName ?? '',
-      })),
-    );
+    setRows(participants.map((p) => participantDraft(p)));
     editVersionRef.current += 1;
     updateDirty(false);
   }, [participants, updateDirty]);
@@ -167,8 +136,8 @@ export function ParticipantEditor({
     markDirty();
   };
 
-  const updateRow = useCallback(
-    (index: number, field: keyof ParticipantRow, value: string) => {
+  const updateRow = useCallback<UpdateParticipant>(
+    (index, field, value) => {
       setRows((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
       markDirty();
     },
@@ -211,22 +180,7 @@ export function ParticipantEditor({
       if (!savedParticipants) return;
 
       if (submittedVersion === editVersionRef.current) {
-        setRows(
-          savedParticipants.map((participant, index) => ({
-            id: participant.id,
-            tempId: validRows[index]?.tempId ?? crypto.randomUUID(),
-            playerName: participant.playerName,
-            familyName: participant.familyName ?? participant.playerName,
-            affiliation: participant.affiliation,
-            startNumber: participant.startNumber ?? '',
-            issfId: participant.issfId ?? '',
-            nationCode: participant.nationCode ?? '',
-            gender: participant.gender ?? 'UNSPECIFIED',
-            entryStatus: participant.entryStatus ?? 'COMPETING',
-            teamId: participant.teamId ?? '',
-            teamName: participant.teamName ?? '',
-          })),
-        );
+        setRows(savedParticipants.map((p, index) => participantDraft(p, validRows[index]?.tempId)));
         updateDirty(false);
         return;
       }
@@ -327,7 +281,7 @@ export function ParticipantEditor({
             </thead>
             <tbody>
               {rows.map((row, index) => (
-                <ParticipantRowComponent
+                <ParticipantRow
                   key={row.id ?? row.tempId}
                   row={row}
                   index={index}
@@ -360,12 +314,12 @@ export function ParticipantEditor({
   );
 }
 
-function parseGender(value: string | undefined): ParticipantGender {
+function parseGender(value: string | undefined): ParticipantDraft['gender'] {
   const normalized = value?.trim().toUpperCase();
   return normalized === 'M' || normalized === 'F' || normalized === 'X' ? normalized : 'UNSPECIFIED';
 }
 
-function parseEntryStatus(value: string | undefined): ParticipantEntryStatus {
+function parseEntryStatus(value: string | undefined): ParticipantDraft['entryStatus'] {
   const normalized = value?.trim().toUpperCase();
   return PARTICIPANT_ENTRY_STATUSES.find((status) => status === normalized) ?? 'COMPETING';
 }
