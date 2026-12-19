@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,19 +15,35 @@ const { list, start, close } = vi.mocked(mixedTeamTimeoutsService);
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const TIMEOUT_ID = '22222222-2222-4222-8222-222222222222';
 
-function lane(laneId: string, teamId: string) {
-  return {
+function lane(laneId: string, startNumber: number, teamId: string) {
+  const publishedAt = '2026-11-16T01:00:00.000Z';
+  return directorLane({
     laneId,
-    assignment: { athlete: { teamId, teamName: `Team ${teamId}` } },
-    score: { totalShotCount: 18 },
-  };
+    assignment: {
+      competitionId: COMPETITION_ID,
+      laneId,
+      assignedAt: null,
+      publishedAt,
+      athlete: { id: laneId, name: laneId, startNumber, teamId, teamName: `Team ${teamId}` },
+    },
+    score: {
+      competitionId: COMPETITION_ID,
+      laneId,
+      sessionId: laneId,
+      totalScoreX10: 0,
+      totalShotCount: 18,
+      acc: 'DECIMAL',
+      stages: [],
+      publishedAt,
+    },
+  });
 }
-const lanes = [
-  lane('33333333-3333-4333-8333-333333333333', 'A'),
-  lane('44444444-4444-4444-8444-444444444444', 'A'),
-  lane('55555555-5555-4555-8555-555555555555', 'B'),
-  lane('66666666-6666-4666-8666-666666666666', 'B'),
-] as unknown as DirectorLaneSnapshotDto[];
+const lanes: DirectorLaneSnapshotDto[] = [
+  lane('33333333-3333-4333-8333-333333333333', 1, 'A'),
+  lane('44444444-4444-4444-8444-444444444444', 2, 'A'),
+  lane('55555555-5555-4555-8555-555555555555', 3, 'B'),
+  lane('66666666-6666-4666-8666-666666666666', 4, 'B'),
+];
 
 const active: MixedTeamTimeoutDto = {
   id: TIMEOUT_ID,

@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ISSF_2026_RFPM } from '@sasakiuri/saika-rules';
@@ -200,11 +201,10 @@ describe('QualificationMalfunctionPanel', () => {
 });
 
 function laneSnapshot(withSignal = false): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId,
     laneAlias: 'Lane 7',
     firingPointNumber: 7,
-    hardware: null,
     safetyState: null,
     rangeOfficerRequest: null,
     qualificationMalfunctionSignal: withSignal
@@ -252,12 +252,9 @@ function laneSnapshot(withSignal = false): DirectorLaneSnapshotDto {
       assignedAt: '2026-09-04T00:50:00.000Z',
       publishedAt: '2026-09-04T00:50:00.000Z',
     },
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
     lastQualificationRecoveryShot: null,
     lastSeenAt: '2026-09-04T01:00:00.000Z',
-  };
+  });
 }
 
 function malfunctionCase(overrides: Partial<QualificationMalfunctionCaseDto> = {}): QualificationMalfunctionCaseDto {

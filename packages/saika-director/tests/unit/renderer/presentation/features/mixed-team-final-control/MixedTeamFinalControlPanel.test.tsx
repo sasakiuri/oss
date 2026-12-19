@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,24 +23,31 @@ const LANE_C = '44444444-4444-4444-8444-444444444444';
 const LANE_D = '55555555-5555-4555-8555-555555555555';
 const DECISION_ID = '66666666-6666-4666-8666-666666666666';
 
-function lane(laneId: string, teamId: string, gender: 'F' | 'M') {
-  return {
+function lane(laneId: string, startNumber: number, teamId: string, gender: 'F' | 'M') {
+  return directorLane({
     laneId,
-    laneAlias: null,
     assignment: {
       competitionId: COMPETITION_ID,
-      athlete: { id: `${teamId}-${gender}`, name: `${teamId} ${gender}`, gender, teamId, teamName: teamId },
+      laneId,
+      assignedAt: null,
+      publishedAt: '2026-11-16T01:00:00.000Z',
+      athlete: {
+        startNumber,
+        id: `${teamId}-${gender}`,
+        name: `${teamId} ${gender}`,
+        gender,
+        teamId,
+        teamName: teamId,
+      },
     },
-    score: null,
-    competitionState: null,
-  };
+  });
 }
-const lanes = [
-  lane(LANE_A, 'TEAM-1', 'F'),
-  lane(LANE_B, 'TEAM-1', 'M'),
-  lane(LANE_C, 'TEAM-2', 'F'),
-  lane(LANE_D, 'TEAM-2', 'M'),
-] as unknown as DirectorLaneSnapshotDto[];
+const lanes: DirectorLaneSnapshotDto[] = [
+  lane(LANE_A, 1, 'TEAM-1', 'F'),
+  lane(LANE_B, 2, 'TEAM-1', 'M'),
+  lane(LANE_C, 3, 'TEAM-2', 'F'),
+  lane(LANE_D, 4, 'TEAM-2', 'M'),
+];
 
 const ready: MixedTeamFinalAssessmentDto = {
   status: 'READY',

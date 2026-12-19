@@ -1,3 +1,4 @@
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import type {
   DirectorLaneSnapshotDto,
   FinalOperationRunDto,
@@ -159,28 +160,30 @@ export function laneSnapshot(
   athlete?: LaneAthlete,
   options: { readonly alias?: string; readonly finished?: boolean } = {},
 ): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId,
     laneAlias: options.alias ?? '',
     firingPointNumber,
-    hardware: null,
     competitionState: options.finished
-      ? ({ phase: 'FINISHED' } as unknown as DirectorLaneSnapshotDto['competitionState'])
+      ? {
+          competitionId: COMPETITION_ID,
+          laneId,
+          sessionId: laneId,
+          phase: 'FINISHED',
+          currentStage: { index: 0, name: 'Final', scored: true, totalSeries: 1 },
+          currentSeries: { index: 0, shotsRecorded: 5, maxShots: 5 },
+          publishedAt: '2026-11-16T01:00:00.000Z',
+        }
       : null,
     assignment: athlete
       ? {
           competitionId: COMPETITION_ID,
           laneId,
-          athlete: { id: `athlete-${laneId.slice(0, 4)}`, ...athlete } as NonNullable<
-            NonNullable<DirectorLaneSnapshotDto['assignment']>['athlete']
-          >,
+          athlete: { id: `athlete-${laneId.slice(0, 4)}`, startNumber: 1, ...athlete },
           assignedAt: null,
           publishedAt: '2026-11-16T00:00:00.000Z',
         }
       : null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
     lastSeenAt: '2026-11-16T01:00:00.000Z',
-  };
+  });
 }

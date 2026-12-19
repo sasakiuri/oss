@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { describe, expect, it } from 'vitest';
 
 import { findAdvanceSeriesSource } from '@/renderer/presentation/features/competition-control/progressPlanning';
@@ -13,11 +14,10 @@ function lane(
   totalSeries = 6,
   awaitingSeriesStart = false,
 ): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId,
     laneAlias: laneId,
     firingPointNumber: 1,
-    hardware: null,
     competitionState: {
       competitionId: COMPETITION_ID,
       laneId,
@@ -28,12 +28,7 @@ function lane(
       awaitingSeriesStart,
       publishedAt: '2026-08-26T00:00:00.000Z',
     },
-    assignment: null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
-    lastSeenAt: '2026-08-26T00:00:00.000Z',
-  };
+  });
 }
 
 describe('findAdvanceSeriesSource', () => {

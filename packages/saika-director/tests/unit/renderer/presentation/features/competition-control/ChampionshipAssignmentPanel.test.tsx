@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,18 +30,11 @@ const PARTICIPANT_ID = '33333333-3333-4333-8333-333333333333';
 const LANE_ID = '44444444-4444-4444-8444-444444444444';
 
 function createLane(): DirectorLaneSnapshotDto {
-  return {
+  return directorLane({
     laneId: LANE_ID,
     laneAlias: 'Lane 1',
     firingPointNumber: 1,
-    hardware: null,
-    competitionState: null,
-    assignment: null,
-    score: null,
-    lastRawShot: null,
-    lastCompetitionShot: null,
-    lastSeenAt: '2026-08-26T00:00:00.000Z',
-  };
+  });
 }
 
 describe('ChampionshipAssignmentPanel', () => {
