@@ -84,7 +84,7 @@ export class PeerController {
                 secret,
                 desired:
                   document.peers.find((peer) => peer.id === node.identity.sourceId && peer.secret === secret)
-                    ?.desired ?? node.screens.map((screen) => screen.config),
+                    ?.desired ?? registered.screens.map((screen) => screen.config),
               },
             ],
           };
