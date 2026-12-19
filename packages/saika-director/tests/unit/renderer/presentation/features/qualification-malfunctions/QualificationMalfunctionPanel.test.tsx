@@ -1,3 +1,4 @@
+import { qualificationMalfunctionsService } from '@/renderer/services';
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,28 +8,13 @@ import { QualificationMalfunctionPanel } from '@/renderer/presentation/features/
 import type { DirectorLaneSnapshotDto, QualificationMalfunctionCaseDto } from '@/shared/ipc/contracts';
 import { ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { appendEntry, create, listByCompetition, listScoreSheets, previewScoreSheet, saveScoreSheet, getById } =
-  vi.hoisted(() => ({
-    appendEntry: vi.fn(),
-    listScoreSheets: vi.fn(),
-    previewScoreSheet: vi.fn(),
-    saveScoreSheet: vi.fn(),
-    getById: vi.fn(),
-    create: vi.fn(),
-    listByCompetition: vi.fn(),
-  }));
-
-vi.mock('@/renderer/services', () => ({
-  qualificationMalfunctionsService: {
-    appendEntry,
-    create,
-    listByCompetition,
-    listScoreSheets,
-    previewScoreSheet,
-    saveScoreSheet,
-    getById,
-  },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { appendEntry, create, listByCompetition, listScoreSheets, previewScoreSheet, saveScoreSheet } = vi.mocked(
+  qualificationMalfunctionsService,
+  true,
+);
 
 const competitionId = '11111111-1111-4111-8111-111111111111';
 const eventId = '22222222-2222-4222-8222-222222222222';
@@ -51,8 +37,27 @@ describe('QualificationMalfunctionPanel', () => {
       ok({
         input,
         digest: 'a'.repeat(64),
+        context: {
+          competitionId,
+          eventId,
+          participantId,
+          athleteName: value.participantNameSnapshot,
+          startNumber: value.startNumberSnapshot,
+          laneId,
+          laneChannel: value.laneChannelSnapshot,
+          stageIndex: value.stageIndex,
+          seriesIndex: value.seriesIndex,
+          rulePackIdentity: value.rulePackIdentity,
+        },
         calculation: {
           form: 'RFPM',
+          ruleReference: '6.13.3',
+          authorizationId: crypto.randomUUID(),
+          executionEntryId: crypto.randomUUID(),
+          executionArtifactId: 'execution',
+          combination: 'LOWEST_PER_TARGET',
+          discardedShotIds: [],
+          addedZeros: [],
           totalX10: 90,
           countedShots: [{ row: 'ORIGINAL', shotId: 'original-shot', scoreX10: 90, targetIndex: 2, addedZero: false }],
         },

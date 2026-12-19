@@ -1,19 +1,17 @@
+import { relayReadinessService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { assess, getStartSettings, setStartSettings, record } = vi.hoisted(() => ({
-  assess: vi.fn(),
-  getStartSettings: vi.fn(),
-  setStartSettings: vi.fn(),
-  record: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  relayReadinessService: { assess, getStartSettings, setStartSettings, record },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { assess, getStartSettings, setStartSettings, record } = vi.mocked(relayReadinessService, true);
+
 import { RelayReadinessPanel } from '@/renderer/presentation/features/relay-readiness/RelayReadinessPanel';
 
+import type { RelayStartSettingsDto } from '@/shared/ipc/contracts/relayReadiness.contract';
 const lanes = [{ laneId: 'lane-a', label: 'Lane A' }];
 const item = {
   requirement: 'TARGET_MODE_CONFIRMED' as const,
@@ -32,7 +30,7 @@ describe('RelayReadinessPanel', () => {
   });
 
   it('shows the persisted start scope and explicitly binds Required mode to the displayed relay', async () => {
-    let settings = { competitionId: 'competition-a', relayNumber: 1, mode: 'ADVISORY' };
+    let settings: RelayStartSettingsDto = { competitionId: 'competition-a', relayNumber: 1, mode: 'ADVISORY' };
     assess.mockImplementation(async () =>
       ok({ mode: settings.mode, ready: false, mayStart: settings.mode !== 'REQUIRED', items: [] }),
     );
@@ -117,7 +115,7 @@ describe('RelayReadinessPanel', () => {
   });
 
   it('reloads on a refresh signal and keeps the official, the statement and the checked phase', async () => {
-    let mode = 'ADVISORY';
+    let mode: RelayStartSettingsDto['mode'] = 'ADVISORY';
     assess.mockImplementation(async () => ok({ mode, ready: false, mayStart: true, items: [item] }));
     getStartSettings.mockImplementation(async () => ok({ competitionId: 'competition-a', relayNumber: 1, mode }));
     const { rerender } = render(

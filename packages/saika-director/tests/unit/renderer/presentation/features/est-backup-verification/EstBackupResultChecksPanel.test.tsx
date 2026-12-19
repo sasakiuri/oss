@@ -1,12 +1,19 @@
+import { estBackupVerificationService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EstBackupResultChecksPanel } from '@/renderer/presentation/features/est-backup-verification/EstBackupResultChecksPanel';
-import type { EstBackupVerificationRunDto } from '@/shared/ipc/contracts';
+import type {
+  EstBackupVerificationRunDto,
+  EstBackupCheckPreviewDto,
+} from '@/shared/ipc/contracts/estBackupVerification.contract';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { previewChecks, applyChecks } = vi.hoisted(() => ({ previewChecks: vi.fn(), applyChecks: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ estBackupVerificationService: { previewChecks, applyChecks } }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { previewChecks, applyChecks } = vi.mocked(estBackupVerificationService, true);
+
 const run: EstBackupVerificationRunDto = {
   id: 'run',
   eventId: 'event',
@@ -21,7 +28,7 @@ const run: EstBackupVerificationRunDto = {
   verifiedAt: '2026-09-09T00:00:00Z',
   interventionReviewStatement: 'Reviewed',
 };
-const preview = {
+const preview: EstBackupCheckPreviewDto = {
   eventId: 'event',
   runId: 'run',
   digest: 'b'.repeat(64),

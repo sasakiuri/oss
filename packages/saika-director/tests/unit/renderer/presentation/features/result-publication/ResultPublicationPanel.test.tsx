@@ -1,3 +1,4 @@
+import { resultPublicationService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -5,29 +6,23 @@ import { ResultPublicationPanel } from '@/renderer/presentation/features/result-
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
 const { getStatus, publishPreliminary, registerProtest, resolveProtest, recordDeadlineRuling, publishOfficial } =
-  vi.hoisted(() => ({
-    getStatus: vi.fn(),
-    publishPreliminary: vi.fn(),
-    registerProtest: vi.fn(),
-    resolveProtest: vi.fn(),
-    recordDeadlineRuling: vi.fn(),
-    publishOfficial: vi.fn(),
-  }));
-vi.mock('@/renderer/services', () => ({
-  resultPublicationService: {
-    getStatus,
-    publishPreliminary,
-    registerProtest,
-    resolveProtest,
-    recordDeadlineRuling,
-    publishOfficial,
-  },
-}));
+  vi.mocked(resultPublicationService, true);
+
 vi.mock('@/renderer/presentation/features/observation-reviews/ObservationReviewsPanel', () => ({
   ObservationReviewsPanel: () => null,
 }));
+import type { ResultPublicationStatusDto, PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
+
 const status = {
+  eventId: 'event',
+  resultScope: 'QUALIFICATION',
+  publicationSnapshotRevision: null,
+  officialPublishedAt: null,
+  approvalId: null,
   status: 'DRAFT',
   publicationRevision: '0',
   currentRows: [],
@@ -42,7 +37,7 @@ const status = {
   history: [],
   issues: [],
   openProtestReferences: [],
-};
+} satisfies ResultPublicationStatusDto;
 describe('Preliminary posting confirmation', () => {
   it('transcribes a signed deadline for the displayed revision in UTC and keeps a rejected entry available', async () => {
     getStatus.mockResolvedValue(
@@ -83,7 +78,7 @@ describe('Preliminary posting confirmation', () => {
   });
 
   it('keeps the competing draft and shows all new entries before accepting the reviewed journal', async () => {
-    const row = {
+    const row: PublicationRow = {
       resultId: 'one',
       playerName: 'Lee',
       affiliation: 'Central',
@@ -106,6 +101,10 @@ describe('Preliminary posting confirmation', () => {
         {
           type: 'PRELIMINARY_PUBLISHED',
           id: 'winner',
+          eventId: 'event',
+          resultScope: 'QUALIFICATION',
+          preliminaryId: 'winner',
+          protestEndsAt: null,
           officialName: 'First officer',
           recordedAt: '2026-08-29T01:00:00Z',
           postedAt: '2026-08-29T01:00:00Z',
@@ -114,7 +113,7 @@ describe('Preliminary posting confirmation', () => {
           snapshotRevision: 'b'.repeat(64),
         },
       ],
-    };
+    } satisfies ResultPublicationStatusDto;
     getStatus
       .mockResolvedValueOnce(ok(draft))
       .mockResolvedValueOnce(fail('Journal offline'))
@@ -237,7 +236,8 @@ describe('Result publication errors', () => {
       }),
     );
     registerProtest.mockResolvedValueOnce(fail('The protest is already registered'));
-    resolveProtest.mockResolvedValueOnce({ success: false });
+    // An incomplete failure must still show the fallback message.
+    vi.mocked(resolveProtest, { partial: true }).mockResolvedValueOnce({ success: false });
     publishOfficial.mockResolvedValueOnce(fail('Results are not approved')).mockRejectedValueOnce('offline');
     render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
     fireEvent.change(await screen.findByLabelText('Result publication official'), {
@@ -266,7 +266,8 @@ describe('Result publication errors', () => {
     getStatus.mockResolvedValue(
       ok({ ...status, status: 'PROTEST_PENDING', preliminaryId: 'preliminary', canRegisterProtest: true }),
     );
-    registerProtest.mockResolvedValueOnce({ success: true });
+    // A malformed success with no data must not discard the draft.
+    vi.mocked(registerProtest, { partial: true }).mockResolvedValueOnce({ success: true });
     render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
     fireEvent.change(await screen.findByLabelText('Result publication official'), {
       target: { value: 'RTS Officer' },
@@ -281,7 +282,7 @@ describe('Result publication errors', () => {
 });
 
 describe('Score protest deadline refresh', () => {
-  const open = {
+  const open: ResultPublicationStatusDto = {
     ...status,
     status: 'PROTEST_PENDING',
     publicationRevision: '1',
@@ -292,9 +293,9 @@ describe('Score protest deadline refresh', () => {
   };
   const closed = { ...open, canRegisterProtest: false };
   const pending = () => {
-    let resolve: (value: unknown) => void = () => undefined;
+    let resolve!: (value: Awaited<ReturnType<typeof getStatus>>) => void;
     getStatus.mockReturnValueOnce(new Promise((settle) => (resolve = settle)));
-    return (value: unknown) => resolve(value);
+    return resolve;
   };
 
   it('reloads the status when the registration window ends and shows the closed window', async () => {

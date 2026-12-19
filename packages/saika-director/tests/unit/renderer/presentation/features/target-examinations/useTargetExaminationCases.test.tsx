@@ -1,3 +1,4 @@
+import { targetExaminationsService } from '@/renderer/services';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,15 +8,11 @@ import type { TargetExaminationCaseDto, CaseScopePayload } from '@/shared/ipc/co
 import { CASE_ID, COMPETITION_ID, caseFixture } from './fixtures';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const service = vi.hoisted(() => ({
-  listAll: vi.fn(),
-  listByScope: vi.fn(),
-  create: vi.fn(),
-  addEvidence: vi.fn(),
-  appendEntry: vi.fn(),
-  linkScope: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({ targetExaminationsService: service }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const service = vi.mocked(targetExaminationsService, true);
+
 const { listAll, listByScope, appendEntry } = service;
 
 const response = (...data: TargetExaminationCaseDto[]) => ({ success: true as const, data });

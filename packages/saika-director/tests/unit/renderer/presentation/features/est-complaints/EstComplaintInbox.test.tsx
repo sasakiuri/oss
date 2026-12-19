@@ -1,3 +1,4 @@
+import { estComplaintsService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,14 +11,10 @@ const competitionId = '11111111-1111-4111-8111-111111111111';
 const signalId = '22222222-2222-4222-8222-222222222222';
 const caseId = '33333333-3333-4333-8333-333333333333';
 
-const { listByCompetition, openTargetExamination } = vi.hoisted(() => ({
-  listByCompetition: vi.fn(),
-  openTargetExamination: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  estComplaintsService: { listByCompetition, openTargetExamination },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { listByCompetition, openTargetExamination } = vi.mocked(estComplaintsService, true);
 
 describe('EstComplaintInbox', () => {
   beforeEach(() => {
@@ -86,7 +83,7 @@ describe('EstComplaintInbox', () => {
 
   it('ignores a late list of the previous competition after the competition changed', async () => {
     const otherCompetitionId = '66666666-6666-4666-8666-666666666666';
-    let resolveFirst!: (value: unknown) => void;
+    let resolveFirst!: (value: Awaited<ReturnType<typeof listByCompetition>>) => void;
     listByCompetition
       .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
       .mockResolvedValueOnce(ok([]));

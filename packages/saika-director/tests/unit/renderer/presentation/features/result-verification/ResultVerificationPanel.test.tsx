@@ -1,3 +1,4 @@
+import { resultVerificationService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ResultVerificationPanel } from '@/renderer/presentation/features/result-verification/ResultVerificationPanel';
@@ -5,15 +6,10 @@ import type { ResultVerificationStatusDto } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getStatus, addCheck, approve, revokeApproval } = vi.hoisted(() => ({
-  getStatus: vi.fn(),
-  addCheck: vi.fn(),
-  approve: vi.fn(),
-  revokeApproval: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  resultVerificationService: { getStatus, addCheck, approve, revokeApproval },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getStatus, addCheck, approve, revokeApproval } = vi.mocked(resultVerificationService, true);
 
 describe('ResultVerificationPanel signing', () => {
   it('captures external approval evidence independently of result comparison evidence and resets after approval', async () => {

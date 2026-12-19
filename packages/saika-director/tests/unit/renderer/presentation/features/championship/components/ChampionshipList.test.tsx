@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { championshipService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { deleteChampionship, loadChampionships, setSelectedChampionship } = vi.hoisted(() => ({
-  deleteChampionship: vi.fn(),
+const { loadChampionships, setSelectedChampionship } = vi.hoisted(() => ({
   loadChampionships: vi.fn(),
   setSelectedChampionship: vi.fn(),
 }));
@@ -12,7 +12,10 @@ vi.mock('@/renderer/presentation/hooks/useChampionshipActions', () => ({
   useChampionshipActions: () => ({ loadChampionships, setSelectedChampionship }),
 }));
 
-vi.mock('@/renderer/services', () => ({ championshipService: { delete: deleteChampionship } }));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { delete: deleteChampionship } = vi.mocked(championshipService, true);
 
 import { ChampionshipList } from '@/renderer/presentation/features/championship/components/ChampionshipList';
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';

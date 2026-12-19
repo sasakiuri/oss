@@ -1,3 +1,4 @@
+import { targetExaminationsService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,18 +8,13 @@ import type { TargetExaminationCaseDto } from '@/shared/ipc/contracts';
 import { CASE_ID, COMPETITION_ID, EVENT_ID, LANE_ID, caseFixture, deferred } from './fixtures';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { listAll, listByScope, create, linkScope, addEvidence, appendEntry } = vi.hoisted(() => ({
-  listAll: vi.fn(),
-  listByScope: vi.fn(),
-  create: vi.fn(),
-  linkScope: vi.fn(),
-  addEvidence: vi.fn(),
-  appendEntry: vi.fn(),
-}));
-
-vi.mock('@/renderer/services', () => ({
-  targetExaminationsService: { listAll, listByScope, create, linkScope, addEvidence, appendEntry },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { listAll, listByScope, create, linkScope, addEvidence, appendEntry } = vi.mocked(
+  targetExaminationsService,
+  true,
+);
 
 describe('TargetExaminationsPanel', () => {
   beforeEach(() => {

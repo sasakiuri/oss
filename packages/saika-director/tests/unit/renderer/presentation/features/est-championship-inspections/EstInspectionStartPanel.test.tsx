@@ -1,21 +1,42 @@
+import { championshipService, estChampionshipInspectionsService } from '@/renderer/services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get, getAll, getStartSettings, setStartSettings } = vi.hoisted(() => ({
-  get: vi.fn(),
-  getAll: vi.fn(),
-  getStartSettings: vi.fn(),
-  setStartSettings: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  championshipService: { getAll },
-  estChampionshipInspectionsService: { get, getStartSettings, setStartSettings },
-}));
-import { EstInspectionStartPanel } from '@/renderer/presentation/features/est-championship-inspections/EstInspectionStartPanel';
-import { ok } from '../../../../../helpers/renderer/serviceResponses';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { getAll } = vi.mocked(championshipService, true);
+const { get, getStartSettings, setStartSettings } = vi.mocked(estChampionshipInspectionsService, true);
 
-const settings = { competitionId: 'competition', championshipId: 'championship', mode: 'ADVISORY', laneTargets: [] };
-const failure = (message: string) => ({ success: false, error: { code: 'UNKNOWN_ERROR', message } });
+import { EstInspectionStartPanel } from '@/renderer/presentation/features/est-championship-inspections/EstInspectionStartPanel';
+import { ok, fail } from '../../../../../helpers/renderer/serviceResponses';
+
+const settings = {
+  competitionId: 'competition',
+  championshipId: 'championship',
+  mode: 'ADVISORY' as const,
+  laneTargets: [],
+};
+import type { EstChampionshipInspectionAssessmentDto } from '@/shared/ipc/contracts/estChampionshipInspections.contract';
+
+const createdAt = '2026-09-09T00:00:00Z';
+function assessment(targetIdentifiers: string[] = []): EstChampionshipInspectionAssessmentDto {
+  return {
+    ready: true,
+    ruleReference: 'ISSF 6.3.2.8',
+    plan: {
+      id: 'plan',
+      championshipId: 'championship',
+      versionNumber: 1,
+      targetIdentifiers,
+      methodStatement: 'Target calibration',
+      createdBy: 'Official',
+      createdAt,
+    },
+    targets: targetIdentifiers.map((targetIdentifier) => ({ targetIdentifier, status: 'PASSED', latestEntry: null })),
+    history: [],
+  };
+}
 
 function renderPanel() {
   render(<EstInspectionStartPanel competitionId="competition" lanes={[{ laneId: 'lane', label: 'Lane A' }]} />);
@@ -24,27 +45,31 @@ function renderPanel() {
 describe('EstInspectionStartPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getAll.mockResolvedValue(ok({ championships: [{ id: 'championship', name: 'Championship' }] }));
+    getAll.mockResolvedValue(
+      ok({
+        championships: [{ id: 'championship', name: 'Championship', date: '2026-09-09', venue: 'Range', createdAt }],
+      }),
+    );
     getStartSettings.mockResolvedValue(ok(settings));
-    get.mockResolvedValue(ok({ ready: true, plan: { versionNumber: 1 }, targets: [] }));
+    get.mockResolvedValue(ok(assessment()));
   });
 
   it('shows a failed settings load with the Error prefix and renders no form', async () => {
-    getStartSettings.mockResolvedValue(failure('Settings unavailable'));
+    getStartSettings.mockResolvedValue(fail('Settings unavailable'));
     renderPanel();
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Error: Settings unavailable$/);
     expect(screen.queryByLabelText('Inspection policy')).toBeNull();
   });
 
   it('shows a failed championship load with the Error prefix and renders no form', async () => {
-    getAll.mockResolvedValue(failure('Championships unavailable'));
+    getAll.mockResolvedValue(fail('Championships unavailable'));
     renderPanel();
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Error: Championships unavailable$/);
     expect(screen.queryByLabelText('Inspection policy')).toBeNull();
   });
 
   it('shows a failed inspection load with the Error prefix and keeps the form', async () => {
-    get.mockResolvedValue(failure('Inspection unavailable'));
+    get.mockResolvedValue(fail('Inspection unavailable'));
     renderPanel();
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Error: Inspection unavailable$/);
     expect(screen.getByLabelText('Inspection policy')).toBeInTheDocument();
@@ -52,7 +77,7 @@ describe('EstInspectionStartPanel', () => {
   });
 
   it('shows a failed save as its message and does not report the policy as saved', async () => {
-    setStartSettings.mockResolvedValue(failure('Plan is stale'));
+    setStartSettings.mockResolvedValue(fail('Plan is stale'));
     renderPanel();
     await screen.findByText('Plan 1 · all targets passed');
     fireEvent.click(screen.getByRole('button', { name: 'Save inspection start policy' }));
@@ -62,16 +87,7 @@ describe('EstInspectionStartPanel', () => {
   });
 
   it('saves multiple physical targets for one Lane and the chosen enforcement mode', async () => {
-    getStartSettings.mockResolvedValue(
-      ok({ competitionId: 'competition', championshipId: 'championship', mode: 'ADVISORY', laneTargets: [] }),
-    );
-    get.mockResolvedValue(
-      ok({
-        ready: true,
-        plan: { versionNumber: 1 },
-        targets: ['EST-1', 'EST-2'].map((targetIdentifier) => ({ targetIdentifier, status: 'PASSED' })),
-      }),
-    );
+    get.mockResolvedValue(ok(assessment(['EST-1', 'EST-2'])));
     setStartSettings.mockImplementation(async (data) => ({ success: true, data }));
     render(<EstInspectionStartPanel competitionId="competition" lanes={[{ laneId: 'lane', label: 'Lane A' }]} />);
     const targets = (await screen.findByLabelText('Targets · Lane A')) as HTMLSelectElement;

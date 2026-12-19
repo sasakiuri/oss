@@ -1,3 +1,4 @@
+import { protestsService, boardService } from '@/renderer/services';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,16 +9,11 @@ import { ProtestsPanel } from '@/renderer/presentation/features/protests/Protest
 import { APPEAL_ID, PROTEST_ID, protestFixture } from '../../../../../helpers/protestFixture';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { list, create, recordEntry, openProtestPrint } = vi.hoisted(() => ({
-  list: vi.fn(),
-  create: vi.fn(),
-  recordEntry: vi.fn(),
-  openProtestPrint: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({
-  protestsService: { list, create, recordEntry },
-  boardService: { openProtestPrint },
-}));
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const { list, create, recordEntry } = vi.mocked(protestsService, true);
+const { openProtestPrint } = vi.mocked(boardService, true);
 
 function fill(label: string | RegExp, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -76,7 +72,7 @@ describe('ProtestsPanel', () => {
   });
 
   it('keeps the entered statement after a failed save and prevents repeated submissions while waiting', async () => {
-    let complete!: (value: unknown) => void;
+    let complete!: (value: Awaited<ReturnType<typeof create>>) => void;
     create.mockImplementation(
       () =>
         new Promise((resolve) => {
