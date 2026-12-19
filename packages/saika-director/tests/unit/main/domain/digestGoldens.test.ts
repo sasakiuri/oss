@@ -13,7 +13,7 @@ import { sha256Json } from '@/main/domain/sha256Json';
 import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness/application/BackupCaptureReadinessService';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
-import { SqliteEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/SqliteEliminationPlanningSource';
+import { ChampionshipEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/ChampionshipEliminationPlanningSource';
 import { backupRecordsDigest } from '@/main/modules/est-backup-sources';
 import {
   EstBackupResultCheckService,
@@ -877,10 +877,11 @@ describe('result readers', () => {
 });
 
 describe('range planning', () => {
-  it('pins SqliteEliminationPlanningSource sourceHash from get', () => {
-    expect(new SqliteEliminationPlanningSource(rangeDatabase()).get(EVENT_ID)?.sourceHash).toBe(
-      '770dd85db97c5ed01915e89122a944ee008996c6384b23421ce0f1cae20762a2',
-    );
+  it('pins ChampionshipEliminationPlanningSource sourceHash from get', () => {
+    expect(
+      new ChampionshipEliminationPlanningSource(new SqliteChampionshipRecordReader(rangeDatabase())).get(EVENT_ID)
+        ?.sourceHash,
+    ).toBe('770dd85db97c5ed01915e89122a944ee008996c6384b23421ce0f1cae20762a2');
   });
 
   it('pins StartListService sourceHash from createVersion', () => {

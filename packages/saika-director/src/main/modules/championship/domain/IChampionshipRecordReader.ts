@@ -9,6 +9,20 @@ export type ChampionshipRecord = {
   readonly venue: string;
 };
 
+/** Stored field names and order are significant in the elimination plan digest. */
+export interface StartingEntryRecord {
+  id: string;
+  nation_code: string | null;
+  team_id: string | null;
+  entry_status: string;
+}
+
+export interface AssignedPointRecord {
+  participant_id: string;
+  relay_number: number;
+  firing_point_number: number;
+}
+
 /** An event of a championship as stored. */
 export interface EventRecord {
   readonly id: string;
@@ -75,6 +89,8 @@ export interface IChampionshipRecordReader {
   /** The championship's events by sort order, then ID. */
   events(championshipId: string): EventRecord[];
   event(eventId: string): EventRecord | undefined;
+  startingEntriesById(eventId: string): StartingEntryRecord[];
+  assignedPointsByRelay(eventId: string): AssignedPointRecord[];
   /** The official entries of the championship's participants by event sort order, then their own order and ID. */
   participantEntries(championshipId: string): ParticipantEntryRecord[];
   participantEntriesById(ids: readonly string[]): ReadonlyMap<string, ParticipantEntryRecord & { entryStatus: string }>;
