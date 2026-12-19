@@ -177,7 +177,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
     expectNoLocalProgress();
   });
 
-  it('displays an unnumbered extra and the commanded reset status alongside raw device modes', () => {
+  it('displays an unnumbered extra and the commanded reset status alongside raw device modes', async () => {
     useSessionStore.setState({
       nullificationMessage: 'Extra shot nullified. Target reset to Sighting.',
       nullifiedExtras: [
@@ -193,7 +193,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       ],
     });
     render(<Harness />);
-    expect(screen.getByText(/Nullified extra — previous Kneeling position/)).toBeVisible();
+    expect(await screen.findByText(/Nullified extra — previous Kneeling position/)).toBeVisible();
     expect(screen.getByText('Not scored · ISSF 6.10.4(c) / 7.7.3')).toBeVisible();
     expect(screen.getByLabelText('No shot ordinal')).toHaveTextContent('—');
     expect(screen.getByText(/Reported mode: MATCH/)).toBeVisible();
@@ -335,7 +335,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('does not infer official sighting solely from two disallowed choices', () => {
+  it('does not infer official sighting solely from two disallowed choices', async () => {
     useCompetitionStore.setState({
       targetControl: {
         status: 'loaded',
@@ -349,7 +349,7 @@ describe.each([null, 'director-comp'])('athlete controls with Director membershi
       },
     });
     render(<Harness />);
-    expect(screen.getByRole('note')).not.toHaveTextContent('Official sighting is in progress');
+    expect(await screen.findByRole('note')).not.toHaveTextContent('Official sighting is in progress');
     expect(screen.getByRole('button', { name: 'Sighting' })).toHaveAccessibleDescription(
       'Sighting is unavailable after the first Match shot of this series',
     );
