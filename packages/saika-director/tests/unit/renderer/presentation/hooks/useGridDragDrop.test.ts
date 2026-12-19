@@ -4,6 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { isParticipantDropValid } from '@/renderer/presentation/hooks/useGridDragDrop';
 
 describe('isParticipantDropValid', () => {
+  it('preserves same-cell drops and rejects out-of-range moves without changing the grid', () => {
+    const grid = [['A', 'A']];
+    const source = { relayIdx: 0, fpIdx: 0 };
+    expect(isParticipantDropValid(grid, 'A', 0, 0, source)).toBe(true);
+    expect(isParticipantDropValid(grid, 'A', 1, 0, source)).toBe(false);
+    expect(isParticipantDropValid(grid, 'A', 0, 1, { ...source, fpIdx: 2 })).toBe(false);
+    expect(grid).toEqual([['A', 'A']]);
+  });
   it('rejects adding a participant who is already assigned to another relay', () => {
     expect(isParticipantDropValid([['participant-1'], [null]], 'participant-1', 1, 0, null)).toBe(false);
   });
