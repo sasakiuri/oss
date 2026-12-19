@@ -1,3 +1,4 @@
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 // SPDX-License-Identifier: MIT
 import { afterEach, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
@@ -45,6 +46,7 @@ it('distinguishes a preliminary email and an official final posting with the sam
   );
   const register = new ResultNoticeService(
     new SqliteResultNoticeRepository(db),
+    new SqliteChampionshipRecordReader(db),
     () => new Date('2026-09-02T00:00:00Z'),
   );
   const email = { ...scope, publicationId: preliminary, channel: 'EMAIL' as const, officialPosting: false };

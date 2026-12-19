@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Event } from '@/main/modules/championship';
 import { SqliteEventEvidenceOriginals } from '@/main/modules/evidence-files/infra/SqliteEventEvidenceOriginals';
 import { ProfilePublicationReview } from '@/main/modules/publication-review-policies/application/ProfilePublicationReview';
-import { SqliteProfileReviewCaseClosures } from '@/main/modules/publication-review-policies/infra/SqliteProfileReviewCaseClosures';
+import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
 
@@ -99,7 +99,7 @@ describe('ProfilePublicationReview', () => {
   const review = () =>
     new ProfilePublicationReview(
       new SqliteEventEvidenceOriginals(db),
-      new SqliteProfileReviewCaseClosures(db),
+      new SqliteTargetExaminationRepository(db),
       VERSION,
     );
 
