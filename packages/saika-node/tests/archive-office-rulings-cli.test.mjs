@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { archiveCommand } from '../src/archive.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 
 import { archiveLedger, runArchive } from './support/archive-cli.mjs';
@@ -452,6 +453,10 @@ test('archive commands read issued office rulings and their filings', async (t) 
       world.supplementalPlan.digest,
     );
     assert.equal(supplemental.status, 0, supplemental.stderr);
+    const review = async (plan) =>
+      (await archiveCommand(['inspect-collection', archive.path, world.collectionCase, plan.digest])).review;
+    assert.equal(await review(world.requiredPlan), 1);
+    assert.equal(await review(world.supplementalPlan), undefined);
     assert.deepEqual(keys(supplemental.output), keys(required.output));
     assert.equal(supplemental.output.state, 'NO_REQUIRED_SOURCES');
     assert.deepEqual(supplemental.output.missingRequiredSegmentIds, []);

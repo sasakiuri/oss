@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, X509Certificate } from 'node:crypto';
+import { once } from 'node:events';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import WebSocket from 'ws';
+
+import { startBookStatusDisplay } from '../src/book-status-display.mjs';
 import { BookStatusView } from '../src/client/book-status-view.mjs';
+import { registerPublicationSource } from '../src/records/results/director-publication-source.mjs';
+
+import { certificates } from './support/certificates.mjs';
+import { httpsCall } from './support/node-harness.mjs';
+import { workDirectory } from './support/work-dir.mjs';
 
 test('a book reader can catch up from its snapshot and sees a reset after retention or access changes', () => {
   const bookId = randomUUID();
@@ -87,3 +99,94 @@ test('an individual subscription identifies its own certified result and clears 
   assert.deepEqual(delta.changes[0].data.attempt, { ...attempt, totalScore: null });
   assert.equal(view.snapshot().data.attempt.totalScore, null);
 });
+
+async function display(t) {
+  const directory = workDirectory('display');
+  const file = (name) => join(directory, name);
+  const json = (name, value) => writeFileSync(file(name), JSON.stringify(value));
+  const database = file('director.sqlite');
+  const db = new DatabaseSync(database);
+  let running;
+  t.after(async () => {
+    if (running) {
+      const closed = once(running.server, 'close');
+      running.close();
+      await closed;
+    }
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const meet = randomUUID(),
+    book = randomUUID();
+  db.exec(`CREATE TABLE championships(id TEXT PRIMARY KEY);
+ CREATE TABLE results_book_reader_status(championship_id TEXT,publication_id TEXT,current_status TEXT,status_revision TEXT,head_publication_id TEXT);
+ CREATE TABLE results_book_versions(id TEXT,championship_id TEXT,version_number INTEGER)`);
+  db.prepare('INSERT INTO championships VALUES(?)').run(meet);
+  db.prepare('INSERT INTO results_book_reader_status VALUES(?,?,?,?,?)').run(meet, book, 'CURRENT', '1', book);
+  db.prepare('INSERT INTO results_book_versions VALUES(?,?,?)').run(book, meet, 1);
+  certificates(directory);
+  const identity = {
+    ca: readFileSync(file('ca.pem')),
+    cert: readFileSync(file('client.pem')),
+    key: readFileSync(file('client.key')),
+  };
+  json('viewers.json', [new X509Certificate(identity.cert).fingerprint256]);
+  json('display.json', {
+    publicationId: book,
+    directorPublicationSource: registerPublicationSource(database, meet),
+    viewerFingerprints: 'viewers.json',
+    port: 0,
+    ca: 'ca.pem',
+    cert: 'server.pem',
+    key: 'server.key',
+  });
+  running = startBookStatusDisplay(file('display.json'));
+  await once(running.server, 'listening');
+  const port = running.server.address().port;
+  return {
+    book,
+    snapshot: () => httpsCall({ port, directory, bearer: 'unused' }, 'GET', '/views/' + book + '/snapshot'),
+    revoke: () => json('viewers.json', []),
+    async connect() {
+      const socket = new WebSocket('wss://127.0.0.1:' + port + '/subscriptions', identity);
+      await once(socket, 'open');
+      return socket;
+    },
+  };
+}
+
+test(
+  'the display subscribes to the assigned snapshot and resets when access changes',
+  { timeout: 30000 },
+  async (t) => {
+    const service = await display(t);
+    const response = await service.snapshot();
+    assert.equal(response.status, 200);
+    const { generation, cursor, viewId } = response.body;
+    assert.equal(viewId, service.book);
+    const subscribe = { type: 'SUBSCRIBE', generation, viewId, afterCursor: cursor };
+    const read = async (socket) => JSON.parse((await once(socket, 'message'))[0].toString());
+    const other = await service.connect();
+    const rejected = once(other, 'close');
+    other.send(JSON.stringify({ ...subscribe, viewId: randomUUID() }));
+    assert.equal((await rejected)[0], 1008);
+    const old = await service.connect();
+    const reset = read(old),
+      closed = once(old, 'close');
+    old.send(JSON.stringify({ ...subscribe, generation: randomUUID() }));
+    assert.deepEqual(await reset, { type: 'RESET_REQUIRED', viewId, reason: 'GENERATION_CHANGED' });
+    assert.equal((await closed)[0], 1000);
+    const active = await service.connect();
+    const first = read(active);
+    active.send(JSON.stringify(subscribe));
+    const { serverRecordedAt, ...heartbeat } = await first;
+    assert.ok(Number.isFinite(Date.parse(serverRecordedAt)));
+    assert.deepEqual(heartbeat, { type: 'HEARTBEAT', viewId, generation, highWatermark: cursor });
+    const removed = read(active),
+      ended = once(active, 'close');
+    service.revoke();
+    assert.equal((await service.snapshot()).status, 403);
+    assert.deepEqual(await removed, { type: 'RESET_REQUIRED', viewId, reason: 'ACL_CHANGED' });
+    assert.equal((await ended)[0], 1008);
+  },
+);
