@@ -11,7 +11,7 @@ import { verifyExternalRuling } from './support/external-ruling.mjs';
 import { verifyFeeRegister } from './support/fee-register.mjs';
 import { meetingWorld } from './support/meeting-world.mjs';
 import { startTestNode } from './support/node-harness.mjs';
-import { adoptAppealFee, officeCommands, officeDecisions } from './support/office-procedure.mjs';
+import { issueOfficeDecision, adoptAppealFee, officeCommands, officeDecisions } from './support/office-procedure.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import { registerSpecialist, reviseEdition } from './support/procedure-fixtures.mjs';
 import { heardOffice } from './support/referral-hearing.mjs';
@@ -137,7 +137,12 @@ test('a private deletion request is referred with both case holds still active',
 });
 
 test('an offline filing survives fee failures and each documented fee movement stays separate', async (t) => {
-  const { node, refs, filing, handover } = await heardOffice(t);
+  const node = await startTestNode(t);
+  const world = await meetingWorld(node);
+  const { refs, filing } = world;
+  const { decision: earlier } = await issueOfficeDecision(node, refs, world.meetingContext);
+  const meetingContext = await adoptAppealFee(node, world);
+  const { decision: later } = await issueOfficeDecision(node, refs, meetingContext);
   const { call, command, send, grant, saveGrants, approve } = node;
   const fees = await verifyFeeRegister({
     call,
@@ -147,9 +152,9 @@ test('an offline filing survives fee failures and each documented fee movement s
     saveGrants,
     approve,
     refs,
-    filing,
-    meetingContext: handover.meetingContext,
-    decisions: handover.decisions,
+    filing: filing.payload,
+    meetingContext,
+    decisions: [earlier, later],
   });
   await inspectRestored(node, async (inspectAs) => {
     inspectAs(fees.cashier);

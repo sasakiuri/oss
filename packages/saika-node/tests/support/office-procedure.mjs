@@ -218,3 +218,70 @@ export async function adoptAppealFee(node, { refs, meetingContext }) {
   });
   return { ...meetingContext, manifest, bundle };
 }
+
+export function individualAuthority(individual, appointment) {
+  return {
+    policyId: individual.policyId,
+    policyRevision: individual.policyRevision,
+    appointmentIds: [appointment.appointmentId],
+    individualAppointmentGeneration: appointment.generation,
+    panelSnapshotId: null,
+    ballotIds: [],
+    castingVoteId: null,
+    consultationIds: [],
+    externalVerificationId: null,
+  };
+}
+
+/** One fresh office case decided under a specified edition, without a separate application or appeal. */
+export async function issueOfficeDecision(node, refs, meetingContext, assignedIds = []) {
+  const { grant, saveGrants } = node;
+  const { appointment, routingPolicy: individual } = meetingContext;
+  const { scope } = appointment;
+  const commands = officeCommands(node);
+  const { read, actOn } = commands;
+  const { draft } = officeDecisions(node, meetingContext, commands);
+  const caseId = randomUUID();
+  const official = { ...grant, permission: 'procedure-official', personId: appointment.personId };
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const original = await actOn(caseId)('RecordCaseReceipt', {
+    ...example('RecordCaseReceipt'),
+    caseId: caseId,
+    caseKind: individual.decisionKind,
+    scope,
+    evidenceRefs: refs,
+  });
+  saveGrants({ ...official, caseIds: [caseId, ...assignedIds] });
+  const act = actOn(caseId);
+  const routed = await read(
+    await act('RouteCase', {
+      ...example('RouteCase'),
+      caseId: caseId,
+      policyId: individual.policyId,
+      bodyId: null,
+      expectedCaseRevision: '1',
+      admissibility: 'ADMISSIBLE',
+    }),
+  );
+  const cut = await read(
+    await act('FreezeCaseRecord', {
+      scope,
+      caseId: caseId,
+      expectedCaseRevision: routed.caseRevision,
+      evidenceIds: [],
+      partySubmissionIds: [],
+    }),
+  );
+  const proposal = await draft(caseId, routed, cut, individual);
+  const decision = await read(
+    await act('IssueDecision', {
+      authority: individualAuthority(individual, appointment),
+      expectedDecisionHeadId: null,
+      proposalId: proposal.proposalId,
+      proposalDigest: proposal.proposalDigest,
+      expectedCaseRevision: routed.caseRevision,
+    }),
+  );
+
+  return { caseId, original, decision };
+}

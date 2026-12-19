@@ -7,7 +7,7 @@ import { authorityPayloadDigest as digest } from '../../src/procedure-validation
 import { registerFinalsProcedure, issueFinalsDecision, verifyFinalsRemedy } from './finals-appeal.mjs';
 import { verifyManualOutcome } from './manual-outcome.mjs';
 import { startTestNode } from './node-harness.mjs';
-import { officeCommands, officeDecisions } from './office-procedure.mjs';
+import { officeCommands, officeDecisions, individualAuthority, issueOfficeDecision } from './office-procedure.mjs';
 import { issuePanelRuling } from './panel-ruling.mjs';
 import {
   adoption,
@@ -247,17 +247,7 @@ export async function verifyReferralHearing({
       proposalDigest: firstProposal.proposalDigest,
       expectedCaseRevision: firstCase.caseRevision,
       expectedDecisionHeadId: null,
-      authority: {
-        policyId: individual.policyId,
-        policyRevision: individual.policyRevision,
-        appointmentIds: [appointment.appointmentId],
-        individualAppointmentGeneration: appointment.generation,
-        panelSnapshotId: null,
-        ballotIds: [],
-        castingVoteId: null,
-        consultationIds: [],
-        externalVerificationId: null,
-      },
+      authority: individualAuthority(individual, appointment),
     }),
     targetId: firstId,
   };
@@ -770,46 +760,14 @@ export async function verifyReferralHearing({
   assert.equal(adjudicated.decisionHeadId, ruling.decisionId);
   assert.deepEqual(await read(caseRef), originalBeforeRuling);
   assert.deepEqual(await read({ kind: 'decisions', id: decision.decisionId }), decision);
-  const nextCaseId = randomUUID(),
-    nextAppealId = randomUUID();
-  saveGrants({ ...grant, permission: 'case-clerk' });
-  const nextOriginal = await actOn(nextCaseId)('RecordCaseReceipt', {
-    ...example('RecordCaseReceipt'),
+  const nextAppealId = randomUUID();
+  const {
     caseId: nextCaseId,
-    caseKind: individual.decisionKind,
-    scope,
-    evidenceRefs: refs,
-  });
-  saveGrants({ ...official, caseIds: [nextCaseId, nextAppealId] });
-  const nextAct = actOn(nextCaseId);
-  const nextCase = await read(
-    await nextAct('RouteCase', {
-      ...example('RouteCase'),
-      caseId: nextCaseId,
-      policyId: individual.policyId,
-      bodyId: null,
-      expectedCaseRevision: '1',
-      admissibility: 'ADMISSIBLE',
-    }),
-  );
-  const nextCut = await read(
-    await nextAct('FreezeCaseRecord', {
-      scope,
-      caseId: nextCaseId,
-      expectedCaseRevision: nextCase.caseRevision,
-      evidenceIds: [],
-      partySubmissionIds: [],
-    }),
-  );
-  const nextDraft = await draft(nextCaseId, nextCase, nextCut, individual, undefined, updated);
-  const nextDecision = await read(
-    await nextAct('IssueDecision', {
-      ...firstIssue.payload,
-      proposalId: nextDraft.proposalId,
-      proposalDigest: nextDraft.proposalDigest,
-      expectedCaseRevision: nextCase.caseRevision,
-    }),
-  );
+    original: nextOriginal,
+    decision: nextDecision,
+  } = await issueOfficeDecision(node, refs, { appointment, routingPolicy: individual, manifest: updated }, [
+    nextAppealId,
+  ]);
   saveGrants({ ...grant, permission: 'case-clerk' });
   await actOn(nextAppealId)('RecordAppealReceipt', {
     ...appealCommand.payload,
