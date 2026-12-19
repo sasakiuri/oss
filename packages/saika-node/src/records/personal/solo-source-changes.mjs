@@ -7,7 +7,8 @@ import { createLedgerSection } from '../../ledger/schema.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { archiveRecoveryRequest } from '../archive/archive-sequence-ranges.mjs';
 
-const sourceKeys = ['sourceInstanceId', 'sourceGeneration', 'streamId'];
+export const sourceFormat = 'saika.solo.simulator.v1';
+export const sourceKeys = ['sourceInstanceId', 'sourceGeneration', 'streamId'];
 const maxPosition = 9223372036854775807n;
 
 export function openSourceChanges(db) {
@@ -93,7 +94,7 @@ export function fileSourceChange(db, config, profile, order, bytes, digest) {
 
 export function resolveSampleBinding(db, profile, sample) {
   // The regular parser reports malformed samples. Only resolve the identity of an actual simulator record.
-  if (sample?.format !== 'saika.solo.simulator.v1') return binding(profile);
+  if (sample?.format !== sourceFormat) return binding(profile);
   if (!sourceKeys.every((key) => typeof sample[key] === 'string'))
     throw new ApiError(409, 'SIMULATOR_BINDING_MISMATCH');
   const source = findSource(db, profile, sample);
