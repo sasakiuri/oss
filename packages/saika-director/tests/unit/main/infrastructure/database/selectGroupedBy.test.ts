@@ -30,6 +30,15 @@ describe('selectGroupedBy', () => {
     ]);
   });
 
+  it('loads more than the SQLite variable limit without duplicating repeated parents', () => {
+    const missing = Array.from({ length: 33000 }, (_, i) => 'missing-' + i);
+    const result = select(['a', ...missing, 'a', 'b']);
+    expect(result.size).toBe(33002);
+    expect(result.get('a')).toEqual(['a1', 'a2']);
+    expect(result.get('b')).toEqual(['b1']);
+    expect(result.get('missing-32999')).toEqual([]);
+  });
+
   it('returns an empty map without querying when no parent is requested', () => {
     expect(select([]).size).toBe(0);
   });
