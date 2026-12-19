@@ -93,7 +93,7 @@ const individualOrPanel = (panel) => (store, c) =>
 
 /**
  * The operations of a procedure official, in the order of the roles registry.
- * @type {Readonly<Record<string, ProcedureOperation>>}
+ * @satisfies {Partial<Record<import('@sasakiuri/saika-protocol/v3').Command['operation'],ProcedureOperation>>}
  */
 export const procedureOperations = Object.freeze({
   ConfirmAdvancement: { stage: 'direct', handle: confirmAdvancement },
@@ -144,6 +144,7 @@ export function executeProcedureCommand(store, w, actor, cmd, bytes) {
   validateRecord(/** @type {any} */ (cmd.operation + 'Command'), cmd);
   requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
   const { operation: op, payload: x, commandId } = cmd;
+  /** @type {ProcedureOperation} */
   const operation = procedureOperations[op];
   requireValue(operation, 'CAPABILITY_UNAVAILABLE', 503);
   if (operation.stage === 'direct') return operation.handle(store, w, actor, cmd, bytes);
