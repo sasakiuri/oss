@@ -23,6 +23,26 @@ const nonce = () => randomBytes(32).toString('base64url');
 const validNonce = (s) => /^[A-Za-z0-9_-]{43}$/.test(s) && Buffer.from(s, 'base64url').toString('base64url') === s;
 const holds = new Set(['STORE_REGRESSION', 'CONTENT_CONFLICT', 'UNRECOVERABLE_RANGE']);
 
+/**
+ * @typedef {object} Session
+ * @property {import('./wire.mjs').Body<'hello'>} hello
+ * @property {number} deadline
+ * @property {import('./wire.mjs').Body<'accept'>} [accept]
+ *
+ * @typedef {Session & {
+ *   proof?: import('./wire.mjs').Body<'proof'>,
+ *   lastSent: number,
+ *   notified?: string,
+ *   sentThrough?: bigint
+ * }} Outgoing
+ *
+ * @typedef {Session & {
+ *   challenge: import('./wire.mjs').Body<'challenge'>,
+ *   retryAccept?: import('./wire.mjs').Body<'accept'>
+ * }} Handshake
+ * @typedef {Handshake & {pending?:Handshake}} Incoming
+ */
+
 export class VenueExchange {
   /** @param {import('./store.mjs').VenueStore} store */
   constructor(store, publish, now = Date.now) {
@@ -33,7 +53,9 @@ export class VenueExchange {
     this.livePeers = [...this.config.peers.values()].filter((peer) => peer.send && peer.liveCaseNotices);
     this.latestNotice = null;
     this.batchOnlyPeers = new Set();
+    /** @type {Map<string,Outgoing>} */
     this.outgoing = new Map();
+    /** @type {Map<string,Incoming>} */
     this.incoming = new Map();
   }
 
@@ -51,6 +73,7 @@ export class VenueExchange {
     this.latestNotice = { seq: String(seq), eventDigest: event.digest, record: JSON.parse(event.record) };
   }
 
+  /** @param {Outgoing} state */
   sendNotice(peer, state) {
     const notice = this.latestNotice;
     const a = state?.accept;
@@ -122,6 +145,7 @@ export class VenueExchange {
         if (this.store.highestStoredSeq(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
         return;
       }
+      /** @type {import('./wire.mjs').Body<'hello'>} */
       const hello = {
         type: 'SyncHello',
         senderId: self.id,
@@ -149,12 +173,14 @@ export class VenueExchange {
     else this.sendHandshake(peer, state, now);
   }
 
+  /** @param {Outgoing} state */
   sendHandshake(peer, state, now) {
     const sent = state.proof ? this.send(peer, 'proof', state.proof) : this.send(peer, 'hello', state.hello);
     // A locally busy channel wakes the exchange when its current publication completes.
     state.lastSent = sent ? now : -Infinity;
   }
 
+  /** @param {Outgoing} state */
   nextRecord(peer, state) {
     const self = this.config.self,
       a = state.accept;
@@ -203,6 +229,15 @@ export class VenueExchange {
     return remaining > 0 && remaining <= handshakeMs;
   }
 
+  /**
+   * @template {Session} T
+   * @param {T | undefined} state
+   * @returns {T | null}
+   */
+  active(state) {
+    return state?.deadline > this.now() ? state : null;
+  }
+
   receive(channel, bytes, packet) {
     // Retain-as-published subscriptions expose the original retain flag on live delivery as well.
     if (packet.retain || packet.qos !== 1) throw new Error('Invalid venue MQTT delivery');
@@ -215,14 +250,13 @@ export class VenueExchange {
       if (kind === 'hello' || kind === 'proof') this.reject(peer, body.requestId, hold);
       return;
     }
-    const state = (inbound ? this.incoming : this.outgoing).get(peer.id);
-    const current = state?.deadline > this.now() ? state : null;
     switch (kind) {
       case 'hello':
-        return this.hello(peer, current, body);
+        return this.hello(peer, this.active(this.incoming.get(peer.id)), body);
       case 'proof':
-        return this.proof(peer, current, body);
+        return this.proof(peer, this.active(this.incoming.get(peer.id)), body);
       case 'notice': {
+        const current = this.active(this.incoming.get(peer.id));
         const a = current?.accept;
         if (
           !peer.liveCaseNotices ||
@@ -237,6 +271,7 @@ export class VenueExchange {
         break;
       }
       case 'record': {
+        const current = this.active(this.incoming.get(peer.id));
         const a = current?.accept,
           delivery = records ?? [{ body, bytes }];
         if (
@@ -259,6 +294,7 @@ export class VenueExchange {
         break;
       }
       case 'challenge': {
+        const current = this.active(this.outgoing.get(peer.id));
         if (
           !current ||
           current.accept ||
@@ -278,6 +314,7 @@ export class VenueExchange {
         break;
       }
       case 'accept': {
+        const current = this.active(this.outgoing.get(peer.id));
         if (
           !current?.proof ||
           current.accept ||
@@ -295,8 +332,9 @@ export class VenueExchange {
         break;
       }
       case 'receipt':
-        return this.receipt(peer, current, body, bytes);
+        return this.receipt(peer, this.active(this.outgoing.get(peer.id)), body, bytes);
       case 'reject': {
+        const current = this.active(this.outgoing.get(peer.id));
         if (
           current &&
           !current.accept &&
@@ -320,7 +358,10 @@ export class VenueExchange {
     this.send(peer, 'reject', { type: 'SyncReject', requestId, code, reason: code });
   }
 
-  /** @param {import('./wire.mjs').Body<'hello'>} body */
+  /**
+   * @param {Incoming | null} current
+   * @param {import('./wire.mjs').Body<'hello'>} body
+   */
   hello(peer, current, body) {
     const self = this.config.self;
     if (
@@ -371,7 +412,10 @@ export class VenueExchange {
     this.send(peer, 'challenge', challenge);
   }
 
-  /** @param {import('./wire.mjs').Body<'proof'>} body */
+  /**
+   * @param {Incoming | null} current
+   * @param {import('./wire.mjs').Body<'proof'>} body
+   */
   proof(peer, current, body) {
     if (!current) return;
     const state = current.pending?.hello.requestId === body.requestId ? current.pending : current;
@@ -408,7 +452,10 @@ export class VenueExchange {
     this.send(peer, 'accept', state.accept);
   }
 
-  /** @param {import('./wire.mjs').Body<'receipt'>} body */
+  /**
+   * @param {Outgoing | null} state
+   * @param {import('./wire.mjs').Body<'receipt'>} body
+   */
   receipt(peer, state, body, bytes) {
     const a = state?.accept,
       self = this.config.self;
