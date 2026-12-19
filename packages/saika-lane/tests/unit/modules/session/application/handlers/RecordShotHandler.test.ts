@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RecordShotInput } from '@/main/modules/session';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
@@ -12,6 +12,8 @@ import { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDis
 import { Session } from '@/main/modules/session/domain/Session';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+
+import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 // Mock getLogger
 const mockLogger = {
@@ -37,16 +39,7 @@ describe('createRecordShotHandler', () => {
     mockLogger.warn.mockClear();
     mockLogger.error.mockClear();
 
-    mockSessionRepository = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepository = createMockSessionRepository('unconfigured');
 
     mockEventBus = {
       emit: vi.fn(),
@@ -79,8 +72,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const score = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(score);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
 
       await handler({
         sessionId: testSession.id,
@@ -102,8 +95,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const score = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(score);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
 
       await handler({
         sessionId: testSession.id,
@@ -126,8 +119,8 @@ describe('createRecordShotHandler', () => {
         owner: 'qualification-recovery',
         referenceId: 'recovery-run-1',
       };
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(new Score(105));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(105));
 
       await handler({
         sessionId: testSession.id,
@@ -147,19 +140,19 @@ describe('createRecordShotHandler', () => {
       const impactPoint2 = new ImpactPoint(-2.1, 4.5);
       const score = new Score(105);
 
-      (mockScoreService.calculateScore as any).mockReturnValue(score);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
 
       let updatedSession = testSession;
-      (mockSessionRepository.findById as any).mockResolvedValue(updatedSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(updatedSession);
       await handler({
         sessionId: testSession.id,
         impactPoint: impactPoint1,
         timestamp: new Date(),
       });
 
-      const savedSession = (mockSessionRepository.saveShot as any).mock.calls[0][0];
+      const savedSession = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
       updatedSession = savedSession;
-      (mockSessionRepository.findById as any).mockResolvedValue(updatedSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(updatedSession);
       await handler({
         sessionId: testSession.id,
         impactPoint: impactPoint2,
@@ -175,8 +168,8 @@ describe('createRecordShotHandler', () => {
       const calculatedScore = new Score(105);
       const deviceScore = 103;
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(calculatedScore);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -186,8 +179,9 @@ describe('createRecordShotHandler', () => {
       });
 
       expect(mockSessionRepository.saveShot).toHaveBeenCalledTimes(1);
-      const saved = (mockSessionRepository.saveShot as any).mock.calls[0][0];
-      const lastShot = saved.allShots[saved.allShots.length - 1];
+      const saved = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
+      const lastShot = saved.allShots.at(-1);
+      assert.isDefined(lastShot);
       expect(lastShot.score.value).toBe(103);
       expect(lastShot.deviceScore?.value).toBe(103);
     });
@@ -196,8 +190,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const calculatedScore = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(calculatedScore);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -206,8 +200,9 @@ describe('createRecordShotHandler', () => {
       });
 
       expect(mockSessionRepository.saveShot).toHaveBeenCalledTimes(1);
-      const saved = (mockSessionRepository.saveShot as any).mock.calls[0][0];
-      const lastShot = saved.allShots[saved.allShots.length - 1];
+      const saved = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
+      const lastShot = saved.allShots.at(-1);
+      assert.isDefined(lastShot);
       expect(lastShot.score.value).toBe(105);
       expect(lastShot.deviceScore).toBeUndefined();
     });
@@ -217,8 +212,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const score = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(beamSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(score);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(beamSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
 
       await handler({
         sessionId: beamSession.id,
@@ -239,8 +234,8 @@ describe('createRecordShotHandler', () => {
       const calculatedScore = new Score(105);
       const deviceScore = 98;
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(calculatedScore);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -266,8 +261,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const calculatedScore = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(calculatedScore);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -284,8 +279,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const deviceScore = 97;
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(new Score(97));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(97));
 
       await handler({
         sessionId: testSession.id,
@@ -294,8 +289,9 @@ describe('createRecordShotHandler', () => {
         deviceScore,
       });
 
-      const saved = (mockSessionRepository.saveShot as any).mock.calls[0][0];
-      const lastShot = saved.allShots[saved.allShots.length - 1];
+      const saved = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
+      const lastShot = saved.allShots.at(-1);
+      assert.isDefined(lastShot);
       expect(lastShot.score.value).toBe(97);
     });
 
@@ -304,8 +300,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const deviceScore = 97;
 
-      (mockSessionRepository.findById as any).mockResolvedValue(ringSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(new Score(97));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(ringSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(97));
 
       await handler({
         sessionId: ringSession.id,
@@ -314,8 +310,9 @@ describe('createRecordShotHandler', () => {
         deviceScore,
       });
 
-      const saved = (mockSessionRepository.saveShot as any).mock.calls[0][0];
-      const lastShot = saved.allShots[saved.allShots.length - 1];
+      const saved = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
+      const lastShot = saved.allShots.at(-1);
+      assert.isDefined(lastShot);
       expect(lastShot.score.value).toBe(90);
     });
 
@@ -324,8 +321,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const calculatedScore = new Score(89);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(ringSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(calculatedScore);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(ringSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: ringSession.id,
@@ -333,8 +330,9 @@ describe('createRecordShotHandler', () => {
         timestamp: new Date(),
       });
 
-      const saved = (mockSessionRepository.saveShot as any).mock.calls[0][0];
-      const lastShot = saved.allShots[saved.allShots.length - 1];
+      const saved = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
+      const lastShot = saved.allShots.at(-1);
+      assert.isDefined(lastShot);
       expect(lastShot.score.value).toBe(80);
     });
 
@@ -343,8 +341,8 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(0, 0);
       const deviceScore = 100;
 
-      (mockSessionRepository.findById as any).mockResolvedValue(ringSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(new Score(100));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(ringSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(100));
 
       await handler({
         sessionId: ringSession.id,
@@ -353,8 +351,9 @@ describe('createRecordShotHandler', () => {
         deviceScore,
       });
 
-      const saved = (mockSessionRepository.saveShot as any).mock.calls[0][0];
-      const lastShot = saved.allShots[saved.allShots.length - 1];
+      const saved = vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![0];
+      const lastShot = saved.allShots.at(-1);
+      assert.isDefined(lastShot);
       expect(lastShot.score.value).toBe(100);
     });
   });
@@ -400,7 +399,7 @@ describe('createRecordShotHandler', () => {
 
     it('should throw an error when session is not found', async () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
-      (mockSessionRepository.findById as any).mockResolvedValue(null);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(null);
 
       await expect(
         handler({
@@ -415,9 +414,9 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const score = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(score);
-      (mockSessionRepository.saveShot as any).mockRejectedValue(new Error('Repository save failed'));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      vi.mocked(mockSessionRepository.saveShot).mockRejectedValue(new Error('Repository save failed'));
 
       await expect(
         handler({
@@ -432,9 +431,9 @@ describe('createRecordShotHandler', () => {
       const impactPoint = new ImpactPoint(5.2, -3.8);
       const score = new Score(105);
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockScoreService.calculateScore as any).mockReturnValue(score);
-      (mockEventBus.emit as any).mockImplementation(() => {
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      vi.mocked(mockEventBus.emit).mockImplementation(() => {
         throw new Error('EventBus emit failed');
       });
 

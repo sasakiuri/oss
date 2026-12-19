@@ -29,6 +29,7 @@ import { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 
 import { buildSession } from '../../../../helpers/factories';
 import {
+  createMockCompetitionRepository,
   createMockStorage,
   createMockSessionRepository,
   createMockCommandBus,
@@ -56,13 +57,9 @@ describe('QualificationRecoveryService', () => {
       .recordShotInSeries()
       .recordShotInSeries()
       .recordShotInSeries();
-    competitionRepository = {
-      save: vi.fn(),
-      findById: vi.fn().mockResolvedValue(competition),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn().mockResolvedValue(competition),
-      delete: vi.fn(),
-    };
+    competitionRepository = createMockCompetitionRepository('unconfigured');
+    vi.mocked(competitionRepository.findById).mockResolvedValue(competition);
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(competition);
     interruption = LaneInterruptionRecord.create({
       competitionId: competition.id,
       interruptionId: 'interruption-1',

@@ -9,6 +9,8 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import { createMockCompetitionRepository, createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+
 describe('createStartCompetitionHandler', () => {
   let registry: CompetitionTypeRegistry;
   let mockCompetitionRepo: ICompetitionRepository;
@@ -22,24 +24,9 @@ describe('createStartCompetitionHandler', () => {
     registry.register(BR60S);
     registry.register(BP60);
 
-    mockCompetitionRepo = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findBySessionId: vi.fn(),
-      findActive: vi.fn(),
-      delete: vi.fn(),
-    };
+    mockCompetitionRepo = createMockCompetitionRepository('unconfigured');
 
-    mockSessionRepo = {
-      save: vi.fn(),
-      saveShot: vi.fn(),
-      saveReset: vi.fn(),
-      readResetEpoch: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-    };
+    mockSessionRepo = createMockSessionRepository('unconfigured');
 
     mockEventBus = {
       emit: vi.fn(),
