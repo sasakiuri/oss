@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
 import { IssfSquaddingPolicy } from '@/main/modules/squadding/domain/SquaddingPolicy';
@@ -100,7 +100,10 @@ describe('SquaddingService', () => {
     const first = service.createDraw(createInput());
     database.prepare('UPDATE participants SET nation_code = ? WHERE id = ?').run('CAN', PARTICIPANTS[0][0]);
     const next = service.createDraw({ ...createInput(), seed: 'new-draw' });
+    const read = vi.spyOn(sources.participants, 'findByEventId');
     expect(service.list(EVENT_ID)).toEqual([next, { ...first, stale: true }]);
+    expect(read).toHaveBeenCalledExactlyOnceWith(EVENT_ID);
+    read.mockRestore();
     sources.participants.findByEventId = () => {
       throw new Error('roster unavailable');
     };
