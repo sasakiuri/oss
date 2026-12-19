@@ -16,6 +16,7 @@ import {
   stopLane,
   laneCompetitionCommandTopic,
   waitForPublication,
+  competitionCommandTopic,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
 describe('DirectorMqttService timed target commands', () => {
@@ -41,10 +42,6 @@ describe('DirectorMqttService timed target commands', () => {
   function emitLaneStates(laneIds = [LANE_ID, SECOND_LANE_ID]) {
     for (const laneId of laneIds)
       transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${laneId}/state`, activeTimedLaneState(laneId));
-  }
-
-  function competitionCommandTopic(action: string) {
-    return `saika/competition/${COMPETITION_ID}/command/${action}`;
   }
 
   it('checks phase, Lanes, safety STOP and active sequences before a timed start', async () => {

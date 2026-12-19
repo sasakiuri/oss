@@ -20,6 +20,7 @@ import {
   laneCompetitionCommandTopic,
   waitForPublication,
   acknowledgeLaneCompetitionCommand,
+  competitionCommandTopic,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
 describe('DirectorMqttService Final commands', () => {
@@ -65,10 +66,6 @@ describe('DirectorMqttService Final commands', () => {
       clearedAt: null,
       publishedAt: new Date().toISOString(),
     });
-  }
-
-  function competitionCommandTopic(action: string) {
-    return `saika/competition/${COMPETITION_ID}/command/${action}`;
   }
 
   function finalRequest() {

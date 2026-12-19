@@ -274,10 +274,37 @@ export function publishedCommand(transport: FakeMqttTransport, action: string) {
   };
 }
 
-export function acknowledgeCompetitionCommand(transport: FakeMqttTransport, action: string, commandId: string): void {
-  transport.emitMessage(`saika/competition/${COMPETITION_ID}/command/${action}/acknowledgement/${LANE_ID}`, {
+export function competitionCommandTopic(action: string): string {
+  return `saika/competition/${COMPETITION_ID}/command/${action}`;
+}
+
+export function acknowledgeCompetitionCommand(
+  transport: FakeMqttTransport,
+  action: string,
+  commandId: string,
+  laneId = LANE_ID,
+): void {
+  transport.emitMessage(`${competitionCommandTopic(action)}/acknowledgement/${laneId}`, {
     commandId,
-    laneId: LANE_ID,
+    laneId,
+    status: 'done',
+    acknowledgedAt: new Date().toISOString(),
+  });
+}
+
+export function laneCommandTopic(laneId: string, action: string): string {
+  return `saika/lane/${laneId}/command/${action}`;
+}
+
+export function acknowledgeLaneCommand(
+  transport: FakeMqttTransport,
+  laneId: string,
+  action: string,
+  commandId: string,
+): void {
+  transport.emitMessage(`${laneCommandTopic(laneId, action)}/acknowledgement`, {
+    commandId,
+    laneId,
     status: 'done',
     acknowledgedAt: new Date().toISOString(),
   });
