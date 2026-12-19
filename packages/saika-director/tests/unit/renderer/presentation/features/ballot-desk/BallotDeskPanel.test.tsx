@@ -4,47 +4,31 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { BallotDeskPanel } from '@/renderer/presentation/features/ballot-desk/BallotDeskPanel';
 import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 
-const service = vi.hoisted(() => ({
-  connect: vi.fn(),
-  list: vi.fn(),
-  get: vi.fn(),
-  vote: vi.fn(),
-  close: vi.fn(),
-  cases: vi.fn(),
-  procedure: vi.fn(),
-  recordProcedure: vi.fn(),
-  individualProposals: vi.fn(),
-  individualReview: vi.fn(),
-  issueIndividual: vi.fn(),
-}));
-vi.mock('@/renderer/services', () => ({ ballotDeskService: service }));
-const context = {
-  origin: 'https://desk.test',
-  profileId: 'office-profile',
-  principalId: 'account',
-  personId: 'voter',
-  meetId: 'meet',
-  workspaceId: 'workspace',
-};
-const pins = {
-  caseId: 'case',
-  proposalId: 'proposal',
-  panelId: 'panel',
-  panelRevision: '1',
-  proposalDigest: 'proposal-hash',
-  evidenceCutDigest: 'cut-hash',
-  ballotRevision: '2',
-};
-const viewer = {
-  personId: 'voter',
-  myBallot: null as null | { choice: string; ballotId: string },
-  canVote: true,
-  canClose: true,
-  allowAbstain: false,
-  requiresOutstandingReason: false,
-  closedBallotIds: [] as string[],
-};
-const wrap = <T,>(data: T) => ({ success: true, data });
+import {
+  ballotDeskContract,
+  type BallotHearing,
+  type BallotSession,
+  type IndividualDetail,
+} from '@/shared/ipc/contracts/ballotDesk.contract';
+import { procedureView, type ProcedureView } from '@/shared/ipc/contracts/caseProcedure.schema';
+import { receipt } from '../receipt-desk/fixtures';
+import { ballotDeskService } from '@/renderer/services';
+import { ok, fail } from '../../../../../helpers/renderer/serviceResponses';
+import { context, pins, viewer, hearing, detail, connectResponse, hearingResponse } from './fixtures';
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const service = vi.mocked(ballotDeskService);
+
+const originalRuling = crypto.randomUUID(),
+  originalCase = crypto.randomUUID(),
+  reviewedScope = 'sha256:' + 'a'.repeat(64);
+const previousVote = crypto.randomUUID(),
+  newVote = crypto.randomUUID(),
+  privateVote = crypto.randomUUID();
+const fixedCut = crypto.randomUUID(),
+  fixedBallot = crypto.randomUUID();
 /** The window's operator access status as main reports it, signed in as `actorId` or signed out. */
 const operatorStatus = (actorId: string | null, enabled = true) => ({
   enabled,
@@ -56,42 +40,13 @@ const operatorStatus = (actorId: string | null, enabled = true) => ({
 });
 const OPERATOR_A = '00000000-0000-4000-8000-00000000000a';
 const OPERATOR_B = '00000000-0000-4000-8000-00000000000b';
-function detail(view = viewer, closedCutId: string | null = null) {
-  return {
-    hearing: { ...pins, closedCutId, viewer: view },
-    filing: {
-      evidenceRefs: [],
-      received: { evidenceRefs: [] },
-      reportedTime: null,
-      incidentTime: null,
-      scope: { coverage: 'MEET', eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
-      facts: 'A filing',
-      caseKind: 'GENERAL_PROTEST',
-      receiptNumber: 'receipt',
-      caseRevision: '2',
-    },
-    proposal: {
-      findings: 'Findings',
-      reasoning: 'Reasoning',
-      effects: [{ effectId: 'referral', kind: 'REFERRAL_ONLY', payload: { externalAuthorityName: 'Panel B' } }],
-      ruleRefs: [{ edition: 'One', clause: '9' }],
-    },
-    evidence: {
-      caseRevision: '2',
-      cutId: 'cut',
-      evidenceIds: [],
-      partySubmissionIds: ['submission'],
-      consultationIds: [],
-    },
-  };
-}
-async function open(view = viewer, mode = 'ACTIVE', selected: unknown = detail(view)) {
-  service.connect.mockResolvedValue(wrap({ context, mode, expiresAt: new Date(Date.now() + 90000).toISOString() }));
-  service.list.mockResolvedValue(wrap({ items: [{ ...pins, closedCutId: null }], next: null }));
-  service.get.mockResolvedValue(wrap(selected));
+async function open(view = viewer, mode: BallotSession['mode'] = 'ACTIVE', selected: BallotHearing = detail(view)) {
+  service.connect.mockResolvedValue(connectResponse(mode));
+  service.list.mockResolvedValue(ok({ items: [hearing()], next: null }));
+  service.get.mockResolvedValue(hearingResponse(selected));
   render(<BallotDeskPanel onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Connect to ballot desk' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open hearing proposal' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open hearing ' + pins.proposalId }));
   await screen.findByText('Reasoning · Reasoning');
 }
 beforeEach(() => {
@@ -120,16 +75,24 @@ it('shows each public field to the voting official before approval', async () =>
 
 it('identifies the original ruling, its case revision and the permitted scope before a reconsideration vote', async () => {
   const base = detail();
-  const permit = {
-    effectId: 'permit',
+  const permit: BallotHearing['proposal']['effects'][number] = {
+    effectId: crypto.randomUUID(),
     kind: 'AUTHORIZE_RECONSIDERATION',
-    target: { targetId: 'original-case', targetKind: 'PROCEDURE', expectedRevision: '7' },
-    payload: { decisionId: 'original-ruling', permittedScopeDigest: 'reviewed-scope' },
+    target: { targetId: originalCase, targetKind: 'PROCEDURE', expectedRevision: '7' },
+    payload: { decisionId: originalRuling, permittedScopeDigest: reviewedScope },
   };
-  await open(viewer, 'ACTIVE', { ...base, proposal: { ...base.proposal, effects: [permit] } });
+  await open(viewer, 'ACTIVE', {
+    ...base,
+    proposal: { ...base.proposal, affectedTargets: [permit.target], effects: [permit] },
+  });
   expect(
     screen.getByText(
-      'Authorize reconsideration of decision original-ruling · Case original-case · Case revision 7 · Permitted scope reviewed-scope',
+      'Authorize reconsideration of decision ' +
+        originalRuling +
+        ' · Case ' +
+        originalCase +
+        ' · Case revision 7 · Permitted scope ' +
+        reviewedScope,
     ),
   ).toBeVisible();
 });
@@ -147,60 +110,68 @@ it('shows the current attendance record to a connected official after panel repl
 });
 it('shows each archived entry with its ordered status and responsible owner before voting', async () => {
   const original = detail();
-  const effects = ['DNS', 'DNF'].map((status, i) => ({
-    effectId: 'correction-' + i,
-    kind: 'SET_ENTRY_STATUS',
+  const entries = [crypto.randomUUID(), crypto.randomUUID()];
+  const venue = crypto.randomUUID(),
+    epoch = crypto.randomUUID();
+  const effects = (['DNS', 'DNF'] as const).map((status, i) => ({
+    effectId: crypto.randomUUID(),
+    kind: 'SET_ENTRY_STATUS' as const,
     target: {
-      targetKind: 'ENTRY',
-      targetId: 'entry-' + i,
-      ownerNodeId: 'venue-' + i,
-      ownerEpoch: 'epoch-' + i,
+      targetKind: 'ENTRY' as const,
+      targetId: entries[i]!,
+      ownerNodeId: i === 1 ? venue : crypto.randomUUID(),
+      ownerEpoch: i === 1 ? epoch : crypto.randomUUID(),
       expectedRevision: String(i + 1),
     },
-    payload: { entryId: 'entry-' + i, status },
+    payload: { entryId: entries[i]!, status },
   }));
-  await open(viewer, 'ACTIVE', { ...original, proposal: { ...original.proposal, effects } });
-  expect(screen.getByText('Entry entry-0 · Set status to DNS')).toBeVisible();
-  expect(screen.getByText('Entry entry-1 · Set status to DNF')).toBeVisible();
-  expect(screen.getByText('Owner venue-1 · Epoch epoch-1 · Source revision 2')).toBeVisible();
+  await open(viewer, 'ACTIVE', {
+    ...original,
+    proposal: { ...original.proposal, affectedTargets: effects.map((effect) => effect.target), effects },
+  });
+  expect(screen.getByText('Entry ' + entries[0] + ' · Set status to DNS')).toBeVisible();
+  expect(screen.getByText('Entry ' + entries[1] + ' · Set status to DNF')).toBeVisible();
+  expect(screen.getByText('Owner ' + venue + ' · Epoch ' + epoch + ' · Source revision 2')).toBeVisible();
 });
 it('shows the challenged decision and adopted provision before an admissibility vote', async () => {
   const original = detail();
   await open(viewer, 'ACTIVE', {
     ...original,
-    filing: { ...original.filing, caseKind: 'APPEAL', appealedDecisionId: 'original-ruling' },
+    filing: { ...original.filing, caseKind: 'APPEAL', appealedDecisionId: originalRuling },
     proposal: {
       ...original.proposal,
       effects: [
         {
-          effectId: 'finding',
+          effectId: crypto.randomUUID(),
           kind: 'SET_ADMISSIBILITY',
-          target: { targetId: 'case', targetKind: 'PROCEDURE' },
-          payload: { caseId: 'case', status: 'INADMISSIBLE', deadlineDispositionId: null },
+          target: { targetId: pins.caseId, targetKind: 'PROCEDURE' },
+          payload: { caseId: pins.caseId, status: 'INADMISSIBLE', deadlineDispositionId: null },
         },
       ],
     },
   });
-  expect(screen.getByText('Rule the ordinary appeal against decision original-ruling inadmissible.')).toBeVisible();
+  expect(
+    screen.getByText('Rule the ordinary appeal against decision ' + originalRuling + ' inadmissible.'),
+  ).toBeVisible();
   expect(screen.getByText('Rule references · One 9')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Cast ballot' })).toBeDisabled();
 });
 it('sends a replacement only against the displayed personal vote and reads the recorded result', async () => {
-  await open({ ...viewer, myBallot: { choice: 'NO', ballotId: 'old' } });
+  await open({ ...viewer, myBallot: { choice: 'NO', ballotId: previousVote } });
   expect(screen.queryByRole('radio', { name: 'Abstain' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Replace ballot' })).toBeDisabled();
-  service.vote.mockResolvedValue(wrap('new'));
-  service.get.mockResolvedValue(wrap(detail({ ...viewer, myBallot: { choice: 'YES', ballotId: 'new' } })));
+  service.vote.mockResolvedValue(ok(newVote));
+  service.get.mockResolvedValue(hearingResponse(detail({ ...viewer, myBallot: { choice: 'YES', ballotId: newVote } })));
   fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
   fireEvent.click(screen.getByRole('button', { name: 'Replace ballot' }));
-  await screen.findByText('Your recorded vote · Yes · new');
+  await screen.findByText('Your recorded vote · Yes · ' + newVote);
   expect(service.vote.mock.calls[0]![0]).toMatchObject({
     context,
     commandId: expect.any(String),
     expiresAt: expect.any(String),
     ballotId: expect.any(String),
     choice: 'YES',
-    replacesBallotId: 'old',
+    replacesBallotId: previousVote,
     pins,
   });
 });
@@ -214,11 +185,11 @@ it('requires explicit closure confirmation, a reason when required, and displays
   fireEvent.change(screen.getByLabelText('Reason for outstanding ballots'), {
     target: { value: 'Ending documented in minutes' },
   });
-  service.close.mockResolvedValue(wrap('fixed-cut'));
-  service.get.mockResolvedValue(wrap(detail({ ...viewer, closedBallotIds: ['fixed-id'] }, 'fixed-cut')));
+  service.close.mockResolvedValue(ok(fixedCut));
+  service.get.mockResolvedValue(hearingResponse(detail({ ...viewer, closedBallotIds: [fixedBallot] }, fixedCut)));
   fireEvent.click(confirm);
-  await screen.findByText('Closed ballot cut fixed-cut');
-  expect(screen.getByText('Sealed ballot IDs · fixed-id')).toBeInTheDocument();
+  await screen.findByText('Closed ballot cut ' + fixedCut);
+  expect(screen.getByText('Sealed ballot IDs · ' + fixedBallot)).toBeInTheDocument();
   expect(service.close.mock.calls[0]![0]).toMatchObject({
     context,
     commandId: expect.any(String),
@@ -229,9 +200,9 @@ it('requires explicit closure confirmation, a reason when required, and displays
   expect(screen.queryByRole('button', { name: 'Close voting' })).toBeNull();
 });
 it('clears private content on an operator change and ignores responses still in flight', async () => {
-  await open({ ...viewer, myBallot: { choice: 'NO', ballotId: 'private' } }, 'RECOVERY');
+  await open({ ...viewer, myBallot: { choice: 'NO', ballotId: privateVote } }, 'RECOVERY');
   expect(screen.queryByRole('button', { name: 'Replace ballot' })).toBeNull();
-  let complete!: (value: unknown) => void;
+  let complete!: (value: Awaited<ReturnType<typeof service.get>>) => void;
   service.get.mockImplementation(
     () =>
       new Promise((resolve) => {
@@ -241,9 +212,9 @@ it('clears private content on an operator change and ignores responses still in 
   fireEvent.click(screen.getByRole('button', { name: 'Refresh hearing' }));
   await act(async () => {
     useOperatorSessionStore.getState().setStatus(operatorStatus(OPERATOR_B));
-    complete(wrap(detail({ ...viewer, myBallot: { choice: 'NO', ballotId: 'private' } })));
+    complete(hearingResponse(detail({ ...viewer, myBallot: { choice: 'NO', ballotId: privateVote } })));
   });
-  expect(screen.queryByText(/private/)).toBeNull();
+  expect(screen.queryByText(new RegExp(privateVote))).toBeNull();
   expect(screen.getByRole('button', { name: 'Connect to ballot desk' })).toBeInTheDocument();
 });
 
@@ -259,19 +230,27 @@ it('keeps the desk when the operator stays the same, also when the sign-in requi
 it('shows the consulted official’s response and retries the same reviewed individual decision after a lost acknowledgement', async () => {
   await open();
   const base = detail();
-  const item = {
-    ...base,
+  const policyId = crypto.randomUUID(),
+    appointmentId = crypto.randomUUID(),
+    adviceId = crypto.randomUUID(),
+    adviser = crypto.randomUUID(),
+    decision = crypto.randomUUID();
+  const sourceDigest = 'sha256:' + 'e'.repeat(64);
+  const item: IndividualDetail = {
+    filing: base.filing,
+    evidence: base.evidence,
     proposal: {
       ...base.proposal,
       expectedCaseRevision: '2',
       effects: [
         {
-          effectId: 'manual',
+          effectId: crypto.randomUUID(),
+          target: { targetKind: 'PROCEDURE', targetId: pins.caseId },
           kind: 'MANUAL_OUTCOME_ONLY',
           payload: {
             description: 'File the corrected minutes',
             automaticApplication: false,
-            evidenceRefs: [{ kind: 'SIGNED_MINUTES', digest: 'source-hash' }],
+            evidenceRefs: [{ kind: 'SIGNED_MINUTES', digest: sourceDigest }],
           },
         },
       ],
@@ -279,57 +258,71 @@ it('shows the consulted official’s response and retries the same reviewed indi
     review: {
       ...pins,
       personId: context.personId,
-      policyId: 'policy',
+      policyId,
       policyRevision: '1',
-      appointments: [{ appointmentId: 'appointment', generation: '4', role: 'COMPETITION_JURY' }],
-      consultationIds: ['advice'],
+      appointments: [{ appointmentId, generation: '4', role: 'COMPETITION_JURY' }],
+      consultationIds: [adviceId],
       missingConsultationRoles: [],
       state: 'READY',
     },
     advice: [
       {
-        consultationId: 'advice',
+        ...pins,
+        consultationId: adviceId,
         consultedRole: 'TECHNICAL_DELEGATE',
-        consultedPersonId: 'adviser',
+        consultedPersonId: adviser,
         response: 'Review completed.',
       },
     ],
   };
-  service.individualProposals.mockResolvedValue(wrap({ items: ['proposal'], next: null }));
-  service.individualReview.mockResolvedValue(wrap(item));
+  service.individualProposals.mockResolvedValue(ok({ items: [pins.proposalId], next: null }));
+  service.individualReview.mockResolvedValue(ballotDeskContract.procedures.individualReview.output.parse(ok(item)));
   service.issueIndividual
     .mockRejectedValueOnce(new Error('Acknowledgement interrupted'))
-    .mockResolvedValueOnce(wrap('decision'));
+    .mockResolvedValueOnce(ok(decision));
   fireEvent.click(screen.getByRole('button', { name: 'Review individual decisions' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Review proposal proposal' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review proposal ' + pins.proposalId }));
   await screen.findByText('Manual outcome · File the corrected minutes');
-  expect(screen.getByText('Outcome evidence · SIGNED_MINUTES · source-hash')).toBeInTheDocument();
-  expect(await screen.findByText(/TECHNICAL_DELEGATE · adviser · Review completed/)).toBeInTheDocument();
+  expect(screen.getByText('Outcome evidence · SIGNED_MINUTES · ' + sourceDigest)).toBeInTheDocument();
+  expect(
+    await screen.findByText('Consultation · TECHNICAL_DELEGATE · ' + adviser + ' · Review completed.'),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Issue individual decision' }));
   expect(service.issueIndividual).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm individual decision' }));
   await screen.findByText('Acknowledgement interrupted');
   fireEvent.click(screen.getByRole('button', { name: 'Confirm individual decision' }));
-  await screen.findByText('Issued decision decision');
+  await screen.findByText('Issued decision ' + decision);
   const [first, retry] = service.issueIndividual.mock.calls;
   expect(first).toEqual(retry);
   expect(first?.[0]).toMatchObject({
     context,
-    proposalId: 'proposal',
-    policyId: 'policy',
+    proposalId: pins.proposalId,
+    policyId,
     expectedCaseRevision: '2',
-    appointmentId: 'appointment',
+    appointmentId,
     generation: '4',
-    consultationIds: ['advice'],
+    consultationIds: [adviceId],
   });
 });
 
+const defaultActions: ProcedureView['deskActions'] = {
+  canLink: false,
+  canCloseHandover: false,
+  noticeIds: [],
+  routePolicyIds: [],
+  referralAuthorities: [],
+  applicationBarrierId: null,
+};
+const procedureResponse = (data: ProcedureView) => ok(procedureView.parse(data));
 it('requires a readable receipt for every case before confirming a link', async () => {
-  const current = {
+  const current: ProcedureView = {
+    ...receipt(),
     ...detail().filing,
+    decisionHeadId: null,
     caseId: crypto.randomUUID(),
     receiptNumber: crypto.randomUUID(),
-    deskActions: { canLink: true, routePolicyIds: [], referralAuthorities: [] },
+    deskActions: { ...defaultActions, canLink: true },
   };
   const other = {
     ...current,
@@ -338,11 +331,11 @@ it('requires a readable receipt for every case before confirming a link', async 
     sourceReceiptNumber: 'Desk B-18',
     facts: 'Independent report from the second office',
   };
-  service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
+  service.cases.mockResolvedValue(ok({ items: [current.caseId], next: null }));
   service.procedure
-    .mockResolvedValueOnce(wrap(current))
-    .mockResolvedValueOnce({ success: false, error: { message: 'Case unavailable' } })
-    .mockResolvedValueOnce(wrap(other));
+    .mockResolvedValueOnce(procedureResponse(current))
+    .mockResolvedValueOnce(fail('Case unavailable'))
+    .mockResolvedValueOnce(procedureResponse(other));
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
   fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
@@ -368,19 +361,22 @@ it('requires a readable receipt for every case before confirming a link', async 
 it('shows the named external office and sends the reviewed procedure edition without admitting the case', async () => {
   const policyId = crypto.randomUUID();
   const policyPin = { manifestDigest: 'sha256:' + '1'.repeat(64), policyRevision: '3' };
-  const current = {
+  const current: ProcedureView = {
+    ...receipt(),
     ...detail().filing,
+    decisionHeadId: null,
     caseId: crypto.randomUUID(),
     caseKind: 'EQUIPMENT_FINDING',
     deskActions: {
+      ...defaultActions,
       routePolicyIds: [policyId],
       externalProcedures: [{ policyId, referralAuthorities: ['Inspection office'], policyPin }],
       referralAuthorities: [],
     },
   };
-  service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
-  service.procedure.mockResolvedValue(wrap(current));
-  service.recordProcedure.mockResolvedValue({ success: false, error: { message: 'Reviewed edition superseded' } });
+  service.cases.mockResolvedValue(ok({ items: [current.caseId], next: null }));
+  service.procedure.mockResolvedValue(procedureResponse(current));
+  service.recordProcedure.mockResolvedValue(fail('Reviewed edition superseded'));
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
   fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
@@ -401,15 +397,20 @@ it('shows the named external office and sends the reviewed procedure edition wit
 it('shows the filing evidence for a next-action deadline without deriving a clock cutoff', async () => {
   const caseId = crypto.randomUUID();
   const digest = 'sha256:' + '1'.repeat(64);
-  const filing = {
+  const filing: ProcedureView = {
+    ...receipt(),
     ...detail().filing,
+    decisionHeadId: null,
     caseId,
     caseKind: 'APPEAL',
     evidenceRefs: [{ kind: 'DOCUMENT', digest }],
     deskActions: {
+      ...defaultActions,
       routePolicyIds: [],
       referralAuthorities: [],
       appealReview: {
+        issuedManifestDigest: digest,
+        appealPolicyId: crypto.randomUUID(),
         decisionId: crypto.randomUUID(),
         decisionRevision: '1',
         admissibilityAuthorityPolicyId: crypto.randomUUID(),
@@ -417,6 +418,8 @@ it('shows the filing evidence for a next-action deadline without deriving a cloc
         finalityRuleRefs: [],
       },
       appealSource: {
+        caseId: crypto.randomUUID(),
+        service: null,
         receiptNumber: crypto.randomUUID(),
         deadlinePolicy: {
           policyId: crypto.randomUUID(),
@@ -429,8 +432,10 @@ it('shows the filing evidence for a next-action deadline without deriving a cloc
       },
     },
   };
-  service.cases.mockResolvedValue(wrap({ items: [caseId], next: null }));
-  service.procedure.mockResolvedValueOnce(wrap(filing)).mockResolvedValueOnce(wrap({ ...filing, evidenceRefs: [] }));
+  service.cases.mockResolvedValue(ok({ items: [caseId], next: null }));
+  service.procedure
+    .mockResolvedValueOnce(procedureResponse(filing))
+    .mockResolvedValueOnce(procedureResponse({ ...filing, evidenceRefs: [] }));
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
   fireEvent.click(await screen.findByRole('button', { name: caseId }));
@@ -454,10 +459,12 @@ it('shows the collection point, approved period and expiry when reloading the as
     recheckCondition: 'Ask the records clerk if the counter closes.',
     changeDigest: 'sha256:' + '1'.repeat(64),
   };
-  const record = (state: string) => ({
+  const record = (state: NonNullable<ProcedureView['deskActions']['officeCopyDelivery']>['state']): ProcedureView => ({
+    ...receipt(),
     ...detail().filing,
+    decisionHeadId: null,
     caseId,
-    deskActions: { canLink: false, routePolicyIds: [], referralAuthorities: [], officeCopyDelivery: { change, state } },
+    deskActions: { ...defaultActions, officeCopyDelivery: { change, state } },
   });
   const conditional = record('CORRECTION_REQUIRED');
   const correction = {
@@ -466,12 +473,12 @@ it('shows the collection point, approved period and expiry when reloading the as
     responsiblePersonId: crypto.randomUUID(),
     workOrderCaseId: crypto.randomUUID(),
   };
-  service.cases.mockResolvedValue(wrap({ items: [caseId], next: null }));
+  service.cases.mockResolvedValue(ok({ items: [caseId], next: null }));
   service.procedure
-    .mockResolvedValueOnce(wrap(record('AWAITING_NOTICE')))
-    .mockResolvedValueOnce(wrap(record('EXPIRED')))
+    .mockResolvedValueOnce(procedureResponse(record('AWAITING_NOTICE')))
+    .mockResolvedValueOnce(procedureResponse(record('EXPIRED')))
     .mockResolvedValueOnce(
-      wrap({
+      procedureResponse({
         ...conditional,
         deskActions: {
           ...conditional.deskActions,
@@ -509,7 +516,7 @@ it.each([
     closedLabel: 'Closed after withdrawal was accepted',
   },
   { closure: 'INADMISSIBLE', action: 'Close inadmissible appeal', closedLabel: 'Appeal closed as inadmissible' },
-])(
+] as const)(
   'reviews the original record and confirms the served $closure ruling before closure',
   async ({ closure, action, closedLabel }) => {
     const isWithdrawal = closure === 'WITHDRAWAL_ACCEPTED';
@@ -518,7 +525,7 @@ it.each([
       noticeId = id(),
       barrierId = decisionId,
       appealedDecisionId = id();
-    const withdrawal = {
+    const withdrawal: NonNullable<ProcedureView['deskActions']['acceptedWithdrawal']> = {
       requestId: id(),
       partyId: id(),
       ruleRef: {
@@ -530,14 +537,15 @@ it.each([
         verification: 'EVENT_ADOPTED',
       },
     };
-    const current = {
+    const current: ProcedureView = {
+      ...receipt(),
       ...detail().filing,
+      decisionHeadId: decisionId,
       caseId: id(),
       receiptNumber: id(),
       ...(!isWithdrawal && { caseKind: 'APPEAL', admissibility: 'INADMISSIBLE', appealedDecisionId }),
       lifecycle: 'DECIDED',
       caseRevision: '4',
-      decisionHeadId: decisionId,
       deskActions: {
         routePolicyIds: [],
         canLink: false,
@@ -554,8 +562,7 @@ it.each([
       caseRevision: '5',
       deskActions: { ...current.deskActions, acceptedWithdrawal: undefined, canCloseInadmissible: undefined },
       closureRecord: {
-        closure,
-        ...(isWithdrawal && { acceptedWithdrawal: withdrawal }),
+        ...(isWithdrawal ? { closure, acceptedWithdrawal: withdrawal } : { closure }),
         decisionId,
         decisionRevision: '1',
         statusRevision: '3',
@@ -566,10 +573,12 @@ it.each([
         closedByPersonId: id(),
         closedAt: '2026-12-03T00:00:00Z',
       },
-    };
-    service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
-    service.procedure.mockResolvedValueOnce(wrap(current)).mockResolvedValueOnce(wrap(closed));
-    service.recordProcedure.mockResolvedValue(wrap(current.caseId));
+    } satisfies ProcedureView;
+    service.cases.mockResolvedValue(ok({ items: [current.caseId], next: null }));
+    service.procedure
+      .mockResolvedValueOnce(procedureResponse(current))
+      .mockResolvedValueOnce(procedureResponse(closed));
+    service.recordProcedure.mockResolvedValue(ok(current.caseId));
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
     fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
