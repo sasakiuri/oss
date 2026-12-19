@@ -1,42 +1,51 @@
 import { useState, useCallback } from 'react';
 
-interface GridState {
+export interface GridState {
   relayCount: number;
   firingPointCount: number;
   grid: (string | null)[][];
 }
 
-export interface DragSource {
+export interface GridCell {
   relayIdx: number;
   fpIdx: number;
 }
 
-interface DragOverCell {
-  relayIdx: number;
-  fpIdx: number;
-}
-
-export function isParticipantDropValid(
-  grid: (string | null)[][],
+function placeParticipant(
+  grid: GridState['grid'],
   participantId: string,
   relayIdx: number,
   fpIdx: number,
-  source: DragSource | null,
+  source: GridCell | null,
+) {
+  const nextGrid = grid.map((relay) => [...relay]);
+  const target = nextGrid[relayIdx];
+  if (!target) return null;
+  const targetParticipantId = target[fpIdx] ?? null;
+  target[fpIdx] = participantId;
+  if (source) {
+    const from = nextGrid[source.relayIdx];
+    if (from) from[source.fpIdx] = targetParticipantId;
+  }
+  return { nextGrid, targetParticipantId };
+}
+
+export function isParticipantDropValid(
+  grid: GridState['grid'],
+  participantId: string,
+  relayIdx: number,
+  fpIdx: number,
+  source: GridCell | null,
 ): boolean {
   const targetRelay = grid[relayIdx];
   if (!targetRelay || fpIdx < 0 || fpIdx >= targetRelay.length) return false;
   if (source?.relayIdx === relayIdx && source.fpIdx === fpIdx) return true;
 
-  const nextGrid = grid.map((relay) => [...relay]);
-  const nextTargetRelay = nextGrid[relayIdx]!;
-  const targetParticipantId = nextTargetRelay[fpIdx] ?? null;
-  nextTargetRelay[fpIdx] = participantId;
-
   if (source) {
-    const sourceRelay = nextGrid[source.relayIdx];
-    if (!sourceRelay || source.fpIdx < 0 || source.fpIdx >= sourceRelay.length) return false;
-    sourceRelay[source.fpIdx] = targetParticipantId;
+    const from = grid[source.relayIdx];
+    if (!from || source.fpIdx < 0 || source.fpIdx >= from.length) return false;
   }
+  const { nextGrid, targetParticipantId } = placeParticipant(grid, participantId, relayIdx, fpIdx, source)!;
 
   const participantCounts = new Map<string, number>();
   for (const relay of nextGrid) {
@@ -53,16 +62,16 @@ export function isParticipantDropValid(
 interface UseGridDragDropProps {
   gridState: GridState;
   setGridState: React.Dispatch<React.SetStateAction<GridState>>;
-  setIsDirty: (dirty: boolean) => void;
+  markDirty: () => void;
 }
 
-export function useGridDragDrop({ gridState, setGridState, setIsDirty }: UseGridDragDropProps) {
-  const [dragOverCell, setDragOverCell] = useState<DragOverCell | null>(null);
+export function useGridDragDrop({ gridState, setGridState, markDirty }: UseGridDragDropProps) {
+  const [dragOverCell, setDragOverCell] = useState<GridCell | null>(null);
   const [dragOverValid, setDragOverValid] = useState(false);
   const [draggingParticipantId, setDraggingParticipantId] = useState<string | null>(null);
-  const [dragSource, setDragSource] = useState<DragSource | null>(null);
+  const [dragSource, setDragSource] = useState<GridCell | null>(null);
 
-  const handleDragStart = useCallback((e: React.DragEvent, participantId: string, source?: DragSource) => {
+  const handleDragStart = useCallback((e: React.DragEvent, participantId: string, source?: GridCell) => {
     e.dataTransfer.setData('text/plain', participantId);
     e.dataTransfer.effectAllowed = 'move';
     setDraggingParticipantId(participantId);
@@ -129,33 +138,16 @@ export function useGridDragDrop({ gridState, setGridState, setIsDirty }: UseGrid
       if (!isDropValid(relayIdx, fpIdx)) return;
 
       setGridState((prev) => {
-        const newGrid = prev.grid.map((relay) => [...relay]);
-        const targetRelay = newGrid[relayIdx];
-        if (!targetRelay) return prev;
-
-        const targetPid = targetRelay[fpIdx] ?? null;
-
-        // Place dragged participant in target
-        targetRelay[fpIdx] = participantId;
-
-        // If dragged from a grid cell, handle source
-        if (dragSource) {
-          const sourceRelay = newGrid[dragSource.relayIdx];
-          if (sourceRelay) {
-            // Swap: place target's previous occupant in source cell
-            sourceRelay[dragSource.fpIdx] = targetPid;
-          }
-        }
-
-        return { ...prev, grid: newGrid };
+        const placement = placeParticipant(prev.grid, participantId, relayIdx, fpIdx, dragSource);
+        return placement ? { ...prev, grid: placement.nextGrid } : prev;
       });
-      setIsDirty(true);
+      markDirty();
       setDragOverCell(null);
       setDragOverValid(false);
       setDraggingParticipantId(null);
       setDragSource(null);
     },
-    [dragSource, isDropValid, setGridState, setIsDirty],
+    [dragSource, isDropValid, setGridState, markDirty],
   );
 
   const handleCellClick = useCallback(
@@ -168,9 +160,9 @@ export function useGridDragDrop({ gridState, setGridState, setIsDirty }: UseGrid
         if (targetRelay) targetRelay[fpIdx] = null;
         return { ...prev, grid: newGrid };
       });
-      setIsDirty(true);
+      markDirty();
     },
-    [setGridState, setIsDirty],
+    [setGridState, markDirty],
   );
 
   return {
