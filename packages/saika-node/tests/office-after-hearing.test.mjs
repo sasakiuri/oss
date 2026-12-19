@@ -9,7 +9,10 @@ import { verifyCaseCustody } from './support/case-custody.mjs';
 import { holdCaseEvidence } from './support/evidence-holds.mjs';
 import { verifyExternalRuling } from './support/external-ruling.mjs';
 import { verifyFeeRegister } from './support/fee-register.mjs';
+import { meetingWorld } from './support/meeting-world.mjs';
+import { startTestNode } from './support/node-harness.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
+import { registerSpecialist, reviseEdition } from './support/procedure-fixtures.mjs';
 import { heardOffice } from './support/referral-hearing.mjs';
 import { inspectRestored } from './support/restored-host.mjs';
 import { verifyRetentionReview } from './support/retention-review.mjs';
@@ -64,10 +67,27 @@ test('appointed officials generate distinct post-meet reports from reviewed cuts
 });
 
 test('a private deletion request is referred with both case holds still active', async (t) => {
-  const { node, refs, uploadId, filing, handover } = await heardOffice(t);
+  const node = await startTestNode(t);
+  const {
+    refs,
+    document: { uploadId },
+    filing,
+    meetingContext,
+  } = await meetingWorld(node);
   const { call, command, send, grant, saveGrants } = node;
-  const { meetingContext } = handover;
-  const held = await holdCaseEvidence(node, { caseId: filing.caseId, uploadId, refs, meetingContext });
+  const { register, registrar, routingPolicy, appointment } = meetingContext;
+  saveGrants(registrar);
+  const specialist = await registerSpecialist(register, routingPolicy, refs);
+  const manifest = await reviseEdition(meetingContext, refs, {
+    specialist,
+    impact: 'Adopt the specialist referral policy for private requests.',
+  });
+  const held = await holdCaseEvidence(node, {
+    caseId: filing.targetId,
+    uploadId,
+    refs,
+    meetingContext: { ...meetingContext, manifest },
+  });
   const retentionReview = await verifyRetentionReview({
     call,
     command,
@@ -75,7 +95,8 @@ test('a private deletion request is referred with both case holds still active',
     grant,
     saveGrants,
     held,
-    handover,
+    specialist,
+    appointment,
     uploadId,
     refs,
   });
