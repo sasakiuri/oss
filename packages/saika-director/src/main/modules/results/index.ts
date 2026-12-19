@@ -10,7 +10,11 @@ export {
   seriesIndexOfShot,
   type QualificationSeriesLayout,
 } from './domain/FiledSeriesLayout';
-export type { IResultDisplayReader, ResultDisplayProjection } from './application/ResultDisplayProjection';
+export type {
+  ResultListProjections,
+  QualificationResultProjection,
+  ResultDisplayProjection,
+} from './application/ResultDisplayProjection';
 export type {
   IQualificationScoreOverlaySource,
   QualificationScoreOverlay,

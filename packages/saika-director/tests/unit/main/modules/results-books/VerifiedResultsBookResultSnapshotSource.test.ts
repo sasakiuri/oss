@@ -39,7 +39,9 @@ const readiness: ResultPublicationReadiness = {
 
 function source(approvalId: string) {
   const official = officialListState({ snapshotRevision: REVISION, approvalId }, readiness);
-  return new VerifiedResultsBookResultSnapshotSource({ read: vi.fn(() => ({ verification, readiness, official })) });
+  return new VerifiedResultsBookResultSnapshotSource({
+    read: vi.fn(() => ({ verification, readiness, official, projections: { qualification: [], display: [] } })),
+  });
 }
 
 describe('VerifiedResultsBookResultSnapshotSource', () => {

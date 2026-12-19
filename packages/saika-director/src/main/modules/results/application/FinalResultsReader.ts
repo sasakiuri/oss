@@ -18,7 +18,7 @@ import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 import { finalSeriesLayout } from '../domain/FiledSeriesLayout';
 import type { FinalResult } from '../domain/FinalResult';
 import type { IFinalResultRepository } from '../domain/IFinalResultRepository';
-import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
+import { displayResultShots, type ResultDisplayProjection } from './ResultDisplayProjection';
 
 import {
   type IResultClassificationOverlaySource,
@@ -48,7 +48,7 @@ const PLACEMENT_AFFECTING_DECISIONS = new Set(['DEDUCTION', 'ANNUL_SHOT', 'MARK_
 const PLACEMENT_REVIEW_ISSUE = 'Final placement must be reviewed after a score or classification intervention';
 
 /** Public Final read port. Source rank history stays immutable while decisions are projected for publication. */
-export class FinalResultsReader implements IFinalResultsReader, IResultDisplayReader {
+export class FinalResultsReader implements IFinalResultsReader {
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly results: IFinalResultRepository,
@@ -66,11 +66,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     return this.projectSnapshot(eventId).snapshot;
   }
 
-  getDisplayByEvent(eventId: string): ResultDisplayProjection[] {
-    return this.projectSnapshot(eventId).display;
-  }
-
-  private projectSnapshot(eventId: string): { snapshot: FinalResultsSnapshot; display: ResultDisplayProjection[] } {
+  projectSnapshot(eventId: string): { snapshot: FinalResultsSnapshot; display: ResultDisplayProjection[] } {
     const definition = this.events.get(eventId);
     const declaredSeriesShotCounts = getMatchSeriesShotCounts(definition);
     const stage1Shots = definition.resultFormat.stage1Shots ?? 0;

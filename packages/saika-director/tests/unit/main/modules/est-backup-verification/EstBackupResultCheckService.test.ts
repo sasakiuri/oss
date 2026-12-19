@@ -75,6 +75,7 @@ function setup(
         checkedTeamResults: 0,
         teamVerificationRunId: null,
         teamSnapshotRevision: null,
+        projections: { qualification: [], display: [] },
         sourceRevision: null,
         results,
         issues: [],

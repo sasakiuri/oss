@@ -17,7 +17,10 @@ import type { VistaSourceRecorder } from './VistaSourceRecorder';
 import type { IVistaSourceStore, VistaSourceRow } from './VistaSourceStore';
 
 export interface DirectorVistaBoards {
-  getSnapshot(eventId: string, scope: ResultScope): ResultBoardSnapshotDto;
+  read(
+    eventId: string,
+    scope: ResultScope,
+  ): { board: ResultBoardSnapshotDto; display: DirectorVistaResultProjection[] };
 }
 
 /**
@@ -32,13 +35,9 @@ export class VistaSnapshotAssembler {
     private readonly recorder: VistaSourceRecorder,
     private readonly boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
-    private readonly projectResults: (eventId: string, scope: ResultScope) => DirectorVistaResultProjection[],
   ) {}
 
-  /**
-   * Builds the snapshot in one synchronous pass: the board and the result projections are read back to back, so
-   * no result, evidence, assignment or publication can change between them.
-   */
+  /** The board and the displayed shots come from one verification of the result list. */
   canonicalSnapshot(subjectId: string): CanonicalSnapshot {
     this.recorder.refreshCompletedTransfers();
     const source = this.load(subjectId);
@@ -56,12 +55,10 @@ export class VistaSnapshotAssembler {
     }
     if (source.eventId && this.history.eventType(source.eventId) !== source.competition.competitionTypeId)
       throw new Error('The event binding no longer matches the selected competition');
-    const board =
+    const { board, display: resultProjections } =
       source.eventId && source.frozenShotIds === null
-        ? this.boards.getSnapshot(source.eventId, vistaResultScope(source.competition.competitionTypeId))
-        : null;
-    const resultProjections =
-      board?.results.length && source.eventId ? this.projectResults(source.eventId, board.resultScope) : [];
+        ? this.boards.read(source.eventId, vistaResultScope(source.competition.competitionTypeId))
+        : { board: null, display: [] };
     const inputs = this.projector.readInputs(source);
     const { participants, shootOffActive } = this.projector.projectParticipants(inputs);
     const currentParticipantIds = new Set(participants.map((participant) => participant.id));

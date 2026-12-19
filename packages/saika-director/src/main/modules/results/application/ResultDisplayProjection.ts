@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { RankedResultDto } from '@/shared/ipc/contracts';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
 import type { ScoreCorrectionProjection } from './ResultScoreCorrectionSource';
 
@@ -19,8 +20,15 @@ export interface ResultDisplayProjection {
   }[];
 }
 
-export interface IResultDisplayReader {
-  getDisplayByEvent(eventId: string): ResultDisplayProjection[];
+export interface QualificationResultProjection {
+  readonly result: RankedResultDto;
+  readonly display: ResultDisplayProjection;
+}
+
+/** Internal inputs for team scoring, printing and Vista. These never form part of the public status or its revision. */
+export interface ResultListProjections {
+  readonly qualification: readonly QualificationResultProjection[];
+  readonly display: ResultDisplayProjection[];
 }
 
 export function displayResultShots(
