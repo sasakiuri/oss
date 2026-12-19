@@ -1,3 +1,8 @@
+import {
+  START_LIST_KINDS,
+  START_LIST_DISCIPLINE_GROUPS,
+  START_LIST_DISTRIBUTION_MODES,
+} from '@/shared/ipc/contracts/startLists.contract';
 import { useState } from 'react';
 import { FileCheck2, RefreshCw } from 'lucide-react';
 
@@ -68,13 +73,13 @@ export function StartListPanel({ eventId, round, sourceDirty }: StartListPanelPr
           label="List kind"
           value={listKind}
           onChange={(value) => setListKind(value as StartListKindDto)}
-          values={LIST_KINDS}
+          values={START_LIST_KINDS}
         />
         <StartListSelectField
           label="Discipline"
           value={disciplineGroup}
           onChange={(value) => setDisciplineGroup(value as StartListDisciplineGroupDto)}
-          values={DISCIPLINE_GROUPS}
+          values={START_LIST_DISCIPLINE_GROUPS}
         />
         <StartListSelectField
           label="Distribution"
@@ -84,7 +89,7 @@ export function StartListPanel({ eventId, round, sourceDirty }: StartListPanelPr
             setDistributionMode(mode);
             setChannels(new Set(mode === 'PRINTED' ? ['PRINT'] : ['EMAIL', 'PUBLIC_INFORMATION_STATION']));
           }}
-          values={DISTRIBUTION_MODES}
+          values={START_LIST_DISTRIBUTION_MODES}
         />
         <label className={mutedLabelClass}>
           Scheduled start
@@ -188,13 +193,4 @@ function defaultPublicationDue(): string {
   return toDateTimeLocalValue(date, 'minutes');
 }
 
-const LIST_KINDS: readonly StartListKindDto[] = [
-  'PRE_EVENT_TRAINING',
-  'ELIMINATION',
-  'QUALIFICATION',
-  'FINAL',
-  'OTHER',
-];
-const DISCIPLINE_GROUPS: readonly StartListDisciplineGroupDto[] = ['RIFLE_PISTOL', 'SHOTGUN', 'OTHER'];
-const DISTRIBUTION_MODES: readonly StartListDistributionModeDto[] = ['PRINTED', 'PAPERLESS'];
 const compactSelectClass = 'min-h-8 rounded border border-vscode-border bg-vscode-input px-2 text-xs text-vscode-text';

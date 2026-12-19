@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { RANGE_INTERRUPTION_CAUSES } from '@/shared/ipc/contracts/rangeInterruptions.contract';
 import { qualificationRecoveryRefusal } from '@/shared/rangeInterruptionLifecycle';
 import { useState } from 'react';
 
@@ -49,7 +50,7 @@ export function CreateInterruptionForm({
   const [openedBy, setOpenedBy] = useState('');
   const selectedLane = lanes.find((lane) => lane.laneId === laneId);
   const canCapture = qualificationTimedTargetCompetitionTypeId && !qualificationRecoveryRefusal(cause, phase);
-  const causeOption = CAUSE_OPTIONS.find((option) => option.value === cause)!;
+  const causeOption = CAUSE_OPTIONS[cause];
 
   return (
     <form
@@ -92,9 +93,9 @@ export function CreateInterruptionForm({
             onChange={(event) => setCause(event.target.value as RangeInterruptionCauseDto)}
             className={caseInputClass}
           >
-            {CAUSE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+            {RANGE_INTERRUPTION_CAUSES.map((value) => (
+              <option key={value} value={value}>
+                {CAUSE_OPTIONS[value].label}
               </option>
             ))}
           </select>
@@ -206,14 +207,10 @@ export function CreateInterruptionForm({
   );
 }
 
-const CAUSE_OPTIONS: ReadonlyArray<{
-  value: RangeInterruptionCauseDto;
-  label: string;
-  ruleReference: string;
-}> = [
-  { value: 'ATHLETE_NON_FAULT', label: 'Athlete interruption — no fault', ruleReference: 'ISSF 6.11.3' },
-  { value: 'ALL_TARGET_FAILURE', label: 'All targets failed', ruleReference: 'ISSF 6.10.9.1' },
-  { value: 'SINGLE_TARGET_FAILURE', label: 'Single target failed', ruleReference: 'ISSF 6.10.9.2' },
-  { value: 'FIRING_POINT_MOVE', label: 'Moved to another firing point', ruleReference: 'ISSF 6.11.3.2' },
-  { value: 'OTHER', label: 'Other / manual review', ruleReference: 'ISSF 6.11.3' },
-];
+const CAUSE_OPTIONS: Record<RangeInterruptionCauseDto, { label: string; ruleReference: string }> = {
+  ATHLETE_NON_FAULT: { label: 'Athlete interruption — no fault', ruleReference: 'ISSF 6.11.3' },
+  ALL_TARGET_FAILURE: { label: 'All targets failed', ruleReference: 'ISSF 6.10.9.1' },
+  SINGLE_TARGET_FAILURE: { label: 'Single target failed', ruleReference: 'ISSF 6.10.9.2' },
+  FIRING_POINT_MOVE: { label: 'Moved to another firing point', ruleReference: 'ISSF 6.11.3.2' },
+  OTHER: { label: 'Other / manual review', ruleReference: 'ISSF 6.11.3' },
+};

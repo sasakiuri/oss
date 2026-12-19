@@ -1,3 +1,7 @@
+import {
+  IRREGULAR_SHOT_EVIDENCE_RELATIONS,
+  IRREGULAR_SHOT_RESOLUTION_CODES,
+} from '@/shared/ipc/contracts/irregularShotCases.contract';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
@@ -127,7 +131,7 @@ export function IrregularShotCaseCard({
             value={relation}
             onChange={(event) => setRelation(event.target.value as typeof relation)}
           >
-            {['SUBJECT', 'POSSIBLE_SOURCE', 'RECIPIENT', 'CONTEXT'].map((item) => (
+            {IRREGULAR_SHOT_EVIDENCE_RELATIONS.map((item) => (
               <option key={item}>{item}</option>
             ))}
           </select>
@@ -163,7 +167,7 @@ export function IrregularShotCaseCard({
               value={resolutionCode}
               onChange={(event) => setResolutionCode(event.target.value as typeof resolutionCode)}
             >
-              {RESOLUTION_CODES.map((item) => (
+              {IRREGULAR_SHOT_RESOLUTION_CODES.map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </select>
@@ -249,15 +253,3 @@ export function IrregularShotCaseCard({
     </section>
   );
 }
-
-const RESOLUTION_CODES = [
-  'EXCESS_IDENTIFIED',
-  'EXCESS_UNIDENTIFIED',
-  'CROSS_FIRE_CONFIRMED',
-  'RECEIVED_CROSS_FIRE_CONFIRMED',
-  'SHOT_ANNULLED',
-  'SHOT_CREDITED',
-  'HIT_PENALTY_APPLIED',
-  'DISQUALIFICATION_APPLIED',
-  'NO_SCORE_CHANGE',
-] as const;
