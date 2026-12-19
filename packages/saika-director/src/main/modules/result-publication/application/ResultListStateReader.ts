@@ -10,8 +10,7 @@ import type {
   ResultPublicationReadiness,
 } from './ResultPublicationPorts';
 
-/** Runs a synchronous read in one database read transaction. */
-type ReadTransaction = <T>(read: () => T) => T;
+import type { ReadTransaction } from './ResultPublicationPorts';
 
 /**
  * The one place that reads the current result list: a single verification, its publication readiness, the
@@ -26,16 +25,23 @@ export class ResultListStateReader implements IResultListStateReader, IResultPub
     private readonly readTransaction: ReadTransaction,
   ) {}
 
+  /** Used inside the caller's read transaction when it reads the journal or declaration itself. */
+  readonly guarded: IVerifiedResultListReader = {
+    read: (eventId, resultScope) => {
+      const verified = this.verified.read(eventId, resultScope);
+      return { ...verified, readiness: this.holds.guard(eventId, resultScope, verified.readiness) };
+    },
+  };
+
   read(eventId: string, resultScope: ResultScope): ResultListState {
     return this.readTransaction(() => {
-      const verified = this.verified.read(eventId, resultScope);
-      const readiness = this.holds.guard(eventId, resultScope, verified.readiness);
-      const official = officialListState(this.officialLists.recorded(eventId, resultScope), readiness);
-      return { ...verified, readiness, official };
+      const list = this.guarded.read(eventId, resultScope);
+      const official = officialListState(this.officialLists.recorded(eventId, resultScope), list.readiness);
+      return { ...list, official };
     });
   }
 
   getCurrent(eventId: string, resultScope: ResultScope): ResultPublicationReadiness {
-    return this.read(eventId, resultScope).readiness;
+    return this.readTransaction(() => this.guarded.read(eventId, resultScope).readiness);
   }
 }

@@ -225,12 +225,13 @@ export function createPublicationServices({
     ],
     (eventId, scope) => publicationReviewPolicies.effectiveSettings(eventId, scope),
   );
+  const readTransaction = <T>(read: () => T): T => (database.inTransaction ? read() : database.transaction(read)());
   // Every reader of the current result list reads its verification, readiness and holds once.
   const resultListStates = new ResultListStateReader(
     verifiedResultPublicationReadiness,
     publicationHolds,
     officialResultLists,
-    <T>(read: () => T): T => database.transaction(read)(),
+    readTransaction,
   );
   const resultsBookResultSnapshots = new VerifiedResultsBookResultSnapshotSource(resultListStates);
   const resultsBookSource = new ResultsBookSource(
@@ -272,6 +273,7 @@ export function createPublicationServices({
   const finalResultDeclarationService = new FinalResultDeclarationService(
     finalResultDeclarationRepository,
     resultListStates,
+    readTransaction,
   );
   const resultPublicationPolicyResolver = new RulePackResultPublicationPolicyResolver(
     eventDefinitionReader,
@@ -284,17 +286,21 @@ export function createPublicationServices({
     resultListStates,
     resultPublicationPolicyResolver,
     officialSigningPolicy,
+    undefined,
+    readTransaction,
   );
   const resultBoardSnapshotService = new ResultBoardSnapshotService(
-    resultListStates,
+    resultListStates.guarded,
     resultPublicationService,
     finalResultDeclarationService,
+    undefined,
+    readTransaction,
   );
   const printableResultLists = new PrintableResultLists(
-    resultListStates,
+    resultListStates.guarded,
     resultPublicationService,
     qualificationResultsReader,
-    <T>(read: () => T): T => database.transaction(read)(),
+    readTransaction,
   );
 
   return {

@@ -1,15 +1,14 @@
 import type { PrintableResultListDto, RankedResultDto } from '@/shared/ipc/contracts';
 
 import type { IResultBoardPublication } from './ResultBoardSnapshotService';
-import type { IResultListStateReader } from './ResultPublicationPorts';
+import type { IVerifiedResultListReader } from './ResultPublicationPorts';
 
 /** Qualification results ranked within a relay. */
 export interface IPrintableResultRows {
   getByRelay(eventId: string, relayNumber: number): RankedResultDto[];
 }
 
-/** Runs a synchronous read in one database read transaction. */
-type ReadTransaction = <T>(read: () => T) => T;
+import type { ReadTransaction } from './ResultPublicationPorts';
 
 /**
  * The Qualification result list a results list prints: the ranked results of the event or relay and the
@@ -18,7 +17,7 @@ type ReadTransaction = <T>(read: () => T) => T;
  */
 export class PrintableResultLists {
   constructor(
-    private readonly states: IResultListStateReader,
+    private readonly states: IVerifiedResultListReader,
     private readonly publication: IResultBoardPublication,
     private readonly rows: IPrintableResultRows,
     private readonly readTransaction: ReadTransaction,

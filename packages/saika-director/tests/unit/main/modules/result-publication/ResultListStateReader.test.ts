@@ -49,7 +49,10 @@ describe('ResultListStateReader', () => {
       // The Official state is judged against the readiness with its holds.
       official: { revision: 'a'.repeat(64), approvalCurrent: false, current: false },
     });
+    expect(readsInTransaction).toEqual([true, true, true]);
+    readsInTransaction.length = 0;
     expect(reader.getCurrent('event', 'QUALIFICATION').verificationIssues).toEqual(['Open protest']);
-    expect(readsInTransaction).toEqual([true, true, true, true, true, true]);
+    // A readiness check needs verification and holds but no Official record.
+    expect(readsInTransaction).toEqual([true, true]);
   });
 });
