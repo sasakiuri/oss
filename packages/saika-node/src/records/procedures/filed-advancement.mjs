@@ -108,8 +108,7 @@ export function advancementState(db, workspace, record, status) {
     )
     .get(workspace, scopeId, roundId);
   if (
-    head?.head !== publicationId ||
-    head.state !== 'CURRENT' ||
+    head?.currentStatus !== 'CURRENT' ||
     latest?.id !== record.authorityDecisionId ||
     !isCurrentDecision(status, record.authorityDecisionId) ||
     !isUnstayed(status) ||

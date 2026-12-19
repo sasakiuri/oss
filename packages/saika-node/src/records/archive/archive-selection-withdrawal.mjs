@@ -245,13 +245,7 @@ function readWithdrawal(db, identity, decisionId) {
     )
     .get(identity.workspaceId, identity.meetId, check.scopeId, check.roundId, check.publicationId);
   let state = 'CONFIRMED';
-  if (
-    previousUnderReview ||
-    !current ||
-    !isUnstayed(status) ||
-    source?.head !== check.publicationId ||
-    source?.state !== 'CURRENT'
-  )
+  if (previousUnderReview || !current || !isUnstayed(status) || source?.currentStatus !== 'CURRENT')
     state = 'REVIEW_REQUIRED';
   else if (!isApplied(status) || !isServed(status)) state = 'AWAITING_CONFIRMATION';
   else if (latest?.id !== decisionId) state = 'SUPERSEDED';
@@ -272,7 +266,7 @@ function readWithdrawal(db, identity, decisionId) {
 
 export function withdrawalBasisCurrent(db, workspace, record) {
   const head = readNativePublicationHead(db, workspace, record.publicationId);
-  if (head?.head !== record.publicationId || head?.state !== 'CURRENT') return false;
+  if (head?.currentStatus !== 'CURRENT') return false;
   const history = previousRulings(
     db,
     workspace,

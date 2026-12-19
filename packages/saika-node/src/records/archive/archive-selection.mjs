@@ -56,7 +56,7 @@ export function draftArchivedSelection(db, identity, publicationId, roundId) {
     documentDigest: artifact.digest,
     sourceCutDigest: cut.cutDigest,
   };
-  if (!head || head.head !== publicationId || head.state !== 'CURRENT')
+  if (head?.currentStatus !== 'CURRENT')
     return {
       ...source,
       state: 'OFFICIAL_REVIEW_REQUIRED',
@@ -146,7 +146,7 @@ function readArchivedHead(db, identity, { list, filedListDigest, filedAssessment
     headPublicationId: head.head,
     headState: head.state,
     statusRevision: head.revision,
-    currentStatus: head.head === list.publicationId ? head.state : 'SUPERSEDED',
+    currentStatus: head.currentStatus,
   };
   if (head.state !== 'CURRENT')
     return {
