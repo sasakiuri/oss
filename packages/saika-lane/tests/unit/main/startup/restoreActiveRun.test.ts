@@ -484,6 +484,28 @@ describe('active run startup', () => {
     await rig.startup.restore();
     expect(connect).toHaveBeenCalledTimes(1);
   });
+  it('allows a new run after clearing the sleep hold of an idle competition', async () => {
+    const rig = await fixture();
+    const idle = CompetitionState.create('idle', rig.session.id, AR60.config);
+    await rig.competitions.save(idle);
+    expect(await rig.startup.restore()).toMatchObject({ status: 'READY', competitionId: idle.id });
+    expect(rig.startup.timingReady('suspend')).toBe(false);
+    await vi.waitFor(() =>
+      expect(rig.interruptions.get(idle.id)).toMatchObject({
+        status: 'PAUSED',
+        restartHold: true,
+        clockContinuityLost: true,
+      }),
+    );
+    expect(rig.startup.timingReady()).toBe(false);
+    expect((await rig.competitions.findActive())?.phase).toBe('IDLE');
+    await rig.competitions.save(idle.finish());
+    rig.interruptions.clear(idle.id);
+    await rig.createCompetition();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rig.startup.timingReady()).toBe(true);
+  });
+
   it('invalidates the clock after sleep and retains a previously stopped run on reopening', async () => {
     const rig = await fixture(true);
     await rig.competitions.save(rig.active.replaceTimer(0, 0));
