@@ -107,6 +107,7 @@ describe('Preparation and Match confirmation through App', () => {
     render(<App />);
     await click(label);
     expect(screen.getAllByRole('dialog', { name: 'Confirm mode change' })).toHaveLength(1);
+    expect(screen.getByText(/5 seconds without an answer cancels/)).toBeVisible();
     expect(screen.getByText(`Start a new ${label} series?`)).toBeVisible();
     expectNoLocalProgress();
     await press(code);
