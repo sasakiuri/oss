@@ -1,3 +1,4 @@
+import { allPublicationReviews } from '../../../../helpers/resultCollaborators';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -89,7 +90,10 @@ describe('Protest publication review', () => {
     let required = true;
     let now = new Date('2026-09-08T00:00:00Z');
     const revision = 'a'.repeat(64);
-    const holds = new PublicationHolds([new OptionalResultPublicationBlocker(blocker, () => required)]);
+    const holds = new PublicationHolds(
+      [new OptionalResultPublicationBlocker(blocker, 'requireProtestCasesComplete')],
+      () => ({ ...allPublicationReviews, requireProtestCasesComplete: required }),
+    );
     const readiness = {
       getCurrent: (eventId: string, scope: ResultScope) =>
         holds.guard(eventId, scope, {

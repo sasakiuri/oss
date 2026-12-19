@@ -1,5 +1,9 @@
 import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
-import type { ResultScope, ResultVerificationStatusDto } from '@/shared/ipc/contracts';
+import type {
+  ResultPublicationReviewSettingsDto,
+  ResultScope,
+  ResultVerificationStatusDto,
+} from '@/shared/ipc/contracts';
 
 export interface ResultPublicationReadiness {
   readonly supported: boolean;
@@ -48,7 +52,11 @@ export interface IResultListStateReader {
 type PublicationIssue = string | { readonly message: string; readonly blocksPreliminary: true };
 /** Independent operational holds, including evidence required before the first posting. */
 export interface IResultPublicationBlocker {
-  getIssues(eventId: string, resultScope: ResultScope): readonly PublicationIssue[];
+  getIssues(
+    eventId: string,
+    resultScope: ResultScope,
+    settings: ResultPublicationReviewSettingsDto,
+  ): readonly PublicationIssue[];
 }
 
 export interface ResultPublicationPolicy {

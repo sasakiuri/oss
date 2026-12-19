@@ -6,7 +6,6 @@ import {
 } from '@/main/modules/observation-reviews/application/ObservationReviewService';
 import { SqliteObservationReviewRepository } from '@/main/modules/observation-reviews/infra/SqliteObservationReviewRepository';
 import { ObservationReviewPublicationBlocker } from '@/main/modules/observation-reviews/application/ObservationReviewPublicationBlocker';
-import { OptionalResultPublicationBlocker } from '@/main/modules/result-publication';
 
 import { migratedDatabase } from '../../../../helpers/database';
 
@@ -64,6 +63,17 @@ function fixture() {
   };
 }
 describe('Observation reviews', () => {
+  it.each(['UNINTERPRETED_ORIGINAL', 'CONFLICTING_ORIGINAL'] as const)(
+    'always holds a pending %s even when optional reviews are off',
+    (kind) => {
+      const f = fixture();
+      f.subjects[0] = { ...f.subject, kind };
+      const issues = f.blocker.getIssues('event', 'QUALIFICATION', { requireObservationReviews: false });
+      expect(issues).toHaveLength(1);
+      expect(typeof issues[0] === 'object' && issues[0].blocksPreliminary).toBe(kind === 'UNINTERPRETED_ORIGINAL');
+    },
+  );
+
   it('holds previously unregistered evidence, scopes the hold and preserves explicit review history across restart', () => {
     const f = fixture();
     expect(f.blocker.getIssues('event', 'QUALIFICATION')).toHaveLength(1);
@@ -93,8 +103,8 @@ describe('Observation reviews', () => {
     expect(f.blocker.getIssues('event', 'QUALIFICATION')).toEqual([]);
     f.changeCorrection('Correction withdrawn');
     expect(f.blocker.getIssues('event', 'QUALIFICATION')[0]).toMatch(/withdrawn/);
-    const optional = new OptionalResultPublicationBlocker(f.blocker, () => false);
-    expect(await optional.getIssues('event', 'QUALIFICATION')).toEqual([]);
+
+    expect(await f.blocker.getIssues('event', 'QUALIFICATION', { requireObservationReviews: false })).toEqual([]);
     expect(f.service.list('competition')[0]!.resolved).toBe(false);
   });
   it('does not let a previous review cover later evidence or require an existing case', () => {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts';
 import {
   booleanOperationalSetting,
   type DirectorOperationalSettingId,
@@ -12,13 +13,7 @@ type Dependencies = Pick<ServiceRegistry, 'appConfigService'> &
   Pick<OperatorServices, 'operatorAccessStore' | 'operatorAccessService'> &
   Pick<PublicationServices, 'backupCaptureReadinessService' | 'relayReadinessService' | 'estInspectionStartService'>;
 
-type PublicationRequirement =
-  | 'requireObservationReviews'
-  | 'requireEquipmentChecksComplete'
-  | 'requireProtestCasesComplete'
-  | 'requireIncidentReports'
-  | 'requireFinalRecoveriesComplete';
-
+type PublicationRequirement = keyof ResultPublicationReviewSettingsDto;
 /** The result publication requirements an operational profile can switch: label and config key. */
 const publicationRequirements = {
   'publication-observations': [

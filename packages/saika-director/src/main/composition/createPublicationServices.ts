@@ -178,46 +178,44 @@ export function createPublicationServices({
     resultVerificationService,
     (id, scope) => publicationReviewPolicies.profileIssue(id, scope),
   );
-  const publicationHolds = new PublicationHolds([
-    new ObservationReviewPublicationBlocker(
-      observationReviewService,
-      (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireObservationReviews,
-    ),
-    new OptionalResultPublicationBlocker(
-      new EquipmentControlPublicationBlocker(
-        new StoredEquipmentControlPublicationSource(
-          new SqlitePostCompetitionEquipmentCheckRepository(database),
-          athleteSanctionRepository,
-          athleteEntryReferenceSource,
+  const publicationHolds = new PublicationHolds(
+    [
+      new ObservationReviewPublicationBlocker(observationReviewService),
+      new OptionalResultPublicationBlocker(
+        new EquipmentControlPublicationBlocker(
+          new StoredEquipmentControlPublicationSource(
+            new SqlitePostCompetitionEquipmentCheckRepository(database),
+            athleteSanctionRepository,
+            athleteEntryReferenceSource,
+          ),
         ),
+        'requireEquipmentChecksComplete',
       ),
-      (eventId, scope) =>
-        publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireEquipmentChecksComplete,
-    ),
-    new OptionalResultPublicationBlocker(
-      new ProtestPublicationBlocker(protestRepository, (eventId, resultScope) =>
-        resultCompetitionScope.competitionIds(eventId, resultScope),
+      new OptionalResultPublicationBlocker(
+        new ProtestPublicationBlocker(protestRepository, (eventId, resultScope) =>
+          resultCompetitionScope.competitionIds(eventId, resultScope),
+        ),
+        'requireProtestCasesComplete',
       ),
-      (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireProtestCasesComplete,
-    ),
-    new IrregularShotPublicationBlocker(
-      irregularShotCaseRepository,
-      rangeIncidentReportRepository,
-      scoringDecisionRepository,
-    ),
-    new QualificationMalfunctionPublicationBlocker(qualificationMalfunctionRepository),
-    new OptionalResultPublicationBlocker(
-      new IncidentReportPublicationBlocker(rangeIncidentReportRepository, scoringDecisionRepository),
-      (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireIncidentReports,
-    ),
-    new OptionalResultPublicationBlocker(
-      new FinalRecoveryPublicationBlocker(finalRecoveryRepository, (eventId) =>
-        resultCompetitionScope.competitionIds(eventId, 'FINAL'),
+      new IrregularShotPublicationBlocker(
+        irregularShotCaseRepository,
+        rangeIncidentReportRepository,
+        scoringDecisionRepository,
       ),
-      (eventId, scope) =>
-        publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireFinalRecoveriesComplete,
-    ),
-  ]);
+      new QualificationMalfunctionPublicationBlocker(qualificationMalfunctionRepository),
+      new OptionalResultPublicationBlocker(
+        new IncidentReportPublicationBlocker(rangeIncidentReportRepository, scoringDecisionRepository),
+        'requireIncidentReports',
+      ),
+      new OptionalResultPublicationBlocker(
+        new FinalRecoveryPublicationBlocker(finalRecoveryRepository, (eventId) =>
+          resultCompetitionScope.competitionIds(eventId, 'FINAL'),
+        ),
+        'requireFinalRecoveriesComplete',
+      ),
+    ],
+    (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings,
+  );
   // Every reader of the current result list reads its verification, readiness and holds once.
   const resultListStates = new ResultListStateReader(
     verifiedResultPublicationReadiness,

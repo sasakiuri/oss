@@ -73,3 +73,11 @@ export class UnsupportedTeamResultVerificationReadiness implements ITeamResultVe
     };
   }
 }
+
+export const allPublicationReviews = Object.freeze({
+  requireObservationReviews: true,
+  requireIncidentReports: true,
+  requireFinalRecoveriesComplete: true,
+  requireProtestCasesComplete: true,
+  requireEquipmentChecksComplete: true,
+});
