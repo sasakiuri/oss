@@ -223,7 +223,7 @@ export function createPublicationServices({
         'requireFinalRecoveriesComplete',
       ),
     ],
-    (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings,
+    (eventId, scope) => publicationReviewPolicies.effectiveSettings(eventId, scope),
   );
   // Every reader of the current result list reads its verification, readiness and holds once.
   const resultListStates = new ResultListStateReader(
