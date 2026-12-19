@@ -236,6 +236,10 @@ describe('QualificationResultsReader', () => {
       },
     );
     const [team] = await teams.getQualification(result.eventId.value, 'THREE_MEMBER');
+    const projections = reader.getProjectionsByEvent(result.eventId.value);
+    const read = vi.spyOn(reader, 'getProjectionsByEvent');
+    expect(teams.getQualification(result.eventId.value, 'THREE_MEMBER', projections)[0]).toEqual(team);
+    expect(read).not.toHaveBeenCalled();
     expect(team?.teamId).toBe('original-club');
     expect(team?.tieEvidence.innerTens).toBe(29);
     expect(team?.members[0]).toMatchObject({

@@ -746,6 +746,7 @@ describe('results books', () => {
       resultScope,
       snapshotRevision: officialRevision,
       officialPublicationRevision: officialRevision,
+      qualification: [],
       officialCurrent: true,
       publicationIssues: [],
       results: [

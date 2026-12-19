@@ -28,17 +28,20 @@ export class QualificationResultVerificationSource implements IResultVerificatio
     const results = qualification.map((item) => item.result);
     const mixedTeam = resultKindOf(definition).unit === 'MIXED_TEAM';
     const teamResultKind: TeamResultVerificationKind = mixedTeam ? 'MIXED_TEAM' : 'TEAM';
-    const teamReadiness = this.teamVerification.assess({
-      eventId,
-      resultKind: teamResultKind,
-      configuredChecks: policy.topTeamResults,
-      requireResults: mixedTeam,
-      ...(mixedTeam && {
-        competingResultIds: results
-          .filter((result) => result.entryStatus === 'COMPETING' && result.classificationCode === null)
-          .map((result) => result.id),
-      }),
-    });
+    const teamReadiness = this.teamVerification.assess(
+      {
+        eventId,
+        resultKind: teamResultKind,
+        configuredChecks: policy.topTeamResults,
+        requireResults: mixedTeam,
+        ...(mixedTeam && {
+          competingResultIds: results
+            .filter((result) => result.entryStatus === 'COMPETING' && result.classificationCode === null)
+            .map((result) => result.id),
+        }),
+      },
+      qualification,
+    );
 
     return {
       eventId,

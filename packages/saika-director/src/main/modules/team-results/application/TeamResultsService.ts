@@ -1,5 +1,5 @@
 import type { IParticipantRepository } from '@/main/modules/championship';
-import type { QualificationResultsReader } from '@/main/modules/results';
+import type { QualificationResultsReader, QualificationResultProjection } from '@/main/modules/results';
 import type { TeamResultDto, TeamResultFormatDto } from '@/shared/ipc/contracts';
 
 import {
@@ -20,9 +20,13 @@ export class TeamResultsService {
     private readonly policy: ITeamResultPolicy = new IssfTeamResultPolicy(),
   ) {}
 
-  getQualification(eventId: string, format: TeamResultFormatDto): TeamResultDto[] {
+  getQualification(
+    eventId: string,
+    format: TeamResultFormatDto,
+    verified?: readonly QualificationResultProjection[],
+  ): TeamResultDto[] {
     const tieBreakPolicy = this.tieBreakPolicies.resolve(eventId);
-    const projections = this.qualificationResults.getProjectionsByEvent(eventId);
+    const projections = verified ?? this.qualificationResults.getProjectionsByEvent(eventId);
     const officialByParticipant = new Map(projections.map((entry) => [entry.result.participantId, entry]));
     const filedEntries = this.filedEntries.findByEventId(eventId);
     const rosters = teamResultRosters(

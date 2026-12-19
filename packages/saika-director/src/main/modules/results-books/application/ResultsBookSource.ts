@@ -97,7 +97,7 @@ export class ResultsBookSource implements IResultsBookSource {
     const additional = this.additionalRecordCandidates.flatMap((source) =>
       results.flatMap((input) => {
         const { snapshot } = input.load('QUALIFICATION');
-        return snapshot?.officialCurrent ? source.eligibleRecordResults(input.event, snapshot.snapshotRevision) : [];
+        return snapshot?.officialCurrent ? source.eligibleRecordResults(input.event, snapshot) : [];
       }),
     );
     return uniqueRecordCandidates([...projected, ...additional]);

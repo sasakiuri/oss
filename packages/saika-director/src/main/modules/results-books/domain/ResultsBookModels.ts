@@ -1,3 +1,4 @@
+import type { QualificationResultProjection } from '@/main/modules/results';
 import type {
   BookAwardRecord,
   BookCorrectionNotice,
@@ -152,6 +153,7 @@ export interface ResultsBookProjectedResult {
 }
 
 export interface ResultsBookResultSnapshot {
+  readonly qualification: readonly QualificationResultProjection[];
   readonly eventId: string;
   readonly resultScope: ResultScope;
   readonly snapshotRevision: string;
@@ -171,7 +173,7 @@ export interface IResultsBookResultSnapshotSource {
 export interface IResultsBookRecordCandidateSource {
   eligibleRecordResults(
     event: { id: string; name: string },
-    qualificationRevision: string,
+    snapshot: Pick<ResultsBookResultSnapshot, 'qualification' | 'snapshotRevision'>,
   ): readonly EligibleRecordResult[];
 }
 
@@ -198,7 +200,11 @@ export interface ResultsBookQualificationTeamResult {
 
 /** Narrow bridge to the existing official three-member Team projection. */
 export interface IResultsBookQualificationTeamSource {
-  getQualification(eventId: string, format: 'THREE_MEMBER'): readonly ResultsBookQualificationTeamResult[];
+  getQualification(
+    eventId: string,
+    format: 'THREE_MEMBER',
+    verified: readonly QualificationResultProjection[],
+  ): readonly ResultsBookQualificationTeamResult[];
 }
 
 export interface IResultsBookSource {

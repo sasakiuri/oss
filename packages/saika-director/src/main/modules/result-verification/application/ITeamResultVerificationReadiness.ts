@@ -1,3 +1,4 @@
+import type { QualificationResultProjection } from '@/main/modules/results';
 export type TeamResultVerificationKind = 'TEAM' | 'MIXED_TEAM';
 
 export interface TeamResultVerificationReadinessRequest {
@@ -20,5 +21,8 @@ export interface TeamResultVerificationReadiness {
 
 /** Reports team comparison coverage and outstanding verification issues. */
 export interface ITeamResultVerificationReadiness {
-  assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness;
+  assess(
+    request: TeamResultVerificationReadinessRequest,
+    qualification: readonly QualificationResultProjection[],
+  ): TeamResultVerificationReadiness;
 }
