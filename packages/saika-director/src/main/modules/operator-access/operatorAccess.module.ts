@@ -28,8 +28,16 @@ export const operatorAccessModule = defineModule({
     });
     service.onChange(() => notifier.changed());
     const sender = (event: unknown) => ipcInvokeEvent(event).sender.id;
+    const observed = new WeakSet<Electron.WebContents>();
     const followed = (event: unknown, status: OperatorAccessStatus) => {
-      notifier.follow(sender(event), status);
+      const contents = ipcInvokeEvent(event).sender;
+      if (contents.isDestroyed()) return status;
+      const id = contents.id;
+      if (!observed.has(contents)) {
+        observed.add(contents);
+        contents.once('destroyed', () => notifier.unfollow(id));
+      }
+      notifier.follow(id, status);
       return status;
     };
     ipcRouter.register(operatorAccessContract, {
