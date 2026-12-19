@@ -5,13 +5,16 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 
-import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-
-import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
-
-/** @param {string} operation */
-const example = (operation) =>
-  structuredClone(/** @type {any} */ (fixtures.find((item) => item.operation === operation)).value.payload);
+import {
+  adoption,
+  attestation,
+  authorityPin,
+  example,
+  registrationApproval,
+  seal,
+  meetingAppointment,
+  meetingBundle,
+} from './procedure-fixtures.mjs';
 
 /**
  * Prepares the meet of a node started with support/node-harness.mjs:
@@ -69,53 +72,13 @@ export async function meetingWorld(node, { bundle: bundleChanges = {} } = {}) {
    * @param {object} [extra] Further approval terms, such as appointment evidence.
    */
   const register = async (operation, payload, targetId, extra = {}) => {
-    approve({
-      workspaceId,
-      meetId,
-      principalId: grant.principalId,
-      authorityId,
-      operation,
-      payloadDigest: digest(payload),
-      validFrom: grant.validFrom,
-      validUntil: grant.validUntil,
-      verifiedByPersonId: randomUUID(),
-      verificationMethod: 'Synthetic appointment and adoption check',
-      evidenceRefs: refs,
-      ...extra,
-    });
+    approve(registrationApproval({ workspaceId, meetId, grant, authorityId, refs }, operation, payload, extra));
     return acted({ ...command(operation, payload), targetId });
   };
   const { policy: routingPolicy } = example('RegisterAuthorityPolicy');
-  const { appointment } = example('RegisterOfficialAppointment');
-  const { bundle } = example('RegisterProcedureBundle');
   const { manifest } = example('ConfirmRuleManifest');
   const doc = { ...routingPolicy.ruleRefs[0], documentDigest: document.expectedDigest, verification: 'EVENT_ADOPTED' };
-  Object.assign(appointment, {
-    role: 'RTS_JURY',
-    scope,
-    validFrom: grant.validFrom,
-    validUntil: grant.validUntil,
-    appointingAuthorityId: authorityId,
-    basis: [doc],
-    instrumentRefs: refs,
-    eligibleFunctions: [
-      'ConfirmRuleManifest',
-      'RouteCase',
-      'LinkCases',
-      'FreezeCaseRecord',
-      'ConstitutePanel',
-      'DraftDecision',
-      'OpenDeliberation',
-      'RecordBallot',
-      'CloseBallot',
-      'IssueDecision',
-      'RecordDecisionNotice',
-      'RecordDecisionApplication',
-      'ConfirmDecisionApplication',
-      'ReferToExternalAuthority',
-      'CloseProcedureCase',
-    ],
-  });
+  const appointment = meetingAppointment({ scope, grant, authorityId, doc, refs });
   await register('RegisterOfficialAppointment', { appointment }, appointment.appointmentId, {
     qualificationEvidenceRefs: refs,
     compatibilityEvidenceRefs: refs,
@@ -132,78 +95,20 @@ export async function meetingWorld(node, { bundle: bundleChanges = {} } = {}) {
     permittedEffectKinds: ['REFERRAL_ONLY', 'MANUAL_OUTCOME_ONLY'],
   });
   await register('RegisterAuthorityPolicy', { policy: routingPolicy, approvalEvidence: refs }, routingPolicy.policyId);
-  Object.assign(bundle, {
-    scope,
-    deadlinePolicies: [],
-    publicationPolicies: [],
-    noticePolicies: [
-      {
-        policyId: routingPolicy.noticePolicyId,
-        purpose: 'DECISION_SERVICE',
-        allowedChannels: ['PERSONAL_DELIVERY'],
-        recipientSources: ['REPORTER'],
-        deadlinePolicyId: null,
-        ruleRefs: [doc],
-      },
-    ],
-    appealPolicies: [
-      {
-        policyId: routingPolicy.appealPolicyId,
-        scope,
-        ordinaryAppealAllowed: false,
-        standing: ['ATHLETE'],
-        admissibilityAuthorityPolicyId: routingPolicy.policyId,
-        meritsAuthorityPolicyId: null,
-        deadlinePolicyId: null,
-        automaticStay: 'NONE',
-        stayScopePolicyId: null,
-        correctionAuthorityPolicyId: null,
-        finalityRuleRefs: [{ ...doc, clause: 'Ordinary appeal restrictions' }],
-        feePolicyRef: null,
-      },
-    ],
-    ...bundleChanges,
-  });
-  const { bundleDigest: _, ...contents } = bundle;
-  bundle.bundleDigest = digest(contents);
+  const bundle = meetingBundle(scope, doc, routingPolicy);
+  Object.assign(bundle, bundleChanges);
+  seal(bundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle, authorityEvidence: refs }, bundle.bundleId);
   Object.assign(manifest, {
     scope,
-    jurisdiction: 'LOCAL_NON_OFFICIAL',
-    revision: '1',
-    activation: 'VERIFIED_FOR_EVENT',
-    documents: [doc],
-    adoptionEvidence: [
-      {
-        documentId: doc.documentId,
-        printing: 'One',
-        effectiveDate: grant.validFrom.slice(0, 10),
-        adoptionReference: 'Synthetic meet resolution',
-        corrigenda: 'None',
-        variations: 'None',
-        participantCategory: 'All participants',
-      },
-    ],
-    authorityPolicyPins: [
-      {
-        policyId: routingPolicy.policyId,
-        policyRevision: routingPolicy.policyRevision,
-        policyDigest: digest(routingPolicy),
-      },
-    ],
+    ...adoption(doc, grant.validFrom),
+    authorityPolicyPins: [authorityPin(routingPolicy)],
     procedureBundleDigest: bundle.bundleDigest,
     calculationBundleDigest: document.expectedDigest,
     verifiedByAppointmentIds: [appointment.appointmentId],
   });
   await register('ConfirmRuleManifest', { manifest, expectedManifestRevision: '0' }, manifest.manifestId, {
-    verifierAttestations: [
-      {
-        appointmentId: appointment.appointmentId,
-        personId: appointment.personId,
-        generation: appointment.generation,
-        evidenceRefs: refs,
-      },
-    ],
+    verifierAttestations: [attestation(appointment, refs)],
   });
   saveGrants(grant);
   return {

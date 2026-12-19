@@ -17,26 +17,23 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-
 import { grantTerms } from '../../src/app/auth.mjs';
 import { NodeStore } from '../../src/app/node-store.mjs';
 import { roleOf } from '../../src/app/roles.mjs';
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 import { problem } from '../../src/wire.mjs';
 
+import {
+  adoption,
+  attestation,
+  authorityPin,
+  example,
+  registrationApproval,
+  seal,
+  personalNotice,
+  restrictedAppeal,
+} from './procedure-fixtures.mjs';
 import { testDirectory } from './work-dir.mjs';
-
-/** A copy of the protocol's example payload for `operation`. */
-export const example = (operation) =>
-  structuredClone(fixtures.find((item) => item.operation === operation).value.payload);
-
-/** Sets `record[field]` to the digest of the other fields. */
-export function seal(record, field) {
-  const { [field]: _old, ...body } = record;
-  record[field] = digest(body);
-  return record;
-}
 
 /**
  * Stores `change(value)` of the latest version of a procedure record as its next version, as an altered ledger would
@@ -228,20 +225,14 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
   const clause = (name) => ({ ...doc, clause: name });
   const authorityId = randomUUID();
   function register(operation, payload, targetId, extra = {}) {
-    approvals.push({
-      workspaceId,
-      meetId,
-      principalId,
-      authorityId,
-      operation,
-      payloadDigest: digest(payload),
-      validFrom,
-      validUntil,
-      verifiedByPersonId: randomUUID(),
-      verificationMethod: 'Synthetic appointment and adoption check',
-      evidenceRefs: refs,
-      ...extra,
-    });
+    approvals.push(
+      registrationApproval(
+        { workspaceId, meetId, grant: { principalId, validFrom, validUntil }, authorityId, refs },
+        operation,
+        payload,
+        extra,
+      ),
+    );
     return submit(registrar, operation, payload, targetId);
   }
   /** Registers an appointment, by default a jury member with every procedure function. */
@@ -298,31 +289,8 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
     );
   }
   /** Service on the reporting party, personally delivered and without a deadline. */
-  const noticePolicy = (changes = {}) => ({
-    policyId: noticePolicyId,
-    purpose: 'DECISION_SERVICE',
-    allowedChannels: ['PERSONAL_DELIVERY'],
-    recipientSources: ['REPORTER'],
-    deadlinePolicyId: null,
-    ruleRefs: [doc],
-    ...changes,
-  });
-  /** A final decision: no ordinary appeal, no stay and no reconsideration. */
-  const appealPolicy = (changes = {}) => ({
-    policyId: appealPolicyId,
-    scope,
-    ordinaryAppealAllowed: false,
-    standing: ['ATHLETE'],
-    admissibilityAuthorityPolicyId: undefined,
-    meritsAuthorityPolicyId: null,
-    deadlinePolicyId: null,
-    automaticStay: 'NONE',
-    stayScopePolicyId: null,
-    correctionAuthorityPolicyId: null,
-    finalityRuleRefs: [clause('Ordinary appeal restrictions')],
-    feePolicyRef: null,
-    ...changes,
-  });
+  const noticePolicy = (changes = {}) => ({ ...personalNotice(noticePolicyId, doc), ...changes });
+  const appealPolicy = (changes = {}) => ({ ...restrictedAppeal(appealPolicyId, scope, doc, undefined), ...changes });
   let manifest;
   /**
    * Registers the policies and a procedure bundle and confirms the rule edition that pins them.
@@ -365,38 +333,15 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
     Object.assign(edition, {
       manifestId,
       scope,
-      jurisdiction: 'LOCAL_NON_OFFICIAL',
-      revision: '1',
-      activation: 'VERIFIED_FOR_EVENT',
-      documents: [doc],
-      adoptionEvidence: [
-        {
-          documentId: doc.documentId,
-          printing: 'One',
-          effectiveDate: validFrom.slice(0, 10),
-          adoptionReference: 'Synthetic meet resolution',
-          corrigenda: 'None',
-          variations: 'None',
-          participantCategory: 'All participants',
-        },
-      ],
-      authorityPolicyPins: policies
-        .map((item) => ({ policyId: item.policyId, policyRevision: item.policyRevision, policyDigest: digest(item) }))
-        .sort((a, b) => (a.policyId < b.policyId ? -1 : 1)),
+      ...adoption(doc, validFrom),
+      authorityPolicyPins: policies.map(authorityPin).sort((a, b) => (a.policyId < b.policyId ? -1 : 1)),
       procedureBundleDigest: bundle.bundleDigest,
       calculationBundleDigest,
       ...(scoreAuthority && { scoreAuthority }),
       verifiedByAppointmentIds: [verifier.appointmentId],
     });
     register('ConfirmRuleManifest', { manifest: edition, expectedManifestRevision: '0' }, manifestId, {
-      verifierAttestations: [
-        {
-          appointmentId: verifier.appointmentId,
-          personId: verifier.personId,
-          generation: verifier.generation,
-          evidenceRefs: refs,
-        },
-      ],
+      verifierAttestations: [attestation(verifier, refs)],
     });
     manifest = edition;
     return { manifest, bundle };
