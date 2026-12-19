@@ -421,10 +421,6 @@ export function applyDecision(store, w, actor, cmd, bytes) {
   return (decisionEffect(decision.proposal).apply ?? applyRecordedEffects)(store, application);
 }
 
-function pendingTargetIds(proposal, runChanges) {
-  return proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId);
-}
-
 /**
  * The application of the effects that this module records itself (all but stays and reconsideration permits).
  * @param {DeliberationStore} store
