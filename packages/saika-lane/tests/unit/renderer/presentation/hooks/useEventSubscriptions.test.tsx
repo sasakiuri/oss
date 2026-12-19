@@ -9,6 +9,7 @@ import { useFinalCueStore } from '@/renderer/presentation/stores/finalCueStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererShot } from '../../../../helpers/rendererShot';
 import { stubShotAudio } from '../../../../helpers/shotAudio';
 
 // Mock shot sound asset
@@ -138,19 +139,7 @@ describe('useEventSubscriptions', () => {
     it('clears shooting data while preserving session context on sessionReset', () => {
       useSessionStore.getState().setSessionId('session-abc');
       useSessionStore.getState().setMode('MATCH');
-      useSessionStore.getState().setShots([
-        {
-          id: 'shot-1',
-          shotNumber: 1,
-          x: 0,
-          y: 0,
-          score: 105,
-          innerTen: false,
-          timestamp: '2026-01-15T10:00:00Z',
-          mode: 'MATCH',
-          isRecorded: true,
-        },
-      ]);
+      useSessionStore.getState().setShots([rendererShot({ timestamp: '2026-01-15T10:00:00Z' })]);
 
       renderHook(() => useEventSubscriptions());
 
@@ -220,12 +209,24 @@ describe('useEventSubscriptions', () => {
   });
 
   describe('shotRecorded event', () => {
-    it('adds a shot on shotRecorded event', () => {
-      renderHook(() => useEventSubscriptions());
+    it.each([false, true])(
+      'delivers a sighting DTO unchanged, including an explicit recorded flag of %s',
+      (isRecorded) => {
+        renderHook(() => useEventSubscriptions());
+        // Test forwarding even if a producer explicitly sets a flag inconsistent with the mode.
+        const shot = rendererShot({
+          x: 0.5,
+          y: -0.3,
+          score: 102,
+          timestamp: '2026-02-15T10:00:00Z',
+          mode: 'SIGHTING',
+          ...(isRecorded ? { isRecorded: true } : {}),
+        });
+        emit('shotRecorded', { sessionId: 'session-abc', shot });
 
-      emit('shotRecorded', {
-        sessionId: 'session-abc',
-        shot: {
+        const sessionState = useSessionStore.getState();
+        expect(sessionState.shots).toHaveLength(1);
+        expect(sessionState.shots[0]).toEqual({
           id: 'shot-1',
           shotNumber: 1,
           x: 0.5,
@@ -233,25 +234,11 @@ describe('useEventSubscriptions', () => {
           score: 102,
           timestamp: '2026-02-15T10:00:00Z',
           mode: 'SIGHTING',
-          isRecorded: true,
+          isRecorded,
           innerTen: false,
-        },
-      });
-
-      const sessionState = useSessionStore.getState();
-      expect(sessionState.shots).toHaveLength(1);
-      expect(sessionState.shots[0]).toEqual({
-        id: 'shot-1',
-        shotNumber: 1,
-        x: 0.5,
-        y: -0.3,
-        score: 102,
-        timestamp: '2026-02-15T10:00:00Z',
-        mode: 'SIGHTING',
-        isRecorded: true,
-        innerTen: false,
-      });
-    });
+        });
+      },
+    );
 
     it('does not play shot sound on shotRecorded (played on shotReceived instead)', async () => {
       useConnectionStore.setState({ deviceId: 'MT201' });
@@ -263,17 +250,7 @@ describe('useEventSubscriptions', () => {
 
       emit('shotRecorded', {
         sessionId: 'session-abc',
-        shot: {
-          id: 'shot-1',
-          shotNumber: 1,
-          x: 0.5,
-          y: -0.3,
-          score: 102,
-          timestamp: '2026-02-15T10:00:00Z',
-          mode: 'MATCH',
-          isRecorded: true,
-          innerTen: false,
-        },
+        shot: rendererShot({ x: 0.5, y: -0.3, score: 102, timestamp: '2026-02-15T10:00:00Z' }),
       });
 
       expect(audio.start).not.toHaveBeenCalled();

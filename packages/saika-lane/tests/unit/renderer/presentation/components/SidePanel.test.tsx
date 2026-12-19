@@ -10,17 +10,10 @@ import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesS
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
-const createShotDto = (shotNumber: number, score: number, x = 0, y = 0, isRecorded = true): ShotDto => ({
-  id: `shot-${shotNumber}`,
-  shotNumber,
-  x,
-  y,
-  score,
-  innerTen: false,
-  timestamp: new Date().toISOString(),
-  mode: 'MATCH',
-  isRecorded,
-});
+import { rendererShot } from '../../../../helpers/rendererShot';
+
+const createShotDto = (shotNumber: number, score: number, x = 0, y = 0, isRecorded = true) =>
+  rendererShot({ shotNumber, score, x, y, mode: isRecorded ? 'MATCH' : 'SIGHTING' });
 
 const placedShot = (shotNumber: number, score: number, stageIndex: number, seriesIndex: number): ShotDto => ({
   ...createShotDto(shotNumber, score),
@@ -126,6 +119,19 @@ describe('SidePanel', () => {
   });
 
   describe('total score display (P4)', () => {
+    it.each([
+      ['DECIMAL', '10.5'],
+      ['RING', '10'],
+    ] as const)('shows 105 tenths and a miss in %s mode', (acc, expected) => {
+      useCompetitionStore.setState({ acc, phase: 'ACTIVE', scored: true });
+      useSessionStore.getState().setMode('MATCH');
+      useSessionStore
+        .getState()
+        .setShots([rendererShot(), rendererShot({ shotNumber: 2, score: 0, x: null, y: null })]);
+      render(<SidePanel />);
+      expect(seriesTotals()).toEqual([expected]);
+    });
+
     it('displays the sum of shots in SIGHTING mode', () => {
       useSessionStore.getState().setMode('SIGHTING');
       useSessionStore.getState().setShots([createShotDto(1, 105), createShotDto(2, 93)]);
