@@ -48,14 +48,14 @@ export class RelayReadinessEntry extends frozenRecord<RelayReadinessEntryFields>
     if (!RELAY_READINESS_REQUIREMENTS.includes(props.requirement)) throw new Error('requirement is invalid');
     if (!RELAY_READINESS_STATES.includes(props.state)) throw new Error('state is invalid');
     if (!RELAY_READINESS_SOURCES.includes(props.source)) throw new Error('source is invalid');
-    const laneScoped = isLaneScopedReadinessRequirement(props.requirement);
+    const { phase, scope } = readinessScope[props.requirement];
+    const laneScoped = scope === 'LANE';
+    const relayPhase = phase === 'RELAY';
     if (laneScoped && !laneId) throw new Error(`${props.requirement} must identify a lane`);
     if (!laneScoped && laneId)
       throw new Error(`${props.requirement} is a relay-wide confirmation and must not identify a lane`);
-    if ((props.phase === 'RELAY') !== isRelayPhaseRequirement(props.requirement)) {
-      throw new Error(
-        `${props.requirement} must use the ${isRelayPhaseRequirement(props.requirement) ? 'RELAY' : 'operational'} phase`,
-      );
+    if ((props.phase === 'RELAY') !== relayPhase) {
+      throw new Error(`${props.requirement} must use the ${relayPhase ? 'RELAY' : 'operational'} phase`);
     }
     const recordedAt = props.recordedAt ?? new Date();
     if (!Number.isFinite(recordedAt.getTime())) throw new Error('recordedAt must be valid');
@@ -80,23 +80,13 @@ export class RelayReadinessEntry extends frozenRecord<RelayReadinessEntryFields>
   }
 }
 
-export function isLaneScopedReadinessRequirement(requirement: RelayReadinessRequirement): boolean {
-  return [
-    'TARGET_MODE_CONFIRMED',
-    'TARGET_WHITE_SURFACE_CLEAR',
-    'TARGET_FRAME_MARKS_INDICATED',
-    'CONTROL_SHEET_RENEWED',
-    'BACKING_MATERIAL_CLEAR',
-  ].includes(requirement);
-}
-
-export function isRelayPhaseRequirement(requirement: RelayReadinessRequirement): boolean {
-  return [
-    'RANGE_EQUIPMENT_READY',
-    'BACKUP_MEMORY_READY',
-    'TARGET_WHITE_SURFACE_CLEAR',
-    'TARGET_FRAME_MARKS_INDICATED',
-    'CONTROL_SHEET_RENEWED',
-    'BACKING_MATERIAL_CLEAR',
-  ].includes(requirement);
-}
+const relayLane = { phase: 'RELAY', scope: 'LANE' } as const;
+export const readinessScope = {
+  RANGE_EQUIPMENT_READY: { phase: 'RELAY', scope: 'RELAY' },
+  BACKUP_MEMORY_READY: { phase: 'RELAY', scope: 'RELAY' },
+  TARGET_WHITE_SURFACE_CLEAR: relayLane,
+  TARGET_FRAME_MARKS_INDICATED: relayLane,
+  CONTROL_SHEET_RENEWED: relayLane,
+  BACKING_MATERIAL_CLEAR: relayLane,
+  TARGET_MODE_CONFIRMED: { phase: 'CURRENT', scope: 'LANE' },
+} as const satisfies Record<RelayReadinessRequirement, { phase: 'RELAY' | 'CURRENT'; scope: 'RELAY' | 'LANE' }>;

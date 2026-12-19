@@ -1,3 +1,5 @@
+import { phaseForRequirement } from './RelayAthleteLifecycleEntry';
+import { releasePrerequisitesMet } from '@/shared/relayAthleteRelease';
 import type {
   RelayAthleteLifecycleEntry,
   RelayAthleteLifecyclePhase,
@@ -62,23 +64,20 @@ export interface IRelayAthleteLifecyclePolicy {
 
 export class Issf2026RelayAthleteLifecycleProfile implements IRelayAthleteLifecycleProfile {
   definitions(phase: RelayAthleteLifecyclePhase): readonly RelayAthleteLifecycleRequirementDefinition[] {
-    if (phase === 'PRE_RELAY') {
-      return [
-        {
-          requirement: 'ATHLETE_IDENTITY_BIB_VERIFIED',
-          label: 'Athlete name and Bib agree with the start list',
-          ruleReference: 'ISSF 6.9.2(b)',
-          required: true,
-        },
-        {
-          requirement: 'EQUIPMENT_APPROVAL_VERIFIED',
-          label: 'Firearm, equipment and accessories have been examined and approved',
-          ruleReference: 'ISSF 6.9.2(c), 6.7.6',
-          required: true,
-        },
-      ];
-    }
-    return [
+    const definitions: RelayAthleteLifecycleRequirementDefinition[] = [
+      {
+        requirement: 'ATHLETE_IDENTITY_BIB_VERIFIED',
+        label: 'Athlete name and Bib agree with the start list',
+        ruleReference: 'ISSF 6.9.2(b)',
+        required: true,
+      },
+      {
+        requirement: 'EQUIPMENT_APPROVAL_VERIFIED',
+        label: 'Firearm, equipment and accessories have been examined and approved',
+        ruleReference: 'ISSF 6.9.2(c), 6.7.6',
+        required: true,
+      },
+
       {
         requirement: 'FIREARM_UNLOADED_SAFETY_FLAG_VERIFIED',
         label: 'Firearm is unloaded with action open and safety flag inserted',
@@ -106,6 +105,7 @@ export class Issf2026RelayAthleteLifecycleProfile implements IRelayAthleteLifecy
         required: true,
       },
     ];
+    return definitions.filter(({ requirement }) => phaseForRequirement[requirement] === phase);
   }
 }
 
@@ -159,10 +159,7 @@ export function athleteMayBeReleased(
   athleteId: string,
 ): boolean {
   const athleteItems = items.filter((item) => item.athleteId === athleteId);
-  return (
-    athleteItems.some((item) => item.requirement === 'FIREARM_UNLOADED_SAFETY_FLAG_VERIFIED' && item.confirmed) &&
-    athleteItems.some((item) => item.alternativeGroup === 'PRINTOUT_IDENTIFIED' && item.confirmed)
-  );
+  return releasePrerequisitesMet(athleteItems);
 }
 
 function athleteReady(

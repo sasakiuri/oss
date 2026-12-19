@@ -1,3 +1,4 @@
+import { releasePrerequisitesMet } from '@/shared/relayAthleteRelease';
 import { useEffect, useState } from 'react';
 import { BadgeCheck, CheckCircle2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 
@@ -43,12 +44,7 @@ export function RelayAthleteLifecyclePanel({
     const athleteItems = assessment?.items.filter(
       (candidate) => candidate.laneId === item.laneId && candidate.athleteId === item.athleteId,
     );
-    return Boolean(
-      athleteItems?.some(
-        (candidate) => candidate.requirement === 'FIREARM_UNLOADED_SAFETY_FLAG_VERIFIED' && candidate.confirmed,
-      ) &&
-      athleteItems?.some((candidate) => candidate.alternativeGroup === 'PRINTOUT_IDENTIFIED' && candidate.confirmed),
-    );
+    return releasePrerequisitesMet(athleteItems ?? []);
   };
 
   return (
