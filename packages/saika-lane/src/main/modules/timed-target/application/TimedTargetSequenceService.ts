@@ -59,7 +59,10 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       if (serializeTimedTargetSchedule(existing.schedule) !== serializeTimedTargetSchedule(requestedSchedule)) {
         throw new Error(`Timed target sequence ID ${input.sequenceId} is already bound to a different schedule`);
       }
-      this.activate(existing);
+      // Replaying an old result must not replace the current signal or cancel its transition timer.
+      if (existing.terminalStatus === null || this.repository.findLatest()?.schedule.sequenceId === input.sequenceId) {
+        this.activate(existing);
+      }
       return this.toState(existing, this.clock.now());
     }
 
