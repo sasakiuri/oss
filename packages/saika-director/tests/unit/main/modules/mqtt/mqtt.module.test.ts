@@ -1456,6 +1456,22 @@ describe('mqttModule competition definition adapter', () => {
     });
   });
 
+  it('does not queue an unconfirmed MATCH start while the sighting end is pending', async () => {
+    getSnapshot.mockReturnValue({
+      connected: true,
+      brokerUrl: 'mqtt://localhost:1883',
+      activeCompetitionId: COMPETITION_ID,
+      lanes: [],
+      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60', phase: 'SIGHTING' }],
+      lastCommand: null,
+    });
+    const { handlers } = registerModule('AR60');
+    await expect(handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 4500 })).rejects.toThrow(
+      new RegExp(RULE_PACK_TARGET_RESET_REQUIREMENT_ID),
+    );
+    expect(startMatchDirector).not.toHaveBeenCalled();
+  });
+
   it('requires target-reset confirmation for a Rule Pack-backed MATCH start', async () => {
     getSnapshot.mockReturnValue({
       connected: true,
