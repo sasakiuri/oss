@@ -36,3 +36,39 @@ test('a registered collection plan that no longer reads as filed is a conflict, 
   db.exec(trigger);
   assert.equal((await node.call('GET', path)).status, 200);
 });
+
+test('registered plan reporting preserves separate storage and document errors', async (t) => {
+  const { node, grant } = await startRecordsOffice(t);
+  const { run, collectionPlan } = node.config.scheduledRuns[0];
+  grant('schedule-organizer');
+  const path = '/resources/runs/' + run.runId + '/collection';
+  const db = new DatabaseSync(join(node.dir, node.config.database));
+  t.after(() => db.close());
+  const { id, bytes } = /** @type {{id:string,bytes:Uint8Array}} */ (
+    db
+      .prepare(
+        `SELECT u.upload_id as id,c.bytes
+ FROM blob_uploads u JOIN blob_chunks c USING(workspace,upload_id)
+ WHERE u.expected_digest=? AND c.start_byte=0`,
+      )
+      .get(collectionPlan.planDigest)
+  );
+  const check = async (status, code) => {
+    const reply = await node.call('GET', path);
+    assert.equal(reply.status, status);
+    assert.equal(reply.body.code, code);
+  };
+  // Model different damaged copies of the plan on the private test ledger, retaining its recorded size.
+  const overwrite = (content) =>
+    db
+      .prepare('UPDATE blob_chunks SET bytes=? WHERE upload_id=? AND start_byte=0')
+      .run(Buffer.from(content.padEnd(bytes.length)), id);
+  overwrite('{');
+  await check(500, 'INTERNAL_ERROR');
+  overwrite('{}');
+  await check(422, 'INVALID_RECORD');
+  db.prepare('DELETE FROM blob_chunks WHERE upload_id=?').run(id);
+  await check(503, 'STORAGE_FAULT');
+  db.prepare('DELETE FROM blob_uploads WHERE upload_id=?').run(id);
+  await check(404, 'NOT_FOUND');
+});
