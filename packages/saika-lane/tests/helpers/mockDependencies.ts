@@ -15,7 +15,7 @@ import type { IShotObservationRepository } from '@/main/modules/shot-observation
 import type { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { PrintSettingsSchema, type AppSettingsDto } from '@/shared/ipc/contracts';
@@ -37,27 +37,10 @@ export function createMockQueryBus(): QueryBus {
 }
 
 export function createMockEventBus(): IEventBus {
-  const listeners = new Map<string, Set<Function>>();
-
-  return {
-    emit: vi.fn((event) => {
-      const handlers = listeners.get(event.type);
-      if (handlers) {
-        for (const handler of handlers) {
-          handler(event);
-        }
-      }
-    }),
-    on: vi.fn((eventType: string, handler: Function) => {
-      if (!listeners.has(eventType)) {
-        listeners.set(eventType, new Set());
-      }
-      listeners.get(eventType)!.add(handler);
-      return () => {
-        listeners.get(eventType)?.delete(handler);
-      };
-    }),
-  } as unknown as IEventBus;
+  const bus = new TypedEventBus();
+  vi.spyOn(bus, 'on');
+  vi.spyOn(bus, 'emit');
+  return bus;
 }
 
 export function createMockIpcRouter(): IpcRouter {
