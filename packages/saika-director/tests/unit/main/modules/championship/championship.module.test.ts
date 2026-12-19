@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
 import { GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship/application/championshipQueries';
+import { createResultStorage } from '@/main/composition/createResultStorage';
 import { championshipModule } from '@/main/modules/championship/championship.module';
 import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
@@ -116,9 +117,11 @@ function createHarness(
       }
       if (sql.includes('EXISTS(SELECT 1 FROM results')) {
         return {
-          get: () => ({ has_results: options.hasStoredResults ? 1 : 0 }),
+          get: () => ({ qualification: 0, final: 0 }),
         };
       }
+      if (sql.includes('SELECT 1 FROM mixed_team_final_results'))
+        return { get: () => (options.hasStoredResults ? { result: 1 } : undefined) };
       if (sql.includes('UPDATE events')) {
         return {
           run: (params: { id: string; name: string; eventType: string; round: string; sortOrder: number }) => {
@@ -163,6 +166,7 @@ function createHarness(
   } as unknown as CompetitionTypeRegistry;
 
   championshipModule.register({
+    eventResultRows: createResultStorage(database).eventResultRows,
     database,
     queryBus,
     ipcRouter,

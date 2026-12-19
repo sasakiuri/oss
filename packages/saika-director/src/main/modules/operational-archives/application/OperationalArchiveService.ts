@@ -1,3 +1,4 @@
+import type { IChampionshipRecordReader } from '@/main/modules/championship';
 import { basename } from 'node:path';
 
 import type { ICompetitionEvidenceAttachmentSource } from './ICompetitionEvidenceAttachmentSource';
@@ -25,6 +26,7 @@ export class OperationalArchiveService {
   private readonly restoreCandidates = new Map<string, RestoreCandidateSession>();
 
   constructor(
+    private readonly championships: Pick<IChampionshipRecordReader, 'championship'>,
     private readonly evidenceSource: ICompetitionEvidenceSource,
     private readonly bundleBuilder: CompetitionEvidenceBundleBuilder,
     private readonly files: ArchiveFileGateway,
@@ -34,7 +36,7 @@ export class OperationalArchiveService {
   ) {}
 
   async exportCompetitionEvidence(championshipId: string): Promise<EvidenceBundleReceiptDto> {
-    const championship = this.evidenceSource.getChampionship(championshipId);
+    const championship = this.championships.championship(championshipId);
     if (!championship) throw new Error(`Championship ${championshipId} not found`);
     const sections = this.evidenceSource.collect(championshipId);
     const extraSections = await this.attachments.collect(sections);
