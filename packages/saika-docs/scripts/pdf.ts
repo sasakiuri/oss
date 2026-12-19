@@ -11,13 +11,14 @@ import { readDocumentCatalog } from './lib/document-catalog';
 import { startServer } from './server.mjs';
 
 const server = await startServer(5182);
-const browser = await chromium.launch({
-  args: process.env.PLAYWRIGHT_DISABLE_SOFTWARE_RASTERIZER === '1' ? ['--disable-software-rasterizer'] : [],
-});
-const output = 'dist/docs';
-await rm(output, { recursive: true, force: true });
-await mkdir(`${output}/diagrams`, { recursive: true });
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {
+  browser = await chromium.launch({
+    args: process.env.PLAYWRIGHT_DISABLE_SOFTWARE_RASTERIZER === '1' ? ['--disable-software-rasterizer'] : [],
+  });
+  const output = 'dist/docs';
+  await rm(output, { recursive: true, force: true });
+  await mkdir(`${output}/diagrams`, { recursive: true });
   const page = await browser.newPage({
     httpCredentials: server.httpCredentials,
     viewport: { width: 1200, height: 900 },
@@ -188,6 +189,9 @@ try {
     `Generated offline HTML${process.argv.includes('--html') ? '' : ' and PDF'} with ${diagrams.length} diagrams.`,
   );
 } finally {
-  await browser.close();
-  server.close();
+  try {
+    await browser?.close();
+  } finally {
+    server.close();
+  }
 }

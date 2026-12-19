@@ -59,3 +59,22 @@ it('keeps heading links and footnotes in their own chapter in HTML and PDF', asy
   expect(write).toHaveBeenCalledWith('dist/docs/saika-manual.html', expect.stringContaining(book.outerHTML));
   expect(pdf).toHaveBeenCalledOnce();
 });
+
+it('stops the preview server if Chromium cannot launch', async () => {
+  launch.mockRejectedValueOnce(new Error('launch failed'));
+  await expect(import('../../scripts/pdf')).rejects.toThrow('launch failed');
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('stops the preview server even when closing Chromium fails', async () => {
+  launch.mockResolvedValueOnce({
+    newPage: async () => {
+      throw new Error('page failed');
+    },
+    close: async () => {
+      throw new Error('close failed');
+    },
+  });
+  await expect(import('../../scripts/pdf')).rejects.toThrow('close failed');
+  expect(close).toHaveBeenCalledOnce();
+});
