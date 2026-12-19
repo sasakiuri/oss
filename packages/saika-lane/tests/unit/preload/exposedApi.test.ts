@@ -101,6 +101,7 @@ const expectedInvocations: Record<string, unknown[]> = {
 const expectedEvents = [
   'shotReceived',
   'shotRecorded',
+  'shotHistoryRevised',
   'positionExtraNullified',
   'connectionStatusChanged',
   'sessionStarted',

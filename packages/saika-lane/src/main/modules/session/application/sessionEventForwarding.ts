@@ -40,6 +40,11 @@ export const sessionEventForwarding: readonly EventForwardingRule[] = [
     }),
   },
   {
+    eventType: 'ShotHistoryRevised',
+    event: 'shotHistoryRevised',
+    extractPayload: (event) => ({ sessionId: event.aggregateId, shotIds: [...event.shotIds] }),
+  },
+  {
     eventType: 'SessionReset',
     event: 'sessionReset',
     extractPayload: (event) => ({

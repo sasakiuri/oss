@@ -121,6 +121,7 @@ const UpdateStateChangedEventSchema = AppUpdateStateSchema;
 export const eventsContract = defineEventContract('events', {
   shotReceived: defineEvent(ShotReceivedSignalSchema),
   shotRecorded: defineEvent(ShotRecordedEventSchema),
+  shotHistoryRevised: defineEvent(z.object({ sessionId: z.string(), shotIds: z.array(z.string()) })),
   positionExtraNullified: defineEvent(
     z.object({ sessionId: z.string(), competitionId: z.string(), resetError: z.string().optional() }),
   ),
