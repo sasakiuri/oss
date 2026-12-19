@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-// An issued meet: a records office (support/procedure-office.mjs) that receives an individual qualification
-// result from one registered venue, certifies it as FINAL_RESULTS, rules on a withdrawal from the final selected
-// by it, and then certifies a corrected second edition. Every step is a NodeStore command submitted as the
-// operator's desks submit it, so the archive readers see the records an office actually files.
-//
-//   const meet = await issuedMeet(t);
-//   await runArchive('verify', meet.archives.issued.path, '--publication', meet.first.publicationId);
-//
-// The ledger is archived three times: `ruled` once the withdrawal ruling on the first edition is issued, `issued`
-// once that ruling is served and applied, and `corrected` once the venue's correction has been certified as a
-// second edition that supersedes the first.
+// The publication tests use resultOffice to submit and publish editions without selecting any finalists.
+// selectionMeet adds the ruling and team papers, keeping the three archives its CLI readers need.
 //
 // The venue register must name the adopted rule edition by digest when the Node opens, so the rule edition, its
 // policies and its procedure bundle are composed before the office opens (from IDs chosen here) and registered
@@ -258,11 +249,10 @@ function composeEdition({ scope, manifestId }) {
 const fingerprint = () => randomBytes(32).toString('hex').toUpperCase().match(/../g).join(':');
 
 /**
- * Builds the issued meet and archives it three times. The office stays open until the test ends, and the
- * archives are removed with the test's work directories.
+ * Opens an office with a registered venue, adopted procedures and receipt coverage.
  * @param {import('node:test').TestContext} t
  */
-export async function issuedMeet(t) {
+export function resultOffice(t) {
   /** @type {ReturnType<typeof composeEdition>} */
   let edition;
   let grantsFile = '';
@@ -280,7 +270,7 @@ export async function issuedMeet(t) {
       };
     },
   });
-  const { ids, entries, resultScope, finalScope } = edition;
+  const { ids, entries, resultScope } = edition;
   const { workspaceId, meetId } = office.config;
   const scopeId = ids.resultScopeId,
     scopeDigest = receiptScopeKey(resultScope);
@@ -329,11 +319,10 @@ export async function issuedMeet(t) {
   );
 
   // Officials: the venue's result official, the receiving desk's clerk, the jury member who certifies and
-  // publishes, and the jury member who rules on eligibility.
+  // publishes.
   const venueOfficial = office.appoint({ eligibleFunctions: ['SubmitVenueResult'] });
   const deskClerk = office.appoint({ role: 'CLERK', eligibleFunctions: ['ConfirmReceiptCoverage'] });
   const certifier = office.appoint({ eligibleFunctions: ['CertifyFinalResults'] });
-  const judge = office.appoint({ eligibleFunctions: officialFunctions });
 
   // The receiving desk confirms that no filing is outstanding for the qualification round.
   const coverageFacts = {
@@ -562,9 +551,46 @@ export async function issuedMeet(t) {
     return { publicationId, candidateId, candidate, receipt, artifact: candidate.artifacts[0] };
   }
 
-  const firstEdition = submitVenueEdition({});
-  const first = { ...(await certify()), ...firstEdition };
+  async function publishFirst() {
+    const submission = submitVenueEdition({});
+    return { ...(await certify()), ...submission };
+  }
 
+  async function publishCorrection(first) {
+    // The venue corrects D. The new edition supersedes the first, which the office certifies again.
+    const correction = submitVenueEdition({
+      previous: first.submissionId,
+      sourceRevision: '2',
+      results: { ...scores, d: correctedD },
+      reuse: Object.fromEntries(Object.entries(first.rows).filter(([key]) => key !== 'd')),
+      originals: [first.original],
+    });
+    return { ...(await certify()), ...correction };
+  }
+
+  return {
+    office,
+    workspaceId,
+    meetId,
+    scopeId,
+    ids,
+    entries,
+    rankingPolicy: edition.rankingPolicy,
+    policyBytes: edition.policyBytes,
+    manifest: edition.manifest,
+    edition,
+    upload,
+    publishFirst,
+    publishCorrection,
+  };
+}
+
+/** Capture the ruling before service and apply it before the next archive. */
+async function ruleWithdrawal(meet, first, dir) {
+  const { office, scopeId, ids, entries, edition, upload } = meet;
+  const officePrincipal = office.clerk.principalId;
+  const { finalScope } = edition;
+  const judge = office.appoint({ eligibleFunctions: officialFunctions });
   // Selection papers for the final the first edition selects two places for: the records office's list, the
   // revised list after A withdrew, A's signed withdrawal and the round status reported by the range officer.
   const list = (entryIds, roundId = ids.finalRoundId) =>
@@ -652,13 +678,18 @@ export async function issuedMeet(t) {
   );
   office.draft(actor, proposal);
   const decision = office.issue(actor, proposal, edition.withdrawals, judge);
-  const dir = testDirectory(t, 'issued-meet-archives');
   const ruled = await archiveLedger(office.config.database, dir, 'ruled');
   office.serve(actor, judge, decision);
   // The application cites the revised list it puts into effect.
   const applied = office.applyManual(actor, decision, decision.proposal.effects[0], { evidenceRefs: [refs.revised] });
   office.confirm(actor, decision, [applied.id]);
 
+  return { ruled, withdrawal: { decision, papers, caseId, receipt: office.caseOf(caseId) } };
+}
+
+function fileTeamSelections(meet, first) {
+  const { office, scopeId, entries, upload } = meet;
+  const officePrincipal = office.clerk.principalId;
   // Team standings and a selection that depends on them, filed with the office against the first edition.
   const member = (key, rows = first.rows) => ({ entryId: entries[key], resultRevisionId: rows[key].resultRevisionId });
   const teamPaper = (publication, teams) =>
@@ -688,41 +719,39 @@ export async function issuedMeet(t) {
   const selections = { east: dependency(['a'], ['East']), west: dependency(['c'], ['West']) };
   const selectionRegister = json({ selections: Object.values(selections).map(({ paper }) => ({ paper })) });
 
+  function revise(second) {
+    teamPapers.revised = teamPaper(second, [
+      { teamId: 'East', rank: 1, totalX10: 1955, members: [member('a', second.rows), member('b', second.rows)] },
+      { teamId: 'West', rank: 2, totalX10: 1925, members: [member('c', second.rows), member('d', second.rows)] },
+    ]);
+  }
+  return { teamPapers, selections, selectionRegister, revise };
+}
+
+/** @param {import('node:test').TestContext} t */
+export async function selectionMeet(t) {
+  const meet = resultOffice(t);
+  const { office, edition } = meet;
+  const dir = testDirectory(t, 'issued-meet-archives');
+  const first = await meet.publishFirst();
+  const { ruled, withdrawal } = await ruleWithdrawal(meet, first, dir);
+  const { teamPapers, selections, selectionRegister, revise } = fileTeamSelections(meet, first);
   const issued = await archiveLedger(office.config.database, dir, 'issued');
-
-  // The venue corrects D. The new edition supersedes the first, which the office certifies again.
-  const correction = submitVenueEdition({
-    previous: first.submissionId,
-    sourceRevision: '2',
-    results: { ...scores, d: correctedD },
-    reuse: Object.fromEntries(Object.entries(first.rows).filter(([key]) => key !== 'd')),
-    originals: [first.original],
-  });
-  const second = { ...(await certify()), ...correction };
-  teamPapers.revised = teamPaper(second, [
-    { teamId: 'East', rank: 1, totalX10: 1955, members: [member('a', second.rows), member('b', second.rows)] },
-    { teamId: 'West', rank: 2, totalX10: 1925, members: [member('c', second.rows), member('d', second.rows)] },
-  ]);
+  const second = await meet.publishCorrection(first);
+  revise(second);
   const corrected = await archiveLedger(office.config.database, dir, 'corrected');
-
   return {
-    office,
-    workspaceId,
-    meetId,
-    scopeId,
-    ids,
-    entries,
-    scores,
-    correctedD,
-    rankingPolicy: edition.rankingPolicy,
-    policyBytes: edition.policyBytes,
-    manifest: edition.manifest,
+    meetId: meet.meetId,
+    scopeId: meet.scopeId,
+    ids: meet.ids,
+    entries: meet.entries,
     bundle: edition.bundle,
     selectionClause: edition.selectionClause,
     withdrawalClause: edition.withdrawalClause,
+    scores,
     first,
     second,
-    withdrawal: { decision, papers, caseId, receipt: office.caseOf(caseId) },
+    withdrawal,
     teamPapers,
     selections,
     selectionRegister,
