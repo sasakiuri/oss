@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { BrowserWindow } from 'electron';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
@@ -22,9 +22,10 @@ import type {
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventForwarder';
 import type { CompetitionStateDto, ShotDto } from '@/shared/ipc/contracts';
-import { eventsContract } from '@/shared/ipc/contracts';
+import { eventsContract, shotInjectionContract } from '@/shared/ipc/contracts';
+import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 
-import { laneEventForwarding } from '../../../helpers/laneEventForwarding';
+import { loadLaneBindings } from '../../../helpers/laneEventForwarding';
 
 // ---------- Mocks ----------
 
@@ -215,6 +216,20 @@ function handlerCount(bus: MockEventBus, eventType: string): number {
 // ---------- Tests ----------
 
 describe('ContractEventForwarder', () => {
+  let laneEventForwarding: Awaited<ReturnType<typeof loadLaneBindings>>['eventForwarding'];
+  let installed: string[];
+  beforeAll(async () => {
+    const bindings = await loadLaneBindings(false);
+    laneEventForwarding = bindings.eventForwarding;
+    installed = bindings.channels;
+  });
+  it('registers exactly the renderer procedures and only adds injection for unpackaged runs', async () => {
+    const expected = Object.values(laneBridgeContracts).flatMap((contract) => Object.values(contract.channels));
+    expect(installed.sort()).toEqual([...expected].sort());
+    const development = await loadLaneBindings(true);
+    expect(development.channels.sort()).toEqual([...expected, ...Object.values(shotInjectionContract.channels)].sort());
+  });
+
   let eventBus: MockEventBus;
   let mainWindow: BrowserWindow;
   let forwarder: ContractEventForwarder;
