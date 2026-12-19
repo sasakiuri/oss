@@ -10,6 +10,12 @@ import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufactu
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import {
+  createMockConnectionRepository,
+  createMockEventBus,
+  createMockUSBManager,
+} from '../../../../../helpers/mockDependencies';
+
 describe('createDisconnectFromTargetHandler', () => {
   let handler: CommandHandler<DisconnectFromTargetInput>;
   let mockConnectionRepository: IConnectionRepository;
@@ -18,34 +24,9 @@ describe('createDisconnectFromTargetHandler', () => {
   let testConnection: Connection;
 
   beforeEach(() => {
-    // Create mock repository
-    mockConnectionRepository = {
-      save: vi.fn(),
-      findById: vi.fn(),
-      findAll: vi.fn(),
-      delete: vi.fn(),
-      findActive: vi.fn(),
-      findHistory: vi.fn(),
-    };
-
-    // Create mock event bus
-    mockEventBus = {
-      emit: vi.fn(),
-      on: vi.fn(() => vi.fn()),
-    };
-
-    // Create mock USB connection manager
-    mockUSBManager = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-      reconnect: vi.fn(),
-      getStatus: vi.fn(),
-      listPorts: vi.fn(),
-      on: vi.fn().mockReturnValue(vi.fn()),
-      setSessionContextProvider: vi.fn(),
-      setOnShotDetected: vi.fn(),
-      sendMode: vi.fn().mockResolvedValue(undefined),
-    };
+    mockConnectionRepository = createMockConnectionRepository('unconfigured');
+    mockEventBus = createMockEventBus();
+    mockUSBManager = createMockUSBManager('unconfigured');
 
     // Create test connection (connected state)
     testConnection = Connection.create({
@@ -61,7 +42,7 @@ describe('createDisconnectFromTargetHandler', () => {
   describe('Success cases', () => {
     it('should retrieve the connection and disconnect using USB connection manager', async () => {
       // Arrange
-      (mockConnectionRepository.findById as any).mockResolvedValue(testConnection);
+      vi.mocked(mockConnectionRepository.findById).mockResolvedValue(testConnection);
 
       // Act
       await handler({ connectionId: testConnection.id });
@@ -71,13 +52,13 @@ describe('createDisconnectFromTargetHandler', () => {
       expect(mockUSBManager.disconnect).toHaveBeenCalledTimes(1);
       expect(mockConnectionRepository.save).toHaveBeenCalledTimes(1);
 
-      const savedConnection = (mockConnectionRepository.save as any).mock.calls[0][0];
+      const savedConnection = vi.mocked(mockConnectionRepository.save).mock.calls[0]![0];
       expect(savedConnection.isDisconnected).toBe(true);
     });
 
     it('should emit a ConnectionLost event', async () => {
       // Arrange
-      (mockConnectionRepository.findById as any).mockResolvedValue(testConnection);
+      vi.mocked(mockConnectionRepository.findById).mockResolvedValue(testConnection);
 
       // Act
       await handler({ connectionId: testConnection.id });
@@ -97,7 +78,7 @@ describe('createDisconnectFromTargetHandler', () => {
   describe('Error cases', () => {
     it('should throw an error when connection is not found', async () => {
       // Arrange
-      (mockConnectionRepository.findById as any).mockResolvedValue(null);
+      vi.mocked(mockConnectionRepository.findById).mockResolvedValue(null);
 
       // Act & Assert
       await expect(handler({ connectionId: 'non-existent-id' })).rejects.toThrow('Connection not found');
@@ -105,8 +86,8 @@ describe('createDisconnectFromTargetHandler', () => {
 
     it('should throw an error when USB disconnection fails', async () => {
       // Arrange
-      (mockConnectionRepository.findById as any).mockResolvedValue(testConnection);
-      (mockUSBManager.disconnect as any).mockRejectedValue(new Error('USB disconnection failed'));
+      vi.mocked(mockConnectionRepository.findById).mockResolvedValue(testConnection);
+      vi.mocked(mockUSBManager.disconnect).mockRejectedValue(new Error('USB disconnection failed'));
 
       // Act & Assert
       await expect(handler({ connectionId: testConnection.id })).rejects.toThrow('USB disconnection failed');
@@ -114,8 +95,8 @@ describe('createDisconnectFromTargetHandler', () => {
 
     it('should throw an error when repository save fails', async () => {
       // Arrange
-      (mockConnectionRepository.findById as any).mockResolvedValue(testConnection);
-      (mockConnectionRepository.save as any).mockRejectedValue(new Error('Repository save failed'));
+      vi.mocked(mockConnectionRepository.findById).mockResolvedValue(testConnection);
+      vi.mocked(mockConnectionRepository.save).mockRejectedValue(new Error('Repository save failed'));
 
       // Act & Assert
       await expect(handler({ connectionId: testConnection.id })).rejects.toThrow('Repository save failed');
@@ -123,8 +104,8 @@ describe('createDisconnectFromTargetHandler', () => {
 
     it('should throw an error when event bus emit fails', async () => {
       // Arrange
-      (mockConnectionRepository.findById as any).mockResolvedValue(testConnection);
-      (mockEventBus.emit as any).mockImplementation(() => {
+      vi.mocked(mockConnectionRepository.findById).mockResolvedValue(testConnection);
+      vi.mocked(mockEventBus.emit).mockImplementation(() => {
         throw new Error('EventBus emit failed');
       });
 

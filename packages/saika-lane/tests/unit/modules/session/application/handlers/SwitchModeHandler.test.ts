@@ -11,7 +11,7 @@ import { Session } from '@/main/modules/session/domain/Session';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 describe('createSwitchModeHandler', () => {
   let handler: CommandHandler<SwitchModeInput>;
@@ -23,11 +23,7 @@ describe('createSwitchModeHandler', () => {
     // Create mock repository
     mockSessionRepository = createMockSessionRepository('unconfigured');
 
-    // Create mock event bus
-    mockEventBus = {
-      emit: vi.fn(),
-      on: vi.fn(() => vi.fn()),
-    };
+    mockEventBus = createMockEventBus();
 
     // Create test session (starting in sighting mode)
     testSession = Session.create(Discipline.airRifle10m());
@@ -59,7 +55,7 @@ describe('createSwitchModeHandler', () => {
       // Arrange
       const newMode = Mode.match();
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
 
       // Act
       await handler({ sessionId: testSession.id, mode: newMode });
@@ -68,7 +64,7 @@ describe('createSwitchModeHandler', () => {
       expect(mockSessionRepository.findById).toHaveBeenCalledWith(testSession.id);
       expect(mockSessionRepository.save).toHaveBeenCalledTimes(1);
 
-      const savedSession = (mockSessionRepository.save as any).mock.calls[0][0];
+      const savedSession = vi.mocked(mockSessionRepository.save).mock.calls[0]![0];
       expect(savedSession.mode).toBe(newMode);
     });
 
@@ -78,13 +74,13 @@ describe('createSwitchModeHandler', () => {
       const matchSession = testSession.switchMode(Mode.match());
       const newMode = Mode.sighting();
 
-      (mockSessionRepository.findById as any).mockResolvedValue(matchSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(matchSession);
 
       // Act
       await handler({ sessionId: matchSession.id, mode: newMode });
 
       // Assert
-      const savedSession = (mockSessionRepository.save as any).mock.calls[0][0];
+      const savedSession = vi.mocked(mockSessionRepository.save).mock.calls[0]![0];
       expect(savedSession.mode).toBe(newMode);
     });
 
@@ -92,7 +88,7 @@ describe('createSwitchModeHandler', () => {
       // Arrange
       const newMode = Mode.match();
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
 
       // Act
       await handler({ sessionId: testSession.id, mode: newMode });
@@ -115,7 +111,7 @@ describe('createSwitchModeHandler', () => {
       // Arrange
       const newMode = Mode.match();
 
-      (mockSessionRepository.findById as any).mockResolvedValue(null);
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(null);
 
       // Act & Assert
       await expect(handler({ sessionId: 'non-existent-id', mode: newMode })).rejects.toThrow('Session not found');
@@ -125,8 +121,8 @@ describe('createSwitchModeHandler', () => {
       // Arrange
       const newMode = Mode.match();
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockSessionRepository.save as any).mockRejectedValue(new Error('Repository save failed'));
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockSessionRepository.save).mockRejectedValue(new Error('Repository save failed'));
 
       // Act & Assert
       await expect(handler({ sessionId: testSession.id, mode: newMode })).rejects.toThrow('Repository save failed');
@@ -136,8 +132,8 @@ describe('createSwitchModeHandler', () => {
       // Arrange
       const newMode = Mode.match();
 
-      (mockSessionRepository.findById as any).mockResolvedValue(testSession);
-      (mockEventBus.emit as any).mockImplementation(() => {
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      vi.mocked(mockEventBus.emit).mockImplementation(() => {
         throw new Error('EventBus emit failed');
       });
 
