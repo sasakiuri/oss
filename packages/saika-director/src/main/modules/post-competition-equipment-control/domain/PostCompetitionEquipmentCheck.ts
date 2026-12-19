@@ -258,3 +258,8 @@ export function ruleReferencesForSelection(basis: EquipmentControlSelectionBasis
 function uniqueRequiredText(values: readonly string[], name: string): string[] {
   return [...new Set(values.map((value) => requiredText(value, name)))];
 }
+
+/** Stable reference linking a Jury decision to its equipment check. */
+export function equipmentControlAuthorityReference(checkId: string): string {
+  return 'EQUIPMENT-CONTROL:' + checkId;
+}
