@@ -4,7 +4,8 @@
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/saika-director/tests/unit/main/infrastructure/database/migrated-schema.txt"
+        "$TURBO_ROOT$/packages/saika-director/tests/unit/main/infrastructure/database/migrated-schema.txt",
+        "$TURBO_ROOT$/packages/saika-director/tests/unit/main/modules/results-books/certified-individual-result.json"
       ]
     }
   }
