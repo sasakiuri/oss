@@ -67,6 +67,26 @@ describe('session history', () => {
     expect(useSessionStore.getState().shots).toEqual([]);
   });
 
+  it('replaces revised shots from storage without losing unrelated live shots or accepting older replies', async () => {
+    const session = useSessionStore.getState();
+    session.setSessionId('saved');
+    const original = shot('original', 1);
+    const credited = shot('recovery', 2);
+    const miss = { ...shot('miss', 3), x: null, y: null, score: 0 };
+    session.setShots([original, { ...credited, mode: 'SIGHTING', isRecorded: false }]);
+    const stale = delayedHistory();
+    renderHook(() => useSessionEvents());
+    const revised = delayedHistory();
+    act(() => emit('shotHistoryRevised', { sessionId: 'other', shotIds: ['original'] }));
+    expect(mockGetShotHistory).toHaveBeenCalledTimes(1);
+    act(() => emit('shotHistoryRevised', { sessionId: 'saved', shotIds: ['original', 'recovery', 'miss'] }));
+    const live = shot('live', 4);
+    act(() => session.addShot(live));
+    await revised({ sessionId: 'saved', discipline: 'PISTOL_25M', nullifiedExtras: [], shots: [credited, miss] });
+    await stale({ sessionId: 'saved', discipline: 'PISTOL_25M', nullifiedExtras: [], shots: [original] });
+    expect(useSessionStore.getState().shots).toEqual([credited, miss, live]);
+  });
+
   it('reads nothing without a session', async () => {
     renderHook(() => useSessionEvents());
     act(() => useSessionStore.getState().resetSession());

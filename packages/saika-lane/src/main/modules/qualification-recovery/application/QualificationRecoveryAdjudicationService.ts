@@ -236,6 +236,13 @@ export class QualificationRecoveryAdjudicationService implements IQualificationR
 
   private reconcileCompetition(adjudication: QualificationRecoveryAdjudicationRecord): Promise<void> {
     const { competitionRepository, interruptionControl, eventBus } = this;
+    // The session changes are durable even if competition reconciliation needs a retry.
+    eventBus.emit({
+      type: 'ShotHistoryRevised',
+      aggregateId: adjudication.sessionId,
+      timestamp: adjudication.appliedAt.getTime(),
+      shotIds: adjudication.shots.map((entry) => entry.shot.id),
+    });
     return reconcileRecoveredSeries(
       { competitionRepository, interruptionControl, eventBus },
       adjudication,

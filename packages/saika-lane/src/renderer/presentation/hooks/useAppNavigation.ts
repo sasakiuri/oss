@@ -36,6 +36,7 @@ export function useAppNavigation() {
       on.modeSwitched,
       on.sessionReset,
       on.shotRecorded,
+      on.shotHistoryRevised,
       on.positionExtraNullified,
     ].map((subscribe) => subscribe(markDirty));
     const stopWatching = () => {

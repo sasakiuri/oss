@@ -170,6 +170,7 @@ describe('QualificationRecoveryAdjudicationService', () => {
 
   it('credits observed recovery shots, fills unfired slots with misses, and completes the series', async () => {
     const eventBus = new TypedEventBus();
+    const sent = vi.spyOn(eventBus, 'emit');
     const completed: number[] = [];
     eventBus.on('SeriesCompleted', (event) => completed.push(event.shotCount));
     const service = createService(eventBus);
@@ -195,6 +196,13 @@ describe('QualificationRecoveryAdjudicationService', () => {
     expect(competition).toMatchObject({ phase: 'SERIES_COMPLETE', seriesShotCount: 5 });
     expect(clearInterruption).toHaveBeenCalledWith(COMPETITION_ID);
     expect(completed).toEqual([5]);
+    expect(sent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ShotHistoryRevised',
+        aggregateId: result.sessionId,
+        shotIds: result.shots.map((entry) => entry.shot.id),
+      }),
+    );
   });
 
   it('is idempotent and never credits the same firing evidence twice', async () => {
@@ -349,6 +357,8 @@ describe('QualificationRecoveryAdjudicationService', () => {
       capturedRemainingSeconds: 0,
       capturedTotalSeconds: 0,
     });
+    const bus = new TypedEventBus();
+    const sent = vi.spyOn(bus, 'emit');
     const service = new QualificationRecoveryAdjudicationService(
       { get: (candidate) => runRepository.findByRunId(candidate) },
       evidence,
@@ -356,7 +366,7 @@ describe('QualificationRecoveryAdjudicationService', () => {
       sessionRepository,
       standardRepository,
       { get: () => standardInterruption, clear: vi.fn() },
-      new TypedEventBus(),
+      bus,
     );
 
     const result = await service.apply({
@@ -380,6 +390,13 @@ describe('QualificationRecoveryAdjudicationService', () => {
     expect(projected?.matchShots.map((shot) => shot.score.value)).toEqual([100, 0, 0, 0, 0]);
     expect(db.prepare('SELECT COUNT(*) AS count FROM shots WHERE sessionId = ?').get(session.id)).toEqual({ count: 7 });
     expect(standardCompetition).toMatchObject({ phase: 'SERIES_COMPLETE', seriesShotCount: 5 });
+    expect(sent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ShotHistoryRevised',
+        aggregateId: result.sessionId,
+        shotIds: result.shots.map((entry) => entry.shot.id),
+      }),
+    );
   });
 
   function createService(eventBus: TypedEventBus): QualificationRecoveryAdjudicationService {

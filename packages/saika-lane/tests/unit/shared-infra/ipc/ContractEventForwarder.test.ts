@@ -244,9 +244,10 @@ describe('ContractEventForwarder', () => {
   // start() — event forwarding verification
   // ============================
   describe('start()', () => {
-    it('subscribes to 18 events including failed competition projections', () => {
+    it('subscribes to 19 events including shot revisions and failed competition projections', () => {
       forwarder.start();
-      expect(eventBus.on).toHaveBeenCalledTimes(18);
+      expect(eventBus.on).toHaveBeenCalledTimes(19);
+      expect(handlerCount(eventBus, 'ShotHistoryRevised')).toBe(1);
     });
 
     it.each([null, 'competition-1'])(
@@ -385,6 +386,18 @@ describe('ContractEventForwarder', () => {
       expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.modeSwitched, {
         sessionId: 'session-1',
         mode: 'MATCH',
+      });
+    });
+
+    it('forwards the IDs to reconcile after a saved shot changes', () => {
+      forwarder.start();
+      getFirstHandler(
+        eventBus,
+        'ShotHistoryRevised',
+      )({ type: 'ShotHistoryRevised', aggregateId: 'session-1', timestamp: now, shotIds: ['original', 'credited'] });
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith(eventsContract.channels.shotHistoryRevised, {
+        sessionId: 'session-1',
+        shotIds: ['original', 'credited'],
       });
     });
 
@@ -606,7 +619,8 @@ describe('ContractEventForwarder', () => {
       forwarder.start();
       forwarder.start();
 
-      expect(eventBus.on).toHaveBeenCalledTimes(36);
+      expect(eventBus.on).toHaveBeenCalledTimes(38);
+      expect(handlerCount(eventBus, 'ShotHistoryRevised')).toBe(2);
 
       // 2 handlers registered for each event
       expect(handlerCount(eventBus, 'ShotRecorded')).toBe(2);
