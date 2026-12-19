@@ -169,6 +169,22 @@ describe('createFinalScriptStepPort cue and sighting control', () => {
     expect(mqttService.publishCompetitionCue).toHaveBeenCalledExactlyOnceWith(cue);
   });
 
+  it.each([true, false])(
+    'retries only the missing sighting Lanes and returns the actual result (%s)',
+    async (success) => {
+      const { port, mqttService, competition } = setup({ competitionTypeId: 'AR60_FINAL', phase: 'SIGHTING' });
+      competition.pendingSightingLaneIds = [LANE_B];
+      const result = commandResult('start-sighting', [], success);
+      mqttService.startSighting.mockResolvedValueOnce(result);
+      await expect(port.openSighting(120, [])).resolves.toEqual(result);
+      expect(mqttService.startSighting).toHaveBeenCalledExactlyOnceWith({
+        competitionId: COMPETITION_ID,
+        durationSeconds: 120,
+        targetLaneIds: [LANE_B],
+      });
+    },
+  );
+
   it('does not reopen a sighting stage that is already running', async () => {
     const { port, mqttService } = setup({ competitionTypeId: 'P25_FINAL', phase: 'SIGHTING' });
 

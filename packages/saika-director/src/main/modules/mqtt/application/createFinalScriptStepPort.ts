@@ -65,7 +65,11 @@ export function createFinalScriptStepPort(
     },
     openSighting: async (durationSeconds, acknowledgedRequirementIds) => {
       const competition = requireCompetition();
-      if (competition.phase === 'SIGHTING') return null;
+      if (competition.phase === 'SIGHTING') {
+        const targetLaneIds = competition.pendingSightingLaneIds;
+        if (!targetLaneIds?.length) return null;
+        return mqttService.startSighting({ competitionId, durationSeconds, targetLaneIds });
+      }
       preconditions.assertPhaseStartAcknowledged(
         preconditions.definitionOf(competition),
         'SIGHTING',
