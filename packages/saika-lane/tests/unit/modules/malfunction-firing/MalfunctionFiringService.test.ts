@@ -150,6 +150,23 @@ describe('isolated malfunction firing', () => {
     ).toThrow(/differ/);
   });
 
+  it('checks the Qualification series, participant and rules before the current STOP state', async () => {
+    stopped = true;
+    await expect(source.prepare({ ...request, sessionId: 'another' })).rejects.toThrow(
+      'Malfunction firing does not match the current Lane series and session',
+    );
+    await expect(source.prepare({ ...request, recordedShots: 0 })).rejects.toThrow(
+      'Malfunction firing does not match the current Lane series and session',
+    );
+    await expect(source.prepare({ ...request, participantId: 'another' })).rejects.toThrow(
+      'The assigned athlete has changed',
+    );
+    await expect(source.prepare({ ...request, rulePackFingerprint: 'another' })).rejects.toThrow(
+      'The Lane Rule Pack does not match the authorization',
+    );
+    await expect(source.prepare(request)).rejects.toThrow('Range safety STOP is active');
+  });
+
   it('keeps Final recovery observations isolated and rejects Qualification, stale identity and count mismatches', async () => {
     competition = CompetitionState.create(crypto.randomUUID(), crypto.randomUUID(), P25_FINAL.config)
       .startStage()
@@ -158,6 +175,7 @@ describe('isolated malfunction firing', () => {
       .startNextSeries()
       .recordShotInSeries()
       .recordShotInSeries();
+    const qualification = source;
     source = new AssignedFinalRecoveryFiringContextSource(
       { findActive: async () => competition } as ICompetitionRepository,
       {
@@ -181,6 +199,22 @@ describe('isolated malfunction firing', () => {
     };
     service = makeService();
     await expect(service.start({ ...request, workflow: undefined })).rejects.toThrow(/active Final/);
+    // The Lane dispatches a request without a Final workflow to Qualification, even in a Final.
+    await expect(qualification.prepare({ ...request, workflow: undefined })).rejects.toThrow(
+      'Malfunction firing requires the active Qualification competition',
+    );
+    stopped = true;
+    await expect(source.prepare({ ...request, finalIncident: undefined })).rejects.toThrow(
+      'Recovery firing requires the active Final competition',
+    );
+    await expect(source.prepare({ ...request, recordedShots: 0 })).rejects.toThrow(
+      'Recovery authorization differs from the current Final series',
+    );
+    await expect(source.prepare({ ...request, rulePackFingerprint: 'another' })).rejects.toThrow(
+      'The Final Rule Pack has changed',
+    );
+    await expect(source.prepare(request)).rejects.toThrow('Range safety STOP is active');
+    stopped = false;
     await expect(service.start({ ...request, participantId: 'another athlete' })).rejects.toThrow(/finalist/);
     await expect(service.start({ ...request, shotsToFire: 2 })).rejects.toThrow(/rule plan/);
     const run = await service.start(request);
