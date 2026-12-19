@@ -91,7 +91,10 @@ project (`main` in Lane, `node` in Director). In Lane renderer tests, `rendererS
 from `tests/helpers/rendererShot.ts` checks the IPC shape, expects integer tenths
 and derives the recording flag from the shot mode. Director database tests take a migrated in-memory database from
 `migratedDatabase()` in `tests/helpers/database.ts`, which runs the migrations once
-per test file and returns an independent copy on each call. The receipt and ballot desk tests
+per test file and returns an independent copy on each call. Director renderer tests
+use `tests/helpers/renderer/mockServices.ts` for typed services. In the receipt and
+ballot desk tests, use the feature's `fixtures.ts` to check successful responses
+against the IPC schemas. The main process tests for those desks
 run against a local HTTPS Node from `tests/helpers/fakeDeskNode.ts`, which creates
 its certificates with OpenSSL.
 Saika Node uses `node:test`; run its tests from the root
