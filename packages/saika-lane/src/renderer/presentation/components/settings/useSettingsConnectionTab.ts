@@ -23,21 +23,13 @@ export function useSettingsConnectionTab() {
   const [chosenPort, setChosenPort] = useState<string | null>(null);
   const [selectedManufacturer, setSelectedManufacturer] = useState<TargetManufacturer>('KOHTO');
   const [savedConnectionSettings, setSavedConnectionSettings] = useState<ConnectionSettingsDto | null>(null);
-  const [pendingSavedDeviceId, setPendingSavedDeviceId] = useState<string | null>(null);
   const [unsupportedProfile, setUnsupportedProfile] = useState<AppSettingsDto['connection'] | null>(null);
   const profileSelectionChanged = useRef(false);
 
   const { ports, portOptions, isLoadingPorts, portError, refreshPorts } = usePortList();
 
-  const {
-    deviceOptions,
-    selectedDeviceId,
-    setSelectedDeviceId,
-    selectDevice,
-    isLoadingDevices,
-    deviceError,
-    fetchDevices,
-  } = useDeviceList(selectedManufacturer);
+  const { deviceOptions, selectedDeviceId, selectDevice, isLoadingDevices, deviceError } =
+    useDeviceList(selectedManufacturer);
 
   const selectedDevice = deviceOptions.find(
     (device) =>
@@ -45,27 +37,20 @@ export function useSettingsConnectionTab() {
       (device.id === selectedDeviceId || (!selectedDeviceId && deviceOptions.length === 1)),
   );
 
-  // Ref to capture current manufacturer for mount-only effect
-  const selectedManufacturerRef = useRef(selectedManufacturer);
-  selectedManufacturerRef.current = selectedManufacturer;
   const restoredPort =
     savedConnectionSettings && !isLoadingPorts && !portError
       ? resolveSavedConnectionPort(savedConnectionSettings, ports)
       : null;
   const selectedPort = chosenPort ?? restoredPort?.portName ?? '';
 
-  // Mount effect: fetch device list and restore saved connection settings
+  // Restore once the first list settles. A manual profile choice takes precedence.
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    (async () => {
-      await fetchDevices(selectedManufacturerRef.current, signal, true);
-      if (signal.aborted) return;
-
+    if (isLoadingDevices || savedConnectionSettings || profileSelectionChanged.current) return;
+    let cancelled = false;
+    void (async () => {
       try {
         const { connection: settings } = await settingsService.getAppSettings();
-        if (signal.aborted || profileSelectionChanged.current) return;
+        if (cancelled || profileSelectionChanged.current) return;
         if (!isConnectableProfile(settings)) {
           setUnsupportedProfile(settings);
           return;
@@ -73,7 +58,7 @@ export function useSettingsConnectionTab() {
         const device = findTargetDeviceDefinition(settings.deviceId);
         if (!settings.portName) return;
 
-        setPendingSavedDeviceId(device?.id ?? null);
+        if (device) selectDevice(device.id);
         setSavedConnectionSettings(settings);
         setSelectedManufacturer(settings.manufacturer);
       } catch {
@@ -81,26 +66,10 @@ export function useSettingsConnectionTab() {
       }
     })();
 
-    return () => controller.abort();
-  }, [fetchDevices, setSelectedManufacturer]);
-
-  useEffect(() => {
-    if (pendingSavedDeviceId === null || isLoadingDevices || deviceOptions.length === 0) {
-      return;
-    }
-
-    const optionsMatchSelectedManufacturer = deviceOptions.every(
-      (device) => device.manufacturer === selectedManufacturer,
-    );
-    if (!optionsMatchSelectedManufacturer) {
-      return;
-    }
-
-    if (deviceOptions.some((device) => device.id === pendingSavedDeviceId)) {
-      setSelectedDeviceId(pendingSavedDeviceId);
-    }
-    setPendingSavedDeviceId(null);
-  }, [deviceOptions, isLoadingDevices, pendingSavedDeviceId, selectedManufacturer, setSelectedDeviceId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoadingDevices, savedConnectionSettings, selectDevice]);
 
   const handlePortChange = useCallback(
     (value: string) => {
@@ -114,17 +83,16 @@ export function useSettingsConnectionTab() {
     (value: string) => {
       profileSelectionChanged.current = true;
       setUnsupportedProfile(null);
-      setPendingSavedDeviceId(null);
+      if (value !== selectedManufacturer) selectDevice('');
       setSelectedManufacturer(value as TargetManufacturer);
       clearError();
     },
-    [clearError],
+    [clearError, selectedManufacturer, selectDevice],
   );
 
   const handleDeviceChange = useCallback(
     (value: string) => {
       profileSelectionChanged.current = true;
-      setPendingSavedDeviceId(null);
       selectDevice(value);
       clearError();
     },
