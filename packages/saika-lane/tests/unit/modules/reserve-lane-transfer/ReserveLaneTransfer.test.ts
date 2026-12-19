@@ -21,7 +21,7 @@ import { ReserveTransferCommandGuard } from '@/main/modules/reserve-lane-transfe
 import { SqliteReserveLaneTransferJournal } from '@/main/modules/reserve-lane-transfer/infra/SqliteReserveLaneTransferJournal';
 import { StoredReserveLaneTransferState } from '@/main/modules/reserve-lane-transfer/infra/StoredReserveLaneTransferState';
 import { LaneSafetyStopState } from '@/main/modules/safety-stop/domain/LaneSafetyStopState';
-import { RecordShotToken, SwitchModeToken, type SwitchModeInput } from '@/main/modules/session';
+import { ResetSessionToken, RecordShotToken, SwitchModeToken, type SwitchModeInput } from '@/main/modules/session';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
 import { createSwitchModeHandler } from '@/main/modules/session/application/handlers/SwitchModeHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
@@ -150,9 +150,10 @@ describe('reserve Lane state transfer', () => {
     expect(() => target.service.assertMutationAllowed()).toThrow(/pending reserve transfer/);
     await expect(
       new ReserveTransferCommandGuard(() => target.journal.pending()).execute(
-        'ResetSession',
+        ResetSessionToken.name,
         { sessionId: target.original.id },
         async () => undefined,
+        ResetSessionToken,
       ),
     ).rejects.toThrow(/pending reserve transfer/);
     expect(source.state().phase).toBe('ACTIVE');
