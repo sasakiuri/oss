@@ -107,6 +107,7 @@ describe('GeneralSettingsTab', () => {
 
       expect(screen.getByText('Application Update')).toBeInTheDocument();
       expect(screen.getByText('Current Version: 0.1.0')).toBeInTheDocument();
+      expect(await screen.findByText('Current Version: 0.2.1')).toBeInTheDocument();
     });
 
     it('triggers an update check from the General tab', async () => {
@@ -161,64 +162,66 @@ describe('GeneralSettingsTab', () => {
     });
   });
 
-  describe('lane number input', () => {
-    it('displays the Lane Number label', () => {
+  describe('lane number input', async () => {
+    it('displays the Lane Number label', async () => {
       render(<GeneralTab />);
 
-      expect(screen.getByLabelText('Lane Number')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Lane Number')).toBeInTheDocument();
     });
 
-    it('displays the current lane number as the input value', () => {
+    it('displays the current lane number as the input value', async () => {
       usePreferencesStore.getState().applyUserPreferences({ laneNumber: 5 });
 
       render(<GeneralTab />);
 
-      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      const input = (await screen.findByLabelText('Lane Number')) as HTMLInputElement;
       expect(input.value).toBe('5');
     });
 
-    it('can change the input value', () => {
+    it('can change the input value', async () => {
       render(<GeneralTab />);
 
-      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      const input = (await screen.findByLabelText('Lane Number')) as HTMLInputElement;
       fireEvent.change(input, { target: { value: '3' } });
 
       expect(input.value).toBe('3');
     });
 
-    it('displays help text', () => {
+    it('displays help text', async () => {
       render(<GeneralTab />);
 
-      expect(screen.getByText('Please enter an integer of 1 or greater')).toBeInTheDocument();
+      expect(await screen.findByText('Please enter an integer of 1 or greater')).toBeInTheDocument();
     });
   });
 
-  describe('test sound button', () => {
-    it('describes the shared MT-201, BPT-216, and DISAG RedDot shot volume', () => {
+  describe('test sound button', async () => {
+    it('describes the shared MT-201, BPT-216, and DISAG RedDot shot volume', async () => {
       render(<GeneralTab />);
 
-      expect(screen.getByText('MT-201 / BPT-216 / DISAG RedDot shot sound volume (0% = mute)')).toBeInTheDocument();
+      expect(
+        await screen.findByText('MT-201 / BPT-216 / DISAG RedDot shot sound volume (0% = mute)'),
+      ).toBeInTheDocument();
     });
 
-    it('displays the Test sound button', () => {
+    it('displays the Test sound button', async () => {
       render(<GeneralTab />);
 
-      expect(screen.getByLabelText('Test sound')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Test sound')).toBeInTheDocument();
     });
 
-    it('clicking the Test sound button calls playTestSound with the current volume', () => {
+    it('clicking the Test sound button calls playTestSound with the current volume', async () => {
       render(<GeneralTab />);
 
-      fireEvent.click(screen.getByLabelText('Test sound'));
+      fireEvent.click(await screen.findByLabelText('Test sound'));
 
       // Default audioVolume is 50
       expect(mockPlayTestSound).toHaveBeenCalledWith(50);
     });
 
-    it('clicking the Test sound button after changing the volume slider calls with the updated volume', () => {
+    it('clicking the Test sound button after changing the volume slider calls with the updated volume', async () => {
       render(<GeneralTab />);
 
-      const slider = screen.getByLabelText('Shot Sound Volume') as HTMLInputElement;
+      const slider = (await screen.findByLabelText('Shot Sound Volume')) as HTMLInputElement;
       fireEvent.change(slider, { target: { value: '80' } });
 
       fireEvent.click(screen.getByLabelText('Test sound'));
