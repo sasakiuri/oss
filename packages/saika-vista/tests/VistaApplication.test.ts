@@ -17,7 +17,9 @@ import {
   afterTest,
   cleanUp,
   desktopPort,
-  internals,
+  stopScheduling,
+  pollOnce,
+  tickOnce,
   pausePolling,
   secret,
   sourceServer,
@@ -166,13 +168,8 @@ it('reports an unexpected poll failure until that poll succeeds', async () => {
   const app = await start();
   const scheduled = await pausePolling(app);
   await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
-  const sources = (app as unknown as { sources: { poll(source: unknown): Promise<void> } }).sources;
-  vi.spyOn(sources, 'poll').mockRejectedValueOnce(new Error('Unexpected poll failure'));
-  const round = async () => {
-    await scheduled.tick();
-    if (scheduled.timer) clearTimeout(scheduled.timer);
-    await Promise.allSettled(scheduled.activePolls.values());
-  };
+  vi.spyOn(scheduled.sources, 'poll').mockRejectedValueOnce(new Error('Unexpected poll failure'));
+  const round = () => pollOnce(app);
 
   await round();
   expect(app.view().error).toBe('Unexpected poll failure');
@@ -221,7 +218,7 @@ it.each(['monitors', 'changed'] as const)(
     const port = desktopPort({ loginStart: vi.fn(async () => undefined) });
     const app = await VistaApplication.start(directory, port);
     afterTest(() => app.stop());
-    const scheduled = await pausePolling(app);
+    await pausePolling(app);
     const monitors = port.monitors;
     const changed = vi.fn();
     const fail = (): never => {
@@ -237,8 +234,7 @@ it.each(['monitors', 'changed'] as const)(
     port.monitors = monitors;
     port.changed = changed;
     expect(app.view().error).toBe('Display notification failed');
-    await scheduled.tick();
-    await pausePolling(app);
+    await pollOnce(app);
     expect(changed).toHaveBeenCalledOnce();
     expect(app.view().error).toBeNull();
   },
@@ -672,8 +668,7 @@ it.each(['existing', 'new'] as const)(
     ];
     displayPort.status = () => ({ revision: 1, alive: true });
     const display = await start(displayPort);
-    const scheduled = internals(controller);
-    if (scheduled.timer) clearTimeout(scheduled.timer);
+    const scheduled = stopScheduling(controller);
     const endpoint = display.view().endpoints.find((value) => value.includes('127.0.0.1'))!;
     await controller.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
     await controller.command({ type: 'inspectSubject', sourceId: 'lane-one', subjectId: 'session-one' });
@@ -697,9 +692,7 @@ it.each(['existing', 'new'] as const)(
       controller.command({ type: 'apply', nodeId: display.identity.sourceId, config: failed }),
     ).rejects.toThrow('not connected');
     revision = 2;
-    await scheduled.tick();
-    if (scheduled.timer) clearTimeout(scheduled.timer);
-    await Promise.all(scheduled.activePolls.values());
+    await pollOnce(controller);
     await scheduled.peers.sync(display.identity.sourceId);
     expect(display.state.audience(healthy.id).entries[0]?.snapshot.revision).toBe(2);
     expect(display.state.audience('screen-one').entries[0]?.snapshot).toMatchObject({
@@ -765,33 +758,26 @@ it('refreshes a source catalog after an active snapshot request spans its refres
     subjects,
   );
   const app = await start();
-  const scheduled = internals(app);
-  const tick = async () => {
-    await scheduled.tick();
-    if (scheduled.timer) clearTimeout(scheduled.timer);
-  };
-  if (scheduled.timer) clearTimeout(scheduled.timer);
+  stopScheduling(app);
   await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
   await app.command({ type: 'apply', nodeId: app.identity.sourceId, config: screenConfig() });
-  await tick();
-  await Promise.all(scheduled.activePolls.values());
+  await pollOnce(app);
   hold = true;
   vi.setSystemTime(now + 4000);
-  await tick();
+  await tickOnce(app);
   try {
     await waiting;
     subjects.push('session-two');
     vi.setSystemTime(now + 6000);
-    await tick();
+    await tickOnce(app);
     release();
-    await Promise.all(scheduled.activePolls.values());
+    await pausePolling(app);
     vi.setSystemTime(now + 6200);
-    await tick();
-    await Promise.all(scheduled.activePolls.values());
+    await pollOnce(app);
     expect(app.view().sources[0]?.catalog?.subjects.map(({ id }) => id)).toEqual(subjects);
   } finally {
     release();
-    await Promise.all(scheduled.activePolls.values());
+    await pausePolling(app);
   }
 });
 
@@ -812,14 +798,12 @@ it('ignores a snapshot response that arrives after its source was disconnected',
     return snapshot(2);
   });
   const app = await start();
-  const scheduled = internals(app);
-  if (scheduled.timer) clearTimeout(scheduled.timer);
+  stopScheduling(app);
   await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
   await app.command({ type: 'inspectSubject', sourceId: 'lane-one', subjectId: 'session-one' });
   await app.command({ type: 'apply', nodeId: app.identity.sourceId, config: screenConfig() });
   hold = true;
-  await scheduled.tick();
-  if (scheduled.timer) clearTimeout(scheduled.timer);
+  const scheduled = await tickOnce(app);
   const pending = [...scheduled.activePolls.values()];
   try {
     await waiting;
@@ -838,11 +822,8 @@ it('ignores a snapshot response that arrives after its source was disconnected',
 it('does not resurrect a removed remote screen when an earlier poll finishes late', async () => {
   const controller = await start();
   const display = await start();
-  const scheduledController = internals(controller);
-  const scheduledDisplay = internals(display);
-  // Keep the production transport and persistence; control only the poll schedule.
-  if (scheduledController.timer) clearTimeout(scheduledController.timer);
-  if (scheduledDisplay.timer) clearTimeout(scheduledDisplay.timer);
+  const scheduledController = stopScheduling(controller);
+  const scheduledDisplay = stopScheduling(display);
   const endpoint = display.view().endpoints.find((value) => value.includes('127.0.0.1'))!;
   await controller.command({ type: 'connectPeer', endpoint, secret: display.view().pairingSecret });
   await controller.command({
@@ -1058,8 +1039,7 @@ it('acknowledges controller release and then rejects the old pairing secret', as
 
 it.each([false, true])('repairs pairing without reviving requests from revoked authority=%s', async (revoked) => {
   const controller = await start();
-  const scheduled = internals(controller);
-  if (scheduled.timer) clearTimeout(scheduled.timer);
+  const scheduled = stopScheduling(controller);
   const directory = await temporaryDirectory('vista-pairing-');
   let display: VistaApplication | null = await VistaApplication.start(directory, desktopPort());
   afterTest(async () => display?.stop());
@@ -1136,8 +1116,7 @@ it.each(['missing', 'unfinished', 'finished'] as const)('checks inherited %s dat
     if (serverOpen) await server.close();
   });
   const controller = await start();
-  const scheduled = internals(controller);
-  if (scheduled.timer) clearTimeout(scheduled.timer);
+  stopScheduling(controller);
   const display = await start();
   await controller.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
   if (hasSavedData)
