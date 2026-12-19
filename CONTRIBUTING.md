@@ -298,7 +298,9 @@ Common additions touch a fixed set of places:
   payload to `mqttCommandPayloads.test.ts` and review `mqtt-command-payloads.txt`.
   In transport tests, use `waitForPublication` with the exact topic and expected
   count before acknowledging a command. The default polling interval can exhaust
-  the command's acknowledgement timeout.
+  the command's acknowledgement timeout. For commands queued on one competition,
+  advance a fake clock to just before `COMMAND_TIMEOUT_MS` in `directorMqttFixtures.ts`,
+  check that the second command is still waiting and then advance to the deadline.
 - **Director procedure case**: an entry lifecycle that only moves a status is a
   table in `src/shared/*Lifecycle.ts`, read through `procedureLifecycle`: main
   folds and guards by it and the renderer offers its entry types. Rules that also
