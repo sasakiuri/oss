@@ -103,6 +103,8 @@ function rings(...entries: ReadonlyArray<readonly [score: number, radiusMm: numb
   return Object.freeze(entries.map(([score, radiusMm]) => Object.freeze({ score, radiusMm })));
 }
 
+const pistolRapidFireRings = rings([10, 50], [9, 90], [8, 130], [7, 170], [6, 210], [5, 250]);
+
 const pistolPrecisionRings = rings(
   [10, 25],
   [9, 50],
@@ -280,7 +282,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     displayName: 'ISSF 25m Rapid-Fire Pistol Target (2026)',
     granularity: 'INTEGER',
     defaultScoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
-    ringLines: rings([10, 50], [9, 90], [8, 130], [7, 170], [6, 210], [5, 250]),
+    ringLines: pistolRapidFireRings,
     // The precision face's aiming black until the rapid-fire one is confirmed from the rules.
     aimingBlackFromScore: 7,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 25 },
@@ -292,7 +294,7 @@ export const TARGET_SCORING_PROFILES: Readonly<Record<TargetScoringProfileId, Ta
     displayName: 'ISSF 25m Rapid-Fire Pistol Target — Decimal Finals Source (2026)',
     granularity: 'DECIMAL',
     defaultScoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
-    ringLines: rings([10, 50], [9, 90], [8, 130], [7, 170], [6, 210], [5, 250]),
+    ringLines: pistolRapidFireRings,
     // The precision face's aiming black until the rapid-fire one is confirmed from the rules.
     aimingBlackFromScore: 7,
     innerTenRule: { type: 'SCORING_GAUGE_TOUCHES_RING', ringRadiusMm: 25 },
