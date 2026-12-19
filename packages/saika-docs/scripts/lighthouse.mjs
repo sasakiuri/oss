@@ -12,13 +12,14 @@ import config from '../lighthouse.config.mjs';
 
 import { startServer } from './server.mjs';
 
-const server = await startServer(5180);
-const profile = await mkdtemp(join(tmpdir(), 'saika-docs-lighthouse-'));
-let chrome;
 const selectedProfile = process.argv.find((arg) => arg.startsWith('--profile='))?.slice('--profile='.length);
 if (selectedProfile && !Object.hasOwn(config.profiles, selectedProfile)) throw new Error('Unknown Lighthouse profile');
 const summary = {};
+const server = await startServer(5180);
+let profile;
+let chrome;
 try {
+  profile = await mkdtemp(join(tmpdir(), 'saika-docs-lighthouse-'));
   await mkdir('.lighthouse.reports', { recursive: true });
   for (const [profileName, profileConfig] of Object.entries(config.profiles)) {
     if (selectedProfile && selectedProfile !== profileName) continue;
@@ -87,11 +88,21 @@ try {
     }
   }
 } finally {
-  await writeFile(
-    '.lighthouse.reports/summary.json',
-    JSON.stringify({ minimum: config.minimum, pages: summary }, null, 2),
-  );
-  await chrome?.kill();
-  server.close();
-  await rm(profile, { recursive: true, force: true });
+  try {
+    if (profile)
+      await writeFile(
+        '.lighthouse.reports/summary.json',
+        JSON.stringify({ minimum: config.minimum, pages: summary }, null, 2),
+      );
+  } finally {
+    try {
+      await chrome?.kill();
+    } finally {
+      try {
+        server.close();
+      } finally {
+        if (profile) await rm(profile, { recursive: true, force: true });
+      }
+    }
+  }
 }
