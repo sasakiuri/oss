@@ -382,52 +382,57 @@ const usage =
 
 const storageSourceRequired = '--compare-storage-with requires verify and a source ledger path';
 
-// Options that belong to particular commands, in the order they are checked before the command line itself.
-// `given` tells whether the option is on the command line; `check` runs right after the option's own check.
+const text = { type: 'string' };
+const flag = { type: 'boolean' };
+const files = { type: 'string', multiple: true, default: [] };
+const commonOptions = { sha256: text, decision: files, receipt: files };
+
+// Dedicated options are checked in this order before the command line itself.
+// An owner's check runs immediately after its command restriction.
 const optionOwners = [
   {
-    given: (values) => values['protocol-sha256'] !== undefined,
+    options: { 'protocol-sha256': text },
     commands: ['verify', 'restore'],
     message: '--protocol-sha256 requires verify or restore',
     check: (values) => requireOfficeProtocol(values['protocol-sha256']),
   },
   {
-    given: (values) => values['check-current'],
+    options: { 'check-current': flag },
     commands: ['check-selection'],
     message: '--check-current requires check-selection',
   },
   {
-    given: (values) => values.notice.length,
+    options: { notice: files },
     commands: ['compare-records'],
     message: '--notice requires compare-records',
   },
   {
-    given: (values) => values['origin-key'] !== undefined,
+    options: { 'origin-key': text },
     commands: ['compare-origin'],
     message: '--origin-key requires compare-origin',
   },
   {
-    given: (values) => values.policy !== undefined,
+    options: { policy: text },
     commands: ['compare-rules'],
     message: '--policy requires compare-rules',
   },
   {
-    given: (values) => values.paper.length,
+    options: { paper: files },
     commands: ['inspect-result', 'inspect-return'],
     message: '--paper requires inspect-result or inspect-return',
   },
   {
-    given: (values) => values.publication !== undefined,
+    options: { publication: text },
     commands: ['verify', 'compare-rules'],
     message: '--publication requires verify or compare-rules',
   },
   {
-    given: (values) => values['document-sha256'] !== undefined,
+    options: { 'document-sha256': text },
     commands: ['verify', 'compare-rules', 'inspect-result', 'inspect-return'],
     message: '--document-sha256 requires verify, compare-rules, inspect-result or inspect-return',
   },
   {
-    given: (values) => values['compare-storage-with'] !== undefined,
+    options: { 'compare-storage-with': text },
     commands: ['verify'],
     message: storageSourceRequired,
     check: (values) => {
@@ -435,48 +440,52 @@ const optionOwners = [
     },
   },
   {
-    given: (values) => values['selection-register'] !== undefined,
+    options: { 'selection-register': text },
     commands: ['compare-ranking-papers'],
     message: '--selection-register requires compare-ranking-papers',
   },
   {
-    given: (values) => values.case !== undefined,
+    options: { case: text },
     commands: ['compare-case'],
     message: '--case requires compare-case',
   },
   {
-    given: (values) => values['other-sha256'] !== undefined,
+    options: { 'other-sha256': text },
     commands: ['compare-case', 'compare-origin'],
     message: '--other-sha256 requires two archives',
   },
   {
-    given: (values) => values.origin !== undefined || values.epoch !== undefined,
+    options: { origin: text, epoch: text },
     commands: ['compare-origin'],
     message: '--origin and --epoch require compare-origin',
   },
   {
-    given: (values) => values['archive-receipt'] !== undefined,
+    options: { 'archive-receipt': text },
     commands: ['protect', 'protection-status'],
     message: '--archive-receipt requires protect or protection-status',
   },
   {
-    given: (values) => values['storage-evidence'] !== undefined,
+    options: { 'storage-evidence': text },
     commands: ['protect'],
     message: '--storage-evidence requires protect',
   },
 ];
 
+const options = Object.assign({}, commonOptions, ...optionOwners.map((owner) => owner.options));
+
+function specified(values, name) {
+  const option = options[name];
+  if (option.multiple) return values[name].length > 0;
+  if (option.type === 'boolean') return values[name];
+  return values[name] !== undefined;
+}
+
 /** Whether the command line has the command's positional arguments and only the options it takes. */
 function fits(command, args, values) {
-  const given = {
-    sha256: values.sha256 !== undefined,
-    decision: values.decision.length,
-    receipt: values.receipt.length,
-  };
   return (
     args.length === command.positionals &&
     (command.ignoresOtherOptions ||
-      Object.keys(given).every((name) => !given[name] || command.options.includes(name))) &&
+      Object.keys(commonOptions).every((name) => !specified(values, name) || command.options.includes(name))) &&
     (command.accepts?.(args, values) ?? true)
   );
 }
@@ -494,31 +503,11 @@ export async function archiveCommand(argv) {
     values,
   } = parseArgs({
     args: argv,
-    options: {
-      sha256: { type: 'string' },
-      origin: { type: 'string' },
-      epoch: { type: 'string' },
-      publication: { type: 'string' },
-      'protocol-sha256': { type: 'string' },
-      'selection-register': { type: 'string' },
-      policy: { type: 'string' },
-      paper: { type: 'string', multiple: true, default: [] },
-      'document-sha256': { type: 'string' },
-      case: { type: 'string' },
-      'other-sha256': { type: 'string' },
-      'origin-key': { type: 'string' },
-      'check-current': { type: 'boolean' },
-      'archive-receipt': { type: 'string' },
-      'storage-evidence': { type: 'string' },
-      'compare-storage-with': { type: 'string' },
-      decision: { type: 'string', multiple: true, default: [] },
-      receipt: { type: 'string', multiple: true, default: [] },
-      notice: { type: 'string', multiple: true, default: [] },
-    },
+    options,
     allowPositionals: true,
   });
   for (const owner of optionOwners) {
-    if (!owner.given(values)) continue;
+    if (!Object.keys(owner.options).some((key) => specified(values, key))) continue;
     if (!owner.commands.includes(name)) throw new Error(owner.message);
     owner.check?.(values);
   }
