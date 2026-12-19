@@ -26,8 +26,9 @@ function statusResponse(identity, meetId, publicationId, row, conditional) {
   return { value, etag, notModified };
 }
 
+/** `state` belongs to the series head. `currentStatus` belongs to the requested edition. */
 export function readNativePublicationHead(db, workspaceId, id) {
-  return db
+  const row = db
     .prepare(
       `SELECT f.job, e.head, e.state,CAST(e.revision AS TEXT) AS revision
       FROM final_certifications f JOIN result_publication_series s ON s.workspace=f.workspace AND s.scope=f.scope
@@ -35,6 +36,8 @@ export function readNativePublicationHead(db, workspaceId, id) {
       WHERE f.workspace=? AND f.id=?`,
     )
     .get(workspaceId, id);
+  if (!row) return undefined;
+  return { ...row, currentStatus: row.head === id ? row.state : 'SUPERSEDED' };
 }
 
 // Serve sealed publications from a separate query-only connection. Reader requests never enter the command transaction.
@@ -57,7 +60,7 @@ export class NativePublicationReader {
           publicationId: id,
           statusRevision: row.revision,
           headPublicationId: row.head,
-          currentStatus: row.head === id ? row.state : 'SUPERSEDED',
+          currentStatus: row.currentStatus,
         },
         conditional,
       );
