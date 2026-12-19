@@ -264,6 +264,17 @@ describe('GeneralSettingsTab', () => {
       });
     });
 
+    it.each([
+      ['1.9', { audioVolume: 50 }],
+      ['1e2', { laneNumber: 100, audioVolume: 50 }],
+    ] as const)('checks the complete lane number %s before saving', async (value, preferences) => {
+      render(<GeneralTab />);
+      fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value } });
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalledOnce());
+      expect(mockSaveUserPreferences).toHaveBeenCalledExactlyOnceWith({ preferences });
+    });
+
     it('does not save lane number for invalid values (0 or less), but saves volume', async () => {
       render(<GeneralTab />);
 
