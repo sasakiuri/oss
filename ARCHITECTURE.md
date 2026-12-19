@@ -352,7 +352,11 @@ republish both publish from that list, and leaving a competition clears its
 competition and assignment topics, each through its owner's queue, after the state it
 has already queued. A shot that the shoot-off or qualification recovery outbox
 captured is published only on that workflow's topic, live and on the reconnect
-replay. The Lane-owned signals (Range Officer request,
+replay. `CompetitionShotHistory` indexes one session snapshot by competition stage,
+series and shot mode. Scoring, replay and EST complaints use the same ordering,
+including shots excluded from replay when numbering the series.
+
+The Lane-owned signals (Range Officer request,
 qualification malfunction, EST complaint) share `LaneSignalService`, which allows
 one active signal at a time, and `laneSignalIpcHandlers`, which serves each signal
 over IPC and publishes every change retained. The qualification malfunction and EST
@@ -399,7 +403,11 @@ record's arrival time and bytes.
 `ShotIngestionHandler` passes shots to `ShotRoutingService` in receipt order. The
 service journals each shot, then records it in the session or finalizes it as
 quarantined, rejected or nullified evidence; the decisions are pure functions in
-`ShotRoutingPolicy`. Domain events then notify consumers. The immediate shot sound
+`ShotRoutingPolicy`. Domain events then notify consumers. The timed-target service uses `evaluateTimedTargetShot` to decide whether to
+accept the observation and whether to record a new shot. For each new shot, it records the observation before publishing the updated state. `AssignedMalfunctionFiringContextSource`
+checks the current series, participant, Rule Pack and safety stop for both
+Qualification and Final recovery before applying the plan for that round.
+The immediate shot sound
 uses a separate IPC notification.
 
 `TargetModeSynchronizer` keeps the target's mode in step with the competition.
