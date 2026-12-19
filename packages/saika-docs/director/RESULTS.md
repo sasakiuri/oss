@@ -289,7 +289,7 @@ Saika は次の構成条件を検査します。
 
 同じ選手を二重に登録した場合は、両方の申込書と種目を照合してください。「Recording official」に担当者を入力し、「Correct identity link」を開きます。「Event entry to correct」で訂正する種目の登録を選び、「Current identity」に表示される人物 ID を確認してください。「Correct identity」で確認済みの人物 ID を選びます。「Correction reason and source」に理由と資料を入力し、「Save correction」を押してください。「Identity link corrections」で訂正前後の人物 ID、担当者、理由を確認できます。元の種目登録と、そこに記録された成績は残ります。
 
-制裁を記録した後に、記録前に押した「Refresh」の応答が届いても、「Active sanctions」には記録後の状態が表示されます。
+制裁の登録前に押した「Refresh」の応答が登録後に届いても、「Active sanctions」には新しい制裁が残ります。
 
 撤回は「Active sanctions」の対象で「Revoke」を押し、担当者、判断資料・規則の参照、公開する撤回理由を入力して「Confirm revocation」で記録します。元の得点と判断履歴は残ります。適用・撤回後は成績、公表状態、RTS 承認を再確認してください。
 
