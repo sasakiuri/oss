@@ -305,7 +305,9 @@ Common additions touch a fixed set of places:
   read other state (a target examination's evidence hold, a range interruption's
   grant and recovery runs, a Final run's step) are functions in the same kind of
   shared module (`src/shared/*Lifecycle.ts`, `finalOperationRules.ts`) that return
-  main's refusal or a code, so both sides keep one rule. A ledger entity extends
+  main's refusal or a code, so both sides keep one rule. For Start Lists,
+  `startListRefusal` checks approvals and distribution rules. The service checks
+  the source snapshot and authority, and the panel controls when to show the actions. A ledger entity extends
   `frozenRecord` with one fields type and is built by name. For a Qualification
   malfunction, keep entry requirements and scoring roles in
   `src/shared/qualificationMalfunctionEntries.ts`. Link the case
@@ -362,6 +364,9 @@ Common additions touch a fixed set of places:
 - **Director scoring decision**. Add the decision and classify its effect in
   `src/shared/scoringDecisionTargets.ts`. Check the input fields, projected score,
   revocation and whether the change requires a Final placement review.
+- **Director MQTT results**. In the filing tests, use `relayQueries` in
+  `tests/unit/main/modules/results/commands` to register typed firing-point assignments
+  with the query bus.
 - **Director result publication hold**: implement `IResultPublicationBlocker` in the
   owning module and add it to the `PublicationHolds` list in
   `createPublicationServices`. Boards, Results Books and the publication and
