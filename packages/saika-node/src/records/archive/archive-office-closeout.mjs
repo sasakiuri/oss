@@ -12,6 +12,7 @@ import { measureOriginal } from '../../client/office-upload.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { pendingAtPosition, readVenueStreams } from '../../venue-sync/ranges.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
+import { isDecisionClosure } from '../cases/procedure-records.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { inspectArchive } from './archive-snapshot.mjs';
@@ -31,19 +32,17 @@ function caseInventory(db, workspace, meet) {
     FROM case_receipts r ${changes} WHERE r.workspace=? AND r.meet_id=? GROUP BY lifecycle,closure ORDER BY lifecycle,closure`,
     )
     .all(workspace, meet);
-  const resolved = groups
-    .filter((g) => g.lifecycle === 'CLOSED' && g.closure === 'RESOLVED')
-    .reduce((n, g) => n + g.count, 0);
-  const withdrawalsAccepted =
-    groups.find((g) => g.lifecycle === 'CLOSED' && g.closure === 'WITHDRAWAL_ACCEPTED')?.count ?? 0;
-  const inadmissible = groups.find((g) => g.lifecycle === 'CLOSED' && g.closure === 'INADMISSIBLE')?.count ?? 0;
+  const count = (closure) => groups.find((g) => g.lifecycle === 'CLOSED' && g.closure === closure)?.count ?? 0;
+  const resolved = count('RESOLVED');
+  const withdrawalsAccepted = count('WITHDRAWAL_ACCEPTED');
+  const inadmissible = count('INADMISSIBLE');
   const total = groups.reduce((n, g) => n + g.count, 0);
   return {
     total,
     resolved,
     ...(withdrawalsAccepted && { withdrawalsAccepted }),
     ...(inadmissible && { inadmissible }),
-    requiringReview: total - resolved - withdrawalsAccepted - inadmissible,
+    requiringReview: groups.filter((g) => !isDecisionClosure(g.lifecycle, g.closure)).reduce((n, g) => n + g.count, 0),
     byDisposition: groups,
   };
 }

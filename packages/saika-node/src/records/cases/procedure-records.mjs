@@ -245,6 +245,15 @@ export function appendCaseChange(db, workspace, current, patch, event) {
   return record;
 }
 
+/** The closures of a case on its own decision. */
+export const decisionClosures = ['RESOLVED', 'WITHDRAWAL_ACCEPTED', 'INADMISSIBLE'];
+export function isDecisionClosure(lifecycle, closure) {
+  return lifecycle === 'CLOSED' && decisionClosures.includes(closure);
+}
+export function hasDecisionClosure(current) {
+  return isDecisionClosure(current.lifecycle, current.closureRecord?.closure);
+}
+
 // Decision status predicates. A status is the head record of 'decision-status' for its decision; readers compose
 // these names, so a check that leaves one out states so.
 /**
