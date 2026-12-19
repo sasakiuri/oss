@@ -112,7 +112,8 @@ function qualificationFixture(executionStatus?: QualificationRecoveryExecutionDt
         status: executionStatus,
         latestLaneState: null,
         shots: [],
-        events: [],
+        priorRequest: null,
+        latestError: null,
       }
     : null;
   return fixture({
@@ -191,7 +192,7 @@ function retainSeriesFixture(
         appliedAt: '2026-08-31T01:03:00.000Z',
         requestedAt: '2026-08-31T01:03:00.000Z',
         status: settlementStatus,
-        events: [],
+        latestError: null,
       }
     : null;
   return fixture({
@@ -905,17 +906,8 @@ it('offers a Qualification snapshot only for the three safety and technical MATC
 it('retries with the original official and statement and shows the most recent failure', async () => {
   const record = qualificationFixture('ADJUDICATION_FAILED');
   const execution = record.qualificationRecoveryExecutions[0]!;
-  const base = { id: RUN_ID, occurredAt: execution.requestedAt, recordedAt: execution.requestedAt };
-  execution.events = [
-    { ...base, type: 'START_ERROR', payload: { error: 'Start failure' } },
-    {
-      ...base,
-      type: 'ADJUDICATION_REQUESTED',
-      payload: { adjudication: { appliedBy: 'Original official', statement: 'Original statement' } },
-    },
-    { ...base, type: 'ADJUDICATION_ERROR', payload: { error: 'Score failure' } },
-    { ...base, type: 'ADJUDICATION_REQUESTED', payload: { adjudication: { appliedBy: 'Other', statement: 'Other' } } },
-  ];
+  execution.priorRequest = { appliedBy: 'Original official', statement: 'Original statement' };
+  execution.latestError = 'Score failure';
   listByScope.mockResolvedValue(ok([record]));
   render(
     <RangeInterruptionsPanel

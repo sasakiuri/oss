@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type {
+  RangeInterruptionCauseDto,
+  RangeInterruptionPhaseDto,
+  QualificationRecoveryExecutionDto,
   RANGE_INTERRUPTION_ENTRY_TYPES,
   RANGE_INTERRUPTION_STATUSES,
 } from './ipc/contracts/rangeInterruptions.contract';
@@ -81,6 +84,21 @@ export function rangeInterruptionEntryRefusal(
     (qualificationTimedTarget ? qualificationTimedTargetEntryRefusal(type) : null) ??
     rangeInterruptionTransitionRefusal(state, type)
   );
+}
+
+/** A matching interruption can capture a series snapshot once a Lane is selected. */
+export function qualificationRecoveryRefusal(
+  cause: RangeInterruptionCauseDto,
+  phase: RangeInterruptionPhaseDto,
+): string | null {
+  if (!['ATHLETE_NON_FAULT', 'ALL_TARGET_FAILURE', 'SINGLE_TARGET_FAILURE'].includes(cause)) {
+    return 'ISSF 8.8.1 Qualification recovery applies only to a safety or technical interruption';
+  }
+  return phase === 'MATCH' ? null : 'Qualification series recovery requires a MATCH interruption';
+}
+
+export function retryableRecoveryStart(status: QualificationRecoveryExecutionDto['status']): boolean {
+  return status === 'REQUESTED' || status === 'COMMAND_FAILED';
 }
 
 interface RecoveryDecision {

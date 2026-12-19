@@ -1,4 +1,5 @@
 import { CheckCircle2 } from 'lucide-react';
+import { blocksDecisionSupersession } from '@/shared/rangeInterruptionLifecycle';
 import { useState } from 'react';
 
 import type { QualificationRecoverySettlementDto, RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
@@ -28,10 +29,7 @@ export function QualificationRecoverySettlementPanel({
   const settlement =
     interruption.qualificationRecoverySettlements.find((candidate) => candidate.decisionId === decision.id) ?? null;
   const unsafeExecution = interruption.qualificationRecoveryExecutions.some(
-    (execution) =>
-      execution.decisionId === decision.id &&
-      execution.status !== 'CANCELLED' &&
-      !(execution.phase === 'EXTRA_SIGHTING' && execution.status === 'COMPLETED'),
+    (execution) => execution.decisionId === decision.id && blocksDecisionSupersession(execution),
   );
   const operationAvailable = Boolean(competitionId && interruption.status === 'ENDED');
 
@@ -177,9 +175,10 @@ function SettlementForm({
 
 function latestError(settlement: QualificationRecoverySettlementDto | null): string | null {
   if (settlement?.status !== 'COMMAND_FAILED') return null;
-  const event = settlement.events.at(-1);
-  if (typeof event?.payload.error === 'string') return event.payload.error;
-  return 'The Lane did not accept the retain-series application. Review its state and retry the same request.';
+  return (
+    settlement.latestError ??
+    'The Lane did not accept the retain-series application. Review its state and retry the same request.'
+  );
 }
 
 function settlementStatusClass(status: QualificationRecoverySettlementDto['status'] | undefined): string {

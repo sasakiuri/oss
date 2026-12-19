@@ -7,19 +7,12 @@ import type {
   RangeInterruptionCaseDto,
 } from '@/shared/ipc/contracts';
 
-import { authorizedRecoveryShotCount } from '@/shared/rangeInterruptionLifecycle';
+import { authorizedRecoveryShotCount, retryableRecoveryStart } from '@/shared/rangeInterruptionLifecycle';
 
 import { Button } from '../shared/common/Button';
 
 import { FormButtons } from './InterruptionFields';
-import {
-  activeRecoveryFiring,
-  canAdjudicateRecoveryRun,
-  cancellableRecoveryRun,
-  recoveryAdjudicationRequest,
-  retryableRecoveryStart,
-  type RecoveryAdjudicationRequest,
-} from './interruptionRecoveryState';
+import { activeRecoveryFiring, canAdjudicateRecoveryRun, cancellableRecoveryRun } from './interruptionRecoveryState';
 import { readOnlyMutedInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { titleCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 
@@ -31,7 +24,7 @@ type RecoveryAction =
   | {
       kind: 'ADJUDICATE';
       execution: QualificationRecoveryExecutionDto;
-      priorRequest: RecoveryAdjudicationRequest | null;
+      priorRequest: QualificationRecoveryExecutionDto['priorRequest'];
     }
   | null;
 
@@ -127,7 +120,7 @@ export function QualificationRecoveryExecutionPanel({
                     setAction({
                       kind: 'ADJUDICATE',
                       execution: series,
-                      priorRequest: recoveryAdjudicationRequest(series),
+                      priorRequest: series.priorRequest,
                     })
                 : undefined
             }
@@ -192,7 +185,7 @@ export function QualificationRecoveryExecutionPanel({
                   {execution.shots.length} observed shot(s) · Lane {laneStateLabel(execution)} · run{' '}
                   {execution.runId.slice(0, 8)}
                 </p>
-                {latestError(execution) && <p className="text-vscode-warning">{latestError(execution)}</p>}
+                {execution?.latestError && <p className="text-vscode-warning">{execution?.latestError}</p>}
               </li>
             ))}
           </ol>
@@ -327,7 +320,7 @@ function SeriesRecoveryCard({
           This run remains unscored. Record a superseding decision before authorizing a replacement run.
         </p>
       )}
-      {latestError(execution) && <p className="mt-2 text-xs text-vscode-warning">{latestError(execution)}</p>}
+      {execution?.latestError && <p className="mt-2 text-xs text-vscode-warning">{execution?.latestError}</p>}
     </div>
   );
 }
@@ -431,7 +424,7 @@ function AdjudicateRecoveryForm({
 }: {
   execution: QualificationRecoveryExecutionDto;
   decision: QualificationTimedTargetRecoveryDecisionDto;
-  priorRequest: RecoveryAdjudicationRequest | null;
+  priorRequest: QualificationRecoveryExecutionDto['priorRequest'];
   saving: boolean;
   onCancel: () => void;
   onSubmit: (appliedBy: string, statement: string) => Promise<void>;
@@ -507,14 +500,6 @@ function AdjudicateRecoveryForm({
 
 function laneStateLabel(execution: QualificationRecoveryExecutionDto): string {
   return execution.latestLaneState ? titleCaseLabel(execution.latestLaneState.status) : 'not observed';
-}
-
-function latestError(execution: QualificationRecoveryExecutionDto | null): string | null {
-  if (!execution) return null;
-  const event = [...execution.events]
-    .reverse()
-    .find((candidate) => ['START_ERROR', 'CANCEL_ERROR', 'ADJUDICATION_ERROR'].includes(candidate.type));
-  return typeof event?.payload.error === 'string' ? event.payload.error : null;
 }
 
 function phaseLabel(phase: RecoveryPhase): string {
