@@ -9,10 +9,60 @@ import {
   type PostCompetitionEquipmentCheck,
 } from '@/main/modules/post-competition-equipment-control';
 
+import { postCompetitionEquipmentControlContract } from '@/shared/ipc/contracts';
+import { createEquipmentControlEntry } from '@/main/modules/post-competition-equipment-control/domain/PostCompetitionEquipmentCheck';
+
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
 const PARTICIPANT_ID = '33333333-3333-4333-8333-333333333333';
 const SELECTED_AT = '2026-09-07T01:00:00.000Z';
+
+describe('Equipment test conditions', () => {
+  const schema = postCompetitionEquipmentControlContract.procedures.recordTest.input;
+  const valid = {
+    checkId: '44444444-4444-4444-8444-444444444444',
+    outcome: 'PASSED',
+    clothingOrTapingCheck: true,
+    sameGenderJudgeAvailable: true,
+    attempts: 1,
+    testedItems: ['Jacket'],
+    performedBy: 'Examiner',
+    equipmentControlJurySupervisor: 'Jury',
+    statement: 'Checked',
+    testedAt: SELECTED_AT,
+  } as const;
+
+  it('reports both IPC issues in order and rejects the first domain violation', () => {
+    const input = { ...valid, testedItems: [], sameGenderJudgeAvailable: null };
+    const result = schema.safeParse(input);
+    expect(result.error?.issues).toMatchObject([
+      { path: ['testedItems'], message: 'A completed test requires tested items' },
+      { path: ['sameGenderJudgeAvailable'], message: 'A same-gender judge must be available' },
+    ]);
+    expect(() =>
+      createEquipmentControlEntry({ ...input, type: 'TEST_RECORDED', occurredAt: new Date(SELECTED_AT) }),
+    ).toThrow('A completed test requires at least one tested item');
+  });
+
+  it('keeps non-report and judge conditions independent', () => {
+    const missing = {
+      ...valid,
+      outcome: 'DID_NOT_REPORT',
+      clothingOrTapingCheck: false,
+      sameGenderJudgeAvailable: false,
+    };
+    expect(schema.safeParse(missing).error?.issues).toMatchObject([
+      { path: ['testedItems'], message: 'A non-report cannot include tested items' },
+      {
+        path: ['sameGenderJudgeAvailable'],
+        message: 'Same-gender judge availability applies only to clothing or taping checks',
+      },
+    ]);
+    expect(schema.safeParse({ ...missing, testedItems: [], sameGenderJudgeAvailable: null }).success).toBe(true);
+    expect(schema.safeParse(valid).success).toBe(true);
+    expect(schema.safeParse({ ...valid, sameGenderJudgeAvailable: false }).success).toBe(false);
+  });
+});
 
 class InMemoryRepository implements IPostCompetitionEquipmentCheckRepository {
   readonly checks: PostCompetitionEquipmentCheck[] = [];
