@@ -19,6 +19,7 @@ export function useChampionshipActions() {
   const setFiringPointAssignments = useChampionshipStore((state) => state.setFiringPointAssignments);
   const resetStore = useChampionshipStore((state) => state.reset);
   const mounted = useRef(true);
+  const isMounted = useCallback(() => mounted.current, []);
 
   const startRequest = useCallback((...[slice, eventId]: RequestArgs) => {
     const request = useChampionshipStore.getState().startRequest(slice);
@@ -122,6 +123,7 @@ export function useChampionshipActions() {
   );
 
   return {
+    isMounted,
     // Store actions
     setSelectedChampionship,
     setSelectedEventId,
