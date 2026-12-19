@@ -252,14 +252,18 @@ export class StartListService {
     const assignmentsByParticipant = new Map(
       this.sources.assignments.findByEventId(eventId).map((assignment) => [assignment.participantId.value, assignment]),
     );
-    const rows = this.sources.participants
-      .findByEventId(eventId)
+    const participants = this.sources.participants.findByEventId(eventId);
+    const blocked = this.participantEligibility.blockedForEvent(
+      eventId,
+      participants.map((participant) => participant.id.value),
+    );
+    const rows = participants
       .map((participant) => {
         const assignment = assignmentsByParticipant.get(participant.id.value);
-        const eligibility = this.participantEligibility.assess(participant.id.value);
-        const projectedEntryStatus = eligibility.eligible
-          ? participant.officialEntry.entryStatus
-          : projectIneligibleEntryStatus(eligibility.blockingCode);
+        const sanction = blocked.get(participant.id.value);
+        const projectedEntryStatus = sanction
+          ? projectIneligibleEntryStatus(sanction.blockingCode)
+          : participant.officialEntry.entryStatus;
         return {
           participantId: participant.id.value,
           startNumber: participant.officialEntry.startNumber,

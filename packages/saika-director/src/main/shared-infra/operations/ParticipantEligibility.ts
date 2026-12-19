@@ -9,6 +9,11 @@ export interface ParticipantEligibilityAssessment {
 /** Consumer-neutral port used before assigning an official participant to a Lane. */
 export interface IParticipantEligibilityReader {
   assess(participantId: string): ParticipantEligibilityAssessment;
+  /** Only sanctioned entries, from the given event's current participants. */
+  blockedForEvent(
+    eventId: string,
+    participantIds: readonly string[],
+  ): ReadonlyMap<string, ParticipantEligibilityAssessment>;
 }
 
 export function assertParticipantEligible(reader: IParticipantEligibilityReader, participantId: string): void {
