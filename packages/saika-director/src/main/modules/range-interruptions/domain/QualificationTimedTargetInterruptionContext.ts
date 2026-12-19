@@ -1,3 +1,4 @@
+import { qualificationRecoveryRefusal } from '@/shared/rangeInterruptionLifecycle';
 import { deepFreeze, jsonCopy } from '@/main/domain/freeze';
 import { nonNegativeInteger, positiveInteger, requiredText } from '@/main/domain/guards';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
@@ -36,12 +37,8 @@ type RequestedQualificationTimedTargetContext = NonNullable<
 export function assertQualificationSeriesRecoveryApplies(
   interruption: Pick<CreateRangeInterruptionCasePayload, 'cause' | 'phase' | 'laneId'>,
 ): void {
-  if (!['ATHLETE_NON_FAULT', 'ALL_TARGET_FAILURE', 'SINGLE_TARGET_FAILURE'].includes(interruption.cause)) {
-    throw new Error('ISSF 8.8.1 Qualification recovery applies only to a safety or technical interruption');
-  }
-  if (interruption.phase !== 'MATCH') {
-    throw new Error('Qualification series recovery requires a MATCH interruption');
-  }
+  const refusal = qualificationRecoveryRefusal(interruption.cause, interruption.phase);
+  if (refusal) throw new Error(refusal);
   if (!interruption.laneId) throw new Error('Qualification series recovery requires an affected Lane');
 }
 

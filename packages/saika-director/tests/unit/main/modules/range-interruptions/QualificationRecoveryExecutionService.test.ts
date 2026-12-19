@@ -22,6 +22,7 @@ const LANE_ID = '22222222-2222-4222-8222-222222222222';
 describe('QualificationRecoveryExecutionService', () => {
   let database: Database.Database;
   let rangeService: RangeInterruptionService;
+  let executionRepository: SqliteQualificationRecoveryExecutionRepository;
   let executionService: QualificationRecoveryExecutionService;
   let startTransport: ReturnType<typeof vi.fn<IQualificationRecoveryExecutionTransport['start']>>;
   let cancelTransport: ReturnType<typeof vi.fn<IQualificationRecoveryExecutionTransport['cancel']>>;
@@ -32,7 +33,7 @@ describe('QualificationRecoveryExecutionService', () => {
     database = migratedDatabase();
     database.pragma('foreign_keys = ON');
     const rangeRepository = new SqliteRangeInterruptionRepository(database);
-    const executionRepository = new SqliteQualificationRecoveryExecutionRepository(database);
+    executionRepository = new SqliteQualificationRecoveryExecutionRepository(database);
     const competitionTypes = new CompetitionTypeRegistry();
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_P25));
     rangeService = new RangeInterruptionService(
@@ -197,7 +198,7 @@ describe('QualificationRecoveryExecutionService', () => {
       latestLaneState: { status: 'RUNNING' },
     });
     expect(projected.qualificationRecoveryExecutions[0]?.shots).toEqual([shot]);
-    expect(projected.qualificationRecoveryExecutions[0]?.events.map((event) => event.type)).toEqual([
+    expect(executionRepository.findByRunId(execution.runId)?.events.map((event) => event.type)).toEqual([
       'START_RESULT',
       'LANE_STATE',
       'LANE_STATE_REJECTED',
@@ -313,7 +314,13 @@ describe('QualificationRecoveryExecutionService', () => {
     await expect(executionService.adjudicate(input)).rejects.toThrow('broker unavailable');
     const failed = (await rangeService.getById(interruption.id)).qualificationRecoveryExecutions[0]!;
     expect(failed.status).toBe('ADJUDICATION_FAILED');
-    expect(failed.events.filter((event) => event.type === 'ADJUDICATION_REQUESTED')).toHaveLength(1);
+    expect(failed.priorRequest).toEqual({ appliedBy: input.appliedBy, statement: input.statement });
+    expect(failed.latestError).toBe('broker unavailable');
+    expect(
+      executionRepository
+        .findByRunId(execution.runId)
+        ?.events.filter((event) => event.type === 'ADJUDICATION_REQUESTED'),
+    ).toHaveLength(1);
 
     now = new Date('2026-09-03T01:25:00.000Z');
     const retried = await executionService.adjudicate(input);

@@ -98,6 +98,11 @@ export interface QualificationRecoveryExecutionRecord extends QualificationRecov
   readonly events: readonly QualificationRecoveryExecutionEvent[];
 }
 
+/** Retries must retain the first request, including its original application time. */
+export function firstAdjudicationEvent(execution: QualificationRecoveryExecutionRecord) {
+  return execution.events.find((event) => event.type === 'ADJUDICATION_REQUESTED');
+}
+
 export function createQualificationRecoveryExecutionStart(
   input: QualificationRecoveryExecutionStart,
 ): QualificationRecoveryExecutionStart {

@@ -10,7 +10,10 @@ import type {
   TargetRecoveryAssessmentDto,
 } from '@/shared/ipc/contracts';
 
-import type { QualificationRecoveryExecutionRecord } from '../domain/QualificationRecoveryExecution';
+import {
+  firstAdjudicationEvent,
+  type QualificationRecoveryExecutionRecord,
+} from '../domain/QualificationRecoveryExecution';
 import type { QualificationRecoverySettlementRecord } from '../domain/QualificationRecoverySettlement';
 import type { QualificationTimedTargetRecoveryDecision } from '../domain/QualificationTimedTargetRecoveryDecision';
 import type { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
@@ -100,6 +103,8 @@ export function toRangeInterruptionCaseDto({
 function toQualificationRecoverySettlementDto(
   settlement: QualificationRecoverySettlementRecord,
 ): QualificationRecoverySettlementDto {
+  const last = settlement.events.at(-1);
+  const error = last?.type === 'SETTLEMENT_ERROR' ? last.payload.error : null;
   return {
     settlementId: settlement.settlementId,
     caseId: settlement.caseId,
@@ -120,19 +125,20 @@ function toQualificationRecoverySettlementDto(
     appliedAt: settlement.appliedAt.toISOString(),
     requestedAt: settlement.requestedAt.toISOString(),
     status: settlement.status,
-    events: settlement.events.map((event) => ({
-      id: event.id,
-      type: event.type,
-      payload: event.payload,
-      occurredAt: event.occurredAt.toISOString(),
-      recordedAt: event.recordedAt.toISOString(),
-    })),
+    latestError: settlement.status === 'COMMAND_FAILED' && typeof error === 'string' ? error : null,
   };
 }
 
 function toQualificationRecoveryExecutionDto(
   execution: QualificationRecoveryExecutionRecord,
 ): QualificationRecoveryExecutionDto {
+  const request = firstAdjudicationEvent(execution)?.payload.adjudication;
+  const failure = [...execution.events]
+    .reverse()
+    .find(
+      (event) => event.type === 'START_ERROR' || event.type === 'CANCEL_ERROR' || event.type === 'ADJUDICATION_ERROR',
+    );
+  const error = failure?.payload.error;
   return {
     runId: execution.runId,
     caseId: execution.caseId,
@@ -153,13 +159,11 @@ function toQualificationRecoveryExecutionDto(
     status: execution.status,
     latestLaneState: execution.latestLaneState,
     shots: [...execution.shots],
-    events: execution.events.map((event) => ({
-      id: event.id,
-      type: event.type,
-      payload: event.payload,
-      occurredAt: event.occurredAt.toISOString(),
-      recordedAt: event.recordedAt.toISOString(),
-    })),
+    priorRequest:
+      typeof request?.appliedBy === 'string' && typeof request.statement === 'string'
+        ? { appliedBy: request.appliedBy, statement: request.statement }
+        : null,
+    latestError: typeof error === 'string' ? error : null,
   };
 }
 
