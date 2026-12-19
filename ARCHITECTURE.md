@@ -365,7 +365,11 @@ each competition command to an application service of the competition module:
 `DirectorProgression` for stages, series, timers and finish, `DirectorShootOff` and
 `DirectorTimedTarget` for shoot-off windows and timed-target sequences. These
 services accept retried commands and check the safety stop again after each wait or
-lookup.
+lookup. A match start also checks the safety stop between advancing to the
+match stage and opening the first series. `timedTargetProgramTiming` provides
+the same signal offsets for the Lane schedule and the shoot-off slots. Only
+the shoot-off timer rounds up to seconds. Both an explicit finish and an
+advance past the last stage close the session before the phase event.
 `MqttConnectionController` connects and disconnects the broker and publishes the
 retained states on connect. `laneRetainedTopics` lists Lane's retained topics once, in
 publication order, each with a scope: `lane` (published before startup is READY),
