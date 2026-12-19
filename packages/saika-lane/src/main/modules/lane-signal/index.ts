@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-export { captureLaneSignalContext, type LaneSignalContextWording } from './application/captureLaneSignalContext';
+export {
+  captureLaneSignalContext,
+  type LaneSignalContextSources,
+  type LaneSignalContextWording,
+} from './application/captureLaneSignalContext';
 export { LaneSignalService } from './application/LaneSignalService';
 export type { ILaneSignalRepository } from './domain/LaneSignal';
 export {
