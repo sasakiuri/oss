@@ -930,6 +930,27 @@ describe('ChampionshipScreen', () => {
       ]);
     });
 
+    it('keeps a visible panel selected when adding an event without an elimination plan', async () => {
+      const elimination = { ...selectedChampionship.events[0]!, round: 'Elimination' as const };
+      const next = { ...selectedChampionship.events[0]!, id: OTHER_EVENT_ID };
+      const { rerender } = await openDetail({
+        selectedChampionship: { ...selectedChampionship, events: [elimination] },
+      });
+      fireEvent.click(screen.getByRole('tab', { name: 'Elimination Plan' }));
+      createEvent.mockResolvedValueOnce(ok(OTHER_EVENT_ID));
+      loadParticipants.mockResolvedValueOnce(ok({ participants: [] }));
+      loadFiringPointAssignments.mockResolvedValueOnce(ok({ assignments: [] }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add event' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Event Test' }));
+      await waitFor(() => expect(setSelectedEventId).toHaveBeenCalledWith(OTHER_EVENT_ID));
+      championshipState.selectedChampionship = { ...selectedChampionship, events: [elimination, next] };
+      championshipState.selectedEventId = OTHER_EVENT_ID;
+      rerender(<ChampionshipScreen />);
+      expect(screen.queryByRole('tab', { name: 'Elimination Plan' })).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Participants' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'event-participants-panel');
+    });
+
     it('renders the selected tab panel with ids derived from the tab', async () => {
       await openDetail({
         selectedChampionship: {

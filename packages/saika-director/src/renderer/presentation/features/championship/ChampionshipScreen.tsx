@@ -98,6 +98,8 @@ export function ChampionshipScreen() {
           loadFiringPointAssignments,
         }
       : null;
+  const tabs = eventWorkspace ? visibleSectionTabs(eventWorkspaceTabs, eventWorkspace) : [];
+  const activeTab = tabs.find((tab) => tab.id === eventTab) ?? tabs[0];
 
   return (
     <div className="min-h-full">
@@ -227,22 +229,18 @@ export function ChampionshipScreen() {
                   onCancel={navigation.closeEventForm}
                 />
               </section>
-            ) : eventWorkspace ? (
+            ) : eventWorkspace && activeTab ? (
               <section className="min-w-0 overflow-hidden rounded-sm border border-vscode-border bg-vscode-bg-light">
                 <SectionTabs<EventTab>
                   label="Event workspace"
                   prefix="event"
-                  value={eventTab}
+                  value={activeTab.id}
                   onChange={setEventTab}
-                  tabs={visibleSectionTabs(eventWorkspaceTabs, eventWorkspace)}
+                  tabs={tabs}
                 />
-                {eventWorkspaceTabs
-                  .filter((tab) => tab.id === eventTab)
-                  .map((tab) => (
-                    <SectionTabPanel key={tab.id} prefix="event" id={tab.id} className="p-4">
-                      {tab.render(eventWorkspace)}
-                    </SectionTabPanel>
-                  ))}
+                <SectionTabPanel key={activeTab.id} prefix="event" id={activeTab.id} className="p-4">
+                  {activeTab.render(eventWorkspace)}
+                </SectionTabPanel>
               </section>
             ) : (
               <section className="flex min-h-28 items-start gap-3 border-y border-vscode-border px-4 py-5">
