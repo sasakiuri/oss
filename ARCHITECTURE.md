@@ -198,7 +198,11 @@ so its correctness does not depend on a host remounting the panel with `key`.
 Screen queries use it with a key that names their whole scope; its options cover
 what differs between screens: when a read clears the shown error and how a failure
 reads, polls that pause while a command runs, reads that wait until their view is
-open, background refreshes, and command answers stored as the newest response. The
+open, background refreshes, and command answers stored as the newest response.
+A command can replace a single case with a functional update through `setNewest`
+and invalidate reads started before the update. The participant and assignment
+editors share `useEditorSaveState`. They keep local edits across refreshes and
+mark a draft as saved only if it still matches the submitted revision. The
 Range Incident Report workspace, which keeps the previous event's reports until the
 next ones arrive, the desk sessions and query-plus-event state (`useLiveSnapshot`)
 keep their own lifecycles. Commands run through `useAsyncAction`, one at a time

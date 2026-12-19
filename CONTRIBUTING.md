@@ -323,6 +323,9 @@ Common additions touch a fixed set of places:
   `.dependency-cruiser-known-violations.json`; refresh that list with
   `npx depcruise-baseline src --config .dependency-cruiser.cjs` only when it
   shrinks.
+- **Director protest forms**. Keep the field order and each field's phase in
+  `ProtestFormTransfer.ts`. Check the P and AP draft field IDs, including repeated
+  signature fields, against the PDF layouts in `ProtestFormDraft.test.ts`.
 - **Director built-in competition type**: every Rule Pack becomes a built-in type;
   add its id to `LANE_COMPETITION_TYPES` in the renderer's
   `features/shared/competition/supportedCompetitionTypes.ts` where Director should
