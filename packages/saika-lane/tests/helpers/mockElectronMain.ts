@@ -82,7 +82,9 @@ export function mockElectronMain(electron: ElectronMainMock): void {
     }
 
     return {
+      ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
       app: {
+        getVersion: () => '0.0.0',
         get isPackaged() {
           return electron.isPackaged;
         },

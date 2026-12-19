@@ -3,6 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LaneSafetyStatePublisher } from '@/main/modules/mqtt/application/LaneSafetyStatePublisher';
+import { mqttEventForwarding } from '@/main/modules/mqtt/application/mqttEventForwarding';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { LaneSafetyStopService } from '@/main/modules/safety-stop/application/LaneSafetyStopService';
 import type { ILaneSafetyStopRepository } from '@/main/modules/safety-stop/domain/ILaneSafetyStopRepository';
@@ -12,7 +13,6 @@ import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventFor
 import { eventsContract } from '@/shared/ipc/contracts';
 
 import { flushPromises } from '../../../helpers/flushPromises';
-import { laneEventForwarding } from '../../../helpers/laneEventForwarding';
 
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const STOP_ID = '77777777-7777-4777-8777-777777777777';
@@ -61,7 +61,7 @@ function lane(options: { failFirstStop?: boolean } = {}) {
       },
     },
   } as unknown as BrowserWindow;
-  new ContractEventForwarder(eventBus, window, laneEventForwarding).start();
+  new ContractEventForwarder(eventBus, window, mqttEventForwarding).start();
   const published: { topic: string; payload: string; options: unknown }[] = [];
   const mqttClient = {
     isConnected: () => true,

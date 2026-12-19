@@ -13,6 +13,7 @@ import { USBDataPipeline } from '@/main/modules/connection/infra/usb/USBDataPipe
 import { USBEventEmitter } from '@/main/modules/connection/infra/usb/USBEventEmitter';
 import { RecordShotToken } from '@/main/modules/session';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
+import { sessionEventForwarding } from '@/main/modules/session/application/sessionEventForwarding';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
@@ -29,7 +30,6 @@ import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventFor
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { eventsContract } from '@/shared/ipc/contracts';
 
-import { laneEventForwarding } from '../../../../helpers/laneEventForwarding';
 import { createIdleShotRoutingReaders, createMockCompetitionRepository } from '../../../../helpers/mockDependencies';
 import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
@@ -66,7 +66,7 @@ describe('MT-201 shot ingestion', () => {
         isDestroyed: () => false,
         webContents: { send },
       } as unknown as BrowserWindow,
-      laneEventForwarding,
+      sessionEventForwarding,
     ).start();
     const commands = new CommandBus();
     commands.register(
