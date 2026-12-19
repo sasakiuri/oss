@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { lifecycleStatus, lifecycleAllows, type Lifecycle } from '@/shared/procedureLifecycle';
 import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 import { requiredText } from '@/main/domain/guards';
@@ -5,18 +6,20 @@ import { PROTEST_ENTRY_TYPES } from '@/shared/ipc/contracts/protests.contract';
 
 export type ProtestEntryType = (typeof PROTEST_ENTRY_TYPES)[number];
 
-export class ProtestEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: ProtestEntryType,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly ruleReference: string | null,
-    readonly occurredAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+interface ProtestEntryFields {
+  id: string;
+  caseId: string;
+  type: ProtestEntryType;
+  statement: string;
+  officialName: string;
+  ruleReference: string | null;
+  occurredAt: Date;
+  recordedAt: Date;
+}
+
+export class ProtestEntry extends frozenRecord<ProtestEntryFields>() {
+  private constructor(fields: ProtestEntryFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -30,16 +33,16 @@ export class ProtestEntry {
     recordedAt?: Date;
   }): ProtestEntry {
     if (!PROTEST_ENTRY_TYPES.includes(props.type)) throw new Error('Protest entry type is invalid');
-    return new ProtestEntry(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      props.ruleReference?.trim() || null,
-      new Date(props.occurredAt),
-      new Date(props.recordedAt ?? new Date()),
-    );
+    return new ProtestEntry({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      ruleReference: props.ruleReference?.trim() || null,
+      occurredAt: new Date(props.occurredAt),
+      recordedAt: new Date(props.recordedAt ?? new Date()),
+    });
   }
 
   static reconstruct(

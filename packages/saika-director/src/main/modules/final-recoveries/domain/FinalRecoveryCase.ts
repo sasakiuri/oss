@@ -91,23 +91,25 @@ export class FinalRecoveryCase extends frozenRecord<FinalRecoveryCaseFields>() {
   }
 }
 
-export class FinalRecoveryEntry {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly type: FinalRecoveryEntryType,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly ruleReference: string | null,
-    readonly classification: FinalRecoveryClassification | null,
-    readonly remedy: FinalRecoveryRemedy | null,
-    readonly remainingTimeSeconds: number | null,
-    readonly grantedTimeSeconds: number | null,
-    readonly shotCount: number | null,
-    readonly occurredAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+interface FinalRecoveryEntryFields {
+  id: string;
+  caseId: string;
+  type: FinalRecoveryEntryType;
+  statement: string;
+  officialName: string;
+  ruleReference: string | null;
+  classification: FinalRecoveryClassification | null;
+  remedy: FinalRecoveryRemedy | null;
+  remainingTimeSeconds: number | null;
+  grantedTimeSeconds: number | null;
+  shotCount: number | null;
+  occurredAt: Date;
+  recordedAt: Date;
+}
+
+export class FinalRecoveryEntry extends frozenRecord<FinalRecoveryEntryFields>() {
+  private constructor(fields: FinalRecoveryEntryFields) {
+    super(fields);
   }
 
   static create(props: {
@@ -142,21 +144,21 @@ export class FinalRecoveryEntry {
     if (props.type !== 'REMEDY_AUTHORIZED' && (props.grantedTimeSeconds != null || props.shotCount != null)) {
       throw new Error('Granted time and shot count belong to a recovery authorization');
     }
-    return new FinalRecoveryEntry(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      props.type,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      optionalText(props.ruleReference),
+    return new FinalRecoveryEntry({
+      id: props.id ?? crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      type: props.type,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      ruleReference: optionalText(props.ruleReference),
       classification,
       remedy,
-      optionalNonNegativeInteger(props.remainingTimeSeconds, 'remainingTimeSeconds'),
-      optionalNonNegativeInteger(props.grantedTimeSeconds, 'grantedTimeSeconds'),
-      optionalNonNegativeInteger(props.shotCount, 'shotCount'),
-      validDate(props.occurredAt ?? new Date(), 'occurredAt'),
-      validDate(props.recordedAt ?? new Date(), 'recordedAt'),
-    );
+      remainingTimeSeconds: optionalNonNegativeInteger(props.remainingTimeSeconds, 'remainingTimeSeconds'),
+      grantedTimeSeconds: optionalNonNegativeInteger(props.grantedTimeSeconds, 'grantedTimeSeconds'),
+      shotCount: optionalNonNegativeInteger(props.shotCount, 'shotCount'),
+      occurredAt: validDate(props.occurredAt ?? new Date(), 'occurredAt'),
+      recordedAt: validDate(props.recordedAt ?? new Date(), 'recordedAt'),
+    });
   }
 
   static reconstruct(
