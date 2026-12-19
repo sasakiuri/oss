@@ -123,6 +123,73 @@ describe('SafetyStopPanel', () => {
     );
   });
 
+  function verify(point: number) {
+    fireEvent.click(screen.getByLabelText('Select safety clearance for Firing point ' + point));
+    fireEvent.change(screen.getByLabelText('Athlete confirmation for Firing point ' + point), {
+      target: { value: 'CONFIRMED' },
+    });
+    fireEvent.click(screen.getByLabelText('Personnel clear for Firing point ' + point));
+  }
+
+  it('forgets only acknowledged checks when a batch clears one of two Lanes', async () => {
+    const lanes = [lane(true, true), lane(true, true, SECOND_LANE_ID, 2)];
+    clearSafetyStop.mockResolvedValueOnce(
+      ok({
+        success: false,
+        commands: [
+          {
+            commandId: crypto.randomUUID(),
+            action: 'clear-safety-stop',
+            success: true,
+            lanes: [{ laneId: LANE_ID, status: 'done' }],
+          },
+          {
+            commandId: crypto.randomUUID(),
+            action: 'clear-safety-stop',
+            success: false,
+            lanes: [{ laneId: SECOND_LANE_ID, status: 'timeout' }],
+          },
+        ],
+      }),
+    );
+    render(<SafetyStopPanel connected lanes={lanes} targetLaneIds={[LANE_ID, SECOND_LANE_ID]} />);
+    verify(1);
+    verify(2);
+    fireEvent.click(screen.getByRole('button', { name: /Clear 2 verified Lane/ }));
+    await waitFor(() => expect(getSafetyStopAudit).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText('Select safety clearance for Firing point 1')).not.toBeChecked();
+    expect(screen.getByLabelText('Select safety clearance for Firing point 2')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: /Clear 1 verified Lane/ }));
+    expect(clearSafetyStop).toHaveBeenLastCalledWith(
+      expect.objectContaining({ laneClearances: [expect.objectContaining({ laneId: SECOND_LANE_ID })] }),
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: /Clear 0 verified Lane/ })).toBeDisabled());
+  });
+
+  it.each(['stop', 'time', 'athlete', 'name', 'cleared'])(
+    'discards earlier checks when the Lane changes (%s)',
+    (change) => {
+      const panel = (target: DirectorLaneSnapshotDto) => (
+        <SafetyStopPanel connected lanes={[target]} targetLaneIds={[LANE_ID]} />
+      );
+      const { rerender } = render(panel(lane(true, true)));
+      verify(1);
+      const clear = () => screen.getByRole('button', { name: /Clear .* verified Lane/ });
+      rerender(panel(lane(true, true)));
+      expect(clear()).toBeEnabled();
+      const next = lane(true, true);
+      if (change === 'stop') next.safetyState!.safetyStopId = crypto.randomUUID();
+      if (change === 'time') next.safetyState!.stoppedAt = '2026-09-01T01:01:00.000Z';
+      if (change === 'athlete') next.assignment!.athlete!.id = 'athlete-2';
+      if (change === 'name') next.assignment!.athlete!.name = 'Athlete 2';
+      rerender(panel(change === 'cleared' ? lane(false, true) : next));
+      expect(screen.queryByRole('button', { name: /Clear 1 verified Lane/ })).toBeNull();
+      rerender(panel(lane(true, true)));
+      expect(clear()).toBeDisabled();
+      expect(screen.getByLabelText('Athlete confirmation for Firing point 1')).toHaveValue('PENDING');
+    },
+  );
+
   it('notifies failed STOP and clearance commands with their messages or the fallback texts', async () => {
     useNotificationStore.setState({ notifications: [] });
     const lastNotification = () => {
