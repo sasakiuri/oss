@@ -52,6 +52,7 @@ vi.mock('@/renderer/presentation/hooks/useChampionshipActions', () => ({
   useChampionshipActions: () => ({
     loadChampionships,
     loadChampionshipDetail,
+    loadEventRoster: (eventId: string) => Promise.all([loadParticipants(eventId), loadFiringPointAssignments(eventId)]),
     loadParticipants,
     loadFiringPointAssignments,
     saveParticipants,
