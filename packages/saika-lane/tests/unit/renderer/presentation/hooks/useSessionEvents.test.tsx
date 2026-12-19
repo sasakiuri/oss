@@ -7,6 +7,7 @@ import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesS
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 describe('useSessionEvents', () => {
   let api: MockedElectronAPI;
@@ -83,19 +84,7 @@ describe('useSessionEvents', () => {
       useSessionStore.getState().setMode('MATCH');
       useSessionStore.setState({ discipline: 'AIR_RIFLE_10M' });
       useSessionStore.setState({
-        shots: [
-          {
-            id: 'shot-1',
-            shotNumber: 1,
-            x: 0,
-            y: 0,
-            score: 105,
-            innerTen: false,
-            timestamp: '2026-01-15T10:00:00Z',
-            mode: 'MATCH',
-            isRecorded: true,
-          },
-        ],
+        shots: [rendererShot({ timestamp: '2026-01-15T10:00:00Z' })],
       });
 
       renderHook(() => useSessionEvents());

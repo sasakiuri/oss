@@ -16,9 +16,9 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ZoomMode } from '@/renderer/presentation/utils/zoomCalculator';
 import { competitionService } from '@/renderer/services/competitionService';
 import { sessionService } from '@/renderer/services/sessionService';
-import type { ShotDto } from '@/shared/ipc/contracts';
 
 import { spyOnProgress, expectNoLocalProgress } from '../../../../helpers/progressActions';
+import { rendererShot } from '../../../../helpers/rendererShot';
 
 const { onZoom } = vi.hoisted(() => ({ onZoom: vi.fn() }));
 
@@ -58,18 +58,8 @@ vi.mock('@/renderer/presentation/screens/MainScreen', () => ({
 
 const onPrint = vi.spyOn(usePrintStore.getState(), 'printCurrentSession').mockResolvedValue(undefined);
 
-const shot: ShotDto = {
-  id: 'shot-1',
-  shotNumber: 1,
-  seriesNumber: 0,
-  x: 0,
-  y: 0,
-  score: 100,
-  innerTen: false,
-  timestamp: '2026-10-29T00:00:00Z',
-  mode: 'SIGHTING',
-  isRecorded: false,
-};
+const shotInput = { score: 100, timestamp: '2026-10-29T00:00:00Z', seriesNumber: 0 };
+const shot = rendererShot({ ...shotInput, mode: 'SIGHTING' });
 
 async function press(code: string, key?: string, repeat = false) {
   await act(async () => {
@@ -134,7 +124,7 @@ describe('Preparation and Match confirmation through App', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(sessionService.switchMode).toHaveBeenCalledTimes(2);
     act(() => {
-      useSessionStore.getState().addShot({ ...shot, id: 'shot-2', mode, shotNumber: 2 });
+      useSessionStore.getState().addShot(rendererShot({ ...shotInput, shotNumber: 2, mode }));
     });
     await press(code);
     expect(screen.getByRole('dialog')).toBeVisible();
@@ -372,7 +362,7 @@ describe('Preparation and Match confirmation through App', () => {
     render(<App />);
     await press('Numpad2');
     act(() => {
-      useSessionStore.getState().addShot({ ...shot, id: 'shot-2', shotNumber: 2 });
+      useSessionStore.getState().addShot(rendererShot({ ...shotInput, shotNumber: 2, mode: 'SIGHTING' }));
       useCompetitionStore.getState().updateTimer(30, 60);
     });
     expect(screen.getByLabelText('Shot count')).toHaveTextContent('2');
