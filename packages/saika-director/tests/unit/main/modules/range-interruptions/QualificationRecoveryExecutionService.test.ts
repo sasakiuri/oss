@@ -71,6 +71,27 @@ describe('QualificationRecoveryExecutionService', () => {
 
   afterEach(() => database.close());
 
+  it('retains execution order and separates evidence by case in a multi-case read', async () => {
+    const first = await createDecidedInterruption(rangeService);
+    const second = await createDecidedInterruption(rangeService);
+    const empty = await createDecidedInterruption(rangeService);
+    const start = (record: typeof first, phase: 'EXTRA_SIGHTING' | 'SERIES_RECOVERY') =>
+      executionService.start({
+        caseId: record.id,
+        decisionId: record.qualificationTimedTargetRecoveryDecisions[0]!.id,
+        competitionId: COMPETITION_ID,
+        phase,
+      });
+    const sighting = await start(first, 'EXTRA_SIGHTING');
+    const other = await start(second, 'SERIES_RECOVERY');
+    const recovery = await start(first, 'SERIES_RECOVERY');
+    const byCase = executionRepository.findByCaseIds([second.id, empty.id, first.id]);
+    expect(byCase.get(first.id)).toEqual([sighting, recovery]);
+    expect(byCase.get(second.id)).toEqual([other]);
+    expect(byCase.get(empty.id)).toEqual([]);
+    expect(executionRepository.findByCaseIds([])).toEqual(new Map());
+  });
+
   it('requires persisted sighting completion and the full pause before target-failure recovery', async () => {
     const interruption = await createDecidedInterruption(rangeService, true);
     const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
