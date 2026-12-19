@@ -30,7 +30,7 @@ export function useSettingsJsonTab() {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [settingsFilePath, setSettingsFilePath] = useState('');
-  const draftDirtyRef = useRef(false);
+  const draftRevision = useRef(0);
   /** Numbers the loads; only the newest one, while the tab is shown, applies its answer. */
   const latestLoadRef = useRef(0);
 
@@ -42,14 +42,14 @@ export function useSettingsJsonTab() {
       setError(null);
       setDraft('');
       setSettingsFilePath('');
-      draftDirtyRef.current = false;
+      const started = ++draftRevision.current;
       const { settings, metadata } = await readSettingsDocument();
       if (isCancelled()) {
         return;
       }
 
       setSettingsFilePath(metadata?.path ?? 'Unavailable');
-      if (!draftDirtyRef.current) {
+      if (started === draftRevision.current) {
         setDraft(JSON.stringify(settings, null, 2));
       }
     } catch (err) {
@@ -66,15 +66,12 @@ export function useSettingsJsonTab() {
     };
   }, []);
 
-  // Like the dialog's other fields, a lane number or volume change (for example after Save JSON) clears the
-  // error and the edited flag.
   useEffect(() => {
     setError(null);
-    draftDirtyRef.current = false;
   }, [laneNumber, audioVolume]);
 
   const editDraft = (value: string) => {
-    draftDirtyRef.current = true;
+    draftRevision.current += 1;
     setDraft(value);
   };
 
@@ -83,6 +80,7 @@ export function useSettingsJsonTab() {
   };
 
   const save = async () => {
+    const started = ++draftRevision.current;
     try {
       setError(null);
       const parsed = JSON.parse(draft) as unknown;
@@ -104,8 +102,8 @@ export function useSettingsJsonTab() {
 
       await settingsService.saveAppSettings({ settings: normalizedSettings as AppSettingsInputDto });
       const normalized = await settingsService.getAppSettings();
-      draftDirtyRef.current = false;
-      setDraft(JSON.stringify(normalized, null, 2));
+      // Apply saved preferences even when the editor has moved on to a newer draft.
+      if (started === draftRevision.current) setDraft(JSON.stringify(normalized, null, 2));
       // The running session keeps its own discipline.
       usePreferencesStore.getState().applyUserPreferences(normalized.userPreferences);
     } catch (err) {

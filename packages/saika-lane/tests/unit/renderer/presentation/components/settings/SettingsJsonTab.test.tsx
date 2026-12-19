@@ -61,6 +61,35 @@ describe('SettingsJsonTab', () => {
     expect(await screen.findByText('Unavailable')).toBeInTheDocument();
   });
 
+  it.each(['write', 'readback'])(
+    'keeps edits made during the settings %s while applying saved preferences',
+    async (step) => {
+      const original = await settingsService.getAppSettings();
+      const saved = { ...original, userPreferences: { ...original.userPreferences, laneNumber: 7 } };
+      render(<SettingsJsonTab />);
+      const editor = screen.getByLabelText('Settings Document');
+      await waitFor(() => expect(editor).not.toHaveValue(''));
+      let finish!: () => void;
+      const delay = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      if (step === 'write') mockSaveAppSettings.mockReturnValueOnce(delay);
+      mockGetAppSettings.mockImplementationOnce(async () => {
+        if (step === 'readback') await delay;
+        return saved;
+      });
+      fireEvent.change(editor, { target: { value: JSON.stringify(saved) } });
+      fireEvent.click(screen.getByText('Save JSON'));
+      await waitFor(() => expect(mockGetAppSettings).toHaveBeenCalledTimes(step === 'readback' ? 3 : 2));
+      const next = JSON.stringify({ ...saved, userPreferences: { ...saved.userPreferences, laneNumber: 8 } });
+      fireEvent.change(editor, { target: { value: next } });
+      await act(async () => finish());
+      await waitFor(() => expect(usePreferencesStore.getState().laneNumber).toBe(7));
+      expect(editor).toHaveValue(next);
+      expect(mockSaveAppSettings).toHaveBeenCalledExactlyOnceWith({ settings: saved });
+    },
+  );
+
   it('saves the full settings document from the JSON tab', async () => {
     const updatedSettings = {
       printing: PrintSettingsSchema.parse({}),
