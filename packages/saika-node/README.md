@@ -1383,7 +1383,9 @@ evidence and constitute the panel from the verified appointments. The proposal i
 the frozen records, the event's policy and the proposed effects. Open deliberations
 against that proposal. Each official casts their own ballot. An allowed replacement
 identifies the previous ballot. The appointed closer submits `CloseBallot` with the
-observed ballot revision. Read its `ballot-cuts` resource and supply its ID and digest
+observed ballot revision. If present members have yet to vote, the policy must
+allow a documented close and the closer must supply `outstandingReason`.
+Omit that field when all present members have voted. Read the `ballot-cuts` resource and supply its ID and digest
 to `IssueDecision`. A later material submission requires a fresh review. Service, dispatch and application have their own records.
 
 If a member's term expires before issuance, the case stays pending. An official
