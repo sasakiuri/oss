@@ -101,7 +101,8 @@ appointed official.
 Golden tests pin released values: MQTT topics and command actions in Protocol,
 Lane error codes, settings parse results and migrated schema, Director digests and
 migrated schema, Saika Node's ledger schema, self-hashed source digests and
-per-permission access, and Docs HTML. A failing golden test means a released contract changed;
+per-permission access, Vista's saved documents and display PC requests
+(`tests/vista-v1.json`), and Docs HTML. A failing golden test means a released contract changed;
 update the expected value only when that change is intended.
 
 Vitest and React Testing Library checks use the optional presets from

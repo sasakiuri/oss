@@ -77,6 +77,6 @@ Save edits and stop audience operations before installing. Restarting closes thi
 
 ## Validation scope
 
-Automated tests cover source and display PC communication, access control, data updates and recovery, screen settings, target rendering, paging and publication labels. Electron end-to-end tests check source connections, audience windows and display confirmation, standby, shutdown during window loading and offline restart.
+The fixtures in `tests/vista-v1.json` pin saved documents, screen requests and frames from v0.4.3. Automated tests cover source and display PC communication, access control, data updates and recovery, screen settings, target rendering, paging and publication labels. Electron end-to-end tests check source connections, audience windows and display confirmation, standby, shutdown during window loading and offline restart.
 
 The [100-lane, 12-hour venue test](../saika-docs/vista/REQUIREMENTS.md) remains pending and requires representative PCs, network links, and monitors. See [Vista display data](../../ARCHITECTURE.md#vista-display-data) for acquisition and storage.
