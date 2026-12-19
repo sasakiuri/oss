@@ -16,8 +16,10 @@ export interface IEvidenceFileRepository {
   append(file: EvidenceFile): void;
 }
 
+export type StoredOriginal = Pick<EvidenceFile, 'sha256' | 'sizeBytes'>;
 export interface IEvidenceFileStore {
-  put(bytes: Uint8Array): Promise<{ sha256: string; sizeBytes: number }>;
+  /** Record custody synchronously in the transaction that stores and verifies the original. */
+  put<T extends StoredOriginal>(bytes: Uint8Array, record: (original: StoredOriginal) => T): Promise<T>;
   readVerified(sha256: string, sizeBytes: number): Promise<Uint8Array>;
 }
 

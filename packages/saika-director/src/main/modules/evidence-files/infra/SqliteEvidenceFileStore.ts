@@ -7,7 +7,7 @@ import {
   verifyEvidenceFileContent,
 } from '@/main/infrastructure/database/EvidenceFileContents';
 
-import type { IEvidenceFileStore } from '../domain/EvidenceFile';
+import type { IEvidenceFileStore, StoredOriginal } from '../domain/EvidenceFile';
 
 /** Original bytes share the database snapshot and restore transaction with their custody records. */
 export class SqliteEvidenceFileStore implements IEvidenceFileStore {
@@ -16,17 +16,25 @@ export class SqliteEvidenceFileStore implements IEvidenceFileStore {
     private readonly maximumBytes = DEFAULT_EVIDENCE_FILE_LIMIT,
   ) {}
 
-  async put(bytes: Uint8Array): Promise<{ sha256: string; sizeBytes: number }> {
+  async put<T extends StoredOriginal>(bytes: Uint8Array, record: (original: StoredOriginal) => T): Promise<T> {
     if (bytes.byteLength > this.maximumBytes) throw new Error(`Evidence file exceeds ${this.maximumBytes} bytes`);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    this.database
-      .prepare('INSERT OR IGNORE INTO evidence_file_contents (sha256, content) VALUES (?, ?)')
-      .run(sha256, Buffer.from(bytes));
-    await this.readVerified(sha256, bytes.byteLength);
-    return { sha256, sizeBytes: bytes.byteLength };
+    return this.database
+      .transaction(() => {
+        this.database
+          .prepare('INSERT OR IGNORE INTO evidence_file_contents (sha256, content) VALUES (?, ?)')
+          .run(sha256, Buffer.from(bytes));
+        this.read(sha256, bytes.byteLength);
+        return record({ sha256, sizeBytes: bytes.byteLength });
+      })
+      .immediate();
   }
 
   async readVerified(sha256: string, sizeBytes: number): Promise<Uint8Array> {
+    return this.read(sha256, sizeBytes);
+  }
+
+  private read(sha256: string, sizeBytes: number): Uint8Array {
     if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Invalid evidence content key');
     if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0 || sizeBytes > this.maximumBytes) {
       throw new Error('Invalid evidence file size');
