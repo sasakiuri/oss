@@ -7,7 +7,7 @@ import type { ICompetitionShootOffControl } from '@/main/modules/competition-sho
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { isTerminalTimedTargetPhase, type ITimedTargetControl } from '@/main/modules/timed-target';
-import { timedTargetProgramDurationMilliseconds } from '@/main/modules/timed-target/domain/TimedTargetSchedule';
+import { timedTargetProgramTiming } from '@/main/modules/timed-target/domain/TimedTargetSchedule';
 
 import { invalidDirectorTransition, type WaitForDirectorStart } from './DirectorProgression';
 
@@ -64,14 +64,12 @@ export class DirectorShootOff {
       }
       const laneIndex = command.targetLaneIds.indexOf(this.deps.laneIdentity.laneId());
       if (laneIndex < 0) throw new Error(`Lane ${this.deps.laneIdentity.laneId()} has no shoot-off schedule`);
-      const programDurationMilliseconds = timedTargetProgramDurationMilliseconds(program);
+      const timing = timedTargetProgramTiming(program);
       const sequentialOffsetMilliseconds =
-        timedTarget.participantExecution === 'SEQUENTIAL'
-          ? laneIndex * (programDurationMilliseconds + program.minimumPauseAfterSeconds * 1_000)
-          : 0;
+        timedTarget.participantExecution === 'SEQUENTIAL' ? laneIndex * timing.nextLoadMs : 0;
       const loadAt = new Date(Date.parse(timerStartAt) + sequentialOffsetMilliseconds);
       timerStartAt = loadAt.toISOString();
-      timerDurationSeconds = Math.ceil(programDurationMilliseconds / 1_000);
+      timerDurationSeconds = Math.ceil(timing.durationMs / 1_000);
       const targetProfileId = competition.effectiveTargetProfileId;
       if (!targetProfileId) throw new Error('Timed target Final stage has no target scoring profile');
       assertSafetyStopCleared(this.deps.safetyStopControl, 'start-shoot-off');
