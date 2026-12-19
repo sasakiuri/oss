@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+/** Cancellation retains the normal failure code but disconnect owns its cleanup and notification. */
+export class MqttConnectCancelled extends Error {}
+
 export interface MqttConnectOptions {
   brokerUrl: string;
   clientId: string;
