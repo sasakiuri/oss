@@ -12,6 +12,13 @@ module.exports = {
       to: { pathNot: ['^src/(state|errorSummary)\\.ts$', '(^|/)node_modules/zod/'] },
     },
     {
+      name: 'preload-safe-ipc',
+      comment: 'Shared update procedures may import update state and the portable IPC contract definitions.',
+      severity: 'error',
+      from: { path: '^src/ipc\\.ts$' },
+      to: { pathNot: ['^src/state\\.ts$', '^\\.\\./saika-ipc/src/index\\.ts$'] },
+    },
+    {
       name: 'renderer-hook',
       comment:
         'The renderer export runs in renderers: it uses React and the update state only, never Electron, ' +

@@ -14,7 +14,7 @@ export default [
   vitest,
   { ...testingLibrary, files: ['tests/renderer/**/*.test.{ts,tsx}'] },
   {
-    files: ['src/renderer/**/*.{ts,tsx}'],
+    files: ['src/{renderer,shared}/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': restrictImports(rendererRestrictedImports, {
         patterns: [{ group: ['**/main/**'], message: 'Renderers reach the main process through IPC.' }],

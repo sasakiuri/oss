@@ -115,9 +115,9 @@ export default [
   // Shared code and preload use public module exports; the sandboxed preload cannot load Node.js or main-process
   // modules.
   {
-    files: ['src/shared/**/*.ts'],
+    files: ['src/shared/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': ['error', { paths: [ipcMainHelpers], patterns: [moduleBarrels] }],
+      'no-restricted-imports': restrictImports(rendererRestrictedImports, { patterns: [moduleBarrels] }),
     },
   },
   {

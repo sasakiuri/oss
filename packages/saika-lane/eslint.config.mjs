@@ -32,7 +32,7 @@ export default [
   },
   // Renderers and the sandboxed preload script cannot load Node.js or main-process modules.
   {
-    files: ['src/renderer/**/*.{ts,tsx}'],
+    files: ['src/{renderer,shared}/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': restrictImports(rendererRestrictedImports) },
   },
   { files: ['src/preload/**/*.ts'], rules: { 'no-restricted-imports': restrictImports(preloadRestrictedImports) } },
