@@ -17,6 +17,7 @@ import { activeAppointment, officialAppointments } from './procedure-mandates.mj
 /**
  * FreezeCaseRecord.
  * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand} c
  */
 export function freezeCaseRecord(store, c) {
   const { w, x, commandId, id, ctx, save } = c;
@@ -72,6 +73,7 @@ export function freezeCaseRecord(store, c) {
 /**
  * ConstitutePanel and ReplacePanelMember.
  * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand} c
  */
 export function panelCommand(store, c) {
   const { w, actor, x, op, id, ctx, save, get } = c;

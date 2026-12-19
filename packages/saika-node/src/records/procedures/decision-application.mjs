@@ -370,7 +370,10 @@ function manualOutcome(
   return save('application-receipts', cmd.commandId, 1, receipt);
 }
 
-/** @param {DeliberationStore} store */
+/**
+ * @param {DeliberationStore} store
+ * @param {string} w
+ */
 export function applyDecision(store, w, actor, cmd, bytes) {
   const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
   const { caseId, value: decision } = requireRecord(store, w, 'decisions', rid);

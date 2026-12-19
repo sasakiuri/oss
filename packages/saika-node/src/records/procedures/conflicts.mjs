@@ -12,6 +12,7 @@ import { activeAppointment, officialAppointments } from './procedure-mandates.mj
 /**
  * RecordConflictDeclaration and ResolveConflictDeclaration.
  * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand} c
  */
 export function conflictDeclaration(store, c) {
   const { w, actor, x, op, commandId, id, ctx, save, get } = c;
