@@ -89,6 +89,36 @@ function entry(
   };
 }
 
+describe('Qualification malfunction entry fields', () => {
+  const common = {
+    caseId: CASE_ID,
+    officialName: 'Judge',
+    officialRole: 'RTS_OFFICER' as const,
+    statement: 'Evidence checked',
+  };
+  it('distinguishes zero shots from no authorization', () => {
+    const authorization = { ...common, type: 'REMEDY_AUTHORIZED' as const, remedy: 'NO_FURTHER_ACTION' as const };
+    expect(QualificationMalfunctionEntry.create({ ...authorization, shotsToFire: 0 }).shotsToFire).toBe(0);
+    expect(() => QualificationMalfunctionEntry.create(authorization)).toThrow('requires a remedy and shots-to-fire');
+    expect(() => QualificationMalfunctionEntry.create({ ...common, type: 'NOTE', shotsToFire: 0 })).toThrow(
+      'Only a remedy authorization',
+    );
+  });
+  it.each(['EXECUTION_RECORDED', 'SCORE_SETTLED', 'SCORE_REOPENED'] as const)(
+    'rejects blank evidence after normalizing %s',
+    (type) => {
+      expect(() => QualificationMalfunctionEntry.create({ ...common, type, artifactId: '  ' })).toThrow(
+        type + ' requires an immutable artifact reference',
+      );
+    },
+  );
+  it('checks reopening authority before the evidence reference', () => {
+    expect(() =>
+      QualificationMalfunctionEntry.create({ ...common, type: 'SCORE_REOPENED', officialRole: 'CRO' }),
+    ).toThrow('Only RTS or Jury may reopen settled scoring');
+  });
+});
+
 describe('assertSignalPolicyContext', () => {
   const policy = {
     competitionTypeId: 'RFPM',
