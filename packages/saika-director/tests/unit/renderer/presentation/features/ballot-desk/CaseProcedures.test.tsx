@@ -2,43 +2,41 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { CaseProcedures } from '@/renderer/presentation/features/ballot-desk/CaseProcedures';
-import type { BallotSession } from '@/shared/ipc/contracts/ballotDesk.contract';
-
-const service = vi.hoisted(() => ({ cases: vi.fn(), procedure: vi.fn(), recordProcedure: vi.fn() }));
-vi.mock('@/renderer/services', () => ({ ballotDeskService: service }));
+import { ballotDeskService } from '@/renderer/services';
+import { procedureView, type ProcedureView } from '@/shared/ipc/contracts/caseProcedure.schema';
+import { ok, fail } from '../../../../../helpers/renderer/serviceResponses';
+import { receipt } from '../receipt-desk/fixtures';
+import { connectResponse, context } from './fixtures';
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const service = vi.mocked(ballotDeskService);
 const { downloadFile } = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock('@/renderer/presentation/features/shared/common/downloadFile', () => ({ downloadFile }));
-const context = {
-  origin: 'https://desk.test',
-  profileId: 'office-profile',
-  principalId: 'account',
-  personId: 'official',
-  meetId: 'meet',
-  workspaceId: 'workspace',
-};
-const session = {
-  context,
-  mode: 'ACTIVE',
-  expiresAt: new Date(Date.now() + 90000).toISOString(),
-} as BallotSession;
-const wrap = <T,>(data: T) => ({ success: true, data });
+const connected = connectResponse();
+if (!connected.success) throw new Error(connected.error.message);
+const session = connected.data;
 beforeEach(() => {
   vi.resetAllMocks();
 });
 
 it('lists each assigned case once when the next page repeats one', async () => {
+  const first = crypto.randomUUID(),
+    second = crypto.randomUUID(),
+    third = crypto.randomUUID(),
+    cursor = crypto.randomUUID();
   service.cases
-    .mockResolvedValueOnce(wrap({ items: ['case-1', 'case-2'], next: 'cursor' }))
-    .mockResolvedValueOnce(wrap({ items: ['case-2', 'case-3'], next: null }));
+    .mockResolvedValueOnce(ok({ items: [first, second], next: cursor }))
+    .mockResolvedValueOnce(ok({ items: [second, third], next: null }));
   render(<CaseProcedures session={session} />);
   fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
   fireEvent.click(await screen.findByRole('button', { name: 'More cases' }));
-  await screen.findByRole('button', { name: 'case-3' });
-  expect(service.cases).toHaveBeenLastCalledWith({ context, after: 'cursor' });
-  expect(screen.getAllByRole('button', { name: /^case-\d$/ }).map((button) => button.textContent)).toEqual([
-    'case-1',
-    'case-2',
-    'case-3',
+  await screen.findByRole('button', { name: third });
+  expect(service.cases).toHaveBeenLastCalledWith({ context, after: cursor });
+  expect(screen.getAllByRole('button', { name: /^[0-9a-f-]{36}$/ }).map((button) => button.textContent)).toEqual([
+    first,
+    second,
+    third,
   ]);
   expect(screen.queryByRole('button', { name: 'More cases' })).toBeNull();
 });
@@ -46,20 +44,20 @@ it('lists each assigned case once when the next page repeats one', async () => {
 const id = () => crypto.randomUUID();
 const digest = (hex: string) => 'sha256:' + hex.repeat(64);
 const policyPin = { manifestDigest: digest('1'), policyRevision: '3' };
-function procedure(deskActions: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
-  return {
+function procedure(
+  deskActions: Partial<ProcedureView['deskActions']> = {},
+  extra: Partial<ProcedureView> = {},
+): ProcedureView {
+  return procedureView.parse({
+    ...receipt(),
     caseId: id(),
     receiptNumber: id(),
     caseKind: 'GENERAL_PROTEST',
-    lifecycle: 'RECEIVED',
+    lifecycle: 'OPEN',
     caseRevision: '2',
     decisionHeadId: null,
     facts: 'A filing',
-    evidenceRefs: [],
-    received: { evidenceRefs: [] },
-    reportedTime: null,
-    incidentTime: null,
-    scope: { meetId: id(), coverage: 'MEET', eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
+    scope: { meetId: context.meetId, coverage: 'MEET', eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
     deskActions: {
       routePolicyIds: [],
       canLink: false,
@@ -70,11 +68,11 @@ function procedure(deskActions: Record<string, unknown> = {}, extra: Record<stri
       ...deskActions,
     },
     ...extra,
-  };
+  } satisfies ProcedureView);
 }
 async function openCase(record: ReturnType<typeof procedure>) {
-  service.cases.mockResolvedValueOnce(wrap({ items: [record.caseId], next: null }));
-  service.procedure.mockResolvedValueOnce(wrap(record));
+  service.cases.mockResolvedValueOnce(ok({ items: [record.caseId], next: null }));
+  service.procedure.mockResolvedValueOnce(ok(record));
   render(<CaseProcedures session={session} />);
   fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
   fireEvent.click(await screen.findByRole('button', { name: record.caseId }));
@@ -91,8 +89,8 @@ const readBlob = (blob: Blob) =>
 it('records an external referral with its evidence and reloads the case', async () => {
   const record = procedure({ referralAuthorities: ['Panel B', 'Panel C'] });
   await openCase(record);
-  service.recordProcedure.mockResolvedValue(wrap(record.caseId));
-  service.procedure.mockResolvedValueOnce(wrap({ ...record, caseRevision: '3' }));
+  service.recordProcedure.mockResolvedValue(ok(record.caseId));
+  service.procedure.mockResolvedValueOnce(ok({ ...record, caseRevision: '3' }));
   fireEvent.click(screen.getByRole('button', { name: 'Record external referral' }));
   enter('Receiving authority', 'Panel C');
   enter('Referral evidence (kind and digest per line)', 'DOCUMENT ' + digest('a') + '\n\n NOTICE_PROOF ' + digest('b'));
@@ -118,7 +116,7 @@ it('records an external referral with its evidence and reloads the case', async 
           affectedScope: record.scope,
           reason: 'Outside the jury remit',
           evidenceRefs: [
-            { kind: 'DOCUMENT', digest: digest('a') },
+            { kind: 'DOCUMENT' as const, digest: digest('a') },
             { kind: 'NOTICE_PROOF', digest: digest('b') },
           ],
         },
@@ -164,8 +162,8 @@ it('routes a case for a hearing with the admissibility finding of the selected p
     hearingPolicies: [{ policyId, method: 'PANEL', authorityRoles: ['Jury'], policyPin }],
   });
   await openCase(record);
-  service.recordProcedure.mockResolvedValue(wrap(record.caseId));
-  service.procedure.mockResolvedValueOnce(wrap(record));
+  service.recordProcedure.mockResolvedValue(ok(record.caseId));
+  service.procedure.mockResolvedValueOnce(ok(record));
   fireEvent.click(screen.getByRole('button', { name: 'Route case for hearing' }));
   expect(screen.getByRole('option', { name: 'Jury · ' + policyId })).toHaveValue(policyId);
   enter('Admissibility finding', 'ADMISSIBLE');
@@ -202,8 +200,8 @@ it('closes a referred case with a handover to the receiving authority', async ()
   const person = id();
   const record = procedure({ canCloseHandover: true, canCloseAfterReferral: true }, { referral });
   await openCase(record);
-  service.recordProcedure.mockResolvedValue(wrap(record.caseId));
-  service.procedure.mockResolvedValueOnce(wrap(record));
+  service.recordProcedure.mockResolvedValue(ok(record.caseId));
+  service.procedure.mockResolvedValueOnce(ok(record));
   fireEvent.click(screen.getByRole('button', { name: 'Close with handover' }));
   enter('Closure', 'REFERRED');
   enter("Receiving person's ID", person);
@@ -247,13 +245,13 @@ it('saves the referral copy only while the shown referral is current', async () 
     referredByPersonId: id(),
     referredAt: '2026-12-01T10:00:00Z',
     caseRevision: '1',
-    evidenceRefs: [{ kind: 'DOCUMENT', digest: digest('a') }],
+    evidenceRefs: [{ kind: 'DOCUMENT' as const, digest: digest('a') }],
   };
   const record = procedure({}, { referral });
   await openCase(record);
   service.procedure
-    .mockResolvedValueOnce(wrap(record))
-    .mockResolvedValueOnce(wrap({ ...record, caseRevision: '3', referral: { ...referral, referralId: id() } }));
+    .mockResolvedValueOnce(ok(record))
+    .mockResolvedValueOnce(ok({ ...record, caseRevision: '3', referral: { ...referral, referralId: id() } }));
   fireEvent.click(screen.getByRole('button', { name: 'Save referral for Panel B' }));
   await waitFor(() => expect(downloadFile).toHaveBeenCalledTimes(1));
   const [name, blob] = downloadFile.mock.calls[0] as [string, Blob];
@@ -284,6 +282,8 @@ it('forgets the case when a decision notice cannot be opened', async () => {
       appealReview: {
         decisionId: id(),
         decisionRevision: '1',
+        issuedManifestDigest: digest('f'),
+        appealPolicyId: id(),
         admissibilityAuthorityPolicyId: id(),
         ordinaryAppealAllowed: true,
         finalityRuleRefs: [],
@@ -298,7 +298,7 @@ it('forgets the case when a decision notice cannot be opened', async () => {
     { caseKind: 'APPEAL' },
   );
   await openCase(record);
-  service.procedure.mockResolvedValueOnce({ success: false, error: { message: 'Notice unavailable' } });
+  service.procedure.mockResolvedValueOnce(fail('Notice unavailable'));
   enter('Notice evidence', noticeId);
   expect(await screen.findByText('Notice unavailable')).toBeVisible();
   expect(service.procedure).toHaveBeenLastCalledWith({ context, caseId: record.caseId, noticeId });
@@ -308,7 +308,7 @@ it('forgets the case when a decision notice cannot be opened', async () => {
 it('forgets the shown case when the official refreshes the assigned cases', async () => {
   const record = procedure({ canLink: true });
   await openCase(record);
-  service.cases.mockResolvedValueOnce(wrap({ items: [record.caseId], next: null }));
+  service.cases.mockResolvedValueOnce(ok({ items: [record.caseId], next: null }));
   fireEvent.click(screen.getByRole('button', { name: 'Refresh assigned cases' }));
   await waitFor(() => expect(service.cases).toHaveBeenCalledTimes(2));
   expect(service.cases).toHaveBeenLastCalledWith({ context, after: null });
