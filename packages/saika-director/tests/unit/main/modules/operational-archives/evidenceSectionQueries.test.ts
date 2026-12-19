@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 
 import {
+  competitionSources,
   evidenceSectionQueries,
   tablesOutsideEvidence,
 } from '@/main/modules/operational-archives/infra/evidenceSectionQueries';
@@ -33,11 +34,12 @@ describe('evidence section catalog', () => {
     interface SourceColumn {
       tableName: string;
       columnName: string;
+      required: number;
     }
     const sources = db
       .prepare<[], SourceColumn>(
         `
-      SELECT t.name AS tableName, c.name AS columnName
+      SELECT t.name AS tableName, c.name AS columnName, c."notnull" AS required
       FROM sqlite_schema AS t JOIN pragma_table_info(t.name) AS c
       WHERE t.type = 'table' AND c.name IN ('competition_id','source_competition_id')
         AND EXISTS (SELECT 1 FROM pragma_table_info(t.name) WHERE name = 'event_id')
@@ -45,6 +47,20 @@ describe('evidence section catalog', () => {
     `,
       )
       .all();
+    // Event records in these tables do not currently select additional competition records.
+    const excluded = [
+      { table: 'final_control_decisions', column: 'competition_id', nullable: false },
+      { table: 'final_results', column: 'source_competition_id', nullable: true },
+      { table: 'mixed_team_final_decisions', column: 'competition_id', nullable: false },
+      { table: 'qualification_source_assignments', column: 'competition_id', nullable: false },
+    ];
+    expect([...competitionSources, ...excluded].sort((a, b) => a.table.localeCompare(b.table))).toEqual(
+      sources.map(({ tableName, columnName, required }) => ({
+        table: tableName,
+        column: columnName,
+        nullable: required === 0,
+      })),
+    );
     // Give each table its own competition so another source cannot hide a missing link.
     const links = sources.map(
       ({ tableName, columnName }) => `
