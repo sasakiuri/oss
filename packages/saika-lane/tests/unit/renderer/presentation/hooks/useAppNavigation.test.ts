@@ -9,6 +9,7 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { CompetitionStateDto, StartupStateDto } from '@/shared/ipc/contracts';
 
 import { createMockElectronAPI, emit } from '../../../../helpers/mockElectronAPI';
+import { rendererCompetition } from '../../../../helpers/rendererCompetition';
 
 const ready: StartupStateDto = {
   status: 'READY',
@@ -20,28 +21,22 @@ const ready: StartupStateDto = {
 };
 let api: ReturnType<typeof createMockElectronAPI>;
 const data = <T>(value: T) => ({ success: true as const, data: value });
-const competition = {
+const interruption = {
+  status: 'PAUSED',
+  interruptionId: 'hold',
+  remainingSeconds: 4000,
+  unlimitedSightingShots: false,
+  restartHold: true,
+} satisfies NonNullable<CompetitionStateDto['interruption']>;
+const competition = rendererCompetition({
   id: 'saved',
   sessionId: 'session',
   phase: 'SERIES_COMPLETE',
-  currentStageIndex: 1,
-  currentSeriesIndex: 0,
-  currentStageName: 'Match',
-  scored: true,
   seriesShotCount: 10,
-  shotsPerSeries: 10,
   acc: 'RING',
-  athleteTargetControl: null,
-  effectiveMode: 'MATCH',
-  interruption: {
-    status: 'PAUSED',
-    interruptionId: 'hold',
-    remainingSeconds: 4000,
-    unlimitedSightingShots: false,
-    restartHold: true,
-  },
+  interruption,
   timer: { remainingSeconds: 4000, totalSeconds: 4500, formattedRemaining: '66:40', isExpired: false },
-} satisfies CompetitionStateDto;
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -89,7 +84,7 @@ it("restores the session mode main records the next shot in, also during an offi
       ...competition,
       phase: 'ACTIVE',
       effectiveMode: 'SIGHTING',
-      interruption: { ...competition.interruption, status: 'RESUME_PENDING', unlimitedSightingShots: true },
+      interruption: { ...interruption, status: 'RESUME_PENDING', unlimitedSightingShots: true },
     }),
   );
   renderHook(() => useAppNavigation());
