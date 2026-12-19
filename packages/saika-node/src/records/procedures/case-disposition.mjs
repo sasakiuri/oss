@@ -3,11 +3,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { requireValue, validateRecord } from '../../wire.mjs';
-import { isApplied, isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
+import { decisionClosures, isApplied, isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 import { decisionEffect } from './decision-effects.mjs';
-import { decisionClosures } from './procedure-case.mjs';
 
 export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cut, decisionFrom) {
   const effects = proposal.effects.filter((effect) => effect.payload.acceptedWithdrawal);

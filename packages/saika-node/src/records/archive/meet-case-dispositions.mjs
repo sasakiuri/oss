@@ -9,6 +9,7 @@ import { containsScope } from '../../procedure-validation.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { CaseEntries } from '../cases/case-entries.mjs';
 import { meetReceipts } from '../cases/case-receipts.mjs';
+import { hasDecisionClosure } from '../cases/procedure-records.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 export function meetCaseDispositions(db, workspaceId, meetId, ids) {
@@ -39,8 +40,7 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
   for (const { record } of meetReceipts(db, workspaceId, meetId)) {
     const caseRecord = entries.project(workspaceId, JSON.parse(record));
     const { caseId, caseRevision, caseDigest, closureRecord, lifecycle } = caseRecord;
-    if (lifecycle === 'CLOSED' && ['RESOLVED', 'INADMISSIBLE', 'WITHDRAWAL_ACCEPTED'].includes(closureRecord?.closure))
-      continue;
+    if (hasDecisionClosure(caseRecord)) continue;
     const source = external.get(caseId);
     const registered = lifecycle === 'CLOSED' && closureRecord?.handover;
     if (registered) {

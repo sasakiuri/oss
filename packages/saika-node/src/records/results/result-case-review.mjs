@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest, scopesOverlap } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
 import { meetReceipts } from '../cases/case-receipts.mjs';
+import { hasDecisionClosure } from '../cases/procedure-records.mjs';
 import { applicationConfirmed } from '../procedures/case-disposition.mjs';
-import { hasDecisionClosure } from '../procedures/procedure-case.mjs';
 
 export function reviewCases({ db, entries, venueResults }, workspace, scope, pendingProtests) {
   const hash = createHash('sha256');
