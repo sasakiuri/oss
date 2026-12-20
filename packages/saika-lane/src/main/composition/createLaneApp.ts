@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { BrowserWindow, Menu, powerMonitor } from 'electron';
+import { app, BrowserWindow, Menu, powerMonitor } from 'electron';
 
 import { focusStartupWindow } from '@/main/focusStartupWindow';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc';
@@ -20,11 +20,19 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   logger.info('Application initializing...', 'main');
   logger.debug(`VITE_DEV_SERVER_URL: ${process.env.VITE_DEV_SERVER_URL}`, 'main');
   const { registry } = createLaneServices(mainWindow, paths);
-  const { eventBus, ipcRouter, startup, timedTargetControl, settingsStore, usbManager, commandBus } = registry;
+  const {
+    database,
+    eventBus,
+    ipcRouter,
+    startup,
+    timedTargetControl,
+    timerService,
+    settingsStore,
+    usbManager,
+    commandBus,
+  } = registry;
   const unbindCompetitionEvents = bindCompetitionEvents(eventBus, timedTargetControl);
   const modules = new ModuleLoader().load(laneModules, registry);
-  // Modules release what they started before the application's own teardown below.
-  mainWindow.once('closed', () => modules.dispose());
   let rendererLoaded!: () => void;
   const rendererReady = new Promise<void>((resolve) => {
     rendererLoaded = resolve;
@@ -58,12 +66,18 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   const eventForwarder = new ContractEventForwarder(eventBus, mainWindow, modules.eventForwarding);
   eventForwarder.start();
   mainWindow.once('closed', () => {
+    // Modules release what they started before the application's own teardown below.
+    modules.dispose();
     clearInterval(clockCheck);
     powerMonitor.off('suspend', suspend);
     powerMonitor.off('resume', resume);
     unbindCompetitionEvents();
     eventForwarder.stop();
     timedTargetControl.dispose();
+    timerService.dispose();
+  });
+  app.once('will-quit', () => {
+    if (database.open) database.close();
   });
 
   // Run renderer-load initialization from a single did-finish-load hook.

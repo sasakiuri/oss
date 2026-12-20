@@ -31,6 +31,7 @@ vi.mock('@/main/modules/vista/infra/LaneVistaSource', () => ({
 
     refresh = refresh;
     handle = handle;
+    dispose = vi.fn();
     getError = () => null;
   },
 }));

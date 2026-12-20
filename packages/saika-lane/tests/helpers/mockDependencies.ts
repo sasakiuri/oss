@@ -278,6 +278,7 @@ export function createMockTimerService(): ICompetitionTimer {
     startAt: vi.fn().mockResolvedValue(undefined),
     isStageTimerRunning: vi.fn().mockReturnValue(false),
     stop: vi.fn(),
+    dispose: vi.fn(),
     pause: vi.fn(),
     resumeAt: vi.fn().mockResolvedValue(undefined),
     expire: vi.fn().mockResolvedValue(undefined),

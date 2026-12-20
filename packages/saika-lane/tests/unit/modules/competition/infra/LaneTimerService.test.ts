@@ -888,6 +888,19 @@ describe('LaneTimerService', () => {
           error: expect.stringContaining('DB error'),
         });
       });
+
+      it('stops the countdown interval on dispose without deleting the saved recovery clock', () => {
+        const storage = createMockStorage();
+        const disposableTimer = new LaneTimerService(mockCompetitionRepo, mockEventBus, storage);
+        disposableTimer.start('comp-1', 300, 600);
+        expect(vi.getTimerCount()).toBe(1);
+        expect(storage.get('competitionClock')).toBeDefined();
+
+        disposableTimer.dispose();
+
+        expect(vi.getTimerCount()).toBe(0);
+        expect(storage.get('competitionClock')).toBeDefined();
+      });
     });
   });
 });
