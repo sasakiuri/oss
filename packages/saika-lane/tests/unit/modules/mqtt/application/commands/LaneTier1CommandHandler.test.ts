@@ -32,7 +32,6 @@ import type { LaneSafetyStatePublisher } from '@/main/modules/mqtt/application/L
 import type { RetainPublisher } from '@/main/modules/mqtt/application/RetainPublisher';
 import type { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHandler';
 import { CommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { LaneSafetyStopState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -81,7 +80,7 @@ function buildCommand(overrides: Record<string, unknown> = {}): Record<string, u
 }
 
 describe('LaneTier1CommandHandler', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let guard: CommandIdempotencyGuard;
   let broadcastHandler: BroadcastCommandHandler;
   let perLaneHandler: PerLaneCommandHandler;
@@ -98,7 +97,6 @@ describe('LaneTier1CommandHandler', () => {
   let onChange: ReturnType<typeof vi.fn<(event: unknown) => void>>;
   let startupReady: boolean;
   let handler: LaneTier1CommandHandler;
-  let messageHandler: (topic: string, payload: Buffer) => void;
 
   beforeEach(() => {
     startupReady = true;
@@ -178,21 +176,12 @@ describe('LaneTier1CommandHandler', () => {
       competitionShootOffControl: shootOffControl,
       timedTargetControl,
     });
-
-    (mqttClient.onMessage as ReturnType<typeof vi.fn>).mockImplementation(
-      (h: (topic: string, payload: Buffer) => void) => {
-        messageHandler = h;
-        return () => {
-          /* unsubscribe */
-        };
-      },
-    );
   });
 
   async function sendMessage(action: string, payload: Record<string, unknown>): Promise<void> {
     await handler.subscribe();
     const topic = `saika/lane/${LANE_ID}/command/${action}`;
-    messageHandler(topic, Buffer.from(JSON.stringify(payload)));
+    mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(payload)));
     await flushPromises();
   }
 
@@ -486,7 +475,7 @@ describe('LaneTier1CommandHandler', () => {
         commandId: 'd4444444-4444-4444-a444-444444444444',
         competitionId: COMPETITION_ID,
       });
-      messageHandler(topic, Buffer.from(JSON.stringify(retry)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(retry)));
       await flushPromises();
 
       const acknowledgements = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls.filter((call: unknown[]) =>
@@ -511,7 +500,7 @@ describe('LaneTier1CommandHandler', () => {
         commandId: 'd4444444-4444-4444-a444-444444444444',
         competitionId: 'f6666666-6666-4666-a666-666666666666',
       });
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd2)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd2)));
       await flushPromises();
 
       const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
@@ -547,7 +536,7 @@ describe('LaneTier1CommandHandler', () => {
         commandId: 'd4444444-4444-4444-a444-444444444444',
         competitionId: COMPETITION_ID,
       });
-      messageHandler(topic, Buffer.from(JSON.stringify(leaveCmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(leaveCmd)));
       await flushPromises();
 
       expect(broadcastHandler.unsubscribeFromCompetition).toHaveBeenCalled();
@@ -601,7 +590,7 @@ describe('LaneTier1CommandHandler', () => {
         commandId: 'd4444444-4444-4444-a444-444444444444',
         competitionId: COMPETITION_ID,
       });
-      messageHandler(leaveTopic, Buffer.from(JSON.stringify(leaveCmd)));
+      mqttClient.emitMessage(leaveTopic, Buffer.from(JSON.stringify(leaveCmd)));
       await flushPromises();
       expect(handler.competitionId).toBeNull();
 
@@ -612,7 +601,7 @@ describe('LaneTier1CommandHandler', () => {
         commandId: 'e5555555-5555-4555-a555-555555555555',
         competitionId: COMPETITION_ID,
       });
-      messageHandler(joinTopic, Buffer.from(JSON.stringify(joinCmd)));
+      mqttClient.emitMessage(joinTopic, Buffer.from(JSON.stringify(joinCmd)));
       await flushPromises();
 
       expect(handler.competitionId).toBe(COMPETITION_ID);
@@ -635,7 +624,7 @@ describe('LaneTier1CommandHandler', () => {
   });
   it('does not emit another change for a duplicate join with a new command ID', async () => {
     await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
-    messageHandler(
+    mqttClient.emitMessage(
       `saika/lane/${LANE_ID}/command/join-competition`,
       Buffer.from(
         JSON.stringify(
@@ -676,7 +665,7 @@ describe('LaneTier1CommandHandler', () => {
     if (step === 'retain')
       vi.mocked(retainPublisher.clearCompetitionTopics).mockRejectedValueOnce(new Error('cleanup failed'));
     else vi.mocked(perLaneHandler.unsubscribeFromCompetition).mockRejectedValueOnce(new Error('cleanup failed'));
-    messageHandler(
+    mqttClient.emitMessage(
       `saika/lane/${LANE_ID}/command/leave-competition`,
       Buffer.from(
         JSON.stringify(
@@ -711,7 +700,7 @@ describe('LaneTier1CommandHandler', () => {
           finishUnsubscribe = resolve;
         }),
     );
-    messageHandler(
+    mqttClient.emitMessage(
       `saika/lane/${LANE_ID}/command/leave-competition`,
       Buffer.from(
         JSON.stringify(

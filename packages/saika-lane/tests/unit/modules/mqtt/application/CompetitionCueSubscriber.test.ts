@@ -6,8 +6,9 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 }));
 
 import { CompetitionCueSubscriber } from '@/main/modules/mqtt/application/CompetitionCueSubscriber';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const LANE_ID = '22222222-2222-4222-8222-222222222222';
@@ -34,28 +35,13 @@ function cue(targetLaneIds?: string[]) {
 }
 
 describe('CompetitionCueSubscriber', () => {
-  let mqttClient: IMqttClientService;
-  let messageHandler: (topic: string, payload: Buffer) => void;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let eventBus: TypedEventBus;
   let changed: Mock;
 
   beforeEach(() => {
-    mqttClient = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-      publish: vi.fn(),
-      subscribe: vi.fn().mockResolvedValue(undefined),
-      unsubscribe: vi.fn().mockResolvedValue(undefined),
-      setWill: vi.fn(),
-      clearWill: vi.fn(),
-      onMessage: vi.fn().mockImplementation((handler: typeof messageHandler) => {
-        messageHandler = handler;
-        return () => undefined;
-      }),
-      onConnect: vi.fn(),
-      onDisconnect: vi.fn(),
-      isConnected: vi.fn().mockReturnValue(true),
-    };
+    mqttClient = createMockMqttClient();
+
     eventBus = new TypedEventBus();
     changed = vi.fn();
     eventBus.on('CompetitionCueChanged', changed);
@@ -71,7 +57,7 @@ describe('CompetitionCueSubscriber', () => {
   it('emits a valid retained cue for this Lane', async () => {
     const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
-    messageHandler(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(cue())));
+    mqttClient.emitMessage(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(cue())));
 
     expect(changed).toHaveBeenLastCalledWith(
       expect.objectContaining({ aggregateId: COMPETITION_ID, cue: expect.objectContaining({ text: 'START' }) }),
@@ -81,7 +67,10 @@ describe('CompetitionCueSubscriber', () => {
   it('projects a targeted cue as cleared on an ineligible Lane', async () => {
     const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
-    messageHandler(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(cue([OTHER_LANE_ID]))));
+    mqttClient.emitMessage(
+      `saika/competition/${COMPETITION_ID}/cue`,
+      Buffer.from(JSON.stringify(cue([OTHER_LANE_ID]))),
+    );
 
     expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ cue: null }));
   });
@@ -90,9 +79,23 @@ describe('CompetitionCueSubscriber', () => {
     const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     const payload = { ...cue(), effect: { type: 'RUN_TIMED_TARGET', purpose: 'MATCH' } };
-    messageHandler(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(payload)));
+    mqttClient.emitMessage(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(payload)));
 
     expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ cue: payload }));
+  });
+
+  it('delivers a cue only once after resubscribing and ignores it after unsubscribe', async () => {
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
+    const topic = `saika/competition/${COMPETITION_ID}/cue`;
+    await subscriber.subscribe(COMPETITION_ID);
+    await subscriber.subscribe(COMPETITION_ID);
+    changed.mockClear();
+    mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cue())));
+    expect(changed).toHaveBeenCalledTimes(1);
+    await subscriber.unsubscribe();
+    changed.mockClear();
+    mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cue())));
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it('clears renderer state when the competition subscription ends', async () => {
