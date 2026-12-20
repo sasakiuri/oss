@@ -129,7 +129,7 @@ export const MqttSettingsTab: React.FC = () => {
         <button
           type="button"
           onClick={save}
-          disabled={isLoading}
+          disabled={isLoading || !laneId.trim()}
           className="rounded bg-zinc-700 px-4 py-2 text-sm font-medium text-zinc-100 transition-colors hover:bg-zinc-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Save Settings
