@@ -15,6 +15,7 @@ import type { ShotAcquisitionContext } from '@/main/modules/session/domain/ShotA
 import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { TimedTargetState } from '@/main/modules/timed-target';
 import type { CompetitionStateDto, LaneSafetyStateDto } from '@/shared/ipc/contracts';
+import { type LaneInterruptionStatus } from '@/shared/types/LaneInterruptionStatus';
 
 import type { DomainEvent } from './EventBus';
 
@@ -152,7 +153,7 @@ export interface CompetitionStateUnavailableEvent extends DomainEvent {
 export interface CompetitionInterruptionChangedEvent extends DomainEvent {
   readonly type: 'CompetitionInterruptionChanged';
   readonly interruptionId: string;
-  readonly status: 'PAUSED' | 'RESUME_PENDING' | 'SIGHTING' | 'RUNNING_MATCH';
+  readonly status: LaneInterruptionStatus;
   readonly remainingSeconds: number;
   readonly unlimitedSightingShots: boolean;
   remainingTimeVerified?: boolean;

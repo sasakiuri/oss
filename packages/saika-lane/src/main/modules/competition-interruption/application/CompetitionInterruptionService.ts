@@ -11,6 +11,7 @@ import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 
 import type {
   ICompetitionInterruptionControl,
@@ -81,7 +82,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     const current = this.requireMatching(input.competitionId, input.interruptionId);
     if (current.restartHold) throw new Error('Apply an official Lane pause before resuming the saved run');
     if (current.status === 'SIGHTING' || current.status === 'RUNNING_MATCH') return current;
-    if (current.status !== 'PAUSED' && current.status !== 'RESUME_PENDING') {
+    if (!isInterruptionStopped(current.status)) {
       throw new Error(`Cannot resume an interruption in status ${current.status}`);
     }
 
@@ -161,7 +162,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     clockContinuityLost = false,
   ): Promise<void> {
     const current = this.repository.findByCompetitionId(competition.id);
-    const openCase = current?.status === 'PAUSED' || current?.status === 'RESUME_PENDING';
+    const openCase = isInterruptionStopped(current?.status);
     const captured = current?.status === 'PAUSED' ? current.capturedRemainingSeconds : remainingSeconds;
     const record = LaneInterruptionRecord.create({
       competitionId: competition.id,
@@ -199,7 +200,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
   /** Re-emit the existing stop after timed recovery restoration, using its normal cancellation binding. */
   restoreTimedPause(competitionId: string): void {
     const current = this.repository.findByCompetitionId(competitionId);
-    if (!current || (current.status !== 'PAUSED' && current.status !== 'RESUME_PENDING')) return;
+    if (!current || !isInterruptionStopped(current.status)) return;
     const paused = LaneInterruptionRecord.create({
       ...current,
       status: 'PAUSED',

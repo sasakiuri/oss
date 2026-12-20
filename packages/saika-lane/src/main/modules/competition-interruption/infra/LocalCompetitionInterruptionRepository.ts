@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
+import { LANE_INTERRUPTION_STATUSES } from '@/shared/types/LaneInterruptionStatus';
 
 import type { ICompetitionInterruptionRepository } from '../domain/ICompetitionInterruptionRepository';
-import {
-  LANE_INTERRUPTION_STATUSES,
-  LaneInterruptionRecord,
-  type RestoredInterruption,
-} from '../domain/LaneInterruptionRecord';
+import { LaneInterruptionRecord, type RestoredInterruption } from '../domain/LaneInterruptionRecord';
 
 type StoredInterruptionRecord = Omit<RestoredInterruption, 'pausedAt' | 'capturedAt' | 'resumeAt' | 'updatedAt'> & {
   pausedAt: string;
