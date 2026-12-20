@@ -7,7 +7,7 @@ export const awardReviewInput = z.object({ championshipId: id, bookId: id, prese
 const result = z.object({
   eventId: id,
   scope: resultScopeSchema,
-  participantId: id,
+  participantId: z.string().min(1),
   resultId: id,
   subjectKind: z.enum(['INDIVIDUAL', 'MIXED_TEAM']),
   name: z.string(),
