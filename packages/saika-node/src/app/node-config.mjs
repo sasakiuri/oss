@@ -8,15 +8,37 @@ import { readVenueConfig } from '../venue-sync/wire.mjs';
 import { validateRecord } from '../wire.mjs';
 
 /**
- * A records office service configuration after readNodeConfig: identifiers checked and local paths resolved
- * against the configuration file. Sections not listed here are checked by the modules that use them.
+ * The ledger settings used by the service, the personal profile and direct store callers.
+ * Feature sections are opaque here unless the store reads them itself.
  * @typedef {{
  *   workspaceId: string,
  *   meetId: string,
- *   profileId: string,
+ *   database: string,
+ *   mode: string,
  *   nodeId?: string,
  *   ownerEpoch?: string,
+ *   profileId?: string,
+ *   grants?: string,
+ *   blobQuotaBytes?: number,
+ *   blobOwnerQuotaBytes?: number,
+ *   uploadLifetimeMs?: number,
+ *   archiveQuarantineLimits?: { perVenue: number, total: number },
+ *   recoverySourceIdentity?: { profileId?: unknown, publicKeySha256?: unknown },
+ *   scheduledRuns?: unknown,
+ *   venueResultRegisters?: unknown,
+ *   meetCloseout?: unknown,
+ *   venueSync?: unknown,
+ * }} StoreConfig
+ *
+ * @typedef {Pick<StoreConfig, 'workspaceId' | 'meetId'> & {
+ *   profileId: string,
  *   mode: 'ACTIVE' | 'RECOVERY' | 'REPLAY',
+ *   grants: string,
+ *   authorityApprovals?: string,
+ * }} HttpConfig
+ *
+ * A records office service configuration after its identifiers, local files and limits have been checked.
+ * @typedef {StoreConfig & HttpConfig & {
  *   host: string,
  *   port: number,
  *   blobQuotaBytes: number,
@@ -24,10 +46,10 @@ import { validateRecord } from '../wire.mjs';
  *   cert: string,
  *   key: string,
  *   ca: string,
- *   database: string,
- *   grants: string,
- *   authorityApprovals?: string,
- * } & Record<string, any>} NodeConfig
+ * }} NodeConfig
+ * @typedef {{ cert: Buffer, key: Buffer, ca: Buffer }} NodeTls
+ * @typedef {{ config: NodeConfig, tls: NodeTls }} ServiceStartup
+ * @typedef {{ config: { profile: 'solo' } & Record<string, unknown> }} PersonalStartup
  */
 
 function readConfiguration(filename) {
@@ -48,7 +70,7 @@ function readConfiguration(filename) {
  * Reads the service configuration, checks it and resolves its local files, and reads the TLS certificate, key
  * and CA. A personal profile (`profile: "solo"`) is returned as read; solo.mjs checks it.
  * @param {string} filename
- * @returns {{ config: NodeConfig, tls?: { cert: Buffer, key: Buffer, ca: Buffer } }}
+ * @returns {ServiceStartup | PersonalStartup}
  */
 export function readNodeConfig(filename) {
   const config = readConfiguration(filename);
@@ -84,7 +106,7 @@ export function readNodeConfig(filename) {
     if (typeof config[key] !== 'string' || !config[key]) throw new Error(`Missing ${key}.`);
     return resolve(base, config[key]);
   };
-  const tls = /** @type {{ cert: Buffer, key: Buffer, ca: Buffer }} */ ({});
+  const tls = /** @type {NodeTls} */ ({});
   for (const [field, label] of [
     ['cert', 'TLS certificate'],
     ['key', 'TLS private key'],

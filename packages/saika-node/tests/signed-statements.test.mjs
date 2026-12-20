@@ -84,6 +84,7 @@ test('an archived collection seal accepts only the canonical base64 text of its 
   const dir = testDirectory(t, 'collection-seal-signature');
   const sealer = generateKeyPairSync('ed25519');
   const config = {
+    mode: 'ACTIVE',
     database: join(dir, 'office.sqlite'),
     workspaceId: randomUUID(),
     meetId: randomUUID(),

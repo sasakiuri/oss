@@ -12,8 +12,9 @@ import { startVenueSync } from './venue-sync/service.mjs';
 import { problem } from './wire.mjs';
 
 export function startNode(filename) {
-  const { config, tls } = readNodeConfig(filename);
-  if (config.profile === 'solo') return startSolo(config, filename);
+  const startup = readNodeConfig(filename);
+  if (!('tls' in startup)) return startSolo(startup.config, filename);
+  const { config, tls } = startup;
   const store = new NodeStore(config);
   let server, exchange;
   try {

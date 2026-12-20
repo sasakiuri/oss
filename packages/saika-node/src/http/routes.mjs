@@ -25,7 +25,7 @@ import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.
  * @property {URL} url
  * @property {Record<string, string>} params The `{name}` segments of the matched path.
  * @property {Principal} principal
- * @property {any} config The service configuration.
+ * @property {import('../app/node-config.mjs').HttpConfig} config The service configuration.
  * @property {App} store
  * @property {{ workspaceId: string, principalId: string, bytes: Buffer }} [submitted] A command body, once read.
  *
@@ -33,7 +33,7 @@ import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.
  * @property {'GET' | 'POST' | 'PUT'} method
  * @property {string} path Below /api/v3.
  * @property {readonly string[]} [permissions]
- * @property {(config: any) => boolean} [when] A further condition on the service configuration.
+ * @property {(config: RouteContext['config']) => boolean} [when] A further condition on the service configuration.
  * @property {(ctx: RouteContext) => unknown} handle Writes the response.
  */
 
@@ -491,7 +491,7 @@ const compiled = routes.map((route) => ({ route, segments: route.path.split('/')
  * @param {string} method
  * @param {string[]} segments The path segments below /api/v3.
  * @param {Principal} principal
- * @param {any} config
+ * @param {RouteContext['config']} config
  * @returns {{ route: Route, params: Record<string, string> }}
  */
 export function matchRoute(method, segments, principal, config) {

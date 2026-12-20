@@ -96,6 +96,7 @@ test('owner bindings name distinct grant fields and refusal codes', () => {
 
 test('every operation marked implemented is reachable under the scoped records-service capabilities', (t) => {
   const config = {
+    mode: 'ACTIVE',
     database: join(testDirectory(t, 'roles'), 'registry.sqlite'),
     workspaceId: randomUUID(),
     meetId: randomUUID(),

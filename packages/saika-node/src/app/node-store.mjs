@@ -76,6 +76,7 @@ export class NodeStore {
   #localIdentityConflict;
   #authorityFence;
 
+  /** @param {import('./node-config.mjs').StoreConfig} config */
   constructor(config) {
     config = { ...config, database: localLedgerPath(config.database) };
     this.config = config;
@@ -97,11 +98,16 @@ export class NodeStore {
         if (local) this.#authorityFence = openVenueAuthorityFence(this.db, config, local);
       }
       if (config.mode === 'ACTIVE') this.published = new NativePublicationReader(config);
-      if (this.venue)
+      if (this.venue) {
+        // Only an active service with a resolved venue configuration constructs a venue store.
+        const venue = /** @type {ReturnType<typeof import('../venue-sync/wire.mjs').readVenueConfig>} */ (
+          config.venueSync
+        );
         this.#checkpoint = new CheckpointWorker(this.db, {
           database: config.database,
-          nodeId: config.venueSync.self.id,
+          nodeId: venue.self.id,
         });
+      }
       this.candidates.schedule();
     } catch (error) {
       this.close();
