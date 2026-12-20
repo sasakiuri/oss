@@ -16,7 +16,7 @@ export function toQualificationMalfunctionCaseDto(
     eventId: value.eventId,
     competitionTypeId: value.competitionTypeId,
     rulePackIdentity: value.rulePackIdentity,
-    policySnapshot: structuredClone(value.policySnapshot) as QualificationMalfunctionCaseDto['policySnapshot'],
+    policySnapshot: structuredClone(value.policySnapshot),
     participantId: value.participantId,
     participantNameSnapshot: value.participantNameSnapshot,
     startNumberSnapshot: value.startNumberSnapshot,
