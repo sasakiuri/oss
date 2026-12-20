@@ -11,7 +11,7 @@ export function useSessionEvents(): void {
     const revised = new Set<string>();
     const { getState } = useSessionStore;
     async function refresh(sessionId: string) {
-      const started = generation;
+      const started = ++generation;
       try {
         const history = await sessionService.getShotHistory({ sessionId });
         if (generation !== started) return;
@@ -25,7 +25,6 @@ export function useSessionEvents(): void {
     const on = window.electronAPI.on;
     const unsubscribe = [
       on.sessionStarted((event) => {
-        generation++;
         revised.clear();
         getState().startSession(event);
         void refresh(event.sessionId);
@@ -39,7 +38,6 @@ export function useSessionEvents(): void {
       on.shotHistoryRevised((event) => {
         if (event.sessionId !== getState().currentSessionId) return;
         // Older reads can still contain the annulled originals. Keep revisions until the read succeeds.
-        generation++;
         for (const id of event.shotIds) revised.add(id);
         void refresh(event.sessionId);
       }),
