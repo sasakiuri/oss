@@ -93,4 +93,30 @@ describe('useAsyncAction', () => {
     });
     expect(result.current.error).toBe('The desk is unavailable.');
   });
+
+  it('stays busy while another non-exclusive action is still running', async () => {
+    const { result } = renderHook(() => useAsyncAction());
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+
+    act(() => {
+      first = result.current.run(() => new Promise<void>((resolve) => (finishFirst = resolve)));
+      second = result.current.run(() => new Promise<void>((resolve) => (finishSecond = resolve)));
+    });
+    expect(result.current.busy).toBe(true);
+
+    await act(async () => {
+      finishFirst();
+      await expect(first).resolves.toBe(true);
+    });
+    expect(result.current.busy).toBe(true);
+
+    await act(async () => {
+      finishSecond();
+      await expect(second).resolves.toBe(true);
+    });
+    expect(result.current.busy).toBe(false);
+  });
 });
