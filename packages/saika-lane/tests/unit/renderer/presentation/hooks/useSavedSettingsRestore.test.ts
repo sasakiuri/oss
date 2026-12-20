@@ -1,34 +1,30 @@
 // SPDX-License-Identifier: MIT
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { useSavedSettingsRestore } from '@/renderer/presentation/hooks/useSavedSettingsRestore';
 import { useLogStore } from '@/renderer/presentation/stores/logStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import { settingsService } from '@/renderer/services/settingsService';
+import type { UserPreferencesDto } from '@/shared/ipc/contracts';
 
-vi.mock('@/renderer/services/settingsService', () => ({
-  settingsService: {
-    getUserPreferences: vi.fn(),
-  },
-}));
-
-const mockGetUserPreferences = settingsService.getUserPreferences as ReturnType<typeof vi.fn>;
+import { installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
 
 describe('useSavedSettingsRestore', () => {
+  let api: MockedElectronAPI;
+
   beforeEach(() => {
-    vi.clearAllMocks();
+    api = installMockElectronAPI();
     useSessionStore.getState().resetSession();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   function pendingRead() {
-    let resolve!: (prefs: { laneNumber: number; audioVolume: number; competitionTypeId?: string }) => void;
+    let resolve!: (prefs: UserPreferencesDto) => void;
     let reject!: (reason: Error) => void;
-    mockGetUserPreferences.mockReturnValueOnce(
+    api.settings.getUserPreferences.mockReturnValueOnce(
       new Promise((ok, fail) => {
-        resolve = ok;
+        resolve = (data) => ok({ success: true, data });
         reject = fail;
       }),
     );
@@ -40,7 +36,10 @@ describe('useSavedSettingsRestore', () => {
     const old = pendingRead();
     const { unmount } = renderHook(() => useSavedSettingsRestore());
     unmount();
-    mockGetUserPreferences.mockResolvedValueOnce({ laneNumber: 3, audioVolume: 75 });
+    api.settings.getUserPreferences.mockResolvedValueOnce({
+      success: true,
+      data: { laneNumber: 3, audioVolume: 75 },
+    });
     renderHook(() => useSavedSettingsRestore());
     await waitFor(() => expect(usePreferencesStore.getState().laneNumber).toBe(3));
     await act(async () => {
@@ -62,21 +61,23 @@ describe('useSavedSettingsRestore', () => {
 
   it('does not overwrite the hydrated discipline with a saved preference', async () => {
     useSessionStore.setState({ discipline: 'BEAM_RIFLE_10M' });
-    mockGetUserPreferences.mockResolvedValue({
-      discipline: 'AIR_RIFLE_10M',
+    api.settings.getUserPreferences.mockResolvedValue({
+      success: true,
+      data: { discipline: 'AIR_RIFLE_10M' },
     });
 
     renderHook(() => useSavedSettingsRestore());
 
     await waitFor(() => {
-      expect(mockGetUserPreferences).toHaveBeenCalled();
+      expect(api.settings.getUserPreferences).toHaveBeenCalled();
       expect(useSessionStore.getState().discipline).toBe('BEAM_RIFLE_10M');
     });
   });
 
   it('applies saved laneNumber to sessionStore', async () => {
-    mockGetUserPreferences.mockResolvedValue({
-      laneNumber: 3,
+    api.settings.getUserPreferences.mockResolvedValue({
+      success: true,
+      data: { laneNumber: 3 },
     });
 
     renderHook(() => useSavedSettingsRestore());
@@ -87,7 +88,7 @@ describe('useSavedSettingsRestore', () => {
   });
 
   it('does not crash when getUserPreferences fails', async () => {
-    mockGetUserPreferences.mockRejectedValue(new Error('storage failure'));
+    api.settings.getUserPreferences.mockRejectedValue(new Error('storage failure'));
     useLogStore.getState().clearEntries();
 
     renderHook(() => useSavedSettingsRestore());
@@ -103,8 +104,9 @@ describe('useSavedSettingsRestore', () => {
   });
 
   it('applies saved audioVolume to sessionStore', async () => {
-    mockGetUserPreferences.mockResolvedValue({
-      audioVolume: 75,
+    api.settings.getUserPreferences.mockResolvedValue({
+      success: true,
+      data: { audioVolume: 75 },
     });
 
     renderHook(() => useSavedSettingsRestore());
@@ -116,12 +118,12 @@ describe('useSavedSettingsRestore', () => {
 
   it('does not change sessionStore when discipline is undefined', async () => {
     const initialDiscipline = useSessionStore.getState().discipline;
-    mockGetUserPreferences.mockResolvedValue({});
+    api.settings.getUserPreferences.mockResolvedValue({ success: true, data: {} });
 
     renderHook(() => useSavedSettingsRestore());
 
     await waitFor(() => {
-      expect(mockGetUserPreferences).toHaveBeenCalled();
+      expect(api.settings.getUserPreferences).toHaveBeenCalled();
     });
 
     expect(useSessionStore.getState().discipline).toBe(initialDiscipline);

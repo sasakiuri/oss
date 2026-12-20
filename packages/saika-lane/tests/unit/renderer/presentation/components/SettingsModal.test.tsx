@@ -5,71 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import { settingsService } from '@/renderer/services/settingsService';
-import { updateService } from '@/renderer/services/updateService';
-import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
 
-/** An idle update state with an update check available; `overrides` replaces single fields. */
-const { updateState } = vi.hoisted(() => ({
-  updateState: (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto => ({
-    status: 'idle',
-    currentVersion: '0.2.1',
-    targetVersion: null,
-    releaseName: null,
-    releaseDate: null,
-    releaseNotes: null,
-    downloadPercent: null,
-    transferredBytes: null,
-    totalBytes: null,
-    bytesPerSecond: null,
-    lastCheckedAt: null,
-    errorMessage: null,
-    canCheckForUpdates: true,
-    canInstallUpdate: false,
-    ...overrides,
-  }),
-}));
-
-// Mock settingsService
-vi.mock('@/renderer/services/settingsService', () => ({
-  settingsService: {
-    saveUserPreferences: vi.fn().mockResolvedValue(undefined),
-    getUserPreferences: vi.fn().mockResolvedValue({ laneNumber: 1 }),
-    saveConnectionSettings: vi.fn().mockResolvedValue(undefined),
-    saveAppSettings: vi.fn().mockResolvedValue(undefined),
-    getAppSettings: vi.fn().mockResolvedValue({
-      connection: {
-        portName: '',
-        manufacturer: 'KOHTO',
-        deviceId: '',
-        serialNumber: '',
-        vendorId: '',
-        productId: '',
-      },
-      userPreferences: { laneNumber: 1, discipline: null, competitionTypeId: '', audioVolume: 50 },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    }),
-    getSettingsFileInfo: vi.fn().mockResolvedValue({ path: '/tmp/settings.json' }),
-  },
-}));
-
-vi.mock('@/renderer/services/updateService', () => ({
-  updateService: {
-    getUpdateState: vi.fn().mockResolvedValue(updateState()),
-    checkForUpdates: vi.fn().mockResolvedValue(updateState({ status: 'checking', canCheckForUpdates: false })),
-    quitAndInstall: vi.fn().mockResolvedValue(undefined),
-  },
-}));
-
-const mockSaveUserPreferences = vi.mocked(settingsService.saveUserPreferences);
-const mockGetAppSettings = vi.mocked(settingsService.getAppSettings);
-const mockCheckForUpdates = vi.mocked(updateService.checkForUpdates);
+import {
+  buildAppSettings,
+  buildUpdateState,
+  installMockElectronAPI,
+  type MockedElectronAPI,
+} from '../../../../helpers/mockElectronAPI';
 
 // Mock lucide-react icons
 vi.mock('lucide-react', () => ({
@@ -106,9 +48,24 @@ vi.mock('@/renderer/presentation/components/settings/SettingsTargetTab', () => (
 
 describe('SettingsModal', () => {
   const mockOnClose = vi.fn();
+  let api: MockedElectronAPI;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    api = installMockElectronAPI();
+    api.settings.saveUserPreferences.mockResolvedValue({ success: true });
+    api.settings.getUserPreferences.mockResolvedValue({ success: true, data: { laneNumber: 1 } });
+    api.settings.saveConnectionSettings.mockResolvedValue({ success: true });
+    api.settings.saveAppSettings.mockResolvedValue({ success: true });
+    api.settings.getAppSettings.mockResolvedValue({ success: true, data: buildAppSettings() });
+    api.updates.getUpdateState.mockResolvedValue({
+      success: true,
+      data: buildUpdateState({ currentVersion: '0.2.1' }),
+    });
+    api.updates.checkForUpdates.mockResolvedValue({
+      success: true,
+      data: buildUpdateState({ currentVersion: '0.2.1', status: 'checking', canCheckForUpdates: false }),
+    });
     // Reset store
     useSessionStore.getState().resetSession();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
@@ -317,7 +274,7 @@ describe('SettingsModal', () => {
 
   describe('application update section', () => {
     it('keeps a failed update action message when switching tabs and back', async () => {
-      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
       fireEvent.click(await screen.findByText('Check for Updates'));
       expect(await screen.findByText('IPC failed')).toBeInTheDocument();
@@ -331,7 +288,7 @@ describe('SettingsModal', () => {
 
   describe('json editing', () => {
     it('clears a JSON load error when the lane number changes while the tab is open', async () => {
-      mockGetAppSettings.mockRejectedValueOnce(new Error('read failed'));
+      api.settings.getAppSettings.mockRejectedValueOnce(new Error('read failed'));
       render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="json" />);
       expect(await screen.findByText('read failed')).toBeInTheDocument();
 
@@ -352,7 +309,7 @@ describe('SettingsModal', () => {
 
       rerender(<SettingsModal isOpen={false} onClose={mockOnClose} initialTab="json" />);
 
-      mockGetAppSettings.mockRejectedValueOnce(new Error('Load failed'));
+      api.settings.getAppSettings.mockRejectedValueOnce(new Error('Load failed'));
 
       rerender(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="json" />);
 
@@ -508,7 +465,7 @@ describe('SettingsModal', () => {
     });
 
     it('keeps the General draft and its save error when switching tabs and back', async () => {
-      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
       fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value: '9' } });
       fireEvent.change(screen.getByLabelText('Shot Sound Volume'), { target: { value: '80' } });
@@ -525,8 +482,8 @@ describe('SettingsModal', () => {
     });
 
     it('clears the save error and the update action error when the modal is reopened', async () => {
-      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
-      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
       const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
       fireEvent.click(screen.getByText('Save'));
       fireEvent.click(screen.getByText('Check for Updates'));
@@ -541,8 +498,8 @@ describe('SettingsModal', () => {
     });
 
     it('replaces the draft and clears both errors when the saved preferences change while open', async () => {
-      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
-      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
       fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value: '9' } });
       fireEvent.change(screen.getByLabelText('Shot Sound Volume'), { target: { value: '80' } });

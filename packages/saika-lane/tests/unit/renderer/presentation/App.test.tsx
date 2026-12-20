@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/renderer/presentation/App';
 import { switchSessionMode } from '@/renderer/presentation/stores/sessionModeSwitch';
 
+import { installMockElectronAPI, type MockedElectronAPI } from '../../../helpers/mockElectronAPI';
+
 // Mock hooks
 vi.mock('@/renderer/presentation/stores/sessionModeSwitch', () => ({ switchSessionMode: vi.fn() }));
 
@@ -12,31 +14,6 @@ vi.mock('@/renderer/presentation/hooks/useAudioPlayback', () => ({
   useAudioPlayback: vi.fn().mockReturnValue({
     playShotSound: vi.fn(),
     playTestSound: vi.fn(),
-  }),
-}));
-
-vi.mock('@/renderer/services/competitionService', () => ({
-  competitionService: {
-    startCompetition: vi.fn().mockResolvedValue({ competitionId: 'comp-1', sessionId: 'session-1' }),
-    startStage: vi.fn().mockResolvedValue({ sessionId: 'session-1' }),
-    endStage: vi.fn().mockResolvedValue({ success: true }),
-    startNextSeries: vi.fn().mockResolvedValue({ success: true }),
-    advanceStage: vi.fn().mockResolvedValue({ success: true }),
-    finishCompetition: vi.fn().mockResolvedValue({ success: true }),
-    getCompetitionState: vi.fn(),
-    getCompetitionTypes: vi.fn().mockResolvedValue([]),
-  },
-}));
-
-vi.mock('@/renderer/presentation/hooks/useConnection', () => ({
-  useConnection: vi.fn().mockReturnValue({
-    status: 'disconnected',
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    isConnecting: false,
-    isDisconnecting: false,
-    error: null,
-    clearError: vi.fn(),
   }),
 }));
 
@@ -50,9 +27,12 @@ vi.mock('@/renderer/presentation/screens/MainScreen', () => ({
 }));
 
 describe('App', () => {
+  let api: MockedElectronAPI;
+
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(window.electronAPI.startup.getStartupState).mockResolvedValue({
+    api = installMockElectronAPI();
+    api.startup.getStartupState.mockResolvedValue({
       success: true,
       data: {
         status: 'READY',
