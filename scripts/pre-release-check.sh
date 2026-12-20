@@ -782,7 +782,7 @@ check_license_consistency() {
     } else {
       console.log('OK');
     }
-  " 2>/dev/null)
+  " 2>/dev/null) || return
 
   if [[ "$(echo "$result" | head -1)" == "FAIL" ]]; then
     echo "License inconsistencies found:"
@@ -959,7 +959,7 @@ check_author_consistency() {
     } else {
       console.log('OK');
     }
-  " 2>/dev/null)
+  " 2>/dev/null) || return
 
   local first_line
   first_line=$(echo "$result" | head -1)

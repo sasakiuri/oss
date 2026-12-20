@@ -181,6 +181,16 @@ test("rejects publishing the private Nilay About website", (t) => {
   );
 });
 
+test("fails both consistency checks if package metadata cannot be parsed", (t) => {
+  const f = fixture(t);
+  f.pkg("sample");
+  f.write("packages/sample/package.json", "{");
+  const result = f.run();
+  assert.match(result.output, /FAIL +Publishing \/ License consistency/);
+  assert.match(result.output, /FAIL +Versions \/ Author consistency/);
+  assert.equal(result.status, 1, result.output);
+});
+
 test("requires Nilay About to retain its MIT license", (t) => {
   const f = fixture(t);
   f.pkg("nilay-about", { license: "(MIT AND CC-BY-SA-4.0)" });
