@@ -127,7 +127,7 @@ export class SourceAcquisition {
       }
     } catch (error) {
       if (!isCurrent()) return;
-      this.views.set(source.id, sourceView(source, source.catalog, 'offline', messageOf(error)));
+      this.views.set(source.id, sourceView(source, this.catalog(source), 'offline', messageOf(error)));
     }
   }
 
