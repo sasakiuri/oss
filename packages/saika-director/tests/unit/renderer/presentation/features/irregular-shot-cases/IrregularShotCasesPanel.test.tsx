@@ -458,6 +458,34 @@ describe('IrregularShotCasesPanel workspace', () => {
     expect(within(card).getByRole('button', { name: 'Link' })).toBeDisabled();
   });
 
+  it.each([true, false])(
+    'keeps prior cases and related records if the initial list includes the new case: %s',
+    async (includesNew) => {
+      const pending = deferred<ReturnType<typeof ok<IrregularShotCaseDto[]>>>();
+      list.mockReturnValueOnce(pending.promise);
+      const created = {
+        ...irregularCase('OPEN'),
+        id: 'abababab-abab-4bab-8bab-abababababab',
+        summary: 'New shot review',
+      };
+      create.mockResolvedValueOnce(ok(created));
+      renderWorkspace();
+      const section = fillCreateForm();
+      fireEvent.click(within(section).getByLabelText('FP 3'));
+      fireEvent.click(within(section).getByRole('button', { name: 'Open case and hold official publication' }));
+      expect(await screen.findByText(created.summary)).toBeInTheDocument();
+      await act(async () => pending.resolve(ok(includesNew ? [timelineCase(), created] : [timelineCase()])));
+      expect(screen.getByText(created.summary)).toBeInTheDocument();
+      const card = screen.getByText(SUMMARY).closest('section');
+      if (!card) throw new Error('Case card not found');
+      fireEvent.change(within(card).getByLabelText('Case action'), { target: { value: 'RESOLVED' } });
+      expect(within(card).getByRole('option', { name: '12 · Crossfire reported by FP 2' })).toBeInTheDocument();
+      expect(within(card).getByLabelText('ANNUL_SHOT · Shot annulled on FP 2')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(screen.queryByText(created.summary)).toBeNull());
+    },
+  );
+
   it('keeps a newly opened case when an older refresh finishes last', async () => {
     renderWorkspace();
     await caseCard();
