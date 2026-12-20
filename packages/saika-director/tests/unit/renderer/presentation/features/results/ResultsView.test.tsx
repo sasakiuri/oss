@@ -370,6 +370,14 @@ describe('ResultsView', () => {
     await screen.findByText('Relay One Athlete');
     fireEvent.click(screen.getByRole('button', { name: 'Scoring decisions for Relay One Athlete' }));
     await screen.findByRole('dialog', { name: 'Scoring decisions — Relay One Athlete' });
+    getByEvent.mockResolvedValueOnce(
+      ok({
+        eventId: 'event-1',
+        results: [
+          { ...createResult('result-1', 1, 'Relay One Athlete'), totalScore: 98, deductionTotal: 2, decisionCount: 1 },
+        ],
+      }),
+    );
 
     fireEvent.change(screen.getByLabelText('Public result-list remark'), {
       target: { value: 'Two-point deduction' },
@@ -391,6 +399,10 @@ describe('ResultsView', () => {
         }),
       ),
     );
+    await screen.findByRole('cell', { name: '98.0' });
+    expect(
+      within(screen.getByRole('dialog', { name: 'Scoring decisions — Relay One Athlete' })).getByText('98.0'),
+    ).toBeVisible();
   });
 
   it('opens the same append-only decision workflow for a Final result and reloads its projection', async () => {
@@ -402,6 +414,14 @@ describe('ResultsView', () => {
 
     await waitFor(() =>
       expect(listByResult).toHaveBeenCalledWith({ resultId: 'final-result-1', resultScope: 'FINAL' }),
+    );
+    getFinalByEvent.mockResolvedValueOnce(
+      ok({
+        eventId: 'event-final',
+        results: [
+          { ...finalResult, totalScore: 117, deductionTotal: 3, decisionCount: 2, placementReviewRequired: false },
+        ],
+      }),
     );
     expect(screen.getByText('Available series: S1 (5), S2 (5), S3 (1), S4 (1)')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Public result-list remark'), {
@@ -422,6 +442,10 @@ describe('ResultsView', () => {
       ),
     );
     await waitFor(() => expect(getFinalByEvent).toHaveBeenCalledTimes(2));
+    await screen.findByRole('cell', { name: '117.0' });
+    const panel = within(screen.getByRole('dialog', { name: 'Scoring decisions — Final Athlete' }));
+    expect(panel.getByText('117.0')).toBeVisible();
+    expect(panel.queryByText(/Final placement requires/)).toBeNull();
   });
 
   it('records an explicit Final placement review against its scoring snapshot', async () => {

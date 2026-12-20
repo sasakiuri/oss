@@ -1,8 +1,6 @@
 import { CheckCircle, ClipboardCheck, FileClock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { FinalRankedResultDto, RankedResultDto } from '@/shared/ipc/contracts';
-
 import { EstBackupVerificationPanel } from '../est-backup-verification/EstBackupVerificationPanel';
 import { FinalPlacementReviewPanel } from '../final-placement-review/FinalPlacementReviewPanel';
 import { FinalResultDeclarationPanel } from '../result-publication/FinalResultDeclarationPanel';
@@ -68,12 +66,16 @@ export function ResultsWorkspace({
     refreshQualificationResults,
     refreshFinalResults,
   } = view;
-  const [decisionResult, setDecisionResult] = useState<RankedResultDto | FinalRankedResultDto | null>(null);
+  const [decisionResultId, setDecisionResultId] = useState<string | null>(null);
+  const decisionResult =
+    decisionResultId === null
+      ? undefined
+      : (isFinal ? view.finalResults : filteredResults).find((result) => result.id === decisionResultId);
   const tools = useOpenResultsTools();
   const { closeAll } = tools;
 
   useEffect(() => {
-    setDecisionResult(null);
+    setDecisionResultId(null);
     closeAll();
   }, [eventId, isFinal, closeAll]);
 
@@ -141,7 +143,7 @@ export function ResultsWorkspace({
         )}
       </div>
     ),
-    openDecisions: setDecisionResult,
+    openDecisions: (result) => setDecisionResultId(result.id),
     mixedTeamFinal: {
       actions: (
         <>
@@ -168,7 +170,7 @@ export function ResultsWorkspace({
             <ScoringDecisionPanel
               result={decisionResult}
               resultScope="FINAL"
-              onClose={() => setDecisionResult(null)}
+              onClose={() => setDecisionResultId(null)}
               onChanged={() => void refreshFinalResults()}
             />
           )}
@@ -210,7 +212,7 @@ export function ResultsWorkspace({
             <ScoringDecisionPanel
               result={decisionResult}
               resultScope="QUALIFICATION"
-              onClose={() => setDecisionResult(null)}
+              onClose={() => setDecisionResultId(null)}
               onChanged={refreshQualificationResults}
             />
           )}
