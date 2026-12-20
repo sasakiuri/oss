@@ -15,6 +15,7 @@ export const useConfirmDialogStore = create<ConfirmDialogState>((set, get) => ({
   resolve: null,
 
   openConfirm: (message) => {
+    get().resolve?.(false);
     return new Promise<boolean>((resolve) => {
       set({ isOpen: true, message, resolve });
     });
