@@ -19,10 +19,16 @@ export interface RunningDirector {
 export async function launchDirector(): Promise<RunningDirector> {
   const userDataDirectory = await mkdtemp(path.join(tmpdir(), 'saika-director-e2e-'));
   const appPath = path.resolve(directory, '../dist/main/main.js');
-  const app = await electron.launch({
-    executablePath: electronPath as unknown as string,
-    args: [appPath, `--user-data-dir=${userDataDirectory}`],
-  });
+  let app: ElectronApplication;
+  try {
+    app = await electron.launch({
+      executablePath: electronPath as unknown as string,
+      args: [appPath, `--user-data-dir=${userDataDirectory}`],
+    });
+  } catch (error) {
+    await removeProfile(userDataDirectory);
+    throw error;
+  }
   return { app, childProcess: app.process(), userDataDirectory };
 }
 
@@ -31,7 +37,11 @@ export async function closeDirector(running: RunningDirector | undefined): Promi
   if (running.childProcess.exitCode === null && running.childProcess.signalCode === null) {
     await running.app.close();
   }
+  await removeProfile(running.userDataDirectory);
+}
+
+async function removeProfile(directory: string) {
   // On Windows, Chromium's child processes can hold user-data files briefly after the main process
   // exits; retry the removal the way Playwright removes its own browser profiles.
-  await rm(running.userDataDirectory, { recursive: true, force: true, maxRetries: 10 });
+  await rm(directory, { recursive: true, force: true, maxRetries: 10 });
 }
