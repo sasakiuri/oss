@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { TimingProfilesPanel } from '@/renderer/presentation/components/settings/TimingProfilesPanel';
 import { timedTargetService } from '@/renderer/services/timedTargetService';
+import { timedTargetContract } from '@/shared/ipc/contracts/timedTarget.contract';
 import type { TimingProfileStatus } from '@/shared/ipc/contracts/timingProfiles.schema';
+
+import { serviceData } from '../../../../../helpers/serviceData';
 
 vi.mock('@/renderer/services/timedTargetService', () => ({
   timedTargetService: {
@@ -15,6 +18,7 @@ vi.mock('@/renderer/services/timedTargetService', () => ({
     recordTimingInstallation: vi.fn(),
   },
 }));
+const profileId = 'bc6728d6-429c-43ed-9d0e-1932ba0af8ab';
 const measured = { mode: 'BOUNDED' as const, maximumReceiptDelayMilliseconds: 180, clockUncertaintyMilliseconds: 8 };
 const status: TimingProfileStatus = {
   revision: 'a'.repeat(64),
@@ -26,7 +30,7 @@ const status: TimingProfileStatus = {
   activeApplicationId: null,
   profiles: [
     {
-      id: 'profile',
+      id: profileId,
       name: 'Measured target',
       installationReference: 'Serial-1 and cable A',
       measurementReference: 'Log M-001',
@@ -41,14 +45,18 @@ const status: TimingProfileStatus = {
 };
 describe('TimingProfilesPanel', () => {
   it('records a configuration change separately and shows when measured bounds require review', async () => {
-    vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(status);
+    vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(
+      serviceData(timedTargetContract.procedures.getTimingProfiles, status),
+    );
     const settings = { ...measured, maximumReceiptDelayMilliseconds: null, clockUncertaintyMilliseconds: null };
-    vi.mocked(timedTargetService.recordTimingInstallation).mockResolvedValue({
-      ...status,
-      settings,
-      state: 'REVIEW_REQUIRED',
-      issue: 'The installation record changed',
-    });
+    vi.mocked(timedTargetService.recordTimingInstallation).mockResolvedValue(
+      serviceData(timedTargetContract.procedures.recordTimingInstallation, {
+        ...status,
+        settings,
+        state: 'REVIEW_REQUIRED',
+        issue: 'The installation record changed',
+      }),
+    );
     const onApplied = vi.fn();
     render(<TimingProfilesPanel settings={measured} onApplied={onApplied} />);
     fireEvent.click(screen.getByRole('button', { name: 'Load measured timing profiles' }));
@@ -68,12 +76,16 @@ describe('TimingProfilesPanel', () => {
     expect(screen.getByText(/Timing mode: REVIEW REQUIRED/)).toBeVisible();
   });
   it('shows measured evidence and requires installation confirmation before applying the selected settings', async () => {
-    vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(status);
-    vi.mocked(timedTargetService.applyTimingProfile).mockResolvedValue({ ...status, state: 'ACTIVE' });
+    vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(
+      serviceData(timedTargetContract.procedures.getTimingProfiles, status),
+    );
+    vi.mocked(timedTargetService.applyTimingProfile).mockResolvedValue(
+      serviceData(timedTargetContract.procedures.applyTimingProfile, { ...status, state: 'ACTIVE' }),
+    );
     const onApplied = vi.fn();
     render(<TimingProfilesPanel settings={measured} onApplied={onApplied} />);
     fireEvent.click(screen.getByRole('button', { name: 'Load measured timing profiles' }));
-    fireEvent.change(await screen.findByLabelText('Timing profile'), { target: { value: 'profile' } });
+    fireEvent.change(await screen.findByLabelText('Timing profile'), { target: { value: profileId } });
     expect(screen.getByText('Evidence: Log M-001')).toBeVisible();
     const apply = screen.getByRole('button', { name: 'Apply selected timing profile' });
     fireEvent.change(screen.getByLabelText('Timing official'), { target: { value: 'Officer' } });
@@ -82,7 +94,7 @@ describe('TimingProfilesPanel', () => {
     fireEvent.click(apply);
     await waitFor(() =>
       expect(timedTargetService.applyTimingProfile).toHaveBeenCalledWith({
-        profileId: 'profile',
+        profileId: profileId,
         expectedRevision: status.revision,
         installationConfirmed: true,
         officialName: 'Officer',
@@ -104,8 +116,12 @@ const analysis = {
 const sample = '[{"kind":"RECEIPT_DELAY","valueMilliseconds":12,"uncertaintyMilliseconds":1}]';
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 async function startAnalysis() {
-  vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(status);
-  vi.mocked(timedTargetService.saveTimingProfile).mockResolvedValue(status);
+  vi.mocked(timedTargetService.getTimingProfiles).mockResolvedValue(
+    serviceData(timedTargetContract.procedures.getTimingProfiles, status),
+  );
+  vi.mocked(timedTargetService.saveTimingProfile).mockResolvedValue(
+    serviceData(timedTargetContract.procedures.saveTimingProfile, status),
+  );
   const applied = vi.fn();
   render(<TimingProfilesPanel settings={measured} onApplied={applied} />);
   fireEvent.click(screen.getByRole('button', { name: 'Load measured timing profiles' }));
@@ -126,7 +142,9 @@ async function startAnalysis() {
   return { save, applied };
 }
 async function analyzed() {
-  vi.mocked(timedTargetService.analyzeMeasurements).mockResolvedValue(analysis);
+  vi.mocked(timedTargetService.analyzeMeasurements).mockResolvedValue(
+    serviceData(timedTargetContract.procedures.analyzeMeasurements, analysis),
+  );
   const view = await startAnalysis();
   await waitFor(() => expect(view.save).toBeEnabled());
   expect(screen.getByText(/Calculated delay: 18 ms/)).toBeVisible();
@@ -175,7 +193,7 @@ it('invalidates the measured bounds when an import fails', async () => {
   expect(screen.queryByText(/Calculated delay:/)).not.toBeInTheDocument();
 });
 it('ignores a late analysis when saving entered settings', async () => {
-  let finish!: (value: typeof analysis) => void;
+  let finish!: (value: Awaited<ReturnType<typeof timedTargetService.analyzeMeasurements>>) => void;
   vi.mocked(timedTargetService.analyzeMeasurements).mockReturnValueOnce(
     new Promise((resolve) => {
       finish = resolve;
@@ -183,7 +201,7 @@ it('ignores a late analysis when saving entered settings', async () => {
   );
   const { save } = await startAnalysis();
   change('Profile bounds source', 'ENTERED');
-  await act(async () => finish(analysis));
+  await act(async () => finish(serviceData(timedTargetContract.procedures.analyzeMeasurements, analysis)));
   fireEvent.click(save);
   expect(await screen.findByText(/Measurement saved/)).toBeVisible();
   const input = vi.mocked(timedTargetService.saveTimingProfile).mock.lastCall![0];

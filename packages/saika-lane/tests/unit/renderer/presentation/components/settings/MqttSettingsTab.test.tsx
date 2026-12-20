@@ -7,8 +7,10 @@ import { useMqttStatusEvents } from '@/renderer/presentation/hooks/useMqttStatus
 import { useMqttStore } from '@/renderer/presentation/stores/mqttStore';
 import { mqttService } from '@/renderer/services/mqttService';
 import type { MqttStatus } from '@/shared/ipc/contracts';
+import { mqttContract } from '@/shared/ipc/contracts/mqtt.contract';
 
 import { emit } from '../../../../../helpers/mockElectronAPI';
+import { serviceData } from '../../../../../helpers/serviceData';
 
 vi.mock('@/renderer/services/mqttService', () => ({
   mqttService: {
@@ -53,19 +55,24 @@ async function renderLoaded() {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save Settings' })).toBeEnabled());
 }
 
+const laneId = '94e5c1c6-1af3-4155-a7fb-bbecdda6d9fd';
 beforeEach(() => {
   useMqttStore.setState({ status: 'disconnected', error: null, revision: 0 });
-  vi.mocked(mqttService.getMqttSettings).mockResolvedValue({
-    enabled: true,
-    brokerUrl: 'mqtt://localhost:1883',
-    laneAlias: 'Lane 1',
-    autoConnect: true,
-    laneId: 'lane',
-  });
-  vi.mocked(mqttService.getMqttStatus).mockResolvedValue({
-    status: 'disconnected',
-    error: 'Initial session replay failed',
-  });
+  vi.mocked(mqttService.getMqttSettings).mockResolvedValue(
+    serviceData(mqttContract.procedures.getMqttSettings, {
+      enabled: true,
+      brokerUrl: 'mqtt://localhost:1883',
+      laneAlias: 'Lane 1',
+      autoConnect: true,
+      laneId,
+    }),
+  );
+  vi.mocked(mqttService.getMqttStatus).mockResolvedValue(
+    serviceData(mqttContract.procedures.getMqttStatus, {
+      status: 'disconnected',
+      error: 'Initial session replay failed',
+    }),
+  );
 });
 
 it('shows a failed automatic initial replay and keeps manual Connect available', async () => {
@@ -142,7 +149,7 @@ describe('saving', () => {
       brokerUrl: 'mqtts://range.example:8883',
       laneAlias: 'Lane 2',
       autoConnect: false,
-      laneId: 'lane',
+      laneId,
     });
     expect(screen.queryByText('Initial session replay failed')).not.toBeInTheDocument();
   });
@@ -216,7 +223,9 @@ describe('connecting', () => {
 
 describe('disconnecting', () => {
   beforeEach(() => {
-    vi.mocked(mqttService.getMqttStatus).mockResolvedValue({ status: 'connected' });
+    vi.mocked(mqttService.getMqttStatus).mockResolvedValue(
+      serviceData(mqttContract.procedures.getMqttStatus, { status: 'connected' }),
+    );
   });
 
   it('disconnects and offers Connect again', async () => {
