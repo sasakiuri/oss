@@ -88,7 +88,7 @@ export interface ScopedQuery<T> {
  */
 export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<T>): ScopedQuery<T> {
   const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(options.enabled !== false);
+  const [loading, setLoading] = useState(options.enabled !== false && !options.poll?.paused);
   const latest = useRef(options);
   latest.current = options;
   // Identity distinguishes separate visits to the same scope (A -> B -> A).
@@ -107,11 +107,10 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
   const request = useCallback(
     async (background: boolean) => {
       if (!visit.active) return;
-      if (latest.current.enabled === false) {
+      if (latest.current.enabled === false || latest.current.poll?.paused) {
         setLoading(false);
         return;
       }
-      if (latest.current.poll?.paused) return;
       const requestId = ++visit.requestId;
       const isCurrent = () => visit.active && requestId === visit.requestId;
       clearTimeout(visit.pollTimer);
@@ -174,6 +173,7 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
     if (pollPaused) {
       clearTimeout(visit.pollTimer);
       visit.invalidate();
+      setLoading(false);
     } else {
       void request(true);
     }
