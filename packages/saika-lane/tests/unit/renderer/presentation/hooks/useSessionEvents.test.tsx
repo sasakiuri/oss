@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import type { ShotHistoryDto } from '@/shared/ipc/contracts';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
 import { rendererShot } from '../../../../helpers/rendererShot';
@@ -96,6 +97,46 @@ describe('useSessionEvents', () => {
       expect(state.mode).toBe('MATCH');
       expect(state.discipline).toBe('AIR_RIFLE_10M');
       expect(state.shots).toEqual([]);
+    });
+  });
+
+  describe('positionExtraNullified', () => {
+    it('ignores an earlier shot history read that resolves after a nullification refresh', async () => {
+      const annulled = rendererShot({ id: 'shot-annulled', shotNumber: 1, timestamp: '2026-01-15T10:00:00Z' });
+      const kept = rendererShot({ id: 'shot-kept', shotNumber: 2, timestamp: '2026-01-15T10:01:00Z' });
+      useSessionStore.setState({ currentSessionId: 'sess-123', shots: [annulled, kept] });
+
+      let resolveStale!: (value: { success: true; data: ShotHistoryDto }) => void;
+      let resolveFresh!: (value: { success: true; data: ShotHistoryDto }) => void;
+      const history = (shots: ShotHistoryDto['shots']): ShotHistoryDto => ({
+        sessionId: 'sess-123',
+        discipline: 'AIR_RIFLE_10M',
+        shots,
+        nullifiedExtras: [],
+      });
+      api.session.getShotHistory
+        .mockResolvedValueOnce({ success: true, data: history([annulled, kept]) })
+        .mockReturnValueOnce(new Promise((resolve) => (resolveStale = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (resolveFresh = resolve)));
+
+      renderHook(() => useSessionEvents());
+      await waitFor(() => expect(api.session.getShotHistory).toHaveBeenCalledTimes(1));
+
+      act(() => {
+        emit('shotHistoryRevised', { sessionId: 'sess-123', shotIds: [annulled.id] });
+        emit('positionExtraNullified', { sessionId: 'sess-123', competitionId: 'comp-1' });
+      });
+
+      await act(async () => {
+        resolveFresh({ success: true, data: history([kept]) });
+      });
+      await waitFor(() => expect(useSessionStore.getState().shots.map((shot) => shot.id)).toEqual(['shot-kept']));
+
+      await act(async () => {
+        resolveStale({ success: true, data: history([annulled, kept]) });
+      });
+
+      expect(useSessionStore.getState().shots.map((shot) => shot.id)).toEqual(['shot-kept']);
     });
   });
 });
