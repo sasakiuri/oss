@@ -13,7 +13,9 @@ export const SCORING_DECISION_TYPES = [
   'REVOCATION',
 ] as const;
 
-type DecisionType = (typeof SCORING_DECISION_TYPES)[number];
+export type ScoringDecisionType = (typeof SCORING_DECISION_TYPES)[number];
+
+type DecisionType = ScoringDecisionType;
 
 const effects = {
   DEDUCTION: 'DEDUCTION',
@@ -29,8 +31,26 @@ const effects = {
   REVOCATION: 'REVOCATION',
 } as const satisfies Record<DecisionType, 'DEDUCTION' | 'ZERO_SHOT' | 'DISQUALIFICATION' | 'RECORD' | 'REVOCATION'>;
 
+const incidentReportRequired = {
+  DEDUCTION: true,
+  ANNUL_SHOT: true,
+  MARK_MISS: true,
+  WARNING: true,
+  DISQUALIFICATION: true,
+  REMARK: false,
+  MALFUNCTION: true,
+  EXTRA_TIME: true,
+  REPEAT_SHOT: true,
+  REPEAT_SERIES: true,
+  REVOCATION: false,
+} as const satisfies Record<DecisionType, boolean>;
+
 export function scoringDecisionEffect(type: DecisionType) {
   return effects[type];
+}
+
+export function requiresIncidentReport(type: DecisionType): boolean {
+  return incidentReportRequired[type];
 }
 
 export function affectsFinalPlacement({ type }: { type: DecisionType }): boolean {

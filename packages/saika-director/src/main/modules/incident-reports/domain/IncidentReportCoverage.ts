@@ -1,21 +1,18 @@
 import type { UncoveredIncidentDecisionDto } from '@/shared/ipc/contracts/incidentReports.contract';
+import {
+  SCORING_DECISION_TYPES,
+  requiresIncidentReport,
+  type ScoringDecisionType,
+} from '@/shared/scoringDecisionTargets';
 import type { ScoringDecision } from '@/main/modules/scoring-decisions';
 
 import type { IRangeIncidentReportRepository } from './IRangeIncidentReportRepository';
 import type { RangeIncidentReport } from './RangeIncidentReport';
 import { isRangeIncidentReportVoided, type RangeIncidentReportEntry } from './RangeIncidentReportEntry';
 
-export const REPORT_REQUIRED_DECISION_TYPES: ReadonlySet<string> = new Set([
-  'DEDUCTION',
-  'ANNUL_SHOT',
-  'MARK_MISS',
-  'WARNING',
-  'DISQUALIFICATION',
-  'MALFUNCTION',
-  'EXTRA_TIME',
-  'REPEAT_SHOT',
-  'REPEAT_SERIES',
-]);
+export const REPORT_REQUIRED_DECISION_TYPES: ReadonlySet<ScoringDecisionType> = new Set(
+  SCORING_DECISION_TYPES.filter(requiresIncidentReport),
+);
 export type IncidentReportCoverageIssue = UncoveredIncidentDecisionDto['coverageIssue'];
 export function normalizeIncidentReportSerial(value: string): string {
   return value.trim().toUpperCase();
@@ -26,7 +23,7 @@ export function inspectIncidentReportCoverage(
   activeDecisions: readonly ScoringDecision[],
   reports: readonly RangeIncidentReport[],
   entriesByReport: ReadonlyMap<string, readonly RangeIncidentReportEntry[]>,
-  requiredTypes: ReadonlySet<string> = REPORT_REQUIRED_DECISION_TYPES,
+  requiredTypes: ReadonlySet<ScoringDecisionType> = REPORT_REQUIRED_DECISION_TYPES,
 ) {
   const requiredDecisions = activeDecisions.filter((decision) => requiredTypes.has(decision.type));
   const reportsBySerial = new Map(

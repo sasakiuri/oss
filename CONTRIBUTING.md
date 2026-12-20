@@ -365,9 +365,10 @@ Common additions touch a fixed set of places:
   `features/shared/competition/supportedCompetitionTypes.ts` where Director should
   offer it. `supportedCompetitionTypes.test.ts` fails until every built-in type is
   listed.
-- **Director scoring decision**. Add the decision and classify its effect in
-  `src/shared/scoringDecisionTargets.ts`. Check the input fields, projected score,
-  revocation and whether the change requires a Final placement review.
+- **Director scoring decision**. Add the decision and classify its effect and
+  Range Incident Report requirement in `src/shared/scoringDecisionTargets.ts`.
+  Check the input fields, projected score, revocation and whether the change
+  requires a Final placement review.
 - **Director MQTT results**. In the filing tests, use `relayQueries` in
   `tests/unit/main/modules/results/commands` to register typed firing-point assignments
   with the query bus.
