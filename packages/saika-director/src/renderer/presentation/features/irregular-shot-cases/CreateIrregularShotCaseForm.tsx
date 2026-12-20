@@ -31,11 +31,12 @@ export function CreateIrregularShotCaseForm({
   const [ruleReference, setRuleReference] = useState('ISSF 6.11.6');
   const [subjectLaneId, setSubjectLaneId] = useState('');
   const [adjacentLaneIds, setAdjacentLaneIds] = useState<Set<string>>(() => new Set());
-  const [occurredAt, setOccurredAt] = useState(() => toDateTimeLocalValue(new Date(), 'minutes'));
+  const [initialTime] = useState(Date.now);
+  const [occurredAt, setOccurredAt] = useState(() => toDateTimeLocalValue(new Date(initialTime), 'seconds'));
   const [windowStartAt, setWindowStartAt] = useState(() =>
-    toDateTimeLocalValue(new Date(Date.now() - 15_000), 'minutes'),
+    toDateTimeLocalValue(new Date(initialTime - 15_000), 'seconds'),
   );
-  const [windowEndAt, setWindowEndAt] = useState(() => toDateTimeLocalValue(new Date(Date.now() + 15_000), 'minutes'));
+  const [windowEndAt, setWindowEndAt] = useState(() => toDateTimeLocalValue(new Date(initialTime + 15_000), 'seconds'));
   const [summary, setSummary] = useState('');
   const [officialName, setOfficialName] = useState('');
   const selectedPolicy = adjudication?.incidents.find((incident) => incident.kind === kind) ?? null;
@@ -129,6 +130,7 @@ export function CreateIrregularShotCaseForm({
           Occurred at
           <input
             type="datetime-local"
+            step={1}
             className={inputClass}
             value={occurredAt}
             onChange={(event) => setOccurredAt(event.target.value)}
@@ -138,6 +140,7 @@ export function CreateIrregularShotCaseForm({
           Evidence window start
           <input
             type="datetime-local"
+            step={1}
             className={inputClass}
             value={windowStartAt}
             onChange={(event) => setWindowStartAt(event.target.value)}
@@ -147,6 +150,7 @@ export function CreateIrregularShotCaseForm({
           Evidence window end
           <input
             type="datetime-local"
+            step={1}
             className={inputClass}
             value={windowEndAt}
             onChange={(event) => setWindowEndAt(event.target.value)}
