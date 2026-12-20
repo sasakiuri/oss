@@ -10,6 +10,7 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';
 import { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
 import { Session } from '@/main/modules/session/domain/Session';
+import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
@@ -65,6 +66,57 @@ describe('createRecordShotHandler', () => {
       mockDiscrepancyDetector,
       vi.fn().mockResolvedValue(undefined),
     );
+  });
+
+  describe('25m scoring evidence', () => {
+    const targetProfileId = 'ISSF_PISTOL_25M_PRECISION_2026';
+    const scoringGaugeProfileId = 'ISSF_CENTER_FIRE_9_65_2026';
+    beforeEach(() => {
+      testSession = Session.create(Discipline.pistol25m());
+      vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
+      handler = createRecordShotHandler(
+        mockSessionRepository,
+        new ScoreCalculationServiceImpl(),
+        mockEventBus,
+        mockDiscrepancyDetector,
+        vi.fn().mockResolvedValue(undefined),
+      );
+    });
+
+    it.each([
+      { radius: 0, score: 100, innerTen: true },
+      { radius: 17, score: 100, innerTen: true },
+      { radius: 18, score: 100, innerTen: false },
+      { radius: null, score: 0, innerTen: false },
+    ])('records the selected gauge and the inner ten at radius $radius', async ({ radius, score, innerTen }) => {
+      const impactPoint = radius === null ? null : new ImpactPoint(radius, 0);
+      await handler({
+        sessionId: testSession.id,
+        timestamp: new Date(),
+        impactPoint,
+        targetProfileId,
+        scoringGaugeProfileId,
+      });
+      expect(vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![1]).toMatchObject({
+        targetProfileId,
+        scoringGaugeProfileId,
+        calculatedScore: { value: score },
+        score: { value: score },
+        innerTen,
+      });
+    });
+
+    it('validates device scores on misses before judging a mismatched target', async () => {
+      const input: RecordShotInput = {
+        sessionId: testSession.id,
+        timestamp: new Date(),
+        impactPoint: null,
+        targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
+      };
+      await expect(handler({ ...input, deviceScore: 110 })).rejects.toThrow(/Invalid score value/);
+      await expect(handler(input)).rejects.toThrow(/Invalid target design/);
+      expect(mockSessionRepository.saveShot).not.toHaveBeenCalled();
+    });
   });
 
   describe('Success cases', () => {
