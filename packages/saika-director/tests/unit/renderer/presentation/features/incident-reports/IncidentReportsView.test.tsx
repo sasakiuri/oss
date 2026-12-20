@@ -433,6 +433,59 @@ describe('IncidentReportsView workspace', () => {
       await act(async () => pending.resolve(ok(status([], { eventId: EVENT_TWO_ID }))));
       expect(screen.getByText('No Range Incident Reports')).toBeInTheDocument();
     });
+
+    it('ignores delayed responses from earlier visits to the same event and switched create reloads', async () => {
+      const eventBReportId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+      const firstA = deferred<ReturnType<typeof ok<IncidentReportEventStatusDto>>>();
+      const secondA = deferred<ReturnType<typeof ok<IncidentReportEventStatusDto>>>();
+      listByEvent
+        .mockReset()
+        .mockReturnValueOnce(firstA.promise)
+        .mockResolvedValueOnce(
+          ok(status([report({ id: eventBReportId, serialNumber: 'IR-B' })], { eventId: EVENT_TWO_ID })),
+        )
+        .mockReturnValueOnce(secondA.promise);
+
+      const { rerender } = render(<IncidentReportsView eventId={EVENT_ID} participants={[]} />);
+      rerender(<IncidentReportsView eventId={EVENT_TWO_ID} participants={[]} />);
+      await screen.findByRole('heading', { level: 3, name: 'IR IR-B' });
+
+      rerender(<IncidentReportsView eventId={EVENT_ID} participants={[]} />);
+      await act(async () =>
+        firstA.resolve(ok(status([report({ id: FORWARDED_ID, serialNumber: 'IR-STALE-A' })], { eventId: EVENT_ID }))),
+      );
+      expect(screen.queryByRole('heading', { level: 3, name: 'IR IR-STALE-A' })).not.toBeInTheDocument();
+      expect(screen.getByText('Loading incident reports…')).toBeInTheDocument();
+
+      await act(async () =>
+        secondA.resolve(ok(status([report({ id: CREATED_ID, serialNumber: 'IR-FRESH-A' })], { eventId: EVENT_ID }))),
+      );
+      expect(screen.getByRole('heading', { level: 3, name: 'IR IR-FRESH-A' })).toBeInTheDocument();
+
+      const pendingCreate = deferred<ReturnType<typeof ok<RangeIncidentReportDto>>>();
+      create.mockReturnValueOnce(pendingCreate.promise);
+      listByEvent.mockResolvedValue(
+        ok(status([report({ id: eventBReportId, serialNumber: 'IR-B' })], { eventId: EVENT_TWO_ID })),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'New incident report' }));
+      fireEvent.change(within(createForm()).getByLabelText('IR serial number'), { target: { value: 'IR-99' } });
+      fireEvent.change(within(createForm()).getByLabelText('Brief details of incident'), {
+        target: { value: 'Froze.' },
+      });
+      fireEvent.change(within(createForm()).getByLabelText('Initiating official printed name'), {
+        target: { value: 'RO A' },
+      });
+      fireEvent.click(within(createForm()).getByRole('button', { name: 'Create report' }));
+
+      rerender(<IncidentReportsView eventId={EVENT_TWO_ID} participants={[]} />);
+      await screen.findByRole('heading', { level: 3, name: 'IR IR-B' });
+      expect(screen.queryByText('Loading incident reports…')).not.toBeInTheDocument();
+
+      await act(async () => pendingCreate.resolve(ok(report({ id: CREATED_ID, serialNumber: 'IR-99' }))));
+      expect(screen.queryByText('Loading incident reports…')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 3, name: 'IR IR-B' })).toBeInTheDocument();
+    });
   });
 
   describe('creating a report', () => {
