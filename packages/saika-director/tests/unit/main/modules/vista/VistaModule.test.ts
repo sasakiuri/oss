@@ -99,6 +99,63 @@ describe('Vista failure isolation', () => {
     }
     expect([...activePorts]).toEqual([]);
   });
+
+  it('serializes lifecycle start and stop with concurrent setSettings so no listener leaks', async () => {
+    loadCredentials.mockReturnValue({ sourceId: 'director', secret: 'a'.repeat(43) });
+    const activePorts = new Set<number>();
+    let releaseFirstStart!: () => void;
+    const firstStartBarrier = new Promise<void>((resolve) => {
+      releaseFirstStart = resolve;
+    });
+    let firstStartEntered!: () => void;
+    const firstStartStarted = new Promise<void>((resolve) => {
+      firstStartEntered = resolve;
+    });
+    createHost.mockImplementation(async ({ port }: { port: number }) => {
+      if (port === 45832) {
+        firstStartEntered();
+        await firstStartBarrier;
+      }
+      activePorts.add(port);
+      return {
+        port,
+        endpoints: [`http://127.0.0.1:${port}`],
+        close: async () => {
+          activePorts.delete(port);
+        },
+      };
+    });
+    const saved: Record<string, boolean | number> = { 'vista.enabled': true, 'vista.port': 45832 };
+    let handlers: InferHandlers<typeof vistaContract> | undefined;
+    const context = {
+      ipcRouter: {
+        register: (_: unknown, registered: InferHandlers<typeof vistaContract>) => {
+          handlers = registered;
+        },
+      },
+      eventBus: { on: () => () => undefined },
+      appConfigService: {
+        get: (key: string) => saved[key],
+        setMany: (values: Record<string, boolean | number>) => Object.assign(saved, values),
+      },
+    } as unknown as Parameters<typeof vistaModule.register>[0];
+
+    const lifecycle = vistaModule.register(context)!.lifecycle![0]!;
+    const starting = lifecycle.start();
+    await firstStartStarted;
+    const disabling = handlers!.setSettings({ enabled: false, port: 45832 });
+    releaseFirstStart();
+    await Promise.all([starting, disabling]);
+
+    expect([...activePorts]).toEqual([]);
+    expect(await handlers!.getSettings()).toMatchObject({ enabled: false, running: false, error: null });
+
+    const stopping = lifecycle.stop();
+    const afterStop = handlers!.setSettings({ enabled: true, port: 45833 });
+    await stopping;
+    await expect(afterStop).rejects.toThrow('Vista module is stopped');
+    expect([...activePorts]).toEqual([]);
+  });
 });
 
 describe('Vista read endpoints', () => {
