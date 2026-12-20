@@ -28,6 +28,8 @@ export interface IrregularShotCaseCommands {
 }
 
 interface IrregularShotCaseRecords {
+  /** Until the first list arrives, only cases saved on this visit are known. */
+  readonly listed: boolean;
   readonly cases: readonly IrregularShotCaseDto[];
   /** Incident reports that are not void. */
   readonly reports: readonly RangeIncidentReportDto[];
@@ -35,7 +37,7 @@ interface IrregularShotCaseRecords {
   readonly decisions: readonly ScoringDecisionDto[];
 }
 
-const noRecords: IrregularShotCaseRecords = { cases: [], reports: [], decisions: [] };
+const noRecords: IrregularShotCaseRecords = { listed: false, cases: [], reports: [], decisions: [] };
 
 /**
  * Owns the irregular shot cases of one competition with the open incident reports and the active scoring decisions
@@ -63,6 +65,7 @@ export function useIrregularShotCases({
       const reportStatus = unwrap(reportResponse);
       const decisionList = unwrap(decisionResponse);
       return {
+        listed: true,
         cases: listed.filter((value) => value.competitionId === competitionId),
         reports: reportStatus.reports.filter((report) => !report.voided),
         decisions: decisionList.decisions.filter(
@@ -73,12 +76,18 @@ export function useIrregularShotCases({
         ),
       };
     },
+    mergeResponse: (current, loaded) => {
+      if (!current || current.listed) return loaded;
+      const saved = new Set(current.cases.map(({ id }) => id));
+      return { ...loaded, cases: [...loaded.cases.filter(({ id }) => !saved.has(id)), ...current.cases] };
+    },
     setError,
   });
   const records = query.data ?? noRecords;
 
+  const setCases = records.listed ? query.setNewest : query.set;
   const updateCases = (update: (cases: readonly IrregularShotCaseDto[]) => readonly IrregularShotCaseDto[]) =>
-    query.setNewest((current) => {
+    setCases((current) => {
       const data = current ?? noRecords;
       return { ...data, cases: update(data.cases) };
     });
@@ -110,7 +119,7 @@ export function useIrregularShotCases({
             occurredAt: new Date(input.occurredAt).toISOString(),
           }),
         );
-        updateCases((cases) => [...cases, created]);
+        updateCases((cases) => (cases.some(({ id }) => id === created.id) ? cases : [...cases, created]));
       }),
     addEvidence: (payload) => change(() => irregularShotCasesService.addEvidence(payload)),
     appendEntry: (payload) => change(() => irregularShotCasesService.appendEntry(payload)),
