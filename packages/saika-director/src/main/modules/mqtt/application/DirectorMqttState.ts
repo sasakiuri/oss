@@ -20,6 +20,7 @@ export class DirectorMqttState {
   private seenShotQueue: string[] = [];
   private nextCompetitionLaneSnapshotRevision = 0;
   private readonly competitionLaneSnapshotListeners = new Set<() => void>();
+  private readonly pendingSnapshotWaits = new Set<() => void>();
 
   constructor(
     private readonly commandTimeoutMs: number,
@@ -57,6 +58,12 @@ export class DirectorMqttState {
     this.competitionShots.clear();
     this.seenShotIds.clear();
     this.seenShotQueue = [];
+    this.nextCompetitionLaneSnapshotRevision = 0;
+    this.cancelPendingSnapshotWaits();
+  }
+
+  cancelPendingSnapshotWaits(): void {
+    for (const cancel of [...this.pendingSnapshotWaits]) cancel();
   }
 
   updateLane(laneId: string, patch: Partial<Omit<DirectorLaneSnapshot, 'laneId'>>): void {
@@ -244,15 +251,19 @@ export class DirectorMqttState {
         settled = true;
         if (timer) clearTimeout(timer);
         this.competitionLaneSnapshotListeners.delete(check);
+        this.pendingSnapshotWaits.delete(cancel);
         resolve(result);
       };
+      const cancel = (): void => finish(evaluate());
       const check = (): void => {
         const result = evaluate();
         if (isComplete(result)) finish(result);
       };
 
       this.competitionLaneSnapshotListeners.add(check);
-      timer = setTimeout(() => finish(evaluate()), this.commandTimeoutMs);
+      this.pendingSnapshotWaits.add(cancel);
+      timer = setTimeout(cancel, this.commandTimeoutMs);
+      timer.unref?.();
       check();
     });
   }

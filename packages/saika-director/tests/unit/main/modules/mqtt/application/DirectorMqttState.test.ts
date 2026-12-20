@@ -151,4 +151,30 @@ describe('DirectorMqttState', () => {
     expect(state.getCompetitions()).toEqual([]);
     expect(state.rememberShot('first')).toBe(true);
   });
+
+  it('cancels pending snapshot waits and resets snapshot revisions on reset', async () => {
+    vi.useFakeTimers();
+    const state = new DirectorMqttState(10_000, vi.fn());
+    state.setCompetition(competition());
+    state.updateCompetitionLane('competition-1', 'lane-1', {
+      competitionState: laneState('old'),
+      score: laneScore('old'),
+    });
+    const baseline = state.captureCompetitionLaneSnapshotRevisions('competition-1', ['lane-1']);
+    const finalWait = state.waitForFreshFinalLaneSnapshots('competition-1', ['lane-1'], baseline, 'current');
+    const readyWait = state.waitForTimedTargetLaneReadiness('competition-1', ['lane-1'], 1, 5);
+    expect(vi.getTimerCount()).toBe(2);
+
+    state.reset();
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect((await finalWait).get('lane-1')).toContain('did not publish its final competition state');
+    await expect(readyWait).resolves.toEqual(['lane-1']);
+
+    state.updateCompetitionLane('competition-1', 'lane-1', { competitionState: laneState('next') });
+    expect(state.captureCompetitionLaneSnapshotRevisions('competition-1', ['lane-1']).get('lane-1')).toEqual({
+      competitionState: 1,
+      score: 0,
+    });
+  });
 });

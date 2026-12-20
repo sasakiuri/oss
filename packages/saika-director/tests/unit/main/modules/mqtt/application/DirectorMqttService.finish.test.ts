@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';
 import { FakeMqttTransport } from '../../../../../helpers/FakeMqttTransport';
 import {
   LANE_ID,
@@ -433,5 +434,41 @@ describe('DirectorMqttService', () => {
       ),
     ).toBe(true);
     expect(service.getSnapshot()).toMatchObject({ activeCompetitionId: null, competitions: [] });
+  });
+
+  it('cancels pending final snapshot waits immediately when disconnecting', async () => {
+    const service = new DirectorMqttService(
+      { directorId: 'director-test', commandTimeoutMs: 10_000, startDelayMs: 0, resubscribeRetryMs: 10 },
+      { onStateChanged: vi.fn() },
+      transport,
+    );
+    await service.connect('mqtt://localhost:1883');
+    await createCompetition(service);
+
+    const beforeCleanup = vi.fn().mockResolvedValue(true);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
+    const { command: finishCommand } = await waitForPublication(
+      transport,
+      competitionCommandTopic('finish-competition'),
+    );
+    acknowledgeCompetitionCommand(transport, 'finish-competition', finishCommand.commandId);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const disconnectResult = await Promise.race([
+      service.disconnect().then(() => 'disconnected'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('timed-out'), 250)),
+    ]);
+    expect(disconnectResult).toBe('disconnected');
+
+    await expect(finishing).resolves.toMatchObject({
+      success: false,
+      lanes: [
+        expect.objectContaining({
+          laneId: LANE_ID,
+          status: 'error',
+          error: expect.objectContaining({ code: 'MQTT_FINAL_SNAPSHOT_INCOMPLETE' }),
+        }),
+      ],
+    });
   });
 });
