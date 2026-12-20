@@ -5,14 +5,18 @@ import { IncidentReportService } from './application/IncidentReportService';
 
 export const incidentReportsModule = defineModule({
   name: 'incidentReports',
-  deps: ['queryBus', 'ipcRouter', 'rangeIncidentReportRepository', 'scoringDecisionRepository'],
-  register({ queryBus, ipcRouter, rangeIncidentReportRepository, scoringDecisionRepository }) {
-    const service = new IncidentReportService(queryBus, rangeIncidentReportRepository, scoringDecisionRepository);
+  deps: ['championshipRecordReader', 'ipcRouter', 'rangeIncidentReportRepository', 'scoringDecisionRepository'],
+  register({ championshipRecordReader, ipcRouter, rangeIncidentReportRepository, scoringDecisionRepository }) {
+    const service = new IncidentReportService(
+      championshipRecordReader,
+      rangeIncidentReportRepository,
+      scoringDecisionRepository,
+    );
     ipcRouter.register(incidentReportsContract, {
-      listByEvent: ({ eventId }) => service.listByEvent(eventId),
-      getById: ({ reportId }) => service.getById(reportId),
-      create: (input) => service.create(input),
-      appendEntry: (input) => service.appendEntry(input),
+      listByEvent: async ({ eventId }) => service.listByEvent(eventId),
+      getById: async ({ reportId }) => service.getById(reportId),
+      create: async (input) => service.create(input),
+      appendEntry: async (input) => service.appendEntry(input),
     });
   },
 });

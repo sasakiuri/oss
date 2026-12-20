@@ -6,7 +6,7 @@ import { IrregularShotCaseService } from './application/IrregularShotCaseService
 export const irregularShotCasesModule = defineModule({
   name: 'irregularShotCases',
   deps: [
-    'queryBus',
+    'championshipRecordReader',
     'ipcRouter',
     'irregularShotCaseRepository',
     'competitionShotJournal',
@@ -15,7 +15,7 @@ export const irregularShotCasesModule = defineModule({
     'competitionTypeRegistry',
   ],
   register({
-    queryBus,
+    championshipRecordReader,
     ipcRouter,
     irregularShotCaseRepository,
     competitionShotJournal,
@@ -24,7 +24,7 @@ export const irregularShotCasesModule = defineModule({
     competitionTypeRegistry,
   }) {
     const service = new IrregularShotCaseService(
-      queryBus,
+      championshipRecordReader,
       irregularShotCaseRepository,
       competitionShotJournal,
       rangeIncidentReportRepository,
@@ -32,10 +32,10 @@ export const irregularShotCasesModule = defineModule({
       competitionTypeRegistry,
     );
     ipcRouter.register(irregularShotCasesContract, {
-      list: (input) => service.list(input),
-      create: (input) => service.create(input),
-      addEvidence: (input) => service.addEvidence(input),
-      appendEntry: (input) => service.appendEntry(input),
+      list: async (input) => service.list(input),
+      create: async (input) => service.create(input),
+      addEvidence: async (input) => service.addEvidence(input),
+      appendEntry: async (input) => service.appendEntry(input),
     });
   },
 });
