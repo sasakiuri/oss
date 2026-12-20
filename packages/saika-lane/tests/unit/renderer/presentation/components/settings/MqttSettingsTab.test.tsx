@@ -128,8 +128,17 @@ it('shows why the saved settings could not be read and leaves the form empty', a
   expect(await screen.findByText('Settings file is unreadable')).toBeVisible();
   expect(screen.getByLabelText('Enable MQTT')).not.toBeChecked();
   expect(screen.getByLabelText('Broker URL')).toHaveValue('');
-  expect(screen.getByRole('button', { name: 'Save Settings' })).toBeEnabled();
+  expect(screen.getByLabelText('Lane ID')).toHaveValue('');
+  const save = screen.getByRole('button', { name: 'Save Settings' });
+  expect(save).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
+
+  fireEvent.click(screen.getByLabelText('Enable MQTT'));
+  fireEvent.change(screen.getByLabelText('Broker URL'), { target: { value: 'mqtt://localhost:1883' } });
+  expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(mqttService.saveMqttSettings).not.toHaveBeenCalled();
 });
 
 describe('saving', () => {
