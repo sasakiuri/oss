@@ -23,6 +23,7 @@ import { useDirectorMembershipStore } from '@/renderer/presentation/stores/direc
 import { usePrintStore } from '@/renderer/presentation/stores/printStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { getNextZoomMode, getPrevZoomMode, type ZoomMode } from '@/renderer/presentation/utils/zoomCalculator';
+import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 
 /**
  * MainScreen component props
@@ -53,9 +54,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({ className = '', modeSwit
   const interruption = useCompetitionStore((state) => state.interruption);
   const competitionId = useCompetitionStore((state) => state.competitionId);
   const membership = useDirectorMembershipStore((state) => state.membership);
-  const stoppedStandalone =
-    membership?.competitionId === null &&
-    (interruption?.status === 'PAUSED' || interruption?.status === 'RESUME_PENDING');
+  const stoppedStandalone = membership?.competitionId === null && isInterruptionStopped(interruption?.status);
   const targetProfileId = useCompetitionStore((state) => state.targetProfileId);
   const scoringGaugeProfileId = useCompetitionStore((state) => state.scoringGaugeProfileId);
   const [isDebugPaneOpen, setIsDebugPaneOpen] = useState(false);
