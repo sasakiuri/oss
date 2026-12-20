@@ -212,7 +212,7 @@ export class BroadcastCommandHandler {
    * Processes a command
    */
   private handleCommand(parsed: BroadcastTopic, payload: Buffer): Promise<void> {
-    // Sending the executing acknowledgement yields before the start handler runs.
+    // Sending the executing acknowledgement yields before the command handler runs.
     const generation = this.subscriptionGeneration;
     const assertStillJoined = () => {
       if (generation !== this.subscriptionGeneration) throw ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION');
@@ -285,7 +285,7 @@ export class BroadcastCommandHandler {
     assertStillJoined: () => void,
   ): Promise<void> {
     const { progression, shootOff, timedTarget } = this.deps;
-    if ('timerStartAt' in command) assertStillJoined();
+    assertStillJoined();
     const waitUntil: WaitForDirectorStart = (startAt) => this.waitUntil(startAt, assertStillJoined);
     switch (action) {
       case 'start-sighting':
