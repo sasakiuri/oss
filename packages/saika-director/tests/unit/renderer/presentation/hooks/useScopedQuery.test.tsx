@@ -358,5 +358,32 @@ describe('useScopedQuery', () => {
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(fetch).toHaveBeenCalledTimes(3);
     });
+
+    it('clears loading when mounted, switched, or interrupted while paused', async () => {
+      const { result, rerender } = renderPolling({ intervalMs: 2_000, paused: true }, 'A');
+      await act(async () => {});
+      expect(fetch).not.toHaveBeenCalled();
+      expect(result.current.loading).toBe(false);
+
+      const pending = deferred<string>();
+      fetch.mockReturnValueOnce(pending.promise);
+      rerender({ scope: 'A', poll: { intervalMs: 2_000, paused: false } });
+      await act(async () => pending.resolve('loaded-A'));
+      expect(result.current.data).toBe('loaded-A');
+
+      const inFlightReload = deferred<string>();
+      fetch.mockReturnValueOnce(inFlightReload.promise);
+      act(() => {
+        void result.current.reload();
+      });
+      expect(result.current.loading).toBe(true);
+      rerender({ scope: 'A', poll: { intervalMs: 2_000, paused: true } });
+      expect(result.current.loading).toBe(false);
+
+      rerender({ scope: 'B', poll: { intervalMs: 2_000, paused: true } });
+      await act(async () => {});
+      expect(result.current.data).toBeNull();
+      expect(result.current.loading).toBe(false);
+    });
   });
 });
