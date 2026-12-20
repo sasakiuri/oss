@@ -9,20 +9,18 @@ import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreSheetPrintScreen } from '@/renderer/presentation/screens/print/ScoreSheetPrintScreen';
+import { reportService } from '@/renderer/services/reportService';
+import { reportContract } from '@/shared/ipc/contracts/report.contract';
 
 import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
+import { serviceData } from '../../../../../helpers/serviceData';
 
-// ---------- reportService mock ----------
-
-const mockGetScoreSheet = vi.fn();
-const mockPrintReady = vi.fn().mockResolvedValue(undefined);
+import { buildScoreSheetDto } from './buildScoreSheetDto';
 
 vi.mock('@/renderer/services/reportService', () => ({
-  reportService: {
-    getScoreSheet: (...args: unknown[]) => mockGetScoreSheet(...args),
-    printReady: (...args: unknown[]) => mockPrintReady(...args),
-  },
+  reportService: { getScoreSheet: vi.fn(), printReady: vi.fn() },
 }));
+const { getScoreSheet: mockGetScoreSheet, printReady: mockPrintReady } = vi.mocked(reportService);
 
 // ---------- helpers ----------
 
@@ -36,17 +34,23 @@ function setSearchParams(params: Record<string, string>) {
   });
 }
 
-const validScoreSheet = {
-  sessionId: 'session-001',
-  laneNumber: 1,
-  relay: 0,
-  playerName: 'Test Player',
-  affiliation: '',
-  series: [{ number: 1, total: 10.2, integerTotal: 10, shots: [{ shotNumber: 1, value: 10.2, integerValue: 10 }] }],
-  totalScore: 10.2,
-  totalIntegerScore: 10,
-  disciplineName: '10m Air Rifle',
-};
+const validScoreSheet = serviceData(
+  reportContract.procedures.getScoreSheet,
+  buildScoreSheetDto({
+    laneNumber: 1,
+    affiliation: '',
+    series: [
+      {
+        number: 1,
+        total: 102,
+        integerTotal: 10,
+        shots: [{ shotNumber: 1, value: 102, integerValue: 10, x: null, y: null }],
+      },
+    ],
+    totalScore: 102,
+    totalIntegerScore: 10,
+  }),
+);
 
 // ---------- tests ----------
 
@@ -54,6 +58,7 @@ describe('ScoreSheetPrintScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetScoreSheet.mockReset();
+    mockPrintReady.mockResolvedValue(undefined);
   });
 
   it('waits for data and fonts before reporting readiness for direct printing', async () => {
@@ -146,7 +151,7 @@ describe('ScoreSheetPrintScreen', () => {
     const data = await getScoreSheet({ sessionId: session.id });
     expect(data.series.flatMap((series) => series.shots)).toHaveLength(61);
     expect(data.series.map((series) => series.total)).toEqual([1000, 900, 800, 700, 600, 500, 40]);
-    mockGetScoreSheet.mockResolvedValue(data);
+    mockGetScoreSheet.mockResolvedValue(serviceData(reportContract.procedures.getScoreSheet, data));
     setSearchParams({ sessionId: session.id });
 
     const { container } = render(<ScoreSheetPrintScreen />);
