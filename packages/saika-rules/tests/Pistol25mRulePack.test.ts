@@ -15,6 +15,25 @@ import {
 } from '../src';
 
 describe('ISSF 2026 25m Pistol Rule Packs', () => {
+  it.each([
+    { pack: ISSF_2026_RFPM, stages: ['STAGE_1', 'STAGE_2'], notifications: ['AFTER_SERIES', 'AFTER_SERIES'] },
+    {
+      pack: ISSF_2026_STDP,
+      stages: ['STAGE_1_150_SECONDS', 'STAGE_2_20_SECONDS', 'STAGE_3_10_SECONDS'],
+      notifications: ['BEFORE_NEXT_SHOT', 'AFTER_SERIES', 'AFTER_SERIES'],
+    },
+  ])('keeps all qualification procedures in match stage order for $pack.id', ({ pack, stages, notifications }) => {
+    const { courseOfFire, qualificationMalfunction, timedTarget } = pack.capabilities;
+    const recovery = timedTarget?.recovery;
+    if (recovery?.procedure !== 'QUALIFICATION') throw new Error('Qualification recovery is unavailable');
+    expect(courseOfFire.stages.filter((stage) => stage.phase === 'MATCH').map((stage) => stage.id)).toEqual(stages);
+    expect(qualificationMalfunction?.stages.map((stage) => stage.stageId)).toEqual(stages);
+    expect(recovery.missingShotComplaints?.map((stage) => stage.stageId)).toEqual(stages);
+    expect(recovery.missingShotComplaints?.map((stage) => stage.notification)).toEqual(notifications);
+    expect(recovery.interruption.stages.map((stage) => stage.stageId)).toEqual(stages);
+    expect(recovery.targetFailure?.stages.map((stage) => stage.stageId)).toEqual(stages);
+  });
+
   it('defines every Qualification course as 60 shots in twelve five-shot series', () => {
     expect(ISSF_2026_25M_PISTOL_QUALIFICATION_RULE_PACKS).toHaveLength(4);
     for (const pack of ISSF_2026_25M_PISTOL_QUALIFICATION_RULE_PACKS) {
