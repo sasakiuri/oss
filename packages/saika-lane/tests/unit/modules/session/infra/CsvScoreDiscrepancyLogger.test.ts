@@ -2,7 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ScoreDiscrepancyRecord } from '@/main/modules/session/domain/IScoreDiscrepancyLogger';
 import { CsvScoreDiscrepancyLogger } from '@/main/modules/session/infra/CsvScoreDiscrepancyLogger';
@@ -15,8 +15,13 @@ vi.mock('fs', () => ({
   },
 }));
 
+const mockApp = vi.hoisted(() => ({
+  isPackaged: false,
+  getPath: vi.fn().mockReturnValue('/mock/userData'),
+}));
+
 vi.mock('electron', () => ({
-  app: { getPath: vi.fn().mockReturnValue('/mock/userData') },
+  app: mockApp,
 }));
 
 const HEADER = 'timestamp,sessionId,discipline,mode,deviceScore,appScore,diff,distance,x,y';
@@ -38,8 +43,20 @@ function createRecord(overrides?: Partial<ScoreDiscrepancyRecord>): ScoreDiscrep
 }
 
 describe('CsvScoreDiscrepancyLogger', () => {
+  const originalLogsDir = process.env.LOGS_DIR;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    mockApp.isPackaged = false;
+    delete process.env.LOGS_DIR;
+  });
+
+  afterEach(() => {
+    if (originalLogsDir === undefined) {
+      delete process.env.LOGS_DIR;
+    } else {
+      process.env.LOGS_DIR = originalLogsDir;
+    }
   });
 
   it('creates directory if not exists', () => {
@@ -122,6 +139,34 @@ describe('CsvScoreDiscrepancyLogger', () => {
     expect(fs.mkdirSync).toHaveBeenCalledWith(path.normalize(customDir), { recursive: true, mode: 0o700 });
     expect(fs.appendFileSync).toHaveBeenCalledWith(
       expect.stringContaining(path.normalize(customDir)),
+      expect.any(String),
+    );
+  });
+
+  it('uses LOGS_DIR when unpackaged', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    mockApp.isPackaged = false;
+    process.env.LOGS_DIR = '/override/logs';
+
+    const logger = new CsvScoreDiscrepancyLogger();
+    logger.log(createRecord());
+
+    expect(fs.appendFileSync).toHaveBeenCalledWith(
+      path.join('/override/logs', 'score-discrepancy.csv'),
+      expect.any(String),
+    );
+  });
+
+  it('ignores LOGS_DIR when packaged and writes under userData/logs', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    mockApp.isPackaged = true;
+    process.env.LOGS_DIR = '/override/logs';
+
+    const logger = new CsvScoreDiscrepancyLogger();
+    logger.log(createRecord());
+
+    expect(fs.appendFileSync).toHaveBeenCalledWith(
+      path.join('/mock/userData', 'logs', 'score-discrepancy.csv'),
       expect.any(String),
     );
   });
