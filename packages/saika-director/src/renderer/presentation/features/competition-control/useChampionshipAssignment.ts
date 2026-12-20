@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
+import { errorMessage } from '@/renderer/services/serviceError';
 
 export type { ChampionshipResultContext } from '@/renderer/presentation/stores/domain/competitionControl.store';
 
@@ -34,10 +35,26 @@ export function useChampionshipAssignment() {
   );
   const [selectedRelay, setSelectedRelay] = useState<number | null>(null);
   const [loadingSelection, setLoadingSelection] = useState(false);
+  const mounted = useRef(true);
+  const selectionRequest = useRef(0);
 
   useEffect(() => {
-    void loadChampionships();
-  }, [loadChampionships]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      selectionRequest.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(loadChampionships()).catch((caught) => {
+      if (active) addNotification('error', errorMessage(caught, 'Failed to load championships'));
+    });
+    return () => {
+      active = false;
+    };
+  }, [addNotification, loadChampionships]);
 
   const selectedEvent = useMemo(
     () => selectedChampionship?.events.find((event) => event.id === selectedEventId) ?? null,
@@ -56,18 +73,26 @@ export function useChampionshipAssignment() {
 
   const handleChampionshipChange = useCallback(
     async (championshipId: string) => {
+      const request = ++selectionRequest.current;
       setSelectedChampionshipId(championshipId);
       setSelectedRelay(null);
       setSelectedChampionship(null);
-      if (!championshipId) return;
+      if (!championshipId) {
+        setLoadingSelection(false);
+        return;
+      }
 
       setLoadingSelection(true);
       try {
         const response = await loadChampionshipDetail(championshipId);
+        if (!mounted.current || selectionRequest.current !== request) return;
         if (!response.success) addNotification('error', response.error.message);
         else if (response.data === null) addNotification('error', 'The selected championship was not found');
+      } catch (caught) {
+        if (!mounted.current || selectionRequest.current !== request) return;
+        addNotification('error', errorMessage(caught, 'Failed to load championship details'));
       } finally {
-        setLoadingSelection(false);
+        if (mounted.current && selectionRequest.current === request) setLoadingSelection(false);
       }
     },
     [addNotification, loadChampionshipDetail, setSelectedChampionship],
@@ -75,19 +100,27 @@ export function useChampionshipAssignment() {
 
   const handleEventChange = useCallback(
     async (eventId: string) => {
+      const request = ++selectionRequest.current;
       setSelectedEventId(eventId || null);
       setSelectedRelay(null);
       setParticipants([]);
       setFiringPointAssignments([]);
-      if (!eventId) return;
+      if (!eventId) {
+        setLoadingSelection(false);
+        return;
+      }
 
       setLoadingSelection(true);
       try {
         const [participantResponse, assignmentResponse] = await loadEventRoster(eventId);
+        if (!mounted.current || selectionRequest.current !== request) return;
         if (!participantResponse.success) addNotification('error', participantResponse.error.message);
         if (!assignmentResponse.success) addNotification('error', assignmentResponse.error.message);
+      } catch (caught) {
+        if (!mounted.current || selectionRequest.current !== request) return;
+        addNotification('error', errorMessage(caught, 'Failed to load event roster'));
       } finally {
-        setLoadingSelection(false);
+        if (mounted.current && selectionRequest.current === request) setLoadingSelection(false);
       }
     },
     [addNotification, loadEventRoster, setFiringPointAssignments, setParticipants, setSelectedEventId],

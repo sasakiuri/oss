@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { championshipService } from '@/renderer/services';
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChampionshipAssignmentPanel } from '@/renderer/presentation/features/competition-control/components/ChampionshipAssignmentPanel';
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
+import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
-import { ok } from '../../../../../helpers/renderer/serviceResponses';
+import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
@@ -36,6 +37,7 @@ describe('ChampionshipAssignmentPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useChampionshipStore.getState().reset();
+    useNotificationStore.setState({ notifications: [] });
     getChampionships.mockResolvedValue(
       ok({
         championships: [
@@ -132,5 +134,72 @@ describe('ChampionshipAssignmentPanel', () => {
       ],
     });
     expect(onApply.mock.calls[0]?.[1]).toEqual({ eventId: EVENT_ID, relayNumber: 1 });
+  });
+
+  it('reports rejected selection reads and ignores stale selection responses', async () => {
+    const secondChampionshipId = '66666666-6666-4666-8666-666666666666';
+    getChampionships.mockResolvedValue(
+      ok({
+        championships: [
+          {
+            id: CHAMPIONSHIP_ID,
+            name: 'First Championship',
+            date: '2026-08-26',
+            venue: 'Test Range',
+            createdAt: '2026-08-01T00:00:00.000Z',
+          },
+          {
+            id: secondChampionshipId,
+            name: 'Second Championship',
+            date: '2026-08-27',
+            venue: 'Test Range',
+            createdAt: '2026-08-02T00:00:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    let resolveFirst!: (value: ReturnType<typeof fail>) => void;
+    let rejectSecond!: (error: Error) => void;
+    getChampionshipDetail
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }) as never,
+      )
+      .mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          rejectSecond = reject;
+        }) as never,
+      );
+
+    render(
+      <ChampionshipAssignmentPanel
+        activeCompetitionTypeId="BR60S"
+        lanes={[createLane()]}
+        disabled={false}
+        onCompetitionTypeChange={vi.fn()}
+        onApply={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    const select = await screen.findByLabelText('Championship');
+    await screen.findByRole('option', { name: 'Second Championship' });
+    fireEvent.change(select, { target: { value: CHAMPIONSHIP_ID } });
+    fireEvent.change(select, { target: { value: secondChampionshipId } });
+
+    await act(async () => {
+      resolveFirst(fail('Stale failure'));
+    });
+    expect(select).toBeDisabled();
+    expect(useNotificationStore.getState().notifications).toEqual([]);
+
+    await act(async () => {
+      rejectSecond(new Error('IPC bridge closed'));
+    });
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(useNotificationStore.getState().notifications.map((n) => [n.type, n.message])).toEqual([
+      ['error', 'IPC bridge closed'],
+    ]);
   });
 });

@@ -93,4 +93,12 @@ describe('ChampionshipList', () => {
     await requestDelete(true);
     await waitFor(() => expect(notifications()).toEqual([['error', message]]));
   });
+
+  it('reports a rejected initial championship list read instead of leaving an unhandled rejection', async () => {
+    loadChampionships.mockRejectedValueOnce(new Error('IPC unavailable'));
+    render(
+      <ChampionshipList onOpenBallotDesk={vi.fn()} onOpenReceiptDesk={vi.fn()} onSelect={vi.fn()} onCreate={vi.fn()} />,
+    );
+    await waitFor(() => expect(notifications()).toEqual([['error', 'IPC unavailable']]));
+  });
 });
