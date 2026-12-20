@@ -430,11 +430,12 @@ export class DirectorMqttService {
     }
   }
 
-  /** Stops expiry timers, heartbeat expiry and pending acknowledgements of the current broker session. */
+  /** Stops expiry timers, heartbeat expiry, pending acknowledgements and snapshot waits of the current broker session. */
   private stopBrokerScopedWork(): void {
     this.expiry.stop();
     this.hardwareMonitor.clear();
     this.commandDispatcher.cancelPending();
+    this.state.cancelPendingSnapshotWaits();
   }
 
   private resetBrokerState(): void {
