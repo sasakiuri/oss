@@ -320,15 +320,16 @@ describe('IrregularShotCasesPanel workspace', () => {
   });
 
   it('defaults the case form and follows the case type with its rule reference and guidance', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-16T01:00:30.000Z'));
     renderWorkspace({ adjudication: ADJUDICATION });
     await caseCard();
     const section = createSection();
 
     expect(within(section).getByLabelText('Subject Lane')).toHaveValue(LANE_ID);
     expect(within(section).getByLabelText('ISSF rule reference')).toHaveValue('ISSF 6.11.6');
-    expect((within(section).getByLabelText('Occurred at') as HTMLInputElement).value).toMatch(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
-    );
+    const occurredAt = within(section).getByLabelText('Occurred at') as HTMLInputElement;
+    expect(new Date(occurredAt.value).toISOString()).toBe('2026-11-16T01:00:30.000Z');
     expect([...(within(section).getByLabelText('Case type') as HTMLSelectElement).options].map((o) => o.text)).toEqual([
       'Crossfire',
       'Excess shots',
@@ -366,6 +367,28 @@ describe('IrregularShotCasesPanel workspace', () => {
     ).toEqual(['FP 1', 'FP 3']);
   });
 
+  it('includes the observed second and fifteen seconds on each side in the initial evidence window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-16T01:00:30.500Z'));
+    create.mockResolvedValueOnce(fail('Review the submitted times'));
+    renderWorkspace();
+    await caseCard();
+    const section = fillCreateForm();
+    fireEvent.click(within(section).getByLabelText('FP 3'));
+    fireEvent.click(within(section).getByRole('button', { name: 'Open case and hold official publication' }));
+    await screen.findByText('Review the submitted times');
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        occurredAt: '2026-11-16T01:00:30.000Z',
+        windowStartAt: '2026-11-16T01:00:15.000Z',
+        windowEndAt: '2026-11-16T01:00:45.000Z',
+      }),
+    );
+    const times = section.querySelectorAll('input[type="datetime-local"]');
+    expect(times).toHaveLength(3);
+    for (const input of times) expect(input).toHaveAttribute('step', '1');
+  });
+
   it('opens a case with trimmed fields, appends its card and clears only the observation', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-16T01:00:00.000Z'));
@@ -393,8 +416,8 @@ describe('IrregularShotCasesPanel workspace', () => {
       kind: 'CROSS_FIRE',
       subjectLaneId: LANE_ID,
       adjacentLaneIds: [THIRD_LANE_ID],
-      windowStartAt: '2026-11-16T00:59:00.000Z',
-      windowEndAt: '2026-11-16T01:00:00.000Z',
+      windowStartAt: '2026-11-16T00:59:45.000Z',
+      windowEndAt: '2026-11-16T01:00:15.000Z',
       summary: 'Two hits on FP 1',
       ruleReference: 'ISSF 6.11.6',
       openedBy: 'Range Officer',
