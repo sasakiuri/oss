@@ -1,4 +1,5 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
+import type { ScoringDecisionType } from '@/shared/scoringDecisionTargets';
 import type { IResultPublicationBlocker } from '@/main/modules/result-publication';
 import { getActiveScoringDecisions, type IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 
@@ -9,7 +10,7 @@ export class IncidentReportPublicationBlocker implements IResultPublicationBlock
   constructor(
     private readonly reports: IRangeIncidentReportRepository,
     private readonly decisions: IScoringDecisionRepository,
-    private readonly requiredTypes: ReadonlySet<string> = REPORT_REQUIRED_DECISION_TYPES,
+    private readonly requiredTypes: ReadonlySet<ScoringDecisionType> = REPORT_REQUIRED_DECISION_TYPES,
   ) {}
   getIssues(eventId: string, resultScope: ResultScope): readonly string[] {
     const reports = this.reports.findReportsByEvent(eventId);
