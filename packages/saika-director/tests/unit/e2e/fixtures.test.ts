@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { access } from 'node:fs/promises';
+import { access, rm } from 'node:fs/promises';
+import { _electron as electron } from '@playwright/test';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,6 +34,23 @@ describe('Director E2E process cleanup', () => {
   afterEach(async () => {
     await closeDirector(running);
     running = undefined;
+  });
+
+  it('removes the profile and propagates a failed launch', async () => {
+    const failure = new Error('Launch failed');
+    let profile: string | undefined;
+    vi.mocked(electron.launch).mockImplementationOnce(async (options) => {
+      const prefix = '--user-data-dir=';
+      profile = options?.args?.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
+      throw failure;
+    });
+    try {
+      await expect(launchDirector()).rejects.toBe(failure);
+      expect(profile).toBeTruthy();
+      await expect(access(profile!)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 10 });
+    }
   });
 
   it('cleans up an exited application after Playwright disposes its process accessor', async () => {
