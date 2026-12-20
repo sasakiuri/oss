@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { parentPort, workerData } from 'node:worker_threads';
 
 import { openLedgerReader } from './ledger/ledger-format.mjs';
+import { parseReservedCut } from './records/results/candidate-input.mjs';
 import { rendererFor } from './records/results/result-renderers.mjs';
 import { ApiError, problem } from './wire.mjs';
 
@@ -13,7 +14,7 @@ try {
   const start = once(parentPort, 'message');
   parentPort.postMessage({ ready: true });
   await start;
-  const cut = JSON.parse(reservation.cut);
+  const cut = parseReservedCut(reservation.cut);
   const renderer = rendererFor(cut);
   if (renderer.digest !== reservation.renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
   db = openLedgerReader(database);

@@ -71,6 +71,10 @@ export function reviewCases({ db, entries, venueResults }, workspace, scope, pen
   };
 }
 
+/**
+ * @typedef {import('./candidate-input.mjs').ReservedCut} ReservedCut
+ * @param {Pick<ReservedCut, 'purpose' | 'caseReview'> & { procedure?: Pick<NonNullable<ReservedCut['procedure']>, 'allowAnnotatedUnresolvedProtests' | 'requireAllRelatedDecisionEffectsApplied'> }} cut
+ */
 export function checkResultCases(cut) {
   const review = cut.caseReview;
   if (cut.purpose === 'PRELIMINARY_RESULTS') {

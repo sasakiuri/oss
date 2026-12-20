@@ -9,6 +9,7 @@ import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs
 import { qualificationPolicy } from '../../qualification-standings.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from '../../wire.mjs';
 
+import { parseReservedCut } from './candidate-input.mjs';
 import { candidateSources } from './candidate-sources.mjs';
 import { requireReportSpace } from './report-capacity.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
@@ -62,7 +63,7 @@ export class ResultCandidates {
         coverageId,
         pendingProtests,
       );
-      /** @type {typeof sources & { venueCutDigest: string, caseReview: typeof caseReview, qualification?: ReturnType<typeof qualificationPolicy>, publicationOwner?: { nodeId: string, ownerEpoch: string, profileId: string } }} */
+      /** @type {import('./candidate-input.mjs').CandidateInput} */
       const input = { ...sources, venueCutDigest, caseReview };
       if (['FINAL_RESULTS', 'PRELIMINARY_RESULTS'].includes(purpose) && sources.procedure)
         input.qualification = qualificationPolicy(this.#inputs, actor.workspaceId, plan);
@@ -74,6 +75,7 @@ export class ResultCandidates {
           profileId: validateRecord('Id', profileId),
         };
       }
+      /** @type {import('./candidate-input.mjs').ReservedCut} */
       const cut = { ...input, cutDigest: digest(input) };
       if (!cut.receipt.dependency) throw new ApiError(409, 'RECEIPT_COVERAGE_REQUIRED');
       if (!cut.procedure) throw new ApiError(409, cut.procedureProblem);
@@ -194,7 +196,7 @@ export class ResultCandidates {
 
   progress(actor, id) {
     const r = this.owned(actor, 'jobs', id),
-      cut = JSON.parse(r.cut);
+      cut = parseReservedCut(r.cut);
     const job = validateRecord('JobRecord', {
       jobId: id,
       commandId: r.command,
@@ -337,7 +339,7 @@ export class ResultCandidates {
   }
 
   async render(r) {
-    const cut = JSON.parse(r.cut);
+    const cut = parseReservedCut(r.cut);
     const { digest: renderer } = rendererFor(cut);
     if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
     requireReportSpace(this.db);
