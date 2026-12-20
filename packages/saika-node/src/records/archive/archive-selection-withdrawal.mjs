@@ -62,7 +62,18 @@ function previousRulings(db, workspace, meet, scope, round, publication, asIssue
  * `excluded` names the papers that may not accompany it on the effect (drafting and issuance); an issued decision's
  * papers are read with none. `asIssued` is the decision ID when the papers are read again for an issued decision.
  */
-export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy, bundle, now, excluded, asIssued) {
+export function checkSelectionWithdrawal(
+  db,
+  blobs,
+  workspace,
+  proposal,
+  policy,
+  bundle,
+  now,
+  excluded,
+  asIssued,
+  publication,
+) {
   const rule = policy.selectionWithdrawalRule;
   const [effect] = proposal.effects;
   const change = effect.payload.selectionWithdrawal;
@@ -143,6 +154,7 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
       proposal.ruleManifestDigest,
       revised,
       !asIssued,
+      publication,
     );
   } catch (error) {
     if (error instanceof RecordIntegrityError)
@@ -194,7 +206,7 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
   };
 }
 
-export function latestRoundWithdrawal(db, identity, scopeId, roundId) {
+export function latestRoundWithdrawal(db, identity, scopeId, roundId, publication) {
   const row = db
     .prepare(
       `SELECT id FROM procedure_records WHERE workspace=? AND kind='selection-withdrawals'
@@ -202,14 +214,14 @@ export function latestRoundWithdrawal(db, identity, scopeId, roundId) {
     AND (? IS NULL OR json_extract(record,'$.roundId')=?) ORDER BY rowid DESC LIMIT 1`,
     )
     .get(identity.workspaceId, identity.meetId, scopeId, roundId ?? null, roundId ?? null);
-  return row && readWithdrawal(db, identity, row.id);
+  return row && readWithdrawal(db, identity, row.id, publication);
 }
 
 export function readArchivedSelectionWithdrawal(db, identity, decisionId) {
   return readWithdrawal(db, identity, decisionId).report;
 }
 
-function readWithdrawal(db, identity, decisionId) {
+function readWithdrawal(db, identity, decisionId, publication) {
   const { decision, decisionDigest, current, status } = readArchivedIssuedDecision(db, identity, decisionId);
   const { proposal } = decision;
   const row = procedureRecord(db, identity.workspaceId, 'selection-withdrawals', decisionId);
@@ -234,6 +246,7 @@ function readWithdrawal(db, identity, decisionId) {
     decision.issuedAt.recordedAt,
     [],
     decisionId,
+    publication,
   );
   const stored = row.value;
   if (!isDeepStrictEqual({ ...check, decisionId, caseId: proposal.caseId }, stored))
