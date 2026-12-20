@@ -12,7 +12,8 @@ export class CsvScoreDiscrepancyLogger implements IScoreDiscrepancyLogger {
   private readonly filePath: string;
 
   constructor(logsDir?: string) {
-    const dir = logsDir ?? process.env.LOGS_DIR ?? path.join(app.getPath('userData'), 'logs');
+    const envLogsDir = !app.isPackaged && process.env.LOGS_DIR ? process.env.LOGS_DIR : undefined;
+    const dir = logsDir ?? envLogsDir ?? path.join(app.getPath('userData'), 'logs');
     this.filePath = path.join(dir, 'score-discrepancy.csv');
   }
 
