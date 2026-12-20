@@ -17,6 +17,7 @@ import { qualificationPolicy } from '../../qualification-standings.mjs';
 import { readBundle } from '../../rule-manifest.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
+import { parseReservedCut } from '../results/candidate-input.mjs';
 import { readNativePublicationHead } from '../results/native-publication-reader.mjs';
 import { candidateChunks, readQualificationRows, rendererFor, reportLines } from '../results/result-renderers.mjs';
 import { verifyVenueEdition } from '../results/venue-record-signatures.mjs';
@@ -41,6 +42,7 @@ function measure(parts) {
   return { digest: 'sha256:' + hash.digest('hex'), sizeBytes: String(size) };
 }
 
+/** @param {import('../results/candidate-input.mjs').CandidateInput} cut */
 function readRules(db, r, cut, dependencies) {
   const basis = dependencies.filter((item) => ['RULE', 'ENGINE'].includes(item.kind));
   check(digest(basis) === cut.procedure.ruleBasisDigest, 'rule dependencies differ from the reserved editions');
@@ -79,6 +81,7 @@ function readRules(db, r, cut, dependencies) {
   return rules;
 }
 
+/** @param {import('../results/candidate-input.mjs').CandidateInput} cut */
 function readSources(db, r, cut) {
   const read = db.prepare(
     'SELECT record,source_command FROM venue_result_submissions WHERE workspace=? AND meet=? AND scope=? AND id=?',
@@ -146,7 +149,7 @@ export function readIssuedPublication(db, identity, publicationId) {
   const receipt = validateRecord(schema, JSON.parse(r.receipt));
   const candidate = validateRecord('ResultCandidate', JSON.parse(r.candidate_record));
   const { candidateDigest, ...fields } = candidate;
-  const { cutDigest, ...cut } = JSON.parse(r.cut);
+  const { cutDigest, ...cut } = parseReservedCut(r.cut);
   check(
     candidateMatchesPublication(command, candidate) &&
       receipt.publicationId === publicationId &&

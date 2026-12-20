@@ -16,6 +16,7 @@ import { ApiError, requireValue as check, resourceRef, validateRecord } from '..
 import { currentAuthorityRecord } from '../authority/authority-records.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
+import { parseReservedCut } from './candidate-input.mjs';
 import { readDirectorPublicationStatus } from './director-publication-source.mjs';
 import { postingForCertification, recordPublicationPosting } from './publication-posting.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
@@ -92,7 +93,7 @@ export class FinalCertification {
       .get(actor.workspaceId, actor.meetId, actor.scopeId, actor.scopeDigest, id);
     if (!r) throw new ApiError(404, 'NOT_FOUND');
     const candidate = JSON.parse(r.record),
-      cut = JSON.parse(r.cut);
+      cut = parseReservedCut(r.cut);
     check(
       ['FINAL_RESULTS', 'PRELIMINARY_RESULTS'].includes(candidate.publicationPurpose) &&
         candidate.publicationPurpose === cut.purpose &&
@@ -360,7 +361,7 @@ export class FinalCertification {
     );
     const current = this.#currentPublications.all(actor.workspaceId);
     for (const r of current) {
-      const cut = JSON.parse(r.cut);
+      const cut = parseReservedCut(r.cut);
       let changed;
       if (dependency === 'cases') {
         const plan = this.#inputs.venueResults.plans.get(r.scope);

@@ -9,6 +9,8 @@ import { resolvePostingProcedure } from '../../rule-manifest.mjs';
 import { requireValue as requireFact, resourceRef, validateRecord } from '../../wire.mjs';
 import { utcInstantKey } from '../cases/utc-instant.mjs';
 
+import { parseReservedCut } from './candidate-input.mjs';
+
 // Preserve the fractional precision of the observed UTC instant when adding whole seconds.
 export function postingDeadline(fact, deadline) {
   if (!fact.occurredAt || fact.uncertaintyMs !== '0' || deadline.boundary === 'OFFICIAL_REVIEW') return null;
@@ -60,7 +62,7 @@ export function recordPublicationPosting({ db, venueResults, blobs }, actor, com
   const terms = resolvePostingProcedure(db, actor.workspaceId, plan.scope, plan.basis);
   requireFact(
     terms &&
-      JSON.parse(bulletin.cut).procedure.ruleBasisDigest === digest(plan.basis) &&
+      parseReservedCut(bulletin.cut).procedure.ruleBasisDigest === digest(plan.basis) &&
       terms.notice.allowedChannels.includes(notice.channel) &&
       terms.deadline.policyId === notice.legalTriggerPolicyId,
     'POSTING_POLICY_MISMATCH',
@@ -121,13 +123,19 @@ export function recordPublicationPosting({ db, venueResults, blobs }, actor, com
   return resourceRef('notices', noticeId);
 }
 
+/**
+ * @param {{ db: import('node:sqlite').DatabaseSync, venueResults: import('./venue-results.mjs').VenueResults }} results
+ * @param {any} actor
+ * @param {import('./candidate-input.mjs').ReservedCut} cut
+ * @param {number} now
+ */
 export function postingForCertification({ db, venueResults }, actor, cut, now) {
   const plan = venueResults.plans.get(actor.scopeId);
   const terms = resolvePostingProcedure(db, actor.workspaceId, plan.scope, plan.basis);
   if (!terms) return null;
   const bulletin = currentBulletin(db, actor);
   requireFact(bulletin, 'OFFICIAL_POSTING_REQUIRED');
-  const former = JSON.parse(bulletin.cut);
+  const former = parseReservedCut(bulletin.cut);
   requireFact(
     former.registerDigest === cut.registerDigest &&
       former.procedure.ruleBasisDigest === cut.procedure.ruleBasisDigest &&
@@ -138,7 +146,7 @@ export function postingForCertification({ db, venueResults }, actor, cut, now) {
     .prepare('SELECT record FROM publication_postings WHERE workspace=? AND scope=? AND publication=?')
     .get(actor.workspaceId, actor.scopeId, bulletin.id);
   requireFact(saved, 'OFFICIAL_POSTING_REQUIRED');
-  const record = JSON.parse(saved.record),
+  const record = JSON.parse(/** @type {string} */ (saved.record)),
     entry = record.postingEntry;
   requireFact(entry.policyDigest === digest(terms), 'POSTING_POLICY_MISMATCH');
   requireFact(entry.deadlineAt, 'POSTING_DEADLINE_REVIEW_REQUIRED');
