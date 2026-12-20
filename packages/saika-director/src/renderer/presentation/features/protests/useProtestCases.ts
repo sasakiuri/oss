@@ -26,7 +26,7 @@ export function useProtestCases(scopeId: string) {
     loadFailure: 'Failed to load protest records',
     mutationFailure: 'Failed to update the protest record',
   });
-  const { loadCases } = workspace;
+  const { loadCases, visit } = workspace;
   // `undefined` means no print request since the last reload.
   const [printError, setPrintError] = useState<string | null>();
   useEffect(() => {
@@ -35,15 +35,18 @@ export function useProtestCases(scopeId: string) {
 
   /** Reads the records again and shows the list error instead of a print error. */
   const reload = useCallback(async () => {
+    if (!visit.active) return;
     setPrintError(undefined);
     await loadCases();
-  }, [loadCases]);
+  }, [loadCases, visit]);
 
   const print = async (protestId: string) => {
+    if (!visit.active) return;
     setPrintError(null);
     try {
       unwrap(await boardService.openProtestPrint({ protestId }));
     } catch (caught) {
+      if (!visit.active) return;
       setPrintError(errorMessage(caught, 'Failed to open the protest print preview'));
     }
   };

@@ -157,6 +157,20 @@ describe('useCaseWorkspace', () => {
       await act(() => result.current.loadCases());
       expect(result.current.selectedCaseId).toBe('first');
     });
+
+    it('ignores selectCase from an ended visit', async () => {
+      list.mockResolvedValue([testCase({ id: 'a-case' })]);
+      const { result, rerender } = renderWorkspace('event-a');
+      await waitFor(() => expect(result.current.selectedCaseId).toBe('a-case'));
+      const staleSelectCase = result.current.selectCase;
+
+      list.mockResolvedValue([testCase({ id: 'b-case' })]);
+      rerender({ id: 'event-b' });
+      await waitFor(() => expect(result.current.selectedCaseId).toBe('b-case'));
+
+      act(() => staleSelectCase('a-case'));
+      expect(result.current.selectedCaseId).toBe('b-case');
+    });
   });
 
   describe('commands', () => {

@@ -65,10 +65,11 @@ export function useCaseWorkspace<TData, TCase extends { readonly id: string }>(
 
   const selectCase = useCallback(
     (caseId: string) => {
+      if (!visit.active) return;
       commandState.selectionVersion += 1;
       setSelectedCaseId(caseId);
     },
-    [commandState],
+    [commandState, visit],
   );
 
   /** Runs one command at a time and reloads afterwards. Resolves `true` when it succeeded on this visit. */
@@ -123,5 +124,6 @@ export function useCaseWorkspace<TData, TCase extends { readonly id: string }>(
     loadCases,
     runMutation,
     caseCommand,
+    visit,
   };
 }

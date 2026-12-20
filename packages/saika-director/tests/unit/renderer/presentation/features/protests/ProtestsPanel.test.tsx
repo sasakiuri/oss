@@ -361,4 +361,36 @@ describe('ProtestsPanel records', () => {
 
     expect(screen.queryByRole('button', { name: 'Append action' })).not.toBeInTheDocument();
   });
+
+  it('ignores a pending creation that completes after switching to another event', async () => {
+    const pendingCreate = deferred<ReturnType<typeof ok<ReturnType<typeof protestFixture>>>>();
+    create.mockReturnValueOnce(pendingCreate.promise);
+    const eventBProtest = protestFixture({
+      id: '55555555-5555-4555-8555-555555555555',
+      subject: 'Event B protest',
+    });
+    list.mockResolvedValueOnce(ok([protestFixture()])).mockResolvedValueOnce(ok([eventBProtest]));
+
+    const { rerender } = render(<ProtestsPanel scopeId="event-a" />);
+    await screen.findByRole('heading', { name: 'Interruption decision' });
+    fireEvent.click(screen.getByRole('button', { name: 'Lodge' }));
+    fill('Lodged by', 'Team official');
+    fill('Receiving official', 'Range official');
+    fill('Subject', 'Late Event A protest');
+    fill('Statement', 'Submitted before switch');
+    fireEvent.click(screen.getByRole('button', { name: 'Record' }));
+
+    rerender(<ProtestsPanel scopeId="event-b" />);
+    await screen.findByRole('heading', { name: 'Event B protest' });
+    fireEvent.click(screen.getByRole('button', { name: 'Lodge' }));
+    expect(screen.getByRole('heading', { name: 'Lodge protest or appeal' })).toBeInTheDocument();
+
+    await act(async () =>
+      pendingCreate.resolve(ok(protestFixture({ id: APPEAL_ID, subject: 'Late Event A protest' }))),
+    );
+
+    expect(screen.getByRole('heading', { name: 'Lodge protest or appeal' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Event B protest' })).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
 });
