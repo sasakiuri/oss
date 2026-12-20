@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { vi, type Mock, type Mocked } from 'vitest';
 
-import { eventsContract, AppSettingsSchema } from '@/shared/ipc/contracts';
+import { eventsContract, AppSettingsSchema, type AppSettingsDto, type AppUpdateStateDto } from '@/shared/ipc/contracts';
 import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
 
@@ -42,8 +42,8 @@ function mockEvents(): Record<string, Mock> {
   return on;
 }
 
-const IDLE_UPDATE_STATE = {
-  status: 'idle' as const,
+const IDLE_UPDATE_STATE: AppUpdateStateDto = {
+  status: 'idle',
   currentVersion: '0.1.0',
   targetVersion: null,
   releaseName: null,
@@ -58,6 +58,33 @@ const IDLE_UPDATE_STATE = {
   canCheckForUpdates: true,
   canInstallUpdate: false,
 };
+
+const DEFAULT_LANE_ID = '550e8400-e29b-41d4-a716-446655440000';
+
+export interface AppSettingsOverrides {
+  printing?: Partial<AppSettingsDto['printing']>;
+  connection?: Partial<AppSettingsDto['connection']>;
+  userPreferences?: Partial<AppSettingsDto['userPreferences']>;
+  mqtt?: Partial<AppSettingsDto['mqtt']>;
+}
+
+/** Returns a schema-validated `AppSettingsDto` with optional section overrides. */
+export function buildAppSettings(overrides: AppSettingsOverrides = {}): AppSettingsDto {
+  return AppSettingsSchema.parse({
+    printing: overrides.printing ?? {},
+    connection: overrides.connection ?? {},
+    userPreferences: overrides.userPreferences ?? {},
+    mqtt: { laneId: DEFAULT_LANE_ID, ...overrides.mqtt },
+  });
+}
+
+/** Returns an `AppUpdateStateDto` starting from an idle state with optional field overrides. */
+export function buildUpdateState(overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto {
+  return {
+    ...IDLE_UPDATE_STATE,
+    ...overrides,
+  };
+}
 
 /**
  * A mock of the preload API with one `vi.fn()` per contract procedure and event. Queries the renderer reads on
@@ -92,17 +119,7 @@ export function createMockElectronAPI(): MockedElectronAPI {
   api.settings.getUserPreferences.mockResolvedValue({ success: true, data: {} });
   api.settings.getAppSettings.mockResolvedValue({
     success: true,
-    data: AppSettingsSchema.parse({
-      connection: { portName: '', manufacturer: 'KOHTO', deviceId: '' },
-      userPreferences: { laneNumber: 1, discipline: null, competitionTypeId: '', audioVolume: 50 },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    }),
+    data: buildAppSettings(),
   });
   api.settings.getSettingsFileInfo.mockResolvedValue({ success: true, data: { path: '/tmp/settings.json' } });
   api.report.listPrinters.mockResolvedValue({ success: true, data: [] });
@@ -117,10 +134,10 @@ export function createMockElectronAPI(): MockedElectronAPI {
   api.window.maximize.mockResolvedValue({ success: true, data: { isMaximized: false, isFullscreen: false } });
   api.window.close.mockResolvedValue({ success: true });
   api.window.getWindowState.mockResolvedValue({ success: true, data: { isMaximized: false, isFullscreen: false } });
-  api.updates.getUpdateState.mockResolvedValue({ success: true, data: IDLE_UPDATE_STATE });
+  api.updates.getUpdateState.mockResolvedValue({ success: true, data: buildUpdateState() });
   api.updates.checkForUpdates.mockResolvedValue({
     success: true,
-    data: { ...IDLE_UPDATE_STATE, status: 'checking', canCheckForUpdates: false },
+    data: buildUpdateState({ status: 'checking', canCheckForUpdates: false }),
   });
   api.updates.quitAndInstall.mockResolvedValue({ success: true });
   return api;

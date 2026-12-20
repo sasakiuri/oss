@@ -8,11 +8,10 @@ import { useConnection } from '@/renderer/presentation/hooks/useConnection';
 import { usePortList } from '@/renderer/presentation/hooks/usePortList';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import { settingsService } from '@/renderer/services/settingsService';
 import type { ConnectionSettingsDto, TargetDeviceDto } from '@/shared/ipc/contracts';
 
 import { kohto, pistol, redDot, listed } from '../../../../../helpers/connectionDevices';
-import { installMockElectronAPI } from '../../../../../helpers/mockElectronAPI';
+import { buildAppSettings, installMockElectronAPI } from '../../../../../helpers/mockElectronAPI';
 
 // ============================================================
 // Mocks
@@ -56,19 +55,7 @@ vi.mock('@/renderer/presentation/hooks/usePortList', () => ({
 }));
 
 let api: ReturnType<typeof installMockElectronAPI>;
-const mockGetConnectionSettings = vi.hoisted(() =>
-  vi.fn<() => Promise<ConnectionSettingsDto>>(() => new Promise<never>(() => {})),
-);
-
-vi.mock('@/renderer/services/settingsService', () => ({
-  settingsService: {
-    saveConnectionSettings: vi.fn().mockResolvedValue(undefined),
-    getReviewedSoftwareInventory: vi.fn().mockResolvedValue(null),
-    getAppSettings: async () => ({ connection: await mockGetConnectionSettings() }),
-    saveUserPreferences: vi.fn().mockResolvedValue(undefined),
-    getUserPreferences: vi.fn().mockResolvedValue({ laneNumber: 1 }),
-  },
-}));
+const mockGetConnectionSettings = vi.fn<() => Promise<ConnectionSettingsDto>>(() => new Promise<never>(() => {}));
 
 // Mock PortSelector and DeviceSelector as simple divs
 vi.mock('@/renderer/presentation/components/PortSelector', () => ({
@@ -113,9 +100,6 @@ vi.mock('@/renderer/presentation/components/DeviceSelector', () => ({
   ),
 }));
 
-const mockSaveConnectionSettings = vi.mocked(settingsService.saveConnectionSettings);
-const mockSaveUserPreferences = vi.mocked(settingsService.saveUserPreferences);
-
 const mockUseConnection = vi.mocked(useConnection);
 const mockUsePortList = vi.mocked(usePortList);
 
@@ -136,6 +120,14 @@ describe('SettingsConnectionTab', () => {
     portListState = { ...defaultPortListResult };
     mockUsePortList.mockImplementation(() => portListState);
     api = installMockElectronAPI();
+    api.settings.saveConnectionSettings.mockResolvedValue({ success: true });
+    api.settings.saveUserPreferences.mockResolvedValue({ success: true });
+    api.settings.getUserPreferences.mockResolvedValue({ success: true, data: { laneNumber: 1 } });
+    api.settings.getReviewedSoftwareInventory.mockResolvedValue({ success: true, data: null });
+    api.settings.getAppSettings.mockImplementation(async () => ({
+      success: true,
+      data: buildAppSettings({ connection: await mockGetConnectionSettings() }),
+    }));
     api.usb.getDevicesByManufacturer.mockImplementation(async ({ manufacturer }) =>
       manufacturer === 'DISAG' ? listed(redDot) : listed(kohto),
     );
@@ -404,7 +396,7 @@ describe('SettingsConnectionTab', () => {
       fireEvent.click(screen.getByText('Connect'));
 
       await waitFor(() => {
-        expect(mockSaveConnectionSettings).toHaveBeenCalledWith({
+        expect(api.settings.saveConnectionSettings).toHaveBeenCalledWith({
           settings: {
             portName: '/dev/ttyUSB0',
             manufacturer: 'KOHTO',
@@ -429,7 +421,7 @@ describe('SettingsConnectionTab', () => {
       fireEvent.click(screen.getByText('Connect'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({
+        expect(api.settings.saveUserPreferences).toHaveBeenCalledWith({
           preferences: { discipline: 'AIR_RIFLE_10M' },
         });
       });
@@ -443,10 +435,10 @@ describe('SettingsConnectionTab', () => {
       fireEvent.click(screen.getByText('Connect'));
 
       await waitFor(() => {
-        expect(mockSaveConnectionSettings).toHaveBeenCalled();
+        expect(api.settings.saveConnectionSettings).toHaveBeenCalled();
       });
 
-      expect(mockSaveUserPreferences).not.toHaveBeenCalled();
+      expect(api.settings.saveUserPreferences).not.toHaveBeenCalled();
     });
 
     it('keeps the saved connection settings and discipline when the connection fails', async () => {
@@ -460,12 +452,12 @@ describe('SettingsConnectionTab', () => {
 
       await waitFor(() => expect(mockConnect).toHaveBeenCalled());
       await Promise.resolve();
-      expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
-      expect(mockSaveUserPreferences).not.toHaveBeenCalled();
+      expect(api.settings.saveConnectionSettings).not.toHaveBeenCalled();
+      expect(api.settings.saveUserPreferences).not.toHaveBeenCalled();
     });
 
     it('does not error when settings save fails (non-critical)', async () => {
-      mockSaveConnectionSettings.mockRejectedValueOnce(new Error('Save failed'));
+      api.settings.saveConnectionSettings.mockRejectedValueOnce(new Error('Save failed'));
 
       await renderTab();
 
@@ -477,7 +469,7 @@ describe('SettingsConnectionTab', () => {
 
       await waitFor(() => {
         expect(mockConnect).toHaveBeenCalled();
-        expect(mockSaveConnectionSettings).toHaveBeenCalled();
+        expect(api.settings.saveConnectionSettings).toHaveBeenCalled();
       });
     });
   });
@@ -496,7 +488,7 @@ describe('SettingsConnectionTab', () => {
       fireEvent.click(screen.getByTestId('port-select-trigger'));
       expect(screen.getByText('Connect')).toBeDisabled();
       expect(mockConnect).not.toHaveBeenCalled();
-      expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
+      expect(api.settings.saveConnectionSettings).not.toHaveBeenCalled();
     });
 
     it('reports an unsupported saved profile even when it has no port', async () => {
@@ -504,7 +496,7 @@ describe('SettingsConnectionTab', () => {
       await renderTab();
       expect(await screen.findByRole('alert')).toHaveTextContent('SIUS / UNVERIFIED has no supported connection');
       expect(screen.getByText('Connect')).toBeDisabled();
-      expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
+      expect(api.settings.saveConnectionSettings).not.toHaveBeenCalled();
     });
 
     it('selects the chosen device through the device list', async () => {

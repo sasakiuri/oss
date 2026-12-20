@@ -6,24 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { UpdateStatusPanel } from '@/renderer/presentation/components/settings/UpdateStatusPanel';
 import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
 
-/** An idle update state with an update check available; `overrides` replaces single fields. */
-const updateState = (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto => ({
-  status: 'idle',
-  currentVersion: '0.2.1',
-  targetVersion: null,
-  releaseName: null,
-  releaseDate: null,
-  releaseNotes: null,
-  downloadPercent: null,
-  transferredBytes: null,
-  totalBytes: null,
-  bytesPerSecond: null,
-  lastCheckedAt: null,
-  errorMessage: null,
-  canCheckForUpdates: true,
-  canInstallUpdate: false,
-  ...overrides,
-});
+import { buildUpdateState } from '../../../../../helpers/mockElectronAPI';
+
+const updateState = (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto =>
+  buildUpdateState({ currentVersion: '0.2.1', ...overrides });
 
 /** Renders the panel with the shared update hook reading `state` from a source whose commands are mocks. */
 function renderPanel(state: AppUpdateStateDto) {
