@@ -29,7 +29,7 @@ import { resultGrantDigest } from './auth.mjs';
  * stores are built; construction runs inside openLedger's initialization transaction, together with the sections
  * that configured features create.
  * @param {import('node:sqlite').DatabaseSync} db
- * @param {any} config The service configuration.
+ * @param {import('./node-config.mjs').StoreConfig} config
  * @param {boolean} readOnly
  * @param {{ commitDelivery: () => void, clock?: () => number }} options `commitDelivery` commits a verified venue
  *   delivery together with the queued receipts; `clock` is the time every case, register and procedure store

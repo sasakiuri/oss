@@ -40,10 +40,12 @@ function office(t) {
 
 test('a service configuration resolves its local files and reads the TLS material', (t) => {
   const { dir, read } = office(t);
-  const { config, tls } = read({
+  const startup = read({
     authorityApprovals: 'approvals.json',
     meetCloseout: { archiveDirectory: 'archive', statementFile: 'statement.json', custodianPublicKeyFile: 'k.pem' },
   });
+  assert.ok('tls' in startup);
+  const { config, tls } = startup;
   assert.ok(Object.isFrozen(config));
   assert.equal(config.database, join(dir, 'ledger.sqlite'));
   assert.equal(config.grants, join(dir, 'grants.json'));
@@ -64,9 +66,10 @@ test('a service configuration resolves its local files and reads the TLS materia
 
 test('a personal profile is returned as read for its own checks', (t) => {
   const { read } = office(t);
-  const { config, tls } = read({ profile: 'solo', workspaceId: 'not checked here' });
+  const startup = read({ profile: 'solo', workspaceId: 'not checked here' });
+  const { config } = startup;
   assert.equal(config.workspaceId, 'not checked here');
-  assert.equal(tls, undefined);
+  assert.equal('tls' in startup, false);
 });
 
 test('a service configuration is refused with the reason an operator can act on', (t) => {
