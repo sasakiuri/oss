@@ -21,7 +21,6 @@ import { PerLaneCommandHandler } from '@/main/modules/mqtt/application/commands/
 import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import type { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import { CommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type {
   IQualificationRecoveryAdjudicationControl,
   IQualificationRecoveryControl,
@@ -62,7 +61,7 @@ function buildCommand(overrides: Record<string, unknown> = {}): Record<string, u
 }
 
 describe('PerLaneCommandHandler', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let commandBus: ReturnType<typeof createMockCommandBus>;
   let guard: CommandIdempotencyGuard;
   let competitionRepo: ICompetitionRepository;
@@ -79,7 +78,6 @@ describe('PerLaneCommandHandler', () => {
   let safetyStopped: boolean;
   let startupReady: boolean;
   let handler: PerLaneCommandHandler;
-  let messageHandler: (topic: string, payload: Buffer) => void;
 
   beforeEach(() => {
     startupReady = true;
@@ -199,20 +197,13 @@ describe('PerLaneCommandHandler', () => {
       replayTransferredSession: vi.fn().mockResolvedValue(undefined),
     });
 
-    (mqttClient.onMessage as Mock).mockImplementation((h: (topic: string, payload: Buffer) => void) => {
-      messageHandler = h;
-      return () => {
-        /* unsubscribe */
-      };
-    });
-
     (commandBus.execute as Mock).mockResolvedValue(undefined);
   });
 
   async function sendMessage(action: string, payload: Record<string, unknown>): Promise<void> {
     await handler.subscribeToCompetition(COMPETITION_ID);
     const topic = `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/command/${action}`;
-    messageHandler(topic, Buffer.from(JSON.stringify(payload)));
+    mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(payload)));
     await flushPromises();
   }
 
