@@ -5,7 +5,7 @@ import { useChampionshipStore } from '@/renderer/presentation/stores/domain/cham
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { championshipService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
+import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 
 import { refreshAfterCommand } from './useChampionshipScreenCommands';
 
@@ -18,7 +18,15 @@ export function useChampionshipList() {
   const { loadChampionships, setSelectedChampionship } = useChampionshipActions();
 
   useEffect(() => {
-    loadChampionships();
+    let active = true;
+    void Promise.resolve(loadChampionships()).catch((caught) => {
+      if (active) {
+        useNotificationStore.getState().addNotification('error', errorMessage(caught, 'Failed to load championships'));
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [loadChampionships]);
 
   const confirmAndDelete = async (id: string) => {
