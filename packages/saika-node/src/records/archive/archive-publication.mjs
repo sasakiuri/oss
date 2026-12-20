@@ -51,6 +51,7 @@ function readRules(db, r, cut, dependencies) {
     "SELECT principal,record FROM authority_registry WHERE workspace=? AND meet=? AND kind='rules' AND id=? AND version=?",
   );
   const bundles = [];
+  const selectionPolicies = [];
   const rules = basis
     .filter((dep) => dep.kind === 'RULE')
     .map((dep) => {
@@ -68,6 +69,7 @@ function readRules(db, r, cut, dependencies) {
         (item) => item.policyId === cut.procedure.policyId && item.purpose === cut.purpose,
       );
       check(policy && digest(policy) === cut.procedure.policyDigest, 'publication policy differs');
+      selectionPolicies.push({ documents: manifest.documents, policies: bundle.publicationPolicies });
       bundles.push({ id: bundle.bundleId, revision: bundle.revision, digest: bundle.bundleDigest });
       blobs.content(r.workspace, row.principal, manifest.calculationBundleDigest, manifest.scope);
       for (const ref of manifest.documents) {
@@ -78,7 +80,7 @@ function readRules(db, r, cut, dependencies) {
       return { ...dep, procedureBundleDigest: bundle.bundleDigest, documents: manifest.documents };
     });
   check(rules.length && digest(bundles) === cut.procedure.procedureDigest, 'missing or different procedure bundle');
-  return rules;
+  return { rules, selectionPolicies };
 }
 
 /** @param {import('../results/candidate-input.mjs').CandidateInput} cut */
@@ -178,10 +180,30 @@ export function readIssuedPublication(db, identity, publicationId) {
   );
   const [artifact] = candidate.artifacts;
   check(candidate.artifacts.length === 1 && artifact.rendererDigest === r.renderer, 'reserved artifact differs');
-  const rules = readRules(db, r, cut, candidate.dependencies);
+  const { rules, selectionPolicies } = readRules(db, r, cut, candidate.dependencies);
   const sources = readSources(db, r, cut);
   verifyArtifact(candidateChunks(db, r.job), artifact);
-  return { r, cut: { ...cut, cutDigest }, rules, sources, artifact };
+  // These reads belong to this edition and snapshot. A review without adopted terms can skip the rows.
+  let rows, terms;
+  return {
+    r,
+    cut: { ...cut, cutDigest },
+    rules,
+    sources,
+    artifact,
+    matches(reader, scope, publication) {
+      return (
+        db === reader && r.workspace === scope.workspaceId && r.meet === scope.meetId && r.publication === publication
+      );
+    },
+    rows() {
+      return (rows ??= readQualificationRows(reportLines(candidateChunks(db, r.job))));
+    },
+    selectionTerms() {
+      if (terms === undefined) terms = readSelectionTerms(cut, selectionPolicies);
+      return terms;
+    },
+  };
 }
 
 function verifyArtifact(parts, artifact) {
@@ -206,8 +228,11 @@ export function readWithdrawalStandings(
   ruleManifestDigest,
   revised,
   requireCurrent,
+  previous,
 ) {
-  const issued = readIssuedPublication(db, identity, list.publicationId);
+  const issued = previous?.matches(db, identity, list.publicationId)
+    ? previous
+    : readIssuedPublication(db, identity, list.publicationId);
   const head = readNativePublicationHead(db, identity.workspaceId, list.publicationId);
   if (requireCurrent) check(head?.currentStatus === 'CURRENT', 'withdrawal requires current issued standings');
   check(
@@ -216,10 +241,10 @@ export function readWithdrawalStandings(
       issued.rules.some((dep) => dep.digest === ruleManifestDigest),
     'withdrawal paper refers to another scope, adoption or document',
   );
-  const rows = readQualificationRows(reportLines(candidateChunks(db, issued.r.job)));
-  const assessment = assessSelection(db, list, issued, originalListDigest, rows);
+  const rows = issued.rows();
+  const assessment = assessSelection(list, issued, originalListDigest);
   if (revised.nextRound) {
-    const terms = readSelectionTerms(db, issued.r, issued.cut, issued.rules);
+    const terms = issued.selectionTerms();
     check(
       terms &&
         reviewFiledOpeningScores(
@@ -235,11 +260,10 @@ export function readWithdrawalStandings(
   return { rows, assessment };
 }
 
-export function readSelectionTerms(db, r, cut, rules) {
+function readSelectionTerms(cut, selectionPolicies) {
   let terms;
-  for (const dep of rules) {
-    const bundle = readBundle(db, r.workspace, r.meet, dep.procedureBundleDigest);
-    const policies = bundle.publicationPolicies.filter((p) => p.purpose === cut.purpose);
+  for (const { documents, policies: adoptedPolicies } of selectionPolicies) {
+    const policies = adoptedPolicies.filter((p) => p.purpose === cut.purpose);
     const [policy] = policies;
     check(
       policies.length === 1 &&
@@ -250,7 +274,7 @@ export function readSelectionTerms(db, r, cut, rules) {
     if (!policy.archivedSelection) return null;
     terms = validateRecord('ArchivedSelectionTerms', policy.archivedSelection);
     const openingRules = terms.openingScoreRules ?? [];
-    const adopted = (ref) => citesAdoptedRule({ documents: dep.documents }, policy, ref);
+    const adopted = (ref) => citesAdoptedRule({ documents }, policy, ref);
     check(
       adopted(terms.ruleRef) &&
         new Set(openingRules.map((rule) => rule.roundId)).size === openingRules.length &&
@@ -262,7 +286,9 @@ export function readSelectionTerms(db, r, cut, rules) {
   return terms;
 }
 
-export function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest, providedRows) {
+/** @param {ReturnType<typeof readIssuedPublication>} issued */
+export function assessSelection(list, issued, filedListDigest) {
+  const { r, cut, artifact } = issued;
   check(cut.purpose === 'FINAL_RESULTS', 'selection review requires issued final standings');
   const basis = {
     publicationId: r.publication,
@@ -273,9 +299,9 @@ export function assessSelection(db, list, { r, cut, rules, artifact }, filedList
     filedListDigest,
     ...(list.selectionRoundId && { filedRoundId: list.selectionRoundId }),
   };
-  const terms = readSelectionTerms(db, r, cut, rules);
+  const terms = issued.selectionTerms();
   if (!terms) return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
-  const rows = providedRows ?? readQualificationRows(reportLines(candidateChunks(db, r.job)));
+  const rows = issued.rows();
   const review = {
     ...basis,
     ruleRef: terms.ruleRef,

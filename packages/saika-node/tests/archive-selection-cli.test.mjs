@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { draftArchivedSelection } from '../src/records/archive/archive-selection.mjs';
+import { inspectArchive } from '../src/records/archive/archive-snapshot.mjs';
 
 import { runArchive } from './support/archive-cli.mjs';
 import { selectionMeet } from './support/issued-meet.mjs';
@@ -163,6 +165,31 @@ test('an operator reads selections from an issued final qualification result in 
       openingRule: { roundId: ids.otherFinalRoundId, method: 'START_AT_ZERO', ruleRef: selectionClause },
       sourceRevisions: [revision('a'), revision('b')],
     });
+  });
+
+  await t.test('a confirmed withdrawal reuses only the edition already checked on this snapshot', async (t) => {
+    async function review(archive, publicationId) {
+      const { report } = await inspectArchive(archive.path, archive.sha256, (db, identity) => {
+        const prepare = t.mock.method(db, 'prepare');
+        const result = draftArchivedSelection(db, identity, publicationId, ids.finalRoundId);
+        const queries = prepare.mock.calls.map(({ arguments: [sql] }) => sql);
+        return {
+          result,
+          tables: queries.filter((sql) => sql.includes('FROM candidate_artifact_chunks')).length,
+          bundles: queries.filter((sql) => sql.includes("kind='procedure-bundles'")).length,
+        };
+      });
+      return report;
+    }
+    const current = await review(issued, first.publicationId);
+    assert.equal(current.result.state, 'FILED_SELECTION');
+    // Verify the artifact and decode the ranks once each. Read the edition's and the ruling's rules separately.
+    assert.equal(current.tables, 2);
+    assert.equal(current.bundles, 2);
+    const replacement = await review(corrected, second.publicationId);
+    assert.equal(replacement.result.state, 'OFFICIAL_REVIEW_REQUIRED');
+    assert.equal(replacement.result.withdrawalRuling.state, 'REVIEW_REQUIRED');
+    assert.equal(replacement.tables, 4);
   });
 
   await t.test('draft-selection returns the list of a confirmed withdrawal ruling for its final', async () => {
