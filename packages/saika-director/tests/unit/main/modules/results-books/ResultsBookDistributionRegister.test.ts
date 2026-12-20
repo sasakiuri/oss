@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteParticipantRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteParticipantRosterRequests';
 import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
 import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
+import { awardReview } from '@/shared/ipc/contracts/bookAwardReview.schema';
 
 import {
   appointCertifiers,
@@ -715,5 +716,72 @@ describe('ResultsBookDistributionRegister', () => {
         withdrawn: false,
       },
     ]);
+  });
+
+  it('validates Mixed Team award reviews carrying non-UUID team identifiers against the IPC schema', async () => {
+    const { service, repository } = setup();
+    await appointCertifiers(service);
+    const base = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books[0]!;
+    const content = JSON.parse(repository.findBookById(base.id)!.contentJson);
+    content.finalResults[0].results[0] = {
+      ...content.finalResults[0].results[0],
+      subjectKind: 'MIXED_TEAM',
+      participantId: 'JPN-1',
+      name: 'Japan 1',
+    };
+    const originalId = crypto.randomUUID();
+    const revisedId = crypto.randomUUID();
+    repository.reserveBook(originalId, CHAMPIONSHIP_ID, 'Registrar', new Date('2026-09-02T06:00:00.000Z'));
+    repository.appendBook({
+      id: originalId,
+      sourceHash: base.sourceHash,
+      contentJson: JSON.stringify(content),
+      findings: [],
+      requiredSigners: base.requiredSigners,
+    });
+    for (const signer of base.requiredSigners)
+      await service.signBook({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: originalId,
+        appointmentId: signer.appointmentId,
+        statement: 'Reviewed',
+      });
+    await certify(service, {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: originalId,
+      officialName: 'Chair',
+      statement: 'Ok',
+    });
+    const presentationId = crypto.randomUUID();
+    await service.recordAward(
+      {
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: originalId,
+        id: presentationId,
+        occurredAt: '2026-09-02T06:15:00.000Z',
+        reference: 'Mixed team awards register 1',
+        action: { kind: 'PRESENTED', recipient: 'Japan 1', award: 'Gold medal', sourceResultId: RESULT_ID },
+      },
+      { id: crypto.randomUUID(), name: 'Awards clerk' },
+    );
+    repository.reserveBook(revisedId, CHAMPIONSHIP_ID, 'Registrar', new Date('2026-09-02T06:30:00.000Z'));
+    repository.appendBook({
+      id: revisedId,
+      sourceHash: 'b'.repeat(64),
+      contentJson: JSON.stringify(content),
+      findings: [],
+      requiredSigners: [],
+    });
+
+    const reviewed = service.reviewAward({
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: originalId,
+      revisedBookId: revisedId,
+      presentationId,
+    });
+
+    expect(awardReview.parse(reviewed)).toEqual(reviewed);
+    expect(reviewed.original?.subjectKind).toBe('MIXED_TEAM');
+    expect(reviewed.original?.participantId).toBe('JPN-1');
   });
 });
