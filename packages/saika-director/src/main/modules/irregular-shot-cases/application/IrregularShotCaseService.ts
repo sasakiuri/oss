@@ -1,4 +1,4 @@
-import { GetEventByIdToken, type GetEventByIdResponse } from '@/main/modules/championship';
+import type { EventRecord, IChampionshipRecordReader } from '@/main/modules/championship';
 import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
 import {
   originalReceiptFingerprint,
@@ -6,7 +6,6 @@ import {
   type ICompetitionShotJournal,
 } from '@/main/modules/mqtt';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
   AddIrregularShotEvidencePayload,
@@ -32,7 +31,7 @@ export class IrregularShotCaseService {
   private readonly publicationBlocker: IrregularShotPublicationBlocker;
 
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IChampionshipRecordReader, 'event'>,
     private readonly repository: IIrregularShotCaseRepository,
     private readonly shots: ICompetitionShotJournal,
     private readonly incidentReports: IRangeIncidentReportRepository,
@@ -42,13 +41,13 @@ export class IrregularShotCaseService {
     this.publicationBlocker = new IrregularShotPublicationBlocker(repository, incidentReports, decisions);
   }
 
-  async list(input: ListIrregularShotCasesPayload): Promise<IrregularShotCaseDto[]> {
-    await this.requireEvent(input.eventId);
+  list(input: ListIrregularShotCasesPayload): IrregularShotCaseDto[] {
+    this.requireEvent(input.eventId);
     return this.project(this.repository.findCasesByEvent(input.eventId, input.resultScope), 'LIST');
   }
 
-  async create(input: CreateIrregularShotCasePayload): Promise<IrregularShotCaseDto> {
-    const event = await this.requireEvent(input.eventId);
+  create(input: CreateIrregularShotCasePayload): IrregularShotCaseDto {
+    const event = this.requireEvent(input.eventId);
     const finalSeriesPolicy = this.resolveFinalSeriesPolicy(input, event.eventType);
     const value = IrregularShotCase.create({
       ...input,
@@ -77,7 +76,7 @@ export class IrregularShotCaseService {
     return policy;
   }
 
-  async addEvidence(input: AddIrregularShotEvidencePayload): Promise<IrregularShotCaseDto> {
+  addEvidence(input: AddIrregularShotEvidencePayload): IrregularShotCaseDto {
     const value = this.requireEditable(input.caseId);
     const timeline = this.timeline(value);
     const observation = timeline.find((candidate) => candidate.id === input.observationId);
@@ -101,7 +100,7 @@ export class IrregularShotCaseService {
     return this.project([value], 'UPDATED')[0]!;
   }
 
-  async appendEntry(input: AppendIrregularShotCaseEntryPayload): Promise<IrregularShotCaseDto> {
+  appendEntry(input: AppendIrregularShotCaseEntryPayload): IrregularShotCaseDto {
     const value = this.requireCase(input.caseId);
     const entries = this.repository.findEntries([value.id]).get(value.id) ?? [];
     const status = caseStatus(entries);
@@ -117,8 +116,8 @@ export class IrregularShotCaseService {
     return this.project([value], 'UPDATED')[0]!;
   }
 
-  private async requireEvent(eventId: string): Promise<GetEventByIdResponse> {
-    const event = await this.queryBus.execute(GetEventByIdToken, { eventId });
+  private requireEvent(eventId: string): EventRecord {
+    const event = this.events.event(eventId);
     if (!event) throw new Error(`Event ${eventId} not found`);
     return event;
   }
