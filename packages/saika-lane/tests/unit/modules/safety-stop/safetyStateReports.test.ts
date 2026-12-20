@@ -14,6 +14,11 @@ import { eventsContract } from '@/shared/ipc/contracts';
 
 import { flushPromises } from '../../../helpers/flushPromises';
 
+const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
+vi.mock('@/main/shared-infra/logging/createLogger', () => ({
+  getLogger: () => mockLogger,
+}));
+
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const STOP_ID = '77777777-7777-4777-8777-777777777777';
 const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
@@ -32,7 +37,7 @@ const clearance = {
 };
 
 /** Wires the safety latch to its renderer event and its retained MQTT state as the Lane does. */
-function lane(options: { failFirstStop?: boolean } = {}) {
+function lane(options: { failFirstStop?: boolean; failPublish?: boolean } = {}) {
   let current: LaneSafetyStopState | null = null;
   let failStop = options.failFirstStop ?? false;
   const repository: ILaneSafetyStopRepository = {
@@ -66,6 +71,7 @@ function lane(options: { failFirstStop?: boolean } = {}) {
   const mqttClient = {
     isConnected: () => true,
     publish: vi.fn(async (topic: string, payload: string, publishOptions: unknown) => {
+      if (options.failPublish) throw new Error('broker offline');
       published.push({ topic, payload, options: publishOptions });
     }),
   } as unknown as IMqttClientService;
@@ -147,5 +153,18 @@ describe('Lane safety state reports', () => {
     await flushPromises();
     expect(sent.slice(1)).toEqual([stopped, frozen]);
     expect(published.map((publication) => JSON.parse(publication.payload).status)).toEqual(['STOPPED', 'STOPPED']);
+  });
+
+  it('catches and logs event-driven MQTT publication failures without unhandled rejections', async () => {
+    vi.clearAllMocks();
+    const { service } = lane({ failPublish: true });
+
+    await service.activate(stop);
+
+    await vi.waitFor(() => {
+      expect(mockLogger.error).toHaveBeenCalledWith('[LaneSafetyStatePublisher] Failed to publish state', 'mqtt', {
+        error: 'broker offline',
+      });
+    });
   });
 });

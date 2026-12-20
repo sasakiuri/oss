@@ -7,6 +7,8 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import { currentLaneSafetyState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -21,7 +23,7 @@ export class LaneSafetyStatePublisher {
     private readonly safetyStopControl: ILaneSafetyStopControl,
   ) {
     eventBus.on('SafetyStopChanged', () => {
-      void this.publishCurrentState();
+      void this.publishCurrentState().catch((error: unknown) => this.logPublishError(error));
     });
   }
 
@@ -43,6 +45,12 @@ export class LaneSafetyStatePublisher {
     await this.mqttClient.publish(mqttTopics.laneSafetyState(laneId), JSON.stringify(payload), {
       qos: 1,
       retain: true,
+    });
+  }
+
+  private logPublishError(error: unknown): void {
+    getLogger().error('[LaneSafetyStatePublisher] Failed to publish state', 'mqtt', {
+      error: errorMessage(error),
     });
   }
 }
