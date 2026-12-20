@@ -102,7 +102,10 @@ function inspectInstallation(db, { workspaceId, meetId, mode }) {
   }
 }
 
-/** A read-only HTTPS host must not advertise a profile or public key used by the active service. */
+/** A read-only HTTPS host must not advertise a profile or public key used by the active service.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {{ mode: string, profileId?: string, recoverySourceIdentity?: { profileId?: unknown, publicKeySha256?: unknown } }} config
+ */
 export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentity }, certificate) {
   if (typeof profileId !== 'string' || !uuid.test(profileId)) throw new Error('Invalid service profile.');
   const keyDigest = certificatePublicKeySha256(certificate);

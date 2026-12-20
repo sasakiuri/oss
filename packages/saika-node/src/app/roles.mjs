@@ -257,6 +257,10 @@ const appendCaseEntry = {
   replicate: replicateEntry,
 };
 
+/**
+ * @param {{ nodeId: string, epoch: string } | undefined} binding
+ * @param {Pick<import('./node-config.mjs').StoreConfig, 'nodeId' | 'ownerEpoch'>} config
+ */
 const ownedBy = (binding, { nodeId, ownerEpoch }) =>
   binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch;
 const issuingOperations = [

@@ -7,6 +7,11 @@ import { ApiError, problem, readCommand } from '../wire.mjs';
 
 import { json, matchRoute } from './routes.mjs';
 
+/**
+ * @param {import('../app/node-config.mjs').HttpConfig} config
+ * @param {import('../app/node-config.mjs').NodeTls} tls
+ * @param {import('../app/node-store.mjs').App} store
+ */
 export function createNodeServer(config, tls, store) {
   const server = createServer(
     { ...tls, minVersion: 'TLSv1.2', requestCert: true, rejectUnauthorized: true },
