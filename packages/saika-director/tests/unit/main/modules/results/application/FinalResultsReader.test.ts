@@ -257,4 +257,57 @@ describe('FinalResultsReader', () => {
     expect(projected.projectionIssues).toEqual([]);
     expect(projected.remarks).toBe('Timing reviewed');
   });
+
+  it('keeps unamended display shots when a Final result is held for a unit issue', () => {
+    const eventId = '77777777-7777-4777-8777-777777777777';
+    const participantId = '88888888-8888-4888-8888-888888888888';
+    const result = FinalResult.reconstruct({
+      id: FinalResultId.create('99999999-9999-4999-8999-999999999999'),
+      eventId: EventId.create(eventId),
+      participantId: ParticipantId.create(participantId),
+      playerName: 'Held Finalist',
+      affiliation: 'Team',
+      firingPointNumber: 3,
+      stage1Shots: [10.95, 10, 10, 10, 10],
+      stage1Total: 50.95,
+      stage2Shots: [],
+      stage2Total: 0,
+      totalScore: 50.95,
+      finalRank: 1,
+      remarks: '',
+      status: 'finished',
+    });
+    const reader = new FinalResultsReader(
+      eventsOf(BR60S_FINAL),
+      { findByEventId: vi.fn(() => [result]) },
+      { findByEventId: vi.fn(() => []) },
+      { findByEventId: vi.fn(() => []) },
+      noResultClassificationOverlays,
+      {
+        project: (basis) => ({
+          shotOrigins: basis.shots.map((_, index) => ({
+            sourceShotIndex: index === 0 ? null : index,
+            corrected: index === 0,
+          })),
+          shots: basis.shots.map((shot, index) =>
+            index === 0 ? { scoreX10: 109, ranking: { ...shot.ranking, shotId: 'corrected-shot' } } : shot,
+          ),
+          revision: 'correction-v1',
+          ids: ['restoration'],
+          remarks: ['Jury score correction applied'],
+          issues: [],
+        }),
+      },
+    );
+
+    const { snapshot, display } = reader.projectSnapshot(eventId);
+    expect(snapshot.results[0]!.totalScore).toBe(50.95);
+    expect(snapshot.results[0]!.stage1Shots[0]).toBe(10.95);
+    expect(display[0]!.shots[0]).toEqual({
+      score: 10.95,
+      sourceShotId: null,
+      sourceShotIndex: 0,
+      corrected: false,
+    });
+  });
 });
