@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GetCompetitionStateToken } from '@/main/modules/competition';
 import { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHandler';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { GetSessionScoreToken, GetShotHistoryToken } from '@/main/modules/session';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
+
+import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({
@@ -30,32 +31,12 @@ function createResponseTopic(requestId: string = REQUEST_ID): string {
 }
 
 describe('RpcRequestHandler', () => {
-  let mockMqttClient: IMqttClientService;
+  let mockMqttClient: ReturnType<typeof createMockMqttClient>;
   let mockQueryBus: QueryBus;
   let handler: RpcRequestHandler;
-  let messageHandler: (topic: string, payload: Buffer) => void;
 
   beforeEach(() => {
-    messageHandler = vi.fn();
-
-    mockMqttClient = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-      publish: vi.fn().mockResolvedValue(undefined),
-      subscribe: vi.fn().mockResolvedValue(undefined),
-      unsubscribe: vi.fn().mockResolvedValue(undefined),
-      setWill: vi.fn(),
-      clearWill: vi.fn(),
-      onMessage: vi.fn((handler: (topic: string, payload: Buffer) => void) => {
-        messageHandler = handler;
-        return () => {
-          /* unsubscribe */
-        };
-      }),
-      onConnect: vi.fn(),
-      onDisconnect: vi.fn(),
-      isConnected: vi.fn().mockReturnValue(true),
-    };
+    mockMqttClient = createMockMqttClient();
 
     mockQueryBus = {
       execute: vi.fn(),
@@ -124,7 +105,7 @@ describe('RpcRequestHandler', () => {
           params: { sessionId: SESSION_ID },
         }),
       );
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       // Allow async processing
       await vi.waitFor(() => {
@@ -144,7 +125,7 @@ describe('RpcRequestHandler', () => {
           params: { sessionId: SESSION_ID },
         }),
       );
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       await vi.waitFor(() => {
         expect(mockMqttClient.publish).toHaveBeenCalledWith(
@@ -170,7 +151,7 @@ describe('RpcRequestHandler', () => {
         ipcOnly: 'renderer detail',
       });
       await handler.subscribe(COMPETITION_ID);
-      messageHandler(createRequestTopic(), request());
+      mockMqttClient.emitMessage(createRequestTopic(), request());
 
       await vi.waitFor(() => expect(mockMqttClient.publish).toHaveBeenCalled());
       const published = JSON.parse(vi.mocked(mockMqttClient.publish).mock.calls[0]![1] as string);
@@ -180,7 +161,7 @@ describe('RpcRequestHandler', () => {
     it('answers with an error instead of a result the protocol does not describe', async () => {
       vi.mocked(mockQueryBus.execute).mockResolvedValue({ sessionId: SESSION_ID, shots: [] });
       await handler.subscribe(COMPETITION_ID);
-      messageHandler(createRequestTopic(), request());
+      mockMqttClient.emitMessage(createRequestTopic(), request());
 
       await vi.waitFor(() => expect(mockMqttClient.publish).toHaveBeenCalled());
       expect(JSON.parse(vi.mocked(mockMqttClient.publish).mock.calls[0]![1] as string)).toMatchObject({
@@ -204,7 +185,7 @@ describe('RpcRequestHandler', () => {
           params: { sessionId: SESSION_ID },
         }),
       );
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       await vi.waitFor(() => {
         expect(mockQueryBus.execute).toHaveBeenCalledWith(GetSessionScoreToken, { sessionId: SESSION_ID });
@@ -225,7 +206,7 @@ describe('RpcRequestHandler', () => {
           params: {},
         }),
       );
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       await vi.waitFor(() => {
         expect(mockQueryBus.execute).toHaveBeenCalledWith(GetCompetitionStateToken, { competitionId: COMPETITION_ID });
@@ -237,7 +218,7 @@ describe('RpcRequestHandler', () => {
     it('returns error response for invalid JSON', async () => {
       await handler.subscribe(COMPETITION_ID);
       const payload = Buffer.from('invalid json{{{');
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       await vi.waitFor(() => {
         expect(mockMqttClient.publish).toHaveBeenCalledWith(
@@ -260,7 +241,7 @@ describe('RpcRequestHandler', () => {
           params: {},
         }),
       );
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       await vi.waitFor(() => {
         expect(mockMqttClient.publish).toHaveBeenCalledWith(
@@ -284,7 +265,7 @@ describe('RpcRequestHandler', () => {
           params: { sessionId: SESSION_ID },
         }),
       );
-      messageHandler(createRequestTopic(), payload);
+      mockMqttClient.emitMessage(createRequestTopic(), payload);
 
       await vi.waitFor(() => {
         expect(mockMqttClient.publish).toHaveBeenCalledWith(
@@ -306,7 +287,7 @@ describe('RpcRequestHandler', () => {
       );
 
       // Unrelated topic
-      messageHandler('saika/lane/some-lane/hardware/state', payload);
+      mockMqttClient.emitMessage('saika/lane/some-lane/hardware/state', payload);
 
       // Verify publish is not called
       expect(mockMqttClient.publish).not.toHaveBeenCalled();

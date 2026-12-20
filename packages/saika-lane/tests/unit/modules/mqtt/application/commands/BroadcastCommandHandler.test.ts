@@ -39,7 +39,6 @@ import { LaneCommandProcessor } from '@/main/modules/mqtt/application/commands/L
 import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import type { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import { CommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
 
@@ -84,7 +83,7 @@ function createCompetitionState(
 }
 
 describe('BroadcastCommandHandler', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let commandBus: ReturnType<typeof createMockCommandBus>;
   let timerService: ICompetitionTimer;
   let competitionRepository: Pick<ICompetitionRepository, 'findById'>;
@@ -96,7 +95,6 @@ describe('BroadcastCommandHandler', () => {
   let shootOffControl: ICompetitionShootOffControl;
   let startupReady: boolean;
   let handler: BroadcastCommandHandler;
-  let messageHandler: (topic: string, payload: Buffer) => void;
 
   /**
    * The Lane collaborators of the competition services, which the handler gets built from the mocks of each test
@@ -185,15 +183,6 @@ describe('BroadcastCommandHandler', () => {
     };
     handler = createHandler();
 
-    (mqttClient.onMessage as ReturnType<typeof vi.fn>).mockImplementation(
-      (h: (topic: string, payload: Buffer) => void) => {
-        messageHandler = h;
-        return () => {
-          /* unsubscribe */
-        };
-      },
-    );
-
     (commandBus.execute as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
   });
 
@@ -204,7 +193,7 @@ describe('BroadcastCommandHandler', () => {
   async function sendMessage(action: string, payload: Record<string, unknown>): Promise<void> {
     await handler.subscribeToCompetition(COMPETITION_ID);
     const topic = `saika/competition/${COMPETITION_ID}/command/${action}`;
-    messageHandler(topic, Buffer.from(JSON.stringify(payload)));
+    mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(payload)));
     await flushPromises();
   }
 
@@ -517,7 +506,7 @@ describe('BroadcastCommandHandler', () => {
       );
       await handler.subscribeToCompetition(COMPETITION_ID);
 
-      messageHandler(
+      mqttClient.emitMessage(
         `saika/competition/${COMPETITION_ID}/command/finish-competition`,
         Buffer.from(JSON.stringify(buildCommand())),
       );
@@ -708,7 +697,10 @@ describe('BroadcastCommandHandler', () => {
       timerDurationSeconds: 600,
     });
 
-    messageHandler(`saika/competition/${COMPETITION_ID}/command/start-sighting`, Buffer.from(JSON.stringify(command)));
+    mqttClient.emitMessage(
+      `saika/competition/${COMPETITION_ID}/command/start-sighting`,
+      Buffer.from(JSON.stringify(command)),
+    );
     await vi.advanceTimersByTimeAsync(2_999);
     expect(commandBus.execute).not.toHaveBeenCalled();
 
@@ -765,7 +757,10 @@ describe('BroadcastCommandHandler', () => {
         timerStartAt: '2026-02-24T10:00:03.000Z',
         ...waiting[action].fields,
       });
-      messageHandler(`saika/competition/${COMPETITION_ID}/command/${action}`, Buffer.from(JSON.stringify(command)));
+      mqttClient.emitMessage(
+        `saika/competition/${COMPETITION_ID}/command/${action}`,
+        Buffer.from(JSON.stringify(command)),
+      );
       await vi.advanceTimersByTimeAsync(1_000);
     }
 
@@ -900,11 +895,11 @@ describe('BroadcastCommandHandler', () => {
       await handler.subscribeToCompetition(COMPETITION_ID);
       const topic = `saika/competition/${COMPETITION_ID}/command/end-sighting`;
 
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await flushPromises();
       expect(commandBus.execute).toHaveBeenCalledTimes(1);
 
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await flushPromises();
       expect(commandBus.execute).toHaveBeenCalledTimes(1);
     });
@@ -985,7 +980,7 @@ describe('BroadcastCommandHandler', () => {
 
       await handler.subscribeToCompetition(COMPETITION_ID);
       const topic = `saika/competition/${COMPETITION_ID}/command/start-sighting`;
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await fakeFlush();
 
       const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
@@ -1012,7 +1007,7 @@ describe('BroadcastCommandHandler', () => {
 
       await handler.subscribeToCompetition(COMPETITION_ID);
       const topic = `saika/competition/${COMPETITION_ID}/command/start-match`;
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await fakeFlush();
 
       const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
@@ -1045,7 +1040,7 @@ describe('BroadcastCommandHandler', () => {
 
       await handler.subscribeToCompetition(COMPETITION_ID);
       const topic = `saika/competition/${COMPETITION_ID}/command/start-sighting`;
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await fakeFlush();
 
       expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, '2026-02-24T10:00:00.000Z', 900);
@@ -1069,7 +1064,7 @@ describe('BroadcastCommandHandler', () => {
 
       await handler.subscribeToCompetition(COMPETITION_ID);
       const topic = `saika/competition/${COMPETITION_ID}/command/start-sighting`;
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await fakeFlush();
 
       const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
@@ -1093,7 +1088,7 @@ describe('BroadcastCommandHandler', () => {
 
       await handler.subscribeToCompetition(COMPETITION_ID);
       const topic = `saika/competition/${COMPETITION_ID}/command/end-sighting`;
-      messageHandler(topic, Buffer.from(JSON.stringify(cmd)));
+      mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await fakeFlush();
 
       const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;

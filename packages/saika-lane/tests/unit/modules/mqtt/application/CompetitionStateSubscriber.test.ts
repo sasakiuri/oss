@@ -9,9 +9,12 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { CompetitionStateSubscriber } from '@/main/modules/mqtt/application/CompetitionStateSubscriber';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 
-import { createMockCompetitionRepository, createMockCommandBus } from '../../../../helpers/mockDependencies';
+import {
+  createMockMqttClient,
+  createMockCompetitionRepository,
+  createMockCommandBus,
+} from '../../../../helpers/mockDependencies';
 
 const COMPETITION_ID = 'b2222222-2222-4222-a222-222222222222';
 const LANE_ID = 'a1111111-1111-4111-a111-111111111111';
@@ -57,33 +60,19 @@ function matchingCompetition(rulePackIdentity?: CompetitionState['config']['rule
 }
 
 describe('CompetitionStateSubscriber', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let commandBus: ReturnType<typeof createMockCommandBus>;
   let competitionRepository: ICompetitionRepository;
   let subscriber: CompetitionStateSubscriber;
-  let messageHandler: (topic: string, payload: Buffer) => void;
   let retainedPayload: string | null;
 
   beforeEach(() => {
     retainedPayload = JSON.stringify(validState());
-    mqttClient = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-      publish: vi.fn().mockResolvedValue(undefined),
-      subscribe: vi.fn().mockImplementation(async (topic: string) => {
-        if (retainedPayload) messageHandler(topic, Buffer.from(retainedPayload));
-      }),
-      unsubscribe: vi.fn().mockResolvedValue(undefined),
-      setWill: vi.fn(),
-      clearWill: vi.fn(),
-      onMessage: vi.fn().mockImplementation((handler: typeof messageHandler) => {
-        messageHandler = handler;
-        return () => undefined;
-      }),
-      onConnect: vi.fn(),
-      onDisconnect: vi.fn(),
-      isConnected: vi.fn().mockReturnValue(true),
-    };
+    mqttClient = createMockMqttClient();
+    mqttClient.subscribe.mockImplementation(async (topic) => {
+      if (retainedPayload) mqttClient.emitMessage(topic, Buffer.from(retainedPayload));
+    });
+
     commandBus = createMockCommandBus();
     vi.mocked(commandBus.execute).mockResolvedValue({
       competitionId: COMPETITION_ID,
