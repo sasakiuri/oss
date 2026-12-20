@@ -109,6 +109,8 @@ export type OpenScoreSheetPrintPayload = z.infer<typeof OpenScoreSheetPrintPaylo
 export type OpenResultsListPrintPayload = z.infer<typeof OpenResultsListPrintPayloadSchema>;
 export type OpenIncidentReportPrintPayload = z.infer<typeof OpenIncidentReportPrintPayloadSchema>;
 export type OpenProtestPrintPayload = z.infer<typeof OpenProtestPrintPayloadSchema>;
+export type BoardWindowConfig = z.infer<typeof BoardWindowConfigSchema>;
+export type BoardType = BoardWindowConfig['type'];
 
 // ---------------------------------------------------------------------------
 // Contract
