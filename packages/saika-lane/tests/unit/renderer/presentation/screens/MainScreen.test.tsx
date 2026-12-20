@@ -9,6 +9,7 @@ import { useConnectionStore } from '@/renderer/presentation/stores/connectionSto
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
+import { installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
 import { rendererShot } from '../../../../helpers/rendererShot';
 
 // Mock useTitleBar to prevent async state updates from windowService.getWindowState()
@@ -55,31 +56,11 @@ const modeSwitchActions = {
   dismissProgressError: vi.fn(),
 };
 
+let api: MockedElectronAPI;
+
 const setMockWindowChrome = (hasNativeWindowFrame: boolean) => {
-  (window.electronAPI as { hasNativeWindowFrame: boolean }).hasNativeWindowFrame = hasNativeWindowFrame;
+  api.hasNativeWindowFrame = hasNativeWindowFrame;
 };
-
-// Mock hooks
-
-// Mock reportService
-vi.mock('@/renderer/services/reportService', () => ({
-  reportService: {
-    openPrintWindow: vi.fn().mockResolvedValue(undefined),
-  },
-}));
-
-vi.mock('@/renderer/services/competitionService', () => ({
-  competitionService: {
-    startCompetition: vi.fn().mockResolvedValue({ competitionId: 'comp-1', sessionId: 'session-1' }),
-    startStage: vi.fn().mockResolvedValue({ sessionId: 'session-1' }),
-    endStage: vi.fn().mockResolvedValue({ success: true }),
-    startNextSeries: vi.fn().mockResolvedValue({ success: true }),
-    advanceStage: vi.fn().mockResolvedValue({ success: true }),
-    finishCompetition: vi.fn().mockResolvedValue({ success: true }),
-    getCompetitionState: vi.fn(),
-    getCompetitionTypes: vi.fn().mockResolvedValue([]),
-  },
-}));
 
 // Mock utilities
 // SideMenu mock that captures callback props
@@ -153,6 +134,7 @@ describe('MainScreen', () => {
   beforeEach(() => {
     // Reset mocks before each test
     vi.clearAllMocks();
+    api = installMockElectronAPI();
     useConnectionNotificationStore.getState().dismiss();
     capturedSideMenuProps = {};
     setMockWindowChrome(false);

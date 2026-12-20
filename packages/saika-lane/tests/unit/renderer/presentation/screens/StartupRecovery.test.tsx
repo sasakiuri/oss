@@ -6,17 +6,11 @@ import { StartupRecovery } from '@/renderer/presentation/screens/StartupRecovery
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { CLEAR_SAFETY_STATE, useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
-import { competitionService } from '@/renderer/services/competitionService';
-import { ServiceError } from '@/renderer/services/createServiceMethod';
-import { settingsService } from '@/renderer/services/settingsService';
 
-import { createMockElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
 
 vi.mock('@/renderer/presentation/components/SettingsModal', () => ({ SettingsModal: () => null }));
-vi.mock('@/renderer/services/competitionService', () => ({
-  competitionService: { getCompetitionTypes: vi.fn(), startCompetition: vi.fn(), finishCompetition: vi.fn() },
-}));
-vi.mock('@/renderer/services/settingsService', () => ({ settingsService: { saveUserPreferences: vi.fn() } }));
+
 const state = {
   status: 'ERROR' as const,
   error: 'Saved run is unreadable',
@@ -25,11 +19,14 @@ const state = {
   currentSeriesStartIndex: 0,
   canFinish: false,
 };
+let api: MockedElectronAPI;
+
 beforeEach(() => {
   useSafetyStopStore.getState().setState(CLEAR_SAFETY_STATE);
-  const api = createMockElectronAPI();
+  api = installMockElectronAPI();
   api.startup.setAsideSavedRun.mockResolvedValue({ success: true, data: state });
-  window.electronAPI = api as unknown as typeof window.electronAPI;
+  api.competition.finishCompetition.mockResolvedValue({ success: true });
+  api.settings.saveUserPreferences.mockResolvedValue({ success: true });
   useDirectorMembershipStore.setState({
     membership: { competitionId: null, revision: 1 },
     hydrated: true,
@@ -43,7 +40,6 @@ it.each([
 ] as const)('keeps %s available after five seconds without advertising a timeout', async (action, options) => {
   vi.useFakeTimers();
   try {
-    vi.mocked(competitionService.finishCompetition).mockResolvedValue(undefined);
     const retry = vi.fn().mockResolvedValue(undefined);
     render(<StartupRecovery state={{ ...state, ...options }} onRetry={retry} />);
     fireEvent.click(screen.getByRole('button', { name: action }));
@@ -67,60 +63,64 @@ it('requires confirmation to set aside an unreadable saved run', async () => {
   const retry = vi.fn().mockResolvedValue(undefined);
   render(<StartupRecovery state={{ ...state, canSetAside: true }} onRetry={retry} />);
   fireEvent.click(screen.getByRole('button', { name: 'Set aside saved run' }));
-  expect(window.electronAPI.startup.setAsideSavedRun).not.toHaveBeenCalled();
+  expect(api.startup.setAsideSavedRun).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
-  expect(window.electronAPI.startup.setAsideSavedRun).toHaveBeenCalledOnce();
+  expect(api.startup.setAsideSavedRun).toHaveBeenCalledOnce();
 });
 
 it('confirms Finish in recovery without promising a type picker before Retry creates the next run', async () => {
   const retry = vi.fn().mockResolvedValue(undefined);
-  vi.mocked(competitionService.finishCompetition).mockResolvedValue(undefined);
   render(<StartupRecovery state={{ ...state, competitionId: 'run', canFinish: true }} onRetry={retry} />);
   fireEvent.click(screen.getByRole('button', { name: 'Finish saved run' }));
   expect(screen.getByText('Finish the saved run? Recorded shots will be preserved.')).toBeInTheDocument();
-  expect(competitionService.finishCompetition).not.toHaveBeenCalled();
+  expect(api.competition.finishCompetition).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
-  expect(competitionService.finishCompetition).toHaveBeenCalledWith({ competitionId: 'run' });
+  expect(api.competition.finishCompetition).toHaveBeenCalledWith({ competitionId: 'run' });
 });
 
 it('creates only the operator-selected valid type after an unknown saved type', async () => {
-  vi.mocked(competitionService.getCompetitionTypes).mockResolvedValue([
-    { id: 'AR60', name: 'Air rifle' },
-    { id: 'AP60', name: 'Air pistol' },
-  ]);
-  vi.mocked(competitionService.startCompetition).mockResolvedValue({ competitionId: 'new', sessionId: 'session' });
-  vi.mocked(settingsService.saveUserPreferences).mockResolvedValue(undefined);
+  api.competition.getCompetitionTypes.mockResolvedValue({
+    success: true,
+    data: [
+      { id: 'AR60', name: 'Air rifle' },
+      { id: 'AP60', name: 'Air pistol' },
+    ],
+  });
+  api.competition.startCompetition.mockResolvedValue({
+    success: true,
+    data: { competitionId: 'new', sessionId: 'session' },
+  });
   const retry = vi.fn().mockResolvedValue(undefined);
   render(<StartupRecovery state={{ ...state, canChooseType: true }} onRetry={retry} />);
   await screen.findByRole('option', { name: 'Air pistol' });
-  expect(competitionService.startCompetition).not.toHaveBeenCalled();
+  expect(api.competition.startCompetition).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Competition type'), { target: { value: 'AP60' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create competition' }));
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
-  expect(competitionService.startCompetition).toHaveBeenCalledWith({ competitionTypeId: 'AP60' });
-  expect(settingsService.saveUserPreferences).toHaveBeenCalledWith({ preferences: { competitionTypeId: 'AP60' } });
+  expect(api.competition.startCompetition).toHaveBeenCalledWith({ competitionTypeId: 'AP60' });
+  expect(api.settings.saveUserPreferences).toHaveBeenCalledWith({ preferences: { competitionTypeId: 'AP60' } });
   expect(usePreferencesStore.getState().competitionTypeId).toBe('AP60');
 });
 
 it('shows a failed competition type list by its message', async () => {
-  vi.mocked(competitionService.getCompetitionTypes).mockRejectedValue(
-    new ServiceError('Competition types are unavailable', 'IPC_ERROR'),
-  );
+  api.competition.getCompetitionTypes.mockResolvedValue({
+    success: false,
+    data: null,
+    error: { code: 'IPC_ERROR', message: 'Competition types are unavailable' },
+  });
   render(<StartupRecovery state={{ ...state, canChooseType: true }} onRetry={vi.fn()} />);
   expect(await screen.findByText('Competition types are unavailable')).toHaveAttribute('role', 'alert');
 });
 
 it('keeps a failed finish visible while the retry runs', async () => {
-  let finish!: () => void;
-  vi.mocked(competitionService.finishCompetition)
-    .mockRejectedValueOnce(new Error('Finish failed'))
-    .mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-    );
+  let finish!: (response: { success: true }) => void;
+  api.competition.finishCompetition.mockRejectedValueOnce(new Error('Finish failed')).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
   const retry = vi.fn().mockResolvedValue(undefined);
   render(<StartupRecovery state={{ ...state, competitionId: 'run', canFinish: true }} onRetry={retry} />);
   fireEvent.click(screen.getByRole('button', { name: 'Finish saved run' }));
@@ -133,7 +133,7 @@ it('keeps a failed finish visible while the retry runs', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Finish saved run' })).toBeDisabled());
   expect(screen.getByText('Finish failed')).toBeInTheDocument();
 
-  finish();
+  finish({ success: true });
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.getByRole('button', { name: 'Finish saved run' })).toBeEnabled());
   expect(screen.getByText('Finish failed')).toBeInTheDocument();
@@ -141,7 +141,7 @@ it('keeps a failed finish visible while the retry runs', async () => {
 
 it('keeps a failed set-aside visible while the retry runs, then shows a newer failure', async () => {
   let answer!: (response: { success: false; error: { code: string; message: string } }) => void;
-  vi.mocked(window.electronAPI.startup.setAsideSavedRun)
+  api.startup.setAsideSavedRun
     .mockResolvedValueOnce({ success: false, error: { code: 'STORAGE_FAULT', message: 'Disk busy' } })
     .mockReturnValueOnce(
       new Promise((resolve) => {

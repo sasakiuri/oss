@@ -5,48 +5,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeneralSettingsTab } from '@/renderer/presentation/components/settings/GeneralSettingsTab';
 import { useGeneralSettingsTab } from '@/renderer/presentation/components/settings/useGeneralSettingsTab';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
-import { settingsService } from '@/renderer/services/settingsService';
-import { updateService } from '@/renderer/services/updateService';
 import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
 
-import { emit } from '../../../../../helpers/mockElectronAPI';
+import {
+  buildUpdateState,
+  emit,
+  installMockElectronAPI,
+  type MockedElectronAPI,
+} from '../../../../../helpers/mockElectronAPI';
 
-/** An idle update state with an update check available; `overrides` replaces single fields. */
-const { updateState } = vi.hoisted(() => ({
-  updateState: (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto => ({
-    status: 'idle',
-    currentVersion: '0.2.1',
-    targetVersion: null,
-    releaseName: null,
-    releaseDate: null,
-    releaseNotes: null,
-    downloadPercent: null,
-    transferredBytes: null,
-    totalBytes: null,
-    bytesPerSecond: null,
-    lastCheckedAt: null,
-    errorMessage: null,
-    canCheckForUpdates: true,
-    canInstallUpdate: false,
-    ...overrides,
-  }),
-}));
-
-vi.mock('@/renderer/services/settingsService', () => ({
-  settingsService: { saveUserPreferences: vi.fn().mockResolvedValue(undefined) },
-}));
-
-vi.mock('@/renderer/services/updateService', () => ({
-  updateService: {
-    getUpdateState: vi.fn().mockResolvedValue(updateState()),
-    checkForUpdates: vi.fn().mockResolvedValue(updateState({ status: 'checking', canCheckForUpdates: false })),
-    quitAndInstall: vi.fn().mockResolvedValue(undefined),
-  },
-}));
-
-const mockSaveUserPreferences = vi.mocked(settingsService.saveUserPreferences);
-const mockCheckForUpdates = vi.mocked(updateService.checkForUpdates);
-const mockQuitAndInstall = vi.mocked(updateService.quitAndInstall);
+const updateState = (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto =>
+  buildUpdateState({ currentVersion: '0.2.1', ...overrides });
 
 vi.mock('lucide-react', () => ({
   Volume2: ({ size, ...props }: { size?: number } & Record<string, unknown>) => (
@@ -71,8 +40,18 @@ function GeneralTab() {
 }
 
 describe('GeneralSettingsTab', () => {
+  let api: MockedElectronAPI;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    api = installMockElectronAPI();
+    api.settings.saveUserPreferences.mockResolvedValue({ success: true });
+    api.updates.getUpdateState.mockResolvedValue({ success: true, data: updateState() });
+    api.updates.checkForUpdates.mockResolvedValue({
+      success: true,
+      data: updateState({ status: 'checking', canCheckForUpdates: false }),
+    });
+    api.updates.quitAndInstall.mockResolvedValue({ success: true });
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
@@ -93,8 +72,8 @@ describe('GeneralSettingsTab', () => {
     });
 
     it('shows a failed Restart & Install', async () => {
-      vi.mocked(updateService.getUpdateState).mockResolvedValueOnce(downloadedUpdate);
-      mockQuitAndInstall.mockRejectedValueOnce(new Error('Install blocked'));
+      api.updates.getUpdateState.mockResolvedValueOnce({ success: true, data: downloadedUpdate });
+      api.updates.quitAndInstall.mockRejectedValueOnce(new Error('Install blocked'));
       render(<GeneralTab />);
 
       fireEvent.click(await screen.findByText('Restart & Install'));
@@ -111,7 +90,10 @@ describe('GeneralSettingsTab', () => {
     });
 
     it('triggers an update check from the General tab', async () => {
-      mockCheckForUpdates.mockResolvedValueOnce(updateState({ status: 'checking', canCheckForUpdates: false }));
+      api.updates.checkForUpdates.mockResolvedValueOnce({
+        success: true,
+        data: updateState({ status: 'checking', canCheckForUpdates: false }),
+      });
 
       render(<GeneralTab />);
 
@@ -122,12 +104,12 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(mockCheckForUpdates).toHaveBeenCalledTimes(1);
+        expect(api.updates.checkForUpdates).toHaveBeenCalledTimes(1);
       });
     });
 
     it('clears a stale manual update error after a later successful update state arrives', async () => {
-      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
 
       render(<GeneralTab />);
 
@@ -142,7 +124,7 @@ describe('GeneralSettingsTab', () => {
     });
 
     it('replaces a stale manual update error when a later updater error state arrives', async () => {
-      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
 
       render(<GeneralTab />);
 
@@ -253,7 +235,9 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ preferences: { laneNumber: 3, audioVolume: 50 } });
+        expect(api.settings.saveUserPreferences).toHaveBeenCalledWith({
+          preferences: { laneNumber: 3, audioVolume: 50 },
+        });
       });
     });
 
@@ -275,7 +259,7 @@ describe('GeneralSettingsTab', () => {
       fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value } });
       fireEvent.click(screen.getByText('Save'));
       await waitFor(() => expect(mockOnClose).toHaveBeenCalledOnce());
-      expect(mockSaveUserPreferences).toHaveBeenCalledExactlyOnceWith({ preferences });
+      expect(api.settings.saveUserPreferences).toHaveBeenCalledExactlyOnceWith({ preferences });
     });
 
     it('does not save lane number for invalid values (0 or less), but saves volume', async () => {
@@ -287,7 +271,7 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ preferences: { audioVolume: 50 } });
+        expect(api.settings.saveUserPreferences).toHaveBeenCalledWith({ preferences: { audioVolume: 50 } });
         expect(mockOnClose).toHaveBeenCalledTimes(1);
       });
     });
@@ -301,13 +285,13 @@ describe('GeneralSettingsTab', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ preferences: { audioVolume: 50 } });
+        expect(api.settings.saveUserPreferences).toHaveBeenCalledWith({ preferences: { audioVolume: 50 } });
         expect(mockOnClose).toHaveBeenCalledTimes(1);
       });
     });
 
     it('displays an error and does not close the modal when persistence fails', async () => {
-      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
 
       render(<GeneralTab />);
 
@@ -325,7 +309,7 @@ describe('GeneralSettingsTab', () => {
     });
 
     it('closes the modal when saving succeeds after a persistence failure', async () => {
-      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
 
       render(<GeneralTab />);
 
@@ -339,7 +323,7 @@ describe('GeneralSettingsTab', () => {
       });
 
       // Fix the mock to succeed on retry
-      mockSaveUserPreferences.mockResolvedValueOnce(undefined);
+      api.settings.saveUserPreferences.mockResolvedValueOnce({ success: true });
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {

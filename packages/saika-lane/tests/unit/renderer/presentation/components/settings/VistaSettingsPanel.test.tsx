@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { VistaSettingsPanel } from '@/renderer/presentation/components/settings/VistaSettingsPanel';
 import type { LaneVistaStatus } from '@/shared/ipc/contracts/vista.contract';
-import type { ElectronAPI } from '@/shared/types/ElectronAPI';
+
+import { installMockElectronAPI, type MockedElectronAPI } from '../../../../../helpers/mockElectronAPI';
 
 const disabled: LaneVistaStatus = {
   enabled: false,
@@ -21,12 +22,6 @@ const enabled: LaneVistaStatus = {
   error: null,
 };
 
-const vista = {
-  getStatus: vi.fn(),
-  setEnabled: vi.fn(),
-  resetPairing: vi.fn(),
-};
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -35,19 +30,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** The shared renderer mock has no Vista namespace; install one per test. */
-const api = window.electronAPI as { -readonly [K in keyof ElectronAPI]: ElectronAPI[K] };
-
 describe('VistaSettingsPanel', () => {
-  const original = api.vista;
+  let vista: MockedElectronAPI['vista'];
 
   beforeEach(() => {
+    vista = installMockElectronAPI().vista;
     vista.getStatus.mockResolvedValue({ success: true, data: disabled });
-    api.vista = vista as unknown as ElectronAPI['vista'];
-  });
-
-  afterEach(() => {
-    api.vista = original;
   });
 
   it('reads the status on mount and shows the sharing controls', async () => {
@@ -103,7 +91,7 @@ describe('VistaSettingsPanel', () => {
   });
 
   it('toggles sharing, disables both buttons while saving and shows the new status', async () => {
-    const pending = deferred<unknown>();
+    const pending = deferred<Awaited<ReturnType<MockedElectronAPI['vista']['setEnabled']>>>();
     vista.setEnabled.mockReturnValue(pending.promise);
     render(<VistaSettingsPanel />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Enable sharing' })).toBeEnabled());

@@ -1,61 +1,41 @@
 // SPDX-License-Identifier: MIT
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { SettingsJsonTab } from '@/renderer/presentation/components/settings/SettingsJsonTab';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
-import { settingsService } from '@/renderer/services/settingsService';
-import { PrintSettingsSchema, settingsContract } from '@/shared/ipc/contracts';
+import { PrintSettingsSchema, settingsContract, type AppSettingsDto } from '@/shared/ipc/contracts';
 
-vi.mock('@/renderer/services/settingsService', () => ({
-  settingsService: {
-    saveAppSettings: vi.fn().mockResolvedValue(undefined),
-    getAppSettings: vi.fn().mockResolvedValue({
-      connection: {
-        portName: '',
-        manufacturer: 'KOHTO',
-        deviceId: '',
-        serialNumber: '',
-        vendorId: '',
-        productId: '',
-      },
-      userPreferences: { laneNumber: 1, discipline: null, competitionTypeId: '', audioVolume: 50 },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    }),
-    getSettingsFileInfo: vi.fn().mockResolvedValue({ path: '/tmp/settings.json' }),
-  },
-}));
-
-const mockSaveAppSettings = vi.mocked(settingsService.saveAppSettings);
-const mockGetAppSettings = vi.mocked(settingsService.getAppSettings);
+import {
+  buildAppSettings,
+  installMockElectronAPI,
+  type MockedElectronAPI,
+} from '../../../../../helpers/mockElectronAPI';
 
 describe('SettingsJsonTab', () => {
+  let api: MockedElectronAPI;
+
   beforeEach(() => {
-    vi.clearAllMocks();
+    api = installMockElectronAPI();
+    api.settings.saveAppSettings.mockResolvedValue({ success: true });
     useSessionStore.getState().resetSession();
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   it('shows the settings path placeholder while loading and Unavailable without metadata', async () => {
-    let resolveSettings: ((value: Awaited<ReturnType<typeof settingsService.getAppSettings>>) => void) | null = null;
-    mockGetAppSettings.mockReturnValueOnce(
+    let resolveSettings: ((value: { success: true; data: AppSettingsDto }) => void) | null = null;
+    api.settings.getAppSettings.mockReturnValueOnce(
       new Promise((resolve) => {
         resolveSettings = resolve;
       }),
     );
-    vi.mocked(settingsService.getSettingsFileInfo).mockRejectedValueOnce(new Error('Path unavailable'));
+    api.settings.getSettingsFileInfo.mockRejectedValueOnce(new Error('Path unavailable'));
     render(<SettingsJsonTab />);
 
     expect(screen.getByText('Loading...')).toBeInTheDocument();
     await act(async () => {
-      resolveSettings?.(await settingsService.getAppSettings());
+      resolveSettings?.({ success: true, data: buildAppSettings() });
     });
 
     expect(await screen.findByText('Unavailable')).toBeInTheDocument();
@@ -64,8 +44,7 @@ describe('SettingsJsonTab', () => {
   it.each(['write', 'readback'])(
     'keeps edits made during the settings %s while applying saved preferences',
     async (step) => {
-      const original = await settingsService.getAppSettings();
-      const saved = { ...original, userPreferences: { ...original.userPreferences, laneNumber: 7 } };
+      const saved = buildAppSettings({ userPreferences: { laneNumber: 7 } });
       render(<SettingsJsonTab />);
       const editor = screen.getByLabelText('Settings Document');
       await waitFor(() => expect(editor).not.toHaveValue(''));
@@ -73,29 +52,31 @@ describe('SettingsJsonTab', () => {
       const delay = new Promise<void>((resolve) => {
         finish = resolve;
       });
-      if (step === 'write') mockSaveAppSettings.mockReturnValueOnce(delay);
-      mockGetAppSettings.mockImplementationOnce(async () => {
+      if (step === 'write') {
+        api.settings.saveAppSettings.mockReturnValueOnce(delay.then(() => ({ success: true })));
+      }
+      api.settings.getAppSettings.mockImplementationOnce(async () => {
         if (step === 'readback') await delay;
-        return saved;
+        return { success: true, data: saved };
       });
       fireEvent.change(editor, { target: { value: JSON.stringify(saved) } });
       fireEvent.click(screen.getByText('Save JSON'));
-      await waitFor(() => expect(mockGetAppSettings).toHaveBeenCalledTimes(step === 'readback' ? 3 : 2));
-      const next = JSON.stringify({ ...saved, userPreferences: { ...saved.userPreferences, laneNumber: 8 } });
+      await waitFor(() => expect(api.settings.saveAppSettings).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(api.settings.getAppSettings).toHaveBeenCalledTimes(step === 'readback' ? 2 : 1));
+      const next = JSON.stringify(buildAppSettings({ userPreferences: { laneNumber: 8 } }));
       fireEvent.change(editor, { target: { value: next } });
       await act(async () => finish());
       await waitFor(() => expect(usePreferencesStore.getState().laneNumber).toBe(7));
       expect(editor).toHaveValue(next);
-      expect(mockSaveAppSettings).toHaveBeenCalledExactlyOnceWith({ settings: saved });
+      expect(api.settings.saveAppSettings).toHaveBeenCalledExactlyOnceWith({ settings: saved });
     },
   );
 
   it('saves the full settings document from the JSON tab', async () => {
-    const updatedSettings = {
-      printing: PrintSettingsSchema.parse({}),
+    const updatedSettings = buildAppSettings({
       connection: {
         portName: 'COM9',
-        manufacturer: 'KOHTO' as const,
+        manufacturer: 'KOHTO',
         deviceId: 'MT201',
         serialNumber: 'ABC123',
         vendorId: '0403',
@@ -103,19 +84,13 @@ describe('SettingsJsonTab', () => {
       },
       userPreferences: {
         laneNumber: 9,
-        discipline: null,
         competitionTypeId: 'standard',
         audioVolume: 60,
       },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    };
-    mockGetAppSettings.mockResolvedValueOnce(updatedSettings).mockResolvedValueOnce(updatedSettings);
+    });
+    api.settings.getAppSettings
+      .mockResolvedValueOnce({ success: true, data: updatedSettings })
+      .mockResolvedValueOnce({ success: true, data: updatedSettings });
 
     render(<SettingsJsonTab />);
 
@@ -129,7 +104,7 @@ describe('SettingsJsonTab', () => {
     fireEvent.click(screen.getByText('Save JSON'));
 
     await waitFor(() => {
-      expect(mockSaveAppSettings).toHaveBeenCalled();
+      expect(api.settings.saveAppSettings).toHaveBeenCalled();
       expect(usePreferencesStore.getState().laneNumber).toBe(9);
     });
   });
@@ -138,26 +113,12 @@ describe('SettingsJsonTab', () => {
     "keeps the running session's discipline when the saved preferred discipline is %s",
     async (preferredDiscipline) => {
       useSessionStore.setState({ currentSessionId: 'session-1', discipline: 'AIR_RIFLE_10M' });
-      const savedSettings = {
-        printing: PrintSettingsSchema.parse({}),
-        connection: {
-          portName: '',
-          manufacturer: 'KOHTO' as const,
-          deviceId: '',
-          serialNumber: '',
-          vendorId: '',
-          productId: '',
-        },
-        userPreferences: { laneNumber: 3, discipline: preferredDiscipline, competitionTypeId: '', audioVolume: 50 },
-        mqtt: {
-          enabled: false,
-          brokerUrl: '',
-          laneAlias: '',
-          autoConnect: false,
-          laneId: '550e8400-e29b-41d4-a716-446655440000',
-        },
-      };
-      mockGetAppSettings.mockResolvedValueOnce(savedSettings).mockResolvedValueOnce(savedSettings);
+      const savedSettings = buildAppSettings({
+        userPreferences: { laneNumber: 3, discipline: preferredDiscipline },
+      });
+      api.settings.getAppSettings
+        .mockResolvedValueOnce({ success: true, data: savedSettings })
+        .mockResolvedValueOnce({ success: true, data: savedSettings });
       render(<SettingsJsonTab />);
       const textarea = await screen.findByLabelText('Settings Document');
       await waitFor(() => expect(textarea).not.toHaveValue(''));
@@ -170,55 +131,13 @@ describe('SettingsJsonTab', () => {
   );
 
   it('reloads the JSON editor without applying settings to stores', async () => {
-    const reloadedSettings = {
-      printing: PrintSettingsSchema.parse({}),
-      connection: {
-        portName: '',
-        manufacturer: 'KOHTO' as const,
-        deviceId: '',
-        serialNumber: '',
-        vendorId: '',
-        productId: '',
-      },
-      userPreferences: {
-        laneNumber: 9,
-        discipline: null,
-        competitionTypeId: '',
-        audioVolume: 60,
-      },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    };
-    mockGetAppSettings.mockResolvedValueOnce({
-      printing: PrintSettingsSchema.parse({}),
-      connection: {
-        portName: '',
-        manufacturer: 'KOHTO',
-        deviceId: '',
-        serialNumber: '',
-        vendorId: '',
-        productId: '',
-      },
-      userPreferences: {
-        laneNumber: 1,
-        discipline: null,
-        competitionTypeId: '',
-        audioVolume: 50,
-      },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
+    const initialSettings = buildAppSettings();
+    const reloadedSettings = buildAppSettings({
+      userPreferences: { laneNumber: 9, audioVolume: 60 },
     });
-    mockGetAppSettings.mockResolvedValueOnce(reloadedSettings);
+    api.settings.getAppSettings
+      .mockResolvedValueOnce({ success: true, data: initialSettings })
+      .mockResolvedValueOnce({ success: true, data: reloadedSettings });
 
     render(<SettingsJsonTab />);
 
@@ -234,11 +153,10 @@ describe('SettingsJsonTab', () => {
   });
 
   it('allows saving a JSON document without mqtt.laneId', async () => {
-    const editableSettings = {
-      printing: PrintSettingsSchema.parse({}),
+    const normalizedSettings = buildAppSettings({
       connection: {
         portName: 'COM9',
-        manufacturer: 'KOHTO' as const,
+        manufacturer: 'KOHTO',
         deviceId: 'MT201',
         serialNumber: 'ABC123',
         vendorId: '0403',
@@ -246,25 +164,15 @@ describe('SettingsJsonTab', () => {
       },
       userPreferences: {
         laneNumber: 9,
-        discipline: null,
         competitionTypeId: 'standard',
         audioVolume: 60,
       },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-      },
-    };
-    const normalizedSettings = {
-      ...editableSettings,
-      mqtt: {
-        ...editableSettings.mqtt,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    };
-    mockGetAppSettings.mockResolvedValueOnce(normalizedSettings).mockResolvedValueOnce(normalizedSettings);
+    });
+    const { laneId: _omittedLaneId, ...mqttWithoutLaneId } = normalizedSettings.mqtt;
+    const editableSettings = { ...normalizedSettings, mqtt: mqttWithoutLaneId };
+    api.settings.getAppSettings
+      .mockResolvedValueOnce({ success: true, data: normalizedSettings })
+      .mockResolvedValueOnce({ success: true, data: normalizedSettings });
 
     render(<SettingsJsonTab />);
 
@@ -278,17 +186,16 @@ describe('SettingsJsonTab', () => {
     fireEvent.click(screen.getByText('Save JSON'));
 
     await waitFor(() => {
-      expect(mockSaveAppSettings).toHaveBeenCalledWith({ settings: editableSettings });
+      expect(api.settings.saveAppSettings).toHaveBeenCalledWith({ settings: editableSettings });
       expect(usePreferencesStore.getState().laneNumber).toBe(9);
     });
   });
 
   it('treats an empty mqtt.laneId as auto-managed when saving JSON', async () => {
-    const editableSettings = {
-      printing: PrintSettingsSchema.parse({}),
+    const normalizedSettings = buildAppSettings({
       connection: {
         portName: 'COM9',
-        manufacturer: 'KOHTO' as const,
+        manufacturer: 'KOHTO',
         deviceId: 'MT201',
         serialNumber: 'ABC123',
         vendorId: '0403',
@@ -296,31 +203,27 @@ describe('SettingsJsonTab', () => {
       },
       userPreferences: {
         laneNumber: 9,
-        discipline: null,
         competitionTypeId: 'standard',
         audioVolume: 60,
       },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '',
-      },
+    });
+    const { laneId: _omittedLaneId, ...mqttWithoutLaneId } = normalizedSettings.mqtt;
+    const editableSettings = {
+      ...normalizedSettings,
+      mqtt: { ...mqttWithoutLaneId, laneId: '' },
     };
-    const normalizedSettings = {
-      ...editableSettings,
-      mqtt: {
-        ...editableSettings.mqtt,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    };
-    mockGetAppSettings.mockResolvedValueOnce(normalizedSettings).mockResolvedValueOnce(normalizedSettings);
-    mockSaveAppSettings.mockImplementationOnce(async (input) => {
+    api.settings.getAppSettings
+      .mockResolvedValueOnce({ success: true, data: normalizedSettings })
+      .mockResolvedValueOnce({ success: true, data: normalizedSettings });
+    api.settings.saveAppSettings.mockImplementationOnce(async (input) => {
       const result = settingsContract.procedures.saveAppSettings.input.safeParse(input);
       if (!result.success) {
-        throw new Error(result.error.issues[0]?.message ?? 'Validation failed');
+        return {
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: result.error.issues[0]?.message ?? 'Validation failed' },
+        };
       }
+      return { success: true };
     });
 
     render(<SettingsJsonTab />);
@@ -335,15 +238,10 @@ describe('SettingsJsonTab', () => {
     fireEvent.click(screen.getByText('Save JSON'));
 
     await waitFor(() => {
-      expect(mockSaveAppSettings).toHaveBeenCalledWith({
+      expect(api.settings.saveAppSettings).toHaveBeenCalledWith({
         settings: {
-          ...editableSettings,
-          mqtt: {
-            enabled: false,
-            brokerUrl: '',
-            laneAlias: '',
-            autoConnect: false,
-          },
+          ...normalizedSettings,
+          mqtt: mqttWithoutLaneId,
         },
       });
       expect(usePreferencesStore.getState().laneNumber).toBe(9);
@@ -351,11 +249,15 @@ describe('SettingsJsonTab', () => {
   });
 
   it('routes parseable but incomplete JSON documents through settings validation instead of crashing in the editor', async () => {
-    mockSaveAppSettings.mockImplementationOnce(async (input) => {
+    api.settings.saveAppSettings.mockImplementationOnce(async (input) => {
       const result = settingsContract.procedures.saveAppSettings.input.safeParse(input);
       if (!result.success) {
-        throw new Error(result.error.issues[0]?.message ?? 'Validation failed');
+        return {
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: result.error.issues[0]?.message ?? 'Validation failed' },
+        };
       }
+      return { success: true };
     });
 
     render(<SettingsJsonTab />);
@@ -366,20 +268,8 @@ describe('SettingsJsonTab', () => {
         value: JSON.stringify(
           {
             printing: PrintSettingsSchema.parse({}),
-            connection: {
-              portName: '',
-              manufacturer: 'KOHTO',
-              deviceId: '',
-              serialNumber: '',
-              vendorId: '',
-              productId: '',
-            },
-            userPreferences: {
-              laneNumber: 1,
-              discipline: null,
-              competitionTypeId: '',
-              audioVolume: 50,
-            },
+            connection: buildAppSettings().connection,
+            userPreferences: buildAppSettings().userPreferences,
           },
           null,
           2,
@@ -390,22 +280,22 @@ describe('SettingsJsonTab', () => {
     fireEvent.click(screen.getByText('Save JSON'));
 
     await waitFor(() => {
-      expect(mockSaveAppSettings).toHaveBeenCalledTimes(1);
+      expect(api.settings.saveAppSettings).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('alert')).not.toHaveTextContent('Cannot read properties of undefined');
     });
   });
 
   it('does not overwrite user edits when the initial JSON load resolves after typing starts', async () => {
-    let resolveSettings: ((value: Awaited<ReturnType<typeof settingsService.getAppSettings>>) => void) | undefined;
-    let resolveMetadata: ((value: Awaited<ReturnType<typeof settingsService.getSettingsFileInfo>>) => void) | undefined;
+    let resolveSettings: ((value: { success: true; data: AppSettingsDto }) => void) | undefined;
+    let resolveMetadata: ((value: { success: true; data: { path: string } }) => void) | undefined;
 
-    mockGetAppSettings.mockImplementationOnce(
+    api.settings.getAppSettings.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveSettings = resolve;
         }),
     );
-    vi.mocked(settingsService.getSettingsFileInfo).mockImplementationOnce(
+    api.settings.getSettingsFileInfo.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveMetadata = resolve;
@@ -422,62 +312,29 @@ describe('SettingsJsonTab', () => {
     });
 
     await act(async () => {
-      resolveSettings?.({
-        printing: PrintSettingsSchema.parse({}),
-        connection: {
-          portName: '',
-          manufacturer: 'KOHTO',
-          deviceId: '',
-          serialNumber: '',
-          vendorId: '',
-          productId: '',
-        },
-        userPreferences: {
-          laneNumber: 1,
-          discipline: null,
-          competitionTypeId: '',
-          audioVolume: 50,
-        },
-        mqtt: {
-          enabled: false,
-          brokerUrl: '',
-          laneAlias: '',
-          autoConnect: false,
-          laneId: '550e8400-e29b-41d4-a716-446655440000',
-        },
-      });
-      resolveMetadata?.({ path: '/tmp/settings.json' });
+      resolveSettings?.({ success: true, data: buildAppSettings() });
+      resolveMetadata?.({ success: true, data: { path: '/tmp/settings.json' } });
     });
 
     expect(textarea).toHaveValue('{\n  "userPreferences": {\n    "laneNumber": 9\n  }\n}');
   });
 
   it('still loads the JSON document when settings file metadata lookup fails', async () => {
-    mockGetAppSettings.mockResolvedValueOnce({
-      printing: PrintSettingsSchema.parse({}),
-      connection: {
-        portName: 'COM9',
-        manufacturer: 'KOHTO',
-        deviceId: 'MT201',
-        serialNumber: 'ABC123',
-        vendorId: '0403',
-        productId: '6001',
-      },
-      userPreferences: {
-        laneNumber: 9,
-        discipline: null,
-        competitionTypeId: '',
-        audioVolume: 60,
-      },
-      mqtt: {
-        enabled: false,
-        brokerUrl: '',
-        laneAlias: '',
-        autoConnect: false,
-        laneId: '550e8400-e29b-41d4-a716-446655440000',
-      },
+    api.settings.getAppSettings.mockResolvedValueOnce({
+      success: true,
+      data: buildAppSettings({
+        connection: {
+          portName: 'COM9',
+          manufacturer: 'KOHTO',
+          deviceId: 'MT201',
+          serialNumber: 'ABC123',
+          vendorId: '0403',
+          productId: '6001',
+        },
+        userPreferences: { laneNumber: 9, audioVolume: 60 },
+      }),
     });
-    vi.mocked(settingsService.getSettingsFileInfo).mockRejectedValueOnce(new Error('Path unavailable'));
+    api.settings.getSettingsFileInfo.mockRejectedValueOnce(new Error('Path unavailable'));
 
     render(<SettingsJsonTab />);
 
@@ -489,19 +346,18 @@ describe('SettingsJsonTab', () => {
   });
 
   it('shows the document of the newest reload when an earlier reload answers later', async () => {
-    const settings = await mockGetAppSettings();
     render(<SettingsJsonTab />);
     const textarea = (await screen.findByLabelText('Settings Document')) as HTMLTextAreaElement;
     await waitFor(() => expect(textarea.value).toContain('"laneNumber": 1'));
-    let answerFirst!: (value: typeof settings) => void;
-    mockGetAppSettings
+    let answerFirst!: (value: { success: true; data: AppSettingsDto }) => void;
+    api.settings.getAppSettings
       .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
-      .mockResolvedValueOnce({ ...settings, userPreferences: { ...settings.userPreferences, laneNumber: 7 } });
+      .mockResolvedValueOnce({ success: true, data: buildAppSettings({ userPreferences: { laneNumber: 7 } }) });
     fireEvent.click(screen.getByText('Reload'));
     fireEvent.click(screen.getByText('Reload'));
     await waitFor(() => expect(textarea.value).toContain('"laneNumber": 7'));
     await act(async () =>
-      answerFirst({ ...settings, userPreferences: { ...settings.userPreferences, laneNumber: 3 } }),
+      answerFirst({ success: true, data: buildAppSettings({ userPreferences: { laneNumber: 3 } }) }),
     );
     expect(textarea.value).toContain('"laneNumber": 7');
   });

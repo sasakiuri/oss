@@ -56,7 +56,9 @@ describe('resolveTargetGeometry', () => {
     });
 
     it('throws an error for an unknown discipline', () => {
-      expect(() => resolveTargetGeometry({ discipline: 'UNKNOWN' as any })).toThrow('Unknown discipline: UNKNOWN');
+      expect(() => resolveTargetGeometry({ discipline: 'UNKNOWN' as unknown as Discipline })).toThrow(
+        'Unknown discipline: UNKNOWN',
+      );
     });
   });
 
