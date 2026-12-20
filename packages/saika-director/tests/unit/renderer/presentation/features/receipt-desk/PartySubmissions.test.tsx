@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PartySubmissions } from '@/renderer/presentation/features/receipt-desk/PartySubmissions';
 import type { PartyCommand, ReceiptHistoryEntry } from '@/shared/ipc/contracts/receiptDesk.contract';
@@ -14,7 +14,7 @@ const service = vi.mocked(receiptDeskService);
 const party = '22222222-2222-4222-8222-222222222222';
 const session = deskSession('ACTIVE');
 function setup(caseRevision = '1', access = session) {
-  render(<PartySubmissions session={access} receipt={receipt({ caseRevision })} />);
+  return render(<PartySubmissions session={access} receipt={receipt({ caseRevision })} />);
 }
 function fill(text: string, kind: string) {
   fireEvent.change(screen.getByLabelText('Party ID'), { target: { value: party } });
@@ -71,6 +71,30 @@ it('keeps the same command, original time and facts on retries and suppresses do
   expect(service.recordSubmission.mock.calls[1]![0].submission).toEqual(original);
   expect(screen.getByText(/WITHDRAWAL REQUEST · Pending review/)).toBeInTheDocument();
   expect(screen.getByText('Entry account ' + id + ' · Entry clerk (person) Not recorded')).toBeInTheDocument();
+});
+it('unlocks a pending submission after viewing a newer revision of the same receipt', async () => {
+  const { rerender } = setup();
+  let reject!: (error: Error) => void;
+  service.recordSubmission.mockReturnValueOnce(
+    new Promise((_resolve, fail) => {
+      reject = fail;
+    }),
+  );
+  fill('Reply from the team', 'RESPONSE');
+  fireEvent.click(screen.getByRole('button', { name: 'Record submission' }));
+  const original = service.recordSubmission.mock.calls[0]![0].submission;
+  rerender(<PartySubmissions session={session} receipt={receipt({ caseRevision: '2' })} />);
+  await waitFor(() => expect(service.history).toHaveBeenCalledOnce());
+  const retry = screen.getByRole('button', { name: 'Retry original submission' });
+  expect(retry).toBeDisabled();
+  await act(async () => reject(new Error('Old connection failed')));
+  expect(retry).toBeEnabled();
+  expect(screen.queryByText('Old connection failed')).toBeNull();
+  expect(screen.getByLabelText('Submission text')).toHaveValue('Reply from the team');
+  service.recordSubmission.mockResolvedValueOnce(ok({ status: 'RECORDED', entryId: original.commandId }));
+  fireEvent.click(retry);
+  await screen.findByText('Submission recorded for review.');
+  expect(service.recordSubmission.mock.calls[1]![0].submission).toEqual(original);
 });
 it('preserves the draft and requires an explicit retry after the newer revision has been reviewed', async () => {
   setup();

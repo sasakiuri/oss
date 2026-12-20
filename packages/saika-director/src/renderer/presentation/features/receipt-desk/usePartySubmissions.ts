@@ -57,7 +57,8 @@ export function usePartySubmissions(context: DeskContext, caseId: string, caseRe
       }
     } finally {
       working.current = false;
-      if (visit.active) setCommandBusy(false);
+      // The in-flight command owns both flags across revisions of this receipt.
+      setCommandBusy(false);
     }
   }
   async function refresh(after: string | null) {
