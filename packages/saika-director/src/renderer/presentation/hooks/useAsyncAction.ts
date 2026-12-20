@@ -24,12 +24,12 @@ export interface AsyncAction {
 export function useAsyncAction({ exclusive = false, failure }: AsyncActionOptions = {}): AsyncAction {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const running = useRef(false);
+  const activeCount = useRef(0);
 
   const run = useCallback(
     async (work: () => Promise<void>, fallback = failure): Promise<boolean> => {
-      if (exclusive && running.current) return false;
-      running.current = true;
+      if (exclusive && activeCount.current > 0) return false;
+      activeCount.current += 1;
       setBusy(true);
       setError(null);
       try {
@@ -39,8 +39,8 @@ export function useAsyncAction({ exclusive = false, failure }: AsyncActionOption
         setError(errorMessage(caught, fallback));
         return false;
       } finally {
-        running.current = false;
-        setBusy(false);
+        activeCount.current -= 1;
+        if (activeCount.current === 0) setBusy(false);
       }
     },
     [exclusive, failure],
