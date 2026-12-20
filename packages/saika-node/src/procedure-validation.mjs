@@ -61,7 +61,7 @@ export function isAdoptedRuleRef(manifest, ref) {
  * Whether `ref` is an adopted rule of the manifest that the policy also cites.
  * @param {{ documents: any[] }} manifest
  * @param {{ ruleRefs: any[] }} policy
- * @param {any} ref
+ * @param {import('@sasakiuri/saika-protocol/v3').RuleRef} ref
  */
 export function citesAdoptedRule(manifest, policy, ref) {
   return isAdoptedRuleRef(manifest, ref) && policy.ruleRefs.some((cited) => isDeepStrictEqual(cited, ref));

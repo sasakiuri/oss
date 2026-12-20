@@ -213,6 +213,7 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
 
   const ruleDigest = upload(Buffer.from('Synthetic meet rules ' + randomUUID()));
   const refs = [{ kind: 'DOCUMENT', digest: ruleDigest }];
+  /** @satisfies {import('@sasakiuri/saika-protocol/v3').RuleRef} */
   const doc = {
     documentId: randomUUID(),
     documentDigest: ruleDigest,
