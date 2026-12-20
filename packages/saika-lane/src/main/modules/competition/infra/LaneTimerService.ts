@@ -219,6 +219,15 @@ export class LaneTimerService implements ICompetitionTimer {
     if (!useLastTick) this.storage.delete(LaneTimerService.CLOCK_KEY);
   }
 
+  /** Stops the in-memory countdown interval on shutdown without discarding the saved deadline. */
+  dispose(): void {
+    this.startGeneration += 1;
+    if (this.intervalId !== null) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+  }
+
   /** The aggregate owns eligibility; a saved deadline never makes a finished clock runnable. */
   savedClock(state: CompetitionState | null): SavedLaneClock | null {
     const clock = this.storage.get<SavedLaneClock>(LaneTimerService.CLOCK_KEY);

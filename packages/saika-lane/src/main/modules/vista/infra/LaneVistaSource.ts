@@ -45,6 +45,7 @@ export class LaneVistaSource {
   private pendingRefresh: { ids: Set<string> | null; promise: Promise<void> } | null = null;
   private archiveError: string | null = null;
   private refreshError: string | null = null;
+  private disposed = false;
 
   constructor(
     private readonly options: {
@@ -126,7 +127,13 @@ export class LaneVistaSource {
     return this.refreshError ?? this.archiveError ?? this.captureErrors.values().next().value?.reason ?? null;
   }
 
+  dispose(): void {
+    this.disposed = true;
+    this.pendingRefresh = null;
+  }
+
   refresh(competitionId?: string): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     if (this.pendingRefresh) {
       if (competitionId === undefined) this.pendingRefresh.ids = null;
       else this.pendingRefresh.ids?.add(competitionId);
@@ -139,6 +146,7 @@ export class LaneVistaSource {
         // during a capture schedule a subsequent pass; pending events share one.
         await setImmediate();
         this.pendingRefresh = null;
+        if (this.disposed) return;
         await this.capture(request.ids);
         this.refreshError = null;
       }),

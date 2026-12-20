@@ -189,6 +189,20 @@ describe('Lane spectator source', () => {
     expect(source.catalog().subjects).toHaveLength(2);
   });
 
+  it('skips queued and subsequent refreshes after dispose', async () => {
+    const { source, options, competitions, sessions } = fixture();
+    const session = Session.create(Discipline.beamRifle10m());
+    sessions.set(session.id, session);
+    await competitions.save(CompetitionState.create('disposed-comp', session.id, BR60S.config));
+
+    const queued = source.refresh('disposed-comp');
+    source.dispose();
+    await queued;
+    await source.refresh('disposed-comp');
+
+    expect(options.sessions.findById).not.toHaveBeenCalled();
+  });
+
   it('captures a later shot when another refresh arrives during a capture', async () => {
     const { source, options, competitions, sessions } = fixture();
     const session = Session.create(Discipline.beamRifle10m());

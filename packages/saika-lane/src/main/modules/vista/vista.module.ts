@@ -176,6 +176,7 @@ export const vistaModule = defineModule({
       dispose: () => {
         disposed = true;
         for (const stop of unsubscribe) stop();
+        source.dispose();
         void host?.close();
       },
     };

@@ -40,6 +40,7 @@ export function mockMainServiceConstruction(): void {
         settingsStore.getAll();
         return {
           registry: {
+            database: { open: true, close: vi.fn() },
             settingsStore,
             storage,
             commandBus: new CommandBus(),
@@ -48,6 +49,7 @@ export function mockMainServiceConstruction(): void {
             usbManager: new USBConnectionManager(),
             startup: new ActiveRunStartup(),
             timedTargetControl: { getState: vi.fn(), cancel: vi.fn(), dispose: vi.fn() },
+            timerService: { dispose: vi.fn() },
             // Passed on to the modules as createLaneServices does; the session module serves shot injection by it.
             shotInjection,
           },

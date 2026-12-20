@@ -58,7 +58,7 @@ export async function loadLaneBindings(shotInjection: boolean) {
       };
     } finally {
       for (const close of main.closedHandlers) close();
-      load.mock.calls[0]?.[1].database.close();
+      for (const quit of main.willQuitHandlers) quit();
       load.mockRestore();
       restore.mockRestore();
     }

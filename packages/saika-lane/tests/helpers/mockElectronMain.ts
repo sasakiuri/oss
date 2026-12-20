@@ -14,6 +14,8 @@ export interface ElectronMainMock {
   closeHandler: CloseHandler | null;
   /** The window's `closed` handlers, in registration order. */
   closedHandlers: (() => void)[];
+  /** The app's `will-quit` handlers, in registration order. */
+  willQuitHandlers: (() => void)[];
   showMessageBox: Mock;
 }
 
@@ -25,6 +27,7 @@ export function createElectronMainMock(userDataPath: string): ElectronMainMock {
     didFinishLoad: null,
     closeHandler: null,
     closedHandlers: [],
+    willQuitHandlers: [],
     showMessageBox: vi.fn().mockResolvedValue({ response: 1 }),
   };
 }
@@ -94,6 +97,11 @@ export function mockElectronMain(electron: ElectronMainMock): void {
         },
         whenReady: vi.fn(() => Promise.resolve()),
         on: vi.fn(),
+        once: vi.fn((event: string, callback: () => void) => {
+          if (event === 'will-quit') {
+            electron.willQuitHandlers.push(callback);
+          }
+        }),
         getPath: vi.fn(() => electron.userDataPath),
         requestSingleInstanceLock: vi.fn(() => true),
         quit: vi.fn(),
