@@ -18,6 +18,7 @@ export function ProtestsPanel({ scopeId }: { scopeId: string }) {
     loadCases: load,
     print,
     commands,
+    visit,
   } = useProtestCases(scopeId);
   const [creating, setCreating] = useState(false);
   useEffect(() => {
@@ -50,7 +51,9 @@ export function ProtestsPanel({ scopeId }: { scopeId: string }) {
           cases={cases}
           onCancel={() => setCreating(false)}
           onCreate={async (payload) => {
+            const currentVisit = visit;
             const created = await commands.create(payload);
+            if (!currentVisit.active) return;
             setCreating(false);
             selectCase(created.id);
             await load();
