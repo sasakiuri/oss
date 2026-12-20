@@ -36,7 +36,7 @@ test('preliminary review distinguishes protests, pending decision application an
     return { protests, caseReview };
   }
   const preliminary = {
-    purpose: 'PRELIMINARY_RESULTS',
+    purpose: /** @type {const} */ ('PRELIMINARY_RESULTS'),
     procedure: { allowAnnotatedUnresolvedProtests: true, requireAllRelatedDecisionEffectsApplied: false },
   };
   const general = filing('GENERAL_PROTEST', 'DELIBERATING');

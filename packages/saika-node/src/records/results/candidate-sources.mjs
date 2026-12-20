@@ -15,8 +15,13 @@ const reviewable = new Set([
 ]);
 
 /**
+ * @typedef {import('./candidate-input.mjs').VenueSources} VenueSources
+ */
+
+/**
  * The venue results and receipt coverage a candidate for the scope would be built from, read in one snapshot.
  * @param {{ db: any, config: any, coverage: any, venueResults: any, archivedInputs: any, entries: any }} results
+ * @returns {VenueSources}
  */
 export function candidateSources(results, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
   const { db, config, venueResults } = results;
@@ -29,6 +34,7 @@ export function candidateSources(results, actor, scopeId, purpose, caseCoverageI
   return readSnapshot(db, () => currentSources(results, actor, scopeId, purpose, caseCoverageId, pendingProtests));
 }
 
+/** @returns {VenueSources} */
 function currentSources(results, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
   const { db, coverage, venueResults, archivedInputs } = results;
   const receipt = coverage.candidateInput(actor, scopeId, caseCoverageId);
@@ -42,13 +48,16 @@ function currentSources(results, actor, scopeId, purpose, caseCoverageId, pendin
     procedureProblem = error.code;
   }
   const count = db.prepare('SELECT count(*) AS n FROM venue_result_members WHERE workspace=? AND submission=?');
-  const submissions = [],
-    sources = [];
+  /** @type {VenueSources['inputSubmissionIds']} */
+  const submissions = [];
+  /** @type {VenueSources['sources']} */
+  const sources = [];
   const pendingVenues = archivedInputs.pendingVenues(actor.workspaceId, scopeId);
   for (const venueId of plan.orderedVenues) {
     const venue = plan.byVenue.get(venueId);
     const { record, current, ruleStatus } = venueResults.currentHead(actor, plan, venue);
     const reported = record && count.get(actor.workspaceId, record.submissionId).n;
+    /** @type {VenueSources['sources'][number]['issues']} */
     const issues = [];
     if (!record) issues.push('AWAITING_SUBMISSION');
     else if (!current) issues.push('REGISTER_CHANGED');
