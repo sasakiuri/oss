@@ -143,13 +143,14 @@ export class FinalResultsReader implements IFinalResultsReader {
     const basis = finalCorrectionBasis(result, seriesShotCounts);
     const correction = this.corrections.project(basis);
     const filedShotsX10 = basis.shots.map((shot) => shot.scoreX10);
+    const filedRankingShots = basis.shots.map((shot) => shot.ranking);
     // A Final's projection always takes the correction's shots; it reports a correction's issues beside them.
     const scores = withCorrectedShots(
       {
         totalScoreX10: Math.round(result.totalScore * 10),
         seriesScoresX10: sumScoresBySeries(filedShotsX10, seriesShotCounts),
         shotsX10: filedShotsX10,
-        rankingShots: basis.shots.map((shot) => shot.ranking),
+        rankingShots: filedRankingShots,
       },
       seriesShotCounts,
       correction.shots,
@@ -188,7 +189,13 @@ export class FinalResultsReader implements IFinalResultsReader {
         seriesScores: series,
         status: result.status,
         rankingShots: [], // Final places come from the declared operation and placement review.
-        shots: displayResultShots(projectedShots, scores.rankingShots, correction.shotOrigins),
+        shots: displayResultShots(
+          projectedShots,
+          held ? filedRankingShots : scores.rankingShots,
+          held
+            ? projectedShots.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false }))
+            : correction.shotOrigins,
+        ),
       },
       dto: {
         id: result.id.value,
