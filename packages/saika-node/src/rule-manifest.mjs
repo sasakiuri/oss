@@ -147,10 +147,18 @@ const servesDecision = (bundle, policy, reporter = false) =>
   );
 
 /**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').AuthorityPolicy} AuthorityPolicy
+ * @typedef {Extract<keyof AuthorityPolicy, `${string}Rule`>} RuleField
+ * @typedef {{ manifest: import('@sasakiuri/saika-protocol/v3').EventRuleManifest, bundle: import('@sasakiuri/saika-protocol/v3').ProcedureBundle }} Edition
+ * @typedef {{ [K in RuleField]: { field: K, code: string, valid: (policy: AuthorityPolicy, rule: NonNullable<AuthorityPolicy[K]>, edition: Edition) => boolean } }[RuleField]} AuthorityRule
+ */
+
+/**
  * The optional rules an authority policy can carry, in the order they are checked. Each must be an adopted rule the
  * policy cites (`citesAdoptedRule`), on a policy of the kind and method the procedure needs.
+ * @satisfies {AuthorityRule[]}
  */
-const authorityRules = [
+const ruleChecks = [
   {
     field: 'caseWithdrawalRule',
     code: 'WITHDRAWAL_RULE_NOT_ADOPTED',
@@ -255,6 +263,9 @@ const authorityRules = [
       manualOutcome(policy) && citesAdoptedRule(manifest, policy, rule) && servesDecision(bundle, policy),
   },
 ];
+
+/** @type {RuleField extends (typeof ruleChecks)[number]['field'] ? AuthorityRule[] : never} */
+const authorityRules = ruleChecks;
 
 /** Each authority policy stays within the edition, its optional rules hold, and it names a notice and appeal policy. */
 function checkAuthorityPolicies(manifest, policies, bundle) {
