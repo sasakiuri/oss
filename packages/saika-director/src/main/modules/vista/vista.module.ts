@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app } from 'electron';
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import {
   createVistaHost,
   loadVistaCredentials,
@@ -93,7 +94,8 @@ export const vistaModule = defineModule({
     });
     let server: VistaServer | null = null;
     let error: string | null = null;
-    let tail: Promise<void> = Promise.resolve();
+    let stopped = false;
+    const queue = new SerialQueue();
     const stop = async () => {
       const closing = server;
       server = null;
@@ -126,8 +128,9 @@ export const vistaModule = defineModule({
     });
     ctx.ipcRouter.register(vistaContract, {
       getSettings: async () => settings(),
-      setSettings: (input) => {
-        const result = tail.then(async () => {
+      setSettings: (input) =>
+        queue.run(async () => {
+          if (stopped) throw new Error('Vista module is stopped');
           const previous = settings();
           await stop();
           try {
@@ -149,31 +152,28 @@ export const vistaModule = defineModule({
             throw caught;
           }
           return settings();
-        });
-        tail = result.then(
-          () => undefined,
-          () => undefined,
-        );
-        return result;
-      },
+        }),
     });
     return {
       lifecycle: [
         {
           name: 'vista',
-          start: async () => {
-            if (!ctx.appConfigService.get('vista.enabled')) return;
-            try {
-              await start(ctx.appConfigService.get('vista.port'));
-            } catch (caught) {
-              error = caught instanceof Error ? caught.message : String(caught);
-              logger.error('Vista listener could not start', caught);
-            }
-          },
-          stop: async () => {
+          start: () =>
+            queue.run(async () => {
+              if (stopped || !ctx.appConfigService.get('vista.enabled')) return;
+              try {
+                await start(ctx.appConfigService.get('vista.port'));
+              } catch (caught) {
+                error = caught instanceof Error ? caught.message : String(caught);
+                logger.error('Vista listener could not start', caught);
+              }
+            }),
+          stop: () => {
             unsubscribe();
-            await tail;
-            await stop();
+            return queue.run(async () => {
+              stopped = true;
+              await stop();
+            });
           },
         },
       ],
