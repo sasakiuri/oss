@@ -36,7 +36,7 @@ export function useFocusTrap(isActive: boolean, containerRef: RefObject<HTMLElem
       const lastElement = focusableArray[focusableArray.length - 1];
 
       if (event.shiftKey) {
-        if (document.activeElement === firstElement) {
+        if (document.activeElement === containerRef.current || document.activeElement === firstElement) {
           event.preventDefault();
           lastElement?.focus();
         }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { renderHook } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { useFocusTrap } from '@/renderer/presentation/hooks/useFocusTrap';
@@ -19,6 +20,22 @@ function createContainer(...buttonLabels: string[]): HTMLDivElement {
 describe('useFocusTrap', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+  });
+
+  it('wraps the first Shift+Tab from the panel to its last enabled control', async () => {
+    const user = userEvent.setup();
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    const container = createContainer('Close', 'JSON', 'Start');
+    const buttons = container.querySelectorAll('button');
+    buttons[2]!.disabled = true;
+    renderHook(() => useFocusTrap(true, { current: container }));
+    expect(document.activeElement).toBe(container);
+
+    await user.tab({ shift: true });
+
+    expect(document.activeElement).toBe(buttons[1]);
   });
 
   it('wraps both ways when the Target actions following the last tab are disabled', () => {
