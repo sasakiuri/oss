@@ -849,6 +849,55 @@ describe('BroadcastCommandHandler', () => {
       expectCancelledAcknowledgements();
     });
 
+    it.each([
+      { action: 'end-sighting', fields: {} },
+      { action: 'finish-competition', fields: {} },
+      {
+        action: 'start-timed-target',
+        fields: {
+          programId: 'P25_MATCH_PRECISION_240',
+          purpose: 'MATCH',
+          stageIndex: 1,
+          seriesIndex: 0,
+          loadAt: '2026-02-24T10:00:00.000Z',
+        },
+      },
+    ] as const)(
+      'cancels non-timerStartAt command $action if the Lane leaves while the executing ACK is pending',
+      async ({ action, fields }) => {
+        const timedTarget = {
+          start: vi.fn().mockResolvedValue(undefined),
+          recordUnload: vi.fn(),
+          cancel: vi.fn(),
+        } as unknown as DirectorTimedTarget;
+        handler = createHandler({ timedTarget });
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-02-24T10:00:00.000Z'));
+
+        let release!: () => void;
+        const sent = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        vi.mocked(mqttClient.publish).mockImplementationOnce(() => sent);
+        await handler.subscribeToCompetition(COMPETITION_ID);
+
+        mqttClient.emitMessage(
+          `saika/competition/${COMPETITION_ID}/command/${action}`,
+          Buffer.from(JSON.stringify(buildCommand({ commandId: WAITING_COMMAND_ID, ...fields }))),
+        );
+        await flushPromises();
+        expect(mqttClient.publish).toHaveBeenCalledTimes(1);
+
+        await handler.unsubscribeFromCompetition();
+        release();
+        await flushPromises();
+
+        expect(commandBus.execute).not.toHaveBeenCalled();
+        expect(timedTarget.start).not.toHaveBeenCalled();
+        expectCancelledAcknowledgements();
+      },
+    );
+
     it('does not run a pending start of the previous competition after joining again', async () => {
       await receiveWaitingStart('start-sighting');
 
