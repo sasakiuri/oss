@@ -19,7 +19,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(0, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(109);
       expect(score.isInner()).toBe(true);
@@ -30,7 +30,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(0.24, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(109);
     });
@@ -40,7 +40,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(1.5, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBeGreaterThanOrEqual(100);
       expect(score.value).toBeLessThan(109);
@@ -51,7 +51,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(3.5, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBeGreaterThanOrEqual(90);
       expect(score.value).toBeLessThan(100);
@@ -62,7 +62,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(100, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -73,8 +73,8 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint2 = new ImpactPoint(-1.5, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score1 = service.calculateScore(impactPoint1, discipline);
-      const score2 = service.calculateScore(impactPoint2, discipline);
+      const score1 = service.getTargetDesign(discipline).calculateScore(impactPoint1);
+      const score2 = service.getTargetDesign(discipline).calculateScore(impactPoint2);
 
       expect(score1.equals(score2)).toBe(true);
     });
@@ -84,7 +84,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(1.0, 1.0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBeGreaterThanOrEqual(90);
       expect(score.value).toBeLessThanOrEqual(109);
@@ -97,7 +97,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(0, 0);
       const discipline = Discipline.airPistol10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(109);
       expect(score.isInner()).toBe(true);
@@ -108,7 +108,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(6.0, 0);
       const discipline = Discipline.airPistol10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBeGreaterThanOrEqual(100);
       expect(score.value).toBeLessThan(109);
@@ -119,7 +119,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(200, 0);
       const discipline = Discipline.airPistol10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -130,8 +130,8 @@ describe('ScoreCalculationServiceImpl', () => {
       const apDiscipline = Discipline.airPistol10m();
       const arDiscipline = Discipline.airRifle10m();
 
-      const apScore = service.calculateScore(impactPoint, apDiscipline);
-      const arScore = service.calculateScore(impactPoint, arDiscipline);
+      const apScore = service.getTargetDesign(apDiscipline).calculateScore(impactPoint);
+      const arScore = service.getTargetDesign(arDiscipline).calculateScore(impactPoint);
 
       // AP: 10.3 points (within 10.3-ring boundary at 5.60mm)
       expect(apScore.value).toBe(103);
@@ -146,7 +146,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(80.0, 0);
       const discipline = Discipline.airPistol10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(10);
     });
@@ -156,7 +156,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(80.01, 0);
       const discipline = Discipline.airPistol10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -168,7 +168,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(0, 0);
       const discipline = Discipline.rifle50m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(109);
       expect(score.isInner()).toBe(true);
@@ -179,7 +179,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(0.79, 0);
       const discipline = Discipline.rifle50m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(109);
     });
@@ -189,7 +189,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(6.0, 0);
       const discipline = Discipline.rifle50m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBeGreaterThanOrEqual(100);
       expect(score.value).toBeLessThan(109);
@@ -200,7 +200,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(100, 0);
       const discipline = Discipline.rifle50m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -212,7 +212,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(0, 0);
       const discipline = Discipline.pistol25m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(100);
       expect(score.isInner()).toBe(false);
@@ -223,7 +223,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(24, 0);
       const discipline = Discipline.pistol25m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(100);
     });
@@ -233,7 +233,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(40, 0);
       const discipline = Discipline.pistol25m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(90);
     });
@@ -243,7 +243,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(40, 0);
       const discipline = Discipline.pistol25m();
 
-      const score = service.calculateScore(impactPoint, discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_2026');
+      const score = service.getTargetDesign(discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_2026').calculateScore(impactPoint);
 
       expect(score.value).toBe(100);
     });
@@ -253,10 +253,14 @@ describe('ScoreCalculationServiceImpl', () => {
       const discipline = Discipline.pistol25m();
 
       expect(
-        service.calculateScore(new ImpactPoint(42.24, 0), discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026').value,
+        service
+          .getTargetDesign(discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026')
+          .calculateScore(new ImpactPoint(42.24, 0)).value,
       ).toBe(102);
       expect(
-        service.calculateScore(new ImpactPoint(42.25, 0), discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026').value,
+        service
+          .getTargetDesign(discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026')
+          .calculateScore(new ImpactPoint(42.25, 0)).value,
       ).toBe(101);
     });
 
@@ -285,7 +289,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(500, 0);
       const discipline = Discipline.pistol25m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -402,7 +406,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(999, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -412,7 +416,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(-999, -999);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(0);
     });
@@ -428,7 +432,7 @@ describe('ScoreCalculationServiceImpl', () => {
       ];
 
       for (const [discipline, expectedScore] of expected) {
-        const score = service.calculateScore(impactPoint, discipline);
+        const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
         expect(score.value).toBe(expectedScore);
       }
     });
@@ -445,7 +449,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const innerTenRadius = firstRing!.radius;
       const impactPoint = new ImpactPoint(innerTenRadius - 0.01, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(109);
     });
@@ -460,7 +464,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const innerTenRadius = firstRing!.radius;
       const impactPoint = new ImpactPoint(innerTenRadius + 0.01, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBeLessThan(109);
     });
@@ -472,7 +476,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const impactPoint = new ImpactPoint(1.5, 0);
       const discipline = Discipline.airRifle10m();
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       // Score is precise to one decimal (e.g., 10.5, 9.8)
       expect(Number.isInteger(score.value)).toBe(true);
@@ -490,7 +494,7 @@ describe('ScoreCalculationServiceImpl', () => {
         new ImpactPoint(0, -1.0),
       ];
 
-      const scores = points.map((point) => service.calculateScore(point, discipline));
+      const scores = points.map((point) => service.getTargetDesign(discipline).calculateScore(point));
 
       // All should have the same score
       const firstScore = scores[0];
@@ -515,7 +519,7 @@ describe('ScoreCalculationServiceImpl', () => {
         new ImpactPoint(100, 0), // 0.0 points
       ];
 
-      const scores = impactPoints.map((point) => service.calculateScore(point, discipline));
+      const scores = impactPoints.map((point) => service.getTargetDesign(discipline).calculateScore(point));
 
       expect(scores[0]?.value).toBe(109);
       expect(scores[1]?.value).toBeGreaterThanOrEqual(100);
@@ -535,7 +539,7 @@ describe('ScoreCalculationServiceImpl', () => {
       ];
 
       for (const [discipline, expectedScore] of expected) {
-        const score = service.calculateScore(impactPoint, discipline);
+        const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
         expect(score.value).toBe(expectedScore);
       }
     });
@@ -551,7 +555,7 @@ describe('ScoreCalculationServiceImpl', () => {
         const y = Math.random() * 10 - 5;
         const impactPoint = new ImpactPoint(x, y);
 
-        const score = service.calculateScore(impactPoint, discipline);
+        const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
         // Score is in the range of 0.0 to 10.9
         expect(score.value).toBeGreaterThanOrEqual(0);
@@ -583,7 +587,7 @@ describe('ScoreCalculationServiceImpl', () => {
       // 10.0 ring judgment radius = 2.50mm (0 + 10 * 0.25)
       const impactPoint = new ImpactPoint(2.5, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       // distance=2.50 <= 2.50 (10.0 ring boundary) -> 10.0 points
       expect(score.value).toBe(100);
@@ -596,7 +600,7 @@ describe('ScoreCalculationServiceImpl', () => {
       // 10.0 ring judgment radius = 3.50mm
       const impactPoint = new ImpactPoint(3.5, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(100);
     });
@@ -608,7 +612,7 @@ describe('ScoreCalculationServiceImpl', () => {
       // 10.0 ring judgment radius = 8.00mm
       const impactPoint = new ImpactPoint(8.0, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(100);
     });
@@ -618,7 +622,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const discipline = Discipline.beamRifle10m();
       const impactPoint = new ImpactPoint(0.88, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(107);
     });
@@ -628,7 +632,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const discipline = Discipline.beamRifle10m();
       const impactPoint = new ImpactPoint(1.44, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(105);
     });
@@ -638,7 +642,7 @@ describe('ScoreCalculationServiceImpl', () => {
       const discipline = Discipline.beamRifle10m();
       const impactPoint = new ImpactPoint(4.09, 0);
 
-      const score = service.calculateScore(impactPoint, discipline);
+      const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
 
       expect(score.value).toBe(97);
     });
