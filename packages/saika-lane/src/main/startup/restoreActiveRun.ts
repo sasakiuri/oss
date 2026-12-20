@@ -11,6 +11,7 @@ import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { StartupStateDto } from '@/shared/ipc/contracts/startup.contract';
+import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 
 interface RestoreActiveRunDeps {
   competitions: ICompetitionRepository;
@@ -232,8 +233,7 @@ export class ActiveRunStartup {
       const clockEligible = active.canUpdateTimer() && active.timer.totalSeconds > 0 && !active.timer.isExpired;
       const stageComplete =
         active.phase === 'SERIES_COMPLETE' && active.currentSeriesIndex + 1 >= active.currentStageConfig.series.length;
-      const officialPause =
-        !interruption?.restartHold && (interruption?.status === 'PAUSED' || interruption?.status === 'RESUME_PENDING');
+      const officialPause = !interruption?.restartHold && isInterruptionStopped(interruption?.status);
       if (this.deps.safetyStopped() || this.deps.transferPending()) {
         timer.stop();
       } else if (
@@ -259,7 +259,7 @@ export class ActiveRunStartup {
           ? Math.max(0, Math.ceil((clock.expiresAtMs - Date.now()) / 1000))
           : active.timer.remainingSeconds;
         await interruptions.holdAfterRestart(active, remaining, clock !== null);
-      } else if (interruption?.status === 'PAUSED' || interruption?.status === 'RESUME_PENDING') {
+      } else if (isInterruptionStopped(interruption?.status)) {
         // Membership loss leaves a stopped standalone run, never a local resume grant.
         timer.stop();
       } else if (clockEligible && !timedSeries && !joined) {

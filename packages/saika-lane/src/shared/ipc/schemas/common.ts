@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { z } from 'zod';
 
+import { LANE_INTERRUPTION_STATUSES } from '@/shared/types/LaneInterruptionStatus';
+
 export const TargetManufacturerSchema = z.union([
   z.literal('SIUS'),
   z.literal('MEYTON'),
@@ -29,7 +31,7 @@ export const ScoringAccSchema = z.enum(['RING', 'DECIMAL']);
 
 export type ScoringAcc = z.infer<typeof ScoringAccSchema>;
 
-export const InterruptionStatusSchema = z.enum(['PAUSED', 'RESUME_PENDING', 'SIGHTING', 'RUNNING_MATCH']);
+export const InterruptionStatusSchema = z.enum(LANE_INTERRUPTION_STATUSES);
 
 export type InterruptionStatus = z.infer<typeof InterruptionStatusSchema>;
 

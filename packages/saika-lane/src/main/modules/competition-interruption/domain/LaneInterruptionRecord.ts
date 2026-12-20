@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { requiredText, validTime } from '@/main/shared-infra/validation';
+import { LANE_INTERRUPTION_STATUSES, type LaneInterruptionStatus } from '@/shared/types/LaneInterruptionStatus';
 
 import type { ResumeLaneCompetitionInput } from './ICompetitionInterruptionControl';
-
-export const LANE_INTERRUPTION_STATUSES = ['PAUSED', 'RESUME_PENDING', 'SIGHTING', 'RUNNING_MATCH'] as const;
-
-export type LaneInterruptionStatus = (typeof LANE_INTERRUPTION_STATUSES)[number];
 
 export interface LaneInterruptionRecordProps {
   competitionId: string;

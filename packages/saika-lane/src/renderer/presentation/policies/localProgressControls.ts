@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionStateDto, DirectorMembershipDto, SessionMode } from '@/shared/ipc/contracts';
 import type { InterruptionStatus } from '@/shared/ipc/schemas/common';
+import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 import type { Phase } from '@/shared/types/Phase';
 
 interface MembershipState {
@@ -70,8 +71,7 @@ export function localProgressControls(
   }
   const membership = loadedMembership(membershipState);
   if (typeof membership === 'string') return { allowed: false, reason: membership };
-  const stopped =
-    competition?.interruption?.status === 'PAUSED' || competition?.interruption?.status === 'RESUME_PENDING';
+  const stopped = isInterruptionStopped(competition?.interruption?.status);
   if (stopped && (action === 'progress' || membership.competitionId === null)) {
     return {
       allowed: false,

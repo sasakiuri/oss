@@ -3,6 +3,7 @@ import { assertSafetyStopCleared } from '@/main/modules/safety-stop';
 import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { competitionContract } from '@/shared/ipc/contracts';
+import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 
 import { competitionEventForwarding } from './application/competitionEventForwarding';
 import {
@@ -117,8 +118,7 @@ export const competitionModule = defineModule({
       if (
         ready.timingRecoveryRequired ||
         (ready.status !== 'READY' && !(action === 'startCompetition' && ready.canChooseType && !active)) ||
-        interruption?.status === 'PAUSED' ||
-        interruption?.status === 'RESUME_PENDING'
+        isInterruptionStopped(interruption?.status)
       ) {
         throw new Error('Restore or finish the saved run before starting again');
       }

@@ -4,6 +4,7 @@ import type { VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 import type { CompetitionClockSample } from '@/main/modules/competition/domain/ICompetitionTimer';
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { CompetitionShootOffWindow } from '@/main/modules/competition-shoot-off';
+import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 
 interface ClockInput {
   shootOff: CompetitionShootOffWindow | null;
@@ -56,7 +57,7 @@ export function selectVistaClock({
       sampledAt: sampledClock.sampledAt,
     };
   }
-  if (interruption?.status === 'PAUSED' || interruption?.status === 'RESUME_PENDING') {
+  if (isInterruptionStopped(interruption?.status)) {
     return {
       generation: interruption.interruptionId,
       revision,
