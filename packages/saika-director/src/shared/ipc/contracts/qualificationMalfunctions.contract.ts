@@ -8,6 +8,10 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
+import type {
+  QualificationMalfunctionCapability,
+  QualificationMalfunctionClaimAssessment,
+} from '@sasakiuri/saika-rules';
 import { uuidSchema as uuid, sha256HexSchema } from './primitives.schema';
 
 export const QUALIFICATION_MALFUNCTION_REMEDIES = [
@@ -85,7 +89,7 @@ const allowableTreatment = z.discriminatedUnion('type', [
 ]);
 const policySnapshot = z.object({
   determinationAuthority: z.enum(['RANGE_OFFICER', 'RANGE_OR_JURY_OFFICIAL']),
-  causes: z.array(causeRule).min(1),
+  causes: z.array(causeRule).min(1).readonly(),
   claimLimit: claimLimit.optional(),
   repair: z.object({
     maximumSeconds: z.number().int().positive().nullable(),
@@ -93,7 +97,7 @@ const policySnapshot = z.object({
     completionScheduling: z.enum(['WITHIN_ORIGINAL_COMPETITION_TIME', 'JURY_DETERMINED_TIME_AND_PLACE']),
     replacement,
     additionalSighting,
-    ruleReferences: z.array(z.string().min(1)).min(1),
+    ruleReferences: z.array(z.string().min(1)).min(1).readonly(),
   }),
   nonAllowableTreatment: z.object({
     unfiredShots: z.literal('MISS'),
@@ -109,15 +113,19 @@ const policySnapshot = z.object({
         ruleReference: z.string().min(1),
       }),
     )
-    .min(1),
+    .min(1)
+    .readonly(),
   documentation: z.object({
-    incidentRecords: z.array(z.enum(['RANGE_INCIDENT_REPORT', 'RFPM', 'STDP'])).min(1),
+    incidentRecords: z
+      .array(z.enum(['RANGE_INCIDENT_REPORT', 'RFPM', 'STDP']))
+      .min(1)
+      .readonly(),
     selection: z.enum(['ONE_OF', 'REQUIRED_FORM']),
     rangeRegisterRequired: z.literal(true),
-    ruleReferences: z.array(z.string().min(1)).min(1),
+    ruleReferences: z.array(z.string().min(1)).min(1).readonly(),
   }),
-  ruleReferences: z.array(z.string().min(1)).min(1),
-});
+  ruleReferences: z.array(z.string().min(1)).min(1).readonly(),
+}) satisfies z.ZodType<QualificationMalfunctionCapability, QualificationMalfunctionCapability>;
 const claimAssessment = z.object({
   allowed: z.boolean(),
   maximumInScope: z.number().int().positive().nullable(),
@@ -129,7 +137,7 @@ const claimAssessment = z.object({
     'SCOPE_LIMIT_REACHED',
     'PART_LIMIT_REACHED',
   ]),
-});
+}) satisfies z.ZodType<QualificationMalfunctionClaimAssessment, QualificationMalfunctionClaimAssessment>;
 const entry = z.object({
   id: uuid,
   caseId: uuid,
