@@ -48,6 +48,30 @@ import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import type { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 
+/** Qualification recovery controls and shot outbox wired into the MQTT module. */
+export interface QualificationRecoveryServices {
+  readonly control: IQualificationRecoveryControl;
+  readonly adjudication: IQualificationRecoveryAdjudicationControl;
+  readonly settlement: IQualificationRecoverySettlementControl;
+  readonly shotOutbox: IQualificationRecoveryShotOutbox;
+}
+
+/** Lane-owned signal stores and context capture sources served over MQTT and IPC. */
+export interface LaneSignalServices {
+  readonly rangeOfficerRequests: RangeOfficerRequestService;
+  readonly qualificationMalfunction: QualificationMalfunctionSignalService;
+  readonly qualificationMalfunctionContext: IQualificationMalfunctionSignalContextSource;
+  readonly estComplaint: EstComplaintSignalService;
+  readonly estComplaintContext: IEstComplaintSignalContextSource;
+}
+
+/** Independent MQTT-facing workflow services and evidence outbox. */
+export interface LaneMqttWorkflowServices {
+  readonly reserveTransfer: IReserveLaneTransferControl;
+  readonly malfunctionFiring: MalfunctionFiringService;
+  readonly shotObservationEvidenceOutbox: IShotObservationEvidenceOutbox;
+}
+
 /** Flat record of all injectable services */
 export interface ServiceRegistry {
   database: Database.Database;
@@ -79,21 +103,12 @@ export interface ServiceRegistry {
   timerService: ICompetitionTimer;
   competitionInterruptionControl: ICompetitionInterruptionControl;
   competitionShootOffControl: ICompetitionShootOffControl;
-  qualificationRecoveryControl: IQualificationRecoveryControl;
-  qualificationRecoveryAdjudicationControl: IQualificationRecoveryAdjudicationControl;
-  qualificationRecoverySettlementControl: IQualificationRecoverySettlementControl;
+  qualificationRecovery: QualificationRecoveryServices;
   safetyStopControl: ILaneSafetyStopControl;
-  reserveTransferControl: IReserveLaneTransferControl;
-  malfunctionFiringControl: MalfunctionFiringService;
-  rangeOfficerRequestService: RangeOfficerRequestService;
-  qualificationMalfunctionSignalService: QualificationMalfunctionSignalService;
-  qualificationMalfunctionContextSource: IQualificationMalfunctionSignalContextSource;
-  estComplaintSignalService: EstComplaintSignalService;
-  estComplaintContextSource: IEstComplaintSignalContextSource;
+  laneSignals: LaneSignalServices;
+  mqttWorkflows: LaneMqttWorkflowServices;
   timedTargetControl: ITimedTargetControl;
-  qualificationRecoveryShotOutbox: IQualificationRecoveryShotOutbox;
   competitionShootOffShotOutbox: ICompetitionShootOffShotOutbox;
-  shotObservationEvidenceOutbox: IShotObservationEvidenceOutbox;
   /** Target observations and their routing outcomes, shared by shot ingestion and shot history. */
   shotObservationRepository: IShotObservationRepository;
   timingProfileService: TimingProfileService;
