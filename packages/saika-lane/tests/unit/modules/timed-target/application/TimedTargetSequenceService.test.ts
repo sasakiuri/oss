@@ -109,6 +109,38 @@ describe('TimedTargetSequenceService', () => {
     service.dispose();
   });
 
+  it.each(['start', 'retry', 'refresh'])(
+    'returns the published completion when the clock advances during %s',
+    (action) => {
+      const now = vi.fn(() => new Date());
+      const service = new TimedTargetSequenceService(
+        new SqliteTimedTargetSequenceRepository(db),
+        { publish: (state) => states.push(state) },
+        'REQUIRED',
+        {
+          now,
+          setTimeout: (callback, delay) => setTimeout(callback, delay),
+          clearTimeout: (timer) => clearTimeout(timer),
+        },
+      );
+      if (action !== 'start') start(service);
+      now.mockReturnValue(new Date('2026-09-03T00:01:14.300Z'));
+      if (action !== 'retry') now.mockReturnValueOnce(new Date('2026-09-03T00:01:14.299Z'));
+
+      const state = action === 'refresh' ? service.getState() : start(service);
+
+      expect(states.at(-1)).toMatchObject({
+        phase: 'COMPLETE',
+        shotWindowOpen: false,
+        terminalReason: expect.any(String),
+      });
+      expect(state).toEqual(states.at(-1));
+      expect(service.getState()).toEqual(state);
+      expect(vi.getTimerCount()).toBe(0);
+      service.dispose();
+    },
+  );
+
   it('drives absolute LOAD, ATTENTION, GREEN, after-time and COMPLETE states', async () => {
     const service = createService();
     expect(start(service).phase).toBe('ARMED');

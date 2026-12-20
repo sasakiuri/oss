@@ -60,7 +60,7 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       }
       // Replaying an old result must not replace the current signal or cancel its transition timer.
       if (existing.terminalStatus === null || this.repository.findLatest()?.schedule.sequenceId === input.sequenceId) {
-        this.activate(existing);
+        return this.activate(existing);
       }
       return this.toState(existing, this.clock.now());
     }
@@ -83,8 +83,7 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     this.repository.appendStarted(requestedSchedule, now);
     const record = this.repository.findBySequenceId(requestedSchedule.sequenceId);
     if (!record) throw new Error('Timed target sequence could not be restored after start');
-    this.activate(record);
-    return this.toState(record, now);
+    return this.activate(record);
   }
 
   recordUnload(input: UnloadObservationInput): TimedTargetState {
@@ -164,25 +163,25 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     this.clearTransitionTimer();
   }
 
-  private activate(record: TimedTargetSequenceRecord): void {
+  private activate(record: TimedTargetSequenceRecord): TimedTargetState {
     this.clearTransitionTimer();
     const state = this.finalizeIfElapsed(record, this.clock.now());
     this.publish(state);
-    if (isTerminalTimedTargetPhase(state.phase) || !state.nextTransitionAt) return;
+    if (isTerminalTimedTargetPhase(state.phase) || !state.nextTransitionAt) return state;
     const delay = Math.max(0, state.nextTransitionAt.getTime() - this.clock.now().getTime());
     this.transitionTimer = this.clock.setTimeout(() => {
       this.transitionTimer = null;
       const current = this.repository.findBySequenceId(record.schedule.sequenceId);
       if (current) this.activate(current);
     }, delay);
+    return state;
   }
 
   private refresh(competitionId?: string): TimedTargetState | null {
     const latest = this.repository.findLatest(competitionId);
     if (!latest) return null;
     const state = this.finalizeIfElapsed(latest, this.clock.now());
-    if (!isTerminalTimedTargetPhase(state.phase)) this.activate(latest);
-    return state;
+    return isTerminalTimedTargetPhase(state.phase) ? state : this.activate(latest);
   }
 
   private finalizeIfElapsed(record: TimedTargetSequenceRecord, at: Date): TimedTargetState {
