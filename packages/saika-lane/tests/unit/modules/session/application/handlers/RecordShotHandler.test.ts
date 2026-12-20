@@ -33,6 +33,7 @@ describe('createRecordShotHandler', () => {
   let mockSessionRepository: ISessionRepository;
   let mockEventBus: IEventBus;
   let mockScoreService: ScoreCalculationService;
+  const calculateScore = vi.fn<(point: ImpactPoint) => Score>();
   let mockDiscrepancyDetector: ScoreDiscrepancyDetector;
   let testSession: Session;
 
@@ -47,10 +48,18 @@ describe('createRecordShotHandler', () => {
       on: vi.fn(() => vi.fn()),
     };
 
+    calculateScore.mockReset();
+    const designs = new ScoreCalculationServiceImpl();
     mockScoreService = {
-      calculateScore: vi.fn(),
-      getTargetDesign: vi.fn(),
-      isInnerTen: vi.fn().mockReturnValue(false),
+      getTargetDesign: vi.fn<ScoreCalculationService['getTargetDesign']>((...args) => {
+        const design = designs.getTargetDesign(...args);
+        return {
+          profileId: design.profileId,
+          scoringGaugeProfileId: design.scoringGaugeProfileId,
+          calculateScore,
+          isInnerTen: (point) => design.isInnerTen(point),
+        };
+      }),
     };
 
     mockDiscrepancyDetector = {
@@ -125,7 +134,7 @@ describe('createRecordShotHandler', () => {
       const score = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      calculateScore.mockReturnValue(score);
 
       await handler({
         sessionId: testSession.id,
@@ -134,12 +143,16 @@ describe('createRecordShotHandler', () => {
       });
 
       expect(mockSessionRepository.findById).toHaveBeenCalledWith(testSession.id);
-      expect(mockScoreService.calculateScore).toHaveBeenCalledWith(
-        impactPoint,
+      expect(mockScoreService.getTargetDesign).toHaveBeenCalledExactlyOnceWith(
         testSession.discipline,
-        'ISSF_AIR_RIFLE_10M_2026',
-        'ISSF_AIR_4_50_2026',
+        undefined,
+        undefined,
       );
+      expect(calculateScore).toHaveBeenCalledExactlyOnceWith(impactPoint);
+      expect(vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![1]).toMatchObject({
+        targetProfileId: 'ISSF_AIR_RIFLE_10M_2026',
+        scoringGaugeProfileId: 'ISSF_AIR_4_50_2026',
+      });
       expect(mockSessionRepository.saveShot).toHaveBeenCalledTimes(1);
     });
 
@@ -148,7 +161,7 @@ describe('createRecordShotHandler', () => {
       const score = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      calculateScore.mockReturnValue(score);
 
       await handler({
         sessionId: testSession.id,
@@ -172,7 +185,7 @@ describe('createRecordShotHandler', () => {
         referenceId: 'recovery-run-1',
       };
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(105));
+      calculateScore.mockReturnValue(new Score(105));
 
       await handler({
         sessionId: testSession.id,
@@ -192,7 +205,7 @@ describe('createRecordShotHandler', () => {
       const impactPoint2 = new ImpactPoint(-2.1, 4.5);
       const score = new Score(105);
 
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      calculateScore.mockReturnValue(score);
 
       let updatedSession = testSession;
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(updatedSession);
@@ -221,7 +234,7 @@ describe('createRecordShotHandler', () => {
       const deviceScore = 103;
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
+      calculateScore.mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -243,7 +256,7 @@ describe('createRecordShotHandler', () => {
       const calculatedScore = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
+      calculateScore.mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -265,7 +278,7 @@ describe('createRecordShotHandler', () => {
       const score = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(beamSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      calculateScore.mockReturnValue(score);
 
       await handler({
         sessionId: beamSession.id,
@@ -273,12 +286,16 @@ describe('createRecordShotHandler', () => {
         timestamp: new Date(),
       });
 
-      expect(mockScoreService.calculateScore).toHaveBeenCalledWith(
-        impactPoint,
+      expect(mockScoreService.getTargetDesign).toHaveBeenCalledExactlyOnceWith(
         beamSession.discipline,
-        'JRSF_BEAM_RIFLE_10M',
-        'JRSF_BEAM_RIFLE_VIRTUAL_6_00',
+        undefined,
+        undefined,
       );
+      expect(calculateScore).toHaveBeenCalledExactlyOnceWith(impactPoint);
+      expect(vi.mocked(mockSessionRepository.saveShot).mock.calls[0]![1]).toMatchObject({
+        targetProfileId: 'JRSF_BEAM_RIFLE_10M',
+        scoringGaugeProfileId: 'JRSF_BEAM_RIFLE_VIRTUAL_6_00',
+      });
     });
 
     it('should call discrepancyDetector.detect when device score is provided', async () => {
@@ -287,7 +304,7 @@ describe('createRecordShotHandler', () => {
       const deviceScore = 98;
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
+      calculateScore.mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -314,7 +331,7 @@ describe('createRecordShotHandler', () => {
       const calculatedScore = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
+      calculateScore.mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: testSession.id,
@@ -332,7 +349,7 @@ describe('createRecordShotHandler', () => {
       const deviceScore = 97;
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(97));
+      calculateScore.mockReturnValue(new Score(97));
 
       await handler({
         sessionId: testSession.id,
@@ -353,7 +370,7 @@ describe('createRecordShotHandler', () => {
       const deviceScore = 97;
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(ringSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(97));
+      calculateScore.mockReturnValue(new Score(97));
 
       await handler({
         sessionId: ringSession.id,
@@ -374,7 +391,7 @@ describe('createRecordShotHandler', () => {
       const calculatedScore = new Score(89);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(ringSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(calculatedScore);
+      calculateScore.mockReturnValue(calculatedScore);
 
       await handler({
         sessionId: ringSession.id,
@@ -394,7 +411,7 @@ describe('createRecordShotHandler', () => {
       const deviceScore = 100;
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(ringSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(100));
+      calculateScore.mockReturnValue(new Score(100));
 
       await handler({
         sessionId: ringSession.id,
@@ -413,7 +430,7 @@ describe('createRecordShotHandler', () => {
   describe('Error cases', () => {
     it('awaits progress before emitting a successful shot and exposes a saved-shot progress failure', async () => {
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(new Score(100));
+      calculateScore.mockReturnValue(new Score(100));
       let finishProgress!: () => void;
       const progress = vi.fn(
         () =>
@@ -467,7 +484,7 @@ describe('createRecordShotHandler', () => {
       const score = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      calculateScore.mockReturnValue(score);
       vi.mocked(mockSessionRepository.saveShot).mockRejectedValue(new Error('Repository save failed'));
 
       await expect(
@@ -484,7 +501,7 @@ describe('createRecordShotHandler', () => {
       const score = new Score(105);
 
       vi.mocked(mockSessionRepository.findById).mockResolvedValue(testSession);
-      vi.mocked(mockScoreService.calculateScore).mockReturnValue(score);
+      calculateScore.mockReturnValue(score);
       vi.mocked(mockEventBus.emit).mockImplementation(() => {
         throw new Error('EventBus emit failed');
       });

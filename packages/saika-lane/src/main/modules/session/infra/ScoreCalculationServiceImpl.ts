@@ -7,8 +7,6 @@ import {
 } from '@sasakiuri/saika-rules';
 
 import { Discipline } from '@/main/modules/session/domain/Discipline';
-import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
-import { Score } from '@/main/modules/session/domain/Score';
 import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';
 import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 
@@ -18,26 +16,6 @@ export class ScoreCalculationServiceImpl implements ScoreCalculationService {
 
   constructor() {
     this.targetDesignCache = new Map();
-  }
-
-  calculateScore(
-    impactPoint: ImpactPoint,
-    discipline: Discipline,
-    profileId?: TargetScoringProfileId,
-    scoringGaugeProfileId?: ScoringGaugeProfileId,
-  ): Score {
-    const targetDesign = this.getTargetDesign(discipline, profileId, scoringGaugeProfileId);
-    return targetDesign.calculateScore(impactPoint);
-  }
-
-  isInnerTen(
-    impactPoint: ImpactPoint | null,
-    discipline: Discipline,
-    profileId?: TargetScoringProfileId,
-    scoringGaugeProfileId?: ScoringGaugeProfileId,
-  ): boolean {
-    const targetDesign = this.getTargetDesign(discipline, profileId, scoringGaugeProfileId);
-    return targetDesign.isInnerTen(impactPoint);
   }
 
   getTargetDesign(

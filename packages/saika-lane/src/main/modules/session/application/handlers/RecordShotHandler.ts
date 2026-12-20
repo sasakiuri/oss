@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE, getTargetScoringProfile } from '@sasakiuri/saika-rules';
-
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Score } from '@/main/modules/session/domain/Score';
 import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';
@@ -26,16 +24,12 @@ export function createRecordShotHandler(
       throw ErrorCatalog.createError('SESSION_NOT_FOUND');
     }
 
-    const targetProfileId =
-      input.targetProfileId ?? DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE[session.discipline.value];
-    const scoringGaugeProfileId =
-      input.scoringGaugeProfileId ?? getTargetScoringProfile(targetProfileId).defaultScoringGaugeProfileId;
-
-    // For a miss shot (impactPoint: null), skip score calculation and use 0 points
+    const resolveDesign = () =>
+      scoreService.getTargetDesign(session.discipline, input.targetProfileId, input.scoringGaugeProfileId);
+    // Misses still need the design for the stored evidence, after validating the device score.
+    const scoringDesign = input.impactPoint === null ? null : resolveDesign();
     const calculatedScore =
-      input.impactPoint !== null
-        ? scoreService.calculateScore(input.impactPoint, session.discipline, targetProfileId, scoringGaugeProfileId)
-        : Score.miss();
+      scoringDesign && input.impactPoint ? scoringDesign.calculateScore(input.impactPoint) : Score.miss();
 
     // Detect discrepancy between device score and app-calculated score (non-miss shots only)
     if (input.deviceScore !== undefined && input.impactPoint !== null) {
@@ -59,13 +53,8 @@ export function createRecordShotHandler(
     // Preserve the device-reported score (×10 integer); undefined if unavailable
     const deviceScore = input.deviceScore !== undefined ? new Score(input.deviceScore) : undefined;
 
-    // X ring determination (physical geometry)
-    const innerTen = scoreService.isInnerTen(
-      input.impactPoint,
-      session.discipline,
-      targetProfileId,
-      scoringGaugeProfileId,
-    );
+    const target = scoringDesign ?? resolveDesign();
+    const innerTen = target.isInnerTen(input.impactPoint);
 
     const updatedSession = session.recordShot(
       input.impactPoint,
@@ -79,8 +68,8 @@ export function createRecordShotHandler(
         receivedAt: input.receivedAt ?? new Date(),
         sourceObservationId: input.sourceObservationId,
         competitionContext: input.competitionContext,
-        targetProfileId,
-        scoringGaugeProfileId,
+        targetProfileId: target.profileId,
+        scoringGaugeProfileId: target.scoringGaugeProfileId,
       },
     );
 
