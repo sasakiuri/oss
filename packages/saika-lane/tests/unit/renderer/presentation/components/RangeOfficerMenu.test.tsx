@@ -5,41 +5,42 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RangeOfficerMenu } from '@/renderer/presentation/components/RangeOfficerMenu';
+import { mqttService } from '@/renderer/services/mqttService';
+import { mqttContract } from '@/shared/ipc/contracts/mqtt.contract';
 
-const mocks = vi.hoisted(() => ({
-  getRequest: vi.fn(),
-  request: vi.fn(),
-  clearRequest: vi.fn(),
-  getMalfunction: vi.fn(),
-  getEst: vi.fn(),
-}));
+import { serviceData } from '../../../../helpers/serviceData';
 
-vi.mock('@/renderer/services/mqttService', () => ({
-  mqttService: {
-    getRangeOfficerRequest: mocks.getRequest,
-    requestRangeOfficer: mocks.request,
-    clearRangeOfficerRequest: mocks.clearRequest,
-    getQualificationMalfunctionSignal: mocks.getMalfunction,
-    getEstComplaintSignal: mocks.getEst,
-    getMqttStatus: vi.fn().mockResolvedValue({ status: 'connected' }),
-  },
-}));
+import {
+  cleared,
+  complaint,
+  idleComplaint,
+  idleMalfunction,
+  idleRequest,
+  malfunction,
+  request,
+  signalId,
+} from './signalFixtures';
 
-const activeRequest = { status: 'ACTIVE', requestId: 'request-1', category: 'ASSISTANCE' };
+vi.mock('@/renderer/services/mqttService');
+const mqtt = vi.mocked(mqttService);
+
+const activeRequest = request();
+const clearedRequest = request(cleared);
 
 describe('RangeOfficerMenu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getRequest.mockResolvedValue({ status: 'CLEARED' });
-    mocks.getMalfunction.mockResolvedValue({ status: 'CLEARED' });
-    mocks.getEst.mockResolvedValue({ status: 'CLEARED' });
-    mocks.request.mockImplementation(async () => {
-      mocks.getRequest.mockResolvedValue(activeRequest);
+    mqtt.getMqttStatus.mockResolvedValue(serviceData(mqttContract.procedures.getMqttStatus, { status: 'connected' }));
+    mqtt.getRangeOfficerRequest.mockResolvedValue(idleRequest);
+    mqtt.getQualificationMalfunctionSignal.mockResolvedValue(idleMalfunction);
+    mqtt.getEstComplaintSignal.mockResolvedValue(idleComplaint);
+    mqtt.requestRangeOfficer.mockImplementation(async () => {
+      mqtt.getRangeOfficerRequest.mockResolvedValue(activeRequest);
       return activeRequest;
     });
-    mocks.clearRequest.mockImplementation(async () => {
-      mocks.getRequest.mockResolvedValue({ status: 'CLEARED' });
-      return { status: 'CLEARED' };
+    mqtt.clearRangeOfficerRequest.mockImplementation(async () => {
+      mqtt.getRangeOfficerRequest.mockResolvedValue(clearedRequest);
+      return clearedRequest;
     });
   });
 
@@ -61,7 +62,7 @@ describe('RangeOfficerMenu', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-    expect(mocks.request).not.toHaveBeenCalled();
+    expect(mqtt.requestRangeOfficer).not.toHaveBeenCalled();
   });
 
   it('retains a draft and active indication when the dialogs are closed, then clears by request identity', async () => {
@@ -79,7 +80,7 @@ describe('RangeOfficerMenu', () => {
     expect(screen.getByLabelText('Details (optional)')).toHaveValue('Please check the equipment');
     await user.click(screen.getByRole('button', { name: 'Call Range Officer' }));
     await waitFor(() =>
-      expect(mocks.request).toHaveBeenCalledWith({
+      expect(mqtt.requestRangeOfficer).toHaveBeenCalledWith({
         category: 'ASSISTANCE',
         message: 'Please check the equipment',
       }),
@@ -90,15 +91,15 @@ describe('RangeOfficerMenu', () => {
     expect(screen.getByRole('button', { name: 'Call RO Active' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Call RO Active' }));
     await user.click(screen.getByRole('button', { name: 'Clear request' }));
-    await waitFor(() => expect(mocks.clearRequest).toHaveBeenCalledWith({ requestId: 'request-1' }));
+    await waitFor(() => expect(mqtt.clearRangeOfficerRequest).toHaveBeenCalledWith({ requestId: signalId }));
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Range Officer' })).toBeInTheDocument();
   });
 
   it('shows restored reports before opening and keeps the indication until all reports are cleared', async () => {
-    mocks.getRequest.mockResolvedValue(activeRequest);
-    mocks.getMalfunction.mockResolvedValue({ status: 'ACTIVE' });
-    mocks.getEst.mockResolvedValue({ status: 'ACTIVE' });
+    mqtt.getRangeOfficerRequest.mockResolvedValue(activeRequest);
+    mqtt.getQualificationMalfunctionSignal.mockResolvedValue(malfunction());
+    mqtt.getEstComplaintSignal.mockResolvedValue(complaint());
     const user = userEvent.setup();
     render(<RangeOfficerMenu />);
 
@@ -108,7 +109,7 @@ describe('RangeOfficerMenu', () => {
     expect(screen.getByRole('button', { name: 'EST complaint Active' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Call RO Active' }));
     await user.click(screen.getByRole('button', { name: 'Clear request' }));
-    await waitFor(() => expect(mocks.clearRequest).toHaveBeenCalled());
+    await waitFor(() => expect(mqtt.clearRangeOfficerRequest).toHaveBeenCalled());
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Range Officer (active requests)' })).toBeInTheDocument();
   });

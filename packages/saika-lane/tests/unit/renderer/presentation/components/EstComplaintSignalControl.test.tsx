@@ -5,99 +5,65 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EstComplaintSignalControl } from '@/renderer/presentation/components/EstComplaintSignalControl';
+import { mqttService } from '@/renderer/services/mqttService';
+import { mqttContract } from '@/shared/ipc/contracts/mqtt.contract';
 
-const mocks = vi.hoisted(() => ({
-  getSignal: vi.fn(),
-  getContext: vi.fn(),
-  declare: vi.fn(),
-  clear: vi.fn(),
-  getMqttStatus: vi.fn(),
-}));
+import { serviceData } from '../../../../helpers/serviceData';
 
-vi.mock('@/renderer/services/mqttService', () => ({
-  mqttService: {
-    getEstComplaintSignal: mocks.getSignal,
-    getEstComplaintContext: mocks.getContext,
-    declareEstComplaint: mocks.declare,
-    clearEstComplaintSignal: mocks.clear,
-    getMqttStatus: mocks.getMqttStatus,
+import { cleared, complaint, context as incidentContext, idleComplaint } from './signalFixtures';
+
+vi.mock('@/renderer/services/mqttService');
+const mqtt = vi.mocked(mqttService);
+
+const activeContext = {
+  ...incidentContext,
+  timedTargetProgramId: 'rapid-4s',
+  exposureIndex: 2,
+  lastShot: {
+    shotId: '55555555-5555-4555-8555-555555555555',
+    shotNumberInSeries: 3,
+    firedAt: '2026-09-04T00:00:00.000Z',
+    receivedAt: '2026-09-04T00:00:00.100Z',
   },
-}));
+} as const;
 
-const emptyState = {
-  schemaVersion: 1 as const,
-  laneId: '11111111-1111-4111-8111-111111111111',
-  status: 'CLEARED' as const,
-  signalId: null,
-  issue: null,
-  context: null,
-  message: null,
-  signalledAt: null,
-  clearedAt: null,
-  clearedBy: null,
-  publishedAt: '2026-09-04T00:00:00.000Z',
-};
-
-const activeState = {
-  ...emptyState,
-  status: 'ACTIVE' as const,
-  signalId: '22222222-2222-4222-8222-222222222222',
-  issue: 'SHOT_VALUE' as const,
-  context: {
-    competitionId: '33333333-3333-4333-8333-333333333333',
-    sessionId: '44444444-4444-4444-8444-444444444444',
-    participantId: 'participant-12',
-    participantName: 'Test Athlete',
-    startNumber: '12',
-    phase: 'MATCH' as const,
-    stageIndex: 1,
-    seriesIndex: 2,
-    seriesShotLimit: 5,
-    recordedShots: 3,
-    timedTargetProgramId: 'rapid-4s',
-    exposureIndex: 2,
-    lastShot: {
-      shotId: '55555555-5555-4555-8555-555555555555',
-      shotNumberInSeries: 3,
-      firedAt: '2026-09-04T00:00:00.000Z',
-      receivedAt: '2026-09-04T00:00:00.100Z',
-    },
-  },
+const activeState = complaint({
+  issue: 'SHOT_VALUE',
+  context: activeContext,
   message: 'Displayed value looks wrong',
   signalledAt: '2026-09-04T00:00:01.000Z',
-};
+});
 
 describe('EstComplaintSignalControl', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getSignal.mockResolvedValue(emptyState);
-    mocks.getContext.mockResolvedValue(activeState.context);
-    mocks.getMqttStatus.mockResolvedValue({ status: 'connected' });
-    mocks.declare.mockResolvedValue(activeState);
-    mocks.clear.mockResolvedValue({
-      ...activeState,
-      status: 'CLEARED',
-      clearedAt: '2026-09-04T00:01:00.000Z',
-      clearedBy: 'Lane user',
-    });
+    mqtt.getEstComplaintSignal.mockResolvedValue(idleComplaint);
+    mqtt.getEstComplaintContext.mockResolvedValue(
+      serviceData(mqttContract.procedures.getEstComplaintContext, activeContext),
+    );
+    mqtt.getMqttStatus.mockResolvedValue(serviceData(mqttContract.procedures.getMqttStatus, { status: 'connected' }));
+    mqtt.declareEstComplaint.mockResolvedValue(activeState);
+    mqtt.clearEstComplaintSignal.mockResolvedValue(complaint({ ...activeState, ...cleared }));
   });
 
   it('shows the Final-specific score-protest and missing-shot procedures before submission', async () => {
     const pack = ISSF_2026_AR60_FINAL;
-    mocks.getContext.mockResolvedValue({
-      ...activeState.context,
-      rules: {
-        round: pack.round,
-        identity: identifyRulePack(pack),
-        procedures: pack.capabilities.estComplaints!.procedures,
-      },
-    });
+    mqtt.getEstComplaintContext.mockResolvedValue(
+      serviceData(mqttContract.procedures.getEstComplaintContext, {
+        ...activeContext,
+        rules: {
+          round: pack.round,
+          identity: identifyRulePack(pack),
+          procedures: pack.capabilities.estComplaints!.procedures,
+        },
+      }),
+    );
     render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
     expect(await screen.findByText(/not permitted in Finals/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Complaint'), { target: { value: 'SHOT_NOT_REGISTERED' } });
     expect(await screen.findByText(/Final EST procedure/)).toBeInTheDocument();
     expect(screen.queryByText(/No repeat series/)).not.toBeInTheDocument();
-    expect(mocks.declare).not.toHaveBeenCalled();
+    expect(mqtt.declareEstComplaint).not.toHaveBeenCalled();
   });
 
   it('sends only the complaint issue and observation while main captures trusted context', async () => {
@@ -110,7 +76,7 @@ describe('EstComplaintSignalControl', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Raise EST complaint' }));
 
     await waitFor(() =>
-      expect(mocks.declare).toHaveBeenCalledWith({
+      expect(mqtt.declareEstComplaint).toHaveBeenCalledWith({
         issue: 'SHOT_NOT_REGISTERED',
         message: 'Shot missing from display',
       }),
@@ -120,7 +86,7 @@ describe('EstComplaintSignalControl', () => {
   });
 
   it('shows the captured latest shot and clears only by signal identity', async () => {
-    mocks.getSignal.mockResolvedValue(activeState);
+    mqtt.getEstComplaintSignal.mockResolvedValue(activeState);
     render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
 
     expect(await screen.findByText(/#12 Test Athlete/)).toBeInTheDocument();
@@ -128,7 +94,7 @@ describe('EstComplaintSignalControl', () => {
     expect(screen.getByText(/#3 at/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Clear after official acknowledgement/ }));
 
-    await waitFor(() => expect(mocks.clear).toHaveBeenCalledWith({ signalId: activeState.signalId }));
+    await waitFor(() => expect(mqtt.clearEstComplaintSignal).toHaveBeenCalledWith({ signalId: activeState.signalId }));
   });
 
   it.each([
@@ -138,16 +104,18 @@ describe('EstComplaintSignalControl', () => {
     'keeps %s guidance consistent before and after a missing-shot complaint',
     async (notification, guidance) => {
       const context = {
-        ...activeState.context,
-        missingShotProcedure: { notification, seriesRepeatAllowed: false, ruleReference: '8.10.3' },
+        ...activeContext,
+        missingShotProcedure: { notification, seriesRepeatAllowed: false as const, ruleReference: '8.10.3' },
       };
-      mocks.getContext.mockResolvedValue(context);
-      mocks.declare.mockResolvedValue({ ...activeState, issue: 'SHOT_NOT_REGISTERED', context });
+      mqtt.getEstComplaintContext.mockResolvedValue(
+        serviceData(mqttContract.procedures.getEstComplaintContext, context),
+      );
+      mqtt.declareEstComplaint.mockResolvedValue(complaint({ ...activeState, issue: 'SHOT_NOT_REGISTERED', context }));
       render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
       fireEvent.change(await screen.findByLabelText('Complaint'), { target: { value: 'SHOT_NOT_REGISTERED' } });
 
       expect(await screen.findByText(guidance)).toBeInTheDocument();
-      expect(mocks.declare).not.toHaveBeenCalled();
+      expect(mqtt.declareEstComplaint).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'Raise EST complaint' }));
       await screen.findByRole('button', { name: /Clear after official acknowledgement/ });
       expect(screen.getByText(guidance)).toBeInTheDocument();
@@ -157,19 +125,21 @@ describe('EstComplaintSignalControl', () => {
   );
 
   it('allows a complaint when preview is unavailable and shows the freshly captured procedure', async () => {
-    mocks.getContext.mockRejectedValue(new Error('No active session'));
-    mocks.declare.mockResolvedValue({
-      ...activeState,
-      issue: 'SHOT_NOT_REGISTERED',
-      context: {
-        ...activeState.context,
-        missingShotProcedure: {
-          notification: 'AFTER_SERIES',
-          seriesRepeatAllowed: false,
-          ruleReference: '8.10.3',
+    mqtt.getEstComplaintContext.mockRejectedValue(new Error('No active session'));
+    mqtt.declareEstComplaint.mockResolvedValue(
+      complaint({
+        ...activeState,
+        issue: 'SHOT_NOT_REGISTERED',
+        context: {
+          ...activeContext,
+          missingShotProcedure: {
+            notification: 'AFTER_SERIES',
+            seriesRepeatAllowed: false as const,
+            ruleReference: '8.10.3',
+          },
         },
-      },
-    });
+      }),
+    );
     render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText('Complaint'), { target: { value: 'SHOT_NOT_REGISTERED' } });
     expect(await screen.findByText(/Confirm the procedure with the Range Officer/)).toBeInTheDocument();
