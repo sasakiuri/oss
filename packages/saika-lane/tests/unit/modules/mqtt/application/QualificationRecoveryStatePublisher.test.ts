@@ -11,6 +11,11 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
+const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
+vi.mock('@/main/shared-infra/logging/createLogger', () => ({
+  getLogger: () => mockLogger,
+}));
+
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
 const RUN_ID = '33333333-3333-4333-8333-333333333333';
@@ -56,6 +61,7 @@ describe('QualificationRecoveryStatePublisher', () => {
   let publisher: QualificationRecoveryStatePublisher;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     mqttClient = createMockMqttClient();
     eventBus = new TypedEventBus();
     control = { getLatest: vi.fn().mockReturnValue(run()) } as unknown as IQualificationRecoveryControl;
@@ -87,5 +93,24 @@ describe('QualificationRecoveryStatePublisher', () => {
 
     await vi.waitFor(() => expect(mqttClient.publish).toHaveBeenCalledOnce());
     expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls[0]![1])).toMatchObject({ status: 'COMPLETED' });
+  });
+
+  it('catches and logs event-driven MQTT publication failures without unhandled rejections', async () => {
+    vi.mocked(mqttClient.publish).mockRejectedValueOnce(new Error('broker offline'));
+
+    eventBus.emit({
+      type: 'QualificationRecoveryChanged',
+      timestamp: Date.now(),
+      aggregateId: COMPETITION_ID,
+      state: run(),
+    });
+
+    await vi.waitFor(() => {
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        '[QualificationRecoveryStatePublisher] Failed to publish state',
+        'mqtt',
+        { error: 'broker offline' },
+      );
+    });
   });
 });

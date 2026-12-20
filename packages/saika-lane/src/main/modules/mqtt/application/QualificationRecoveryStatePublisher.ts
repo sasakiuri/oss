@@ -9,6 +9,8 @@ import type {
 } from '@/main/modules/qualification-recovery';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -22,7 +24,7 @@ export class QualificationRecoveryStatePublisher {
     private readonly control: IQualificationRecoveryControl,
   ) {
     eventBus.on('QualificationRecoveryChanged', (event) => {
-      void this.publish(event.state);
+      void this.publish(event.state).catch((error: unknown) => this.logPublishError(error));
     });
   }
 
@@ -85,5 +87,11 @@ export class QualificationRecoveryStatePublisher {
 
   private topic(competitionId: string, laneId: string): string {
     return mqttTopics.qualificationRecoveryState(competitionId, laneId);
+  }
+
+  private logPublishError(error: unknown): void {
+    getLogger().error('[QualificationRecoveryStatePublisher] Failed to publish state', 'mqtt', {
+      error: errorMessage(error),
+    });
   }
 }

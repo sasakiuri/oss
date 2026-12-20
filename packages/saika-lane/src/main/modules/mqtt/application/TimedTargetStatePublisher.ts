@@ -7,6 +7,8 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import { toTimedTargetStateDto } from '@/main/modules/timed-target/toTimedTargetStateDto';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -21,7 +23,7 @@ export class TimedTargetStatePublisher {
     private readonly control: ITimedTargetControl,
   ) {
     eventBus.on('TimedTargetSequenceChanged', (event) => {
-      void this.publish(event.state);
+      void this.publish(event.state).catch((error: unknown) => this.logPublishError(error));
     });
   }
 
@@ -59,5 +61,11 @@ export class TimedTargetStatePublisher {
 
   private topic(competitionId: string, laneId: string): string {
     return mqttTopics.timedTargetState(competitionId, laneId);
+  }
+
+  private logPublishError(error: unknown): void {
+    getLogger().error('[TimedTargetStatePublisher] Failed to publish state', 'mqtt', {
+      error: errorMessage(error),
+    });
   }
 }

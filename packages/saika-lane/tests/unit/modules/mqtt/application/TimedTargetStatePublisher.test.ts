@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/TimedTargetStatePublisher';
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
-import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { createMockMqttClient } from '../../../../helpers/mockDependencies';
+
+const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
+vi.mock('@/main/shared-infra/logging/createLogger', () => ({
+  getLogger: () => mockLogger,
+}));
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 const competitionId = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +42,10 @@ function state(): TimedTargetState {
 }
 
 describe('TimedTargetStatePublisher', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('publishes the durable Lane projection on a retained competition topic', async () => {
     const mqtt = createMockMqttClient();
     const eventBus = { on: vi.fn() } as unknown as IEventBus;
@@ -81,5 +90,29 @@ describe('TimedTargetStatePublisher', () => {
     await publisher.publishCurrentState();
 
     expect(mqtt.publish).not.toHaveBeenCalled();
+  });
+
+  it('catches and logs event-driven MQTT publication failures without unhandled rejections', async () => {
+    const mqtt = createMockMqttClient();
+    mqtt.publish.mockRejectedValueOnce(new Error('broker offline'));
+    const eventBus = new TypedEventBus();
+    const control = {
+      enforcementMode: 'REQUIRED',
+      getState: vi.fn().mockReturnValue(state()),
+    } as unknown as ITimedTargetControl;
+    new TimedTargetStatePublisher(mqtt, eventBus, { laneId: () => laneId }, control);
+
+    eventBus.emit({
+      type: 'TimedTargetSequenceChanged',
+      timestamp: Date.now(),
+      aggregateId: competitionId,
+      state: state(),
+    });
+
+    await vi.waitFor(() => {
+      expect(mockLogger.error).toHaveBeenCalledWith('[TimedTargetStatePublisher] Failed to publish state', 'mqtt', {
+        error: 'broker offline',
+      });
+    });
   });
 });
