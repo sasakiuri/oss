@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { IChampionshipRecordReader } from '@/main/modules/championship';
 import { IncidentReportPublicationBlocker } from '@/main/modules/incident-reports';
 import { IncidentReportService } from '@/main/modules/incident-reports/application/IncidentReportService';
 import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports/domain/IRangeIncidentReportRepository';
@@ -7,7 +8,6 @@ import type { RangeIncidentReport } from '@/main/modules/incident-reports/domain
 import type { RangeIncidentReportEntry } from '@/main/modules/incident-reports/domain/RangeIncidentReportEntry';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const RESULT_ID = '22222222-2222-4222-8222-222222222222';
@@ -61,24 +61,30 @@ function harness(history: ScoringDecision[] = []) {
       history.filter((item) => item.eventId === eventId && item.resultScope === scope),
     ),
   };
-  const queryBus = {
-    execute: vi.fn(async () => ({
-      id: EVENT_ID,
-      name: '10m Air Rifle',
-      eventType: 'BR60S',
-      round: 'Qualification',
-      sortOrder: 0,
-    })),
-  } as unknown as QueryBus;
+  const events: Pick<IChampionshipRecordReader, 'event'> = {
+    event: vi.fn((eventId) =>
+      eventId === EVENT_ID
+        ? {
+            id: EVENT_ID,
+            name: '10m Air Rifle',
+            eventType: 'BR60S',
+            round: 'Qualification',
+            sortOrder: 0,
+            rulePackId: null,
+            rulePackFingerprint: null,
+          }
+        : undefined,
+    ),
+  };
   return {
-    service: new IncidentReportService(queryBus, repository, decisions),
+    service: new IncidentReportService(events, repository, decisions),
     blocker: new IncidentReportPublicationBlocker(repository, decisions),
     reports,
     entries,
   };
 }
 
-async function createReport(service: IncidentReportService, serialNumber = 'IR-42') {
+function createReport(service: IncidentReportService, serialNumber = 'IR-42') {
   return service.create({
     eventId: EVENT_ID,
     serialNumber,
@@ -168,25 +174,25 @@ describe('IncidentReportService', () => {
     expect(blocker.getIssues(EVENT_ID, 'QUALIFICATION')).toEqual([]);
   });
 
-  it('keeps voiding append-only and rejects later entries or duplicate serials', async () => {
+  it('keeps voiding append-only and rejects later entries or duplicate serials', () => {
     const { service, reports, entries } = harness();
-    const report = await createReport(service);
-    await service.appendEntry({
+    const report = createReport(service);
+    service.appendEntry({
       reportId: report.id,
       type: 'VOID',
       statement: 'Duplicate paper form',
       officialName: 'Jury Chair',
     });
 
-    await expect(
+    expect(() =>
       service.appendEntry({
         reportId: report.id,
         type: 'NOTE',
         statement: 'Late note',
         officialName: 'Jury Chair',
       }),
-    ).rejects.toThrow('voided');
-    await expect(createReport(service, 'ir-42')).rejects.toThrow('already exists');
+    ).toThrow('voided');
+    expect(() => createReport(service, 'ir-42')).toThrow('already exists');
     expect(reports).toHaveLength(1);
     expect(entries).toHaveLength(1);
   });

@@ -2,6 +2,7 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { ISSF_2026_P25_FINAL, ISSF_2026_RFPM_FINAL } from '@sasakiuri/saika-rules';
 
+import type { IChampionshipRecordReader } from '@/main/modules/championship';
 import { IrregularShotCaseService, IrregularShotPublicationBlocker } from '@/main/modules/irregular-shot-cases';
 import type {
   IIrregularShotCaseRepository,
@@ -15,7 +16,6 @@ import { RangeIncidentReportEntry } from '@/main/modules/incident-reports/domain
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -173,16 +173,22 @@ function createFixture(options?: { eventType?: string; round?: string; competiti
     findByTarget: () => decisions,
     findByEventId: () => decisions,
   };
-  const queryBus = {
-    execute: async () => ({
-      id: EVENT_ID,
-      name: 'Event',
-      eventType: options?.eventType ?? 'AR60',
-      round: options?.round ?? 'Qualification',
-    }),
-  } as unknown as QueryBus;
+  const events: Pick<IChampionshipRecordReader, 'event'> = {
+    event: (eventId) =>
+      eventId === EVENT_ID
+        ? {
+            id: EVENT_ID,
+            name: 'Event',
+            eventType: options?.eventType ?? 'AR60',
+            round: options?.round ?? 'Qualification',
+            sortOrder: 0,
+            rulePackId: null,
+            rulePackFingerprint: null,
+          }
+        : undefined,
+  };
   const service = new IrregularShotCaseService(
-    queryBus,
+    events,
     repository,
     shots,
     reportRepository,
@@ -192,8 +198,8 @@ function createFixture(options?: { eventType?: string; round?: string; competiti
   return { service, repository, shots, reportRepository, decisionRepository, decisions, observations };
 }
 
-async function openCase(fixture = createFixture()) {
-  const value = await fixture.service.create({
+function openCase(fixture = createFixture()) {
+  const value = fixture.service.create({
     eventId: EVENT_ID,
     competitionId: COMPETITION_ID,
     resultScope: 'QUALIFICATION',
@@ -210,13 +216,13 @@ async function openCase(fixture = createFixture()) {
 }
 
 describe('IrregularShotCaseService', () => {
-  it('accepts only Final-series incident kinds supplied by the event Rule Pack', async () => {
+  it('accepts only Final-series incident kinds supplied by the event Rule Pack', () => {
     const competitionTypes = new CompetitionTypeRegistry();
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_RFPM_FINAL));
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_P25_FINAL));
     const rapidFire = createFixture({ eventType: 'RFPM_FINAL', round: 'Final', competitionTypes });
 
-    const value = await rapidFire.service.create({
+    const value = rapidFire.service.create({
       eventId: EVENT_ID,
       competitionId: COMPETITION_ID,
       resultScope: 'FINAL',
@@ -232,7 +238,7 @@ describe('IrregularShotCaseService', () => {
     expect(value.ruleReference).toBe('6.17.4(m)');
 
     const women = createFixture({ eventType: 'P25_FINAL', round: 'Final', competitionTypes });
-    await expect(
+    expect(() =>
       women.service.create({
         eventId: EVENT_ID,
         competitionId: COMPETITION_ID,
@@ -246,31 +252,31 @@ describe('IrregularShotCaseService', () => {
         openedBy: 'Jury A',
         occurredAt: '2026-09-02T03:00:00.000Z',
       }),
-    ).rejects.toThrow('is not available for competition type P25_FINAL');
+    ).toThrow('is not available for competition type P25_FINAL');
   });
 
-  it('shares case histories and competition observations within each list', async () => {
-    const { fixture, value } = await openCase();
-    const next = await openCase(fixture);
+  it('shares case histories and competition observations within each list', () => {
+    const { fixture, value } = openCase();
+    const next = openCase(fixture);
     const cases = vi.spyOn(fixture.repository, 'findCasesByEvent');
     const entries = vi.spyOn(fixture.repository, 'findEntries');
     const observations = vi.spyOn(fixture.shots, 'findByCompetition');
-    const items = await fixture.service.list({ eventId: EVENT_ID, resultScope: 'QUALIFICATION' });
+    const items = fixture.service.list({ eventId: EVENT_ID, resultScope: 'QUALIFICATION' });
     expect(items).toEqual([value, next.value]);
     expect(cases).toHaveBeenCalledTimes(1);
     expect(entries).toHaveBeenCalledTimes(1);
     expect(observations).toHaveBeenCalledTimes(1);
-    await fixture.service.list({ eventId: EVENT_ID });
+    fixture.service.list({ eventId: EVENT_ID });
     expect(observations).toHaveBeenCalledTimes(2);
   });
-  it('builds an adjacent-Lane timeline and snapshots selected evidence without judging it', async () => {
-    const { fixture, value } = await openCase();
+  it('builds an adjacent-Lane timeline and snapshots selected evidence without judging it', () => {
+    const { fixture, value } = openCase();
 
     expect(value.ruleReference).toBe('ISSF 6.11.6');
     expect(value.timeline.map((item) => item.laneId)).toEqual([SUBJECT_LANE, ADJACENT_LANE]);
     expect(value.publicationBlocked).toBe(true);
 
-    const linked = await fixture.service.addEvidence({
+    const linked = fixture.service.addEvidence({
       caseId: value.id,
       observationId: fixture.observations[1]!.id,
       relation: 'POSSIBLE_SOURCE',
@@ -281,36 +287,34 @@ describe('IrregularShotCaseService', () => {
       relation: 'POSSIBLE_SOURCE',
       effectiveScoreX10: 100,
     });
-    await expect(
+    expect(() =>
       fixture.service.addEvidence({
         caseId: value.id,
         observationId: fixture.observations[1]!.id,
         relation: 'POSSIBLE_SOURCE',
         officialName: 'RO A',
       }),
-    ).rejects.toThrow('already linked');
+    ).toThrow('already linked');
   });
 
-  it('links a redelivered original only once per relation and keeps the original and delivery records', async () => {
-    const { fixture, value } = await openCase();
+  it('links a redelivered original only once per relation and keeps the original and delivery records', () => {
+    const { fixture, value } = openCase();
     const original = { ...fixture.observations[0]!, payloadJson: '{"value":100,"edition":1}' };
     const replay = { ...original, id: crypto.randomUUID(), payloadJson: '{"edition":1,"value":100}' };
     const amended = { ...original, id: crypto.randomUUID(), payloadJson: '{"value":90,"edition":2}' };
     fixture.observations.splice(0, 1, original, replay, amended);
     const request = { caseId: value.id, officialName: 'Jury A', relation: 'SUBJECT' as const };
-    await fixture.service.addEvidence({ ...request, observationId: replay.id });
-    await expect(fixture.service.addEvidence({ ...request, observationId: original.id })).rejects.toThrow(
-      'already linked',
-    );
-    const linked = await fixture.service.addEvidence({ ...request, observationId: amended.id });
+    fixture.service.addEvidence({ ...request, observationId: replay.id });
+    expect(() => fixture.service.addEvidence({ ...request, observationId: original.id })).toThrow('already linked');
+    const linked = fixture.service.addEvidence({ ...request, observationId: amended.id });
     expect(linked.evidence.map((item) => item.observationId)).toEqual([replay.id, amended.id]);
     expect(linked.timeline.map((item) => item.observationId)).toEqual(
       expect.arrayContaining([original.id, replay.id, amended.id]),
     );
   });
 
-  it('treats a Lane replay of a linked original as the same observation', async () => {
-    const { fixture, value } = await openCase();
+  it('treats a Lane replay of a linked original as the same observation', () => {
+    const { fixture, value } = openCase();
     const frame = { value: 100, edition: 1, isReplay: false, publishedAt: '2026-09-02T03:00:00.000Z' };
     const original = { ...fixture.observations[0]!, payloadJson: JSON.stringify(frame) };
     const replay = {
@@ -321,18 +325,16 @@ describe('IrregularShotCaseService', () => {
     };
     fixture.observations.splice(0, 1, original, replay);
     const request = { caseId: value.id, officialName: 'Jury A', relation: 'SUBJECT' as const };
-    await fixture.service.addEvidence({ ...request, observationId: original.id });
+    fixture.service.addEvidence({ ...request, observationId: original.id });
 
-    await expect(fixture.service.addEvidence({ ...request, observationId: replay.id })).rejects.toThrow(
-      'already linked',
-    );
+    expect(() => fixture.service.addEvidence({ ...request, observationId: replay.id })).toThrow('already linked');
   });
 
   it.each([{ incidentReportId: 'report' }, { resolutionCode: 'NO_SCORE_CHANGE' }] as const)(
     'refuses partial resolution data on a note before writing %j',
-    async (props) => {
-      const { fixture, value } = await openCase();
-      await expect(
+    (props) => {
+      const { fixture, value } = openCase();
+      expect(() =>
         fixture.service.appendEntry({
           caseId: value.id,
           type: 'NOTE',
@@ -340,14 +342,14 @@ describe('IrregularShotCaseService', () => {
           officialName: 'RO',
           ...props,
         }),
-      ).rejects.toThrow('A resolution requires a resolution code and Range Incident Report');
+      ).toThrow('A resolution requires a resolution code and Range Incident Report');
       expect(fixture.repository.entries).toEqual([]);
     },
   );
-  it('requires current IR and scoring-decision artifacts before resolving a score-affecting case', async () => {
-    const { fixture, value } = await openCase();
+  it('requires current IR and scoring-decision artifacts before resolving a score-affecting case', () => {
+    const { fixture, value } = openCase();
 
-    await expect(
+    expect(() =>
       fixture.service.appendEntry({
         caseId: value.id,
         type: 'RESOLVED',
@@ -355,9 +357,9 @@ describe('IrregularShotCaseService', () => {
         statement: 'Confirmed by the Jury.',
         officialName: 'Jury A',
       }),
-    ).rejects.toThrow('requires a resolution code and Range Incident Report');
+    ).toThrow('requires a resolution code and Range Incident Report');
 
-    const resolved = await fixture.service.appendEntry({
+    const resolved = fixture.service.appendEntry({
       caseId: value.id,
       type: 'RESOLVED',
       resolutionCode: 'CROSS_FIRE_CONFIRMED',
@@ -369,18 +371,18 @@ describe('IrregularShotCaseService', () => {
     });
 
     expect(resolved).toMatchObject({ status: 'RESOLVED', publicationBlocked: false });
-    await expect(
+    expect(() =>
       fixture.service.addEvidence({
         caseId: value.id,
         observationId: fixture.observations[0]!.id,
         relation: 'SUBJECT',
         officialName: 'RO A',
       }),
-    ).rejects.toThrow('cannot add evidence');
+    ).toThrow('cannot add evidence');
   });
 
-  it('refuses resolution artifacts outside the case and flags them again at publication', async () => {
-    const { fixture, value } = await openCase();
+  it('refuses resolution artifacts outside the case and flags them again at publication', () => {
+    const { fixture, value } = openCase();
     const resolve = (overrides: { incidentReportId?: string; scoringDecisionIds?: string[] } = {}) =>
       fixture.service.appendEntry({
         caseId: value.id,
@@ -410,21 +412,21 @@ describe('IrregularShotCaseService', () => {
         );
     };
 
-    await expect(resolve({ incidentReportId: crypto.randomUUID() })).rejects.toThrow(
+    expect(() => resolve({ incidentReportId: crypto.randomUUID() })).toThrow(
       'The linked Range Incident Report must belong to this event',
     );
     const unknownDecision = crypto.randomUUID();
-    await expect(resolve({ scoringDecisionIds: [unknownDecision] })).rejects.toThrow(
+    expect(() => resolve({ scoringDecisionIds: [unknownDecision] })).toThrow(
       `Scoring decision ${unknownDecision} must belong to this event and result scope`,
     );
     const finalDecision = crypto.randomUUID();
     otherDecision(finalDecision, { resultScope: 'FINAL' });
-    await expect(resolve({ scoringDecisionIds: [finalDecision] })).rejects.toThrow(
+    expect(() => resolve({ scoringDecisionIds: [finalDecision] })).toThrow(
       `Scoring decision ${finalDecision} must belong to this event and result scope`,
     );
     const foreignDecision = crypto.randomUUID();
     otherDecision(foreignDecision, { sourceCompetitionId: crypto.randomUUID() });
-    await expect(resolve({ scoringDecisionIds: [foreignDecision] })).rejects.toThrow(
+    expect(() => resolve({ scoringDecisionIds: [foreignDecision] })).toThrow(
       `Scoring decision ${foreignDecision} belongs to another competition`,
     );
     const revokedDecision = crypto.randomUUID();
@@ -436,11 +438,11 @@ describe('IrregularShotCaseService', () => {
       shotIndex: null,
       reversesDecisionId: revokedDecision,
     });
-    await expect(resolve({ scoringDecisionIds: [revokedDecision] })).rejects.toThrow(
+    expect(() => resolve({ scoringDecisionIds: [revokedDecision] })).toThrow(
       'A revoked scoring decision cannot resolve a case',
     );
 
-    await resolve();
+    resolve();
     const blocker = new IrregularShotPublicationBlocker(
       fixture.repository,
       fixture.reportRepository,
@@ -461,21 +463,19 @@ describe('IrregularShotCaseService', () => {
       `Irregular shot case ${value.id} references an unavailable Range Incident Report`,
       `Irregular shot case ${value.id} references a revoked scoring decision`,
     ]);
-    await expect(
+    expect(
       fixture.service.appendEntry({
         caseId: value.id,
         type: 'REOPENED',
         statement: 'Reopened.',
         officialName: 'Jury A',
       }),
-    ).resolves.toMatchObject({ status: 'OPEN' });
-    await expect(resolve({ scoringDecisionIds: [] })).rejects.toThrow(
-      'A voided Range Incident Report cannot resolve a case',
-    );
+    ).toMatchObject({ status: 'OPEN' });
+    expect(() => resolve({ scoringDecisionIds: [] })).toThrow('A voided Range Incident Report cannot resolve a case');
   });
 
-  it('blocks publication while open and again if a linked decision is revoked', async () => {
-    const { fixture, value } = await openCase();
+  it('blocks publication while open and again if a linked decision is revoked', () => {
+    const { fixture, value } = openCase();
     const blocker = new IrregularShotPublicationBlocker(
       fixture.repository,
       fixture.reportRepository,
@@ -483,7 +483,7 @@ describe('IrregularShotCaseService', () => {
     );
     expect(blocker.getIssues(EVENT_ID, 'QUALIFICATION')).toEqual([`Irregular shot case ${value.id} is unresolved`]);
 
-    await fixture.service.appendEntry({
+    fixture.service.appendEntry({
       caseId: value.id,
       type: 'RESOLVED',
       resolutionCode: 'CROSS_FIRE_CONFIRMED',
@@ -509,7 +509,7 @@ describe('IrregularShotCaseService', () => {
     expect(blocker.getIssues(EVENT_ID, 'QUALIFICATION')).toEqual([
       `Irregular shot case ${value.id} references a revoked scoring decision`,
     ]);
-    const underReview = (await fixture.service.list({ eventId: EVENT_ID, resultScope: 'QUALIFICATION' }))[0]!;
+    const underReview = fixture.service.list({ eventId: EVENT_ID, resultScope: 'QUALIFICATION' })[0]!;
     expect(underReview).toMatchObject({ status: 'RESOLVED', publicationBlocked: true });
   });
 });

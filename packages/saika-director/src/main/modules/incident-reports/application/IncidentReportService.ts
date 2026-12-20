@@ -1,10 +1,9 @@
-import { GetEventByIdToken, type GetEventByIdResponse } from '@/main/modules/championship';
+import type { EventRecord, IChampionshipRecordReader } from '@/main/modules/championship';
 import {
   getActiveScoringDecisions,
   type IScoringDecisionRepository,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type {
   AppendIncidentReportEntryPayload,
   CreateRangeIncidentReportPayload,
@@ -35,18 +34,18 @@ const REQUIRED_SIGNATURE_ROLES: readonly IncidentReportOfficialRole[] = INCIDENT
 /** Coordinates the independent Form IR ledger and optional scoring-decision references. */
 export class IncidentReportService {
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IChampionshipRecordReader, 'event'>,
     private readonly repository: IRangeIncidentReportRepository,
     private readonly decisions: IScoringDecisionRepository,
   ) {}
 
-  async listByEvent(eventId: string): Promise<IncidentReportEventStatusDto> {
-    const event = await this.findEvent(eventId);
+  listByEvent(eventId: string): IncidentReportEventStatusDto {
+    const event = this.findEvent(eventId);
     if (!event) throw new Error(`Event ${eventId} not found`);
     return this.buildEventStatus(eventId, this.repository.findReportsByEvent(eventId));
   }
 
-  async getById(reportId: string): Promise<RangeIncidentReportDto> {
+  getById(reportId: string): RangeIncidentReportDto {
     const report = this.repository.findReportById(reportId);
     if (!report) throw new Error(`Range Incident Report ${reportId} not found`);
     const entries = this.repository.findEntriesByReportIds([report.id]).get(report.id) ?? [];
@@ -54,8 +53,8 @@ export class IncidentReportService {
     return toReportDto(report, entries, history);
   }
 
-  async create(input: CreateRangeIncidentReportPayload): Promise<RangeIncidentReportDto> {
-    const event = await this.findEvent(input.eventId);
+  create(input: CreateRangeIncidentReportPayload): RangeIncidentReportDto {
+    const event = this.findEvent(input.eventId);
     if (!event) throw new Error(`Event ${input.eventId} not found`);
     if (this.repository.findReportBySerial(input.eventId, input.serialNumber)) {
       throw new Error(`Range Incident Report ${input.serialNumber} already exists for this event`);
@@ -70,7 +69,7 @@ export class IncidentReportService {
     return toReportDto(report, [], this.findDecisionHistory(input.eventId));
   }
 
-  async appendEntry(input: AppendIncidentReportEntryPayload): Promise<IncidentReportEntryDto> {
+  appendEntry(input: AppendIncidentReportEntryPayload): IncidentReportEntryDto {
     const report = this.repository.findReportById(input.reportId);
     if (!report) throw new Error(`Range Incident Report ${input.reportId} not found`);
     const entries = this.repository.findEntriesByReportIds([report.id]).get(report.id) ?? [];
@@ -104,8 +103,8 @@ export class IncidentReportService {
     return toEntryDto(entry);
   }
 
-  private async findEvent(eventId: string): Promise<GetEventByIdResponse | null> {
-    return await this.queryBus.execute(GetEventByIdToken, { eventId });
+  private findEvent(eventId: string): EventRecord | undefined {
+    return this.events.event(eventId);
   }
 
   private buildEventStatus(eventId: string, reports: readonly RangeIncidentReport[]): IncidentReportEventStatusDto {
