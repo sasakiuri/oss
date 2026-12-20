@@ -23,6 +23,8 @@ export interface ICompetitionTimer {
   isStageTimerRunning(competitionId: string, stageIndex: number): boolean;
   /** Stops the clock and retains its actual remaining time for sampling. */
   stop(): void;
+  /** Stops the in-memory countdown interval on shutdown without discarding the saved deadline. */
+  dispose(): void;
   /** Freezes and persists the exact in-memory countdown. */
   pause(competitionId: string): Promise<{ remainingSeconds: number; totalSeconds: number }>;
   /** Persists an authorized timer value and starts it at `absoluteTime`. */
