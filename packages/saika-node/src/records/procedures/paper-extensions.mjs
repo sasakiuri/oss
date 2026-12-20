@@ -31,8 +31,16 @@ import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
  */
 
 /**
+ * Only optional fields carry papers. Accepted withdrawals are checked separately by case-disposition.
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect, { kind: 'MANUAL_OUTCOME_ONLY' }>['payload']} ManualPayload
+ * @typedef {Exclude<{ [K in keyof ManualPayload]-?: {} extends Pick<ManualPayload, K> ? K : never }[keyof ManualPayload], 'acceptedWithdrawal'>} PaperKey
+ * @typedef {{ [K in PaperKey]: PaperExtension<K> }[PaperKey]} Paper
+ */
+
+/**
+ * @template {PaperKey} K
  * @typedef {object} PaperExtension
- * @property {string} key The payload field of the paper.
+ * @property {K} key The payload field of the paper.
  * @property {boolean} [exclusive] An effect carries at most one exclusive paper: the draft check of each refuses the
  *   others (`excluded`) with its own refusal.
  * @property {(draft: PaperDraft) => void} [refuseExternal] Refuses an externally verified decision that the paper's
@@ -46,7 +54,7 @@ import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
  *   notice policy pinned for the issued decision.
  * @property {(application: any) => void} [beforeApplication] Checked before an application of the decision is
  *   recorded as applied or confirmed.
- * @property {(paper: any, application: any) => void} [applied] What a receipt recording the effect as applied
+ * @property {(paper: NonNullable<ManualPayload[K]>, application: any) => void} [applied] What a receipt recording the effect as applied
  *   must show.
  * @property {string} [noticeCode] The paper is served on the parties: refuses an application recorded before every
  *   required recipient received the decision.
@@ -66,9 +74,9 @@ function citesPaper(receipt, digest, kinds, code) {
  * return only accompanies the schedule papers after it, so a receipt's papers are also checked in this order. The
  * timetable review entry drafts, refuses and issues both schedule papers: a postponement is the review of a
  * postponed run.
- * @type {PaperExtension[]}
+ * @satisfies {Paper[]}
  */
-const paperExtensions = [
+const paperChecks = [
   {
     key: 'selectionWithdrawal',
     exclusive: true,
@@ -225,6 +233,11 @@ const paperExtensions = [
     noticeCode: 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
   },
 ];
+
+/** Also require a check for every optional paper in the contract.
+ * @type {PaperKey extends (typeof paperChecks)[number]['key'] ? Paper[] : never}
+ */
+const paperExtensions = paperChecks;
 
 const exclusiveKeys = paperExtensions.filter((paper) => paper.exclusive).map((paper) => paper.key);
 /** The exclusive papers other than `paper` itself. */

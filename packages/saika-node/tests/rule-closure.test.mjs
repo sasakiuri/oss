@@ -65,11 +65,18 @@ function finalResults(ruleRefs, selectionClause = undefined) {
 }
 
 /**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').AuthorityPolicy} Authority
+ * @typedef {import('../src/rule-manifest.mjs').RuleField} Field
+ * @typedef {{ [K in Field]: { field: K, code: string, policy?: Partial<Authority>, rule: (ref: import('@sasakiuri/saika-protocol/v3').RuleRef, deadline: { policyId: string }) => NonNullable<Authority[K]> } }[Field]} RuleCase
+ */
+
+/**
  * The optional rules of an authority policy, in the order the edition checks them. `rule` builds the rule on an
  * adopted clause; `policy` holds the other policy fields the rule needs (the office's default policy is an
  * individual decision with a manual outcome, served on the reporter).
+ * @satisfies {RuleCase[]}
  */
-const optionalRules = [
+const examples = [
   {
     field: 'caseWithdrawalRule',
     code: 'WITHDRAWAL_RULE_NOT_ADOPTED',
@@ -132,6 +139,8 @@ const optionalRules = [
   },
   { field: 'officeCopyDeliveryRule', code: 'OFFICE_COPY_DELIVERY_NOT_AUTHORIZED', rule: (ruleRef) => ruleRef },
 ];
+/** @type {Field extends (typeof examples)[number]['field'] ? RuleCase[] : never} */
+const optionalRules = examples;
 const ruleNamed = (field) => optionalRules.find((item) => item.field === field);
 
 /**
