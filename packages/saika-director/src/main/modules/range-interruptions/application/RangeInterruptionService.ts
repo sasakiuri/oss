@@ -208,12 +208,18 @@ export class RangeInterruptionService {
   prepareRangeCommand(input: ApplyRangeInterruptionCommandInput): RangeInterruptionCommandInput {
     const interruption = this.requireCase(input.caseId);
     const command = this.commandFor(interruption, input, 'RANGE');
-    unique(input.targetLaneIds);
+    if (unique(input.targetLaneIds).length === 0) {
+      throw new Error('targetLaneIds must be a non-empty unique list');
+    }
     const batches = this.repository.findCommandBatchesByCaseIds([interruption.id]).get(interruption.id) ?? [];
+    const laneIds = pendingRangeCommandLaneIds(batches, input);
+    if (laneIds.length === 0) {
+      throw new Error(`All intended Lanes have already acknowledged range ${RANGE_OPERATIONS[input.operation].label}`);
+    }
     return {
       ...command,
       competitionId: input.competitionId,
-      laneIds: pendingRangeCommandLaneIds(batches, input),
+      laneIds,
       interruptionId: interruption.id,
     };
   }

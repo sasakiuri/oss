@@ -469,5 +469,39 @@ describe('RangeInterruptionCommandService', () => {
       ).rejects.toThrow(/^MQTT broker is not connected$/);
       expect((await ledger.getById(opened.id)).commandBatches).toEqual([]);
     });
+
+    it('refuses to resend a range command once all intended Lanes have acknowledged it', async () => {
+      const opened = await open();
+      transport.range.mockResolvedValue({
+        commands: [
+          laneResult('pause-timer', [
+            { laneId: LANE_A, status: 'done', acknowledgedAt: '2026-08-31T01:00:02.000Z' },
+            { laneId: LANE_B, status: 'done', acknowledgedAt: '2026-08-31T01:00:02.000Z' },
+          ]),
+        ],
+      });
+      const input = {
+        caseId: opened.id,
+        competitionId: COMPETITION_ID,
+        operation: 'PAUSE' as const,
+        targetLaneIds: [LANE_A, LANE_B],
+        officialName: 'Officer A',
+      };
+
+      const [first, second] = await Promise.allSettled([
+        service.applyRangeCommand(input),
+        service.applyRangeCommand(input),
+      ]);
+
+      expect(first.status).toBe('fulfilled');
+      expect(second).toMatchObject({ status: 'rejected' });
+      expect(second.status === 'rejected' ? (second.reason as Error).message : '').toBe(
+        'All intended Lanes have already acknowledged range STOP',
+      );
+      await expect(service.applyRangeCommand(input)).rejects.toThrow(
+        /^All intended Lanes have already acknowledged range STOP$/,
+      );
+      expect(transport.range).toHaveBeenCalledTimes(1);
+    });
   });
 });
