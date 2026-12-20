@@ -120,6 +120,23 @@ function rapidFireStage(stageNumber: 1 | 2): BuiltInStage {
   };
 }
 
+const rapidFireStages = [rapidFireStage(1), rapidFireStage(2)];
+
+function repeatInterruptedSeries(
+  stages: readonly BuiltInStage[],
+): QualificationTimedTargetRecoveryCapability['interruption'] {
+  return {
+    extraSightingWhenLongerThanSeconds: 900,
+    extraSightingSeriesShots: 5,
+    extraSightingRuleReference: '8.8.1(a)',
+    stages: stages.map(({ id }) => ({
+      stageId: id,
+      seriesRecovery: { treatment: 'ANNUL_AND_REPEAT' as const },
+      ruleReference: '8.8.1(b)',
+    })),
+  };
+}
+
 export const ISSF_2026_RFPM: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
   id: 'ISSF:2026:RFPM:QUALIFICATION',
@@ -136,15 +153,15 @@ export const ISSF_2026_RFPM: RulePack = defineBuiltInRulePack({
     scoring: { mode: 'RING', minimumShotScore: 0, maximumSeriesScore: 50, precision: 0 },
     courseOfFire: {
       hasRelays: true,
-      stages: [preparationStage, rapidFireStage(1), rapidFireStage(2)],
+      stages: [preparationStage, ...rapidFireStages],
     },
     ranking: { strategy: 'ISSF_6_15_1_FULL_RING', totalShots: 60, totalSeries: 12 },
     verification: VERIFICATION,
     publication: PUBLICATION,
     qualificationMalfunction: buildIssf25mQualificationMalfunction({
       claimLimit: { sightingClaims: 'PROHIBITED', maximum: 1, scope: 'EACH_30_SHOT_STAGE' },
-      stages: [1, 2].map((stageNumber) => ({
-        stageId: `STAGE_${stageNumber}`,
+      stages: rapidFireStages.map(({ id }) => ({
+        stageId: id,
         treatment: {
           type: 'REPEAT_FULL_SERIES' as const,
           shots: 5,
@@ -168,22 +185,13 @@ export const ISSF_2026_RFPM: RulePack = defineBuiltInRulePack({
       programs: rapidFirePrograms(),
       recovery: withTargetFailure({
         procedure: 'QUALIFICATION',
-        missingShotComplaints: [1, 2].map((stageNumber) => ({
-          stageId: `STAGE_${stageNumber}`,
+        missingShotComplaints: rapidFireStages.map(({ id }) => ({
+          stageId: id,
           notification: 'AFTER_SERIES' as const,
           seriesRepeatAllowed: false as const,
           ruleReference: '8.10.3(c-d), 6.10.8',
         })),
-        interruption: {
-          extraSightingWhenLongerThanSeconds: 900,
-          extraSightingSeriesShots: 5,
-          extraSightingRuleReference: '8.8.1(a)',
-          stages: [1, 2].map((stageNumber) => ({
-            stageId: `STAGE_${stageNumber}`,
-            seriesRecovery: { treatment: 'ANNUL_AND_REPEAT' as const },
-            ruleReference: '8.8.1(b)',
-          })),
-        },
+        interruption: repeatInterruptedSeries(rapidFireStages),
         ruleReferences: ['8.8.1(a-b)'],
       }),
     },
@@ -363,6 +371,8 @@ export const ISSF_2026_CFP = precisionRapidPack({
   displayName: '25m Centre Fire Pistol 60 shots',
 });
 
+const standardSeconds = [150, 20, 10] as const;
+
 function standardPrograms(): readonly TimedTargetProgram[] {
   return [
     singleExposureProgram({
@@ -372,7 +382,7 @@ function standardPrograms(): readonly TimedTargetProgram[] {
       seconds: 150,
       ruleReference: '6.4.12(b), 6.4.13, 8.7.6.5(a)',
     }),
-    ...([150, 20, 10] as const).map((seconds) =>
+    ...standardSeconds.map((seconds) =>
       singleExposureProgram({
         id: `STDP_MATCH_${seconds}`,
         label: `${seconds} second competition series`,
@@ -384,7 +394,7 @@ function standardPrograms(): readonly TimedTargetProgram[] {
   ].map((program) => ({ ...program, unloadPause: { minimumSeconds: 60, ruleReference: '8.7.6.5(g)' } }));
 }
 
-function standardStage(seconds: 150 | 20 | 10, index: number): BuiltInStage {
+function standardStage(seconds: (typeof standardSeconds)[number], index: number): BuiltInStage {
   return {
     id: `STAGE_${index}_${seconds}_SECONDS`,
     name: `Stage ${index} — ${seconds} seconds`,
@@ -399,6 +409,8 @@ function standardStage(seconds: 150 | 20 | 10, index: number): BuiltInStage {
     ...(index === 1 ? { sightingTimedTargetProgramId: 'STDP_SIGHTING_150' } : {}),
   };
 }
+
+const standardStages = standardSeconds.map((seconds, index) => standardStage(seconds, index + 1));
 
 export const ISSF_2026_STDP: RulePack = defineBuiltInRulePack({
   schemaVersion: 1,
@@ -416,7 +428,7 @@ export const ISSF_2026_STDP: RulePack = defineBuiltInRulePack({
     scoring: { mode: 'RING', minimumShotScore: 0, maximumSeriesScore: 50, precision: 0 },
     courseOfFire: {
       hasRelays: true,
-      stages: [preparationStage, standardStage(150, 1), standardStage(20, 2), standardStage(10, 3)],
+      stages: [preparationStage, ...standardStages],
     },
     ranking: { strategy: 'ISSF_6_15_1_FULL_RING', totalShots: 60, totalSeries: 12 },
     verification: VERIFICATION,
@@ -428,8 +440,8 @@ export const ISSF_2026_STDP: RulePack = defineBuiltInRulePack({
         scope: 'SIXTY_SHOT_MATCH',
         exceptionalTwoPartMaximumPerPart: 1,
       },
-      stages: [150, 20, 10].map((seconds, index) => ({
-        stageId: `STAGE_${index + 1}_${seconds}_SECONDS`,
+      stages: standardStages.map(({ id }) => ({
+        stageId: id,
         treatment: {
           type: 'REPEAT_FULL_SERIES' as const,
           shots: 5,
@@ -453,30 +465,16 @@ export const ISSF_2026_STDP: RulePack = defineBuiltInRulePack({
       programs: standardPrograms(),
       recovery: withTargetFailure({
         procedure: 'QUALIFICATION',
-        missingShotComplaints: [
-          {
-            stageId: 'STAGE_1_150_SECONDS',
-            notification: 'BEFORE_NEXT_SHOT',
-            seriesRepeatAllowed: false,
-            ruleReference: '8.10.3(a-b,d), 6.10.8',
-          },
-          ...[20, 10].map((seconds, index) => ({
-            stageId: `STAGE_${index + 2}_${seconds}_SECONDS`,
-            notification: 'AFTER_SERIES' as const,
+        missingShotComplaints: standardStages.map(({ id, timer }) => {
+          const beforeNextShot = timer.durationSeconds === 150;
+          return {
+            stageId: id,
+            notification: beforeNextShot ? ('BEFORE_NEXT_SHOT' as const) : ('AFTER_SERIES' as const),
             seriesRepeatAllowed: false as const,
-            ruleReference: '8.10.3(c-d), 6.10.8',
-          })),
-        ],
-        interruption: {
-          extraSightingWhenLongerThanSeconds: 900,
-          extraSightingSeriesShots: 5,
-          extraSightingRuleReference: '8.8.1(a)',
-          stages: [150, 20, 10].map((seconds, index) => ({
-            stageId: `STAGE_${index + 1}_${seconds}_SECONDS`,
-            seriesRecovery: { treatment: 'ANNUL_AND_REPEAT' as const },
-            ruleReference: '8.8.1(b)',
-          })),
-        },
+            ruleReference: beforeNextShot ? '8.10.3(a-b,d), 6.10.8' : '8.10.3(c-d), 6.10.8',
+          };
+        }),
+        interruption: repeatInterruptedSeries(standardStages),
         ruleReferences: ['8.7.6.5(h-i)', '8.8.1(a-b)'],
       }),
     },
