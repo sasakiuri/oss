@@ -4,19 +4,22 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
-import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
-import { effectOwnerBindings } from '../authority/effect-owners.mjs';
-import { hasDecisionClosure, appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
+import { requireValue } from '../../wire.mjs';
+import { hasDecisionClosure, recordedReceipt } from '../cases/procedure-records.mjs';
 
 import {
   applicationRecords,
   assignedCase,
   changeCase,
+  confirmRecordedApplication,
   hasOpenAppeal,
-  recordConfirmedApplication,
+  requireCurrentApplicationDecision,
+  requireEffectOwnerMandate,
+  requireReceiptSet,
   requireRecord,
   saveStatusRecord,
   unresolvedConflict,
+  verifyAppliedReceipt,
 } from './procedure-case.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
@@ -38,54 +41,37 @@ export function applyReconsideration({
   verifyEvidence,
   recordActor,
 }) {
-  const { proposal, decisionId, decisionRevision } = decision;
+  const { proposal, decisionId } = decision;
   const [effect] = proposal.effects;
   const { target } = effect;
-  const receipt = cmd.payload.receipt;
   const basis = {
     authorizationDecisionId: decisionId,
     previousDecisionId: original.decisionId,
     previousDecisionRevision: original.decisionRevision,
     permittedScopeDigest: effect.payload.permittedScopeDigest,
   };
-  const targetSetDigest = digest(proposal.affectedTargets);
   const resultRevision = String(BigInt(target.expectedRevision) + 1n);
-  const req = receipt ?? cmd.payload;
-  requireValue(
-    current.lifecycle === 'DECIDED' &&
-      current.admissibility === 'ADMISSIBLE' &&
-      current.decisionHeadId === decisionId &&
-      current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
-      decision.recordOrigin === 'NATIVE_ISSUANCE' &&
-      status.reviewStatus === 'CURRENT' &&
-      status.currentHeadId === decisionId &&
-      !status.stayedEffectIds.length &&
-      outbox.decisionId === decisionId &&
-      isDeepStrictEqual(outbox.effects, [effect.effectId]) &&
-      req.decisionId === decisionId &&
-      req.decisionRevision === decisionRevision &&
-      req.targetSetDigest === targetSetDigest,
-    'DECISION_NOT_CURRENT',
-  );
-  if (receipt) {
-    const owner = actor[effectOwnerBindings.AUTHORIZE_RECONSIDERATION.field];
-    requireValue(
-      owner?.nodeId === target.ownerNodeId && owner.epoch === target.ownerEpoch,
-      'TARGET_OWNER_MANDATE_REQUIRED',
-      403,
-    );
-    const expected = validateRecord(
-      'ApplicationReceipt',
-      appliedReceipt(decision, {
-        effectId: effect.effectId,
-        targetId: source.caseId,
-        ownerNodeId: target.ownerNodeId,
-        ownerEpoch: target.ownerEpoch,
-        resultingRevision: resultRevision,
-        evidenceRefs: receipt.evidenceRefs,
-      }),
-    );
-    requireValue(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
+  const { confirming, request: receipt } = requireCurrentApplicationDecision({
+    cmd,
+    decision,
+    current,
+    status,
+    outbox,
+    requireTargetSet: true,
+    extraCurrent: current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n),
+  });
+  if (!confirming) {
+    requireEffectOwnerMandate(actor, 'AUTHORIZE_RECONSIDERATION', {
+      nodeId: target.ownerNodeId,
+      epoch: target.ownerEpoch,
+    });
+    verifyAppliedReceipt(decision, receipt, {
+      effectId: effect.effectId,
+      targetId: source.caseId,
+      ownerNodeId: target.ownerNodeId,
+      ownerEpoch: target.ownerEpoch,
+      resultingRevision: resultRevision,
+    });
     if (outbox.reconsiderationReceiptId) return recordedReceipt(get, outbox.reconsiderationReceiptId, receipt);
     requireValue(
       source.caseRevision === target.expectedRevision &&
@@ -103,7 +89,7 @@ export function applyReconsideration({
     return save('application-receipts', cmd.commandId, 1, receipt);
   }
   const receiptId = outbox.reconsiderationReceiptId;
-  requireValue(receiptId && isDeepStrictEqual(cmd.payload.receiptIds, [receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
+  requireReceiptSet([receiptId], cmd.payload.receiptIds, Boolean(receiptId));
   requireValue(
     isDeepStrictEqual(source.reconsideration, basis) &&
       source.decisionHeadId === original.decisionId &&
@@ -111,18 +97,20 @@ export function applyReconsideration({
       source.lifecycle === 'ROUTED',
     'APPLICATION_HEAD_STALE',
   );
-  if (status.effectStatus === 'APPLIED' && outbox.applicationState === 'APPLIED')
-    return resourceRef('decision-status', decisionId);
-  requireValue(
-    status.effectStatus === 'PENDING' &&
-      outbox.applicationState === 'PENDING' &&
-      isDeepStrictEqual(status.pendingTargetIds, [source.caseId]),
-    'APPLICATION_STATUS_STALE',
+  return confirmRecordedApplication(
+    { saveNext, saveStatus, recordActor },
+    {
+      decisionId,
+      outbox,
+      status,
+      receiptIds: [receiptId],
+      alreadyApplied: status.effectStatus === 'APPLIED' && outbox.applicationState === 'APPLIED',
+      statusReady:
+        status.effectStatus === 'PENDING' &&
+        outbox.applicationState === 'PENDING' &&
+        isDeepStrictEqual(status.pendingTargetIds, [source.caseId]),
+    },
   );
-  recordActor();
-  return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, [receiptId], {
-    pendingTargetIds: [],
-  });
 }
 
 /** @param {DeliberationStore} store */
