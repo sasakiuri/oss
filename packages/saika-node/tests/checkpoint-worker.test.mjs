@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -27,19 +28,28 @@ function createUncheckpointedWalDb(t) {
   return { database, db };
 }
 
-async function runCheckpointWorker(database, state, durationMs) {
+async function withCheckpointWorker(database, state, check) {
   const worker = new Worker(new URL('../src/office-checkpoint.mjs', import.meta.url), {
     workerData: { database, nodeId: '0000', state: state.buffer },
     execArgv: [],
   });
   try {
-    await sleep(durationMs);
-    return readFileSync(database).includes(MARKER);
+    await once(worker, 'online');
+    return await check(worker);
   } finally {
     worker.postMessage('close');
     Atomics.wait(state, 2, 0, 5000);
     await worker.terminate();
   }
+}
+
+async function waitForCheckpoint(database, timeoutMs = 5000) {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    if (readFileSync(database).includes(MARKER)) return true;
+    await sleep(25);
+  }
+  return readFileSync(database).includes(MARKER);
 }
 
 test('office-checkpoint defers WAL checkpoint when lastBusy is ahead of worker clock instead of wrapping unsigned', async (t) => {
@@ -49,8 +59,12 @@ test('office-checkpoint defers WAL checkpoint when lastBusy is ahead of worker c
   Atomics.store(state, 0, Math.trunc(performance.now()) + 10_000);
   Atomics.store(state, 1, 1);
 
-  const checkpointed = await runCheckpointWorker(database, state, 150);
-  assert.equal(checkpointed, false, 'worker must not treat negative quiet elapsed time as >= 2000 ms');
+  const checkpointedWhileBusy = await withCheckpointWorker(database, state, async () => {
+    await sleep(300);
+    return readFileSync(database).includes(MARKER);
+  });
+  assert.equal(checkpointedWhileBusy, false, 'worker must not treat negative quiet elapsed time as >= 2000 ms');
+  assert.equal(readFileSync(database).includes(MARKER), true, 'close message must still run TRUNCATE checkpoint');
 });
 
 test('office-checkpoint runs WAL checkpoint once filing has been quiet for at least 2000 ms', async (t) => {
@@ -59,7 +73,7 @@ test('office-checkpoint runs WAL checkpoint once filing has been quiet for at le
   Atomics.store(state, 0, Math.trunc(performance.now()) - 2500);
   Atomics.store(state, 1, 1);
 
-  const checkpointed = await runCheckpointWorker(database, state, 150);
+  const checkpointed = await withCheckpointWorker(database, state, () => waitForCheckpoint(database));
   assert.equal(checkpointed, true, 'worker should checkpoint once quiet window has elapsed');
 });
 
@@ -69,6 +83,10 @@ test('office-checkpoint defers WAL checkpoint while a burst happened less than 2
   Atomics.store(state, 0, Math.trunc(performance.now()));
   Atomics.store(state, 1, 1);
 
-  const checkpointed = await runCheckpointWorker(database, state, 150);
-  assert.equal(checkpointed, false, 'worker must defer checkpointing during the 2000 ms quiet window');
+  const checkpointedWhileBusy = await withCheckpointWorker(database, state, async () => {
+    await sleep(300);
+    return readFileSync(database).includes(MARKER);
+  });
+  assert.equal(checkpointedWhileBusy, false, 'worker must defer checkpointing during the 2000 ms quiet window');
+  assert.equal(readFileSync(database).includes(MARKER), true, 'close message must still run TRUNCATE checkpoint');
 });
