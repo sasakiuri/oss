@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
 import {
-  chmodSync,
   closeSync,
+  fchmodSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -70,7 +70,7 @@ export async function replaceFile(
             )?.mode,
           )
         : undefined;
-    const handle = await open(temporary, 'wx', options.mode);
+    const handle = await open(temporary, 'wx', keptMode ?? options.mode);
     try {
       if (keptMode !== undefined) await handle.chmod(keptMode);
       await handle.writeFile(content);
@@ -124,8 +124,14 @@ export function replaceFileSync(
   try {
     const keptMode =
       options.mode === undefined ? previousMode(statSync(path, { throwIfNoEntry: false })?.mode) : undefined;
-    writeFileSync(temporary, content, { flag: 'wx', mode: options.mode, flush: true });
-    if (keptMode !== undefined) chmodSync(temporary, keptMode);
+    const descriptor = openSync(temporary, 'wx', keptMode ?? options.mode);
+    try {
+      if (keptMode !== undefined) fchmodSync(descriptor, keptMode);
+      writeFileSync(descriptor, content);
+      fsyncSync(descriptor);
+    } finally {
+      closeSync(descriptor);
+    }
     for (let attempt = 0; ; attempt += 1) {
       try {
         renameSync(temporary, path);
