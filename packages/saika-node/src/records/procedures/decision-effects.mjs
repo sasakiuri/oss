@@ -11,6 +11,8 @@ import { ApiError } from '../../wire.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
+import { applyEntryDecision } from './entry-decision-application.mjs';
+import { applyExhibitionClockRelief } from './exhibition-clocks.mjs';
 import { applyStayOrder, paperStaySource } from './paper-effect-stays.mjs';
 import { requireRecord } from './procedure-case.mjs';
 import { applyReconsiderationPermit, reconsiderationSource } from './reconsideration.mjs';
@@ -57,6 +59,8 @@ function manualOutcomesOnCase({ current, decision: { proposal } }) {
  * @property {string} name The effect kind, or the procedure the entry stands for.
  * @property {(proposal: any) => boolean} selects Whether the entry decides the proposal. The first entry that
  *   selects a proposal decides it.
+ * @property {(proposal: any, outbox: any) => boolean} [applies] Whether the entry applies an issued decision from its
+ *   recorded outbox. Default: `selects(proposal)`.
  * @property {(store: DeliberationStore, w: string, proposal: any, current: any, actor: any, manifest: any) => boolean}
  *   targetsCurrent Whether the targets are still at the revisions the proposal names, at issuance.
  * @property {(store: DeliberationStore, w: string, decision: any) => object} [outbox] What the outbox records for the
@@ -69,6 +73,8 @@ function manualOutcomesOnCase({ current, decision: { proposal } }) {
  *   Default: it can.
  * @property {(closure: { current: any, decision: any, outbox: any, venueResults: any }) => boolean} closable
  *   Whether the case may close on the applied and served decision.
+ * @property {string} [closureAdmissibility] The case admissibility required to close on the decision.
+ *   Default: `'ADMISSIBLE'`.
  * @property {bigint} [appliedRevisions] The case revisions that applying the decision adds to the decided case.
  *   Closure requires the case at the issued revision plus these. Default: none.
  *
@@ -88,6 +94,7 @@ const decisionEffects = [
   {
     name: 'AUTHORIZE_TIME_RELIEF',
     selects: firstEffect('AUTHORIZE_TIME_RELIEF'),
+    applies: (_proposal, outbox) => !!outbox?.exhibitionClockPapers,
     // Time relief is applied to the attempt clocks of the registered exhibition score sheet.
     available: (store) => !!store.exhibitionClocks,
     targetsCurrent(store, w, proposal, current) {
@@ -106,6 +113,7 @@ const decisionEffects = [
               .value,
           }
         : {},
+    apply: applyExhibitionClockRelief,
     closable: ({ decision, outbox }) =>
       decision.recordOrigin === 'NATIVE_ISSUANCE' &&
       !!outbox.exhibitionClockPapers &&
@@ -134,6 +142,7 @@ const decisionEffects = [
   {
     name: 'SET_ENTRY_STATUS',
     selects: firstEffect('SET_ENTRY_STATUS'),
+    applies: (_proposal, outbox) => !!outbox?.entryInputs,
     targetsCurrent(store, w, proposal, current) {
       const frozen = requireRecord(store, w, 'entry-decision-inputs', proposal.proposalId);
       return (
@@ -145,6 +154,7 @@ const decisionEffects = [
       entryInputs: requireRecord(store, w, 'entry-decision-inputs', decision.proposal.proposalId).value,
       entryReceipts: {},
     }),
+    apply: applyEntryDecision,
     closable: ({ decision, outbox, venueResults }) =>
       venueResults?.applicationsCurrent(outbox) &&
       decision.proposal.effects.every((e) => e.kind === 'SET_ENTRY_STATUS'),
@@ -191,7 +201,7 @@ const decisionEffects = [
       }),
       conflictCode: 'REFERRAL_ID_CONFLICT',
     },
-    closable: manualOutcomesOnCase,
+    closable: () => false,
   },
   {
     // The finality of an appeal: whether it is admissible.
@@ -210,7 +220,24 @@ const decisionEffects = [
       open: (effect, current) => current.admissibility === 'UNDECIDED',
       conflictCode: 'ADMISSIBILITY_RECORD_CONFLICT',
     },
-    closable: manualOutcomesOnCase,
+    appliedRevisions: 1n,
+    closureAdmissibility: 'INADMISSIBLE',
+    closable: ({ current, decision }) => {
+      const { proposal } = decision;
+      const [effect] = proposal.effects;
+      return (
+        effect.payload.status === 'INADMISSIBLE' &&
+        current.caseKind === 'APPEAL' &&
+        !!current.appealedDecisionId &&
+        decision.appealReview?.decisionId === current.appealedDecisionId &&
+        decision.appealReview.ordinaryAppealAllowed === false &&
+        proposal.effects.length === 1 &&
+        effect.payload.caseId === current.caseId &&
+        proposal.affectedTargets.length === 1 &&
+        effect.target.targetKind === 'PROCEDURE' &&
+        effect.target.targetId === current.caseId
+      );
+    },
   },
   {
     // MANUAL_OUTCOME_ONLY on the decided case, and kinds this Node does not apply.
@@ -229,4 +256,11 @@ export function appliesEffect(store, kind) {
 /** The entry that decides a proposal. */
 export function decisionEffect(proposal) {
   return /** @type {DecisionEffect} */ (decisionEffects.find((effect) => effect.selects(proposal)));
+}
+
+/** The entry that applies an issued decision, honoring outbox-backed application routes. */
+export function decisionApplicationEffect(proposal, outbox) {
+  return /** @type {DecisionEffect} */ (
+    decisionEffects.find((effect) => (effect.applies ? effect.applies(proposal, outbox) : effect.selects(proposal)))
+  );
 }

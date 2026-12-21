@@ -5,12 +5,16 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
+import { ApiError, requireValue } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isCurrentDecision, isUnstayed } from '../cases/procedure-records.mjs';
 
 import {
-  recordConfirmedApplication,
+  applicationRecords,
+  confirmRecordedApplication,
+  matchesDecisionOutbox,
+  requireCurrentApplicationDecision,
+  requireReceiptSet,
   requireRecord,
   saveNextRecord,
   saveRecord,
@@ -145,25 +149,59 @@ export function confirmEntryApplications({
   requireValue(cmd.payload.targetSetDigest === digest(proposal.affectedTargets), 'TARGET_SET_MISMATCH');
   requireValue(current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n), 'APPLICATION_HEAD_STALE');
   const ids = proposal.effects.map((e) => outbox.entryReceipts[e.effectId]?.id);
-  requireValue(
-    !status.pendingTargetIds.length &&
-      ids.every(Boolean) &&
-      isDeepStrictEqual([...ids].sort(), [...cmd.payload.receiptIds].sort()),
-    'APPLICATION_RECEIPT_SET_MISMATCH',
-  );
+  requireReceiptSet(ids, cmd.payload.receiptIds, !status.pendingTargetIds.length);
   requireValue(venueResults.applicationsCurrent(outbox), 'APPLICATION_HEAD_STALE');
-  if (
-    status.effectStatus === 'APPLIED' &&
-    outbox.applicationState === 'APPLIED' &&
-    isDeepStrictEqual(outbox.applicationReceiptIds, ids)
-  )
-    return resourceRef('decision-status', decisionId);
-  requireValue(
-    status.effectStatus === 'PARTIALLY_APPLIED' && outbox.applicationState === status.effectStatus,
-    'APPLICATION_STATUS_STALE',
+  return confirmRecordedApplication(
+    { saveNext, saveStatus, recordActor },
+    {
+      decisionId,
+      outbox,
+      status,
+      receiptIds: ids,
+      alreadyApplied:
+        status.effectStatus === 'APPLIED' &&
+        outbox.applicationState === 'APPLIED' &&
+        isDeepStrictEqual(outbox.applicationReceiptIds, ids),
+      statusReady: status.effectStatus === 'PARTIALLY_APPLIED' && outbox.applicationState === status.effectStatus,
+      statusChanges: {},
+    },
   );
-  recordActor();
-  return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, ids, {});
+}
+
+/**
+ * RecordDecisionApplication and ConfirmDecisionApplication of SET_ENTRY_STATUS decisions.
+ * @param {DeliberationStore} store
+ */
+export function applyEntryDecision(store, application) {
+  const { cmd, rid, decision, current, policy, get, now } = application;
+  const outbox = get('decision-outbox', rid);
+  const records = applicationRecords(store, application, { at: now, evidenceScope: decision.proposal.scope });
+  requireCurrentApplicationDecision({
+    cmd,
+    decision,
+    current,
+    status: records.status,
+    allowExternal: true,
+    allowManualStay: true,
+  });
+  const { proposal } = decision;
+  const { proposalDigest, ...proposalBody } = proposal;
+  const effect = proposal.effects.find((e) => e.kind === 'MANUAL_OUTCOME_ONLY') ?? proposal.effects[0];
+  requireValue(
+    effect.kind === 'SET_ENTRY_STATUS' &&
+      digest(proposalBody) === proposalDigest &&
+      policy.permittedEffectKinds.includes(effect.kind) &&
+      matchesDecisionOutbox(outbox, decision),
+    'EFFECT_UNAVAILABLE',
+  );
+  return confirmEntryApplications({
+    ...records,
+    cmd,
+    decision,
+    current,
+    outbox,
+    venueResults: store.venueResults,
+  });
 }
 
 /** @param {DeliberationStore} store */

@@ -6,10 +6,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { requireValue } from '../../wire.mjs';
+import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { effectOwnerBindings } from '../authority/effect-owners.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import {
   appendCaseChange,
+  appliedReceipt,
   decisionClosures,
   isApplied,
   isCurrentDecision,
@@ -245,4 +247,128 @@ export function recordConfirmedApplication(
     applicationReceiptIds: receiptIds,
   });
   return saveStatus(status, { effectStatus: 'APPLIED', ...statusChanges });
+}
+
+/**
+ * Verifies that a RecordDecisionApplication or ConfirmDecisionApplication targets the current issued decision
+ * and is not blocked by an active stay. Returns whether the command confirms application, the request payload,
+ * and the proposal's targetSetDigest.
+ */
+export function requireCurrentApplicationDecision({
+  cmd,
+  decision,
+  current,
+  status,
+  allowExternal = false,
+  admissibilityCheck = null,
+  allowManualStay = false,
+  outbox = null,
+  requireTargetSet = false,
+  extraCurrent = true,
+}) {
+  const confirming = cmd.operation ? cmd.operation === 'ConfirmDecisionApplication' : !cmd.payload.receipt;
+  const request = confirming ? cmd.payload : cmd.payload.receipt;
+  const { proposal, decisionId, decisionRevision } = decision;
+  const targetSetDigest = digest(proposal.affectedTargets);
+  requireValue(
+    decision.statusAtRecord === 'ISSUED' &&
+      (allowExternal
+        ? ['NATIVE_ISSUANCE', 'VERIFIED_EXTERNAL_FACT'].includes(decision.recordOrigin)
+        : decision.recordOrigin === 'NATIVE_ISSUANCE') &&
+      current.decisionHeadId === decisionId &&
+      current.lifecycle === 'DECIDED' &&
+      (admissibilityCheck ? admissibilityCheck(current) : current.admissibility === 'ADMISSIBLE') &&
+      status.currentHeadId === decisionId &&
+      status.reviewStatus === 'CURRENT' &&
+      request.decisionRevision === decisionRevision &&
+      request.decisionId === decisionId &&
+      (!outbox || matchesDecisionOutbox(outbox, decision)) &&
+      (!requireTargetSet || request.targetSetDigest === targetSetDigest) &&
+      (allowManualStay || !status.stayedEffectIds.length) &&
+      extraCurrent,
+    'DECISION_NOT_CURRENT',
+  );
+  if (allowManualStay && status.stayedEffectIds.length) {
+    const known = new Set(proposal.effects.map((item) => item.effectId));
+    requireValue(
+      proposal.effects.every((item) => item.kind === 'MANUAL_OUTCOME_ONLY') &&
+        status.stayedEffectIds.every((id) => known.has(id)),
+      'DECISION_NOT_CURRENT',
+    );
+    requireValue(!confirming && !status.stayedEffectIds.includes(request.effectId), 'DECISION_EFFECT_STAYED');
+  }
+  return { confirming, request, targetSetDigest };
+}
+
+/** Verifies the actor holds the owner mandate binding for `effectKind` matching `expectedOwner`. */
+export function requireEffectOwnerMandate(
+  actor,
+  effectKind,
+  expectedOwner,
+  { code = 'TARGET_OWNER_MANDATE_REQUIRED', status = 403 } = {},
+) {
+  const bindingField = effectOwnerBindings[effectKind]?.field;
+  const binding = bindingField && actor[bindingField];
+  requireValue(binding?.nodeId === expectedOwner.nodeId && binding.epoch === expectedOwner.epoch, code, status);
+}
+
+/** Builds the expected ApplicationReceipt for `decision` and verifies `receipt` matches it exactly. */
+export function verifyAppliedReceipt(
+  decision,
+  receipt,
+  targetDetails,
+  { validate = true, requireEvidence = false } = {},
+) {
+  const built = appliedReceipt(decision, { ...targetDetails, evidenceRefs: receipt.evidenceRefs });
+  const expected = validate ? validateRecord('ApplicationReceipt', built) : built;
+  requireValue(
+    isDeepStrictEqual(expected, receipt) && (!requireEvidence || receipt.evidenceRefs.length > 0),
+    'APPLICATION_RECEIPT_MISMATCH',
+  );
+  return expected;
+}
+
+/** Verifies that the confirmed receipt IDs match the expected set exactly. */
+export function requireReceiptSet(expectedIds, actualIds, extra = true) {
+  requireValue(
+    extra &&
+      expectedIds.every(Boolean) &&
+      expectedIds.length === actualIds.length &&
+      isDeepStrictEqual([...expectedIds].sort(), [...actualIds].sort()),
+    'APPLICATION_RECEIPT_SET_MISMATCH',
+  );
+}
+
+/**
+ * Handles idempotent already-APPLIED return, pending status check, and confirmed application writes.
+ * @param {{ saveNext: Function, saveStatus: Function, recordActor: Function }} context
+ * @param {{
+ *   decisionId: string,
+ *   outbox: any,
+ *   status: any,
+ *   receiptIds: string[],
+ *   alreadyApplied: boolean,
+ *   statusReady?: boolean,
+ *   beforeConfirm?: () => void,
+ *   statusChanges?: Record<string, any>,
+ * }} options
+ */
+export function confirmRecordedApplication(
+  context,
+  {
+    decisionId,
+    outbox,
+    status,
+    receiptIds,
+    alreadyApplied,
+    statusReady,
+    beforeConfirm,
+    statusChanges = { pendingTargetIds: [] },
+  },
+) {
+  if (alreadyApplied) return resourceRef('decision-status', decisionId);
+  if (statusReady !== undefined) requireValue(statusReady, 'APPLICATION_STATUS_STALE');
+  beforeConfirm?.();
+  context.recordActor();
+  return recordConfirmedApplication(context, decisionId, outbox, status, receiptIds, statusChanges);
 }

@@ -8,12 +8,21 @@ import { isDeepStrictEqual } from 'node:util';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
-import { effectOwnerBindings } from '../authority/effect-owners.mjs';
+import { ApiError, requireValue, validateRecord } from '../../wire.mjs';
 import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
-import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
+import { recordedReceipt } from '../cases/procedure-records.mjs';
 
-import { matchesDecisionOutbox, recordConfirmedApplication } from './procedure-case.mjs';
+import {
+  applicationRecords,
+  confirmRecordedApplication,
+  matchesDecisionOutbox,
+  requireCurrentApplicationDecision,
+  requireEffectOwnerMandate,
+  requireReceiptSet,
+  verifyAppliedReceipt,
+} from './procedure-case.mjs';
+
+/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
 
 function check(value, code) {
   if (!value) throw new ApiError(409, code);
@@ -261,34 +270,42 @@ class ExhibitionClocks {
       .prepare('SELECT effect,receipt FROM exhibition_clock_credits WHERE decision=? ORDER BY rowid')
       .all(decisionId);
     if (cmd.operation === 'ConfirmDecisionApplication') {
-      check(
-        cmd.payload.targetSetDigest === set &&
-          rows.length === proposal.effects.length &&
-          isDeepStrictEqual(rows.map((x) => x.receipt).sort(), [...cmd.payload.receiptIds].sort()),
-        'APPLICATION_RECEIPT_SET_MISMATCH',
-      );
-      if (status.effectStatus === 'APPLIED') return resourceRef('decision-status', decisionId);
-      recordActor();
       const receiptIds = rows.map((x) => x.receipt);
-      return recordConfirmedApplication(context, decisionId, outbox, status, receiptIds, { pendingTargetIds: [] });
+      requireReceiptSet(
+        receiptIds,
+        cmd.payload.receiptIds,
+        cmd.payload.targetSetDigest === set && rows.length === proposal.effects.length,
+      );
+      return confirmRecordedApplication(context, {
+        decisionId,
+        outbox,
+        status,
+        receiptIds,
+        alreadyApplied: status.effectStatus === 'APPLIED',
+      });
     }
     const receipt = cmd.payload.receipt,
       effect = proposal.effects.find((e) => e.effectId === receipt.effectId);
-    const owner = actor[effectOwnerBindings.AUTHORIZE_TIME_RELIEF.field];
-    check(
-      effect && owner?.nodeId === this.registration.owner && owner?.epoch === this.registration.epoch,
-      'EXHIBITION_CLOCK_OWNER_REQUIRED',
+    check(effect, 'EXHIBITION_CLOCK_OWNER_REQUIRED');
+    requireEffectOwnerMandate(
+      actor,
+      'AUTHORIZE_TIME_RELIEF',
+      { nodeId: this.registration.owner, epoch: this.registration.epoch },
+      { code: 'EXHIBITION_CLOCK_OWNER_REQUIRED', status: 409 },
     );
-    const t = effect.target,
-      expected = appliedReceipt(decision, {
+    const t = effect.target;
+    verifyAppliedReceipt(
+      decision,
+      receipt,
+      {
         effectId: effect.effectId,
         targetId: t.targetId,
         ownerNodeId: t.ownerNodeId,
         ownerEpoch: t.ownerEpoch,
         resultingRevision: String(BigInt(t.expectedRevision) + 1n),
-        evidenceRefs: receipt.evidenceRefs,
-      });
-    check(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
+      },
+      { validate: false },
+    );
     const previous = rows.find((x) => x.effect === effect.effectId);
     if (previous) return recordedReceipt(get, previous.receipt, receipt);
     check(this.owns({ ...proposal, affectedTargets: [t], effects: [effect] }), 'TARGET_REVISION_STALE');
@@ -310,4 +327,34 @@ class ExhibitionClocks {
     });
     return save('application-receipts', cmd.commandId, 1, receipt);
   }
+}
+
+/**
+ * RecordDecisionApplication and ConfirmDecisionApplication of exhibition time relief.
+ * @param {DeliberationStore} store
+ */
+export function applyExhibitionClockRelief(store, application) {
+  const { cmd, actor, rid, decision, current, policy, get, now } = application;
+  const outbox = get('decision-outbox', rid);
+  const records = applicationRecords(store, application, { at: now, evidenceScope: decision.proposal.scope });
+  requireCurrentApplicationDecision({
+    cmd,
+    decision,
+    current,
+    status: records.status,
+    allowExternal: true,
+    allowManualStay: true,
+  });
+  const { proposalDigest, ...proposalBody } = decision.proposal;
+  requireValue(store.exhibitionClocks && digest(proposalBody) === proposalDigest, 'EXHIBITION_CLOCK_OWNER_REQUIRED');
+  return store.exhibitionClocks.apply({
+    ...records,
+    cmd,
+    actor,
+    decision,
+    current,
+    policy,
+    outbox,
+    get,
+  });
 }

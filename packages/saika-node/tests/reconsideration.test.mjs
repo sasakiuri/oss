@@ -38,6 +38,7 @@ test('further submissions preserve a recorded reopening, but a different head or
       decision: {
         decisionId,
         decisionRevision: '1',
+        statusAtRecord: 'ISSUED',
         recordOrigin: 'NATIVE_ISSUANCE',
         proposal: {
           expectedCaseRevision: '2',
