@@ -109,16 +109,29 @@ export class PeerController {
 
   /** Releases a display PC and returns its storage warning. */
   async remove(id: string): Promise<string | null> {
-    const peer = this.peer(id);
-    // A disconnected peer remains listed until revocation reaches the actual device.
-    const released = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.release, this.owner());
-    await this.state.transact((document) => ({
-      ...document,
-      peers: document.peers.filter((saved) => saved.id !== peer.id),
-    }));
-    this.views.delete(peer.id);
-    this.screenErrors.delete(peer.id);
-    return released.persistenceError;
+    this.peer(id);
+    const queue = this.queueFor(id);
+    const persistenceError = await queue.run(async () => {
+      const peer = this.peer(id);
+      // A disconnected peer remains listed until revocation reaches the actual device.
+      const released = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.release, this.owner());
+      await this.state.transact((document) => ({
+        ...document,
+        peers: document.peers.filter((saved) => saved.id !== peer.id),
+      }));
+      this.views.delete(peer.id);
+      this.screenErrors.delete(peer.id);
+      this.signatures.delete(peer.id);
+      this.frameAt.delete(peer.id);
+      return released.persistenceError;
+    });
+    // Prune the idle queue after all work enqueued on it has settled, if this peer is still unpaired.
+    void queue.settled().then(() => {
+      if (this.queues.get(id) === queue && !this.state.document.peers.some((saved) => saved.id === id)) {
+        this.queues.delete(id);
+      }
+    });
+    return persistenceError;
   }
 
   /** Saves a screen for a display PC, delivers it and returns its storage warning. */
