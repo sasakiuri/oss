@@ -7,7 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { replaceFile, replaceFileSync } from '../src/replaceFile';
 
-const faults = vi.hoisted(() => ({ renameErrors: [] as string[], renameCalls: 0, directorySync: false }));
+const faults = vi.hoisted(() => ({
+  renameErrors: [] as string[],
+  renameCalls: 0,
+  directorySync: false,
+  observedWriteModes: [] as number[],
+  recordWriteModes: false,
+}));
 
 function takeRenameFault() {
   faults.renameCalls += 1;
@@ -47,6 +53,16 @@ vi.mock('node:fs', async (importOriginal) => {
       directoryFault(args[1]);
       return actual.openSync(...args);
     },
+    writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
+      if (faults.recordWriteModes && typeof args[0] === 'number') {
+        faults.observedWriteModes.push(actual.fstatSync(args[0]).mode & 0o777);
+      }
+      const result = actual.writeFileSync(...args);
+      if (faults.recordWriteModes && typeof args[0] === 'string') {
+        faults.observedWriteModes.push(actual.statSync(args[0]).mode & 0o777);
+      }
+      return result;
+    },
   };
 });
 
@@ -67,6 +83,8 @@ afterEach(() => {
   faults.renameErrors = [];
   faults.renameCalls = 0;
   faults.directorySync = false;
+  faults.observedWriteModes = [];
+  faults.recordWriteModes = false;
   Object.defineProperty(process, 'platform', originalPlatform);
   rmSync(directory, { recursive: true, force: true });
 });
@@ -154,6 +172,27 @@ describe.each(variants)('%s', (_name, replace) => {
       const result = await replace(file, 'replaced');
       expect(result).toEqual({ durable: false, error: expect.objectContaining({ message: expect.any(String) }) });
       expect(readFileSync(file, 'utf8')).toBe('replaced');
+    },
+  );
+});
+
+describe('replaceFileSync permission preservation', () => {
+  it.skipIf(originalPlatform.value === 'win32')(
+    'applies the preserved file mode to the temporary file before writing content',
+    () => {
+      for (const expectedMode of [0o600, 0o660]) {
+        writeFileSync(file, 'secret-v1');
+        chmodSync(file, expectedMode);
+        faults.observedWriteModes = [];
+        faults.recordWriteModes = true;
+        try {
+          replaceFileSync(file, 'secret-v2');
+        } finally {
+          faults.recordWriteModes = false;
+        }
+        expect(faults.observedWriteModes).toEqual([expectedMode]);
+        expect(statSync(file).mode & 0o777).toBe(expectedMode);
+      }
     },
   );
 });
