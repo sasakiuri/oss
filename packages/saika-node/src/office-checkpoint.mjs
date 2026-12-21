@@ -15,7 +15,10 @@ const checkpoint = db.prepare('PRAGMA wal_checkpoint(PASSIVE)');
 let lastCount = -1;
 function checkpointWhenQuiet() {
   const count = Atomics.load(state, 1);
-  const quietMs = (Math.trunc(performance.now()) - Atomics.load(state, 0)) >>> 0;
+  const lastBusy = Atomics.load(state, 0);
+  // Load lastBusy before reading the clock and keep the difference signed so a concurrent
+  // burst timestamp ahead of this read cannot wrap unsigned past the 2000 ms quiet guard.
+  const quietMs = (Math.trunc(performance.now()) - lastBusy) | 0;
   if (count === lastCount || quietMs < 2000) return;
   checkpoint.get();
   lastCount = count;
