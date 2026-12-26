@@ -10,7 +10,7 @@ import type { CommandExecutionResult } from './DirectorMqttTypes';
 export type FinalScriptStepExecutionInput = FinalScriptStepTransportInput;
 
 export interface FinalScriptStepExecutionPort {
-  publishCue(cue: CompetitionCuePayload): Promise<void>;
+  publishCue(cue: CompetitionCuePayload, effect: RuleCommandScriptStep['effect']): Promise<void>;
   openSighting(
     durationSeconds: number,
     acknowledgedRequirementIds: readonly string[],
@@ -80,7 +80,7 @@ export async function executeFinalScriptStep(
   // is presented to Lane. If cue publication fails, a retry reuses both the
   // immutable declaration and this confirmation-scoped cue ID.
   const declaration = input.step.effect.type === 'DECLARE_RESULTS' ? await executeDeclaration(input, port) : null;
-  await port.publishCue(cue);
+  await port.publishCue(cue, input.step.effect);
 
   const command = declaration ? null : await executeEffect(input, port);
   const success = command?.success ?? true;

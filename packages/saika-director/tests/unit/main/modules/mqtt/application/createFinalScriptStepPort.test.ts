@@ -9,6 +9,7 @@ import {
   type FinalScriptStepPortDependencies,
 } from '@/main/modules/mqtt/application/createFinalScriptStepPort';
 import type { CommandExecutionResult } from '@/main/modules/mqtt/application/DirectorMqttTypes';
+import { executeFinalScriptStep } from '@/main/modules/mqtt/application/FinalScriptStepExecutor';
 import { competitionTypeFromRulePack, RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID } from '@/shared/competitionTypes';
 import type { RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 
@@ -166,7 +167,7 @@ describe('createFinalScriptStepPort cue and sighting control', () => {
     const { port, mqttService } = setup({ competitionTypeId: 'AR60_FINAL', phase: 'NOT_STARTED' });
     const cue = { cueId: 'cue-1', text: 'LOAD' } as never;
 
-    await port.publishCue(cue);
+    await port.publishCue(cue, { type: 'NONE' });
 
     expect(mqttService.publishCompetitionCue).toHaveBeenCalledExactlyOnceWith(cue);
   });
@@ -258,6 +259,36 @@ describe('createFinalScriptStepPort MATCH firing', () => {
       ),
     ).rejects.toThrow('has no MATCH target');
     expect(mqttService.startMatch).not.toHaveBeenCalled();
+  });
+
+  it('does not publish a START cue for an expired pending series', async () => {
+    const { port, competition, mqttService } = setup({ competitionTypeId: 'AR60_FINAL', phase: 'MATCH' });
+    competition.pendingTimer = {
+      action: 'timer-started',
+      timerScope: 'SERIES',
+      timerStartAt: new Date(Date.now() - 250_000).toISOString(),
+      timerDurationSeconds: 250,
+      stageIndex: 1,
+      seriesIndex: 1,
+    };
+    await expect(
+      executeFinalScriptStep(
+        {
+          competitionId: COMPETITION_ID,
+          runId: RUN_ID,
+          confirmationEntryId: EVENT_ID,
+          branch: 'MAIN',
+          iteration: 2,
+          step: openFiring(seriesTarget(1, 1)),
+          eligibleLaneIds: [],
+          acknowledgedRequirementIds: [],
+          declaration: null,
+        },
+        port,
+      ),
+    ).rejects.toThrow(/expired/i);
+    expect(mqttService.publishCompetitionCue).not.toHaveBeenCalled();
+    expect(mqttService.advanceSeries).not.toHaveBeenCalled();
   });
 
   it('returns no command when every Lane already fires the target series', async () => {

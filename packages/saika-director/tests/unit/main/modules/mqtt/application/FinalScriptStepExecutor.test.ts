@@ -63,6 +63,7 @@ describe('executeFinalScriptStep', () => {
     expect(result.declarationId).toBeNull();
     expect(adapter.publishCue).toHaveBeenCalledWith(
       expect.objectContaining({ cueId: CONFIRMATION_ID, confirmationEntryId: CONFIRMATION_ID, text: 'START' }),
+      { type: 'NONE' },
     );
     expect(adapter.openMatch).not.toHaveBeenCalled();
   });

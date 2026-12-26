@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { isFiringPhase, timerDeadlineMs } from '@/main/domain/competitionTimer';
+import { assertSeriesTimerOpen, isFiringPhase } from '@/main/domain/competitionTimer';
 import type {
   ActiveCompetitionTimer,
   CompetitionStatePayload,
@@ -271,7 +271,7 @@ export class CompetitionTimerCommands {
     if (prepared) {
       try {
         this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
-        if (timerDeadlineMs(prepared.timer) <= Date.now()) throw new Error('The pending series timer has expired');
+        assertSeriesTimerOpen(prepared.timer);
       } catch (error) {
         // Nothing was sent. A previous attempt, however, may already have started some Lanes.
         if (prepared.state !== state) {

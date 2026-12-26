@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { assertSeriesTimerOpen } from '@/main/domain/competitionTimer';
 import type { FinalResultDeclarationService } from '@/main/modules/result-publication';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 
@@ -18,6 +19,15 @@ interface FinalScriptStepScope {
 interface SeriesPosition {
   readonly stageIndex: number;
   readonly seriesIndex: number;
+}
+
+function pendingSeries({ pendingTimer: timer }: CompetitionStatePayload, target: SeriesPosition) {
+  return timer?.action === 'timer-started' &&
+    timer.timerScope === 'SERIES' &&
+    timer.stageIndex === target.stageIndex &&
+    timer.seriesIndex === target.seriesIndex
+    ? timer
+    : undefined;
 }
 
 export interface FinalScriptStepPortDependencies {
@@ -78,7 +88,11 @@ export function createFinalScriptStepPort(
   };
 
   return {
-    publishCue: async (cue) => {
+    publishCue: async (cue, effect) => {
+      if (effect.type === 'OPEN_FIRING' && effect.purpose === 'MATCH' && effect.target) {
+        const timer = pendingSeries(requireCompetition(), effect.target);
+        if (timer) assertSeriesTimerOpen(timer);
+      }
       await mqttService.publishCompetitionCue(cue);
     },
     openSighting,
@@ -96,13 +110,7 @@ export function createFinalScriptStepPort(
       const definition = preconditions.definitionOf(competition);
       const alreadyAtTarget =
         competition.phase === 'MATCH' && competition.laneIds.every((laneId) => laneStateAtSeries(laneId, target));
-      const pending = competition.pendingTimer;
-      const awaitingSeriesAck =
-        pending?.action === 'timer-started' &&
-        pending.timerScope === 'SERIES' &&
-        pending.stageIndex === target.stageIndex &&
-        pending.seriesIndex === target.seriesIndex;
-      if (alreadyAtTarget && !awaitingSeriesAck) return null;
+      if (alreadyAtTarget && !pendingSeries(competition, target)) return null;
 
       const previous = getPreviousSeriesPosition(definition, target);
       if (!previous) {
