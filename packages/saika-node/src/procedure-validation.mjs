@@ -144,12 +144,25 @@ function validReceiptClocks({ payload }) {
       [t.recordedAt, t.recordedSource],
     ]),
   ];
-  return entries.every(([instant, source]) => {
-    if (!source) return true;
-    if (!matchesSourceTime(instant, source)) return false;
+  return entries.every(([instant, source]) => validSourceClock(instant, source));
+}
+
+function validSourceClock(instant, source) {
+  if (!source) return true;
+  if (!matchesSourceTime(instant, source)) return false;
+  try {
     resolveSourceTime(source.localTime + source.offset, source.timeZone);
     return true;
-  });
+  } catch {
+    return false;
+  }
+}
+
+// Check the current zone database only at first intake, after an existing filing has been identified.
+export function validNewEvidenceTime(time) {
+  return (
+    validSourceClock(time.occurredAt, time.occurredSource) && validSourceClock(time.recordedAt, time.recordedSource)
+  );
 }
 
 export const procedureInvariants = {

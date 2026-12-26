@@ -2,7 +2,7 @@
 // @ts-check
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
-import { authorityPayloadDigest } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest, validNewEvidenceTime } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 export class TechnicalMeetings {
@@ -28,6 +28,7 @@ export class TechnicalMeetings {
       if (previous.payload_digest !== digest) throw new ApiError(409, 'MEETING_ALREADY_RECORDED');
       return ref;
     }
+    if (!validNewEvidenceTime(heldAt)) throw new ApiError(422, 'INVALID_RECORD');
     const now = this.clock();
     requireAppointment(this.db, principal, scope, 'RecordTechnicalMeeting', now, 'MEETING_RECORDER_MANDATE_REQUIRED');
     for (const hash of new Set([minutesDigest, ...heldAt.evidenceRefs.map((item) => item.digest)]))

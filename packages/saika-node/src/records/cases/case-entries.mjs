@@ -7,6 +7,7 @@ import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/
 import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { hasTable, writeTransaction } from '../../ledger/ledger-transaction.mjs';
+import { validNewEvidenceTime } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { authorizeClerk } from './case-store.mjs';
@@ -137,6 +138,7 @@ export class CaseEntries {
       throw new ApiError(409, 'CASE_REVISION_MISMATCH');
     }
     if (operation === 'RecordExternalDecisionEvidence') {
+      if (!validNewEvidenceTime(payload.claimedDecisionTime)) throw new ApiError(422, 'INVALID_RECORD');
       // Existence of an owned, verified original establishes byte provenance only.
       this.blobs.content(workspace, principal.principalId, payload.documentDigest, current.scope);
     }
