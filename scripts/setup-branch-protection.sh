@@ -112,13 +112,14 @@ upsert_ruleset() {
     echo "Creating ruleset '${name}'..."
     echo "$payload" | gh api --method POST \
       -H "Accept: application/vnd.github+json" \
-      "/repos/${OWNER_REPO}/rulesets?includes_parents=false" \
+      "/repos/${OWNER_REPO}/rulesets" \
       --input -
     echo "Ruleset '${name}' created."
   fi
 }
 
-# Default branch: one approval, required CI checks, and squash merges.
+# Keep the default branch aligned with the live ruleset and settings.yml.
+# GitHub Actions (15368) must report every required check.
 # Dependabot approvals use github-actions[bot], which is not a code owner.
 upsert_ruleset "1.x" '{
   "name": "1.x",
@@ -137,12 +138,13 @@ upsert_ruleset "1.x" '{
     {
       "type": "pull_request",
       "parameters": {
-        "required_approving_review_count": 1,
+        "required_approving_review_count": 0,
         "dismiss_stale_reviews_on_push": true,
         "require_code_owner_review": false,
         "require_last_push_approval": false,
         "required_review_thread_resolution": true,
-        "allowed_merge_methods": ["squash"]
+        "require_extra_approval_for_unattributed_changes": false,
+        "allowed_merge_methods": ["rebase"]
       }
     },
     {
@@ -150,29 +152,55 @@ upsert_ruleset "1.x" '{
       "parameters": {
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
-          { "context": "CI Required" },
-          { "context": "validate" },
-          { "context": "dependency-review" },
-          { "context": "Analyze (javascript-typescript)" },
-          { "context": "gitleaks" }
+          { "context": "CI Required", "integration_id": 15368 },
+          { "context": "validate", "integration_id": 15368 },
+          { "context": "dependency-review", "integration_id": 15368 },
+          { "context": "Analyze (javascript-typescript)", "integration_id": 15368 },
+          { "context": "gitleaks", "integration_id": 15368 }
         ]
       }
     }
   ],
-  "bypass_actors": [
-    {
-      "actor_id": 5,
-      "actor_type": "RepositoryRole",
-      "bypass_mode": "always"
-    }
-  ]
+  "bypass_actors": []
 }'
-# actor_id 5 grants the Admin role a bypass for recovery.
 # Remove the old ruleset only after its replacement has been applied.
 delete_ruleset_if_exists "protect-1.x"
 
 # ===========================================================================
-# 2. protect-canary  (next development branch)
+# Integration branches are temporary. Permit normal cleanup after promotion.
+# Each task contributes one commit and only the final PR to 1.x needs CI.
+# ===========================================================================
+upsert_ruleset "integration-squash" '{
+  "name": "integration-squash",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/integration/**/*"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    { "type": "non_fast_forward" },
+    { "type": "required_linear_history" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false,
+        "require_extra_approval_for_unattributed_changes": true,
+        "allowed_merge_methods": ["squash"]
+      }
+    }
+  ],
+  "bypass_actors": []
+}'
+
+# ===========================================================================
+# protect-canary (reserved for canary releases)
 # ===========================================================================
 upsert_ruleset "protect-canary" '{
   "name": "protect-canary",
@@ -211,7 +239,7 @@ upsert_ruleset "protect-canary" '{
 }'
 
 # ===========================================================================
-# 3. lock-main  (read-only archive branch)
+# lock-main  (read-only archive branch)
 # ===========================================================================
 upsert_ruleset "lock-main" '{
   "name": "lock-main",

@@ -30,6 +30,8 @@ const aggregateJobs = [
   "ci.yml/ci-required",
   "ci.yml/knowledge-required",
   "ci.yml/about-required",
+  "mainline.yml/knowledge-required",
+  "mainline.yml/about-required",
 ];
 const inheritedWorkloads = {
   "docs.yml": ["validate"],
@@ -288,6 +290,149 @@ test("CI preserves required check names and exact event conditions", () => {
   assert.equal(ci.jobs["ci-required"].name, "CI Required");
   const titleCheckout = ci.jobs.validate.steps[0];
   assert.equal(titleCheckout.with.ref, "${{ github.base_ref }}");
+});
+
+test("only PRs into 1.x request CI and mainline pushes do not replay the PR suite", () => {
+  assert.deepEqual(workflowEvents(ci).sort(), [
+    "pull_request",
+    "workflow_dispatch",
+  ]);
+  for (const workflow of workflows) {
+    const events = workflowEvents(workflow);
+    if (events.includes("pull_request")) assert.equal(workflow, ci);
+    if (events.includes("push"))
+      assert.ok(
+        eventConfig(workflow, "push").tags ||
+          eventConfig(workflow, "push").branches.every((ref) =>
+            ["1.x", "canary"].includes(ref),
+          ),
+        workflow.file,
+      );
+  }
+  const mainline = workflows.find(({ file }) => file === "mainline.yml");
+  assert.deepEqual(workflowEvents(mainline), ["push"]);
+  assert.deepEqual(eventConfig(mainline, "push"), { branches: ["1.x"] });
+  assert.deepEqual(Object.keys(mainline.jobs).sort(), [
+    "about",
+    "about-required",
+    "analyze",
+    "approval",
+    "changes",
+    "gitleaks",
+    "knowledge",
+    "knowledge-required",
+    "osv-scan-push",
+    "sync-labels",
+  ]);
+  for (const site of ["knowledge", "about"]) {
+    assert.deepEqual(mainline.jobs[site], ci.jobs[site]);
+    assert.deepEqual(
+      mainline.jobs[site + "-required"],
+      ci.jobs[site + "-required"],
+    );
+  }
+  for (const key of ["syncLabels", "about", "knowledge"]) {
+    assert.equal(
+      mainline.jobs.changes.outputs[key],
+      ci.jobs.changes.outputs[key],
+    );
+  }
+  assert.equal(
+    mainline.jobs["sync-labels"].if,
+    "needs.changes.outputs.syncLabels == 'true'",
+  );
+  assert.match(
+    ci.jobs["sync-labels"].if,
+    /github.event_name == 'pull_request'/,
+  );
+});
+
+test("GitHub's rebase limit stops oversized PRs before the build", () => {
+  const steps = ci.jobs.changes.steps;
+  const limit = steps.findIndex((step) =>
+    step.run?.includes("git rev-list --count"),
+  );
+  assert.ok(limit > 0 && limit < steps.findIndex((step) => step.id === "plan"));
+  assert.equal(steps[limit].if, "github.event_name == 'pull_request'");
+  assert.equal(steps[0].with["fetch-depth"], 0);
+  for (const count of [99, 100, 101, 1349]) {
+    const result = spawnSync(
+      "bash",
+      [
+        "-e",
+        "-c",
+        'git() { test "$*" = "rev-list --count base..head" && echo "$COUNT"; }\n' +
+          steps[limit].run,
+      ],
+      {
+        env: {
+          ...process.env,
+          COUNT: String(count),
+          BASE_SHA: "base",
+          HEAD_SHA: "head",
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, count <= 100 ? 0 : 1, result.stderr);
+    if (count > 100) assert.match(result.stdout, /::error::/);
+  }
+});
+
+test("repository settings and rules keep task and promotion merges distinct", () => {
+  const settings = yaml.load(
+    readFileSync(new URL("../settings.yml", directory), "utf8"),
+  );
+  const setup = readFileSync(
+    new URL("../../scripts/setup-branch-protection.sh", directory),
+    "utf8",
+  );
+  const rulesets = new Map(
+    [...setup.matchAll(/^upsert_ruleset "([^"]+)" '([^']+)'$/gm)].map(
+      ([, name, body]) => [name, JSON.parse(body)],
+    ),
+  );
+  assert.equal(settings.repository.allow_merge_commit, false);
+  assert.equal(settings.repository.squash_merge_commit_title, "PR_TITLE");
+  for (const [name, ref, method] of [
+    ["1.x", "~DEFAULT_BRANCH", "rebase"],
+    ["integration-squash", "refs/heads/integration/**/*", "squash"],
+  ]) {
+    const policy = rulesets.get(name);
+    assert.equal(settings.repository[`allow_${method}_merge`], true);
+    assert.equal(policy.name, name);
+    assert.equal(policy.enforcement, "active");
+    assert.deepEqual(policy.conditions.ref_name, {
+      include: [ref],
+      exclude: [],
+    });
+    assert.deepEqual(policy.bypass_actors, []);
+    const rules = new Map(
+      policy.rules.map((rule) => [rule.type, rule.parameters]),
+    );
+    assert.ok(
+      rules.has("required_linear_history") && rules.has("non_fast_forward"),
+    );
+    assert.deepEqual(rules.get("pull_request").allowed_merge_methods, [method]);
+    assert.equal(rules.get("pull_request").required_approving_review_count, 0);
+    const checks = rules.get("required_status_checks");
+    if (method === "squash") {
+      assert.ok(!rules.has("required_status_checks") && !rules.has("deletion"));
+    } else {
+      assert.ok(rules.has("deletion"));
+      assert.equal(checks.strict_required_status_checks_policy, true);
+      const required = settings.branches.find((item) => item.name === "1.x")
+        .protection.required_status_checks;
+      assert.equal(required.strict, true);
+      assert.deepEqual(
+        checks.required_status_checks,
+        required.contexts.map((context) => ({
+          context,
+          integration_id: 15368,
+        })),
+      );
+    }
+  }
 });
 
 test("test reports wait for every producer and retain report identities", () => {

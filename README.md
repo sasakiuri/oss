@@ -1,6 +1,6 @@
 # @sasakiuri/oss
 
-[![CI](https://github.com/sasakiuri/oss/actions/workflows/ci.yml/badge.svg?branch=1.x)](https://github.com/sasakiuri/oss/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![codecov](https://codecov.io/gh/sasakiuri/oss/branch/1.x/graph/badge.svg)](https://codecov.io/gh/sasakiuri/oss) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sasakiuri/oss/badge)](https://scorecard.dev/viewer/?uri=github.com/sasakiuri/oss)
+[![CI](https://github.com/sasakiuri/oss/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/sasakiuri/oss/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![codecov](https://codecov.io/gh/sasakiuri/oss/branch/1.x/graph/badge.svg)](https://codecov.io/gh/sasakiuri/oss) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sasakiuri/oss/badge)](https://scorecard.dev/viewer/?uri=github.com/sasakiuri/oss)
 
 Open-source monorepo for **Saika** shooting-sports apps and documentation,
 **Nilay** websites and news management, and shared libraries and tooling.
@@ -86,7 +86,9 @@ before returning to Electron development or E2E tests. See
 
 GitHub Actions runs require owner approval before runners start. Pull request checks share one approval in `ci.yml`. Scheduled runs
 are disabled. Start `periodic.yml` manually for periodic scans with one approval.
-CI does not run for pull requests targeting `canary`.
+For parallel work, squash task PRs into a temporary integration branch without
+hosted CI. The final PR into `1.x` runs the full suite after owner approval.
+See the [branch strategy](CONTRIBUTING.md#branch-strategy).
 If approval is rejected, only aggregate jobs start runners to report failure.
 
 - [Saika Lane README](packages/saika-lane/) -- detailed setup, architecture, and usage
