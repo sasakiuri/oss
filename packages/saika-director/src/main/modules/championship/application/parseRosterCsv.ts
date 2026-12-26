@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 import { parseDelimitedRows } from '@/main/shared-infra/files/parseDelimitedRows';
 import { participantInputSchema } from '@/shared/ipc/contracts/championship.contract';

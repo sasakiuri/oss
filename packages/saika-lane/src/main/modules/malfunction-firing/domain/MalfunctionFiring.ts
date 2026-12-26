@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RecoveryFiringPlan } from '@sasakiuri/saika-rules';
 
 export const MALFUNCTION_FIRING_OWNER = 'qualification-malfunction';

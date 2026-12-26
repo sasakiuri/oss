@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ISSF_2026_RULE_PACKS } from '@sasakiuri/saika-rules';
 import type { VistaDefinition } from '@sasakiuri/saika-protocol/Vista';
 import type { ParticipantRecord } from '@/main/modules/championship';

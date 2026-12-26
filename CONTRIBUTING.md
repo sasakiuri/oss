@@ -607,6 +607,9 @@ Use [GitHub Issues](https://github.com/sasakiuri/oss/issues) to report bugs or s
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+Contributions are licensed under the terms of the package or file you change.
+Saika packages use [Apache License, Version 2.0](packages/saika-docs/LICENSE).
+The repository default is [MIT](LICENSE). Keep existing license exceptions,
+third-party notices and copyright statements intact.
 
 See [the Next.js reference guide](docs/reference-nextjs.md) for document APIs, telemetry, local development, PDF output, and the textlint baseline policy.

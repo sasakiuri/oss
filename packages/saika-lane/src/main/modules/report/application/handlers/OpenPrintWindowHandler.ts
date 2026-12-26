@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { IPrintWindowOpener } from '@/main/modules/report/domain/IPrintWindowOpener';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 
 import type { Contract, InferHandlers, ProcedureDef, ProcedureMap } from './index';

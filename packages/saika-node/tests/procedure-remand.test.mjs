@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Appeal remand: an admitted appeal is handed to the merits panel, which remits the case for a rehearing.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
 
 import type { ResultsBookDocument } from '../domain/publicResultsBookContent';

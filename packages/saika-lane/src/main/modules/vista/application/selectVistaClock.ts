@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
 import type { CompetitionClockSample } from '@/main/modules/competition/domain/ICompetitionTimer';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Round } from '@/main/modules/lane-control';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {

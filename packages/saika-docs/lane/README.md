@@ -2,7 +2,7 @@
 description: Saika Lane の標的接続、試射・本射、表示、印刷、Director への連絡、計時設定、データ保存と復元を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Lane 操作ガイド
 

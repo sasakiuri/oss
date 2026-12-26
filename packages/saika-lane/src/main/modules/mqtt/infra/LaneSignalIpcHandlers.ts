@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { LaneHandlers } from '@/main/shared-infra/ipc/IpcRouter';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';

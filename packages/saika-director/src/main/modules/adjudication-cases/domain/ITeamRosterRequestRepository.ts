@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FiledRosterRequest, FiledRosterRuling } from '@/shared/ipc/contracts/teamRosterRequest.schema';
 
 /** The newest approved roster of a team: the filed request whose proposed members the ruling approved. */

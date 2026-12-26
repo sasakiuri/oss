@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The JSON documents stores write are a stored format: an IPC DTO change must not change them unnoticed. Each store
  * writes one fixed document; the raw column text is pinned and the store must read the same value back.

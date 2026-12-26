@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The route table against the v3 OpenAPI contract, in both directions.
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Competition coordinates captured before shot recording changes its progress. */
 export interface ShotCompetitionContext {

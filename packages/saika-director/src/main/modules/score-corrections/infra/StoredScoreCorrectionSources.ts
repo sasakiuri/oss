@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { IEventDefinitionReader } from '@/main/modules/championship';
 import {

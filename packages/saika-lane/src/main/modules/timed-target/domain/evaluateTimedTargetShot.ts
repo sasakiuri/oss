@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ITimedTargetControl, TimedTargetEnforcementMode, TimedTargetShotDecision } from './ITimedTargetControl';
 import type { TimedTargetSequenceRecord, TimedTargetAcceptedShot } from './ITimedTargetSequenceRepository';
 import type { IShotTimingPolicy } from './ShotTimingPolicy';

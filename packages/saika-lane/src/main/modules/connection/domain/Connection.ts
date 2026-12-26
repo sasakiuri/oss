@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ConnectionStatus } from '@/main/modules/connection/domain/ConnectionStatus';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';

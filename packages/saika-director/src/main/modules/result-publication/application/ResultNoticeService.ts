@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IChampionshipRecordReader } from '@/main/modules/championship';
 import { sha256Hex } from '@/main/domain/sha256Json';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';

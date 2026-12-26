@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // A prepared meet for HTTP scenarios that need adopted rules and appointed officials but no earlier
 // procedure. It registers them directly through commands instead of running a referral hearing first.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { vi, type Mock, type Mocked } from 'vitest';
 
 import { eventsContract, AppSettingsSchema, type AppSettingsDto, type AppUpdateStateDto } from '@/shared/ipc/contracts';

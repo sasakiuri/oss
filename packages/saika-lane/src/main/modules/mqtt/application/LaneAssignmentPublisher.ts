@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Publishes the lane's retained athlete assignment. */
 
 import { LaneAssignmentPayloadSchema } from '@sasakiuri/saika-protocol/LaneAssignment';

@@ -2,7 +2,7 @@
 description: Lane と Director の画面に出てくる大会、進行、採点、通信、運用の用語を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 用語集
 

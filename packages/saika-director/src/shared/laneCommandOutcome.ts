@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** How a Lane answered a command: acknowledged it, refused it, or gave no final answer before the deadline. */
 export const LANE_COMMAND_STATUSES = ['done', 'error', 'timeout'] as const;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The same filed interval papers read by the archived interval check (exact integers) and by the exhibition
 // clock (milliseconds as numbers): both count overlapping credit once, leave out documented freezes and accept a

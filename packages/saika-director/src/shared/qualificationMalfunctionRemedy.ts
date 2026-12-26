@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { QualificationMalfunctionCaseDto } from './ipc/contracts';
 import type { QUALIFICATION_MALFUNCTION_REMEDIES } from './ipc/contracts/qualificationMalfunctions.contract';
 

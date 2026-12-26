@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import type { DirectorMembershipDto } from '@/shared/ipc/contracts';

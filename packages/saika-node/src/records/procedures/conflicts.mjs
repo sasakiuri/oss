@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Conflict declarations of appointed officials and their resolution.
 import { containsScope } from '../../procedure-validation.mjs';

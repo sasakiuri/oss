@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Each scenario has its own node. Only the reports need the full hearing history.
 import assert from 'node:assert/strict';
 import test from 'node:test';

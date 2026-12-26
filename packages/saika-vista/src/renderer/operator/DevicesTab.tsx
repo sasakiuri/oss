@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { AppState } from '../../shared/model';
 import { UpdateControls } from '../UpdateControls';
 

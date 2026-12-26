@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Runs on the live ledger: archived capture seals filed against a scheduled run's collection plan.
 import { createHash, createPublicKey } from 'node:crypto';

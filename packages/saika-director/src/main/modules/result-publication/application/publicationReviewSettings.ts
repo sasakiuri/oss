@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts';
 
 type ReviewSettingKey = `resultPublication.${keyof ResultPublicationReviewSettingsDto}`;

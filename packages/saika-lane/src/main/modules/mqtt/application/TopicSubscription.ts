@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 

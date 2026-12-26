@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { publicResultsBookFields as publicFields, type StoredResultsBookEdition } from './StoredResultsBookEdition';
 
 /** The listed fields of an item that the stored edition holds. */

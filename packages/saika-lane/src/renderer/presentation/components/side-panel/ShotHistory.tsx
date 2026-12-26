@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import React, { memo, useEffect, useRef } from 'react';
 
 import type { NullifiedExtraDto, ShotDto } from '@/shared/ipc/contracts';

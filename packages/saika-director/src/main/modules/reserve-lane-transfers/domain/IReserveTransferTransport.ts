@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import type {
   ReserveLaneTransferAction,

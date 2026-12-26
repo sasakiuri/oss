@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
 import type { ResultsBookContentV1 } from './composeResultsBook';

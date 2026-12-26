@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { OperationalProfileService, directorOperationalPresets } from '@/main/modules/operational-profiles';
 import { defineModule, type ModuleOutput } from '@/main/shared-infra/module/ModuleDefinition';
 import { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';

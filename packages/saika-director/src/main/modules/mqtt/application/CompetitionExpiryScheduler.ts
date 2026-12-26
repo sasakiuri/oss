@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { authoritativeTimer, timerDeadlineMs, timerKey } from '@/main/domain/competitionTimer';
 import type { ActiveCompetitionTimer, CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 

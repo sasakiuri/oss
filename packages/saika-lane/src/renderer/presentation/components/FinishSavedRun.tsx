@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ModeSwitchConfirmation } from './ModeSwitchConfirmation';
 import { useFinishSavedRun } from './useFinishSavedRun';
 

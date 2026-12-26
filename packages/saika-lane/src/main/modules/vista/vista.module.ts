@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { join } from 'node:path';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Archives a ledger and runs the command line of `src/archive.mjs` on it, in this process.
 import { join } from 'node:path';

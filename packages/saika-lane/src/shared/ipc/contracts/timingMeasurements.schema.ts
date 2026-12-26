@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ShotTimingSettingsSchema } from '@sasakiuri/saika-protocol/ShotTimingSettings';
 import { z } from 'zod';
 

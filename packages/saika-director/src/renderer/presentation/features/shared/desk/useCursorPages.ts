@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useMemo, useRef, useState } from 'react';
 
 /** One page of a Node desk list and the cursor of the page after it. */

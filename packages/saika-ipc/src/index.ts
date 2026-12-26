@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** IPC contracts shared by main, preload and renderer. Imports are limited to Zod. */
 import { z } from 'zod';
 

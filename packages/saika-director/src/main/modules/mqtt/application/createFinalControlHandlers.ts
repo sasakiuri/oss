@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { mqttContract } from '@/shared/ipc/contracts';
 import type { DirectorMqttService } from './DirectorMqttService';
 

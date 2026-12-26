@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Converts an unknown caught value to an Error. */
 
 export function toError(value: unknown): Error {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A records office for procedure scenarios, driven in process.
 //
 // `procedureOffice(t)` opens a NodeStore on a fresh ledger in a test directory and returns helpers that submit

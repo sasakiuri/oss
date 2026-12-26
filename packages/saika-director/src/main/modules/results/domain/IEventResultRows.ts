@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ResultScope } from '@/shared/ipc/contracts';
 
 /** A result an event filed, with the competition, Lane and relay it was filed from. */

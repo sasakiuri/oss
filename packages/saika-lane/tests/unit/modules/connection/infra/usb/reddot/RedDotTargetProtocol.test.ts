@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { SerialPort } from 'serialport';
 import { describe, expect, it, vi } from 'vitest';
 

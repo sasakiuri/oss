@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** How long the Node accepts a desk command after the desk built it. */
 const commandLifetimeMs = 60_000;

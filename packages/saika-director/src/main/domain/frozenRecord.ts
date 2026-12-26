@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /**
  * The base class of an immutable record entity: an instance holds exactly the named fields it is constructed with and

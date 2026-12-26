@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { commandSchemasForScope, type MqttCommandScope } from '@sasakiuri/saika-protocol/commands';
 import { describe, expect, it } from 'vitest';
 

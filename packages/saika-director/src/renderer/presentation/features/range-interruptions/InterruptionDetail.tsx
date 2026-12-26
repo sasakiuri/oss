@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Fragment } from 'react';
 import { PauseCircle, Play } from 'lucide-react';
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The contract objects and DTO types that code outside the contract files imports through one path. A name is
  * listed here only while something imports it through this file. The renderer imports only types from here and

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IResultPublicationReadiness } from '@/main/modules/result-publication';
 
 export function snapshotOf<Source>(source: Source, transaction: <T>(read: () => T) => T = (read) => read()) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { validateRecord } from '../../wire.mjs';
 import { utcInstantKey } from '../cases/utc-instant.mjs';

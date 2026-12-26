@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from 'react';
 
 /** One entry of a screen's tab table: `visible` hides the tab, `render` draws its panel. */

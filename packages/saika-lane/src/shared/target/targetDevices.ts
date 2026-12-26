@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Static facts about supported target devices, shared by the main process
  * (connection, adapters) and the renderer (shot feedback). Device ids and

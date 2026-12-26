@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { MqttCommandAction } from '@sasakiuri/saika-protocol/commands';
 import type { CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
 import type { IMqttTransport } from '../domain/IMqttTransport';

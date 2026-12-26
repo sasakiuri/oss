@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 const secret = /password|authorization|cookie|token|secret|api.?key|email/i;
 export function redact(value: unknown, depth = 0): unknown {
   if (depth > 6) return '[truncated]';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RosterHistory, RosterImportCommit, RosterImportInput, RosterPreview } from '@/shared/ipc/contracts';
 
 import type { IParticipantRosterRepository } from '../domain/IParticipantRosterRepository';

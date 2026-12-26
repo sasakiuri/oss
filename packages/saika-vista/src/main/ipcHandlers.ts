@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { InferHandlers, ProcedureDef } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';

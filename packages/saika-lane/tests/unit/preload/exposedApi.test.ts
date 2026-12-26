@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pins the API the preload script exposes to the renderer: every namespace, every method name with the payload it
  * forwards on its contract channel, and every event subscription, which listens on its contract channel. The exposed

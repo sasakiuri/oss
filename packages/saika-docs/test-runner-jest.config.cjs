@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Jest loads this CommonJS configuration directly.
 const { getJestConfig } = require('@storybook/test-runner');
 

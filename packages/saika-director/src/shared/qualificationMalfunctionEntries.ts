@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export const QUALIFICATION_MALFUNCTION_ENTRY_TYPES = [
   'NOTE',
   'INSPECTION_RECORDED',

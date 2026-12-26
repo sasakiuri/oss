@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Masks the userinfo (username:password) portion of an MQTT broker URL.
  * Returns the URL with credentials replaced by `***`, or unchanged if no userinfo is present.

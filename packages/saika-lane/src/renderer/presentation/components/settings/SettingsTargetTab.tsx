@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import React, { useId } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 

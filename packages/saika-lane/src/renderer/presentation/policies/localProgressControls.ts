@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionStateDto, DirectorMembershipDto, SessionMode } from '@/shared/ipc/contracts';
 import type { InterruptionStatus } from '@/shared/ipc/schemas/common';
 import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';

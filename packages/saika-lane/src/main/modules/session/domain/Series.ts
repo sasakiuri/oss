@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Score } from '@/main/modules/session/domain/Score';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { hasValidRedDotBcc, RED_DOT_FRAME_LENGTH } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 import { RedDotCoordinateConverter } from '@/main/modules/target/adapters/disag/RedDotCoordinateConverter';
 

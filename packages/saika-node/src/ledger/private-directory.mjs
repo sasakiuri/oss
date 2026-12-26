@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Private output directories for archives, restored ledgers, reports and staged updates. A directory is produced
 // in a private staging directory next to its destination and published in one step, so a reader never sees a

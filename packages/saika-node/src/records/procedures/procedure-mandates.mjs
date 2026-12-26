@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // An official's appointments in a case's scope and the mandate they give for a procedure function.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Answers competition query requests through QueryBus and the MQTT response topic. */
 
 import {

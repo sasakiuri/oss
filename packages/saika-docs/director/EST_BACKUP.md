@@ -2,7 +2,7 @@
 description: 成績照合用の JSON・CSV・TSV について、入力例、照合キー、得点単位、比較結果とエラー対応を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 独立バックアップの取込形式
 

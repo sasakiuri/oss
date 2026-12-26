@@ -2,7 +2,7 @@
 description: Director の成績確認・公表、得点修正、事故報告・用具検査・抗議の記録、資料の保存とデータベース復元を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Director 成績・データ保管ガイド
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import { ClockProbeAcknowledgementDataSchema } from '@sasakiuri/saika-protocol/Acknowledgement';
 import type { HardwareStatePayload } from '@sasakiuri/saika-protocol/LaneState';

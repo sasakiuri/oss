@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Each service is createLaneService over one `window.electronAPI` namespace (createServiceMethod.test.ts covers the
  * response handling); this pins that each one has a method for every procedure of its contract and forwards to the

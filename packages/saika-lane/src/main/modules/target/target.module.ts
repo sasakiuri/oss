@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { DEVICE_DEFINITIONS, type TargetAdapterId } from '@/shared/target/targetDevices';
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Backup inspection and startup restore read the same database facts (integrity check, schema version) but
  * judge them differently and report their own messages.

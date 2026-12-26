@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** The parts of a Final script step that decide how it may be confirmed or skipped. */
 interface FinalStep {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from 'node:crypto';
 import { ISSF_2026_RULE_PACKS } from '@sasakiuri/saika-rules';
 import { describe, expect, it, vi } from 'vitest';

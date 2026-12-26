@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** Immutable countdown in seconds. Negative remaining time is clamped to zero. */

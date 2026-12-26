@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineEvent, defineEventContract } from '@sasakiuri/saika-ipc';
 import { CompetitionCuePayloadSchema } from '@sasakiuri/saika-protocol/CompetitionCue';
 import { TimedTargetStateSchema } from '@sasakiuri/saika-protocol/TimedTargetState';

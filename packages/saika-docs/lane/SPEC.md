@@ -2,7 +2,7 @@
 description: Saika Lane の動作環境、対応機器、設定、進行状態、記録・出力とデータの保存場所を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Lane 製品仕様
 

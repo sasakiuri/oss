@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { sha256Hex } from '@/main/domain/sha256Json';
 import type { BookAwardRecord } from '@/shared/ipc/contracts';
 import type { BookAwardReview, BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardReview.schema';

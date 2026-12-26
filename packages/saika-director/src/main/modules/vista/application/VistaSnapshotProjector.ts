@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { classificationSuppressesScore, RESULT_LIST_CLASSIFICATION_CODES } from '@/shared/utils/resultClassification';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 

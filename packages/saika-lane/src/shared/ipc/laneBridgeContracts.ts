@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The procedure contracts exposed unchanged to the renderer, keyed by their `window.electronAPI` namespace. The
  * renderer derives its services from this map, so it imports each contract from its file rather than the barrel.

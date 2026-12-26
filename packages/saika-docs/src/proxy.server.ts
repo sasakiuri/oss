@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { readServerEnv } from './shared/config/env';

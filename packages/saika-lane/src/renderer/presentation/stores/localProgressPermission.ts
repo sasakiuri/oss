@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { localProgressControls } from '@/renderer/presentation/policies/localProgressControls';
 
 import { useCompetitionStore } from './competitionStore';

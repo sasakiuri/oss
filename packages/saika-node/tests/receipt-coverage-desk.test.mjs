@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The receipt coverage desk (src/receipt-coverage-desk.mjs) called in process: `candidate` against a real records
 // office, and every action against a stub office for what it reads, sends and returns and which refusal a command

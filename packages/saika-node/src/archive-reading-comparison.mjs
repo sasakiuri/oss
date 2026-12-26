@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { readRulingPapers } from './archive-ruling-papers.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';

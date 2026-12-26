@@ -1,6 +1,6 @@
 # @sasakiuri/oss
 
-[![CI](https://github.com/sasakiuri/oss/actions/workflows/ci.yml/badge.svg?branch=1.x)](https://github.com/sasakiuri/oss/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![codecov](https://codecov.io/gh/sasakiuri/oss/branch/1.x/graph/badge.svg)](https://codecov.io/gh/sasakiuri/oss) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sasakiuri/oss/badge)](https://scorecard.dev/viewer/?uri=github.com/sasakiuri/oss)
+[![CI](https://github.com/sasakiuri/oss/actions/workflows/ci.yml/badge.svg?branch=1.x)](https://github.com/sasakiuri/oss/actions/workflows/ci.yml) [![License: Apache-2.0 / MIT](https://img.shields.io/badge/License-Apache--2.0%20%2F%20MIT-blue.svg)](#license) [![codecov](https://codecov.io/gh/sasakiuri/oss/branch/1.x/graph/badge.svg)](https://codecov.io/gh/sasakiuri/oss) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sasakiuri/oss/badge)](https://scorecard.dev/viewer/?uri=github.com/sasakiuri/oss)
 
 Open-source monorepo for **Saika** shooting-sports apps and documentation,
 **Nilay** websites and news management, and shared libraries and tooling.
@@ -102,7 +102,13 @@ If approval is rejected, only aggregate jobs start runners to report failure.
 
 ## License
 
-[MIT](LICENSE) -- Copyright (c) 2026 sasakiuri
+Starting with Saika v0.5.0, the applications, documentation, Saika Node and
+shared Saika libraries use the [Apache License, Version 2.0](packages/saika-docs/LICENSE).
+Earlier releases keep their original licenses. Files marked MIT and the Lane
+shot recording retain their MIT terms. See each package's LICENSE and third-party notices.
+
+The [MIT License](LICENSE) applies to the rest of the repository unless a
+package or file specifies other terms. Copyright (c) 2026 sasakiuri.
 
 ## Nilay Knowledge
 

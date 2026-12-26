@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ILaneSignalRepository, LaneSignalState } from '../domain/LaneSignal';
 
 /** What sets one Lane-owned signal apart: the field that identifies it, its declaration and its error messages. */

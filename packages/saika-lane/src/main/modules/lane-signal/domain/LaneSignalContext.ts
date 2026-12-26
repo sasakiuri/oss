@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { nonNegativeInteger, optionalText, positiveInteger, requiredText } from '@/main/shared-infra/validation';
 
 /**

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RecordShotInput } from '@/main/modules/session';

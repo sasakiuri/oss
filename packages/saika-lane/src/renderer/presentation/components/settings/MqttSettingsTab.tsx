@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Edits broker settings and controls the MQTT connection. */
 
 import React from 'react';

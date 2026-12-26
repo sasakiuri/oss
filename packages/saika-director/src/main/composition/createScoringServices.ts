@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { MalfunctionScoreApplicationService } from '@/main/modules/malfunction-score-applications';
 import { MalfunctionQualificationScoreOverlaySource } from '@/main/modules/malfunction-score-applications/infra/MalfunctionQualificationScoreOverlaySource';
 import { QualificationMalfunctionScoreLedger } from '@/main/modules/qualification-malfunctions';

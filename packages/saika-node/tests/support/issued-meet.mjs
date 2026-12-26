@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The publication tests use resultOffice to submit and publish editions without selecting any finalists.
 // selectionMeet adds the ruling and team papers, keeping the three archives its CLI readers need.

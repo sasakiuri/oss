@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ConnectionSettingsDto, PortInfo } from '@/shared/ipc/contracts';
 import {
   resolveSavedConnectionPort,

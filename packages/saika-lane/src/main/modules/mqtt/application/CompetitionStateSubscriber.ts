@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Receives the Director-owned retained competition state and ensures that the
  * lane has a local aggregate with the same competition ID before join is ACKed.

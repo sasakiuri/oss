@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { join } from 'path';
 import type { EventEmitter } from 'node:events';
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { COMPETITION_ERRORS } from './catalogs/CompetitionErrors';
 import { CONNECTION_ERRORS } from './catalogs/ConnectionErrors';
 import { INFRA_ERRORS } from './catalogs/InfraErrors';

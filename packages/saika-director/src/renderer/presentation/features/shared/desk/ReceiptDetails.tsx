@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { caseKindLabels } from './caseKindLabels';
 import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { WithdrawalDetails } from './WithdrawalDetails';

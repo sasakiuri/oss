@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { SaveParticipantsPayload } from '@/shared/ipc/contracts';
 import { EventId } from '../domain/EventId';
 import { Participant } from '../domain/Participant';

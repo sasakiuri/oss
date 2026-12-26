@@ -2,7 +2,7 @@
 description: Lane と Director が使用する MQTT トピック、データ形式、コマンド、タイマーと切断時の動作を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # MQTT 連携仕様
 

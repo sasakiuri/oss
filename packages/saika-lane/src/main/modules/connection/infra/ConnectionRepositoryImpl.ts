@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
 import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';

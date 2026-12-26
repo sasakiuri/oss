@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 
 /** Converts decoded BPT-216 signed coordinate units (0.01 mm) to millimeters. */

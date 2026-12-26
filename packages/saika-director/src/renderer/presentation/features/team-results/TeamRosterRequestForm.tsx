@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { TeamRosterTarget } from '@/shared/ipc/contracts/teamRosterRequest.schema';
 import { TeamRosterRequestEvidence } from '../shared/cases/TeamRosterRequestEvidence';
 import { Button } from '../shared/common/Button';

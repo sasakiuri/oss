@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ReserveTransferGrant } from '@/shared/ipc/contracts/reserveLaneTransfers.contract';
 import type {
   ReserveLaneTransferBundle,

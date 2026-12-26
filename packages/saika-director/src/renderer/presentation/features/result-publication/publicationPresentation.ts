@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { PublishPreliminaryResultsPayload } from '@/shared/ipc/contracts/resultPublication.contract';
 
 /** Where and when the operator posted the preliminary result list, as the form holds it. */

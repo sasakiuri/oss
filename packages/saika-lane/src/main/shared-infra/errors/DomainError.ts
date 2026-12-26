@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Immutable error with a code, message, severity, metadata, and optional cause. */
 export abstract class DomainError extends Error {
   /**

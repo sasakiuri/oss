@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useState } from 'react';
 
 import { latestOf, subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';

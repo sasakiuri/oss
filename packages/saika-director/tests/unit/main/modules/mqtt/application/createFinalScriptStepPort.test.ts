@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ISSF_2026_AR60_FINAL, ISSF_2026_P25_FINAL } from '@sasakiuri/saika-rules';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { describe, expect, it, vi } from 'vitest';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * JSON with object keys ordered by `localeCompare`. The competition evidence bundle format and the revisions of
  * stored observation reviews were produced with this ordering, so it stays for them. Other comparisons and digests

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
 import type { ScoringAcc } from '@/shared/ipc/schemas/common';
 import { competitionSeriesTotals } from '@/shared/scoring/competitionSeriesTotals';

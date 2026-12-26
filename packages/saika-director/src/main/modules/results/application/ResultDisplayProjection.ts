@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
 import type { ScoreCorrectionProjection } from './ResultScoreCorrectionSource';

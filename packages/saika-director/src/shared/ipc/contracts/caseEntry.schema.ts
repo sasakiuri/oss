@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
 /** Entry types of a case that officials refer, resolve, reopen, close or void. */

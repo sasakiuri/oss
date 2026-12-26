@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { TargetDeviceDto } from '@/shared/ipc/contracts';
 
 export const kohto: TargetDeviceDto = {

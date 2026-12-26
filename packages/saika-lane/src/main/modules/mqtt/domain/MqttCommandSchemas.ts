@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { createCommandSchemas } from '@sasakiuri/saika-protocol/commands';
 import { z } from 'zod';
 

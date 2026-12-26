@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Reading procedure records and the case desk: which records an official may read, and the actions the desk
 // offers on a case.

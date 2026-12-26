@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Routing a case, linking cases, and referring or closing a case.
 import { isDeepStrictEqual } from 'node:util';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Discipline } from '@/main/modules/session/domain/Discipline';
 import type { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { Mode } from '@/main/modules/session/domain/Mode';

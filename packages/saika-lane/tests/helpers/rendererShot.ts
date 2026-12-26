@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ShotDto } from '@/shared/ipc/contracts';
 import { ShotDtoSchema } from '@/shared/ipc/contracts/session.contract';
 

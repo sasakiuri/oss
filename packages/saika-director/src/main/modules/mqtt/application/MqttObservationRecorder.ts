@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FinalOperationService } from '@/main/modules/final-operations';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { CompetitionTypeRegistry, FiringWindowDetectionPolicy } from '@/shared/competitionTypes';

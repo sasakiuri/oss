@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Scenarios that start from a prepared meet (support/meeting-world.mjs) run without an earlier procedure.
 import assert from 'node:assert/strict';

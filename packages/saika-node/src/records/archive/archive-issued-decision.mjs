@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Reads an issued decision on a verified archive snapshot or on the live ledger, for the archive readers and for live
 // commands that rely on an issued ruling.

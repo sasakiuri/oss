@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { assertSeriesTimerOpen } from '@/main/domain/competitionTimer';
 import type { FinalResultDeclarationService } from '@/main/modules/result-publication';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';

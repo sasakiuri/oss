@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ISSF_2026_P25, ISSF_2026_RFPM } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 

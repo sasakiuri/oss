@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { z } from 'zod';
 
 /** A received payload read as JSON and validated, or the step that failed; each receiver reports failures itself. */

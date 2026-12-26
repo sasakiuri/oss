@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Event } from '@/main/modules/championship';
 import type { EventEvidenceOriginal, IEventEvidenceOriginals } from '@/main/modules/evidence-files';
 import type { ResultScope } from '@/shared/ipc/contracts';

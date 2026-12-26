@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Characterization goldens for every Director main-process SHA-256 digest of a JSON value.
  *

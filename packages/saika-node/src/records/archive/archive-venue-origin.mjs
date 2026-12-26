@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Runs on verified archive snapshots (archive.mjs compare-origin) and on a ledger opened read-only for venue
 // recovery.

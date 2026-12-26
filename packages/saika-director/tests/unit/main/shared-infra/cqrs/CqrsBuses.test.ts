@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { CommandBus, defineCommand } from '@/main/shared-infra/cqrs/CommandBus';

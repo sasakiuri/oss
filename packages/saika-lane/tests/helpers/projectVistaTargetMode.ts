@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { AR60 } from '@/main/modules/competition/domain/competitionTypes';
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';

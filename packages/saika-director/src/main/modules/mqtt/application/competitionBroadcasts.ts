@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { isFiringPhase } from '@/main/domain/competitionTimer';
 import type { CompetitionPhase } from '@sasakiuri/saika-protocol/CompetitionState';

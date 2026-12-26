@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Work directories for tests. They live under the repository's ignored `.local/` folder, or under
 // `SAIKA_TEST_WORKDIR` when it is set (for example a local disk when the checkout is on a network share).

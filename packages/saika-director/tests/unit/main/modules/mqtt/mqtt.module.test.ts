@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ISSF_2026_AP60, ISSF_2026_AR60, ISSF_2026_AR60_FINAL, ISSF_2026_P25 } from '@sasakiuri/saika-rules';
 import { EMPTY_COMPETITION_LANE_DATA } from '@/main/modules/mqtt/application/DirectorMqttTypes';
 import type { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';

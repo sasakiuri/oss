@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Characterizes the archive commands that read selections from an issued final qualification result, end to end
 // through `archive.mjs` as an operator runs them: draft-selection, check-selection, compare-ranking-papers and
 // selection-withdrawal. The exit status, the printed JSON and its top-level keys are the operator's contract. The

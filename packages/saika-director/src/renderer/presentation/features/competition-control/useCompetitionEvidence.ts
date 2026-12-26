@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEvent } from '@/renderer/presentation/hooks/useEvent';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { mqttService } from '@/renderer/services';

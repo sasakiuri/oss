@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The commands of a procedure official, one entry per operation, and the checks every case command passes first.
 import { requireValue, validateRecord } from '../../wire.mjs';

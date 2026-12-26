@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import {
   identifyRulePack,
   ISSF_2026_AR60_FINAL,

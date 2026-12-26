@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Characterizes the archive commands that read filed interval and equipment assessment papers, end to end through
 // `archive.mjs`: check-filed-interval and assessment-papers. The exit status and the printed JSON envelope are the
 // operator's contract.

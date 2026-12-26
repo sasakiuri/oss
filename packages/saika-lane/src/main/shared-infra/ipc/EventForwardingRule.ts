@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** How a module sends one of its domain events to the renderer. */
 
 import type { z } from 'zod';

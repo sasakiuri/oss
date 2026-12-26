@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';

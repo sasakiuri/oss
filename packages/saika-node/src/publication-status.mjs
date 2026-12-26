@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import '@fontsource-variable/inter';
 import '@fontsource-variable/noto-sans-jp';
 import 'katex/dist/katex.min.css';

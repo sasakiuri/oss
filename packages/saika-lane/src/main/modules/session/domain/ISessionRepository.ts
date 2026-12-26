@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Session } from '@/main/modules/session/domain/Session';
 import { Shot } from '@/main/modules/session/domain/Shot';
 

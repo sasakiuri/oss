@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { createHash, randomUUID } from 'node:crypto';
 
 import { ShotTimingSettingsSchema, type ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSettings';

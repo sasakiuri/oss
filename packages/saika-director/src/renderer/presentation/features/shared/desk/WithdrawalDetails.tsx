@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { AcceptedCaseWithdrawal } from '@sasakiuri/saika-protocol/v3';
 
 export function WithdrawalDetails({ withdrawal }: { withdrawal: AcceptedCaseWithdrawal }) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Runs on a verified archive snapshot (archive.mjs eligibility-reviews).
 import { isDeepStrictEqual } from 'node:util';

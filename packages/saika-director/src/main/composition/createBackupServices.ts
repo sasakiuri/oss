@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { EstBackupCaptureService, EstBackupParserReferences } from '@/main/modules/est-backup-capture';
 import { ElectronEstBackupFeedSelector } from '@/main/modules/est-backup-capture/infra/ElectronEstBackupFeedSelector';
 import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-capture/infra/SqliteEstBackupCapturePlanRepository';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { canonicalJson } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 

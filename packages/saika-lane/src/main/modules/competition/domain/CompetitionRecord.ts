@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ReportedShotMode } from './CompetitionShotModePolicy';
 import { CompetitionState } from './CompetitionState';
 import type { RoundConfig } from './CompetitionTypeDefinition';

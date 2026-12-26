@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The archived interval check: readArchivedIntervalAccounting runs on a verified archive snapshot (archive.mjs
 // check-filed-interval).

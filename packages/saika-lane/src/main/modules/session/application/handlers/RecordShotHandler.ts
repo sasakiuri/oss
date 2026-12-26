@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Score } from '@/main/modules/session/domain/Score';
 import { ScoreCalculationService } from '@/main/modules/session/domain/ScoreCalculationService';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import {
   TARGET_EXAMINATION_ENTRY_TYPES,
   type TARGET_EXAMINATION_STATUSES,

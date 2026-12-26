@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { AlertTriangle, BellRing } from 'lucide-react';
 
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';

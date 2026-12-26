@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Registers modules with the dependencies declared in their definitions and collects their outputs. */
 
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';

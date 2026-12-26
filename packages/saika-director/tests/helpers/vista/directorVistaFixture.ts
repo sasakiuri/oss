@@ -1,7 +1,7 @@
 import { snapshotOf } from '../../helpers/resultListSnapshot';
 import type { ResultDisplayProjection } from '@/main/modules/results';
 import { createResultStorage } from '@/main/composition/createResultStorage';
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from 'node:crypto';
 import { ISSF_2026_RULE_PACKS } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Publishes raw shot events at QoS 1 without retention. */
 
 import type { RawShotPayload } from '@sasakiuri/saika-protocol/Shots';

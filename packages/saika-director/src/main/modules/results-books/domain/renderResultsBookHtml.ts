@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ResultsBookDocument } from './publicResultsBookContent';
 
 /** A document in which any part may be missing, as in partial or earlier documents; it shows as a dash or no entries. */

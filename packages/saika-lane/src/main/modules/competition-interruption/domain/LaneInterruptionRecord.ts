@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { requiredText, validTime } from '@/main/shared-infra/validation';
 import { LANE_INTERRUPTION_STATUSES, type LaneInterruptionStatus } from '@/shared/types/LaneInterruptionStatus';
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { app, type BrowserWindow } from 'electron';
 
 const STARTUP_FOCUS_RETRY_DELAYS_MS = [250, 1000, 2500] as const;

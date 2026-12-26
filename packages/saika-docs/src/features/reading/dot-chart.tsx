@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 'use client';
 import DOMPurify from 'isomorphic-dompurify';
 import { useEffect, useRef, useState } from 'react';

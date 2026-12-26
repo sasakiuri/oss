@@ -2,7 +2,7 @@
 description: Saika Lane と Director の導入、MQTT 接続、更新、接続できない場合の確認手順を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 導入と接続
 

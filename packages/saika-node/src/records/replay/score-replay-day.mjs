@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

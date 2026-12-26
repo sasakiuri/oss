@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import * as Sentry from '@sentry/nextjs';
 
 import { publicEnv } from './src/shared/config/env';

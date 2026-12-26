@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { EventRecord, IChampionshipRecordReader } from '@/main/modules/championship';
 import type { EventResultSubject, IEventResultRows } from '@/main/modules/results';
 import type { IStartListScheduleReader } from '@/main/modules/start-lists';

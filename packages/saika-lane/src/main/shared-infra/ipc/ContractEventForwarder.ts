@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Forwards domain events to the renderer by the modules' rules, on the channels in eventsContract. */
 
 import type { BrowserWindow } from 'electron';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 import { CompetitionStateDtoSchema } from '@/shared/ipc/contracts/competition.contract';
 

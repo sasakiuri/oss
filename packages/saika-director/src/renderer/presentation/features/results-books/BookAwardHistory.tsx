@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useState, type FormEvent } from 'react';
 import type { ResultsBookDto } from '@/shared/ipc/contracts';
 import { BookAwardComparison } from './BookAwardComparison';

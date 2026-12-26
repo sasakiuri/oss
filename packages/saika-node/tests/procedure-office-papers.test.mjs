@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Office papers on manual outcomes: team roster rulings, ordinary timetable reviews and postponements, the paper
 // rules an external decision meets, and the shared application checks on a run change.
 import assert from 'node:assert/strict';

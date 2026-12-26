@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import mqtt, { type MqttClient } from 'mqtt';
 
 import { MqttBrokerUrlSchema } from '@/shared/config/AppConfigSchema';

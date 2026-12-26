@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Primitive values the IPC contracts share. Each keeps the exact meaning of the copies it replaced. */
 import { z } from 'zod';
 

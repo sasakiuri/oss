@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { competitionModule } from '@/main/modules/competition/competition.module';
 import { connectionModule } from '@/main/modules/connection/connection.module';
 import { mqttModule } from '@/main/modules/mqtt/mqtt.module';

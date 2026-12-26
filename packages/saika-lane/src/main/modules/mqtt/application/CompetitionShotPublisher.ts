@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Publishes recorded shots with competition context at QoS 1 without retention. */
 
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';

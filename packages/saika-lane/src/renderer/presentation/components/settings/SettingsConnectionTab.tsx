@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Selects the serial port and target profile and controls their connection. */
 
 import React from 'react';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';
 import type { DirectorMqttCallbacks, MqttControlSnapshot } from '@/main/modules/mqtt/application/DirectorMqttTypes';

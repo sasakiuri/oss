@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { mqttRuntimeOptionsFromEnvironment } from '@/main/modules/mqtt';
 import { relayAthleteLifecycleModeFrom } from '@/main/modules/relay-athlete-lifecycle';
 

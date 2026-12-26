@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
 import { z } from 'zod';
 

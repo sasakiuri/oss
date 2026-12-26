@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from 'react';
 
 /** Red error text announced as an alert, for a failure inside a settings panel or form. */

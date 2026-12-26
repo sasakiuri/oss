@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef } from 'react';
 
 import { Button } from '@/renderer/presentation/components/common/Button';

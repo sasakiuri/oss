@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Issued publications of this ledger as readers see them: the head of a publication's series, and the sealed
 // content, document and status served to enrolled readers. A publication certified in a registered Director

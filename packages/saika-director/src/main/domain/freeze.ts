@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Freezes the value and every object it contains; returns the value. */
 export function deepFreeze<T>(value: T): T {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RecordClaim, RecordClaimEntry } from './ResultsBookModels';
 
 /** A championship's record claims and the append-only entries of their verification. */

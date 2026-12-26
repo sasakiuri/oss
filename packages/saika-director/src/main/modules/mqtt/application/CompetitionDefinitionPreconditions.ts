@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { QualificationRecoveryPosition as RecoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type {
   CompetitionStartPhase,

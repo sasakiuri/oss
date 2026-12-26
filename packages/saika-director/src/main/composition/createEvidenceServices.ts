@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { EvidenceFileService } from '@/main/modules/evidence-files';
 import { ElectronEvidenceFileTransfer } from '@/main/modules/evidence-files/infra/ElectronEvidenceFileTransfer';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { VistaIdentitySchema } from '@sasakiuri/saika-protocol/Vista';
 
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';

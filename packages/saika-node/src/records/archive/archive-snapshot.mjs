@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Ledger archives: a checkpointed snapshot with its manifest in a private directory (`createArchive`), the
 // checks every reader of an archive runs first (`inspectArchive`), verification against independently kept

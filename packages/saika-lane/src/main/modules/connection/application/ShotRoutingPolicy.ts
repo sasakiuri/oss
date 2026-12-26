@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pure routing decisions for a received target shot. ShotRoutingService reads
  * the facts in order and applies the outcome.

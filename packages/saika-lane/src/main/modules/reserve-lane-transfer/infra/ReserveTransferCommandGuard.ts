@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CommandEffects, CommandMiddleware } from '@/main/shared-infra/cqrs/CommandBus';
 
 /** Preserve a staged or partially applied snapshot across local and remote commands. */

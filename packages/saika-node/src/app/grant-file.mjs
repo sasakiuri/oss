@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The grant file of an installation: the operators' stored grants. Enrollment changes it, and result certification
 // reads it, under one lock.

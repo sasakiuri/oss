@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from 'react';
 
 const warningLeadMs = 5 * 60 * 1000;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The ledger schema is an external contract: archives record `schemaSha256` over the same query
 // (`archive.mjs`), and older ledgers must open unchanged. A changed snapshot means a changed ledger
 // format, which needs a new migration (src/ledger/schema.mjs). Refresh it only for an intended format

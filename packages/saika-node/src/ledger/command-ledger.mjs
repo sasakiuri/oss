@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The commands table: one recorded outcome per command ID, created with the ledger (ledger-format.mjs).
 

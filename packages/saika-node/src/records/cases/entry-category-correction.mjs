@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The two filed editions of an entry category correction, read when the correction is drafted and by the archive's
 // eligibility review.

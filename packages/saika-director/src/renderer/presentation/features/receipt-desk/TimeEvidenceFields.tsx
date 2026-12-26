@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react';
 import { sourceTimeCandidates } from '@sasakiuri/saika-protocol/v3/source-time';
 import { timeEvidenceBases } from '@/shared/ipc/contracts/wire.schema';

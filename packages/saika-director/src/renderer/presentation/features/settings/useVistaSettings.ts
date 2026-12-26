@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';

@@ -4,7 +4,7 @@
   "private": true,
   "description": "Offline spectator displays for Saika Lane and Director",
   "desktopName": "Saika Vista",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "sasakiuri <sasakiuri@users.noreply.github.com>",
   "homepage": "https://github.com/sasakiuri/oss/tree/1.x/packages/saika-vista",
   "type": "module",

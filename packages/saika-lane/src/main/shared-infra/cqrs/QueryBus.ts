@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Query tokens associate handler input and output types at compile time. */
 
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';

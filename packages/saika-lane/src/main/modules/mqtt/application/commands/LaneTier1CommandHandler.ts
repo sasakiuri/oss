@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Handles competition membership and starts competition subscriptions after joining. */
 
 import type { ClockProbeAcknowledgementData } from '@sasakiuri/saika-protocol/Acknowledgement';

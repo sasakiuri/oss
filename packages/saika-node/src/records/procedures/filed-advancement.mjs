@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { ApiError, RecordIntegrityError, requireValue } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';

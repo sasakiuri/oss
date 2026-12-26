@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from 'react';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { receiptDeskService } from '@/renderer/services';

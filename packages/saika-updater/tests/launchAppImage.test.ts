@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ChildProcess, spawn } from 'node:child_process';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';

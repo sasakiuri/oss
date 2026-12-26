@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import type { Phase } from '@/main/modules/competition/domain/Phase';
 import { parseShotTimestampSource, type ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';

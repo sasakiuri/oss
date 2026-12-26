@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The grantable permissions, in the order capabilities and enrollment list them. Each role states:
 // - terms: the assignment its grant binds, checked at enrollment and on each request;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import shared from '@sasakiuri/eslint-config';
 import { coreWebVitals } from '@sasakiuri/eslint-config/next';
 import testingLibrary from '@sasakiuri/eslint-config/testing-library';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { BallotSession } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { ISSF_2026_P25 } from '@sasakiuri/saika-rules';
 import { fireEvent, render, screen } from '@testing-library/react';

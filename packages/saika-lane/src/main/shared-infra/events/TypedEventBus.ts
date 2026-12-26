@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Infers event payload types from EventRegistry. emit() invokes listeners synchronously. */
 
 import { getLogger } from '@/main/shared-infra/logging/createLogger';

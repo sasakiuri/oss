@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Pure selection reviews of issued ranks, used on archive snapshots and in live selection commands.
 

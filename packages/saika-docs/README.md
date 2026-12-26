@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Saika Docs
 
@@ -42,6 +42,4 @@ Lane・Director・Vista・Docs は同じスイートバージョンを共有し�
 
 ## 出典とライセンス
 
-本文は [MIT License](./LICENSE) です。第三者の規則本文・画像・帳票テンプレートは収録していません。
-機器の技術資料は Saika の対応範囲を説明するもので、メーカーの公式仕様ではありません。
-詳細は [第三者表示](./NOTICE.md)、[参照元](./SOURCES.md) を参照してください。
+本文には [Apache License 2.0](./LICENSE) が適用されます。第三者の規則本文・画像・帳票テンプレートは収録していません。 機器の技術資料は Saika の対応範囲を説明するもので、メーカーの公式仕様ではありません。 詳細は [第三者表示](./NOTICE.md)、[参照元](./SOURCES.md) を参照してください。

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The selection draft runs on a verified archive snapshot and on the live ledger (advancement); the selection checks
 // run on snapshots (archive.mjs).

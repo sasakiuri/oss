@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 
 import { deskCredentials, startDeskNode, writeEnrollment } from '../../../../helpers/fakeDeskNode';

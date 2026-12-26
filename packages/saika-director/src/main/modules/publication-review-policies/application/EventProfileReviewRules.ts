@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import {
   ISSF_2026_10M_RULE_PACKS,
   ISSF_2026_10M_MIXED_RULE_PACKS,

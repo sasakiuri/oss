@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { getDocuments } from '@/entities/document/server/repository';
 import { DocumentMarkdown } from '@/features/reading/markdown';
 import { site } from '@/shared/config/site';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
 import 'remark-github-blockquote-alert/alert.css';

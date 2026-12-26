@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Passes each uncaught main-process exception to `record`, including an unhandled rejection that Node raises as one.
  * It observes only: the application's own handling of the failure, or Electron's default error dialog, is unchanged.

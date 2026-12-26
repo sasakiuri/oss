@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import type { CompetitionTypeDto } from '@/shared/ipc/contracts';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The procedure tables of a ledger, owned by this module.
 // - procedure_records: immutable, versioned records of a case's procedure (routing, cuts, panels, proposals,

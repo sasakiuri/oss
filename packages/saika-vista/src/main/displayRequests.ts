@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { VISTA_API_BASE_PATH } from '@sasakiuri/saika-protocol/Vista';
 import { z } from 'zod';
 

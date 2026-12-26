@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Schemas for protocol v3 wire values that the receipt and ballot desks exchange with Saika Node.
  *

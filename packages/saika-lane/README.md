@@ -216,7 +216,7 @@ conditions. Follow applicable firearms safety procedures and range rules.
 
 Kohto Electronics (Koto Denshi), SIUS, Meyton, and DISAG are trademarks of their
 respective owners. The software is provided without warranty under the
-[MIT License](./LICENSE).
+[Apache License, Version 2.0](./LICENSE).
 
 ## Known Limitations
 
@@ -225,7 +225,7 @@ respective owners. The software is provided without warranty under the
 
 ## License
 
-MIT License — see [LICENSE](./LICENSE) for details.
+Apache License, Version 2.0 — see [LICENSE](./LICENSE) for details.
 
 ## Contributing
 

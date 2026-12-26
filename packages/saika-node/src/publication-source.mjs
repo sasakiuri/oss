@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Registers a Director database as the meet's publication source (README, "Check a distributed publication").
 import { parseArgs } from 'node:util';

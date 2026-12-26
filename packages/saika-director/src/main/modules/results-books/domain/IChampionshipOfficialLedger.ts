@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ChampionshipOfficialEntry } from './ResultsBookModels';
 
 /** A championship's append-only ledger of official appointments and their revocations. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { findEntry, type AppState, type ScreenConfig } from '../../shared/model';
 import { displayedEntry, selectedSlots, stateLabel, usesRankingRows } from '../viewModel';
 

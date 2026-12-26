@@ -2,7 +2,7 @@
 description: Saika Lane が MT201 から受理するデータ形式、座標・得点への変換と対応範囲を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # MT201 受信互換仕様（Saika Lane）
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Caches the active discipline and mode for synchronous access by USBDataPipeline.
  * Restores the saved session at startup and updates from session events.

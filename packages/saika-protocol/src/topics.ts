@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { MqttCommandActionOf, MqttCommandScope } from './commands';
 
 /** Command builders take a released action of their scope, or the wildcard for a subscription filter. */

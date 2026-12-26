@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Read-only sample of the in-memory competition clock. */
 export interface CompetitionClockSample {

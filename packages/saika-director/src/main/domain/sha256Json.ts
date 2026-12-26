@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
 
 /** Hex SHA-256 of `JSON.stringify(value)`. Stored revisions and digests depend on these exact bytes. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Logger } from '@/shared/logging';
 
 export type DispatchKind = 'Command' | 'Query';

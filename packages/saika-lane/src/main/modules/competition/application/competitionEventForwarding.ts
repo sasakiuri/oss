@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 
 /** The competition state the renderer shows and its clock, which runs apart from it. */

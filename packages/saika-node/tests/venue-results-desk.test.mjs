@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The venue results desk (src/venue-results-desk.mjs) called in process against a stub office: what each action
 // reads, sends and returns, and which refusal a command line that fails several checks receives. The command lines

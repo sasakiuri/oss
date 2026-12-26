@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { updateErrorSummary, type AppUpdateStateDto } from '@sasakiuri/saika-updater';
 import { useAppUpdater } from '@/renderer/presentation/hooks/useAppUpdater';
 import { Button } from '../shared/common/Button';

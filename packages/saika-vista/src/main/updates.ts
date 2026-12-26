@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { InstallLifecycle, UpdaterService } from '@sasakiuri/saika-updater/main';
 import { app, dialog, type BrowserWindow } from 'electron';
 

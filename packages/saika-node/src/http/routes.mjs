@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The Node's HTTP API below /api/v3, in matching order. A route matches on its method, its path (a `{name}`
 // segment matches any one segment) and, when listed, the principal's permission; a request for a route of another

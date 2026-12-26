@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import 'server-only';
 import { Axiom } from '@axiomhq/js';
 import { AxiomJSTransport, ConsoleTransport, Logger } from '@axiomhq/logging';

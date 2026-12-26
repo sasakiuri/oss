@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { UpdaterServiceOptions } from '@sasakiuri/saika-updater/main';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

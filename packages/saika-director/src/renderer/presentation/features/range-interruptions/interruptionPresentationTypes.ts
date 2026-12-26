@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RangeCommandScope } from '@/shared/rangeInterruptionCommands';
 import type { RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
 import type { useRangeInterruptionCases } from './useRangeInterruptionCases';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { knownScoringGaugeProfileId, knownTargetProfileId } from '@sasakiuri/saika-rules';
 import { useLayoutEffect, useRef } from 'react';
 

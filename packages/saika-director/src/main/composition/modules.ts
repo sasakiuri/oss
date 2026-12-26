@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { adjudicationCasesModule } from '@/main/modules/adjudication-cases';
 import { athleteSanctionsModule } from '@/main/modules/athlete-sanctions';
 import { backupCaptureReadinessModule } from '@/main/modules/backup-capture-readiness';

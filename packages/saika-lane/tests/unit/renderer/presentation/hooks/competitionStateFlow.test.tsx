@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * What the Lane screen shows of the competition through a standalone run. Each step names the competition state main
  * holds afterwards and the events main sends besides announcing it; the expected values are what the views read.

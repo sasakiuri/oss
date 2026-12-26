@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { updaterService } from '@/renderer/services';
 import type { AppUpdateStateDto } from '@sasakiuri/saika-updater';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { updateErrorSummary } from '@sasakiuri/saika-updater';
 import type { AppUpdate } from '@sasakiuri/saika-updater/renderer';
 

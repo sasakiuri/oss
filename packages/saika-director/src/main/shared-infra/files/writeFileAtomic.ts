@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { renameSync } from 'node:fs';
 import { writeFile, unlink } from 'node:fs/promises';
 

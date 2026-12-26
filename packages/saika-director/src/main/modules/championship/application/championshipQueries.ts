@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
 
 import type { Event } from '../domain/Event';

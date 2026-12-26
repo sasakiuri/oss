@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
 import { originalReceiptFingerprint, type CompetitionShotObservation } from '@/main/modules/mqtt';
 import type { ReviewSubject } from './ObservationReviewService';

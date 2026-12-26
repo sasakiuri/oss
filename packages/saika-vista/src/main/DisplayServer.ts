@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 import { createVistaHost, type VistaServer } from '@sasakiuri/saika-protocol/vista-node';
 

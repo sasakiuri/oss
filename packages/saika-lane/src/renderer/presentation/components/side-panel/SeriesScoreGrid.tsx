@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import React, { memo, useLayoutEffect, useRef } from 'react';
 
 import type { ScoringAcc } from '@/shared/ipc/schemas/common';

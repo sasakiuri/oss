@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneMqttWorkflowServices, QualificationRecoveryServices } from '@/main/composition/ServiceRegistry';
 import { DirectorProgression } from '@/main/modules/competition/application/DirectorProgression';
 import { DirectorShootOff } from '@/main/modules/competition/application/DirectorShootOff';

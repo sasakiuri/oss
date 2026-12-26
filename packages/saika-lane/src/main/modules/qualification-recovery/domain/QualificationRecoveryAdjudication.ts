@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Shot } from '@/main/modules/session/domain/Shot';
 import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/shared-infra/validation';
 

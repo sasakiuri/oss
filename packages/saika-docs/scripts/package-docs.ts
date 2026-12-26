@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { execFileSync } from 'node:child_process';
 import { copyFile, rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,7 +13,7 @@ await rm(`${root}/checks`, { recursive: true, force: true });
 await rm(`${root}/licenses`, { recursive: true, force: true });
 await mkdir(`${root}/checks`, { recursive: true });
 await mkdir(`${root}/licenses`, { recursive: true });
-await copyFile('LICENSE', `${root}/licenses/MIT.txt`);
+await copyFile('LICENSE', `${root}/licenses/Apache-2.0.txt`);
 await copyFile('assets/fonts/OFL.txt', `${root}/licenses/NotoSansJP-OFL.txt`);
 await copyFile('THIRD-PARTY-LICENSES.txt', `${root}/licenses/THIRD-PARTY-LICENSES.txt`);
 for (const [suite, source] of Object.entries(qualityReports)) {

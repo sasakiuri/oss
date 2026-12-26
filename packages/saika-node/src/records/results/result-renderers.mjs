@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The result renderers and how to read what they produced: the renderer of a reserved candidate and its identity,
 // the stored document of a rendered job, and the printed edition and qualification table of a sealed document.

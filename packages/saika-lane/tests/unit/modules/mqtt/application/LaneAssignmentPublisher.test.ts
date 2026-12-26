@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneAssignmentPayload } from '@sasakiuri/saika-protocol/LaneAssignment';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

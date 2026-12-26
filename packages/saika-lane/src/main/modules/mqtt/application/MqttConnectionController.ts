@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { MqttConnectCancelled, type IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { sanitizeBrokerUrl } from '@/main/modules/mqtt/domain/sanitizeBrokerUrl';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';

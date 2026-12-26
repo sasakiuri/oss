@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Connection } from '@/main/modules/connection/domain/Connection';
 import type { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';

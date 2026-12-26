@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 
 /** Maps manufacturer and device IDs to adapters registered in target.module.ts. */

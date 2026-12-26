@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Closure of an adopted rule edition: ConfirmRuleManifest accepts the optional procedure rules of authority policies,
 // an appeal remand and a final selection only on adopted clauses their policies cite, and names the first failing

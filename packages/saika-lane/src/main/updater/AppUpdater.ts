@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { UpdaterService, type AutoUpdaterModuleLoader } from '@sasakiuri/saika-updater/main';
 import { app, autoUpdater as nativeAutoUpdater, type BrowserWindow } from 'electron';
 

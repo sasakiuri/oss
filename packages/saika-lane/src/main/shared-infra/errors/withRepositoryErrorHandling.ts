@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ErrorCatalog, type ErrorCode } from './ErrorCatalog';
 import { isDomainError } from './isDomainError';
 import { toError } from './toError';

@@ -7,7 +7,7 @@
   },
   "description": "Electronic target hit point display system for shooting ranges",
   "desktopName": "Saika Lane",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "sasakiuri <sasakiuri@users.noreply.github.com>",
   "repository": {
     "type": "git",

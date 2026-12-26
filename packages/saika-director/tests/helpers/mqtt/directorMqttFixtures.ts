@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { expect, vi } from 'vitest';
 
 import { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';

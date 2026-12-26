@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Displays the clock, connection status, and debug control. */
 
 import { Bug, Wifi, WifiOff } from 'lucide-react';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { TimedTargetStateDto } from '@sasakiuri/saika-protocol/TimedTargetState';
 
 import type { TimedTargetState } from './domain/ITimedTargetControl';

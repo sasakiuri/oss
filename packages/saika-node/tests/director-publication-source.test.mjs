@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Node reads a registered Director database directly. Every query it runs there must prepare against the schema
 // Director's migrations produce, as pinned in Director's own migration test (turbo.json lists the snapshot as an

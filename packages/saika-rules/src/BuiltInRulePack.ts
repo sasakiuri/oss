@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineRulePack, type RulePack, type RuleStage } from './RulePack';
 import type { ScoringGaugeProfileId } from './ScoringGaugeProfile';
 import type { TargetDiscipline, TargetScoringProfileId } from './TargetScoringProfile';

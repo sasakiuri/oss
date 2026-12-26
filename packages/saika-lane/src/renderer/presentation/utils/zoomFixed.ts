@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Fits the selected scoring ring to the screen. */
 
 import type { TargetGeometry } from '../components/target/targetGeometry';

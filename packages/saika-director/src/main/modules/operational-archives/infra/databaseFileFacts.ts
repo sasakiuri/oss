@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type BetterSqlite3 from 'better-sqlite3';
 
 // Backup inspection and startup restore read these facts; each caller decides what they mean and how to report

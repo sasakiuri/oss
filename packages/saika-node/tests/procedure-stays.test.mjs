@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Paper stays (SET_STAY): an order on its own case suspends filed manual outcomes of a decision under appeal.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

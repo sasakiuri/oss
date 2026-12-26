@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
 
 const columns = {

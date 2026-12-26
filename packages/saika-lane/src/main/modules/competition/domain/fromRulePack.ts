@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { identifyRulePack, type RulePack, type RuleStage } from '@sasakiuri/saika-rules';
 
 import type { CompetitionTypeDefinition, SeriesDefinition } from './CompetitionTypeDefinition';

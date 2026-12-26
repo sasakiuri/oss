@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
 import { SHORTCUT_LABELS } from '@/renderer/presentation/constants/shortcuts';
 import { PrintSettingsSchema } from '@/shared/ipc/contracts/settings.contract';

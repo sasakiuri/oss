@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { autoUpdater as nativeAutoUpdater } from 'electron';
 import { AppImageUpdater } from 'electron-updater';
 

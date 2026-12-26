@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FinalScriptStepTransportInput } from '@/main/modules/final-operations';
 import { finalStepSelectionIssue } from '@/shared/finalOperationRules';
 import type { RuleCommandScriptStep } from '@sasakiuri/saika-rules';

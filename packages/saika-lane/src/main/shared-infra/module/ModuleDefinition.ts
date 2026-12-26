@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Each module receives only the ServiceRegistry entries listed in its deps array. */
 
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';

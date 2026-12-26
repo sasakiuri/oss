@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** This Lane's saved identity. Reading it neither reads nor rewrites settings.json. */
 export interface LaneIdentity {

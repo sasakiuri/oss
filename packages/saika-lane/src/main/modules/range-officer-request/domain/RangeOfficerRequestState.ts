@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { requiredText, validTime } from '@/main/shared-infra/validation';
 
 export const RANGE_OFFICER_REQUEST_CATEGORIES = [

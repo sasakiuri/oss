@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RetireFinalistTransportInput } from '@/main/modules/final-control';
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
 import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';

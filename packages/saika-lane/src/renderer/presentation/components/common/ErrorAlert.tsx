@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from 'react';
 
 const ALERT_CLASS = 'rounded-lg border border-red-500 bg-red-500/10 p-3 text-sm text-red-400';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Report command and query tokens carry their input and output types for dispatch. */
 
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';

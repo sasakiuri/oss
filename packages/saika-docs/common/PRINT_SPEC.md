@@ -2,7 +2,7 @@
 description: Lane と Director の帳票について、出力対象、表示項目、得点単位、レイアウトの制約を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 帳票仕様
 

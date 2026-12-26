@@ -2,7 +2,7 @@
 description: Saika の競技種別ごとの射数、時間、採点方式と Rule Pack の対応を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 競技種別定義
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { cancelActiveTimedTarget, type ITimedTargetControl } from '@/main/modules/timed-target';
 import { type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 

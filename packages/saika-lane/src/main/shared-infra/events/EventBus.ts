@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Modules extend EventRegistry through declaration merging to type their events. */
 
 /** Event registry - extended via declare module */

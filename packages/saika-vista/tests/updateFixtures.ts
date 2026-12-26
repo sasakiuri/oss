@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { AppUpdateStateDto } from '@sasakiuri/saika-updater';
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { vi } from 'vitest';

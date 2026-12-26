@@ -2,7 +2,7 @@
 description: Lane の設定・接続、記録・進行、Director 連携を確認する代表的な操作と期待結果を示します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Lane 操作確認シナリオ
 

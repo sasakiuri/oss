@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // A restored ledger copy served for inspection, as an operator does after restoring an archive: the copy runs in
 // RECOVERY or REPLAY under a service and client identity separate from the active office.

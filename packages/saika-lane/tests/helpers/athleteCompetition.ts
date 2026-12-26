@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { CompetitionTypeDefinition } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { R3P60 } from '@/main/modules/competition/domain/competitionTypes';
