@@ -544,6 +544,66 @@ describe('mqtt.module', () => {
     ]);
   });
 
+  it.each(['same', 'broker', 'lane', 'competition', 'session'] as const)(
+    'limits manual reconnect replay to the disconnected broker, Lane and competition (changed: %s)',
+    async (changed) => {
+      const brokerUrl = 'mqtt://actual:1883';
+      const anotherId = '33333333-3333-4333-8333-333333333333';
+      const evidence = (competitionId: string) => ({
+        competitionContext: { competitionId, stageIndex: 0, seriesIndex: 0 },
+      });
+      let session = buildSession().recordShot(
+        new ImpactPoint(1, -1),
+        new Score(101),
+        new Date(Date.now() - 60000),
+        undefined,
+        false,
+        Mode.sighting(),
+        evidence(COMPETITION_ID),
+      );
+      const active = (competitionId: string) => {
+        const state = CompetitionState.create(competitionId, session.id, BR60S.config);
+        vi.mocked(competitionRepository.findActive).mockResolvedValue(state);
+        vi.mocked(competitionRepository.findById).mockResolvedValue(state);
+        vi.mocked(sessionRepository.findById).mockResolvedValue(session);
+      };
+      active(COMPETITION_ID);
+      recordTimeline();
+      const handlers = registerConnection();
+      await handlers.connectMqtt({ brokerUrl });
+      await handlers.disconnectMqtt();
+      mockMqttClient.publishAsync.mockClear();
+
+      if (changed === 'lane') vi.mocked(laneIdentity.laneId).mockReturnValue(anotherId);
+      if (changed === 'session') session = buildSession();
+      const when = new Date();
+      const id = changed === 'competition' ? anotherId : COMPETITION_ID;
+      session = session.recordShot(
+        new ImpactPoint(2, -2),
+        new Score(100),
+        when,
+        undefined,
+        false,
+        Mode.sighting(),
+        evidence(id),
+      );
+      active(id);
+      await handlers.connectMqtt({ brokerUrl: changed === 'broker' ? 'mqtt://new:1883' : brokerUrl });
+      await handlers.disconnectMqtt();
+
+      const replayed = mockMqttClient.publishAsync.mock.calls
+        .filter(([topic]) => topic.endsWith('/shot'))
+        .map(([topic, payload]) => ({ topic, ...JSON.parse(payload as string) }));
+      const expected = expect.objectContaining({
+        topic: `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`,
+        shotId: session.allShots.at(-1)!.id,
+        timestamp: when.toISOString(),
+        isReplay: true,
+      });
+      expect(replayed).toEqual(changed === 'same' ? [expected] : []);
+    },
+  );
+
   it('replays recorded shots on connect without the shots a shoot-off captured', async () => {
     const shootOffShotOutbox = new SqliteCompetitionShootOffShotOutbox(database);
     const sessionId = '33333333-3333-4333-8333-333333333333';

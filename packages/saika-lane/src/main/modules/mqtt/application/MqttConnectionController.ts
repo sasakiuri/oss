@@ -38,7 +38,7 @@ export interface MqttConnectionControllerDeps {
    */
   retainedTopics: readonly RetainedTopic[];
   tier1Handler: Pick<LaneTier1CommandHandler, 'subscribe' | 'unsubscribe'>;
-  retainPublisher: Pick<RetainPublisher, 'registerCallbacks' | 'republish'>;
+  retainPublisher: Pick<RetainPublisher, 'registerCallbacks' | 'recordManualDisconnect' | 'republish'>;
 }
 
 /** Owns the broker connection: connect, READY reconciliation, disconnect and the last connection error. */
@@ -92,6 +92,7 @@ export class MqttConnectionController {
     // the same retained offline state explicitly before closing the socket.
     await hardwarePublisher.publishOfflineState();
     await tier1Handler.unsubscribe();
+    if (mqttClient.isConnected()) await this.deps.retainPublisher.recordManualDisconnect();
     await mqttClient.disconnect();
 
     // Emit MqttDisconnected event for ContractEventForwarder
@@ -151,7 +152,7 @@ export class MqttConnectionController {
       });
 
       // Register reconnect callbacks (must be after connect so onConnect/onDisconnect work)
-      retainPublisher.registerCallbacks(true);
+      retainPublisher.registerCallbacks(true, { brokerUrl: input.brokerUrl, laneId: currentLaneId });
 
       // Publish initial state; the retained republish below publishes it again.
       hardwarePublisher.resumePublishing();

@@ -36,8 +36,19 @@ export interface RetainPublisherDeps {
   canPublishCompetition: () => boolean;
 }
 
+interface Destination {
+  brokerUrl: string;
+  laneId: string;
+}
+
+interface ShotReplay {
+  since: Date;
+  manual?: Destination & { competitionId: string; sessionId: string };
+}
+
 export class RetainPublisher {
-  private disconnectedAt: Date | null = new Date(0);
+  private replay: ShotReplay | null = { since: new Date(0) };
+  private destination?: Destination;
   private isInitialConnect = true;
 
   constructor(private readonly deps: RetainPublisherDeps) {}
@@ -46,13 +57,16 @@ export class RetainPublisher {
    * Registers with MqttClientService's onConnect/onDisconnect.
    * Does not republish on the initial connection (since connectMqtt in mqtt.module publishes manually).
    */
-  registerCallbacks(initialConnectionAlreadyOccurred: boolean = false): void {
+  registerCallbacks(initialConnectionAlreadyOccurred: boolean = false, destination?: Destination): void {
+    this.destination = destination;
     this.isInitialConnect = !initialConnectionAlreadyOccurred;
     this.deps.mqttClient.onDisconnect(() => {
-      this.disconnectedAt ??= new Date();
+      if (this.destination !== destination) return;
+      this.replay ??= { since: new Date() };
     });
 
     this.deps.mqttClient.onConnect(() => {
+      if (this.destination !== destination) return;
       if (this.isInitialConnect) {
         this.isInitialConnect = false;
         return;
@@ -66,10 +80,34 @@ export class RetainPublisher {
     });
   }
 
+  /** A graceful disconnect removes the close listener. Bind this gap to the actual connection, not saved settings. */
+  async recordManualDisconnect(): Promise<void> {
+    const destination = this.destination;
+    if (this.replay || !destination?.laneId || !this.deps.canPublishCompetition()) return;
+    const since = new Date();
+    try {
+      const competition = await this.deps.competitionRepository.findActive();
+      if (!competition || this.destination !== destination || this.deps.laneIdentity.laneId() !== destination.laneId)
+        return;
+      // A late callback on the closing client cannot consume this replay for the next connection.
+      this.destination = undefined;
+      this.replay ??= {
+        since,
+        manual: { ...destination, competitionId: competition.id, sessionId: competition.sessionId },
+      };
+    } catch (error) {
+      // An unavailable competition must not prevent the operator from disconnecting.
+      getLogger().warn('[RetainPublisher] Cannot identify the competition at disconnect', 'mqtt', {
+        error: errorMessage(error),
+      });
+    }
+  }
+
   /**
    * On reconnect, re-publishes all Retain topics and replays shots recorded during disconnection.
    */
   async republish(): Promise<void> {
+    const replay = this.replay;
     const logger = getLogger();
     logger.info('[RetainPublisher] Republishing retained topics on reconnect', 'mqtt');
 
@@ -84,7 +122,7 @@ export class RetainPublisher {
     // 2. Re-publish competition-related Retain topics
     const competition = await this.deps.competitionRepository.findActive();
     if (!competition) {
-      this.disconnectedAt = null;
+      if (this.replay === replay) this.replay = null;
       return;
     }
 
@@ -93,15 +131,13 @@ export class RetainPublisher {
     for (const topic of this.competitionTopics('assignment')) await topic.publish(competition.id);
 
     // 4. Replay shot backlog recorded during disconnection (isReplay=true)
-    if (this.disconnectedAt) {
-      await this.replayBacklog(competition, this.disconnectedAt);
-    }
+    if (replay) await this.replayBacklog(competition, replay);
 
     // 5. Re-publish LaneCompetitionState as replay completion notification
     // (MQTT_DESIGN.md 7.4: means for the director to detect replay completion)
     await this.deps.competitionStatePublisher.publishCurrentState();
 
-    this.disconnectedAt = null;
+    if (this.replay === replay) this.replay = null;
   }
 
   /**
@@ -122,7 +158,7 @@ export class RetainPublisher {
   async replayTransferredSession(competitionId: string): Promise<void> {
     const competition = await this.deps.competitionRepository.findById(competitionId);
     if (!competition) throw new Error('Transferred competition not found');
-    await this.replayBacklog(competition, new Date(0));
+    await this.replayBacklog(competition, { since: new Date(0) });
   }
 
   private competitionTopics(scope: CompetitionRetainedTopic['scope']): CompetitionRetainedTopic[] {
@@ -130,9 +166,18 @@ export class RetainPublisher {
   }
 
   /** Replays the competition's session shots since a time, placed in that competition. */
-  private async replayBacklog(competition: CompetitionState, since: Date): Promise<void> {
+  private async replayBacklog(competition: CompetitionState, { since, manual }: ShotReplay): Promise<void> {
     const logger = getLogger();
     const { id: competitionId, sessionId } = competition;
+    const destination = this.destination;
+    if (
+      manual &&
+      (manual.brokerUrl !== destination?.brokerUrl ||
+        manual.laneId !== destination.laneId ||
+        competitionId !== manual.competitionId ||
+        sessionId !== manual.sessionId)
+    )
+      return;
     const session = await this.deps.sessionRepository.findById(sessionId);
     if (!session) return;
 
@@ -154,6 +199,7 @@ export class RetainPublisher {
 
     const history = new CompetitionShotHistory(competition, session.allShots);
     for (const shot of backlogShots) {
+      if (manual && (this.destination !== destination || this.deps.laneIdentity.laneId() !== manual.laneId)) return;
       const placement = history.placement(shot);
       const payload = JSON.stringify(
         toCompetitionShotPayload({
