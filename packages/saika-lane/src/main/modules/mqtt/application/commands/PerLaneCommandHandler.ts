@@ -306,13 +306,16 @@ export class PerLaneCommandHandler {
       }
 
       case 'resume-timer': {
-        const record = await this.deps.interruptionControl.resume({
-          competitionId,
-          interruptionId: command.interruptionId,
-          timerStartAt: new Date(command.timerStartAt),
-          authorizedRemainingSeconds: command.authorizedRemainingSeconds,
-          unlimitedSightingShots: command.unlimitedSightingShots,
-        });
+        const record = await this.deps.interruptionControl.resume(
+          {
+            competitionId,
+            interruptionId: command.interruptionId,
+            timerStartAt: new Date(command.timerStartAt),
+            authorizedRemainingSeconds: command.authorizedRemainingSeconds,
+            unlimitedSightingShots: command.unlimitedSightingShots,
+          },
+          assertStillJoined,
+        );
         await this.deps.competitionStatePublisher.publishCurrentState(competitionId);
         return { interruptionId: record.interruptionId, status: record.status };
       }
