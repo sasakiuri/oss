@@ -22,10 +22,10 @@ interface SeriesPosition {
 }
 
 function pendingSeries({ pendingTimer: timer }: CompetitionStatePayload, target: SeriesPosition) {
-  return timer?.action === 'timer-started' &&
-    timer.timerScope === 'SERIES' &&
-    timer.stageIndex === target.stageIndex &&
-    timer.seriesIndex === target.seriesIndex
+  if (!timer || timer.stageIndex !== target.stageIndex) return undefined;
+  // The opening series starts the MATCH phase, so its pending clock belongs to the whole stage.
+  if (timer.action === 'start-match' && timer.timerScope === 'STAGE' && target.seriesIndex === 0) return timer;
+  return timer.action === 'timer-started' && timer.timerScope === 'SERIES' && timer.seriesIndex === target.seriesIndex
     ? timer
     : undefined;
 }
