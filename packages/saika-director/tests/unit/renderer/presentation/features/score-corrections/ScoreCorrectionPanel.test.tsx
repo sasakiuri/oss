@@ -67,6 +67,11 @@ describe('ScoreCorrectionPanel', () => {
     fireEvent.change(screen.getByLabelText('Corrected score (0 for a miss or annulment)'), { target: { value: '10' } });
     fireEvent.change(screen.getByLabelText('Evidence / IR reference'), { target: { value: 'IR 12' } });
     fireEvent.submit(screen.getByRole('form', { name: 'Jury shot correction' }));
+    fireEvent.change(screen.getByLabelText('Correction statement'), { target: { value: 'Reviewed again' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Preview corrected result' })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Apply confirmed correction' })).not.toBeInTheDocument();
+
+    fireEvent.submit(screen.getByRole('form', { name: 'Jury shot correction' }));
     expect(await screen.findByRole('button', { name: 'Apply confirmed correction' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox'));
     expect(screen.getByRole('button', { name: 'Apply confirmed correction' })).toBeEnabled();
@@ -84,6 +89,7 @@ describe('ScoreCorrectionPanel', () => {
         confirmed: true,
         request: expect.objectContaining({
           caseId: 'case',
+          statement: 'Reviewed again',
           decisionId: 'decision',
           changes: [expect.objectContaining({ scoreX10: 100, evidenceReference: 'IR 12' })],
         }),
