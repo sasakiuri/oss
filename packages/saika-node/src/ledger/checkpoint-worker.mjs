@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads';
  */
 export class CheckpointWorker {
   /** Shared with the worker: [last busy instant, filing count, closed flag]. */
-  #state = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
+  #state = new BigInt64Array(new SharedArrayBuffer(3 * BigInt64Array.BYTES_PER_ELEMENT));
   #worker;
   #filingBucket = -1;
   #bucketCount = 0;
@@ -41,15 +41,15 @@ export class CheckpointWorker {
       this.#filingBucket = bucket;
       this.#bucketCount = 0;
     }
-    if (++this.#bucketCount > 20) Atomics.store(this.#state, 0, now);
-    Atomics.add(this.#state, 1, 1);
+    if (++this.#bucketCount > 20) Atomics.store(this.#state, 0, BigInt(now));
+    Atomics.add(this.#state, 1, 1n);
   }
 
   /** Stops the worker. Waits up to five seconds for its connection to close, so the caller can keep the lease. */
   close() {
     this.#worker.ref();
     this.#worker.postMessage('close');
-    if (Atomics.wait(this.#state, 2, 0, 5000) === 'timed-out')
+    if (Atomics.wait(this.#state, 2, 0n, 5000) === 'timed-out')
       console.error('Receipt ledger checkpoint did not finish within five seconds.');
   }
 }

@@ -38,7 +38,7 @@ async function withCheckpointWorker(database, state, check) {
     return await check(worker);
   } finally {
     worker.postMessage('close');
-    Atomics.wait(state, 2, 0, 5000);
+    Atomics.wait(state, 2, 0n, 5000);
     await worker.terminate();
   }
 }
@@ -54,10 +54,10 @@ async function waitForCheckpoint(database, timeoutMs = 5000) {
 
 test('office-checkpoint defers WAL checkpoint when lastBusy is ahead of worker clock instead of wrapping unsigned', async (t) => {
   const { database } = createUncheckpointedWalDb(t);
-  const state = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
+  const state = new BigInt64Array(new SharedArrayBuffer(3 * BigInt64Array.BYTES_PER_ELEMENT));
   // Simulate a concurrent burst write whose timestamp is slightly ahead of the worker's performance.now().
-  Atomics.store(state, 0, Math.trunc(performance.now()) + 10_000);
-  Atomics.store(state, 1, 1);
+  Atomics.store(state, 0, BigInt(Math.trunc(performance.now()) + 10_000));
+  Atomics.store(state, 1, 1n);
 
   const checkpointedWhileBusy = await withCheckpointWorker(database, state, async () => {
     await sleep(300);
@@ -67,11 +67,21 @@ test('office-checkpoint defers WAL checkpoint when lastBusy is ahead of worker c
   assert.equal(readFileSync(database).includes(MARKER), true, 'close message must still run TRUNCATE checkpoint');
 });
 
+test('office-checkpoint handles a quiet interval longer than the signed 32-bit millisecond range', async (t) => {
+  const { database } = createUncheckpointedWalDb(t);
+  const state = new BigInt64Array(new SharedArrayBuffer(3 * BigInt64Array.BYTES_PER_ELEMENT));
+  Atomics.store(state, 0, BigInt(Math.trunc(performance.now()) - 2 ** 31 - 60_000));
+  Atomics.store(state, 1, 1n);
+
+  const checkpointed = await withCheckpointWorker(database, state, () => waitForCheckpoint(database));
+  assert.equal(checkpointed, true, 'long quiet intervals should allow a WAL checkpoint');
+});
+
 test('office-checkpoint runs WAL checkpoint once filing has been quiet for at least 2000 ms', async (t) => {
   const { database } = createUncheckpointedWalDb(t);
-  const state = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
-  Atomics.store(state, 0, Math.trunc(performance.now()) - 2500);
-  Atomics.store(state, 1, 1);
+  const state = new BigInt64Array(new SharedArrayBuffer(3 * BigInt64Array.BYTES_PER_ELEMENT));
+  Atomics.store(state, 0, BigInt(Math.trunc(performance.now()) - 2500));
+  Atomics.store(state, 1, 1n);
 
   const checkpointed = await withCheckpointWorker(database, state, () => waitForCheckpoint(database));
   assert.equal(checkpointed, true, 'worker should checkpoint once quiet window has elapsed');
@@ -79,9 +89,9 @@ test('office-checkpoint runs WAL checkpoint once filing has been quiet for at le
 
 test('office-checkpoint defers WAL checkpoint while a burst happened less than 2000 ms ago', async (t) => {
   const { database } = createUncheckpointedWalDb(t);
-  const state = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
-  Atomics.store(state, 0, Math.trunc(performance.now()));
-  Atomics.store(state, 1, 1);
+  const state = new BigInt64Array(new SharedArrayBuffer(3 * BigInt64Array.BYTES_PER_ELEMENT));
+  Atomics.store(state, 0, BigInt(Math.trunc(performance.now())));
+  Atomics.store(state, 1, 1n);
 
   const checkpointedWhileBusy = await withCheckpointWorker(database, state, async () => {
     await sleep(300);
