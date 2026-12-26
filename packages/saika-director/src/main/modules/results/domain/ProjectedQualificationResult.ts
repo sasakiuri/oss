@@ -19,6 +19,8 @@ export class ProjectedQualificationResult {
     readonly entryStatus: ParticipantEntryStatus,
     private readonly sourceRankingShots: readonly RankingShotEvidence[],
     private readonly sourceShots: readonly number[] = source.shots,
+    /** A unit hold keeps the filed values for every ranking and display read. */
+    readonly held = false,
   ) {}
 
   get isRanked(): boolean {
@@ -26,18 +28,19 @@ export class ProjectedQualificationResult {
   }
 
   get totalScore(): number {
-    return this.projection.totalScoreX10 / 10;
+    return this.held ? this.source.totalScore : this.projection.totalScoreX10 / 10;
   }
 
   get seriesScores(): readonly number[] {
-    return this.projection.seriesScoresX10.map((score) => score / 10);
+    return this.held ? this.source.seriesScores : this.projection.seriesScoresX10.map((score) => score / 10);
   }
 
   get shots(): readonly number[] {
-    return this.projection.shotsX10.map((score) => score / 10);
+    return this.held ? this.source.shots : this.projection.shotsX10.map((score) => score / 10);
   }
 
   get rankingShots(): readonly RankingShotEvidence[] {
+    if (this.held) return this.sourceRankingShots;
     return this.sourceRankingShots.map((evidence, index) => {
       const originalShot = this.sourceShots[index] ?? 0;
       const projectedShot = (this.projection.shotsX10[index] ?? 0) / 10;
