@@ -34,6 +34,11 @@ export function timerKey(timer: ActiveCompetitionTimer): string {
   ].join(':');
 }
 
+/** Check before displaying a Final START and again immediately before command dispatch. */
+export function assertSeriesTimerOpen(timer: ActiveCompetitionTimer): void {
+  if (timerDeadlineMs(timer) <= Date.now()) throw new Error('The pending series timer has expired');
+}
+
 /** When the timer ends, in epoch milliseconds. */
 export function timerDeadlineMs(timer: ActiveCompetitionTimer): number {
   return Date.parse(timer.timerStartAt) + timer.timerDurationSeconds * 1_000;
