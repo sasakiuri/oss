@@ -5,13 +5,14 @@ import { CompetitionState } from '@/main/modules/competition/domain/CompetitionS
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
+import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
 import { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
 import type { ICompetitionInterruptionRepository } from '@/main/modules/competition-interruption/domain/ICompetitionInterruptionRepository';
 import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import type { SwitchModeInput } from '@/main/modules/session';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
-import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { athleteCompetition, selectAthlete } from '../../../../helpers/athleteCompetition';
 import { buildSession } from '../../../../helpers/factories';
@@ -20,6 +21,7 @@ import {
   createMockCommandBus,
   createMockEventBus,
   createMockSessionRepository,
+  createMockStorage,
 } from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -242,6 +244,43 @@ describe('CompetitionInterruptionService', () => {
       );
     },
   );
+
+  it('publishes the expired phase without an obsolete pending resume', async () => {
+    const bus = new TypedEventBus();
+    const timer = new LaneTimerService(competitionRepository, bus, createMockStorage());
+    const control = new CompetitionInterruptionService(
+      repository,
+      competitionRepository,
+      timer,
+      commandBus,
+      bus,
+      sessions,
+    );
+    let current = CompetitionState.create(COMPETITION_ID, 'session-1', BR60S.config).startStage();
+    vi.mocked(competitionRepository.findById).mockImplementation(async () => current);
+    vi.mocked(competitionRepository.save).mockImplementation(async (state) => {
+      current = state;
+    });
+    const published: (LaneInterruptionRecord | null)[] = [];
+    bus.on('PhaseChanged', () => {
+      published.push(control.get(COMPETITION_ID));
+    });
+    await control.pause({
+      competitionId: COMPETITION_ID,
+      interruptionId: INTERRUPTION_ID,
+      pausedAt: new Date(Date.now() - 10000),
+    });
+    await expect(
+      control.resume({
+        competitionId: COMPETITION_ID,
+        interruptionId: INTERRUPTION_ID,
+        timerStartAt: new Date(Date.now() - 5000),
+        authorizedRemainingSeconds: 1,
+        unlimitedSightingShots: false,
+      }),
+    ).rejects.toThrow('The authorized Lane timer expired before the resume operation completed');
+    expect(published).toEqual([null]);
+  });
 
   it('clears the interruption when the authorized stage timer expires during resume', async () => {
     const match = CompetitionState.create(COMPETITION_ID, 'session-1', BR60S.config)
