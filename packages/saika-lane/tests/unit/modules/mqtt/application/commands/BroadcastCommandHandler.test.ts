@@ -224,6 +224,31 @@ describe('BroadcastCommandHandler', () => {
     expect(mqttClient.unsubscribe).toHaveBeenCalledWith(`saika/competition/${COMPETITION_ID}/command/+`);
   });
 
+  it('does not open a subscription superseded by a leave while closing the previous topic', async () => {
+    const opening = handler.subscribeToCompetition(COMPETITION_ID);
+    await handler.unsubscribeFromCompetition();
+    await opening;
+    expect(mqttClient.subscribe).not.toHaveBeenCalled();
+    expect(mqttClient.onMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the latest join when a previous unsubscribe completes late', async () => {
+    await handler.subscribeToCompetition(COMPETITION_ID);
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(mqttClient.unsubscribe).mockReturnValueOnce(delayed);
+    const earlier = handler.subscribeToCompetition(COMPETITION_ID);
+    const latest = 'd4444444-4444-4444-a444-444444444444';
+    await handler.subscribeToCompetition(latest);
+    release();
+    await earlier;
+    expect(mqttClient.subscribe).toHaveBeenCalledTimes(2);
+    await handler.unsubscribeFromCompetition();
+    expect(mqttClient.unsubscribe).toHaveBeenLastCalledWith(`saika/competition/${latest}/command/+`);
+  });
+
   it('subscribes before it registers the command listener', async () => {
     await handler.subscribeToCompetition(COMPETITION_ID);
     const [subscribedAt] = vi.mocked(mqttClient.subscribe).mock.invocationCallOrder;
