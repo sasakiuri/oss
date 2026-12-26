@@ -161,6 +161,29 @@ describe.each(['RING', 'DECIMAL'] as const)('Vista %s shot scores', (scoring) =>
 });
 
 describe('Vista positions within the selected definition', () => {
+  it('rejects two participants assigned to the same displayed lane', () => {
+    const value = snapshot();
+    value.participants.push({ ...value.participants[0]!, id: 'other-athlete' });
+    const result = VistaSnapshotSchema.safeParse(value);
+    assert.ok(!result.success);
+    expect(result.error.issues).toContainEqual(expect.objectContaining({ path: ['participants', 1, 'laneId'] }));
+    value.participants[1]!.laneId = 'other-lane';
+    expect(VistaSnapshotSchema.parse(value)).toEqual(value);
+  });
+
+  it('allows a series number across stages but rejects duplicate totals for the same stage and series', () => {
+    const value = snapshot();
+    const { series } = value.participants[0]!;
+    series.push({ stage: 2, index: 0, total: null }, { stage: 1, index: 1, total: 9.5 });
+    expect(VistaSnapshotSchema.parse(value)).toEqual(value);
+    series.push({ stage: 1, index: 0, total: 10.5 });
+    const result = VistaSnapshotSchema.safeParse(value);
+    assert.ok(!result.success);
+    expect(result.error.issues).toContainEqual(
+      expect.objectContaining({ path: ['participants', 0, 'series', 3, 'index'] }),
+    );
+  });
+
   const invalidPositions: Array<[string, (participant: VistaParticipant) => void, Array<string | number>]> = [
     [
       'current stage',
