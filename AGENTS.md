@@ -22,8 +22,8 @@
   `git push origin HEAD:1.x`. If the remote advances, rebase your local work
   on the new tip, preserve concurrent changes, and rerun affected tests.
 - Reserve integration branches for large, coupled changes and Dependabot
-  batches. Squash tasks into the batch. Rebase the final PR onto `1.x`
-  after the full checks pass.
+  batches. Squash tasks into the batch. Rebase the final PR onto `1.x`.
+  Hosted CI is optional for every merge into `1.x`, including batch PRs.
 - Run hosted checks and deployments only when requested. Before a release,
   run and approve the full CI workflow on the final `1.x` commit. Version
   and Release verify that exact commit before tagging or publishing.

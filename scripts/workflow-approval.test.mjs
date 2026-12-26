@@ -410,7 +410,7 @@ test("GitHub's rebase limit stops oversized PRs before the build", () => {
   }
 });
 
-test("repository settings and rules keep task and promotion merges distinct", () => {
+test("task and promotion merges keep distinct methods with optional CI", () => {
   const settings = yaml.load(
     readFileSync(new URL("../settings.yml", directory), "utf8"),
   );
@@ -460,29 +460,19 @@ test("repository settings and rules keep task and promotion merges distinct", ()
     assert.ok(rules.has("required_linear_history"));
     assert.deepEqual(rules.get("pull_request").allowed_merge_methods, [method]);
     assert.equal(rules.get("pull_request").required_approving_review_count, 0);
-    const checks = rules.get("required_status_checks");
+    assert.ok(!rules.has("required_status_checks"), name);
+    assert.ok(!rules.has("deletion"), name);
     if (method === "squash") {
       assert.deepEqual(policy.bypass_actors, []);
       assert.ok(rules.has("non_fast_forward"));
-      assert.ok(!rules.has("required_status_checks") && !rules.has("deletion"));
     } else {
       assert.deepEqual(policy.bypass_actors, [
         { actor_type: "User", actor_id: 34340317, bypass_mode: "always" },
       ]);
-      assert.ok(!rules.has("deletion") && !rules.has("non_fast_forward"));
-      assert.equal(checks.strict_required_status_checks_policy, true);
-      assert.deepEqual(
-        checks.required_status_checks,
-        [
-          ci.jobs["ci-required"].name,
-          "validate",
-          "dependency-review",
-          "Analyze (javascript-typescript)",
-          "gitleaks",
-        ].map((context) => ({
-          context,
-          integration_id: 15368,
-        })),
+      assert.ok(!rules.has("non_fast_forward"));
+      assert.equal(
+        rules.get("pull_request").required_review_thread_resolution,
+        true,
       );
     }
   }

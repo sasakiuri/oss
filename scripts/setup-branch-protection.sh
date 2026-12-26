@@ -137,9 +137,8 @@ upsert_ruleset "1.x-history" '{
   "bypass_actors": []
 }'
 
-# Only @sasakiuri may push directly or skip the PR checks.
-# GitHub Actions (15368) must report every required check.
-# Dependabot approvals use github-actions[bot], which is not a code owner.
+# Only @sasakiuri may push directly. Hosted CI is optional for all 1.x PRs.
+# Version and Release enforce full CI separately on the release commit.
 upsert_ruleset "1.x" '{
   "name": "1.x",
   "target": "branch",
@@ -163,19 +162,6 @@ upsert_ruleset "1.x" '{
         "require_extra_approval_for_unattributed_changes": false,
         "allowed_merge_methods": ["rebase"]
       }
-    },
-    {
-      "type": "required_status_checks",
-      "parameters": {
-        "strict_required_status_checks_policy": true,
-        "required_status_checks": [
-          { "context": "CI Required", "integration_id": 15368 },
-          { "context": "validate", "integration_id": 15368 },
-          { "context": "dependency-review", "integration_id": 15368 },
-          { "context": "Analyze (javascript-typescript)", "integration_id": 15368 },
-          { "context": "gitleaks", "integration_id": 15368 }
-        ]
-      }
     }
   ],
   "bypass_actors": [
@@ -187,7 +173,7 @@ delete_ruleset_if_exists "protect-1.x"
 
 # ===========================================================================
 # Integration branches are temporary. Permit normal cleanup after promotion.
-# Each task contributes one commit and only the final PR to 1.x needs CI.
+# Each task contributes one commit. The final PR to 1.x can request full CI.
 # ===========================================================================
 upsert_ruleset "integration-squash" '{
   "name": "integration-squash",

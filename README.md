@@ -85,11 +85,12 @@ before returning to Electron development or E2E tests. See
 
 ## Documentation
 
-GitHub Actions runs require owner approval before runners start. Pull request checks share one approval in `ci.yml`. Scheduled runs
+Hosted CI is optional for all merges into `1.x`. The `ci.yml` workflow waits
+for owner approval on each PR to `1.x`. You can merge without approving it. Scheduled runs
 are disabled. Start `periodic.yml` manually for periodic scans with one approval.
 For parallel work, use separate task branches and one integrator. The owner can
 push a locally verified batch directly to `1.x`. An optional integration branch
-allows squash merges without hosted CI and a full suite on the final PR.
+allows squash merges without hosted CI and an optional full suite on the final PR.
 Run **Mainline services** manually on `1.x` for published site and security checks.
 Run `npm run test:changed` locally and approve full CI on the release commit.
 News deployment and Knowledge verification are manual on `1.x`.

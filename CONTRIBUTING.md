@@ -154,7 +154,7 @@ an explicit nonzero `expect.assertions(n)` count, and Playwright tests that
 pass only after a retry. Fix asynchronous assertions and flaky behavior before
 merging; a successful retry is useful diagnostic evidence.
 
-PRs require at least 90% coverage of changed executable lines within each
+PR CI checks for at least 90% coverage of changed executable lines within each
 workspace's configured Vitest coverage scope. Generate `test:coverage` reports
 at the checked-out revision, then run `npm run coverage:diff -- --base origin/1.x`.
 The comparison uses committed changes from the merge base; uncommitted edits
@@ -187,12 +187,14 @@ For local k6 smoke or explicitly configured load tests, see
 Workflow runs require owner approval through the `ci-approval` environment before
 runners start. Pull request checks share one approval in `ci.yml`, including
 CodeQL, Gitleaks, dependency review, title validation, OSV, and test reports.
-Only PRs targeting `1.x` request CI. Closing a PR retires its CI through the
-same concurrency group without starting a runner. A newer push replaces older
-runs for the same PR. The owner approves the run for the latest
-revision in Actions. Approval allows the jobs to start. Check
-workflow changes, permissions and the candidate commit before approving.
-A manual `ci.yml` dispatch runs the release suite and cannot replace PR checks.
+Only PRs targeting `1.x` request CI. All such PRs can merge without CI, even
+when the run is waiting for approval or has failed. Review any failures before
+merging. Closing a PR retires its CI through the same concurrency group
+without starting a runner. A newer push replaces older runs for the same PR.
+To run the checks, the owner reviews workflow changes, permissions and the
+candidate commit, then approves the latest revision in Actions.
+A manual `ci.yml` dispatch runs the release suite. PR runs cannot satisfy
+the release requirement.
 Reusable workflows inherit caller approval; direct manual runs request their own.
 Scheduled Actions runs are disabled. To run CodeQL, the full OSV scan, Knowledge
 content links, Docs deep quality, Stale Issues, and Lock Threads together, run
@@ -280,10 +282,10 @@ Browser and Lighthouse jobs install the dependencies of the site under test.
 The archives preserve permissions and generated
 files while excluding Next.js caches and standalone copies because browser checks
 use `next start`. Coverage and core mutation checks run on Linux; other platforms
-run normal unit tests. Changed-code coverage remains required on pull requests.
+run normal unit tests. PR CI checks changed-code coverage when it runs.
 `CI Required` validates the shared shard matrix and requires both application
-gates to succeed. It remains the repository merge gate; Vercel production checks
-use each site's own gate.
+gates to succeed. This job determines the CI result. Merging into `1.x` does
+not depend on it. Vercel production checks use each site's own gate.
 
 Bundle size checks reuse the build job outputs. Test reports process existing
 CI artifacts in the final CI job, even after test failures, while keeping separate
@@ -322,7 +324,7 @@ Docs Docker image to a new Node major together with the root Node engine
 and build tools. Monthly updates still cover Node patches and minor versions.
 
 Before promotion, check that there are no outstanding task PRs against the
-batch. Freeze the batch and open one PR to `1.x` for full CI and rebase.
+batch. Freeze the batch and open one PR to `1.x` for rebase. Full CI is optional.
 Approved Mainline maintenance recreates a missing dependency branch from
 the latest `1.x`. It never resets an existing branch or moves updates into
 a batch with an open promotion. If the batch falls behind, follow the fresh
@@ -607,9 +609,10 @@ type(scope): message
 
 ## Branch Strategy
 
-Use `1.x` as the stable branch. Only the owner (`@sasakiuri`) can push directly
-or merge without waiting for PR checks. This exception also applies to agents
-using the owner's identity. Force pushes and deletion are blocked for everyone.
+Use `1.x` as the stable branch. Only the owner (`@sasakiuri`) and authorized
+agents using the owner's identity can push directly. Other contributors need
+a PR with resolved review threads. Hosted CI is optional for every merge
+into `1.x`. Force pushes and deletion are blocked for everyone.
 
 ### Owner workflow
 
@@ -644,11 +647,11 @@ using the owner's identity. Force pushes and deletion are blocked for everyone.
 Other contributors use PRs. The owner can also choose this path for hosted
 verification. Reserve integration branches for large, coupled changes and dependency batches.
 
-| PR target                    | Source                                   | Merge method | GitHub Actions CI                        |
-| ---------------------------- | ---------------------------------------- | ------------ | ---------------------------------------- |
-| `integration/<area>/<batch>` | One task branch                          | Squash       | None. Record local checks in the PR.     |
-| `1.x`                        | Integration branch                       | Rebase       | Full suite after owner approval          |
-| `1.x`                        | Independent change, hotfix or version PR | Rebase       | Affected workspaces after owner approval |
+| PR target                    | Source                                   | Merge method | GitHub Actions CI                    |
+| ---------------------------- | ---------------------------------------- | ------------ | ------------------------------------ |
+| `integration/<area>/<batch>` | One task branch                          | Squash       | None. Record local checks in the PR. |
+| `1.x`                        | Integration branch                       | Rebase       | Optional full suite                  |
+| `1.x`                        | Independent change, hotfix or version PR | Rebase       | Optional affected workspace checks   |
 
 Vercel Git deployments are limited to `1.x`, `canary`, `staging` and, for
 About and Knowledge, `integration/**`. Push task changes to a separate branch.
@@ -674,13 +677,14 @@ Review the combined site on the integration preview after the squash.
 4. Keep batches reviewable. Stop adding tasks before the GitHub limit of
    100 commits per rebase. Freeze the batch, inspect the combined diff and run
    `git rev-list --count origin/1.x..HEAD`. Open one PR into `1.x` with a list
-   of the task PRs. Approve the latest **CI** run through `ci-approval`.
+   of the task PRs. For optional full checks, approve the latest **CI** run
+   through `ci-approval`.
 5. If CI fails, fix the issue through another task PR and review the new run.
    If `1.x` advances, create a fresh batch from the new tip and replay the
    individual changes through task PRs. Never force push a shared branch.
    Allow only one batch at a time to enter final verification.
-6. Check that no task PRs still target the batch. When all required checks
-   pass, rebase and merge the candidate. GitHub automatically deletes merged
+6. Check that no task PRs still target the batch. Resolve review threads,
+   then rebase and merge the candidate. GitHub automatically deletes merged
    branches. Closing a batch without merging preserves the branch for review.
    Start the next batch from `1.x`. To undo a change, revert the
    corresponding rebased commit on a new branch and open a PR into `1.x`.
