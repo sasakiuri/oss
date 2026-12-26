@@ -35,6 +35,25 @@ const typescriptEstreeRequire = createRequire(
   ),
 );
 
+test("Vitest's DOM keeps the unit in the accessible name of a parsed number field", () => {
+  const { JSDOM } = createRequire(laneRequire.resolve("vitest"))("jsdom");
+  const { getByRole } = createRequire(
+    laneRequire.resolve("@testing-library/react"),
+  )("@testing-library/dom");
+  const dom = new JSDOM(
+    '<label for="speed">Speed<span> (m/s)</span></label><input id="speed" type="number" value="25">',
+  );
+  try {
+    const { body } = dom.window.document;
+    assert.equal(
+      getByRole(body, "spinbutton", { name: "Speed (m/s)" }).valueAsNumber,
+      25,
+    );
+  } finally {
+    dom.window.close();
+  }
+});
+
 function makeDirectoryTree(root, depth) {
   if (depth === 0) return;
   for (const name of ["d0", "d1", "d2", "d3"]) {
