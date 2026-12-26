@@ -163,28 +163,32 @@ describe('receipt desk roster filings', () => {
     evidenceEntryId: null,
   });
 
-  it('reviews a roster case only for a request of the connected meet', async () => {
-    const desk = await setup();
-    await desk.account('Desk official', ['OFFICIATE']);
-    await desk.signIn('Desk official');
-    const reviewRosterCase = vi.fn(async () => ({}));
-    mocks.openReceiptDesk.mockResolvedValue({ reviewRosterCase });
-    rosterRequests.meetOf.mockReturnValue('00000000-0000-4000-8000-0000000000ff');
-    const call = () => desk.call(receiptDeskContract.channels.reviewRosterCase, request(desk.actorId()));
-    await expect(call()).resolves.toMatchObject({
-      success: false,
-      error: { message: 'The local roster request belongs to a different meet.' },
-    });
-    expect(rosterRequests.meetOf).toHaveBeenCalledWith(ids.eventId);
-    expect(reviewRosterCase).not.toHaveBeenCalled();
-    rosterRequests.meetOf.mockReturnValue(ids.meetId);
-    await call();
-    expect(reviewRosterCase).toHaveBeenCalledWith({
-      localCaseId: ids.localCaseId,
-      centralCaseId: ids.centralCaseId,
-      evidenceEntryId: null,
-      digest,
-      eventId: ids.eventId,
-    });
-  });
+  it.each([receiptDeskContract.channels.reviewRosterCase, receiptDeskContract.channels.fileApprovedRoster])(
+    'only sends a roster from the connected meet to %s',
+    async (channel) => {
+      const desk = await setup();
+      await desk.account('Desk official', ['OFFICIATE']);
+      await desk.signIn('Desk official');
+      const reviewRosterCase = vi.fn(async () => ({}));
+      mocks.openReceiptDesk.mockResolvedValue({ reviewRosterCase });
+      rosterRequests.meetOf.mockReturnValue('00000000-0000-4000-8000-0000000000ff');
+      const call = () => desk.call(channel, request(desk.actorId()));
+      await expect(call()).resolves.toMatchObject({
+        success: false,
+        error: { message: 'The local roster request belongs to a different meet.' },
+      });
+      expect(rosterRequests.meetOf).toHaveBeenCalledWith(ids.eventId);
+      expect(reviewRosterCase).not.toHaveBeenCalled();
+      expect(rosterRequests.fileRuling).not.toHaveBeenCalled();
+      rosterRequests.meetOf.mockReturnValue(ids.meetId);
+      await call();
+      expect(reviewRosterCase).toHaveBeenCalledWith({
+        localCaseId: ids.localCaseId,
+        centralCaseId: ids.centralCaseId,
+        evidenceEntryId: null,
+        digest,
+        eventId: ids.eventId,
+      });
+    },
+  );
 });
