@@ -148,6 +148,25 @@ test("normalized events preserve called-only and dispatch restrictions", () => {
 for (const workflow of workflows) {
   test(`${workflow.file} has no schedule and gates every direct entry point`, () => {
     assertAllowedEvents(workflow);
+    // A close event only cancels its own PR concurrency group. No code runs.
+    if (workflow.file === "pr-closed.yml") {
+      assert.deepEqual(workflow.on, {
+        pull_request: { types: ["closed"], branches: ["1.x"] },
+      });
+      assert.deepEqual(workflow.permissions, {});
+      assert.deepEqual(workflow.concurrency, {
+        group: "ci-refs/pull/${{ github.event.number }}/merge",
+        "cancel-in-progress": true,
+      });
+      assert.deepEqual(workflow.jobs, {
+        cancel: {
+          if: "github.event.action != 'closed'",
+          "runs-on": "ubuntu-latest",
+          steps: [{ run: "true" }],
+        },
+      });
+      return;
+    }
     // This also covers local and external reusable workflow calls.
     for (const [id, job] of Object.entries(workflow.jobs)) {
       const key = `${workflow.file}/${id}`;
@@ -303,7 +322,8 @@ test("only PRs into 1.x request CI and mainline pushes do not replay the PR suit
   ]);
   for (const workflow of workflows) {
     const events = workflowEvents(workflow);
-    if (events.includes("pull_request")) assert.equal(workflow, ci);
+    if (events.includes("pull_request") && workflow.file !== "pr-closed.yml")
+      assert.equal(workflow, ci);
     if (events.includes("push"))
       assert.ok(
         eventConfig(workflow, "push").tags ||
@@ -322,10 +342,12 @@ test("only PRs into 1.x request CI and mainline pushes do not replay the PR suit
     "analyze",
     "approval",
     "changes",
+    "dependencies",
     "gitleaks",
     "knowledge",
     "knowledge-required",
     "osv-scan-push",
+    "retire",
     "sync-labels",
   ]);
   for (const site of ["knowledge", "about"]) {
@@ -338,7 +360,11 @@ test("only PRs into 1.x request CI and mainline pushes do not replay the PR suit
   for (const key of ["syncLabels", "about", "knowledge"]) {
     assert.equal(
       mainline.jobs.changes.outputs[key],
-      ci.jobs.changes.outputs[key],
+      key === "syncLabels"
+        ? ci.jobs.changes.outputs[key]
+        : "${{ steps.reuse.outputs.verified == 'true' && 'false' || steps.plan.outputs." +
+            key +
+            " }}",
     );
   }
   assert.equal(
