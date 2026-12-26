@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -220,25 +221,43 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true });
 });
 
-describe('main.ts auto-connect regression', () => {
-  it.each([
-    { manufacturer: 'KOHTO', deviceId: 'BPT216', baudRate: 115200 },
-    { manufacturer: 'DISAG', deviceId: 'DISAG_KT_RDT_ZIE_1_RIFLE', baudRate: 9600 },
-  ])('waits for READY before auto-connecting $deviceId', async ({ manufacturer, deviceId, baudRate }) => {
+describe.each([
+  { manufacturer: 'KOHTO', deviceId: 'BPT216', baudRate: 115200 },
+  { manufacturer: 'DISAG', deviceId: 'DISAG_KT_RDT_ZIE_1_RIFLE', baudRate: 9600 },
+])('main.ts auto-connect for $deviceId', ({ manufacturer, deviceId, baudRate }) => {
+  beforeEach(async () => {
     setupMainHarness({
       ports: [{ path: 'COM9', serialNumber: 'KNOWN' }],
       savedConnection: { portName: 'COM9', manufacturer, deviceId, serialNumber: 'KNOWN' },
       deferStartup: true,
     });
     await startMain();
-    await finishRendererLoad();
+    expect(releaseStartup).toBeTypeOf('function');
+  });
 
+  afterEach(() => {
+    for (const close of electron.closedHandlers) close();
+    for (const quit of electron.willQuitHandlers) quit();
+  });
+
+  it('waits for READY when the renderer loads first', async () => {
+    await finishRendererLoad();
+    await setImmediate();
     expect(commandExecute).not.toHaveBeenCalled();
 
     releaseStartup?.();
-    await flushMicrotasks();
-
     await expectAutoConnect({ portName: 'COM9', manufacturer, deviceId, baudRate });
+    expect(commandExecute).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the renderer when startup reaches READY first', async () => {
+    releaseStartup?.();
+    await setImmediate();
+    expect(commandExecute).not.toHaveBeenCalled();
+
+    await finishRendererLoad();
+    await expectAutoConnect({ portName: 'COM9', manufacturer, deviceId, baudRate });
+    expect(commandExecute).toHaveBeenCalledOnce();
   });
 });
 
