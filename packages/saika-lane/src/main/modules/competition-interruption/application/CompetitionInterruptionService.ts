@@ -32,9 +32,16 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     private readonly eventBus: IEventBus,
     private readonly sessionRepository: ISessionRepository,
   ) {
-    const clearCompletedInterruption = (event: { aggregateId: string }): void => {
+    const clearCompletedInterruption = (event: {
+      aggregateId: string;
+      type: 'TimerExpired' | 'SeriesCompleted';
+    }): void => {
       const current = this.repository.findByCompetitionId(event.aggregateId);
-      if (current?.status === 'SIGHTING' || current?.status === 'RUNNING_MATCH') {
+      if (
+        current?.status === 'SIGHTING' ||
+        current?.status === 'RUNNING_MATCH' ||
+        (event.type === 'TimerExpired' && current?.status === 'RESUME_PENDING')
+      ) {
         this.repository.delete(event.aggregateId);
       }
     };
