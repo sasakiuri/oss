@@ -104,6 +104,46 @@ describe('useAppUpdate', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it.each(['check', 'install'] as const)('isolates an old %s from the next subscription', async (action) => {
+    const previous = deferred<AppUpdateStateDto>();
+    const current = deferred<AppUpdateStateDto>();
+    const first = source({
+      check: () => previous.promise,
+      install: async () => {
+        await previous.promise;
+      },
+    });
+    const next = source({ check: () => current.promise });
+    const { result, rerender } = renderHook((updates: AppUpdateSource) => useAppUpdate(updates), {
+      initialProps: first.updates,
+    });
+    await waitFor(() => expect(result.current.state).toEqual(state()));
+    let oldAction!: Promise<void>;
+    act(() => {
+      oldAction = result.current[action]();
+    });
+    expect(result.current.busy).toBe(true);
+
+    rerender(next.updates);
+    expect.soft(result.current.busy).toBe(false);
+    let newAction!: Promise<void>;
+    act(() => {
+      newAction = result.current.check();
+    });
+    await act(async () => {
+      previous.reject(new Error('previous source'));
+      await oldAction;
+    });
+    expect.soft(result.current.error).toBeNull();
+    expect.soft(result.current.busy).toBe(true);
+    await act(async () => {
+      current.resolve(state({ status: 'no-update' }));
+      await newAction;
+    });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.state?.status).toBe('no-update');
+  });
+
   it('drops a read failure older than a state notification', async () => {
     const read = deferred<AppUpdateStateDto>();
     const { updates, send } = source({ getState: () => read.promise });
