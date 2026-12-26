@@ -788,6 +788,7 @@ describe('mqtt.module', () => {
 
       // The saved Lane ID takes precedence over the incoming one; only the alias changes.
       expect(store.getMqttSettings()).toMatchObject({ laneId: LANE_ID, laneAlias: 'Renamed' });
+      await expect(handlers.getMqttSettings()).resolves.toEqual(store.getMqttSettings());
       const published = () =>
         mockMqttClient.publishAsync.mock.calls.map(([topic, payload]) => {
           const { laneId, laneAlias, status } = JSON.parse(payload as string) as Record<string, unknown>;
@@ -1200,6 +1201,7 @@ describe('mqtt.module', () => {
       const handlers = await connectSignals();
       const none = { ...CLEARED_VIEW, signalId: null, issue: null, context: null, signalledAt: null };
       await expect(handlers.getEstComplaintSignal()).resolves.toEqual(none);
+      await expect(handlers.getEstComplaintContext()).resolves.toEqual(capturedContext);
 
       const declared = await handlers.declareEstComplaint({ issue: 'SHOT_VALUE', message: 'Value looks wrong' });
       expect(declared).toEqual({
