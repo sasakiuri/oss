@@ -1,5 +1,5 @@
 import type { IParticipantRepository } from '@/main/modules/championship';
-import type { IResultVerificationSource } from '@/main/modules/result-verification';
+import { rankedVerificationResults, type IResultVerificationSource } from '@/main/modules/result-verification';
 
 import type { IEstBackupSubjectSource } from '../application/IEstBackupSubjectSource';
 
@@ -20,10 +20,7 @@ export class FinalEstBackupSubjectSource implements IEstBackupSubjectSource {
     const mixed = input.resultKind === 'MIXED_TEAM';
     if ((input.keyType === 'TEAM_ID') !== mixed) throw new Error('Select a comparison key for the Final result kind');
     const participants = new Map(this.participants.findByEventId(input.eventId).map((p) => [p.id.value, p]));
-    const results = snapshot.results
-      .filter((result) => result.rank > 0 && result.classificationCode === null)
-      .sort((a, b) => a.rank - b.rank)
-      .slice(0, snapshot.configuredIndividualChecks);
+    const results = rankedVerificationResults(snapshot.results, snapshot.configuredIndividualChecks);
     if (!results.length) throw new Error('No ranked Final results are available for comparison');
     return results.map((result) => {
       if ((result.subjectKind === 'MIXED_TEAM') !== mixed) throw new Error('The Final result kind does not match');

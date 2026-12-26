@@ -716,6 +716,7 @@ describe('EST backup verification', () => {
         ],
       },
       { get: vi.fn() },
+      () => 10,
     );
 
     const run = await service.verify({
