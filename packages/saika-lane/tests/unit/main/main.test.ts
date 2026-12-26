@@ -354,6 +354,24 @@ describe('main.ts updater close confirmation handling', () => {
 });
 
 describe('main.ts window close', () => {
+  it('quits all windows including print previews only after confirmation', async () => {
+    setupMainHarness({ savedConnection: null });
+    await startMain();
+    const { app } = await import('electron');
+    const event = { preventDefault: vi.fn() };
+    electron.closeHandler?.(event);
+    await Promise.resolve();
+    expect(app.quit).not.toHaveBeenCalled();
+    electron.showMessageBox.mockResolvedValueOnce({ response: 0 });
+    electron.closeHandler?.(event);
+    await Promise.resolve();
+    expect(app.quit).toHaveBeenCalledOnce();
+    const quitting = { preventDefault: vi.fn() };
+    electron.closeHandler?.(quitting);
+    expect(quitting.preventDefault).not.toHaveBeenCalled();
+    expect(electron.showMessageBox).toHaveBeenCalledTimes(2);
+  });
+
   it('releases the modules first when the main window closes', async () => {
     setupMainHarness({ savedConnection: null });
     await startMain();
