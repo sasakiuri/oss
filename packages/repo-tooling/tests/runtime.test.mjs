@@ -14,7 +14,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { resolveConsumerPackage, upstreamRoot } from "../runtime.mjs";
+import {
+  resolveConsumerPackage,
+  toolEnvironment,
+  upstreamRoot,
+} from "../runtime.mjs";
 
 function writePackage(directory, manifest) {
   mkdirSync(directory, { recursive: true });
@@ -82,4 +86,16 @@ test("depcruise runs the installed dependency-cruiser", () => {
       ),
     ).version,
   );
+});
+
+test("tools run with Next.js and Turborepo telemetry off unless the caller sets it", () => {
+  const off = toolEnvironment(upstreamRoot, { PATH: "/bin" });
+  assert.equal(off.NEXT_TELEMETRY_DISABLED, "1");
+  assert.equal(off.TURBO_TELEMETRY_DISABLED, "1");
+  assert.ok(off.PATH.endsWith("/bin"));
+  const chosen = toolEnvironment(upstreamRoot, {
+    PATH: "/bin",
+    NEXT_TELEMETRY_DISABLED: "0",
+  });
+  assert.equal(chosen.NEXT_TELEMETRY_DISABLED, "0");
 });
