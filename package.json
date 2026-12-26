@@ -117,7 +117,7 @@
   "packageManager": "npm@11.21.2",
   "overrides": {
     "braces": "npm:@dieub/braces-depth-guard@3.0.3-pn.3",
-    "tar": ">=7.5.22",
+    "tar": "^8.0.2",
     "tmp": "^0.2.5",
     "qs": "^6.16.1",
     "fast-uri": "^3.1.9",
@@ -152,6 +152,12 @@
     "serve": {
       "compression": "^1.8.2"
     },
-    "storybook": "10.6.3"
+    "storybook": "10.6.3",
+    "htmlparser2@<11": {
+      "domutils": "^4.1.0"
+    },
+    "jsdom@25.0.1": {
+      "parse5": "^8.1.1"
+    }
   }
 }
