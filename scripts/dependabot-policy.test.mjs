@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import yaml from "js-yaml";
-import { routeUpdates, retireChecks } from "./maintain-integration.mjs";
+import {
+  routeUpdates,
+  retireChecks,
+  refreshConflicts,
+} from "./maintain-integration.mjs";
 
 const config = (file) =>
   yaml.load(
@@ -37,6 +41,12 @@ test("one root lockfile, all ecosystems use the dependency batch, no direct auto
   assert.equal(updates.length, 5);
   for (const item of updates) {
     assert.equal(item["target-branch"], batch);
+    assert.deepEqual(item.schedule, {
+      interval: "monthly",
+      time: "02:00",
+      timezone: "Asia/Tokyo",
+    });
+    assert.equal(item["rebase-strategy"], "auto");
     assert.equal(item.cooldown["default-days"], 7);
   }
   const npm = updates.filter((u) => u["package-ecosystem"] === "npm");
@@ -176,4 +186,82 @@ test("cancel only stale, closed or rerouted waits, including detached PR links",
     assert.deepEqual(await sweep([closed], run, { ...run, ...change }), []);
   }
   assert.deepEqual(await sweep([closed], run, { ...run, run_attempt: 2 }), []);
+});
+
+test("recreate only unresolved conflicts on a verified bot-only batch head", async () => {
+  const dirty = {
+    ...pull,
+    base: { ...pull.base, ref: batch, sha: tip },
+    mergeable: false,
+    mergeable_state: "dirty",
+    commits: 1,
+  };
+  const commit = {
+    sha: pull.head.sha,
+    author: pull.user,
+    commit: {
+      verification: { verified: true },
+      committer: { date: "2026-12-24T00:00:00Z" },
+    },
+  };
+  async function attempt({
+    candidate = dirty,
+    final = candidate,
+    commits = [commit],
+    comments = [],
+    promote = false,
+  } = {}) {
+    let calls = 0,
+      reads = 0;
+    const writes = [];
+    await refreshConflicts(tip, async (path, method, body) => {
+      if (method) return writes.push([path, method, body]);
+      if (path === "git/ref/heads/1.x") return { object: { sha: tip } };
+      if (path.startsWith("pulls?state=open&base=1.x"))
+        return promote && ++calls > 1
+          ? [{ ...pull, head: { ...pull.head, ref: batch } }]
+          : [];
+      if (path.startsWith("pulls?state=open&base=integration%2Fdeps%2Fqueue"))
+        return [candidate];
+      if (path === "pulls/12") return ++reads === 1 ? candidate : final;
+      if (path === "pulls/12/commits?per_page=2") return commits;
+      if (path.startsWith("issues/12/comments?")) return comments;
+      assert.fail(path);
+    });
+    return writes;
+  }
+  assert.deepEqual(await attempt(), [
+    ["issues/12/comments", "POST", { body: "@dependabot recreate" }],
+  ]);
+  for (const patch of [
+    { user: { ...pull.user, id: 1 } },
+    { commits: 2 },
+    { draft: true },
+    { base: pull.base },
+    { state: "closed" },
+    { mergeable: null },
+    { mergeable_state: "unstable" },
+    { head: { ...pull.head, repo: { full_name: "other/repo" } } },
+    { body: "Dependabot is rebasing this PR" },
+  ])
+    assert.deepEqual(await attempt({ candidate: { ...dirty, ...patch } }), []);
+  for (const options of [
+    { promote: true },
+    { commits: [] },
+    { commits: [commit, commit] },
+    { commits: [{ ...commit, author: { login: "owner", id: 1 } }] },
+    { commits: [{ ...commit, commit: { verification: { verified: false } } }] },
+    { final: { ...dirty, head: { ...dirty.head, sha: tip } } },
+    { final: { ...dirty, base: { ...dirty.base, sha: "c".repeat(40) } } },
+    {
+      comments: [
+        {
+          body: "@dependabot recreate",
+          user: { login: "sasakiuri" },
+          created_at: "2026-12-25T00:00:00Z",
+        },
+      ],
+    },
+  ])
+    assert.deepEqual(await attempt(options), []);
 });

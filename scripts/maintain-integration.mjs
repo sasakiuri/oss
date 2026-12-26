@@ -5,15 +5,16 @@ const batch = "integration/deps/queue";
 const branch = "1.x";
 const isLocal = (pr) =>
   pr.head.repo?.full_name === repo && pr.base.repo?.full_name === repo;
-const isCandidate = (pr) =>
+const eligible = (pr, target) =>
   isLocal(pr) &&
   pr.state === "open" &&
-  pr.base.ref === branch &&
+  pr.base.ref === target &&
   pr.user.login === "dependabot[bot]" &&
   pr.user.id === 49699333 &&
   pr.head.ref.startsWith("dependabot/") &&
   !pr.auto_merge &&
   !pr.draft;
+const isCandidate = (pr) => eligible(pr, branch);
 
 async function api(path, method = "GET", body) {
   const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
@@ -58,6 +59,74 @@ export async function routeUpdates(tip, get = api) {
     if (!isCandidate(fresh) || fresh.head.sha !== pr.head.sha) continue;
     await get(`pulls/${pr.number}`, "PATCH", { base: batch });
     console.log(`Moved dependency PR #${pr.number} to ${batch}`);
+  }
+}
+
+// A recreation discards edits. Only request it for one verified, bot-only
+// commit on the dependency batch. Never check out or execute PR contents.
+const conflicted = (pr, sha) =>
+  eligible(pr, batch) &&
+  pr.head.sha === sha &&
+  pr.mergeable === false &&
+  pr.mergeable_state === "dirty" &&
+  pr.commits === 1 &&
+  !/Dependabot is (rebasing|recreating)/i.test(pr.body ?? "");
+
+export async function refreshConflicts(tip, get = api) {
+  const current = await get("git/ref/heads/1.x");
+  if (current.object.sha !== tip || !/^[0-9a-f]{40}$/.test(tip))
+    throw new Error("Stale 1.x revision");
+  const promoting = async () =>
+    (await pages(get, "pulls?state=open&base=1.x")).some(
+      (pr) => isLocal(pr) && pr.head.ref === batch,
+    );
+  if (await promoting()) return;
+  const candidates = await pages(
+    get,
+    "pulls?state=open&base=" + encodeURIComponent(batch),
+  );
+  for (const pr of candidates) {
+    if (!eligible(pr, batch) || !Number.isSafeInteger(pr.number)) continue;
+    const { sha } = pr.head;
+    if (!/^[0-9a-f]{40}$/.test(sha)) continue;
+    const path = "pulls/" + pr.number;
+    const fresh = await get(path);
+    if (!conflicted(fresh, sha)) continue;
+    const commits = await get(path + "/commits?per_page=2");
+    const [commit] = commits;
+    if (
+      commits.length !== 1 ||
+      commit.sha !== sha ||
+      commit.author?.id !== 49699333 ||
+      commit.author.login !== "dependabot[bot]" ||
+      commit.commit?.verification?.verified !== true
+    )
+      continue;
+    const comments = "issues/" + pr.number + "/comments";
+    const history = await pages(get, comments + "?sort=created");
+    const timestamp = Date.parse(commit.commit.committer?.date);
+    if (
+      !Number.isFinite(timestamp) ||
+      history.some(
+        (c) =>
+          /^@dependabot\s+(recreate|rebase|ignore|stop)\b/im.test(
+            c.body ?? "",
+          ) &&
+          Date.parse(c.created_at) >= timestamp &&
+          ["sasakiuri", "github-actions[bot]"].includes(c.user?.login),
+      )
+    )
+      continue;
+    if (await promoting()) return;
+    const final = await get(path);
+    if (
+      !conflicted(final, sha) ||
+      final.base.sha !== fresh.base.sha ||
+      final.head.ref !== fresh.head.ref
+    )
+      continue;
+    await get(comments, "POST", { body: "@dependabot recreate" });
+    console.log("Requested recreation of dependency PR #" + pr.number);
   }
 }
 
@@ -123,7 +192,9 @@ if (import.meta.main) {
     process.env.GITHUB_REF !== "refs/heads/1.x"
   )
     throw new Error("Expected the default branch");
-  if (process.argv[2] === "route") await routeUpdates(process.env.GITHUB_SHA);
-  else if (process.argv[2] === "retire") await retireChecks();
+  if (process.argv[2] === "route") {
+    await routeUpdates(process.env.GITHUB_SHA);
+    await refreshConflicts(process.env.GITHUB_SHA);
+  } else if (process.argv[2] === "retire") await retireChecks();
   else throw new Error("Expected route or retire");
 }

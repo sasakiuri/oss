@@ -294,11 +294,18 @@ Docs runs a local production-server k6 smoke test in its dedicated workflow.
 
 ### Dependency batches
 
-All five Dependabot ecosystems send weekly version PRs to
+All five Dependabot entries check for version updates on the first day of
+each month at 02:00 in Asia/Tokyo. They send their PRs to
 `integration/deps/queue`. The shared npm lockfile has one update policy.
 Review and squash individual updates there. Keep major upgrades separate when
 they require migration. GitHub initially targets `1.x` for security fixes.
 Each approved Mainline run moves eligible open Dependabot PRs into the batch.
+After routing, the same approved maintenance step requests recreation of
+conflicting Dependabot PRs only when their sole signed commit is from
+Dependabot and the batch is not being promoted. It skips active rebases,
+repeated requests on the same commit and any changes to the proposed head.
+It does not start CI. If a group no longer exists, close its obsolete PR
+and let the next monthly check use the current groups.
 A maintainer can change the base earlier for an urgent fix. Check the diff and
 lockfile again after changing the base. No dependency PR is automatically merged.
 
@@ -595,7 +602,14 @@ using the owner's identity. Force pushes and deletion are blocked for everyone.
 ### Owner workflow
 
 1. Give each agent a task branch and worktree based on the latest `1.x`.
-   Use a single writer for shared files such as the root lockfile.
+   Reserve files or directories with `npm run work:claim -- packages/nilay-news`
+   before editing. Use `npm run work:claim -- --list` to inspect assignments.
+   The command rejects overlapping paths across worktrees of one clone.
+   Repeat with the full new list to change scope. Release it with
+   `npm run work:claim -- --release` when finished. Claims are local,
+   advisory and discarded for removed worktrees. Across separate clones,
+   list each agent's allowed paths in the task. Assign the lockfile, shared
+   contracts and workflow edits to a single integrator.
 2. One integrator fetches `origin/1.x`, combines the reviewed commits locally
    and runs `npm run test:changed` on the combined tree. Use
    `npm run test:changed -- --dry-run` to inspect the selection or add

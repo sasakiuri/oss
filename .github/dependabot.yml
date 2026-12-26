@@ -6,9 +6,9 @@ updates:
   - target-branch: integration/deps/queue
     package-ecosystem: npm
     directory: /
+    rebase-strategy: auto
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "02:00"
       timezone: Asia/Tokyo
     open-pull-requests-limit: 10
@@ -38,9 +38,9 @@ updates:
   - target-branch: integration/deps/queue
     package-ecosystem: github-actions
     directory: /
+    rebase-strategy: auto
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "02:00"
       timezone: Asia/Tokyo
     open-pull-requests-limit: 10
@@ -59,9 +59,9 @@ updates:
   - target-branch: integration/deps/queue
     package-ecosystem: docker-compose
     directory: /
+    rebase-strategy: auto
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "02:00"
       timezone: Asia/Tokyo
     cooldown:
@@ -72,9 +72,9 @@ updates:
       - /docker/docs
       - /docker/pdf
       - /.devcontainer
+    rebase-strategy: auto
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "02:00"
       timezone: Asia/Tokyo
     cooldown:
@@ -82,9 +82,9 @@ updates:
   - target-branch: integration/deps/queue
     package-ecosystem: pip
     directory: /docker/pdf
+    rebase-strategy: auto
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "02:00"
       timezone: Asia/Tokyo
     open-pull-requests-limit: 10
@@ -94,3 +94,9 @@ updates:
       prefix: "chore(root):"
     cooldown:
       default-days: 7
+    groups:
+      pdf-compatible:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch

@@ -3,6 +3,12 @@
 - Read the relevant workspace instructions and CONTRIBUTING.md. Use a separate
   local task branch and worktree per task, based on the latest `origin/1.x`.
   Agree on one writer for shared files, especially the root lockfile.
+- Before editing, reserve the files or directories you own with
+  `npm run work:claim -- packages/nilay-news` (replace the example path).
+  Use the smallest scope you need. A new claim replaces your previous list.
+  Pass `-- --list` to see local work and `-- --release` when finished.
+  Separate clones do not share claims. Assign each remote agent a distinct
+  path list in its task and give shared files to the integrator.
 - With authorization to publish as @sasakiuri, use a direct, fast-forward
   push to `1.x` by default. Do not open a PR or start hosted CI per task.
   Other contributors use the PR workflow. Never force-push or delete `1.x`.
