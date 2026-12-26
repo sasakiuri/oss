@@ -812,10 +812,18 @@ test("browser shard jobs remain separate", () => {
     ),
     platformRunners,
   );
-  assert.equal(jobs.length, 4);
-  for (const job of jobs) {
-    assert.equal(job.suites.length, 1);
-    assert.equal(job.os, "ubuntu-latest");
-    assert.equal(job.suites[0].shards, 2);
+  assert.equal(jobs.length, 6);
+  for (const [site, count] of [
+    ["nilay-about", 4],
+    ["nilay-knowledge", 2],
+  ]) {
+    const shards = jobs.filter((job) => job.suites[0].package === name(site));
+    assert.equal(shards.length, count);
+    for (const [index, job] of shards.entries()) {
+      assert.equal(job.suites.length, 1);
+      assert.equal(job.os, "ubuntu-latest");
+      assert.equal(job.suites[0].shard, index + 1);
+      assert.equal(job.suites[0].shards, count);
+    }
   }
 });

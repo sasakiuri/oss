@@ -503,7 +503,19 @@ test("site workflows and production gates do not wait for shared application job
     assert.ok(gate.includes(`node scripts/check-required-ci.mjs ${site}`));
     assert.ok(gate.includes("if: ${{ always() }}"));
   }
-  assert.match(shared, /shard: \[1, 2\]/);
+  assert.ok(
+    shared.includes(
+      "shard: ${{ fromJSON(inputs.application == 'nilay-about' && '[1,2,3,4]' || '[1,2]') }}",
+    ),
+  );
+  assert.ok(
+    shared.includes("E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}"),
+  );
+  assert.ok(
+    shared.includes(
+      "name: playwright-${{ inputs.application }}-${{ matrix.shard }}",
+    ),
+  );
   assert.match(shared, /test:e2e --shard "\$E2E_SHARD"/);
   assert.doesNotMatch(shared, /windows-latest|macos-latest/);
 });

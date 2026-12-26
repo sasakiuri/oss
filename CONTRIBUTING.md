@@ -205,8 +205,9 @@ shared or conservative selection.
 
 Shared unit tests start after change detection and run against source. Shared
 build jobs run alongside them and pass their platform's outputs to desktop E2E
-jobs. Knowledge and About each build once. Quality checks, the two browser
-shards and, for Knowledge, Lighthouse consume the same artifact in parallel.
+jobs. Knowledge and About each build once. About runs four browser shards
+and Knowledge runs two. The shards, quality checks and Knowledge Lighthouse
+consume the same build artifact in parallel.
 Browser and Lighthouse jobs install the dependencies of the site under test.
 The archives preserve permissions and generated
 files while excluding Next.js caches and standalone copies because browser checks
@@ -344,10 +345,18 @@ short-lived integration branch. No permanent development branch is needed.
 | `1.x`                        | Integration branch                       | Rebase       | Full suite after owner approval          |
 | `1.x`                        | Independent change, hotfix or version PR | Rebase       | Affected workspaces after owner approval |
 
+Vercel Git deployments are limited to `1.x`, `canary`, `staging` and, for
+About and Knowledge, `integration/**`. Push task changes to a separate branch.
+Review the combined site on the integration preview after the squash.
+
 ### Working in parallel
 
-1. One integrator creates a fresh branch such as `integration/saika/next` from
-   the latest `1.x`. Agree on the issues, package owners and dependency order.
+1. One integrator runs **Actions → Start integration** on `1.x` with a new
+   name such as `saika/next`. Approve the request to create
+   `integration/saika/next` from the latest `1.x`. Agents with authenticated
+   GitHub CLI access can run `node scripts/start-integration.mjs saika/next`
+   locally. Both paths refuse to overwrite an existing branch.
+   Agree on the issues, package owners and dependency order.
    Assign a single writer for each shared contract, migration sequence, root
    lockfile and workflow. Land prerequisite changes first.
 2. Each author or agent starts from that integration branch in a separate worktree.
@@ -365,8 +374,10 @@ short-lived integration branch. No permanent development branch is needed.
    If `1.x` advances, create a fresh batch from the new tip and replay the
    individual changes through task PRs. Never force push a shared branch.
    Allow only one batch at a time to enter final verification.
-6. After all required checks pass, rebase and merge the candidate. Retire its
-   branch and start the next batch from `1.x`. To undo a change, revert the
+6. Check that no task PRs still target the batch. When all required checks
+   pass, rebase and merge the candidate. GitHub automatically deletes merged
+   branches. Closing a batch without merging preserves the branch for review.
+   Start the next batch from `1.x`. To undo a change, revert the
    corresponding rebased commit on a new branch and open a PR into `1.x`.
 
 The repository enables squash and rebase. The target rulesets enforce one
