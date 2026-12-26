@@ -1,14 +1,17 @@
 import { relayQueries } from './relayQueries';
 // SPDX-License-Identifier: Apache-2.0
 import { filingFor } from '../../../../../helpers/eventDefinitions';
+import { LaneScorePayloadSchema } from '@sasakiuri/saika-protocol/LaneScore';
+import { ISSF_2026_P25_FINAL, ISSF_2026_RFPM_FINAL } from '@sasakiuri/saika-rules';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PublishMqttResultsHandler } from '@/main/modules/results/application/commands/PublishMqttResultsHandler';
+import { matchesResultProjection } from '@/main/modules/results/application/commands/laneScoreSnapshot';
 import type { PublishMqttResultLane } from '@/main/modules/results/application/commands/PublishMqttResults';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { GetFiringPointAssignmentsByRelayToken, type IEventDefinitionReader } from '@/main/modules/championship';
-import { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
@@ -527,6 +530,47 @@ describe('PublishMqttResultsHandler', () => {
     });
 
     expect(response).toMatchObject({ savedCount: 0, errors: [expect.stringContaining('has no Lane result data')] });
+    expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
+  });
+
+  it('rejects projected hit counts when the event requires ordinary decimal scores', async () => {
+    const lane = createLaneResultData();
+    lane.score = LaneScorePayloadSchema.parse({
+      ...lane.score!,
+      resultProjection: ISSF_2026_P25_FINAL.capabilities.resultProjection!,
+      totalScoreX10: 10,
+      sourceTotalScoreX10: 205,
+      stages: [
+        {
+          stageIndex: 1,
+          stageName: 'Match',
+          stageTotalX10: 10,
+          sourceStageTotalX10: 205,
+          series: [
+            {
+              seriesIndex: 0,
+              shots: [10, 0],
+              seriesTotalX10: 10,
+              sourceShotsX10: [105, 100],
+              sourceSeriesTotalX10: 205,
+              isComplete: false,
+            },
+          ],
+        },
+      ],
+    });
+    const definition = competitionTypeFromRulePack(ISSF_2026_P25_FINAL);
+    expect(matchesResultProjection(definition, lane.score)).toBe(true);
+    expect(matchesResultProjection(definition, createLaneResultData().score!)).toBe(false);
+    expect(matchesResultProjection(competitionTypeFromRulePack(ISSF_2026_RFPM_FINAL), lane.score)).toBe(false);
+    const response = await handler.execute({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      eventId: EVENT_ID,
+      relayNumber: 2,
+      lanes: [lane],
+    });
+    expect(response).toMatchObject({ savedCount: 0, errors: [expect.stringContaining('result projection')] });
     expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
   });
 

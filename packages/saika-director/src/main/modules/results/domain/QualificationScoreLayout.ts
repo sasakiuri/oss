@@ -24,7 +24,7 @@ export function declaredQualificationSeries(
 export function layoutQualificationScoreSeries(
   definition: CompetitionTypeDefinition,
   observed: readonly ObservedQualificationSeries[],
-): ObservedQualificationSeries[] {
+): (ObservedQualificationSeries & { readonly recordedShotCount: number })[] {
   const layout = declaredQualificationSeries(definition);
   if (
     layout.length !== definition.resultFormat.totalSeries ||
@@ -44,12 +44,14 @@ export function layoutQualificationScoreSeries(
   return layout.map((series) => {
     const current = byPosition.get(key(series));
     const scoresX10 = [...(current?.scoresX10 ?? [])];
+    const recordedShotCount = scoresX10.length;
     if (scoresX10.length > series.shots) throw new Error('Lane score exceeds the declared series shot limit');
     while (scoresX10.length < series.shots) scoresX10.push(0);
     return {
       stageIndex: series.stageIndex,
       seriesIndex: series.seriesIndex,
       scoresX10,
+      recordedShotCount,
       totalX10: current?.totalX10 ?? 0,
     };
   });

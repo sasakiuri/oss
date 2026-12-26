@@ -52,8 +52,7 @@ function setup(state: CompetitionStatePayload) {
     deadlines: { clear: vi.fn(), restore: vi.fn() },
     snapshots: {
       captureCompetitionLaneSnapshotRevisions: vi.fn(() => new Map()),
-      waitForFreshFinalLaneSnapshots: vi.fn(async () => new Map<string, string>()),
-      getCompetitionResultLanes: vi.fn(() => []),
+      waitForFreshFinalLaneSnapshots: vi.fn(async () => ({ errors: new Map<string, string>(), lanes: [] })),
     },
     timers: {
       publishBroadcast: vi.fn(async () =>

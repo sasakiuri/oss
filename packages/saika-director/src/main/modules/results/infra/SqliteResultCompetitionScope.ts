@@ -3,8 +3,8 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 
 /**
- * Finds the competitions that produced an event's results: qualification results by their source
- * competition, Finals by their operation runs, control decisions and imported Mixed Team results.
+ * Finds the competitions behind an event's imported results. Finals can also be linked
+ * by operation runs and control decisions before a result has been imported.
  */
 export class SqliteResultCompetitionScope {
   constructor(
@@ -86,6 +86,12 @@ export class SqliteResultCompetitionScope {
   competitionIds(eventId: string, resultScope: ResultScope): string[] {
     if (resultScope === 'FINAL') {
       const ids = this.finals.flatMap((source) => source.competitionIdsForEvent(eventId));
+      const individual = this.db
+        .prepare(
+          'SELECT DISTINCT source_competition_id FROM final_results WHERE event_id = ? AND source_competition_id IS NOT NULL',
+        )
+        .all(eventId) as { source_competition_id: string }[];
+      for (const row of individual) ids.push(row.source_competition_id);
       // Match the BINARY ordering and duplicate elimination of a SQLite UNION.
       return [...new Set(ids)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
     }

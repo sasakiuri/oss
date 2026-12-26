@@ -83,7 +83,14 @@ describe('DirectorMqttService', () => {
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, { ...shot, isReplay: true });
     const beforeCleanup = vi.fn().mockResolvedValue(true);
 
-    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
+    const finishing = service.finishCompetition({
+      competitionId: COMPETITION_ID,
+      beforeCleanup,
+      beforeDataClear: () => {
+        // A late retained delivery during the data guard must not replace the validated snapshot.
+        transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/score`, finalLaneScore(105));
+      },
+    });
     const { command } = await waitForPublication(transport, competitionCommandTopic('finish-competition'));
     acknowledgeCompetitionCommand(transport, 'finish-competition', command.commandId);
 
@@ -313,6 +320,19 @@ describe('DirectorMqttService', () => {
     expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(false);
     expect(transport.publications.some((entry) => entry.options.retain && entry.payload === '')).toBe(false);
 
+    // A retry reads retained data and must recheck the FINISHED state and score together.
+    transport.emitMessage(
+      `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/score`,
+      finalLaneScore(100, finishCommand.commandId, '77777777-7777-4777-8777-777777777777'),
+    );
+    await expect(service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup })).resolves.toMatchObject({
+      success: false,
+      lanes: [{ status: 'error', error: { code: 'MQTT_FINAL_SNAPSHOT_INCOMPLETE' } }],
+    });
+    expect(beforeCleanup).toHaveBeenCalledOnce();
+    expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(false);
+
+    emitFinalLaneSnapshots(transport, finishCommand.commandId);
     beforeCleanup.mockResolvedValue(true);
     const retry = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     const { command: leaveCommand } = await waitForPublication(

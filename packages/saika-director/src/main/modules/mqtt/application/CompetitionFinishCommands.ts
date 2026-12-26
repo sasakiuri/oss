@@ -28,9 +28,8 @@ export interface FinalLaneSnapshots {
     competitionId: string,
     laneIds: string[],
     baseline: Map<string, CompetitionLaneSnapshotRevision>,
-    finalSnapshotCommandId: string,
-  ): Promise<Map<string, string>>;
-  getCompetitionResultLanes(competitionId: string, laneIds: string[]): CompetitionResultLane[];
+    finalSnapshotCommandId: string | undefined,
+  ): Promise<{ errors: Map<string, string>; lanes: CompetitionResultLane[] }>;
 }
 
 export interface CompetitionFinishContext {
@@ -84,12 +83,13 @@ export class CompetitionFinishCommands {
       throw error;
     }
     if (result.success) {
-      if (finalSnapshotBaseline) {
-        const snapshotErrors = await snapshots.waitForFreshFinalLaneSnapshots(
+      let resultLanes: CompetitionResultLane[] = [];
+      if (beforeCleanup && !state.cleanupPreparedAt) {
+        const { errors: snapshotErrors, lanes } = await snapshots.waitForFreshFinalLaneSnapshots(
           competitionId,
           state.laneIds,
-          finalSnapshotBaseline,
-          result.commandId,
+          finalSnapshotBaseline ?? new Map(),
+          finalSnapshotBaseline ? result.commandId : undefined,
         );
         if (snapshotErrors.size > 0) {
           const failedResult: CommandExecutionResult = {
@@ -109,6 +109,7 @@ export class CompetitionFinishCommands {
           this.context.onResult(failedResult);
           return failedResult;
         }
+        resultLanes = lanes;
       }
 
       if (state.phase !== 'MATCH_COMPLETE') {
@@ -130,7 +131,7 @@ export class CompetitionFinishCommands {
       const laneIds = this.competitions.getCleanupLaneIds(competitionId);
       await beforeDataClear?.();
       if (!state.cleanupPreparedAt) {
-        const cleanupAllowed = await beforeCleanup?.(snapshots.getCompetitionResultLanes(competitionId, laneIds));
+        const cleanupAllowed = await beforeCleanup?.(resultLanes);
         if (cleanupAllowed === false) return result;
 
         // Lane clears its retained assignment and score before acknowledging

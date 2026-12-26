@@ -7,10 +7,15 @@ import type {
   MixedTeamFinalResultRecord,
 } from '@/main/modules/team-results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
 import { finalPlacings, finalWinnerRefusal } from '../../domain/FinalPlacings';
-import { expectedScoreMode, flattenShots, laneSnapshotFor, sumShots } from './laneScoreSnapshot';
+import {
+  expectedScoreMode,
+  flattenShots,
+  laneSnapshotFor,
+  matchesResultProjection,
+  sumShots,
+} from './laneScoreSnapshot';
 import {
   relayAssignments,
   type AssignmentByParticipant,
@@ -71,18 +76,11 @@ export class PublishMqttMixedTeamFinalResultsHandler {
     );
     if (typeof decisionByTeamId === 'string') return failure(decisionByTeamId);
 
-    const expectedAcc = expectedScoreMode(definition);
     const stage1ShotCount = definition.resultFormat.stage1Shots ?? 0;
     const seenParticipants = new Set<string>();
     const membersByTeamId = new Map<string, PreparedMember[]>();
     for (const lane of command.lanes) {
-      const prepared = prepareMember(
-        lane,
-        command.competitionId,
-        expectedAcc,
-        stage1ShotCount,
-        assignmentByParticipant,
-      );
+      const prepared = prepareMember(lane, command.competitionId, definition, stage1ShotCount, assignmentByParticipant);
       if (typeof prepared === 'string') return failure(prepared);
       if (seenParticipants.has(prepared.participantId)) {
         return failure(`Participant ${prepared.participantId} is assigned more than once`);
@@ -163,7 +161,7 @@ export class PublishMqttMixedTeamFinalResultsHandler {
 function prepareMember(
   lane: PublishMqttResultLane,
   competitionId: string,
-  expectedAcc: LaneScorePayload['acc'],
+  definition: CompetitionTypeDefinition,
   stage1ShotCount: number,
   assignments: AssignmentByParticipant,
 ): PreparedMember | string {
@@ -173,7 +171,10 @@ function prepareMember(
   if (!athlete.teamId || !athlete.teamName) return `Lane ${lane.laneId} athlete has no official Mixed Team identity`;
   if (!athlete.nationCode) return `Lane ${lane.laneId} athlete has no official nation code`;
   if (!athlete.gender) return `Lane ${lane.laneId} athlete has no official gender`;
-  if (score.acc !== expectedAcc) return `Lane ${lane.laneId} scoring mode does not match the Mixed Team Final`;
+  if (score.acc !== expectedScoreMode(definition))
+    return `Lane ${lane.laneId} scoring mode does not match the Mixed Team Final`;
+  if (!matchesResultProjection(definition, score))
+    return `Lane ${lane.laneId} result projection does not match ${definition.id}`;
   const assignment = assignments.get(athlete.id);
   if (!assignment) return `Participant ${athlete.id} is not in the linked Final firing-point plan`;
   const shots = flattenShots(score);

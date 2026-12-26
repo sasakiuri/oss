@@ -125,7 +125,10 @@ export class SqliteFinalResultRepository implements IFinalResultRepository {
       if (!Array.isArray(parsed)) {
         throw new Error(`Expected array for ${fieldName}, got ${typeof parsed}`);
       }
-      return parsed as number[];
+      if (!parsed.every((score): score is number => typeof score === 'number' && Number.isFinite(score))) {
+        throw new Error(`Invalid stored scores in ${fieldName}`);
+      }
+      return parsed;
     } catch (error) {
       if (error instanceof SyntaxError) {
         throw new Error(`Invalid JSON in ${fieldName}: ${error.message}`);
