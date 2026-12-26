@@ -468,12 +468,33 @@ describe('QualificationRecoveryExecutionService', () => {
     await expect(executionService.start(input)).rejects.toThrow('broker unavailable');
     const failed = (await rangeService.getById(interruption.id)).qualificationRecoveryExecutions[0]!;
     expect(failed.status).toBe('COMMAND_FAILED');
+    expect(failed.latestError).toBe('broker unavailable');
 
     const retried = await executionService.start(input);
     expect(retried.runId).toBe(failed.runId);
     expect(retried.status).toBe('ACCEPTED');
+    expect((await rangeService.getById(interruption.id)).qualificationRecoveryExecutions[0]?.latestError).toBeNull();
     expect(startTransport).toHaveBeenCalledTimes(2);
     expect(startTransport.mock.calls[1]?.[0].runId).toBe(failed.runId);
+  });
+
+  it('reports a Lane refusal returned as a command result', async () => {
+    const interruption = await createDecidedInterruption(rangeService);
+    const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
+    startTransport.mockResolvedValueOnce({
+      commandId: crypto.randomUUID(),
+      action: 'start-qualification-recovery',
+      success: false,
+      lanes: [{ laneId: LANE_ID, status: 'error', error: { code: 'REJECTED', message: 'Recovery unavailable' } }],
+    });
+    await executionService.start({
+      caseId: interruption.id,
+      decisionId: decision.id,
+      competitionId: COMPETITION_ID,
+      phase: 'SERIES_RECOVERY',
+    });
+    const [failed] = (await rangeService.getById(interruption.id)).qualificationRecoveryExecutions;
+    expect(failed).toMatchObject({ status: 'COMMAND_FAILED', latestError: 'Recovery unavailable' });
   });
 
   it('sends one start command when the same run is started twice at once', async () => {

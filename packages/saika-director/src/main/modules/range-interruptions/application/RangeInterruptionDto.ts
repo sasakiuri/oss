@@ -128,16 +128,22 @@ function toQualificationRecoverySettlementDto(
   };
 }
 
+function latestCommandError(execution: QualificationRecoveryExecutionRecord): string | null {
+  for (const { payload } of [...execution.events].reverse()) {
+    if ('error' in payload) return payload.error;
+    if (!('command' in payload)) continue;
+    const lane = payload.command.lanes.find((item) => item.laneId === execution.laneId);
+    if (payload.command.success && lane?.status === 'done') return null;
+    return lane?.error?.message ?? `${execution.laneId}: ${lane?.status ?? 'timeout'}`;
+  }
+  return null;
+}
+
 function toQualificationRecoveryExecutionDto(
   execution: QualificationRecoveryExecutionRecord,
 ): QualificationRecoveryExecutionDto {
   const request = firstAdjudicationEvent(execution)?.payload.adjudication;
-  const failure = [...execution.events]
-    .reverse()
-    .find(
-      (event) => event.type === 'START_ERROR' || event.type === 'CANCEL_ERROR' || event.type === 'ADJUDICATION_ERROR',
-    );
-  const error = failure?.payload.error;
+
   return {
     runId: execution.runId,
     caseId: execution.caseId,
@@ -162,7 +168,7 @@ function toQualificationRecoveryExecutionDto(
       typeof request?.appliedBy === 'string' && typeof request.statement === 'string'
         ? { appliedBy: request.appliedBy, statement: request.statement }
         : null,
-    latestError: typeof error === 'string' ? error : null,
+    latestError: latestCommandError(execution),
   };
 }
 
