@@ -7,7 +7,10 @@ import { ISSF_2026_P25, ISSF_2026_RFPM, ISSF_2026_STDP, ISSF_2026_P25_FINAL } fr
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TimedTargetCommandPause } from '@/main/modules/command-observations/application/TimedTargetCommandPause';
+import {
+  commandPauseModeFromEnvironment,
+  TimedTargetCommandPause,
+} from '@/main/modules/command-observations/application/TimedTargetCommandPause';
 import { SqliteCommandObservationRepository } from '@/main/modules/command-observations/infra/SqliteCommandObservationRepository';
 import { TimedTargetSequenceService } from '@/main/modules/timed-target/application/TimedTargetSequenceService';
 import { SqliteTimedTargetSequenceRepository } from '@/main/modules/timed-target/infra/SqliteTimedTargetSequenceRepository';
@@ -25,6 +28,16 @@ const input = {
   targetProfileId: 'precision',
   loadAt: new Date('2026-09-07T12:00:00Z'),
 };
+
+it('normalizes explicit pause modes without treating empty or unknown settings as defaults', () => {
+  const read = (mode: string) => commandPauseModeFromEnvironment({ SAIKA_COMMAND_PAUSE_ENFORCEMENT: mode });
+  expect(commandPauseModeFromEnvironment({})).toBe('ADVISORY');
+  expect(read(' required ')).toBe('REQUIRED');
+  expect(read('AdVisory')).toBe('ADVISORY');
+  expect(read('disabled')).toBe('DISABLED');
+  expect(() => read('  ')).toThrow('SAIKA_COMMAND_PAUSE_ENFORCEMENT');
+  expect(() => read('optional')).toThrow('SAIKA_COMMAND_PAUSE_ENFORCEMENT');
+});
 
 describe('UNLOAD command pause integration', () => {
   let db: ReturnType<typeof createSqliteDb>;
