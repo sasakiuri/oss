@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { isFiringPhase } from '@/main/domain/competitionTimer';
+import { isFiringPhase, timerDeadlineMs } from '@/main/domain/competitionTimer';
 import type {
   ActiveCompetitionTimer,
   CompetitionStatePayload,
@@ -259,12 +259,26 @@ export class CompetitionTimerCommands {
     const state = this.competitions.requireCompetitionPhase(competitionId, 'MATCH', 'advance series');
     this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
     if (nextSeriesTimer) this.competitions.assertTimedCommandReadiness(state.laneIds);
-    const timerStartAt = nextSeriesTimer ? new Date(Date.now() + this.startDelayMs).toISOString() : undefined;
+    const prepared = nextSeriesTimer
+      ? await this.retainTimerIntent(state, 'timer-started', {
+          timerScope: 'SERIES',
+          timerStartAt: new Date(Date.now() + this.startDelayMs).toISOString(),
+          timerDurationSeconds: nextSeriesTimer.durationSeconds,
+          stageIndex: nextSeriesTimer.stageIndex,
+          seriesIndex: nextSeriesTimer.seriesIndex,
+        })
+      : undefined;
+    if (prepared) {
+      this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
+      if (timerDeadlineMs(prepared.timer) <= Date.now()) throw new Error('The pending series timer has expired');
+    }
     const result = await this.publishBroadcast(competitionId, 'advance-series', {
       stageIndex,
       fromSeriesIndex,
       ...(resumeOnly === undefined ? {} : { resumeOnly }),
-      ...(nextSeriesTimer ? { timerStartAt, timerDurationSeconds: nextSeriesTimer.durationSeconds } : {}),
+      ...(prepared
+        ? { timerStartAt: prepared.timer.timerStartAt, timerDurationSeconds: prepared.timer.timerDurationSeconds }
+        : {}),
     });
     if (result.success) {
       // A stage clock continues between its series without a new timer in the broadcast.
@@ -272,17 +286,10 @@ export class CompetitionTimerCommands {
         state.activeTimer?.timerScope === 'STAGE' && state.activeTimer.stageIndex === stageIndex
           ? state.activeTimer
           : undefined;
-      const activeTimer =
-        nextSeriesTimer && timerStartAt
-          ? {
-              timerScope: 'SERIES' as const,
-              timerStartAt,
-              timerDurationSeconds: nextSeriesTimer.durationSeconds,
-              stageIndex: nextSeriesTimer.stageIndex,
-              seriesIndex: nextSeriesTimer.seriesIndex,
-            }
-          : stageTimer;
-      await this.competitions.retainCompetitionState(state, { activeTimer, pendingTimer: undefined });
+      await this.competitions.retainCompetitionState(prepared?.state ?? state, {
+        activeTimer: prepared?.timer ?? stageTimer,
+        pendingTimer: undefined,
+      });
     }
     return result;
   }

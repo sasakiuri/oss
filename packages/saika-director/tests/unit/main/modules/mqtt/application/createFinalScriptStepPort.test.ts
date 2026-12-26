@@ -271,6 +271,35 @@ describe('createFinalScriptStepPort MATCH firing', () => {
     expect(mqttService.advanceSeries).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    'retries a pending series when every Lane reports the destination (waiting: %s)',
+    async (awaitingSeriesStart) => {
+      const { port, competition, mqttService } = setup({
+        competitionTypeId: 'AR60_FINAL',
+        phase: 'MATCH',
+        lanes: { [LANE_A]: { seriesIndex: 1 }, [LANE_B]: { seriesIndex: 1, awaitingSeriesStart } },
+      });
+      competition.pendingTimer = {
+        action: 'timer-started',
+        timerScope: 'SERIES',
+        timerStartAt: new Date().toISOString(),
+        timerDurationSeconds: 250,
+        stageIndex: 1,
+        seriesIndex: 1,
+      };
+
+      await expect(port.openMatch(openFiring(seriesTarget(1, 1)), [])).resolves.toMatchObject({
+        action: 'advance-series',
+      });
+      expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith({
+        competitionId: COMPETITION_ID,
+        stageIndex: 1,
+        fromSeriesIndex: 0,
+        nextSeriesTimer: { stageIndex: 1, seriesIndex: 1, durationSeconds: 250 },
+      });
+    },
+  );
+
   it('starts the first MATCH series only after its readiness requirements are acknowledged', async () => {
     const { port, mqttService } = setup({ competitionTypeId: 'AR60_FINAL', phase: 'SIGHTING_COMPLETE' });
 

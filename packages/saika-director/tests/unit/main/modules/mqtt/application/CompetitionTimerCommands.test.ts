@@ -218,6 +218,24 @@ describe('CompetitionTimerCommands.endSighting', () => {
 });
 
 describe('CompetitionTimerCommands.advanceSeries', () => {
+  it('does not dispatch if a safety STOP arrives while retaining the scheduled start', async () => {
+    const { competitions, timers, published } = setup(competitionState());
+    competitions.publishCompetitionState.mockImplementationOnce(async () => {
+      competitions.assertSafetyCleared.mockImplementation(() => {
+        throw new Error('Safety STOP');
+      });
+    });
+    await expect(
+      timers.advanceSeries({
+        competitionId: COMPETITION_ID,
+        stageIndex: 1,
+        fromSeriesIndex: 0,
+        nextSeriesTimer: { durationSeconds: 250, stageIndex: 1, seriesIndex: 1 },
+      }),
+    ).rejects.toThrow('Safety STOP');
+    expect(published).toHaveLength(0);
+  });
+
   it('rejects advancing outside MATCH', async () => {
     const { timers, published } = setup(competitionState({ phase: 'SIGHTING_COMPLETE' }));
 
@@ -245,7 +263,8 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(competitions.assertSafetyCleared).toHaveBeenCalledExactlyOnceWith([LANE_A, LANE_B], 'advance series');
+    expect(competitions.assertSafetyCleared).toHaveBeenCalledTimes(2);
+    expect(competitions.assertSafetyCleared).toHaveBeenLastCalledWith([LANE_A, LANE_B], 'advance series');
     expect(competitions.assertTimedCommandReadiness).toHaveBeenCalledExactlyOnceWith([LANE_A, LANE_B]);
     expect(published[0]).toMatchObject({
       action: 'advance-series',
@@ -289,6 +308,27 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
     expect(published[0]?.payload).not.toHaveProperty('timerStartAt');
     expect(published[0]?.payload).not.toHaveProperty('timerDurationSeconds');
     expect(current().activeTimer).toBeUndefined();
+  });
+
+  it('does not reopen a pending series once its original deadline is reached', async () => {
+    const pendingTimer = {
+      ...SERIES_TIMER,
+      action: 'timer-started' as const,
+      timerStartAt: new Date(NOW.getTime() - SERIES_TIMER.timerDurationSeconds * 1_000).toISOString(),
+    };
+    const { timers, published, current } = setup(competitionState({ pendingTimer }));
+
+    await expect(
+      timers.advanceSeries({
+        competitionId: COMPETITION_ID,
+        stageIndex: 1,
+        fromSeriesIndex: 0,
+        nextSeriesTimer: { stageIndex: 1, seriesIndex: 1, durationSeconds: 250 },
+      }),
+    ).rejects.toThrow(/expired/i);
+
+    expect(published).toHaveLength(0);
+    expect(current().pendingTimer).toEqual(pendingTimer);
   });
 
   it('keeps the retained state when the series advance is not acknowledged by every Lane', async () => {
