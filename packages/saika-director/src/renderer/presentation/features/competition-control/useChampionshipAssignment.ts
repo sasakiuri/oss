@@ -6,7 +6,12 @@ import { useChampionshipStore } from '@/renderer/presentation/stores/domain/cham
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { errorMessage } from '@/renderer/services/serviceError';
 
-export type { ChampionshipResultContext } from '@/renderer/presentation/stores/domain/competitionControl.store';
+import type { PendingRelay } from '@/renderer/presentation/stores/domain/competitionControl.store';
+
+export type {
+  ChampionshipResultContext,
+  PendingRelay,
+} from '@/renderer/presentation/stores/domain/competitionControl.store';
 
 /**
  * The championship, event and relay whose saved assignments the competition control applies. The championships are
@@ -126,7 +131,21 @@ export function useChampionshipAssignment() {
     [addNotification, loadEventRoster, setFiringPointAssignments, setParticipants, setSelectedEventId],
   );
 
+  const restoreRelay = async (pending: PendingRelay) => {
+    const next = selectionRequest.current + 1;
+    await handleChampionshipChange(pending.championshipId);
+    if (!mounted.current || selectionRequest.current !== next) return;
+    const detail = useChampionshipStore.getState().selectedChampionship;
+    if (detail?.id !== pending.championshipId || !detail.events.some(({ id }) => id === pending.eventId)) {
+      addNotification('error', 'The original event could not be loaded.');
+      return;
+    }
+    await handleEventChange(pending.eventId);
+    if (mounted.current && selectionRequest.current === next + 1) setSelectedRelay(pending.relayNumber);
+  };
+
   return {
+    restoreRelay,
     championships,
     selectedChampionship,
     selectedChampionshipId,

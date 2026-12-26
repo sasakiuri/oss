@@ -9,7 +9,8 @@ const { createHost, loadCredentials, sourceCatalog, sourceSnapshot } = vi.hoiste
   sourceSnapshot: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: () => '/unused' } }));
-vi.mock('@sasakiuri/saika-protocol/vista-node', () => ({
+vi.mock('@sasakiuri/saika-protocol/vista-node', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sasakiuri/saika-protocol/vista-node')>()),
   loadVistaCredentials: loadCredentials,
   createVistaHost: createHost,
 }));
@@ -43,6 +44,27 @@ describe('Vista failure isolation', () => {
       'Vista credentials are unavailable',
     );
     expect(createHost).not.toHaveBeenCalled();
+  });
+
+  it('saves a pending settings change before shutdown and closes the newly enabled port', async () => {
+    loadCredentials.mockReturnValue({ sourceId: 'director', secret: 'a'.repeat(43) });
+    const close = vi.fn(async () => undefined);
+    createHost.mockResolvedValue({ port: 45832, endpoints: [], close });
+    const saved = vi.fn();
+    const register = vi.fn();
+    const context = {
+      ipcRouter: { register },
+      eventBus: { on: () => () => undefined },
+      appConfigService: { get: (key: string) => (key === 'vista.enabled' ? false : 45832), setMany: saved },
+    } as unknown as Parameters<typeof vistaModule.register>[0];
+    const lifecycle = vistaModule.register(context)!.lifecycle![0]!;
+    await lifecycle.start();
+    const handlers = register.mock.calls[0]![1] as InferHandlers<typeof vistaContract>;
+    await Promise.all([handlers.setSettings({ enabled: true, port: 45832 }), lifecycle.stop()]);
+    expect(saved).toHaveBeenCalledExactlyOnceWith({ 'vista.enabled': true, 'vista.port': 45832 });
+    expect(close).toHaveBeenCalledOnce();
+    expect(saved).toHaveBeenCalledBefore(close);
+    await expect(handlers.getSettings()).resolves.toMatchObject({ running: false });
   });
 
   it.each([false, true])('closes a new listener if saving settings fails (previous sharing=%s)', async (enabled) => {

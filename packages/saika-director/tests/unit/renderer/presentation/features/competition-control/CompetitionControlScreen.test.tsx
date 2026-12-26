@@ -729,7 +729,9 @@ describe('CompetitionControlScreen', () => {
       within(screen.getByRole('checkbox', { name: /Lane 5/ }).closest('tr')!).getByText('BR60S'),
     ).toBeInTheDocument();
 
-    fireEvent.change(competitionSelect, { target: { value: SECOND_COMPETITION_ID } });
+    await act(async () => {
+      fireEvent.change(competitionSelect, { target: { value: SECOND_COMPETITION_ID } });
+    });
 
     expect(screen.getByText(/BR60S · 1 Lanes · SIGHTING COMPLETE/)).toBeInTheDocument();
   });

@@ -5,9 +5,11 @@ import { createServer, request, type IncomingMessage } from 'node:http';
 
 import { VISTA_API_BASE_PATH, VistaIdentitySchema, type VistaIdentity } from './Vista';
 import { createVistaDiscovery, localAddresses } from './vista-node/discovery';
+import type { VistaServer } from './vista-node/listener';
 
 export { loadVistaCredentials, rotateVistaCredentials, type VistaCredentials } from './vista-node/credentials';
 export { createVistaDiscovery, discoverVistaNodes } from './vista-node/discovery';
+export { VistaListener, type VistaServer } from './vista-node/listener';
 
 const IDENTITY_PATH = `${VISTA_API_BASE_PATH}/identity`;
 const SECURE_PATH = `${VISTA_API_BASE_PATH}/secure`;
@@ -15,12 +17,6 @@ const MAX_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 3000;
 const CLOCK_WINDOW_MS = 30_000;
 const AAD = Buffer.from('saika-vista/v1');
-
-export interface VistaServer {
-  port: number;
-  endpoints: string[];
-  close(): Promise<void>;
-}
 
 function keyFor(secret: string): Buffer {
   if (typeof secret !== 'string' || secret.length < 32 || secret.length > 256)

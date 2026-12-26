@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { identifyRulePack, type RulePack, type RuleStage } from '@sasakiuri/saika-rules';
+import {
+  projectRulePackMetadata,
+  ruleSeriesMetadata,
+  ruleStageOverrides,
+  type RulePack,
+  type RuleStage,
+} from '@sasakiuri/saika-rules';
 
 import type { CompetitionTypeDefinition, SeriesDefinition } from './CompetitionTypeDefinition';
 
@@ -11,36 +17,25 @@ export function competitionTypeFromRulePack(pack: RulePack): CompetitionTypeDefi
     .flatMap((stage) => stage.series)
     .find((series) => series.shots > 0)?.shots;
   if (shotsPerSeries === undefined) throw new Error(`Rule Pack ${pack.id} has no scored series`);
-  const rulePackIdentity = identifyRulePack(pack);
+  const { event, roundName, target, execution } = projectRulePackMetadata(pack);
 
   return {
-    id: pack.eventCode,
-    name: pack.displayName,
-    rulePackId: pack.id,
-    rulePackIdentity,
+    ...event,
     discipline: pack.discipline,
-    targetProfileId: pack.capabilities.target.scoringProfileId,
-    ...(pack.capabilities.target.scoringGaugeProfileId
-      ? { scoringGaugeProfileId: pack.capabilities.target.scoringGaugeProfileId }
-      : {}),
-    ...(pack.capabilities.timedTarget ? { timedTarget: pack.capabilities.timedTarget } : {}),
-    ...(pack.capabilities.resultProjection ? { resultProjection: pack.capabilities.resultProjection } : {}),
+    ...target,
+    ...execution,
     config: {
       round: pack.round,
       ...(pack.capabilities.estComplaints ? { estComplaints: pack.capabilities.estComplaints } : {}),
-      rulePackIdentity,
+      rulePackIdentity: event.rulePackIdentity,
       ...(pack.capabilities.qualificationMalfunction
         ? { qualificationMalfunction: pack.capabilities.qualificationMalfunction }
         : {}),
-      name: pack.round === 'ELIMINATION' ? 'Elimination' : pack.round === 'QUALIFICATION' ? 'Qualification' : 'Final',
+      name: roundName,
       shotsPerSeries,
       acc: pack.capabilities.scoring.mode,
-      targetProfileId: pack.capabilities.target.scoringProfileId,
-      ...(pack.capabilities.target.scoringGaugeProfileId
-        ? { scoringGaugeProfileId: pack.capabilities.target.scoringGaugeProfileId }
-        : {}),
-      ...(pack.capabilities.timedTarget ? { timedTarget: pack.capabilities.timedTarget } : {}),
-      ...(pack.capabilities.resultProjection ? { resultProjection: pack.capabilities.resultProjection } : {}),
+      ...target,
+      ...execution,
       stages: stages.map((stage) => ({
         id: stage.id,
         name: stage.name,
@@ -50,25 +45,14 @@ export function competitionTypeFromRulePack(pack: RulePack): CompetitionTypeDefi
           ? { timer: { durationSeconds: stage.timer.durationSeconds } }
           : {}),
         requiresNewSession: stage.requiresNewSession,
-        ...(stage.seriesTransition ? { seriesTransition: stage.seriesTransition } : {}),
-        ...(stage.targetProfileId ? { targetProfileId: stage.targetProfileId } : {}),
-        ...(stage.scoringGaugeProfileId ? { scoringGaugeProfileId: stage.scoringGaugeProfileId } : {}),
-        ...(stage.sightingTimedTargetProgramId
-          ? { sightingTimedTargetProgramId: stage.sightingTimedTargetProgramId }
-          : {}),
+        ...ruleStageOverrides(stage),
       })),
     },
   };
 }
 
 function toSeriesDefinition(stage: RuleStage, series: RuleStage['series'][number]): SeriesDefinition {
-  const metadata = {
-    ...(series.label ? { label: series.label } : {}),
-    ...(series.position ? { position: series.position } : {}),
-    ...(series.purpose ? { purpose: series.purpose } : {}),
-    ...(series.targetModeControl ? { targetModeControl: series.targetModeControl } : {}),
-    ...(series.timedTargetProgramId ? { timedTargetProgramId: series.timedTargetProgramId } : {}),
-  };
+  const metadata = ruleSeriesMetadata(series);
   if (series.timedTargetProgramId) return { maxShots: series.shots, ...metadata };
   switch (stage.timer.mode) {
     case 'series':

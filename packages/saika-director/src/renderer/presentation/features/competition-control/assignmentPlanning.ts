@@ -46,6 +46,20 @@ function sortedUnique(values: number[]): number[] {
   return [...new Set(values)].sort((a, b) => a - b);
 }
 
+/** Manual corrections and saved assignments must send identical athlete identities. */
+export function participantAthlete(participant: ParticipantDto, startNumber: number): Athlete {
+  return {
+    id: participant.id,
+    startNumber,
+    name: participant.playerName,
+    ...(participant.teamId ? { teamId: participant.teamId } : {}),
+    ...(participant.teamName ? { teamName: participant.teamName } : {}),
+    ...(participant.gender ? { gender: participant.gender } : {}),
+    ...(participant.nationCode ? { nationCode: participant.nationCode } : {}),
+    ...(participant.issfId ? { issfCode: participant.issfId } : {}),
+  };
+}
+
 export function buildFiringPointAssignmentPlan({
   relayNumber,
   assignments,
@@ -110,16 +124,7 @@ export function buildFiringPointAssignmentPlan({
       firingPointNumber,
       laneId: lane.laneId,
       laneAlias: lane.laneAlias,
-      athlete: {
-        id: participant.id,
-        startNumber,
-        name: participant.playerName,
-        ...(participant.teamId ? { teamId: participant.teamId } : {}),
-        ...(participant.teamName ? { teamName: participant.teamName } : {}),
-        ...(participant.gender ? { gender: participant.gender } : {}),
-        ...(participant.nationCode ? { nationCode: participant.nationCode } : {}),
-        ...(participant.issfId ? { issfCode: participant.issfId } : {}),
-      },
+      athlete: participantAthlete(participant, startNumber),
     });
   }
 

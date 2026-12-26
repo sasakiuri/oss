@@ -1,7 +1,9 @@
-import type { GridCell, GridState } from '../../../hooks/useGridDragDrop';
+import type { GridState } from '../assignmentGrid';
+import type { GridCell } from '../../../hooks/useGridDragDrop';
 
 interface AssignmentGridProps {
   gridState: GridState;
+  beforeFill?: GridState;
   dragOverCell: GridCell | null;
   dragOverValid: boolean;
   getParticipantName: (id: string) => string;
@@ -37,6 +39,7 @@ function getCellClassName(
 
 export function AssignmentGrid({
   gridState,
+  beforeFill,
   dragOverCell,
   dragOverValid,
   getParticipantName,
@@ -88,6 +91,9 @@ export function AssignmentGrid({
                     }
                   >
                     {filled ? getParticipantName(pid) : '-'}
+                    {filled && beforeFill?.grid[relayIdx]?.[fpIdx] === null && (
+                      <span className="ml-1 rounded-sm bg-vscode-primary px-1 text-xs text-white">New</span>
+                    )}
                   </td>
                 );
               })}

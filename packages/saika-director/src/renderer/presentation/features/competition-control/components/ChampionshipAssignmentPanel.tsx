@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo } from 'react';
-
+import { useNavigationStore } from '@/renderer/presentation/stores/ui/navigation.store';
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../../shared/common/Button';
 import { Card } from '../../shared/common/Card';
+import { stackedMediumLabelClass } from '../../shared/common/formClasses';
 import { buildFiringPointAssignmentPlan, type FiringPointAssignmentPlan } from '../assignmentPlanning';
 import {
   asSupportedLaneCompetitionType,
   type SupportedLaneCompetitionType,
 } from '../../shared/competition/supportedCompetitionTypes';
-import { stackedMediumLabelClass } from '../../shared/common/formClasses';
 import { useChampionshipAssignment, type ChampionshipResultContext } from '../useChampionshipAssignment';
+import { RelaySetupPreview, type RelaySetupOptions } from './RelaySetupPreview';
 
 interface ChampionshipAssignmentPanelProps {
   activeCompetitionTypeId: string | null;
   lanes: DirectorLaneSnapshotDto[];
   disabled: boolean;
   onCompetitionTypeChange: (competitionTypeId: SupportedLaneCompetitionType) => void;
+  setup?: RelaySetupOptions;
   onApply: (plan: FiringPointAssignmentPlan, resultContext: ChampionshipResultContext) => Promise<void>;
 }
 
@@ -31,6 +33,7 @@ export function ChampionshipAssignmentPanel({
   disabled,
   onCompetitionTypeChange,
   onApply,
+  setup,
 }: ChampionshipAssignmentPanelProps) {
   const {
     championships,
@@ -46,6 +49,7 @@ export function ChampionshipAssignmentPanel({
     chooseChampionship,
     chooseEvent,
     chooseRelay,
+    restoreRelay,
   } = useChampionshipAssignment();
   const selectedCompetitionType = asSupportedLaneCompetitionType(selectedEvent?.eventType);
 
@@ -55,6 +59,7 @@ export function ChampionshipAssignmentPanel({
     }
   }, [activeCompetitionTypeId, onCompetitionTypeChange, selectedCompetitionType]);
 
+  const availableLanes = setup?.snapshot.lanes ?? lanes;
   const assignmentPlan = useMemo(
     () =>
       selectedRelay === null
@@ -63,11 +68,14 @@ export function ChampionshipAssignmentPanel({
             relayNumber: selectedRelay,
             assignments: firingPointAssignments,
             participants,
-            lanes,
+            lanes: availableLanes,
           }),
-    [firingPointAssignments, lanes, participants, selectedRelay],
+    [firingPointAssignments, availableLanes, participants, selectedRelay],
   );
 
+  const openEventResults = useNavigationStore((state) => state.openEventResults);
+  const pending = setup?.pending;
+  const selectionLocked = loadingSelection || setup?.busy;
   const competitionTypeMismatch =
     activeCompetitionTypeId !== null &&
     selectedCompetitionType !== null &&
@@ -88,17 +96,34 @@ export function ChampionshipAssignmentPanel({
           <h3 className="text-sm font-semibold text-vscode-text">Championship assignment</h3>
           <p className="mt-0.5 text-xs text-vscode-text-muted">Load athletes from a saved relay.</p>
         </div>
-        <Button
-          size="sm"
-          disabled={applyDisabled}
-          onClick={() => {
-            if (assignmentPlan && selectedEventId && selectedRelay !== null) {
-              void onApply(assignmentPlan, { eventId: selectedEventId, relayNumber: selectedRelay });
-            }
-          }}
-        >
-          Apply assignments
-        </Button>
+        {!setup && (
+          <Button
+            size="sm"
+            disabled={applyDisabled}
+            onClick={() => {
+              if (assignmentPlan && selectedEventId && selectedRelay !== null) {
+                void onApply(assignmentPlan, { eventId: selectedEventId, relayNumber: selectedRelay });
+              }
+            }}
+          >
+            Apply assignments
+          </Button>
+        )}
+        {setup && !pending && selectedEvent && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={selectionLocked}
+            onClick={() => openEventResults(selectedEvent.id)}
+          >
+            View event results
+          </Button>
+        )}
+        {pending && (
+          <Button size="sm" variant="secondary" disabled={selectionLocked} onClick={() => void restoreRelay(pending)}>
+            Reload pending relay {pending.relayNumber}
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
@@ -106,7 +131,7 @@ export function ChampionshipAssignmentPanel({
           Championship
           <select
             value={selectedChampionshipId}
-            disabled={loadingSelection}
+            disabled={selectionLocked}
             onChange={(event) => void chooseChampionship(event.target.value)}
             className="min-h-8 rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text disabled:opacity-50"
           >
@@ -123,7 +148,7 @@ export function ChampionshipAssignmentPanel({
           Event
           <select
             value={selectedEventId ?? ''}
-            disabled={loadingSelection || selectedChampionship === null}
+            disabled={selectionLocked || selectedChampionship === null}
             onChange={(event) => void chooseEvent(event.target.value)}
             className="min-h-8 rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text disabled:opacity-50"
           >
@@ -140,7 +165,7 @@ export function ChampionshipAssignmentPanel({
           Relay
           <select
             value={selectedRelay ?? ''}
-            disabled={loadingSelection || relayNumbers.length === 0}
+            disabled={selectionLocked || relayNumbers.length === 0}
             onChange={(event) => chooseRelay(event.target.value ? Number(event.target.value) : null)}
             className="min-h-8 rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text disabled:opacity-50"
           >
@@ -155,7 +180,13 @@ export function ChampionshipAssignmentPanel({
       </div>
 
       <div className="mt-3 space-y-1 border-t border-vscode-border pt-2.5 text-xs" aria-live="polite">
-        {activeCompetitionTypeId === null ? (
+        {setup ? (
+          <p className="text-vscode-text-muted">
+            {pending
+              ? 'Setup incomplete. Check Lane status and retry with the original relay.'
+              : 'Select a saved individual qualification relay. For other events, use manual Lane setup.'}
+          </p>
+        ) : activeCompetitionTypeId === null ? (
           <p className="text-vscode-text-muted">Create or select a competition before applying an assignment.</p>
         ) : championships.length === 0 ? (
           <p className="text-vscode-text-muted">No saved championship assignments.</p>
@@ -173,7 +204,7 @@ export function ChampionshipAssignmentPanel({
           <>
             <p className="text-vscode-text">
               Relay {assignmentPlan.relayNumber}: {assignmentPlan.assignments.length}/{assignmentPlan.totalAssignments}{' '}
-              assignments can be applied.
+              {setup ? 'firing points matched.' : 'assignments can be applied.'}
             </p>
             <p className="text-vscode-dimmed">Start numbers use the one-based participant-list order.</p>
             {assignmentPlan.missingLaneFiringPointNumbers.length > 0 && (
@@ -197,6 +228,19 @@ export function ChampionshipAssignmentPanel({
           </>
         )}
       </div>
+      {setup && !loadingSelection && selectedEventId && selectedCompetitionType && assignmentPlan && (
+        <RelaySetupPreview
+          relay={{
+            championshipId: selectedChampionshipId,
+            eventId: selectedEventId,
+            competitionTypeId: selectedCompetitionType,
+            plan: assignmentPlan,
+            competitionId: setup.competitionId,
+          }}
+          participants={participants}
+          setup={setup}
+        />
+      )}
     </Card>
   );
 }

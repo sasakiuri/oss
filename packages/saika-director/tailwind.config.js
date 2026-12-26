@@ -14,7 +14,7 @@ export default {
           'text-muted': '#AAB3BA',
           dimmed: '#818D95',
           primary: '#0D78B2',
-          'primary-hover': '#168CC9',
+          'primary-hover': '#12689E',
           accent: '#7CC1E7',
           success: '#58C69A',
           warning: '#D8B66E',

@@ -24,14 +24,14 @@ import type { ChampionshipDto, EventDto } from '@/shared/ipc/contracts';
 type View = 'list' | 'create' | 'edit' | 'detail' | 'receipts' | 'ballots';
 
 export function ChampionshipScreen() {
-  const [view, setView] = useState<View>('list');
+  const { selectedChampionship, selectedEventId, selectedEvent, participants, firingPointAssignments, openResults } =
+    useChampionshipSelection();
+  const [view, setView] = useState<View>(openResults ? 'detail' : 'list');
   const [editTarget, setEditTarget] = useState<ChampionshipDto | null>(null);
   const [showEventForm, setShowEventForm] = useState(false);
   const [editEventTarget, setEditEventTarget] = useState<EventDto | null>(null);
   const [rosterImportEventId, setRosterImportEventId] = useState<string | null>(null);
-  const [eventTab, setEventTab] = useState<EventTab>('participants');
-
-  const { selectedChampionship, selectedEventId, participants, firingPointAssignments } = useChampionshipSelection();
+  const [eventTab, setEventTab] = useState<EventTab>(openResults ? 'results' : 'participants');
 
   const championshipActions = useChampionshipActions();
   const { loadParticipants, loadFiringPointAssignments, setSelectedEventId } = championshipActions;
@@ -79,7 +79,6 @@ export function ChampionshipScreen() {
     setEventTab('participants');
   }, [navigation, setSelectedEventId]);
 
-  const selectedEvent = selectedChampionship?.events.find((event) => event.id === selectedEventId);
   const eventWorkspace: EventWorkspaceContext | null =
     selectedChampionship && selectedEventId
       ? {
@@ -89,7 +88,7 @@ export function ChampionshipScreen() {
           participants,
           firingPointAssignments,
           saveParticipants: commands.saveEventParticipants,
-          saveAssignments: commands.saveEventAssignments,
+          saveAssignments: (rows) => commands.saveEventAssignments(rows, firingPointAssignments),
           openRosterImport: setRosterImportEventId,
           loadFiringPointAssignments,
         }

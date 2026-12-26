@@ -33,6 +33,23 @@ describe('CompetitionStartReadinessPanel', () => {
     expect(await screen.findByText('No outstanding configured checks.')).toBeInTheDocument();
   });
 
+  it('keeps required checks visible while grouping advisories in compact mode', async () => {
+    vi.mocked(mqttService.getStartReadiness).mockResolvedValue(
+      ok({
+        ...data,
+        issues: [
+          { code: 'EST_INSPECTION', message: 'Target inspection missing', blocking: true },
+          { code: 'CLOCK_QUALITY', message: 'Probe Lane A', blocking: false },
+        ],
+      }),
+    );
+    render(<CompetitionStartReadinessPanel {...scope} compact />);
+    expect(await screen.findByText(/Target inspection missing/)).toBeVisible();
+    expect(screen.getByText(/Probe Lane A/)).not.toBeVisible();
+    fireEvent.click(screen.getByText('Review advisory checks (1)'));
+    expect(screen.getByText(/Probe Lane A/)).toBeVisible();
+  });
+
   it('replaces an earlier clear assessment when a periodic refresh fails', async () => {
     vi.useFakeTimers();
     vi.mocked(mqttService.getStartReadiness)

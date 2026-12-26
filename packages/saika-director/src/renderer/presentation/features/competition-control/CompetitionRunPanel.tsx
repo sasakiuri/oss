@@ -57,6 +57,8 @@ function formatTimerDuration(seconds: number): string {
 }
 
 interface CompetitionRunPanelProps {
+  singleOperator: boolean;
+  setupPending: boolean;
   selection: Selection;
   commands: Commands;
   snapshot: MqttControlSnapshotDto;
@@ -65,6 +67,8 @@ interface CompetitionRunPanelProps {
   shotObservationEvidence: ShotObservationEvidenceDto[];
 }
 export function CompetitionRunPanel({
+  singleOperator,
+  setupPending,
   selection,
   commands,
   snapshot,
@@ -93,12 +97,13 @@ export function CompetitionRunPanel({
   const finishDisabled = baseControlsDisabled;
   const canStartOrRetrySighting =
     (activeCompetition?.laneIds.length ?? 0) > 0 &&
+    !setupPending &&
     pendingJoinLaneIds.length === 0 &&
     (activeCompetition?.phase === 'NOT_STARTED' ||
       (activeCompetition?.phase === 'SIGHTING' && pendingSightingLaneIds.length > 0));
   const currentPhaseIndex = phaseStepIndex(activeCompetition?.phase);
   return (
-    <Card className="self-start lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1">
+    <Card className={`min-w-0 self-start lg:col-start-2 lg:row-start-1 ${singleOperator ? '' : 'lg:sticky lg:top-4'}`}>
       <div className="mb-4">
         <h3 className="text-sm font-semibold text-vscode-text">Run control</h3>
         <p className="mt-0.5 text-xs text-vscode-text-muted">
@@ -127,7 +132,9 @@ export function CompetitionRunPanel({
 
       {!activeCompetition && (
         <p className="mt-3 border-l-2 border-vscode-border pl-3 text-xs leading-5 text-vscode-text-muted">
-          Select Lanes and create a competition to enable run controls.
+          {singleOperator
+            ? 'Prepare a saved relay or expand Lane status & manual setup to create a competition.'
+            : 'Select Lanes and create a competition to enable run controls.'}
         </p>
       )}
 
@@ -156,34 +163,38 @@ export function CompetitionRunPanel({
           </ol>
 
           <div className="mt-4 border-t border-vscode-border pt-3">
-            <p className="mb-2 text-[11px] font-semibold text-vscode-text-muted">Lane membership</p>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 [&>button]:w-full">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={
-                  controlsDisabled || activeCompetition?.phase !== 'NOT_STARTED' || selectedJoinLaneIds.length === 0
-                }
-                onClick={() => void changeMembership('join', selectedJoinLaneIds)}
-              >
-                Join selected Lanes
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={
-                  controlsDisabled ||
-                  selectedJoinedLaneIds.length === 0 ||
-                  selectedLeaveLaneIds.length !== selectedJoinedLaneIds.length
-                }
-                onClick={() => void changeMembership('leave', selectedLeaveLaneIds)}
-              >
-                Remove selected Lanes
-              </Button>
-            </div>
-
+            <details open={!singleOperator || pendingJoinLaneIds.length > 0}>
+              <summary className="mb-2 cursor-pointer text-xs font-semibold text-vscode-text-muted">
+                Lane membership
+              </summary>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 [&>button]:w-full">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={
+                    controlsDisabled || activeCompetition?.phase !== 'NOT_STARTED' || selectedJoinLaneIds.length === 0
+                  }
+                  onClick={() => void changeMembership('join', selectedJoinLaneIds)}
+                >
+                  Join selected Lanes
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={
+                    controlsDisabled ||
+                    selectedJoinedLaneIds.length === 0 ||
+                    selectedLeaveLaneIds.length !== selectedJoinedLaneIds.length
+                  }
+                  onClick={() => void changeMembership('leave', selectedLeaveLaneIds)}
+                >
+                  Remove selected Lanes
+                </Button>
+              </div>
+            </details>
             {activeCompetition && activeCompetition.phase !== 'MATCH_COMPLETE' && (
               <CompetitionStartReadinessPanel
+                compact={singleOperator}
                 key={`${activeCompetition.competitionId}:${activeCompetition.phase}`}
                 competitionId={activeCompetition.competitionId}
                 phase={['NOT_STARTED', 'SIGHTING'].includes(activeCompetition.phase) ? 'SIGHTING' : 'MATCH'}
@@ -244,7 +255,12 @@ export function CompetitionRunPanel({
         </>
       )}
 
-      {pendingJoinLaneIds.length > 0 && (
+      {setupPending && (
+        <p className="mt-3 text-xs text-vscode-warning" role="status">
+          Relay setup incomplete. Review the original assignments and retry relay setup before sighting.
+        </p>
+      )}
+      {!setupPending && pendingJoinLaneIds.length > 0 && (
         <div
           className="mt-4 flex items-start gap-2 border-l-2 border-vscode-warning pl-3 text-xs leading-5 text-vscode-warning"
           role="status"
@@ -257,7 +273,7 @@ export function CompetitionRunPanel({
         </div>
       )}
 
-      {activeCompetition && !resultContext && !activeCompetition.cleanupPreparedAt && (
+      {activeCompetition && !setupPending && !resultContext && !activeCompetition.cleanupPreparedAt && (
         <div
           className="mt-3 flex items-start gap-2 border-l-2 border-vscode-warning pl-3 text-xs leading-5 text-vscode-warning"
           role="status"
@@ -276,20 +292,28 @@ export function CompetitionRunPanel({
         </div>
       )}
 
-      {activeCompetition && (
-        <ObservationReviewsPanel
-          key={activeCompetition.competitionId}
-          competitionId={activeCompetition.competitionId}
-        />
-      )}
+      <details open={!singleOperator}>
+        <summary className="mt-4 cursor-pointer text-xs font-semibold text-vscode-text-muted">
+          Observations & evidence
+        </summary>
+        {activeCompetition && (
+          <ObservationReviewsPanel
+            key={activeCompetition.competitionId}
+            competitionId={activeCompetition.competitionId}
+          />
+        )}
 
-      <CompetitionEvidencePanel
-        lanes={lanes}
-        firingWindowViolations={firingWindowViolations}
-        shotObservationEvidence={shotObservationEvidence}
-      />
+        <CompetitionEvidencePanel
+          lanes={lanes}
+          firingWindowViolations={firingWindowViolations}
+          shotObservationEvidence={shotObservationEvidence}
+        />
+      </details>
       {snapshot.lastCommand && (
-        <details className="mt-4 border-t border-vscode-border pt-3">
+        <details
+          open={singleOperator && !snapshot.lastCommand.success}
+          className="mt-4 border-t border-vscode-border pt-3"
+        >
           <summary className="text-xs font-semibold text-vscode-text">
             Last command: {snapshot.lastCommand.action}
           </summary>

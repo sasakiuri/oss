@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 
 import { closeDirector, launchDirector, type RunningDirector } from './fixtures';
+import { withRelayLanes } from './relayLanes';
 
 test.describe('Saika Director', () => {
   let running: RunningDirector | undefined;
@@ -60,6 +61,59 @@ test.describe('Saika Director', () => {
     await page.keyboard.press('Home');
     await expect(participants).toBeFocused();
     await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'event-participants-tab');
+  });
+
+  test('fills a local relay and hands the saved event to single-operator control', async () => {
+    running = await launchDirector();
+    const page = await running.app.firstWindow();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.getByRole('heading', { name: 'Competition Control' })).toBeVisible();
+    await page.evaluate(async () => {
+      const api = window.electronAPI.championship;
+      const meet = await api.create({ name: 'Club meet', date: '2026-09-12', venue: 'Club' });
+      if (!meet.success || !meet.data) throw new Error('Championship creation failed');
+      const event = await api.createEvent({ championshipId: meet.data, name: 'Beam rifle', eventType: 'BR60S' });
+      if (!event.success || !event.data) throw new Error('Event creation failed');
+      const entries = await api.saveParticipants({
+        eventId: event.data,
+        participants: ['Alex', 'Sam'].map((playerName) => ({ playerName, affiliation: 'Club' })),
+      });
+      if (!entries.success) throw new Error('Entry registration failed');
+    });
+    await page.getByRole('button', { name: 'Championships', exact: true }).click();
+    await page.getByRole('button', { name: /^Club meet/ }).click();
+    await page
+      .getByRole('button', { name: /^Beam rifle/ })
+      .first()
+      .click();
+    await page.getByRole('tab', { name: 'Firing-Point Assignment' }).click();
+    await page.getByRole('button', { name: /Increase Firing points/ }).click();
+    await page.getByRole('button', { name: 'Fill empty points' }).click();
+    const open = page.getByRole('button', { name: 'Open single-operator control' });
+    await expect(open).toBeDisabled();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await open.click();
+    await expect(page.getByRole('checkbox', { name: 'Single operator' })).toBeChecked();
+    await expect(page.getByText('Missing Lanes: firing point 1, firing point 2')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare relay' })).toBeDisabled();
+    await page.getByRole('button', { name: 'View event results' }).click();
+    await expect(page.getByRole('tab', { name: 'Results', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Competition Control', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: 'Single operator' })).toBeChecked();
+
+    await withRelayLanes(page, async (actions) => {
+      await page.getByRole('button', { name: 'Prepare relay' }).click();
+      await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+      await expect(page.getByRole('button', { name: /Start sighting/ })).toBeEnabled({ timeout: 11_000 });
+      const monitor = page.getByRole('region', { name: 'Selected Lane status' });
+      await expect(monitor.getByRole('heading')).toContainText('BR60S · Relay 1 · 2 Lanes');
+      await expect(monitor.getByRole('row').nth(1)).toContainText('Alex');
+      await expect(monitor.getByRole('row').nth(2)).toContainText('Sam');
+      expect(actions).toEqual([
+        ['join-competition', 'assign-athlete'],
+        ['join-competition', 'assign-athlete'],
+      ]);
+    });
   });
 
   test('lets users enter an external broker URL before applying the mode', async () => {

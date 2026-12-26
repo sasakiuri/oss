@@ -21,12 +21,18 @@ function formatEstComplaintIssue(issue: EstComplaintIssue | null): string {
   }
 }
 
-export function LaneAttentionSignals({ lanes }: { lanes: MqttControlSnapshotDto['lanes'] }) {
+export function activeLaneSignals(lanes: MqttControlSnapshotDto['lanes']) {
   const activeRangeOfficerRequests = lanes.filter((lane) => lane.rangeOfficerRequest?.status === 'ACTIVE');
   const activeQualificationMalfunctionSignals = lanes.filter(
     (lane) => lane.qualificationMalfunctionSignal?.status === 'ACTIVE',
   );
   const activeEstComplaintSignals = lanes.filter((lane) => lane.estComplaintSignal?.status === 'ACTIVE');
+  return { activeEstComplaintSignals, activeQualificationMalfunctionSignals, activeRangeOfficerRequests };
+}
+
+export function LaneAttentionSignals({ lanes }: { lanes: MqttControlSnapshotDto['lanes'] }) {
+  const { activeEstComplaintSignals, activeQualificationMalfunctionSignals, activeRangeOfficerRequests } =
+    activeLaneSignals(lanes);
   return (
     <>
       {activeEstComplaintSignals.length > 0 && (

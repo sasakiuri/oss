@@ -107,3 +107,11 @@ function copyPhaseStartRequirement(requirement: PhaseStartRequirement): PhaseSta
     ...(requirement.timing ? { timing: Object.freeze({ ...requirement.timing }) } : {}),
   });
 }
+
+/** Entry-order placement and single-operator setup use individual qualification relays. */
+export function supportsLocalAssignment(competitionTypeId: string | undefined): boolean {
+  const type = asSupportedLaneCompetitionType(competitionTypeId);
+  if (!type) return false;
+  const definition = getLaneCompetitionDefinition(type);
+  return definition.config.name === 'Qualification' && !definition.teamFormat;
+}

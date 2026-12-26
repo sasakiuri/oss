@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { useCompetitionControlStore } from '@/renderer/presentation/stores/domain/competitionControl.store';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import { findAdvanceSeriesSource } from './progressPlanning';
@@ -41,6 +42,11 @@ export function useCompetitionSelection(snapshot: MqttControlSnapshotDto) {
   const activeCompetition = useMemo(
     () => snapshot.competitions.find((competition) => competition.competitionId === selectedCompetitionId) ?? null,
     [selectedCompetitionId, snapshot.competitions],
+  );
+  const singleOperator = useCompetitionControlStore((state) => state.singleOperator);
+  const setSingleOperator = useCompetitionControlStore((state) => state.setSingleOperator);
+  const pending = useCompetitionControlStore((state) =>
+    activeCompetition ? (state.pendingRelays[activeCompetition.competitionId] ?? null) : null,
   );
   const selectedCompetitionTiming = getLaneCompetitionTiming(competitionTypeId);
   const activeCompetitionType = asSupportedLaneCompetitionType(activeCompetition?.competitionTypeId);
@@ -119,6 +125,9 @@ export function useCompetitionSelection(snapshot: MqttControlSnapshotDto) {
   }, [snapshot.lanes]);
 
   return {
+    singleOperator,
+    setSingleOperator,
+    pending,
     selectedLaneIds,
     setSelectedLaneIds,
     selectedCompetitionId,

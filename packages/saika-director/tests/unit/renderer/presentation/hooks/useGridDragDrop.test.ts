@@ -16,6 +16,12 @@ describe('isParticipantDropValid', () => {
     expect(isParticipantDropValid([['participant-1'], [null]], 'participant-1', 1, 0, null)).toBe(false);
   });
 
+  it('rejects a move from an empty or changed source', () => {
+    const source = { relayIdx: 0, fpIdx: 0 };
+    expect(isParticipantDropValid([[null, null]], 'participant-1', 0, 1, source)).toBe(false);
+    expect(isParticipantDropValid([['participant-2', null]], 'participant-1', 0, 1, source)).toBe(false);
+  });
+
   it('allows adding an unassigned participant', () => {
     expect(isParticipantDropValid([['participant-1'], [null]], 'participant-2', 1, 0, null)).toBe(true);
   });

@@ -149,8 +149,9 @@ window in Lane and Director and reopens the operator window in Vista.
 `saika-rules` stores rule authority, edition, effective dates, references, and
 capabilities for scoring, course of fire, ranking, commands, and adjudication.
 It has no application, UI, transport, or persistence dependencies. Lane and
-Director adapt supported capabilities into their own competition models;
-local definitions can supply fallback policies. The ISSF and JRSF 10m finals
+Director share common fields through `projectRulePackMetadata`, `ruleStageOverrides`
+and `ruleSeriesMetadata`. Their adapters own the distinct timing and scoring models.
+Local definitions can supply fallback policies. The ISSF and JRSF 10m finals
 build their match commands from the stages, series and timers in the course of
 fire. The ISSF 25m Rapid Fire and Standard Pistol qualification packs use their
 match stages to define malfunction, missing-shot and interruption procedures.
@@ -305,6 +306,28 @@ changes. The renderer keeps the status in the operator session store, which
 counts operator changes; screens with operator-scoped data, such as the desks
 and the Results Book workspace, clear themselves on a change through
 `useOperatorChange`.
+
+### Local relay setup
+
+The assignment editor uses `assignmentGrid` for entry-order placement and
+`useFiringPointAssignmentEditor` for drafts, undo and saved-grid conflict detection.
+`supportsLocalAssignment` scopes shortcuts to supported individual qualifications.
+The normal computer draw stays independent of local placement.
+
+In Control, `useChampionshipAssignment` reads the event and its roster.
+Both workflows use `buildFiringPointAssignmentPlan` to match the saved grid
+to the available Lanes. `reviewLocalRelay`
+checks the whole plan and identifies pending membership and missing assignments.
+`prepareLocalRelay` reads fresh event, roster, grid, results and MQTT data after
+confirmation, after joining and before linking results. It only invokes existing
+IPC operations. Each remains subject to main-process validation and authorization.
+
+The persisted control store separates unfinished setup (competition, championship,
+event and relay IDs) from the result destination. A retry recomputes the work from
+current Lane reports. It never silently replaces a different athlete. A single
+in-flight action guard survives navigation but resets on restart. Emergency STOP
+runs independently. The sticky bar and monitor use live snapshots, and the
+estimated countdown never dispatches commands.
 
 ## MQTT Control
 
@@ -626,7 +649,10 @@ PDF) through `IResultsBookDocumentExporter`.
 Lane and Director expose optional, read-only display sources. Portable contracts
 live at `@sasakiuri/saika-protocol/Vista`; the `vista-node` subpath contains Node
 transport and discovery code and cannot be imported by renderers. Lane, Director
-and Vista start their listener and its discovery with `createVistaHost`.
+and Vista use `VistaListener` to replace the host and close it if saving its
+settings fails. Each application controls the order of listener changes. Shutdown releases ports
+even if binding finishes late. Each app owns its endpoint permissions, pairing
+changes and rollback policy.
 
 Lane supplies session histories; Director supplies assignments, standings, and
 result snapshots. Vista uses the source's scores, rankings, publication state,
