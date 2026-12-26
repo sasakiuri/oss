@@ -135,14 +135,8 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
       ) {
         return rightInner - leftInner;
       }
-      const leftDecimal = leftEvidence.decimalShotTotals[index];
-      const rightDecimal = rightEvidence.decimalShotTotals[index];
-      if (leftDecimal !== null && leftDecimal !== undefined && rightDecimal !== null && rightDecimal !== undefined) {
-        const order = scoreOrder(leftDecimal, rightDecimal);
-        if (order !== 0) return order;
-      }
     }
-    return 0;
+    return compareNullableBackward(leftEvidence.decimalShotTotals, rightEvidence.decimalShotTotals);
   }
 }
 
