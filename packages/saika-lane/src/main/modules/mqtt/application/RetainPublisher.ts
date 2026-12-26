@@ -49,6 +49,7 @@ export class RetainPublisher {
   private destination?: Destination;
   private isInitialConnect = true;
   private connection = new AbortController();
+  private reconnectReplay?: Promise<void>;
 
   constructor(private readonly deps: RetainPublisherDeps) {}
 
@@ -58,6 +59,7 @@ export class RetainPublisher {
    */
   registerCallbacks(initialConnectionAlreadyOccurred: boolean = false, destination?: Destination): void {
     this.destination = destination;
+    this.reconnectReplay = undefined;
     this.isInitialConnect = !initialConnectionAlreadyOccurred;
     this.deps.mqttClient.onDisconnect(() => {
       if (this.destination !== destination) return;
@@ -65,6 +67,7 @@ export class RetainPublisher {
       // A stale replay must not signal completion or clear the next connection's backlog.
       this.connection.abort(new Error('MQTT disconnected during replay'));
       this.connection = new AbortController();
+      this.reconnectReplay = undefined;
     });
 
     this.deps.mqttClient.onConnect(() => {
@@ -73,7 +76,7 @@ export class RetainPublisher {
         this.isInitialConnect = false;
         return;
       }
-      this.republish().catch((err: unknown) => {
+      this.republishOnReconnect().catch((err: unknown) => {
         const logger = getLogger();
         logger.error('[RetainPublisher] Failed to republish on reconnect', 'mqtt', {
           error: errorMessage(err),
@@ -107,13 +110,26 @@ export class RetainPublisher {
     }
   }
 
-  /**
-   * On reconnect, re-publishes all Retain topics and replays shots recorded during disconnection.
-   */
+  private republishOnReconnect(): Promise<void> {
+    return (this.reconnectReplay ??= this.republish());
+  }
+
+  /** Join the replacement socket's replay when a QoS 1 acknowledgement outlives the initial connection. */
   async republish(): Promise<void> {
     const destination = this.destination;
-    const replay = this.replay;
     const { signal } = this.connection;
+    try {
+      await this.publishRetained(signal);
+    } catch (error) {
+      // MQTT.js can drain its queue before emitting connect. Start or join exactly one replay for that socket.
+      if (!signal.aborted || this.destination !== destination || !this.deps.mqttClient.isConnected()) throw error;
+      return this.republishOnReconnect();
+    }
+  }
+
+  private async publishRetained(signal: AbortSignal): Promise<void> {
+    const destination = this.destination;
+    const replay = this.replay;
     const logger = getLogger();
     logger.info('[RetainPublisher] Republishing retained topics on reconnect', 'mqtt');
 

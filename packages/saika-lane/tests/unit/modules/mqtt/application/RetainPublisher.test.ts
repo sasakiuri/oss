@@ -356,16 +356,43 @@ describe('RetainPublisher', () => {
     });
   });
 
+  it.each(['before', 'after'])(
+    'joins the recovered replay when a queued shot settles %s the connect event',
+    async (order) => {
+      mqttClient.emitConnect();
+      const shot = createTestShot(new Date(), 1);
+      vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([shot]) as never);
+      let acknowledge!: () => void;
+      mqttClient.publish.mockImplementationOnce(() => new Promise<void>((resolve) => (acknowledge = resolve)));
+      const initial = retainPublisher.republish();
+      await vi.waitFor(() => expect(mqttClient.publish).toHaveBeenCalledOnce());
+      mqttClient.emitDisconnect();
+      // MQTT.js marks the new socket connected before finishing the outgoing QoS 1 queue.
+      if (order === 'after') mqttClient.emitConnect();
+      acknowledge();
+      await initial;
+      if (order === 'before') mqttClient.emitConnect();
+      await flushPromises();
+      expect(mqttClient.publish).toHaveBeenCalledTimes(2);
+      expect(hardwarePublisher.publishState).toHaveBeenCalledTimes(2);
+      expect(competitionStatePublisher.publishCurrentState).toHaveBeenCalledTimes(3);
+    },
+  );
+
   it('retains the backlog when a second disconnect interrupts replay', async () => {
     await disconnectAt(new Date('2026-02-24T12:00:00Z'));
     const first = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
     const missed = createTestShot(new Date('2026-02-24T12:02:00Z'), 2);
     vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([first, missed]) as never);
-    vi.mocked(mqttClient.publish).mockImplementationOnce(async () => mqttClient.emitDisconnect());
+    vi.mocked(mqttClient.publish).mockImplementationOnce(async () => {
+      mqttClient.isConnected.mockReturnValue(false);
+      mqttClient.emitDisconnect();
+    });
 
     await expect(retainPublisher.republish()).rejects.toThrow('MQTT disconnected during replay');
     expect(mqttClient.publish).toHaveBeenCalledOnce();
     vi.mocked(mqttClient.publish).mockClear();
+    mqttClient.isConnected.mockReturnValue(true);
 
     await retainPublisher.republish();
     expect(vi.mocked(mqttClient.publish).mock.calls.map(([, payload]) => JSON.parse(payload).shotId)).toEqual([
