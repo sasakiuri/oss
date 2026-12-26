@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 // @vitest-environment node
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { parseEnvironment, publicEnvSchema, serverEnvSchema } from '@/shared/config/env';
@@ -9,6 +14,24 @@ import { structuredData } from '@/shared/lib/structured-data';
 import { redact } from '@/shared/telemetry/redact';
 
 describe('configuration and shared policies', () => {
+  it('creates Vista manuals without overwriting them or allowing nested paths', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'saika-manual-'));
+    try {
+      const create = (slug: string) =>
+        spawnSync(process.execPath, [resolve('scripts/create-document.ts'), slug, 'Display settings'], {
+          cwd,
+          encoding: 'utf8',
+        });
+      const first = create('vista/settings');
+      expect(first.status).toBe(0);
+      expect(readFileSync(join(cwd, 'vista', 'settings.md'), 'utf8')).toContain('# Display settings');
+      expect(create('vista/settings').status).not.toBe(0);
+      expect(create('vista/../settings').status).not.toBe(0);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('rejects invalid or inconsistent settings without exposing secret values', () => {
     expect.assertions(8);
     expect(() =>
