@@ -7,7 +7,7 @@ import {
   createVistaHost,
   loadVistaCredentials,
   type VistaCredentials,
-  type VistaServer,
+  VistaListener,
 } from '@sasakiuri/saika-protocol/vista-node';
 import { VISTA_PROTOCOL_VERSION, parseVistaSourcePath, type VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
@@ -92,17 +92,11 @@ export const vistaModule = defineModule({
         logger.error(projectionError);
       }
     });
-    let server: VistaServer | null = null;
     let error: string | null = null;
     let stopped = false;
     const queue = new SerialQueue();
-    const stop = async () => {
-      const closing = server;
-      server = null;
-      await closing?.close();
-    };
-    const start = async (port: number) => {
-      server = await createVistaHost({
+    const listener = new VistaListener((port) =>
+      createVistaHost({
         identity,
         secret: credentials.secret,
         port,
@@ -114,14 +108,13 @@ export const vistaModule = defineModule({
           if (request?.kind === 'snapshot') return source.snapshot(request.subjectId);
           throw new Error('Unknown Vista read endpoint');
         },
-      });
-      error = null;
-    };
+      }),
+    );
     const settings = () => ({
       enabled: ctx.appConfigService.get('vista.enabled'),
       port: ctx.appConfigService.get('vista.port'),
-      running: server !== null,
-      endpoints: server?.endpoints ?? [],
+      running: listener.running,
+      endpoints: listener.endpoints,
       sourceId: identity.sourceId,
       pairingSecret: credentials.secret,
       error: error ?? projectionError,
@@ -131,23 +124,13 @@ export const vistaModule = defineModule({
       setSettings: (input) =>
         queue.run(async () => {
           if (stopped) throw new Error('Vista module is stopped');
-          const previous = settings();
-          await stop();
           try {
-            if (input.enabled) await start(input.port);
-            ctx.appConfigService.setMany({ 'vista.enabled': input.enabled, 'vista.port': input.port });
+            await listener.replace(input.enabled ? input.port : null, {
+              save: () => ctx.appConfigService.setMany({ 'vista.enabled': input.enabled, 'vista.port': input.port }),
+              restoreOnFailure: true,
+            });
             error = null;
           } catch (caught) {
-            // A listener can already be running when saving its settings fails.
-            // Close that listener before replacing the reference during rollback.
-            await stop();
-            if (previous.running) {
-              try {
-                await start(previous.port);
-              } catch {
-                /* The settings screen reports the unavailable listener. */
-              }
-            }
             error = caught instanceof Error ? caught.message : String(caught);
             throw caught;
           }
@@ -162,7 +145,8 @@ export const vistaModule = defineModule({
             queue.run(async () => {
               if (stopped || !ctx.appConfigService.get('vista.enabled')) return;
               try {
-                await start(ctx.appConfigService.get('vista.port'));
+                await listener.replace(ctx.appConfigService.get('vista.port'));
+                error = null;
               } catch (caught) {
                 error = caught instanceof Error ? caught.message : String(caught);
                 logger.error('Vista listener could not start', caught);
@@ -172,7 +156,7 @@ export const vistaModule = defineModule({
             unsubscribe();
             return queue.run(async () => {
               stopped = true;
-              await stop();
+              await listener.dispose();
             });
           },
         },

@@ -1,32 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LoaderCircle, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
 
 import { useNavigationStore } from '@/renderer/presentation/stores/ui/navigation.store';
 
-import { BackupCaptureReadinessPanel } from '../backup-capture-readiness/BackupCaptureReadinessPanel';
-import { EstInspectionStartPanel } from '../est-championship-inspections/EstInspectionStartPanel';
-import { EstComplaintInbox } from '../est-complaints';
-import { FinalControlPanel } from '../final-control';
-import { FinalOperationPanel } from '../final-operations';
-import { FinalRecoveryPanel } from '../final-recoveries';
-import { IrregularShotCasesPanel } from '../irregular-shot-cases';
-import { MixedTeamFinalControlPanel } from '../mixed-team-final-control';
-import { MixedTeamTimeoutPanel } from '../mixed-team-timeouts';
-import { OperationalProfilePanel } from '../operational-profiles/OperationalProfilePanel';
-import { ProductionOperationsPanel } from '../production-operations';
-import { QualificationMalfunctionPanel } from '../qualification-malfunctions';
-import { RangeInterruptionsPanel } from '../range-interruptions';
-import { interruptionLaneOption } from '../range-interruptions/interruptionLaneOptions';
-import { ReserveLaneTransferPanel } from '../range-interruptions/ReserveLaneTransferPanel';
 import { SafetyStopPanel } from '../range-safety';
-import { RelayAthleteLifecyclePanel, RelayReadinessPanel } from '../relay-readiness';
 import { Button } from '../shared/common/Button';
-import { Card } from '../shared/common/Card';
 import { PageHeader } from '../shared/layout/PageHeader';
-import { firingPointName, firingPointOptionLabel, laneName } from '../shared/lanes/laneLabels';
-import { TargetExaminationsPanel } from '../target-examinations';
 
+import { CompetitionStartPanels } from './CompetitionStartPanels';
+import { CompetitionFinalPanels } from './CompetitionFinalPanels';
+import { CompetitionIncidentPanels } from './CompetitionIncidentPanels';
+import { SingleOperatorStatus, RelayMonitor } from './SingleOperatorStatus';
 import { CompetitionRunPanel } from './CompetitionRunPanel';
 import { ChampionshipAssignmentPanel } from './components/ChampionshipAssignmentPanel';
 import { LaneAttentionSignals } from './LaneAttentionSignals';
@@ -41,22 +25,16 @@ function formatActionName(action: string): string {
   return action.replaceAll('-', ' ');
 }
 
-function estimateRemainingSeconds(timer: { timerStartAt: string; timerDurationSeconds: number } | undefined): number {
-  if (!timer) return 0;
-  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(timer.timerStartAt)) / 1000));
-  return Math.max(0, timer.timerDurationSeconds - elapsedSeconds);
-}
-
 export function CompetitionControlScreen() {
   const setActiveScreen = useNavigationStore((state) => state.setActiveScreen);
-  const [operationalSettingsRevision, setOperationalSettingsRevision] = useState(0);
-  const [targetExaminationVersion, setTargetExaminationVersion] = useState(0);
   const { snapshot, refresh } = useMqttControlSnapshot();
   const selection = useCompetitionSelection(snapshot);
   const {
     selectedCompetitionId,
+    singleOperator,
+    setSingleOperator,
+    pending,
     setCompetitionTypeId,
-    assignmentLaneId,
     activeCompetition,
     activeCompetitionTiming,
     activeCompetitionDefinition,
@@ -65,7 +43,6 @@ export function CompetitionControlScreen() {
   } = selection;
   const { firingWindowViolations, shotObservationEvidence } = useCompetitionEvidence(selectedCompetitionId);
   const commands = useCompetitionCommands({ selection, refresh });
-  const laneOptions = competitionLanes.map((lane) => ({ laneId: lane.laneId, label: firingPointOptionLabel(lane) }));
   const {
     busyAction,
     resultContext,
@@ -76,13 +53,6 @@ export function CompetitionControlScreen() {
   } = commands;
   const baseControlsDisabled =
     busyAction !== null || !snapshot.connected || !activeCompetition || activeCompetitionTiming === null;
-  const competitionEstComplaintSignalIds = snapshot.lanes.flatMap((lane) => {
-    const signal = lane.estComplaintSignal;
-    return signal?.signalId && signal.context?.competitionId === activeCompetition?.competitionId
-      ? [signal.signalId]
-      : [];
-  });
-
   return (
     <div className="min-h-full">
       <PageHeader
@@ -107,6 +77,16 @@ export function CompetitionControlScreen() {
                 <span className="capitalize">{formatActionName(busyAction)}…</span>
               </span>
             )}
+            <label className="flex items-center gap-2 rounded border border-vscode-border px-3 py-1.5 text-[13px]">
+              <input
+                type="checkbox"
+                checked={singleOperator}
+                disabled={busyAction !== null}
+                onChange={(event) => setSingleOperator(event.target.checked)}
+                className="h-4 w-4 accent-vscode-primary"
+              />
+              Single operator
+            </label>
             <Button variant="secondary" size="sm" disabled={busyAction !== null} onClick={() => void refresh()}>
               <RefreshCw size={14} aria-hidden="true" />
               Refresh
@@ -116,22 +96,35 @@ export function CompetitionControlScreen() {
       />
 
       <div className="p-5">
-        <LaneAttentionSignals lanes={snapshot.lanes} />
         <SafetyStopPanel
+          compact={singleOperator}
+          status={<SingleOperatorStatus snapshot={snapshot} selection={selection} context={resultContext} />}
           connected={snapshot.connected}
           lanes={snapshot.lanes}
           targetLaneIds={snapshot.lanes.map((lane) => lane.laneId)}
         />
-        <LaneManagementPanel
-          selection={selection}
-          commands={commands}
-          lanes={snapshot.lanes}
-          connected={snapshot.connected}
-          baseControlsDisabled={baseControlsDisabled}
-          onOpenNetworkSettings={() => setActiveScreen('settings')}
-        />
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div id="lane-alerts" className="scroll-mt-32" tabIndex={-1}>
+          <LaneAttentionSignals lanes={snapshot.lanes} />
+        </div>
+        <details className={singleOperator ? 'operation-section my-3' : ''} open={!singleOperator}>
+          <summary hidden={!singleOperator}>Lane status & manual setup ({snapshot.lanes.length})</summary>
+          <LaneManagementPanel
+            selection={selection}
+            commands={commands}
+            lanes={snapshot.lanes}
+            connected={snapshot.connected}
+            baseControlsDisabled={baseControlsDisabled}
+            onOpenNetworkSettings={() => setActiveScreen('settings')}
+          />
+        </details>
+        <div
+          id="run-control"
+          tabIndex={-1}
+          className="scroll-mt-32 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
+        >
           <CompetitionRunPanel
+            singleOperator={singleOperator}
+            setupPending={Boolean(pending)}
             selection={selection}
             commands={commands}
             snapshot={snapshot}
@@ -140,108 +133,36 @@ export function CompetitionControlScreen() {
             shotObservationEvidence={shotObservationEvidence}
           />
           <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
-            <ChampionshipAssignmentPanel
-              activeCompetitionTypeId={activeCompetition?.competitionTypeId ?? null}
-              lanes={competitionLanes}
-              disabled={baseControlsDisabled || !assignmentEditingAllowed}
-              onCompetitionTypeChange={setCompetitionTypeId}
-              onApply={applyChampionshipAssignments}
-            />
-
-            {activeCompetition && (
-              <details
-                key={`checks:${activeCompetition.competitionId}`}
-                className="operation-section"
-                open={activeCompetition.phase === 'NOT_STARTED'}
-              >
-                <summary>Start checks & attendance</summary>
-                {activeCompetition.phase !== 'MATCH_COMPLETE' && (
-                  <Card>
-                    <ProductionOperationsPanel
-                      key={activeCompetition.competitionId}
-                      competitionId={activeCompetition.competitionId}
-                      competitionTypeId={activeCompetition.competitionTypeId}
-                      roundName={activeCompetition.roundName}
-                      phase={activeCompetition.phase}
-                    />
-                  </Card>
-                )}
-
-                <Card>
-                  <RelayAthleteLifecyclePanel
-                    key={`athlete-lifecycle:${activeCompetition.competitionId}`}
-                    competitionId={activeCompetition.competitionId}
-                    relayNumber={resultContext?.relayNumber ?? 1}
-                    preferredPhase={activeCompetition.phase === 'MATCH_COMPLETE' ? 'POST_RELAY' : 'PRE_RELAY'}
-                    athletes={competitionLanes.flatMap((lane) => {
-                      const athlete = lane.assignment?.athlete;
-                      if (!athlete) return [];
-                      return [
-                        {
-                          laneId: lane.laneId,
-                          laneLabel: firingPointName(lane),
-                          athleteId: athlete.id,
-                          athleteName: athlete.name,
-                          athleteStartNumber: athlete.startNumber,
-                        },
-                      ];
-                    })}
-                  />
-                </Card>
-
-                {activeCompetition.phase === 'NOT_STARTED' && (
-                  <Card>
-                    <OperationalProfilePanel
-                      key={activeCompetition.competitionId}
-                      competitionId={activeCompetition.competitionId}
-                      onApplied={() => setOperationalSettingsRevision((value) => value + 1)}
-                    />
-                  </Card>
-                )}
-
-                {activeCompetition.phase !== 'MATCH_COMPLETE' && (
-                  <Card>
-                    <RelayReadinessPanel
-                      key={`${activeCompetition.competitionId}:${activeCompetition.phase}`}
-                      refreshSignal={operationalSettingsRevision}
-                      competitionId={activeCompetition.competitionId}
-                      relayNumber={resultContext?.relayNumber ?? 1}
-                      phase={
-                        activeCompetition.phase === 'NOT_STARTED' || activeCompetition.phase === 'SIGHTING'
-                          ? 'SIGHTING'
-                          : 'MATCH'
-                      }
-                      lanes={laneOptions}
-                    />
-                  </Card>
-                )}
-
-                {activeCompetition.phase !== 'MATCH_COMPLETE' && (
-                  <Card>
-                    <EstInspectionStartPanel
-                      key={`inspection:${activeCompetition.competitionId}`}
-                      refreshSignal={operationalSettingsRevision}
-                      competitionId={activeCompetition.competitionId}
-                      lanes={competitionLanes.map((lane) => ({
-                        laneId: lane.laneId,
-                        label: laneName(lane),
-                      }))}
-                    />
-                  </Card>
-                )}
-
-                {activeCompetition.phase !== 'MATCH_COMPLETE' && (
-                  <Card>
-                    <BackupCaptureReadinessPanel
-                      key={`backup:${activeCompetition.competitionId}`}
-                      refreshSignal={operationalSettingsRevision}
-                      competitionId={activeCompetition.competitionId}
-                    />
-                  </Card>
-                )}
-              </details>
+            {singleOperator && activeCompetition && (
+              <RelayMonitor snapshot={snapshot} selection={selection} context={resultContext} />
             )}
-
+            <details open={!singleOperator || !resultContext}>
+              <summary
+                className="cursor-pointer text-[13px] font-medium text-vscode-text-muted"
+                hidden={!singleOperator || !resultContext}
+              >
+                Review championship assignment
+              </summary>
+              <ChampionshipAssignmentPanel
+                setup={
+                  pending || (singleOperator && !activeCompetition)
+                    ? {
+                        snapshot,
+                        pending,
+                        competitionId: activeCompetition?.competitionId ?? null,
+                        busy: busyAction !== null,
+                        prepare: commands.prepareRelay,
+                      }
+                    : undefined
+                }
+                activeCompetitionTypeId={activeCompetition?.competitionTypeId ?? null}
+                lanes={competitionLanes}
+                disabled={baseControlsDisabled || !assignmentEditingAllowed}
+                onCompetitionTypeChange={setCompetitionTypeId}
+                onApply={applyChampionshipAssignments}
+              />
+            </details>
+            <CompetitionStartPanels selection={selection} resultContext={resultContext} compact={singleOperator} />
             {activeCompetition && activeCompetitionDefinition?.timedTarget && (
               <TimedTargetControlPanel
                 key={`timed-target:${activeCompetition.competitionId}`}
@@ -255,166 +176,17 @@ export function CompetitionControlScreen() {
               />
             )}
 
-            {activeCompetition && resultContext?.eventId && (
-              <details key={`scoring:${activeCompetition.competitionId}`} className="operation-section">
-                <summary>Shot incidents & malfunctions</summary>
-                <Card>
-                  <IrregularShotCasesPanel
-                    key={`irregular-shots:${activeCompetition.competitionId}:${resultContext.eventId}`}
-                    eventId={resultContext.eventId}
-                    competitionId={activeCompetition.competitionId}
-                    resultScope={activeCompetition.roundName === 'Final' ? 'FINAL' : 'QUALIFICATION'}
-                    adjudication={activeCompetitionDefinition?.finalSeriesAdjudication}
-                    lanes={laneOptions}
-                    disabled={baseControlsDisabled}
-                  />
-                </Card>
-
-                {activeCompetition.roundName !== 'Final' && activeCompetitionDefinition?.qualificationMalfunction && (
-                  <Card>
-                    <QualificationMalfunctionPanel
-                      key={`qualification-malfunctions:${activeCompetition.competitionId}:${resultContext.eventId}`}
-                      competitionId={activeCompetition.competitionId}
-                      eventId={resultContext.eventId}
-                      relayNumber={resultContext.relayNumber}
-                      lanes={competitionLanes}
-                      supportsExceptionalMatchParts={
-                        activeCompetitionDefinition.qualificationMalfunction.claimLimit
-                          ?.exceptionalTwoPartMaximumPerPart !== undefined
-                      }
-                      disabled={busyAction !== null}
-                    />
-                  </Card>
-                )}
-              </details>
-            )}
-
-            {activeCompetition?.roundName === 'Final' && (
-              <Card>
-                <FinalOperationPanel
-                  key={`operation:${activeCompetition.competitionId}`}
-                  competitionId={activeCompetition.competitionId}
-                  competitionTypeId={activeCompetition.competitionTypeId}
-                  competitorUnit={activeCompetition.competitionUnit ?? 'INDIVIDUAL'}
-                  phase={activeCompetition.phase}
-                  lanes={competitionLanes}
-                  eventId={resultContext?.eventId}
-                  disabled={baseControlsDisabled}
-                />
-              </Card>
-            )}
-
-            {activeCompetition?.roundName === 'Final' && (
-              <Card>
-                <FinalRecoveryPanel
-                  key={`recovery:${activeCompetition.competitionId}`}
-                  competitionId={activeCompetition.competitionId}
-                  competitionTypeId={activeCompetition.competitionTypeId}
-                  phase={activeCompetition.phase}
-                  lanes={competitionLanes}
-                  eventId={resultContext?.eventId}
-                  disabled={baseControlsDisabled}
-                />
-              </Card>
-            )}
-
-            {activeCompetition?.roundName === 'Final' && activeCompetition.competitionUnit !== 'MIXED_TEAM' && (
-              <Card>
-                <FinalControlPanel
-                  key={activeCompetition.competitionId}
-                  competitionId={activeCompetition.competitionId}
-                  competitionTypeId={activeCompetition.competitionTypeId}
-                  eventId={resultContext?.eventId}
-                  lanes={competitionLanes}
-                  disabled={baseControlsDisabled || activeCompetition.phase !== 'MATCH'}
-                />
-              </Card>
-            )}
-
-            {activeCompetition?.roundName === 'Final' && activeCompetition.competitionUnit === 'MIXED_TEAM' && (
-              <Card>
-                <MixedTeamFinalControlPanel
-                  key={activeCompetition.competitionId}
-                  competitionId={activeCompetition.competitionId}
-                  competitionTypeId={activeCompetition.competitionTypeId}
-                  eventId={resultContext?.eventId}
-                  lanes={competitionLanes}
-                  disabled={baseControlsDisabled || activeCompetition.phase !== 'MATCH'}
-                />
-              </Card>
-            )}
-
-            {activeCompetition?.roundName === 'Final' && activeCompetition.competitionUnit === 'MIXED_TEAM' && (
-              <Card>
-                <MixedTeamTimeoutPanel
-                  key={`timeout:${activeCompetition.competitionId}`}
-                  competitionId={activeCompetition.competitionId}
-                  lanes={competitionLanes}
-                  disabled={baseControlsDisabled || activeCompetition.phase !== 'MATCH'}
-                />
-              </Card>
-            )}
-
-            {activeCompetition && (
-              <details className="operation-section">
-                <summary>Interruptions & lane transfers</summary>
-                {activeCompetition.roundName !== 'Final' && (
-                  <ReserveLaneTransferPanel
-                    key={`transfer:${activeCompetition.competitionId}`}
-                    competitionId={activeCompetition.competitionId}
-                    lanes={laneOptions}
-                  />
-                )}
-                <RangeInterruptionsPanel
-                  key={activeCompetition.competitionId}
-                  primaryScope={{ scopeType: 'COMPETITION', scopeId: activeCompetition.competitionId }}
-                  additionalScopes={resultContext ? [{ scopeType: 'EVENT', scopeId: resultContext.eventId }] : []}
-                  competitionId={
-                    activeCompetition.phase === 'SIGHTING' || activeCompetition.phase === 'MATCH'
-                      ? activeCompetition.competitionId
-                      : undefined
-                  }
-                  defaultLaneId={assignmentLaneId}
-                  defaultPhase={activeCompetition.phase === 'SIGHTING' ? 'SIGHTING' : 'MATCH'}
-                  defaultRemainingSeconds={estimateRemainingSeconds(activeCompetition.activeTimer)}
-                  qualificationTimedTargetCompetitionTypeId={
-                    activeCompetitionDefinition?.timedTarget?.recovery.procedure === 'QUALIFICATION'
-                      ? activeCompetition.competitionTypeId
-                      : undefined
-                  }
-                  lanes={competitionLanes.map((lane) => interruptionLaneOption(lane, firingPointOptionLabel(lane)))}
-                />
-              </details>
-            )}
-
-            {activeCompetition && (
-              <details className="operation-section" open={competitionEstComplaintSignalIds.length > 0}>
-                <summary>Target examinations</summary>
-                <div className="space-y-5">
-                  <EstComplaintInbox
-                    competitionId={activeCompetition.competitionId}
-                    observedSignalIds={competitionEstComplaintSignalIds}
-                    relayNumber={resultContext?.relayNumber}
-                    onCaseOpened={() => setTargetExaminationVersion((version) => version + 1)}
-                  />
-                  <div className="border-t border-vscode-border pt-5">
-                    <TargetExaminationsPanel
-                      key={activeCompetition.competitionId}
-                      refreshSignal={targetExaminationVersion}
-                      primaryScope={{ scopeType: 'COMPETITION', scopeId: activeCompetition.competitionId }}
-                      additionalScopes={resultContext ? [{ scopeType: 'EVENT', scopeId: resultContext.eventId }] : []}
-                      defaultLaneId={assignmentLaneId}
-                      lanes={competitionLanes.map((lane) => ({
-                        laneId: lane.laneId,
-                        label: firingPointOptionLabel(lane),
-                        firingPointNumber: lane.firingPointNumber,
-                        ...(lane.assignment?.athlete ? { athleteName: lane.assignment.athlete.name } : {}),
-                      }))}
-                    />
-                  </div>
-                </div>
-              </details>
-            )}
+            <CompetitionFinalPanels
+              selection={selection}
+              resultContext={resultContext}
+              baseControlsDisabled={baseControlsDisabled}
+            />
+            <CompetitionIncidentPanels
+              selection={selection}
+              commands={commands}
+              baseControlsDisabled={baseControlsDisabled}
+              lanes={snapshot.lanes}
+            />
           </div>
         </div>
       </div>

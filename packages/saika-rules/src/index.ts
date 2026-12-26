@@ -7,6 +7,7 @@ export type {
   RuleEstComplaintIssue,
 } from './EstComplaint';
 export { canonicalJson, identifyRulePack, sameRulePackIdentity } from './RulePackIdentity';
+export { projectRulePackMetadata, ruleSeriesMetadata, ruleStageOverrides } from './RulePackMetadata';
 export { projectShotResult } from './ShotResultProjection';
 export { recommendQualificationTimedTargetInterruption } from './QualificationTimedTargetInterruption';
 export { planQualificationMalfunctionFiring } from './QualificationMalfunctionFiring';

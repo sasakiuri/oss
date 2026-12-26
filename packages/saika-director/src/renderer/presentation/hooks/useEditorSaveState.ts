@@ -14,6 +14,13 @@ export function useEditorSaveState() {
     setIsDirty(true);
   }, []);
 
+  /** Restore a clean draft and invalidate any older save still in flight. */
+  const discard = useCallback(() => {
+    revision.current++;
+    dirty.current = false;
+    setIsDirty(false);
+  }, []);
+
   const refresh = useCallback((load: () => void) => {
     if (dirty.current) return;
     load();
@@ -40,5 +47,5 @@ export function useEditorSaveState() {
     [],
   );
 
-  return { isDirty, isSaving, markDirty, refresh, save };
+  return { isDirty, isSaving, markDirty, discard, refresh, save };
 }

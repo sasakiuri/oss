@@ -1,6 +1,6 @@
 import { mqttService } from '@/renderer/services';
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SafetyStopPanel } from '@/renderer/presentation/features/range-safety/SafetyStopPanel';
@@ -83,6 +83,97 @@ describe('SafetyStopPanel', () => {
       reason: 'Emergency range safety stop',
       officialName: 'Director',
     });
+  });
+
+  it('keeps a single immediate range-wide STOP beside live status while compact details are closed', async () => {
+    const props = {
+      compact: true,
+      lanes: [lane(), lane(false, false, SECOND_LANE_ID, 2)],
+      targetLaneIds: [LANE_ID, SECOND_LANE_ID],
+    };
+    const { rerender } = render(<SafetyStopPanel {...props} connected={false} />);
+    const bar = screen.getByRole('region', { name: 'Range safety STOP' });
+    expect(bar).toHaveClass('sticky', 'top-0', 'z-20');
+    const stop = screen.getByRole('button', { name: /EMERGENCY STOP · 2 LANE/ });
+    expect(stop).toBeDisabled();
+    rerender(<SafetyStopPanel {...props} connected status={<a href="#alerts">2 requests</a>} />);
+    expect(within(bar).getByRole('link', { name: '2 requests' })).toBeVisible();
+    expect(bar).toContainElement(stop);
+    expect(screen.getByLabelText('Responsible official')).not.toBeVisible();
+    expect(screen.getByText('Official and reason set')).toBeVisible();
+    fireEvent.click(stop);
+    await waitFor(() => expect(activateSafetyStop).toHaveBeenCalledOnce());
+    expect(activateSafetyStop).toHaveBeenCalledWith({
+      safetyStopId: expect.any(String),
+      laneIds: [LANE_ID, SECOND_LANE_ID],
+      reason: 'Emergency range safety stop',
+      officialName: 'Director',
+    });
+  });
+
+  it('preserves official and reason edits through disclosure and layout changes and reveals incomplete details', async () => {
+    const props = { connected: true, lanes: [lane()], targetLaneIds: [LANE_ID] };
+    const { rerender } = render(<SafetyStopPanel {...props} compact />);
+    const details = () => screen.getByRole('button', { name: 'Safety details' });
+    fireEvent.click(details());
+    expect(details()).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(screen.getByLabelText('Responsible official'), { target: { value: ' A. Official ' } });
+    fireEvent.change(screen.getByLabelText('STOP reason'), { target: { value: '  ' } });
+    fireEvent.click(details());
+    expect(screen.getByRole('alert')).toHaveTextContent('Official and reason required');
+    fireEvent.click(screen.getByRole('button', { name: /EMERGENCY STOP/ }));
+    expect(activateSafetyStop).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('STOP reason')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('STOP reason'), { target: { value: ' Inspection ' } });
+    fireEvent.click(details());
+    expect(details()).toHaveAttribute('aria-expanded', 'false');
+    rerender(<SafetyStopPanel {...props} />);
+    expect(screen.getByLabelText('Responsible official')).toHaveValue(' A. Official ');
+    expect(screen.getByLabelText('STOP reason')).toHaveValue(' Inspection ');
+    rerender(<SafetyStopPanel {...props} compact />);
+    fireEvent.click(screen.getByRole('button', { name: /EMERGENCY STOP/ }));
+    await waitFor(() =>
+      expect(activateSafetyStop).toHaveBeenCalledWith(
+        expect.objectContaining({ officialName: 'A. Official', reason: 'Inspection' }),
+      ),
+    );
+  });
+
+  it('exposes clearance and audit for a partial STOP and retries only pending Lanes under the same STOP', async () => {
+    getSafetyStopAudit.mockResolvedValue(
+      ok([
+        {
+          id: crypto.randomUUID(),
+          safetyStopId: STOP_ID,
+          operation: 'ACTIVATE',
+          targetLaneIds: [LANE_ID, SECOND_LANE_ID],
+          reason: 'Emergency range safety stop',
+          success: false,
+          officialName: 'Director',
+          occurredAt: '2026-09-01T01:00:00.000Z',
+          recordedAt: '2026-09-01T01:00:00.000Z',
+          laneOutcomes: [],
+          laneClearances: [],
+        },
+      ]),
+    );
+    const props = { compact: true, connected: true, targetLaneIds: [LANE_ID, SECOND_LANE_ID] };
+    const { rerender } = render(
+      <SafetyStopPanel {...props} lanes={[lane(true), lane(false, false, SECOND_LANE_ID, 2)]} />,
+    );
+    expect(await screen.findByText('Safety command audit (1)')).toBeVisible();
+    expect(screen.getByText('1 of 2 stopped')).toBeVisible();
+    expect(screen.getByText('Explicit safety clearance')).toBeVisible();
+    expect(screen.getByRole('button', { name: /Clear 0 verified Lane/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /EMERGENCY STOP · 1 LANE/ }));
+    await waitFor(() =>
+      expect(activateSafetyStop).toHaveBeenCalledWith(
+        expect.objectContaining({ safetyStopId: STOP_ID, laneIds: [SECOND_LANE_ID] }),
+      ),
+    );
+    rerender(<SafetyStopPanel {...props} lanes={[lane(true), lane(true, false, SECOND_LANE_ID, 2)]} />);
+    expect(screen.getByRole('button', { name: 'SAFETY STOP ACTIVE' })).toBeDisabled();
+    expect(screen.getByLabelText('Personnel clear for Firing point 2')).toBeVisible();
   });
 
   it('requires per-Lane athlete, firearm, and personnel checks and states that clearing does not resume timers', async () => {
@@ -170,11 +261,12 @@ describe('SafetyStopPanel', () => {
 
   it.each(['stop', 'time', 'athlete', 'name', 'cleared'])(
     'discards earlier checks when the Lane changes (%s)',
-    (change) => {
+    async (change) => {
       const panel = (target: DirectorLaneSnapshotDto) => (
         <SafetyStopPanel connected lanes={[target]} targetLaneIds={[LANE_ID]} />
       );
       const { rerender } = render(panel(lane(true, true)));
+      await waitFor(() => expect(getSafetyStopAudit).toHaveBeenCalledOnce());
       verify(1);
       const clear = () => screen.getByRole('button', { name: /Clear .* verified Lane/ });
       rerender(panel(lane(true, true)));

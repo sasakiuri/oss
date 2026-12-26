@@ -8,7 +8,7 @@ import {
   loadVistaCredentials,
   rotateVistaCredentials,
   type VistaCredentials,
-  type VistaServer,
+  VistaListener,
 } from '@sasakiuri/saika-protocol/vista-node';
 
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
@@ -50,11 +50,12 @@ export const vistaModule = defineModule({
     ipcRouter,
     eventBus,
   }) {
+    const credentialsPath = join(userDataPath, 'vista', 'credentials.json');
     let credentials: VistaCredentials;
     let identity: VistaIdentity;
     let source: LaneVistaSource;
     try {
-      credentials = loadVistaCredentials(join(userDataPath, 'vista', 'credentials.json'));
+      credentials = loadVistaCredentials(credentialsPath);
       identity = {
         protocolVersion: VISTA_PROTOCOL_VERSION,
         sourceId: credentials.sourceId,
@@ -91,57 +92,45 @@ export const vistaModule = defineModule({
       });
       return;
     }
-    let host: VistaServer | null = null;
+    const listener = new VistaListener((port) =>
+      createVistaHost({
+        identity,
+        secret: () => credentials.secret,
+        port,
+        handle: (method, path) => source.handle(method, path),
+      }),
+    );
     let error: string | null = null;
-    let disposed = false;
-    const changes = new SerialQueue();
     const status = () => ({
-      enabled: host !== null,
+      enabled: listener.running,
       sourceId: identity.sourceId,
       secret: credentials.secret,
-      endpoints: host?.endpoints ?? [],
+      endpoints: listener.endpoints,
       error: error ?? source.getError(),
     });
-    const configure = (enabled: boolean, resetPairing = false): Promise<void> => {
-      const next = changes.run(async () => {
-        if (disposed) return;
-        error = null;
-        if (host) {
-          await host.close();
-          host = null;
-        }
-        if (resetPairing) credentials = rotateVistaCredentials(join(userDataPath, 'vista', 'credentials.json'));
-        if (enabled) {
-          host = await createVistaHost({
-            identity,
-            secret: () => credentials.secret,
-            port: 45831,
-            handle: (method, path) => source.handle(method, path),
-          });
-          if (disposed) {
-            await host.close();
-            host = null;
-            return;
-          }
-        }
-        storage.set('vista.enabled', enabled);
-      });
-      // Recorded before the next queued change starts, as that change clears it first.
-      void next.catch((cause: unknown) => {
-        error = errorMessage(cause, 'Vista source failed');
-      });
-      return next;
+    const rotatePairing = (previousPort: number | null) => {
+      credentials = rotateVistaCredentials(credentialsPath);
+      return previousPort;
     };
+    const changes = new SerialQueue();
+    const configure = (action: 'enable' | 'disable' | 'rotate') =>
+      changes.run(async () => {
+        error = null;
+        try {
+          const port = action === 'enable' ? 45831 : null;
+          await listener.replace(action === 'rotate' ? rotatePairing : port, {
+            save: (boundPort) => storage.set('vista.enabled', boundPort !== null),
+          });
+          return status();
+        } catch (cause) {
+          error = errorMessage(cause, 'Vista source failed');
+          throw cause;
+        }
+      });
     ipcRouter.register(vistaContract, {
       getStatus: async () => status(),
-      resetPairing: async () => {
-        await configure(host !== null, true);
-        return status();
-      },
-      setEnabled: async ({ enabled }) => {
-        await configure(enabled);
-        return status();
-      },
+      resetPairing: () => configure('rotate'),
+      setEnabled: ({ enabled }) => configure(enabled ? 'enable' : 'disable'),
     });
     const refresh = (competitionId?: string) => {
       void source.refresh(competitionId).catch(() => {
@@ -169,15 +158,14 @@ export const vistaModule = defineModule({
     ];
     refresh();
     if (storage.get<boolean>('vista.enabled') === true)
-      void configure(true).catch(() => {
+      void configure('enable').catch(() => {
         /* Shown in settings. */
       });
     return {
       dispose: () => {
-        disposed = true;
         for (const stop of unsubscribe) stop();
         source.dispose();
-        void host?.close();
+        void listener.dispose();
       },
     };
   },

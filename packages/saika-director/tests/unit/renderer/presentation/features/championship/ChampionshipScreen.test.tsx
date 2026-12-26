@@ -151,6 +151,10 @@ vi.mock('@/renderer/presentation/features/championship/components/FiringPointAss
   };
 });
 
+vi.mock('@/renderer/presentation/features/results/ResultsWorkspace', () => ({
+  ResultsWorkspace: ({ eventId }: { eventId: string }) => <div>results workspace {eventId}</div>,
+}));
+
 vi.mock('@/renderer/presentation/features/incident-reports/IncidentReportsView', () => ({
   IncidentReportsView: ({ eventId }: { eventId: string }) => <div>incident workspace {eventId}</div>,
 }));
@@ -182,6 +186,7 @@ vi.mock('@/renderer/presentation/features/athlete-sanctions', () => ({
 
 import { ChampionshipScreen } from '@/renderer/presentation/features/championship/ChampionshipScreen';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
+import { useNavigationStore } from '@/renderer/presentation/stores/ui/navigation.store';
 import { championshipService, operationalArchivesService } from '@/renderer/services';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
@@ -218,6 +223,7 @@ const participant = {
 describe('ChampionshipScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useNavigationStore.getState().setActiveScreen('tournament');
     Object.assign(championshipState, {
       selectedChampionship: null,
       selectedEventId: null,
@@ -780,6 +786,34 @@ describe('ChampionshipScreen', () => {
       expect(addNotification.mock.calls).toEqual([['error', message]]);
     });
 
+    it('does not replace saved assignments when the editor opened before they loaded', async () => {
+      await openDetail();
+      loadFiringPointAssignments.mockResolvedValue(
+        ok({
+          assignments: [{ id: 'saved-row', relayNumber: 1, firingPointNumber: 1, participantId: PARTICIPANT_ID }],
+        }),
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Firing-Point Assignment' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Assignments Test' }));
+
+      expect(await screen.findByText('save result false')).toBeInTheDocument();
+      expect(addNotification).toHaveBeenCalledWith('error', expect.stringContaining('Saved assignments changed'));
+      expect(saveFiringPointAssignments).not.toHaveBeenCalled();
+    });
+
+    it('keeps a draft if the saved grid cannot be checked', async () => {
+      await openDetail();
+      loadFiringPointAssignments.mockResolvedValue(fail('Assignments unavailable'));
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Firing-Point Assignment' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Assignments Test' }));
+
+      expect(await screen.findByText('save result false')).toBeInTheDocument();
+      expect(addNotification).toHaveBeenCalledWith('error', 'Assignments unavailable');
+      expect(saveFiringPointAssignments).not.toHaveBeenCalled();
+    });
+
     it('reloads the firing-point assignments after a plan is applied', async () => {
       await openDetail();
 
@@ -882,6 +916,29 @@ describe('ChampionshipScreen', () => {
       });
       expect(addNotification).toHaveBeenCalledWith('error', 'Selected entries unavailable');
     });
+
+    it('opens the selected event results from Control and allows normal tab changes', () => {
+      Object.assign(championshipState, { selectedChampionship, selectedEventId: EVENT_ID });
+      useNavigationStore.getState().openEventResults(EVENT_ID);
+      render(<ChampionshipScreen />);
+
+      expect(screen.getByRole('tab', { name: 'Results' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText(`results workspace ${EVENT_ID}`)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Participants' }));
+      expect(screen.getByRole('tab', { name: 'Participants' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it.each([EVENT_ID, OTHER_EVENT_ID])(
+      'ignores a stale results shortcut when the selection is %s',
+      (selectedEventId) => {
+        Object.assign(championshipState, { selectedChampionship, selectedEventId });
+        useNavigationStore.getState().openEventResults(OTHER_EVENT_ID);
+        render(<ChampionshipScreen />);
+
+        expect(screen.getByRole('button', { name: 'Select Championship Test' })).toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Results' })).not.toBeInTheDocument();
+      },
+    );
 
     it('opens a selected event on its participants tab and loads its entries', async () => {
       await openDetail();

@@ -8,12 +8,18 @@ import {
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { championshipService, mqttService } from '@/renderer/services';
-import { errorMessage, unwrap, type DataResponse } from '@/renderer/services/serviceError';
+import { unwrap, type DataResponse } from '@/renderer/services/serviceError';
 import type { CompetitionStartPhase } from '@/shared/competitionTypes';
 import type { ClockQualityAssessmentDto, MqttCommandExecutionResultDto } from '@/shared/ipc/contracts';
 import type { Athlete } from '@sasakiuri/saika-protocol/LaneAssignment';
 
-import { applyFiringPointAssignmentPlan, type FiringPointAssignmentPlan } from './assignmentPlanning';
+import {
+  applyFiringPointAssignmentPlan,
+  participantAthlete,
+  type FiringPointAssignmentPlan,
+} from './assignmentPlanning';
+import { useLocalRelaySetup } from './useLocalRelaySetup';
+import { useControlAction } from './useControlAction';
 import { formatClockMetric } from './competitionFormatting';
 import { buildPhaseStartConfirmation } from '../shared/competition/phaseStartRequirements';
 import type { CompetitionSelection } from './useCompetitionSelection';
@@ -64,7 +70,7 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
     advanceSeriesSource,
   } = selection;
   const addNotification = useNotificationStore((state) => state.addNotification);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const { busyAction, runAction } = useControlAction(refresh);
   const [clockQuality, setClockQuality] = useState<Record<string, ClockQualityAssessmentDto>>({});
   const [athleteStartNumber, setAthleteStartNumber] = useState('1');
   const [athleteName, setAthleteName] = useState('');
@@ -73,22 +79,16 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
   const clearResultContext = useCompetitionControlStore((state) => state.clearResultContext);
   const resultContext = activeCompetition ? (resultContexts[activeCompetition.competitionId] ?? null) : null;
   const probeLaneClock = useCallback(
-    async (laneId: string) => {
-      setBusyAction(`probe-clock-${laneId}`);
-      try {
+    (laneId: string) =>
+      runAction(`probe-clock-${laneId}`, async () => {
         const { assessment } = unwrap(await mqttService.probeLaneClock({ laneId }));
         setClockQuality((current) => ({ ...current, [laneId]: assessment }));
         addNotification(
           assessment.status === 'GOOD' || assessment.status === 'DISABLED' ? 'success' : 'warning',
           `Lane clock ${assessment.status.toLowerCase()}: offset ${formatClockMetric(assessment.offsetMilliseconds)}, uncertainty ${formatClockMetric(assessment.uncertaintyMilliseconds)}`,
         );
-      } catch (error) {
-        addNotification('error', errorMessage(error));
-      } finally {
-        setBusyAction(null);
-      }
-    },
-    [addNotification],
+      }),
+    [addNotification, runAction],
   );
 
   const reportCommand = useCallback(
@@ -107,20 +107,7 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
     [addNotification],
   );
 
-  const runAction = useCallback(
-    async (name: string, action: () => Promise<void>) => {
-      setBusyAction(name);
-      try {
-        await action();
-      } catch (error) {
-        addNotification('error', errorMessage(error));
-      } finally {
-        setBusyAction(null);
-        await refresh();
-      }
-    },
-    [addNotification, refresh],
-  );
+  const prepareRelay = useLocalRelaySetup({ runAction, setSelectedCompetitionId, setSelectedLaneIds });
 
   const createAndJoinCompetition = useCallback(() => {
     const laneIds = selectedAvailableLaneIds;
@@ -195,8 +182,11 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
         name,
       };
 
-      if (resultContext) {
-        const response = await championshipService.getParticipants({ eventId: resultContext.eventId });
+      // Repairs during setup must use the registered identity without enabling result publication.
+      const eventId =
+        resultContext?.eventId ?? useCompetitionControlStore.getState().pendingRelays[competitionId]?.eventId;
+      if (eventId) {
+        const response = await championshipService.getParticipants({ eventId });
         const { participants } = unwrap(response);
 
         const matchingParticipants = participants.filter(
@@ -208,17 +198,7 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
           );
         }
 
-        const participant = matchingParticipants[0]!;
-        athlete = {
-          startNumber,
-          id: participant.id,
-          name: participant.playerName,
-          ...(participant.teamId ? { teamId: participant.teamId } : {}),
-          ...(participant.teamName ? { teamName: participant.teamName } : {}),
-          ...(participant.gender ? { gender: participant.gender } : {}),
-          ...(participant.nationCode ? { nationCode: participant.nationCode } : {}),
-          ...(participant.issfId ? { issfCode: participant.issfId } : {}),
-        };
+        athlete = participantAthlete(matchingParticipants[0]!, startNumber);
       }
 
       return mqttService.assignAthlete({ competitionId, laneId, athlete });
@@ -245,6 +225,8 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
     (plan: FiringPointAssignmentPlan, nextResultContext: ChampionshipResultContext) => {
       if (!activeCompetition) return Promise.resolve();
       return runAction('apply-championship-assignments', async () => {
+        if (useCompetitionControlStore.getState().pendingRelays[activeCompetition.competitionId])
+          throw new Error('Retry the pending relay setup before changing assignments.');
         const result = await applyFiringPointAssignmentPlan({
           competitionId: activeCompetition.competitionId,
           plan,
@@ -278,6 +260,7 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
 
   const startSighting = useCallback(async () => {
     if (!activeCompetition || !activeCompetitionTiming) return;
+    if (useCompetitionControlStore.getState().pendingRelays[activeCompetition.competitionId]) return;
     const acknowledgedRequirementIds =
       activeCompetition.phase === 'NOT_STARTED' ? await confirmPhaseStart('SIGHTING') : [];
     if (acknowledgedRequirementIds === null) return;
@@ -411,6 +394,7 @@ export function useCompetitionCommands({ selection, refresh }: CompetitionComman
     resultContext,
     probeLaneClock,
     createAndJoinCompetition,
+    prepareRelay,
     changeMembership,
     assignAthlete,
     resetLaneSession,

@@ -18,7 +18,8 @@ const { refresh, handle, sourceOptions, loadCredentials, rotateCredentials, crea
   rotateCredentials: vi.fn(),
   createHost: vi.fn(),
 }));
-vi.mock('@sasakiuri/saika-protocol/vista-node', () => ({
+vi.mock('@sasakiuri/saika-protocol/vista-node', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sasakiuri/saika-protocol/vista-node')>()),
   loadVistaCredentials: loadCredentials,
   rotateVistaCredentials: rotateCredentials,
   createVistaHost: createHost,
@@ -42,7 +43,7 @@ type HostOptions = { secret: () => string; port: number; handle: (method: string
 const CREDENTIALS_PATH = join('/unused', 'vista', 'credentials.json');
 
 function fakeHost(endpoints: string[] = ['https://192.0.2.10:45831']) {
-  return { endpoints, close: vi.fn().mockResolvedValue(undefined) };
+  return { port: 45831, endpoints, close: vi.fn().mockResolvedValue(undefined) };
 }
 
 function deferred<T>() {
@@ -176,6 +177,39 @@ describe('vista module sharing host', () => {
     expect(rotateCredentials).toHaveBeenCalledExactlyOnceWith(CREDENTIALS_PATH);
     expect(createHost).toHaveBeenCalledTimes(2);
     expect((createHost.mock.calls[1]![0] as HostOptions).secret()).toBe('rotated-secret');
+  });
+
+  it('rotates the pending enabled host instead of reverting to its earlier disabled state', async () => {
+    const first = fakeHost();
+    const next = fakeHost();
+    createHost.mockResolvedValueOnce(first).mockResolvedValueOnce(next);
+    rotateCredentials.mockReturnValueOnce({ sourceId: 'lane-1', secret: 'rotated-secret' });
+    const { handlers, closeWindow } = registerVista();
+
+    const enabling = handlers.setEnabled({ enabled: true });
+    const rotating = handlers.resetPairing({});
+    await expect(enabling).resolves.toMatchObject({ enabled: true });
+    await expect(rotating).resolves.toMatchObject({ enabled: true, secret: 'rotated-secret' });
+    expect(first.close).toHaveBeenCalledOnce();
+    closeWindow();
+    expect(next.close).toHaveBeenCalledOnce();
+  });
+
+  it('stops sharing if saving the setting fails and allows the operator to retry', async () => {
+    const failed = fakeHost();
+    const retry = fakeHost();
+    createHost.mockResolvedValueOnce(failed).mockResolvedValueOnce(retry);
+    const { handlers, storage, closeWindow } = registerVista();
+    storage.set.mockImplementationOnce(() => {
+      throw new Error('Storage full');
+    });
+
+    await expect(handlers.setEnabled({ enabled: true })).rejects.toThrow('Storage full');
+    expect(failed.close).toHaveBeenCalledOnce();
+    await expect(handlers.getStatus()).resolves.toMatchObject({ enabled: false, endpoints: [], error: 'Storage full' });
+    await expect(handlers.setEnabled({ enabled: true })).resolves.toMatchObject({ enabled: true, error: null });
+    closeWindow();
+    expect(retry.close).toHaveBeenCalledOnce();
   });
 
   it('rotates the pairing secret without starting a host while sharing is off', async () => {

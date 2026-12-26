@@ -1,11 +1,16 @@
-import { identifyRulePack, type CommandSequenceCapability, type RulePack } from '@sasakiuri/saika-rules';
+import {
+  projectRulePackMetadata,
+  ruleSeriesMetadata,
+  ruleStageOverrides,
+  type CommandSequenceCapability,
+  type RulePack,
+} from '@sasakiuri/saika-rules';
 import type {
   CompetitionTypeDefinition,
   FiringWindowDetectionPolicy,
   FiringWindowTimestampSource,
   PhaseStartRequirement,
   PhaseStartRequirements,
-  RoundType,
 } from './CompetitionTypeDefinition';
 
 export const RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID = 'rule-pack.athletes-called-to-line';
@@ -31,6 +36,7 @@ export function competitionTypeFromRulePack(
   pack: RulePack,
   options: DirectorRulePackAdapterOptions = {},
 ): CompetitionTypeDefinition {
+  const { event, roundName, target, execution } = projectRulePackMetadata(pack);
   const course = pack.capabilities.courseOfFire;
   const ranking = pack.capabilities.ranking;
   const verification = pack.capabilities.verification;
@@ -38,18 +44,12 @@ export function competitionTypeFromRulePack(
   const phaseStartRequirements = commands ? toPhaseStartRequirements(commands) : undefined;
   const firingWindowDetection = toFiringWindowDetection(pack, options);
   return {
-    id: pack.eventCode,
-    name: pack.displayName,
-    rulePackId: pack.id,
-    rulePackIdentity: identifyRulePack(pack),
+    ...event,
     compatibilityMode: options.compatibilityMode ?? 'REQUIRED',
     laneProtocol: {
       discipline: pack.discipline,
       acc: pack.capabilities.scoring.mode,
-      targetProfileId: pack.capabilities.target.scoringProfileId,
-      ...(pack.capabilities.target.scoringGaugeProfileId
-        ? { scoringGaugeProfileId: pack.capabilities.target.scoringGaugeProfileId }
-        : {}),
+      ...target,
     },
     scoring: {
       minScore: pack.capabilities.scoring.minimumShotScore,
@@ -57,7 +57,7 @@ export function competitionTypeFromRulePack(
       precision: pack.capabilities.scoring.precision,
     },
     config: {
-      name: toRoundType(pack.round),
+      name: roundName,
       maxChannels: options.maxChannels ?? (pack.round === 'FINAL' ? 8 : 99),
       hasRelay: course.hasRelays,
       ...(course.maximumParticipants !== undefined ? { maxParticipants: course.maximumParticipants } : {}),
@@ -68,19 +68,10 @@ export function competitionTypeFromRulePack(
         type: stage.phase === 'PREPARATION' ? ('preparation' as const) : ('match' as const),
         series: stage.series.map((series) => ({
           shots: series.shots,
-          ...(series.label ? { label: series.label } : {}),
-          ...(series.position ? { position: series.position } : {}),
-          ...(series.purpose ? { purpose: series.purpose } : {}),
-          ...(series.targetModeControl ? { targetModeControl: series.targetModeControl } : {}),
-          ...(series.timedTargetProgramId ? { timedTargetProgramId: series.timedTargetProgramId } : {}),
+          ...ruleSeriesMetadata(series),
         })),
         timer: { mode: stage.timer.mode, durationSec: stage.timer.durationSeconds },
-        ...(stage.seriesTransition ? { seriesTransition: stage.seriesTransition } : {}),
-        ...(stage.targetProfileId ? { targetProfileId: stage.targetProfileId } : {}),
-        ...(stage.scoringGaugeProfileId ? { scoringGaugeProfileId: stage.scoringGaugeProfileId } : {}),
-        ...(stage.sightingTimedTargetProgramId
-          ? { sightingTimedTargetProgramId: stage.sightingTimedTargetProgramId }
-          : {}),
+        ...ruleStageOverrides(stage),
         ...(stage.elimination
           ? {
               elimination: {
@@ -130,11 +121,10 @@ export function competitionTypeFromRulePack(
     ...(pack.capabilities.outdoorEliminationPlanning
       ? { outdoorEliminationPlanning: { ...pack.capabilities.outdoorEliminationPlanning } }
       : {}),
-    ...(pack.capabilities.timedTarget ? { timedTarget: pack.capabilities.timedTarget } : {}),
+    ...execution,
     ...(pack.capabilities.qualificationMalfunction
       ? { qualificationMalfunction: pack.capabilities.qualificationMalfunction }
       : {}),
-    ...(pack.capabilities.resultProjection ? { resultProjection: pack.capabilities.resultProjection } : {}),
     ...(pack.capabilities.finalSeriesAdjudication
       ? { finalSeriesAdjudication: pack.capabilities.finalSeriesAdjudication }
       : {}),
@@ -217,9 +207,4 @@ function toPhaseStartRequirements(commands: CommandSequenceCapability): PhaseSta
     ...(sightingRequirements.length > 0 ? { SIGHTING: sightingRequirements } : {}),
     ...(matchRequirements.length > 0 ? { MATCH: matchRequirements } : {}),
   };
-}
-
-function toRoundType(round: RulePack['round']): RoundType {
-  if (round === 'ELIMINATION') return 'Elimination';
-  return round === 'QUALIFICATION' ? 'Qualification' : 'Final';
 }

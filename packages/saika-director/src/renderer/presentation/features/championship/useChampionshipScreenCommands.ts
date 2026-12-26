@@ -13,6 +13,7 @@ import type {
   ParticipantDto,
   SaveParticipantsPayload,
 } from '@/shared/ipc/contracts';
+import { sameAssignments, type AssignmentRow } from './assignmentGrid';
 
 /** The reads, saves and selection of the shared championship store that the commands use. */
 type ChampionshipScreenActions = Pick<
@@ -51,7 +52,6 @@ interface ChampionshipScreenCommandsOptions {
 
 type ChampionshipFields = { name: string; date: string; venue: string };
 type EventFields = { name: string; eventType: EventType };
-type AssignmentRow = { relayNumber: number; firingPointNumber: number; participantId: string };
 
 /**
  * Reads again after a successful command. A failed read never turns the command into a failure: it is reported on its
@@ -320,9 +320,17 @@ export function useChampionshipScreenCommands({
 
   /** Resolves whether the assignments were saved. */
   const saveEventAssignments = useCallback(
-    async (rows: AssignmentRow[]) => {
+    async (rows: AssignmentRow[], previous: readonly AssignmentRow[]) => {
       if (!selectedEventId) return false;
       try {
+        // Saving replaces the entire event grid. An empty store can also mean its initial load failed.
+        const [participantsLoaded, assignmentsLoaded] = await loadEventRoster(selectedEventId);
+        if (!isMounted()) return false;
+        unwrap(participantsLoaded);
+        if (!sameAssignments(previous, unwrap(assignmentsLoaded).assignments)) {
+          addNotification('error', 'Saved assignments changed. Review the latest grid before saving.');
+          return false;
+        }
         unwrap(
           await saveFiringPointAssignments({ eventId: selectedEventId, assignments: rows }),
           'Failed to save firing-point assignments',
@@ -333,7 +341,7 @@ export function useChampionshipScreenCommands({
         return false;
       }
     },
-    [addNotification, selectedEventId, saveFiringPointAssignments],
+    [addNotification, isMounted, loadEventRoster, selectedEventId, saveFiringPointAssignments],
   );
 
   const exportEvidence = useCallback(async () => {

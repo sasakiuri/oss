@@ -18,8 +18,15 @@ Public types are in `src/RulePack.ts`. `defineRulePack` validates a supplied pac
 and its capability references before freezing it. `identifyRulePack` returns a
 pack's exact identity (ID, schema version and SHA-256 fingerprint);
 `sameRulePackIdentity` compares two identities. The package has no application
-or transport dependencies. Lane and Director use their own
-`competitionTypeFromRulePack` adapters. See
+or transport dependencies.
+
+Lane and Director share `projectRulePackMetadata` for event identity, round
+names, target defaults, timed targets and result projection. The adapters use
+`ruleStageOverrides` and `ruleSeriesMetadata` to preserve explicit course
+settings. Add new fields shared by both applications here and test their
+presence and absence in `tests/RulePackMetadata.test.ts`. Each application's
+`competitionTypeFromRulePack` still maps its timers, shot limits and operational
+policies. See
 [shared competition rules](../../ARCHITECTURE.md#shared-competition-rules) for
 validation and fingerprint compatibility.
 

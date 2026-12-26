@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
-import { createVistaHost, type VistaServer } from '@sasakiuri/saika-protocol/vista-node';
+import { createVistaHost, VistaListener } from '@sasakiuri/saika-protocol/vista-node';
 
 import type { NodeState } from '../shared/model';
 
@@ -14,13 +14,13 @@ import type { LocalScreens } from './LocalScreens';
  * revoking control rotates the pairing secret and restarts the listener.
  */
 export class DisplayServer {
-  private server: VistaServer | null = null;
+  private readonly listener: VistaListener;
   private releaseTask: Promise<void> | null = null;
   private listenerError: string | null = null;
   private stopped = false;
 
   constructor(
-    private readonly identity: VistaIdentity,
+    identity: VistaIdentity,
     private readonly state: DisplayState,
     private readonly screens: LocalScreens,
     private readonly options: {
@@ -29,10 +29,19 @@ export class DisplayServer {
       /** Reports a failure to finish a remote release after it was acknowledged. */
       releaseFailed(): void;
     },
-  ) {}
+  ) {
+    this.listener = new VistaListener((port) =>
+      createVistaHost({
+        identity,
+        secret: () => this.state.document.secret,
+        port,
+        handle: (method, path, body) => this.handle(method, path, body),
+      }),
+    );
+  }
 
   get endpoints(): string[] {
-    return this.server?.endpoints ?? [];
+    return this.listener.endpoints;
   }
 
   /**
@@ -45,47 +54,26 @@ export class DisplayServer {
 
   async listen(): Promise<void> {
     if (this.stopped) return;
-    let server: VistaServer;
     try {
-      server = await createVistaHost({
-        identity: this.identity,
-        secret: () => this.state.document.secret,
-        port: this.state.document.port,
-        handle: (method, path, body) => this.handle(method, path, body),
+      await this.listener.replace(this.state.document.port, {
+        save: async (port) => {
+          if (port !== null && this.state.document.port !== port)
+            await this.state.transact((document) => ({ ...document, port }));
+        },
       });
+      this.listenerError = null;
     } catch (error) {
       // A local listener failure must not prevent restoration or outgoing source acquisition.
       // Invalid authority and subsequent persistence failures still fail startup.
       if (!(error instanceof Error) || !('syscall' in error) || error.syscall !== 'listen') throw error;
-      this.server = null;
       this.listenerError = `Display connections are unavailable on TCP port ${this.state.document.port}: ${messageOf(error)}. Resolve the port conflict or access restriction, then restart Vista.`;
-      return;
     }
-    if (this.stopped) {
-      await server.close();
-      return;
-    }
-    this.server = server;
-    try {
-      if (this.state.document.port !== server.port)
-        await this.state.transact((document) => ({ ...document, port: server.port }));
-    } catch (error) {
-      if (this.server === server) await this.close();
-      throw error;
-    }
-    this.listenerError = null;
   }
 
   async stop(): Promise<void> {
     this.stopped = true;
     await this.releaseTask;
-    await this.close();
-  }
-
-  private async close(): Promise<void> {
-    const server = this.server;
-    this.server = null;
-    await server?.close();
+    await this.listener.dispose();
   }
 
   /**
@@ -94,7 +82,7 @@ export class DisplayServer {
    */
   async revoke(): Promise<void> {
     await this.releaseTask;
-    await this.close();
+    await this.listener.replace(null);
     try {
       await this.state.transact(withoutController);
     } finally {
@@ -129,7 +117,7 @@ export class DisplayServer {
       this.releaseTask = persisted
         .then(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
         .then(async () => {
-          await this.close();
+          await this.listener.replace(null);
           await this.state.transact(withoutController);
           await this.listen();
         })

@@ -19,7 +19,7 @@ export function Button({
 
   const variantClasses = {
     primary:
-      'border-vscode-primary bg-vscode-primary text-white hover:border-vscode-primary-hover hover:bg-vscode-primary-hover disabled:border-vscode-border disabled:bg-vscode-bg-lighter disabled:text-vscode-dimmed',
+      'border-vscode-primary bg-vscode-primary text-white hover:border-vscode-primary-hover hover:bg-vscode-primary-hover disabled:border-vscode-border disabled:bg-vscode-bg-lighter disabled:text-vscode-text-muted',
     secondary:
       'border-vscode-border bg-vscode-bg-light text-vscode-text hover:border-vscode-dimmed hover:bg-vscode-bg-hover disabled:text-vscode-dimmed',
     danger:

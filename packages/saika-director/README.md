@@ -3,6 +3,20 @@
 Saika Director is the desktop control application for coordinating multiple
 [Saika Lane](../saika-lane/) instances over MQTT.
 
+## Local meets with one operator
+
+For individual qualification, save the entry list, set the grid dimensions under **Firing-Point
+Assignment** and use **Fill empty points** for entry-order placement. Review the highlighted
+additions and save. Use the separate computer draw when required.
+
+Choose **Open single-operator control** or enable **Single operator** in Control. Select a saved
+relay, verify the listed Lanes and athletes, then choose **Prepare relay**. Director checks
+the saved grid and prior results, creates one competition, joins its Lanes and verifies their
+assignments. **Retry relay setup** continues incomplete work in that competition. Sighting,
+match, safety clearance and finish still require operator action. **View event results** opens
+the selected event after cleanup. Access permissions, competition requirements and official
+appointments are unchanged. See the [local meet guide](../saika-docs/director/README.md).
+
 ## Saika Vista sharing
 
 Open **Settings → Vista → Saika Vista spectator displays**, enable sharing, and apply the

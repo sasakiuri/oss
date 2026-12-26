@@ -1,20 +1,14 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useEditorSaveState } from '../../../hooks/useEditorSaveState';
 import { Save } from 'lucide-react';
+import type { FiringPointAssignmentDto, ParticipantDto } from '@/shared/ipc/contracts';
+import { supportsLocalAssignment } from '../../shared/competition/supportedCompetitionTypes';
 import { Button } from '../../shared/common/Button';
+import { SquaddingPanel } from '../../squadding/SquaddingPanel';
+import { StartListPanel } from '../../start-lists/StartListPanel';
+import { resizeGrid, type AssignmentRow } from '../assignmentGrid';
+import { useFiringPointAssignmentEditor } from '../useFiringPointAssignmentEditor';
 import { AssignmentGrid } from './AssignmentGrid';
 import { ParticipantPool } from './ParticipantPool';
 import { ConfigBar } from './ConfigBar';
-import { useGridDragDrop, type GridState } from '../../../hooks/useGridDragDrop';
-import type { FiringPointAssignmentDto, ParticipantDto } from '@/shared/ipc/contracts';
-import { SquaddingPanel } from '../../squadding/SquaddingPanel';
-import { StartListPanel } from '../../start-lists/StartListPanel';
-
-interface AssignmentRow {
-  relayNumber: number;
-  firingPointNumber: number;
-  participantId: string;
-}
 
 interface FiringPointAssignmentEditorProps {
   assignments: FiringPointAssignmentDto[];
@@ -35,108 +29,24 @@ export function FiringPointAssignmentEditor({
   round,
   onAssignmentsApplied,
 }: FiringPointAssignmentEditorProps) {
-  const [gridState, setGridState] = useState<GridState>({
-    relayCount: 1,
-    firingPointCount: 1,
-    grid: [[null]],
-  });
-  const { isDirty, isSaving, markDirty, refresh, save } = useEditorSaveState();
-
   const {
-    dragOverCell,
-    dragOverValid,
-    draggingParticipantId,
-    handleDragStart,
-    handleDragEnd,
-    handleDragOver,
-    handleDragEnter,
-    handleDragLeave,
-    handleDrop,
-    handleCellClick,
-  } = useGridDragDrop({ gridState, setGridState, markDirty });
-
-  // Initialize grid from props
-  useEffect(() => {
-    refresh(() => {
-      const relayCount = assignments.length > 0 ? Math.max(...assignments.map((a) => a.relayNumber)) : 1;
-      const fpCount = assignments.length > 0 ? Math.max(...assignments.map((a) => a.firingPointNumber)) : 1;
-      const grid: (string | null)[][] = Array.from({ length: relayCount }, () => Array(fpCount).fill(null));
-      assignments.forEach((a) => {
-        const relay = grid[a.relayNumber - 1];
-        if (relay) relay[a.firingPointNumber - 1] = a.participantId;
-      });
-      setGridState({ relayCount, firingPointCount: fpCount, grid });
-    });
-  }, [assignments, refresh]);
-
-  const getParticipantName = useCallback(
-    (id: string) => {
-      const p = participants.find((pt) => pt.id === id);
-      return p ? p.playerName : '?';
-    },
-    [participants],
-  );
-
-  const isParticipantAssigned = useMemo(() => {
-    const { grid } = gridState;
-    return (participantId: string): boolean => {
-      return grid.some((relay) => relay.some((pid) => pid === participantId));
-    };
-  }, [gridState]);
-
-  // ConfigBar handlers
-  const handleRelayCountChange = useCallback(
-    (newCount: number) => {
-      if (newCount < 1) return;
-      setGridState((prev) => {
-        const { firingPointCount, grid } = prev;
-        let newGrid: (string | null)[][];
-        if (newCount > grid.length) {
-          newGrid = [
-            ...grid,
-            ...Array.from({ length: newCount - grid.length }, () => Array(firingPointCount).fill(null)),
-          ];
-        } else {
-          newGrid = grid.slice(0, newCount);
-        }
-        return { relayCount: newCount, firingPointCount, grid: newGrid };
-      });
-      markDirty();
-    },
-    [markDirty],
-  );
-
-  const handleFpCountChange = useCallback(
-    (newCount: number) => {
-      if (newCount < 1) return;
-      setGridState((prev) => {
-        const { relayCount, grid } = prev;
-        const newGrid = grid.map((relay) => {
-          if (newCount > relay.length) {
-            return [...relay, ...Array(newCount - relay.length).fill(null)];
-          } else {
-            return relay.slice(0, newCount);
-          }
-        });
-        return { relayCount, firingPointCount: newCount, grid: newGrid };
-      });
-      markDirty();
-    },
-    [markDirty],
-  );
-
-  // Save handler
-  const handleSave = useCallback(async () => {
-    const result: AssignmentRow[] = [];
-    gridState.grid.forEach((relay, relayIdx) => {
-      relay.forEach((pid, fpIdx) => {
-        if (pid) {
-          result.push({ relayNumber: relayIdx + 1, firingPointNumber: fpIdx + 1, participantId: pid });
-        }
-      });
-    });
-    await save(() => onSave(result));
-  }, [gridState.grid, onSave, save]);
+    gridState,
+    drag,
+    isDirty,
+    isSaving,
+    conflict,
+    reload,
+    edit,
+    save,
+    plan,
+    fill,
+    beforeFill,
+    undoFill,
+    getParticipantName,
+    openControl,
+  } = useFiringPointAssignmentEditor(assignments, participants, onSave);
+  const { relayCount, firingPointCount } = gridState;
+  const shortfall = plan.waiting - plan.vacancies;
 
   return (
     <div className="space-y-4">
@@ -144,48 +54,112 @@ export function FiringPointAssignmentEditor({
         <SquaddingPanel
           eventId={eventId}
           competitionTypeId={competitionTypeId}
-          relayCount={gridState.relayCount}
-          firingPointCount={gridState.firingPointCount}
+          relayCount={relayCount}
+          firingPointCount={firingPointCount}
           onApplied={onAssignmentsApplied}
         />
       )}
       <div className="flex items-center justify-between">
         <h4 className="text-[13px] font-semibold text-vscode-text">Firing-point grid</h4>
         {isDirty && (
-          <Button size="sm" disabled={isSaving} onClick={() => void handleSave()}>
+          <Button size="sm" disabled={isSaving || conflict} onClick={() => void save()}>
             <Save size={13} aria-hidden="true" />
             Save
           </Button>
         )}
       </div>
 
+      {conflict && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-vscode-warning">
+          Saved assignments changed. Review the latest grid before editing.
+          <Button size="sm" variant="secondary" onClick={reload}>
+            Discard edits and load saved grid
+          </Button>
+        </div>
+      )}
+
       <ConfigBar
-        relayCount={gridState.relayCount}
-        firingPointCount={gridState.firingPointCount}
-        onRelayCountChange={handleRelayCountChange}
-        onFiringPointCountChange={handleFpCountChange}
+        relayCount={relayCount}
+        firingPointCount={firingPointCount}
+        onRelayCountChange={(count) => edit(resizeGrid(gridState, count, firingPointCount))}
+        onFiringPointCountChange={(count) => edit(resizeGrid(gridState, relayCount, count))}
       />
+
+      {supportsLocalAssignment(competitionTypeId) && (
+        <section
+          aria-label="Local meet"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-vscode-border bg-vscode-bg p-3"
+        >
+          <div className="space-y-1 text-xs text-vscode-text-muted">
+            <p className="font-medium text-vscode-text">Local meet · Entry order</p>
+            <p>Fill vacancies by relay and firing point. Use ISSF computer draw for an official draw.</p>
+            <div role="status" className="space-y-1">
+              <p>
+                {plan.waiting} awaiting placement · {plan.vacancies} vacant
+                {plan.excluded > 0 && ` · ${plan.excluded} excluded (DNS/DNF/DSQ/DQB)`}
+              </p>
+              {plan.assignedNonStarters.length > 0 && (
+                <p className="text-vscode-warning">
+                  Review existing assignments for non-starters ({plan.assignedNonStarters.join(', ')}).
+                </p>
+              )}
+              {shortfall > 0 && (
+                <p className="text-vscode-warning">
+                  Short by {shortfall}. Add relays or firing points to place all starters.
+                </p>
+              )}
+              {beforeFill && (
+                <p className="text-vscode-text">
+                  Preview · {beforeFill.additions} added. Review the grid before saving.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {beforeFill ? (
+              <Button size="sm" variant="secondary" disabled={isSaving || conflict} onClick={undoFill}>
+                Undo fill
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={isSaving || conflict || plan.additions === 0}
+                onClick={fill}
+              >
+                Fill empty points
+              </Button>
+            )}
+            {eventId && (
+              <Button size="sm" disabled={isDirty || isSaving || assignments.length === 0} onClick={openControl}>
+                Open single-operator control
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
 
       <AssignmentGrid
         gridState={gridState}
-        dragOverCell={dragOverCell}
-        dragOverValid={dragOverValid}
+        beforeFill={beforeFill?.gridState}
+        dragOverCell={drag.dragOverCell}
+        dragOverValid={drag.dragOverValid}
         getParticipantName={getParticipantName}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragOver={handleDragOver}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onCellClick={handleCellClick}
+        onDragStart={drag.handleDragStart}
+        onDragEnd={drag.handleDragEnd}
+        onDragOver={drag.handleDragOver}
+        onDragEnter={drag.handleDragEnter}
+        onDragLeave={drag.handleDragLeave}
+        onDrop={drag.handleDrop}
+        onCellClick={drag.handleCellClick}
       />
 
       <ParticipantPool
         participants={participants}
-        draggingParticipantId={draggingParticipantId}
-        isParticipantAssigned={isParticipantAssigned}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
+        draggingParticipantId={drag.draggingParticipantId}
+        isParticipantAssigned={(id) => plan.assignedIds.has(id)}
+        onDragStart={drag.handleDragStart}
+        onDragEnd={drag.handleDragEnd}
       />
 
       {eventId && <StartListPanel eventId={eventId} round={round} sourceDirty={isDirty || isSaving} />}
