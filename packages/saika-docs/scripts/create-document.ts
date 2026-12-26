@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const [slug, title] = process.argv.slice(2);
-if (!slug || !/^(common|lane|director)\/[a-z0-9-]+$/.test(slug) || !title?.trim() || /[\r\n]/.test(title))
+if (!slug || !/^(common|lane|director|vista)\/[a-z0-9-]+$/.test(slug) || !title?.trim() || /[\r\n]/.test(title))
   throw new Error('Usage: npm run content:new -- common/slug "Title"');
 const filename = path.resolve(`${slug}.md`);
 await mkdir(path.dirname(filename), { recursive: true });
