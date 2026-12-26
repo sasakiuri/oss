@@ -38,6 +38,33 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(buttons[1]);
   });
 
+  it('wraps through the summary of a closed details and its controls only when open', () => {
+    const container = createContainer('Close');
+    const close = container.querySelector('button')!;
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    const input = document.createElement('input');
+    details.append(summary, input);
+    container.append(details);
+    renderHook(() => useFocusTrap(true, { current: container }));
+    const tab = (shiftKey: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true, bubbles: true });
+      document.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+
+    close.focus();
+    tab(true);
+    expect(document.activeElement).toBe(summary);
+    tab(false);
+    expect(document.activeElement).toBe(close);
+    details.open = true;
+    tab(true);
+    expect(document.activeElement).toBe(input);
+    tab(false);
+    expect(document.activeElement).toBe(close);
+  });
+
   it('wraps both ways when the Target actions following the last tab are disabled', () => {
     const container = createContainer('Close', 'JSON', 'Start');
     const buttons = container.querySelectorAll('button');
