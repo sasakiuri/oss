@@ -99,18 +99,36 @@ export class LaneTimerService implements ICompetitionTimer {
    * @param absoluteTime - Start time in ISO 8601 format
    * @param durationSeconds - Total duration of the timer in seconds
    */
-  async startAt(competitionId: string, absoluteTime: string, durationSeconds: number): Promise<void> {
+  startAt(competitionId: string, absoluteTime: string, durationSeconds: number): Promise<void> {
+    return this.startAbsolute(competitionId, absoluteTime, durationSeconds, 'start');
+  }
+
+  private async startAbsolute(
+    competitionId: string,
+    absoluteTime: string,
+    durationSeconds: number,
+    operation: 'start' | 'resume',
+  ): Promise<void> {
     this.stop();
     this.assertRunPermitted();
 
     const startMs = new Date(absoluteTime).getTime();
     const generation = this.startGeneration;
+    const proceed = () => {
+      if (generation !== this.startGeneration) {
+        // An interruption may only be marked as resumed when its own start was not cancelled.
+        if (operation === 'resume')
+          throw codedError('LANE_TIMER_RUN_BLOCKED', 'The scheduled timer resume was cancelled');
+        return false;
+      }
+      this.assertRunPermitted();
+      return true;
+    };
     const delayMs = startMs - Date.now();
     if (delayMs > 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
-      if (generation !== this.startGeneration) return;
     }
-    this.assertRunPermitted();
+    if (!proceed()) return;
 
     const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
     const remainingSeconds = durationSeconds - elapsedSeconds;
@@ -119,11 +137,7 @@ export class LaneTimerService implements ICompetitionTimer {
       // Already expired: execute expiry immediately (expire directly without delegating to processTick)
       try {
         await this.persistExpiry(competitionId, {
-          proceed: () => {
-            if (generation !== this.startGeneration) return false;
-            this.assertRunPermitted();
-            return true;
-          },
+          proceed,
           tickSeconds: durationSeconds,
           sampleGeneration: generation,
         });
@@ -141,15 +155,13 @@ export class LaneTimerService implements ICompetitionTimer {
     // Update CompetitionState for the elapsed time before starting the normal timer
     try {
       const state = await this.competitionRepository.findById(competitionId);
-      if (generation !== this.startGeneration) return;
-      this.assertRunPermitted();
+      if (!proceed()) return;
       if (!state || !state.canUpdateTimer()) return;
 
       if (elapsedSeconds > 0) {
         const updated = state.replaceTimer(remainingSeconds, durationSeconds);
         await this.competitionRepository.save(updated);
-        if (generation !== this.startGeneration) return;
-        this.assertRunPermitted();
+        if (!proceed()) return;
       }
 
       this.startUntil(
@@ -297,7 +309,7 @@ export class LaneTimerService implements ICompetitionTimer {
     if (!state || !state.canUpdateTimer()) throw new Error(`Competition ${competitionId} is not active`);
     await this.competitionRepository.save(state.replaceTimer(durationSeconds, durationSeconds));
     this.assertRunPermitted();
-    await this.startAt(competitionId, absoluteTime, durationSeconds);
+    await this.startAbsolute(competitionId, absoluteTime, durationSeconds, 'resume');
   }
 
   /** Applies a Director timer-expired command immediately and idempotently. */
