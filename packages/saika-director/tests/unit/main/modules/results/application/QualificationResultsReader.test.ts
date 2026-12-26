@@ -15,7 +15,11 @@ import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTy
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
-import { noQualificationScoreOverlays } from '../../../../../helpers/resultCollaborators';
+import {
+  noQualificationScoreOverlays,
+  noResultClassificationOverlays,
+  noResultScoreCorrections,
+} from '../../../../../helpers/resultCollaborators';
 
 describe('QualificationResultsReader', () => {
   it('accepts totals obtained by adding filed decimals and holds off-unit entries, series and grand totals', () => {
@@ -72,6 +76,76 @@ describe('QualificationResultsReader', () => {
     expect(issues([first, second])).toEqual([]);
     expect(issues([second, first])).toEqual([FILED_RESULT_UNIT_ISSUE]);
     expect(issues([first + 0.00000001, second])).toEqual([FILED_RESULT_UNIT_ISSUE]);
+  });
+
+  it('ranks a held result and reports its conflicts from the filed shots before correction', () => {
+    const eventId = EventId.create(crypto.randomUUID());
+    const registry = new CompetitionTypeRegistry();
+    registry.registerStrategy(new IssfStandardStrategy());
+    registry.register(BR60S);
+    const row = (score: number) =>
+      Result.create({
+        id: ResultId.create(crypto.randomUUID()),
+        eventId,
+        participantId: ParticipantId.create(crypto.randomUUID()),
+        playerName: 'Athlete',
+        affiliation: 'Team',
+        relayNumber: 1,
+        totalScore: score,
+        seriesScores: [score],
+        shots: [score],
+        rankingShots: [
+          { ringScore: 9, decimalScore: score, innerTen: false, shotId: 'filed', seriesIndex: 0, scoreConflict: true },
+        ],
+      });
+    const held = row(9.96);
+    const valid = row(9.9);
+    const rows = [held, valid];
+    const reader = new QualificationResultsReader(
+      eventsOf(BR60S),
+      { findByEventId: () => rows, findByEventIdAndRelay: () => rows },
+      { findByEventId: () => [] },
+      registry,
+      {
+        findByEventId: () =>
+          rows.map((item) =>
+            Participant.create(item.participantId, eventId, item.playerName, item.affiliation, null, 0),
+          ),
+      },
+      noResultClassificationOverlays,
+      noQualificationScoreOverlays,
+      {
+        project: (basis) => {
+          const original = noResultScoreCorrections.project(basis);
+          if (basis.resultId !== held.id.value) return original;
+          return {
+            ...original,
+            ids: ['correction'],
+            revision: 'changed',
+            shots: basis.shots.map((entry, index) =>
+              index === 0
+                ? {
+                    scoreX10: 90,
+                    ranking: { ...entry.ranking, shotId: null, scoreConflict: false },
+                  }
+                : entry,
+            ),
+          };
+        },
+      },
+    );
+
+    const projections = reader.getProjectionsByEvent(eventId.value);
+    const { result, display } = projections.find((item) => item.result.id === held.id.value)!;
+    expect(result).toMatchObject({
+      rank: 1,
+      totalScore: 9.96,
+      scoreAdjustment: 0,
+      evidenceSummary: { linkedShots: 1, scoreConflicts: 1 },
+    });
+    expect(result.projectionIssues).toContain(FILED_RESULT_UNIT_ISSUE);
+    expect(result.projectionIssues).toContain('1 shot have conflicting EST and independently calculated values');
+    expect(display.shots[0]).toEqual({ score: 9.96, sourceShotId: 'filed', sourceShotIndex: 0, corrected: false });
   });
 
   it('adds evidence coverage and changes the revision when append-only decision history changes', async () => {
