@@ -92,7 +92,8 @@ export class MqttConnectionController {
     // the same retained offline state explicitly before closing the socket.
     await hardwarePublisher.publishOfflineState();
     await tier1Handler.unsubscribe();
-    if (mqttClient.isConnected()) await this.deps.retainPublisher.recordManualDisconnect();
+    // The socket may have closed during unsubscribe. The registered destination still identifies the broker.
+    await this.deps.retainPublisher.recordManualDisconnect();
     await mqttClient.disconnect();
 
     // Emit MqttDisconnected event for ContractEventForwarder

@@ -544,7 +544,7 @@ describe('mqtt.module', () => {
     ]);
   });
 
-  it.each(['same', 'broker', 'lane', 'competition', 'session'] as const)(
+  it.each(['same', 'broker', 'lane', 'competition', 'session', 'broker after socket close'] as const)(
     'limits manual reconnect replay to the disconnected broker, Lane and competition (changed: %s)',
     async (changed) => {
       const brokerUrl = 'mqtt://actual:1883';
@@ -571,6 +571,14 @@ describe('mqtt.module', () => {
       recordTimeline();
       const handlers = registerConnection();
       await handlers.connectMqtt({ brokerUrl });
+      if (changed === 'broker after socket close') {
+        mockMqttClient.unsubscribeAsync.mockImplementationOnce(async () => {
+          mockMqttClient.connected = false;
+          for (const [event, callback] of mockMqttClient.on.mock.calls) {
+            if (event === 'close') callback();
+          }
+        });
+      }
       await handlers.disconnectMqtt();
       mockMqttClient.publishAsync.mockClear();
 
@@ -588,7 +596,7 @@ describe('mqtt.module', () => {
         evidence(id),
       );
       active(id);
-      await handlers.connectMqtt({ brokerUrl: changed === 'broker' ? 'mqtt://new:1883' : brokerUrl });
+      await handlers.connectMqtt({ brokerUrl: changed.startsWith('broker') ? 'mqtt://new:1883' : brokerUrl });
       await handlers.disconnectMqtt();
 
       const replayed = mockMqttClient.publishAsync.mock.calls
