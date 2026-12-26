@@ -11,6 +11,8 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   }),
 }));
 
+import { FinishCompetitionToken } from '@/main/modules/competition';
+import { AR60_FINAL } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
@@ -82,6 +84,7 @@ describe('PerLaneCommandHandler', () => {
   let qualificationRecoveryStatePublisher: { publishCurrentState: Mock };
   let malfunctionFiringControl: IMalfunctionFiringControl;
   let reserveTransferControl: IReserveLaneTransferControl;
+  let replayTransferredSession: Mock<(competitionId: string) => Promise<void>>;
   let safetyStopped: boolean;
   let startupReady: boolean;
   let handler: PerLaneCommandHandler;
@@ -174,6 +177,7 @@ describe('PerLaneCommandHandler', () => {
       assertMutationAllowed: vi.fn(),
       execute: vi.fn(),
     } as unknown as IReserveLaneTransferControl;
+    replayTransferredSession = vi.fn().mockResolvedValue(undefined);
     handler = new PerLaneCommandHandler({
       mqttClient,
       processor: new LaneCommandProcessor({
@@ -201,7 +205,7 @@ describe('PerLaneCommandHandler', () => {
       qualificationRecoverySettlementControl,
       malfunctionFiringControl,
       reserveTransferControl,
-      replayTransferredSession: vi.fn().mockResolvedValue(undefined),
+      replayTransferredSession,
     });
 
     (commandBus.execute as Mock).mockResolvedValue(undefined);
@@ -660,6 +664,87 @@ describe('PerLaneCommandHandler', () => {
         throw new Error(TRANSFER_PENDING);
       });
     }
+
+    it.each(['activation', 'replay'])(
+      'stops publishing a reserve transfer if the Lane rejoins during %s',
+      async (step) => {
+        const transfer = {
+          operation: 'ACTIVATE_TARGET',
+          id: '98eb3b40-e4c8-4a26-8057-25001b5b60ac',
+          digest: 'a'.repeat(64),
+          sourceRetired: true,
+        };
+        const rejoin = async () => {
+          await handler.unsubscribeFromCompetition();
+          await handler.subscribeToCompetition(COMPETITION_ID);
+        };
+        vi.mocked(reserveTransferControl.execute).mockImplementationOnce(async () => {
+          if (step === 'activation') await rejoin();
+          return {
+            version: 1,
+            request: {
+              id: transfer.id,
+              competitionId: COMPETITION_ID,
+              sourceLaneId: '00bc945e-a129-4ed3-bdb1-52099be8a2be',
+              destinationLaneId: LANE_ID,
+              officialName: 'Referee',
+              statement: 'Target unavailable',
+            },
+            sourceSafetyStopId: 'd8b8c7ff-5656-475e-91b3-21b62763f469',
+            capturedAt: new Date().toISOString(),
+            summary: {
+              athleteId: 'athlete-1',
+              athleteName: 'Athlete',
+              matchShots: 1,
+              totalScoreX10: 100,
+              remainingSeconds: 240,
+              rulePackFingerprint: 'b'.repeat(64),
+            },
+            competitionJson: '{}',
+            sessionJson: '{}',
+            assignmentJson: '{}',
+            digest: transfer.digest,
+          };
+        });
+        if (step === 'replay') replayTransferredSession.mockImplementationOnce(rejoin);
+
+        await sendMessage('reserve-lane-transfer', buildCommand({ transfer }));
+
+        expect(reserveTransferControl.execute).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, transfer);
+        expect(replayTransferredSession.mock.calls).toEqual(step === 'activation' ? [] : [[COMPETITION_ID]]);
+        expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+        expect(scorePublisher.publishCurrentScore).not.toHaveBeenCalled();
+        expect(acknowledgements()).toMatchObject([
+          { status: 'executing' },
+          { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
+        ]);
+      },
+    );
+
+    it('does not publish retirement snapshots if the Lane leaves while finishing the Final', async () => {
+      const final = buildCompetitionState({ id: COMPETITION_ID, sessionId: SESSION_ID, config: AR60_FINAL.config });
+      vi.mocked(competitionRepo.findById).mockResolvedValueOnce(final.startStage());
+      vi.mocked(commandBus.execute).mockImplementationOnce(() => handler.unsubscribeFromCompetition());
+
+      await sendMessage(
+        'retire-finalist',
+        buildCommand({
+          checkpointId: '79c6618c-d9fd-40a1-b8ed-0ee9a1d84401',
+          rank: 8,
+          afterShot: 12,
+        }),
+      );
+
+      expect(commandBus.execute).toHaveBeenCalledExactlyOnceWith(FinishCompetitionToken, {
+        competitionId: COMPETITION_ID,
+      });
+      expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      expect(scorePublisher.publishCurrentScore).not.toHaveBeenCalled();
+      expect(acknowledgements()).toMatchObject([
+        { status: 'executing' },
+        { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
+      ]);
+    });
 
     it('keeps a scheduled resume pending when the Lane rejoins before the authorized start', async () => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
