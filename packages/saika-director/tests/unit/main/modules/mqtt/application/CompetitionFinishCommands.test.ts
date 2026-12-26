@@ -105,6 +105,26 @@ describe('CompetitionFinishCommands', () => {
     expect(competitions.clearRetainedState).not.toHaveBeenCalled();
   });
 
+  it.each(['MATCH', 'MATCH_COMPLETE'] as const)(
+    'requests one result per Lane when retained membership repeats a Lane in %s',
+    async (phase) => {
+      const { finish, context } = setup(competitionState({ phase, laneIds: [LANE_A, LANE_B, LANE_A] }));
+
+      const result = await finish.finishCompetition({
+        competitionId: COMPETITION_ID,
+        beforeCleanup: async () => false,
+      });
+
+      expect(context.snapshots.waitForFreshFinalLaneSnapshots).toHaveBeenCalledExactlyOnceWith(
+        COMPETITION_ID,
+        [LANE_A, LANE_B],
+        new Map(),
+        phase === 'MATCH' ? 'finish-command' : undefined,
+      );
+      expect(result.lanes.map((lane) => lane.laneId)).toEqual([LANE_A, LANE_B]);
+    },
+  );
+
   it('keeps the completed competition retained when a Lane cannot leave it', async () => {
     const { finish, competitions, context, published } = setup(competitionState());
     const leaveLanes = [
