@@ -10,10 +10,17 @@ import { describe, expect, it } from 'vitest';
 import { parseEnvironment, publicEnvSchema, serverEnvSchema } from '@/shared/config/env';
 import { createQueryClient } from '@/shared/config/query';
 import { contentSecurityPolicy, securityHeaders } from '@/shared/config/security';
+import { site } from '@/shared/config/site';
 import { structuredData } from '@/shared/lib/structured-data';
 import { redact } from '@/shared/telemetry/redact';
 
 describe('configuration and shared policies', () => {
+  it('names all three desktop manuals in the site metadata', () => {
+    for (const product of ['Saika Lane', 'Saika Director', 'Saika Vista']) {
+      expect(site.description).toContain(product);
+    }
+  });
+
   it('creates Vista manuals without overwriting them or allowing nested paths', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'saika-manual-'));
     try {
