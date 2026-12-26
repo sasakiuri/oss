@@ -91,6 +91,8 @@ For parallel work, use separate task branches and one integrator. The owner can
 push a locally verified batch directly to `1.x`. An optional integration branch
 allows squash merges without hosted CI and a full suite on the final PR.
 Run **Mainline services** manually on `1.x` for published site and security checks.
+Run `npm run test:changed` locally and approve full CI on the release commit.
+News deployment and Knowledge verification are manual on `1.x`.
 See the [branch strategy](CONTRIBUTING.md#branch-strategy).
 If approval is rejected, only aggregate jobs start runners to report failure.
 

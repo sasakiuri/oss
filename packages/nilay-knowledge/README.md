@@ -82,18 +82,16 @@ trigger a deployment. In Domains, redirect the fixed production `vercel.app`
 domain to `knowledge.nilay.jp` with status 308.
 
 Under Deployment Checks, require the GitHub checks `Knowledge CI Required` and
-`Knowledge deployment smoke (production)` for production. The latter is published
-by `.github/workflows/knowledge-deployment.yml` on `vercel.deployment.ready`, before
-the production domain switches. `Knowledge CI Required` covers only this site: its
+`Knowledge deployment smoke (production)` for production. Before assigning
+production domains, dispatch `knowledge-deployment.yml` on `1.x` with the
+immutable deployment URL for the same commit. Approve the manual run. It
+checks the URL against GitHub deployment records from Vercel before using
+the automation secret. A stale or unverified deployment fails closed.
+Vercel events no longer start GitHub workflows. `Knowledge CI Required` covers only this site: its
 build, bundle sizes, types, lint, unused code, unit coverage, two browser shards,
 and Lighthouse checks. It does not wait for other applications. The shared CI
 selection includes changes to this site and its dependencies; unrelated changes
-leave its application jobs skipped. The smoke workflow must exist on the default branch.
-Deployment events for other projects or non-production environments skip its approval
-and smoke jobs.
-It uses the default branch's verification script and reports its result on the
-deployed commit, without running source code supplied by the deployment event.
-Store this project's automation bypass secret as the GitHub Actions secret
+leave its application jobs skipped. Store this project's automation bypass secret as the GitHub Actions secret
 `KNOWLEDGE_VERCEL_AUTOMATION_BYPASS_SECRET`; it is sent only to the deployment
 being checked and never forwarded through cross-origin redirects.
 

@@ -1,15 +1,6 @@
 name: News deployment
 
 on:
-  push:
-    branches: [1.x]
-    paths:
-      - packages/nilay-news/**
-      - packages/eslint-config/**
-      - packages/typescript-config/**
-      - package.json
-      - package-lock.json
-      - .github/workflows/news-deployment.yml
   workflow_dispatch:
 
 permissions:
@@ -17,6 +8,7 @@ permissions:
 
 jobs:
   approval:
+    if: github.ref == 'refs/heads/1.x'
     concurrency:
       group: nilay-news-production-approval
       cancel-in-progress: true
@@ -113,6 +105,15 @@ jobs:
         run: npx --no-install wrangler deploy --dry-run --config wrangler.production.jsonc --outdir .local/production-dist
       - name: Dry-run the private feed Worker
         run: npx --no-install wrangler deploy --dry-run --config wrangler.feeds.jsonc --outdir .local/feeds-dist
+      - name: Verify the production revision before migrations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/1.x" --jq .object.sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::error::1.x has advanced. Start News deployment again on the latest commit."
+            exit 1
+          fi
       - name: Apply D1 migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

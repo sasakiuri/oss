@@ -378,6 +378,10 @@ export function selectCiPackages(files, current, previous = current, lockfile) {
     about,
     e2e: e2e.length > 0,
     e2eMatrix: e2e,
+    selectedWorkspaces: current
+      .filter((pkg) => selected.has(pkg.name))
+      .map((pkg) => pkg.name)
+      .sort(),
     packages: packages.map((pkg) => pkg.name),
     packageMatrix: packageMatrix(packages, os),
     os,

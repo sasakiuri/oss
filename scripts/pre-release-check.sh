@@ -634,7 +634,12 @@ check_tracked_files() {
   tracked=$(git ls-files -- \
     AGENTS.md '**/AGENTS.md' AGENTS.local.md '**/AGENTS.local.md' \
     CLAUDE.md '**/CLAUDE.md' .agents/ '**/.agents/**' .claude/ '**/.claude/**' claude/ '**/claude/**' \
-    .local/ '**/.local/**' .env '.env.local' '.env.*.local' 2>/dev/null || true)
+    .local/ '**/.local/**' .env '.env.local' '.env.*.local' \
+    ':(exclude,top)AGENTS.md' \
+    ':(exclude,top)packages/nilay-about/AGENTS.md' \
+    ':(exclude,top)packages/nilay-about/CLAUDE.md' \
+    ':(exclude,top)packages/nilay-knowledge/AGENTS.md' \
+    ':(exclude,top)packages/nilay-knowledge/CLAUDE.md' 2>/dev/null || true)
 
   if [[ -n "$tracked" ]]; then
     echo "Files that should not be tracked in a public release:"

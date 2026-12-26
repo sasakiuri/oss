@@ -54,6 +54,10 @@ override this limit.
 Browser tests, mutation tests, and Docker-based infrastructure checks retain
 their dedicated commands and CI jobs; `qa` does not run those suites.
 
+The optional `security:snyk` command in Saika Docs expects the standalone
+[Snyk CLI](https://docs.snyk.io/developer-tools/snyk-cli/install-or-update-the-snyk-cli)
+on your PATH. The workspace no longer installs the npm wrapper.
+
 ### Documentation Site
 
 Saika Docs renders the Japanese Markdown manuals with Next.js App Router.
@@ -188,7 +192,7 @@ same concurrency group without starting a runner. A newer push replaces older
 runs for the same PR. The owner approves the run for the latest
 revision in Actions. Approval allows the jobs to start. Check
 workflow changes, permissions and the candidate commit before approving.
-A manual `ci.yml` dispatch is for diagnostics and cannot replace the PR checks.
+A manual `ci.yml` dispatch runs the release suite and cannot replace PR checks.
 Reusable workflows inherit caller approval; direct manual runs request their own.
 Scheduled Actions runs are disabled. To run CodeQL, the full OSV scan, Knowledge
 content links, Docs deep quality, Stale Issues, and Lock Threads together, run
@@ -197,6 +201,9 @@ Run Scorecard manually with `gh workflow run scorecard.yml --ref 1.x` and
 approve `ci-approval`. Docs monitoring remains separate. For Cache Cleanup,
 run `gh workflow run cache-cleanup.yml --ref 1.x -f pr-number=123` for a closed PR.
 If approval is rejected, only aggregate jobs start runners to report failure.
+News deployment and Knowledge deployment verification are manual on `1.x`.
+Use `gh workflow run news-deployment.yml --ref 1.x` only to deploy production.
+For Knowledge, use the [production verification procedure](packages/nilay-knowledge/README.md#vercel-deployment).
 After taking their serial lock, News deployment and Version reject older runs when a
 newer run of the same workflow and branch exists, regardless of its conclusion.
 After cancelling a newer run, rerun that newer run or start a new run to proceed.
@@ -582,7 +589,11 @@ using the owner's identity. Force pushes and deletion are blocked for everyone.
 1. Give each agent a task branch and worktree based on the latest `1.x`.
    Use a single writer for shared files such as the root lockfile.
 2. One integrator fetches `origin/1.x`, combines the reviewed commits locally
-   and runs the relevant checks on the combined tree. Push once with
+   and runs `npm run test:changed` on the combined tree. Use
+   `npm run test:changed -- --dry-run` to inspect the selection or add
+   `--base <ref>` to compare with a different branch. This includes local
+   edits, untracked files and dependent workspaces. Shared inputs can select
+   every workspace. Run relevant browser tests separately. Push once with
    `git push origin HEAD:1.x`. If the branch advanced, rebase onto the new
    tip, resolve conflicts and rerun the affected checks before retrying.
 3. Run Mainline services manually when the batch is ready for production
@@ -591,7 +602,7 @@ using the owner's identity. Force pushes and deletion are blocked for everyone.
 ### Pull request workflow
 
 Other contributors use PRs. The owner can also choose this path for hosted
-verification. Use an optional integration branch for related tasks.
+verification. Reserve integration branches for large, coupled changes and dependency batches.
 
 | PR target                    | Source                                   | Merge method | GitHub Actions CI                        |
 | ---------------------------- | ---------------------------------------- | ------------ | ---------------------------------------- |
@@ -657,8 +668,12 @@ You will be prompted to:
 Commit the generated file in `.changeset/` with your change. Once the batch
 lands on `1.x`, run `gh workflow run version.yml --ref 1.x` and approve
 `ci-approval` to create or update the version PR. After merging that PR,
-run and approve Version again to tag the release if no changesets remain.
-If `1.x` advances while awaiting approval, start a fresh run.
+run `gh workflow run ci.yml --ref 1.x` and approve the full suite once on
+the final commit. After it succeeds, run and approve Version again to tag
+the release if no changesets remain. Version and Release require the latest
+manual full CI run on the exact commit to have passed. If `1.x` advances,
+verify the new commit first. If no Release run starts for the tag, dispatch
+`gh workflow run release.yml --ref v<version>` on the existing tag.
 
 Lane, Director, Vista, and Docs form a Changesets fixed group. A change to any suite
 package advances all four to the same version. The shared `v<version>` release contains

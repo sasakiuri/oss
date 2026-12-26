@@ -70,12 +70,15 @@ jobs:
 
       - name: Create and push version tag
         if: steps.changesets.outputs.hasChangesets == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node scripts/saika-suite-version.mjs)
           TAG="v${version}"
           if git rev-parse "$TAG" >/dev/null 2>&1; then
             echo "Tag $TAG already exists, skipping"
           else
+            node scripts/require-release-ci.mjs
             git tag "$TAG"
             git push origin "$TAG"
             echo "Created and pushed tag $TAG"

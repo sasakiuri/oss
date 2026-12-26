@@ -49,14 +49,14 @@ const inheritedWorkloads = {
 };
 const inheritedCondition =
   "${{ !cancelled() && (needs.approval.result == 'success' || (inputs.approval-inherited && needs.approval.result == 'skipped')) }}";
-const deploymentCondition =
-  "github.event_name == 'workflow_dispatch' || (github.event.client_payload.project.id == 'prj_yiyI5AfNEtF7WiQdwjTDnQil9zY3' &&\n github.event.client_payload.environment == 'production')";
 const conditions = {
   "integration.yml/approval": "github.ref == 'refs/heads/1.x'",
   "mainline.yml/approval": "github.ref == 'refs/heads/1.x'",
   "version.yml/approval": "github.ref == 'refs/heads/1.x'",
   "issue-check.yml/approval": String.raw`github.event.issue.user.type != 'Bot' && github.event.issue.body != '' && !(startsWith(github.event.issue.body, '### ') && contains(github.event.issue.body, fromJSON('"\n### "')))`,
-  "knowledge-deployment.yml/approval": deploymentCondition,
+  "knowledge-deployment.yml/approval": "github.ref == 'refs/heads/1.x'",
+  "news-deployment.yml/approval": "github.ref == 'refs/heads/1.x'",
+  "release.yml/approval": "startsWith(github.ref, 'refs/tags/v')",
   "ci.yml/report":
     "${{ !cancelled() && needs.approval.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}",
 };
@@ -100,8 +100,7 @@ function assertAllowedEvents(workflow) {
   const events = workflowEvents(workflow);
   for (const event of ["schedule", "pull_request_target", "workflow_run"])
     assert.ok(!events.includes(event), event);
-  if (events.includes("repository_dispatch"))
-    assert.equal(workflow.file, "knowledge-deployment.yml");
+  assert.ok(!events.includes("repository_dispatch"), "repository_dispatch");
 }
 
 test("trigger policy rejects forbidden events in every YAML form", () => {
@@ -134,7 +133,7 @@ test("normalized events preserve called-only and dispatch restrictions", () => {
     assert.throws(() =>
       assertAllowedEvents({ file: "scorecard.yml", on: value }),
     );
-    assert.doesNotThrow(() =>
+    assert.throws(() =>
       assertAllowedEvents({ file: "knowledge-deployment.yml", true: value }),
     );
   }
@@ -604,12 +603,40 @@ test(
   },
 );
 
-test("irrelevant Vercel dispatches skip approval and the workload together", () => {
-  const workflow = workflows.find(
+test("production deployments only accept manual requests on 1.x", () => {
+  for (const name of ["knowledge", "news"]) {
+    const workflow = workflows.find(
+      ({ file }) => file === name + "-deployment.yml",
+    );
+    assert.deepEqual(workflowEvents(workflow), ["workflow_dispatch"]);
+    assert.equal(workflow.jobs.approval.if, "github.ref == 'refs/heads/1.x'");
+  }
+  const { smoke } = workflows.find(
     ({ file }) => file === "knowledge-deployment.yml",
+  ).jobs;
+  assert.equal(smoke.name, "Knowledge deployment smoke (production)");
+  assert.equal(
+    smoke.steps.at(-2).run,
+    "node scripts/verify-knowledge-deployment.mjs",
   );
-  assert.equal(workflow.jobs.approval.if, deploymentCondition);
-  assert.equal(workflow.jobs.smoke.if, deploymentCondition);
+  assert.equal(
+    smoke.steps.at(-1).env.SMOKE_BASE_URL,
+    "${{ inputs.deployment_url }}",
+  );
+});
+
+test("the tag and publication steps require verified full CI", () => {
+  const tag = workflows
+    .find(({ file }) => file === "version.yml")
+    .jobs.version.steps.at(-1);
+  assert.match(tag.run, /node scripts\/require-release-ci\.mjs\s+git tag/);
+  const release = workflows.find(({ file }) => file === "release.yml").jobs;
+  assert.equal(release.approval.if, "startsWith(github.ref, 'refs/tags/v')");
+  assert.equal(
+    release.preflight.steps[1].run,
+    "node scripts/require-release-ci.mjs",
+  );
+  assert.equal(release.preflight.permissions.actions, "read");
 });
 
 test("periodic scans use one approval and reuse the CodeQL steps", () => {
@@ -857,18 +884,6 @@ test("Version rejects a stale 1.x commit before changing packages or tags", () =
     assert.ifError(result.error);
     assert.equal(result.status === 0, tip === "current");
   }
-});
-
-test("only automatic Knowledge deployments share an approval queue", () => {
-  const workflow = workflows.find(
-    (item) => item.file === "knowledge-deployment.yml",
-  );
-  assert.equal(workflow.concurrency, undefined);
-  assert.deepEqual(workflow.jobs.approval.concurrency, {
-    group:
-      "knowledge-approval-${{ github.event_name == 'repository_dispatch' && 'production' || github.run_id }}",
-    "cancel-in-progress": true,
-  });
 });
 
 test("Vercel excludes nested task branches and preserves site environments", () => {
