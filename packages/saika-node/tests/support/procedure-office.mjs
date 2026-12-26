@@ -595,7 +595,7 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
     return submit(actor, 'ConfirmDecisionApplication', confirmPayload(decision, receiptIds), decision.proposal.caseId);
   }
   /** Records personal delivery of the decision to the reporting party (dispatch, then receipt). */
-  function serve(actor, appointment, decision) {
+  function serve(actor, appointment, decision, occurredAt = undefined) {
     const caseId = decision.proposal.caseId;
     const recipient = caseOf(caseId).reportedByRef;
     const proof = upload();
@@ -609,7 +609,7 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
       recipientRefs: [recipient],
       channel: 'PERSONAL_DELIVERY',
       fact: {
-        occurredAt: at,
+        occurredAt: occurredAt ?? at,
         recordedAt: at,
         uncertaintyMs: null,
         basis: 'OFFICIAL_ATTESTATION',
