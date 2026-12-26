@@ -10,6 +10,8 @@ interface Pair {
   scores?: Record<number, number>;
   missingDecimal?: number;
   missingInner?: number;
+  evidenceLength?: number;
+  innerTen?: number;
   decisionCount?: number;
 }
 
@@ -38,7 +40,7 @@ function rank(...pairs: Pair[]) {
           shotId: participantId + '-' + index,
           seriesIndex: Math.floor(index / 10),
           ringScore: Math.floor(score),
-          innerTen: input.missingInner === index + 1 ? null : false,
+          innerTen: input.missingInner === index + 1 ? null : input.innerTen === index + 1,
           decimalScore,
           decimalScoreSource: decimalScore === null ? null : ('DEVICE' as const),
         };
@@ -75,7 +77,14 @@ function rank(...pairs: Pair[]) {
             scoreConflicts: 0,
           },
         },
-        display: { ...athlete, resultId: id, seriesScores, status: 'confirmed', rankingShots, shots: [] },
+        display: {
+          ...athlete,
+          resultId: id,
+          seriesScores,
+          status: 'confirmed',
+          rankingShots: rankingShots.slice(0, pair.evidenceLength),
+          shots: [],
+        },
       });
       return { ...athlete, ...entry };
     });
@@ -116,6 +125,16 @@ describe('Mixed Team qualification (ISSF 6.18.2.7, 6.15.5)', () => {
       expect(rank(c, a, b, d)).toEqual(expected);
     },
   );
+
+  it('holds a tie if every member of the team has the same truncated evidence', () => {
+    const incomplete = { teamId: 'A', scores: { 30: 10 }, evidenceLength: 29 };
+    const complete = { teamId: 'B', scores: { 30: 10 }, innerTen: 30 };
+    expect(rank(incomplete, complete)).toEqual({ A: tied, B: tied });
+    expect(rank({ ...incomplete, evidenceLength: 30 }, complete)).toEqual({
+      A: { rank: 2, unresolvedTie: false },
+      B: { rank: 1, unresolvedTie: false },
+    });
+  });
 
   it('stops at an unknown inner-ten count even when the last series differs', () => {
     const b = { teamId: 'B', scores: { 20: 10, 30: 8 }, missingInner: 20, missingDecimal: 20 };
