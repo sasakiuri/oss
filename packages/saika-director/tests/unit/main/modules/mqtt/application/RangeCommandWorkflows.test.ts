@@ -85,10 +85,30 @@ describe('Range interruption commands', () => {
     }
   });
 
-  it('reports a stopped Lane as a partial failure while preserving the other Lane outcome', async () => {
+  it.each(['timer', 'match'])('sends no range %s resume when any Lane is already stopped', async (mode) => {
     const { commands, competitions, context } = createPorts();
     competitions.assertSafetyCleared.mockImplementation((lanes: string[]) => {
       if (lanes.includes(LANE_2)) throw new Error('Safety STOP is active');
+    });
+    const workflow = new RangeInterruptionCommands(commands, competitions, context, 0);
+    const target = {
+      competitionId: COMPETITION_ID,
+      laneIds: [LANE_1, LANE_2, LANE_2],
+      interruptionId: INTERRUPTION_ID,
+    };
+    await expect(
+      mode === 'timer'
+        ? workflow.resumeRangeTimers({ ...target, authorizedRemainingSeconds: 120, unlimitedSightingShots: true })
+        : workflow.resumeRangeMatch(target),
+    ).rejects.toThrow('Safety STOP is active');
+    expect(commands.publishCommand).not.toHaveBeenCalled();
+    expect(competitions.assertSafetyCleared).toHaveBeenCalledWith([LANE_1, LANE_2], expect.any(String));
+  });
+
+  it('reports a Lane stopped during dispatch while preserving the other Lane outcome', async () => {
+    const { commands, competitions, context } = createPorts();
+    competitions.assertSafetyCleared.mockImplementation((lanes: string[]) => {
+      if (commands.publishCommand.mock.calls.length && lanes.includes(LANE_2)) throw new Error('Safety STOP is active');
     });
     const workflow = new RangeInterruptionCommands(commands, competitions, context, 0);
     const result = await workflow.resumeRangeMatch({
