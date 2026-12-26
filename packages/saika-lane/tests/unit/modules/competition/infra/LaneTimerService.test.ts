@@ -641,6 +641,31 @@ describe('LaneTimerService', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it.each([true, false])(
+      'rejects a resume cancelled by a safety pause even if the gate reopens (%s)',
+      async (reopened) => {
+        let permitted = true;
+        timerService = new LaneTimerService(mockCompetitionRepo, mockEventBus, createMockStorage(), () => permitted);
+        let current = buildCompetitionState().startStage();
+        vi.mocked(mockCompetitionRepo.findById).mockImplementation(async () => current);
+        vi.mocked(mockCompetitionRepo.save).mockImplementation(async (state) => {
+          current = state;
+        });
+
+        const resume = timerService.resumeAt('comp-1', new Date(Date.now() + 5000).toISOString(), 540);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(current.timer.remainingSeconds).toBe(540);
+        permitted = false;
+        await timerService.pause('comp-1');
+        permitted = reopened;
+        await Promise.all([
+          expect(resume).rejects.toMatchObject({ code: 'LANE_TIMER_RUN_BLOCKED' }),
+          vi.advanceTimersByTimeAsync(5000),
+        ]);
+        expect(vi.getTimerCount()).toBe(0);
+      },
+    );
+
     it('persists the authorized duration before starting the resumed timer', async () => {
       const original = buildCompetitionState().startStage();
       let current = original;
