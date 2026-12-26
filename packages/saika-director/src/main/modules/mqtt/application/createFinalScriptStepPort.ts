@@ -89,11 +89,18 @@ export function createFinalScriptStepPort(
 
   return {
     publishCue: async (cue, effect) => {
-      if (effect.type === 'OPEN_FIRING' && effect.purpose === 'MATCH' && effect.target) {
-        const timer = pendingSeries(requireCompetition(), effect.target);
-        if (timer) assertSeriesTimerOpen(timer);
+      if (effect.type !== 'OPEN_FIRING' || effect.purpose !== 'MATCH' || !effect.target) {
+        await mqttService.publishCompetitionCue(cue);
+        return;
       }
-      await mqttService.publishCompetitionCue(cue);
+      const target = effect.target;
+      const assertOpen = () => {
+        const timer = pendingSeries(requireCompetition(), target);
+        if (timer) assertSeriesTimerOpen(timer);
+      };
+      // Reject expired retries immediately and recheck the current timer after waiting for earlier commands.
+      assertOpen();
+      await mqttService.publishCompetitionCue(cue, assertOpen);
     },
     openSighting,
     closeSighting: async () => {
