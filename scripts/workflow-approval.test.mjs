@@ -35,6 +35,10 @@ const aggregateJobs = [
   "mainline.yml/knowledge-required",
   "mainline.yml/about-required",
 ];
+const aggregateCondition = (key) =>
+  key.startsWith("mainline.yml/")
+    ? "${{ always() && github.ref == 'refs/heads/1.x' }}"
+    : "${{ always() }}";
 const inheritedWorkloads = {
   "docs.yml": ["validate"],
   "sync-labels.yml": ["preview", "sync"],
@@ -49,6 +53,7 @@ const deploymentCondition =
   "github.event_name == 'workflow_dispatch' || (github.event.client_payload.project.id == 'prj_yiyI5AfNEtF7WiQdwjTDnQil9zY3' &&\n github.event.client_payload.environment == 'production')";
 const conditions = {
   "integration.yml/approval": "github.ref == 'refs/heads/1.x'",
+  "mainline.yml/approval": "github.ref == 'refs/heads/1.x'",
   "issue-check.yml/approval": String.raw`github.event.issue.user.type != 'Bot' && github.event.issue.body != '' && !(startsWith(github.event.issue.body, '### ') && contains(github.event.issue.body, fromJSON('"\n### "')))`,
   "knowledge-deployment.yml/approval": deploymentCondition,
   "ci.yml/report":
@@ -176,7 +181,7 @@ for (const workflow of workflows) {
           : job.environment;
       if (environment === "ci-approval") assert.equal(id, "approval", key);
       if (aggregateJobs.includes(key))
-        assert.equal(job.if, "${{ always() }}", key);
+        assert.equal(job.if, aggregateCondition(key), key);
       else if (Object.hasOwn(conditions, key))
         assert.equal(job.if, conditions[key], key);
       else assert.doesNotMatch(String(job.if ?? ""), statusFunction, key);
@@ -217,7 +222,7 @@ for (const key of aggregateJobs) {
   test(`${key} rejects unapproved runs before checkout or repository code`, () => {
     const [file, id] = key.split("/");
     const job = workflows.find((workflow) => workflow.file === file).jobs[id];
-    assert.equal(job.if, "${{ always() }}");
+    assert.equal(job.if, aggregateCondition(key));
     assert.ok(!job["continue-on-error"]);
     const guard = job.steps[0];
     assert.deepEqual(guard, {
@@ -315,7 +320,7 @@ test("CI preserves required check names and exact event conditions", () => {
   assert.equal(titleCheckout.with.ref, "${{ github.base_ref }}");
 });
 
-test("only PRs into 1.x request CI and mainline pushes do not replay the PR suite", () => {
+test("only PRs into 1.x request automatic CI and Mainline is manual on 1.x", () => {
   assert.deepEqual(workflowEvents(ci).sort(), [
     "pull_request",
     "workflow_dispatch",
@@ -334,8 +339,8 @@ test("only PRs into 1.x request CI and mainline pushes do not replay the PR suit
       );
   }
   const mainline = workflows.find(({ file }) => file === "mainline.yml");
-  assert.deepEqual(workflowEvents(mainline), ["push"]);
-  assert.deepEqual(eventConfig(mainline, "push"), { branches: ["1.x"] });
+  assert.deepEqual(workflowEvents(mainline), ["workflow_dispatch"]);
+  assert.equal(mainline.jobs.approval.if, "github.ref == 'refs/heads/1.x'");
   assert.deepEqual(Object.keys(mainline.jobs).sort(), [
     "about",
     "about-required",
@@ -352,25 +357,21 @@ test("only PRs into 1.x request CI and mainline pushes do not replay the PR suit
   ]);
   for (const site of ["knowledge", "about"]) {
     assert.deepEqual(mainline.jobs[site], ci.jobs[site]);
-    assert.deepEqual(
-      mainline.jobs[site + "-required"],
-      ci.jobs[site + "-required"],
-    );
-  }
-  for (const key of ["syncLabels", "about", "knowledge"]) {
+    const gate = site + "-required";
+    assert.deepEqual(mainline.jobs[gate], {
+      ...ci.jobs[gate],
+      if: aggregateCondition("mainline.yml/" + gate),
+    });
     assert.equal(
-      mainline.jobs.changes.outputs[key],
-      key === "syncLabels"
-        ? ci.jobs.changes.outputs[key]
-        : "${{ steps.reuse.outputs.verified == 'true' && 'false' || steps.plan.outputs." +
-            key +
-            " }}",
+      mainline.jobs.changes.outputs[site],
+      "${{ steps.reuse.outputs.verified != 'true' }}",
     );
   }
-  assert.equal(
-    mainline.jobs["sync-labels"].if,
-    "needs.changes.outputs.syncLabels == 'true'",
-  );
+  const reuse = mainline.jobs.changes.steps.find((step) => step.id === "reuse");
+  assert.equal(reuse.run, "node scripts/verified-promotion.mjs");
+  assert.equal(reuse.if, undefined);
+  assert.equal(mainline.jobs["sync-labels"].if, undefined);
+  assert.equal(mainline.jobs["sync-labels"].needs, "approval");
   assert.match(
     ci.jobs["sync-labels"].if,
     /github.event_name == 'pull_request'/,
@@ -425,6 +426,21 @@ test("repository settings and rules keep task and promotion merges distinct", ()
   assert.equal(settings.repository.delete_branch_on_merge, true);
   assert.equal(settings.repository.allow_merge_commit, false);
   assert.equal(settings.repository.squash_merge_commit_title, "PR_TITLE");
+  assert.equal(settings.repository.default_branch, "1.x");
+  assert.equal(settings.branches, undefined);
+  const history = rulesets.get("1.x-history");
+  assert.ok(
+    [...rulesets.keys()].indexOf("1.x-history") <
+      [...rulesets.keys()].indexOf("1.x"),
+  );
+  assert.equal(history.target, "branch");
+  assert.equal(history.enforcement, "active");
+  assert.deepEqual(history.conditions, rulesets.get("1.x").conditions);
+  assert.deepEqual(history.bypass_actors, []);
+  assert.deepEqual(history.rules, [
+    { type: "deletion" },
+    { type: "non_fast_forward" },
+  ]);
   for (const [name, ref, method] of [
     ["1.x", "~DEFAULT_BRANCH", "rebase"],
     ["integration-squash", "refs/heads/integration/**/*", "squash"],
@@ -437,27 +453,33 @@ test("repository settings and rules keep task and promotion merges distinct", ()
       include: [ref],
       exclude: [],
     });
-    assert.deepEqual(policy.bypass_actors, []);
+    assert.equal(policy.target, "branch");
     const rules = new Map(
       policy.rules.map((rule) => [rule.type, rule.parameters]),
     );
-    assert.ok(
-      rules.has("required_linear_history") && rules.has("non_fast_forward"),
-    );
+    assert.ok(rules.has("required_linear_history"));
     assert.deepEqual(rules.get("pull_request").allowed_merge_methods, [method]);
     assert.equal(rules.get("pull_request").required_approving_review_count, 0);
     const checks = rules.get("required_status_checks");
     if (method === "squash") {
+      assert.deepEqual(policy.bypass_actors, []);
+      assert.ok(rules.has("non_fast_forward"));
       assert.ok(!rules.has("required_status_checks") && !rules.has("deletion"));
     } else {
-      assert.ok(rules.has("deletion"));
+      assert.deepEqual(policy.bypass_actors, [
+        { actor_type: "User", actor_id: 34340317, bypass_mode: "always" },
+      ]);
+      assert.ok(!rules.has("deletion") && !rules.has("non_fast_forward"));
       assert.equal(checks.strict_required_status_checks_policy, true);
-      const required = settings.branches.find((item) => item.name === "1.x")
-        .protection.required_status_checks;
-      assert.equal(required.strict, true);
       assert.deepEqual(
         checks.required_status_checks,
-        required.contexts.map((context) => ({
+        [
+          ci.jobs["ci-required"].name,
+          "validate",
+          "dependency-review",
+          "Analyze (javascript-typescript)",
+          "gitleaks",
+        ].map((context) => ({
           context,
           integration_id: 15368,
         })),

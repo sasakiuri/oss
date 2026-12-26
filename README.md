@@ -86,8 +86,10 @@ before returning to Electron development or E2E tests. See
 
 GitHub Actions runs require owner approval before runners start. Pull request checks share one approval in `ci.yml`. Scheduled runs
 are disabled. Start `periodic.yml` manually for periodic scans with one approval.
-For parallel work, squash task PRs into a temporary integration branch without
-hosted CI. The final PR into `1.x` runs the full suite after owner approval.
+For parallel work, use separate task branches and one integrator. The owner can
+push a locally verified batch directly to `1.x`. An optional integration branch
+allows squash merges without hosted CI and a full suite on the final PR.
+Run **Mainline services** manually on `1.x` for published site and security checks.
 See the [branch strategy](CONTRIBUTING.md#branch-strategy).
 If approval is rejected, only aggregate jobs start runners to report failure.
 

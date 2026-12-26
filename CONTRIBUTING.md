@@ -138,7 +138,7 @@ same concurrency group without starting a runner. A newer push replaces older
 runs for the same PR. The owner approves the run for the latest
 revision in Actions. Approval allows the jobs to start. Check
 workflow changes, permissions and the candidate commit before approving.
-A manual dispatch is for diagnostics and cannot replace the PR checks.
+A manual `ci.yml` dispatch is for diagnostics and cannot replace the PR checks.
 Reusable workflows inherit caller approval; direct manual runs request their own.
 Scheduled Actions runs are disabled. To run CodeQL, the full OSV scan, Knowledge
 content links, Docs deep quality, Stale Issues, and Lock Threads together, run
@@ -194,9 +194,12 @@ detection, failed applicable checks, and unexpected skips. For pull requests to
 `1.x`, it also requires `Analyze (javascript-typescript)`, `gitleaks`,
 `dependency-review`, and `validate` to succeed.
 
-Rebase creates new commit IDs. On a push to `1.x`, `mainline.yml` keeps the
-CodeQL, Gitleaks and OSV baseline, label updates and production checks for the
-affected sites on the published commit. This has its own owner approval.
+After publishing a batch, start **Actions → Mainline services → Run workflow**
+on `1.x` or run `gh workflow run mainline.yml --ref 1.x`. Approve `ci-approval`
+for that revision. Pushes never start this workflow. Each manual run checks
+both production sites, runs CodeQL, Gitleaks and OSV, syncs labels, routes
+dependency updates and retires obsolete waiting PR checks. Vercel deployments
+that require site checks wait for those results on the published commit.
 The published site gates reuse a successful full integration run only when
 the merged PR, exact Git tree, source workflow and required jobs match. This
 includes every browser shard. Unavailable or incomplete evidence falls back to
@@ -225,8 +228,8 @@ use each site's own gate.
 Bundle size checks reuse the build job outputs. Test reports process existing
 CI artifacts in the final CI job, even after test failures, while keeping separate
 platform and E2E suite reports. Cancelled runs and fork pull requests skip reports.
-Label updates are previewed on PRs and applied on `1.x` pushes when the label
-configuration, workflow, or package files change. Fork PRs skip the Labeler job.
+Label updates are previewed on applicable PRs and applied during manual
+Mainline runs. Fork PRs skip the Labeler job.
 Docs runs API lint and a local production-server k6 smoke test in its dedicated
 workflow.
 
@@ -356,9 +359,25 @@ type(scope): message
 
 ## Branch Strategy
 
-Use `1.x` as the stable branch. Keep small, independent changes on the direct
-PR path. For related tasks that share contracts or must ship together, use a
-short-lived integration branch. No permanent development branch is needed.
+Use `1.x` as the stable branch. Only the owner (`@sasakiuri`) can push directly
+or merge without waiting for PR checks. This exception also applies to agents
+using the owner's identity. Force pushes and deletion are blocked for everyone.
+
+### Owner workflow
+
+1. Give each agent a task branch and worktree based on the latest `1.x`.
+   Use a single writer for shared files such as the root lockfile.
+2. One integrator fetches `origin/1.x`, combines the reviewed commits locally
+   and runs the relevant checks on the combined tree. Push once with
+   `git push origin HEAD:1.x`. If the branch advanced, rebase onto the new
+   tip, resolve conflicts and rerun the affected checks before retrying.
+3. Run Mainline services manually when the batch is ready for production
+   checks. For the full test suite, use the separate manual `ci.yml` workflow.
+
+### Pull request workflow
+
+Other contributors use PRs. The owner can also choose this path for hosted
+verification. Use an optional integration branch for related tasks.
 
 | PR target                    | Source                                   | Merge method | GitHub Actions CI                        |
 | ---------------------------- | ---------------------------------------- | ------------ | ---------------------------------------- |
@@ -370,7 +389,7 @@ Vercel Git deployments are limited to `1.x`, `canary`, `staging` and, for
 About and Knowledge, `integration/**`. Push task changes to a separate branch.
 Review the combined site on the integration preview after the squash.
 
-### Working in parallel
+### Working in parallel with an integration branch
 
 1. One integrator runs **Actions → Start integration** on `1.x` with a new
    name such as `saika/next`. Approve the request to create
@@ -401,9 +420,10 @@ Review the combined site on the integration preview after the squash.
    Start the next batch from `1.x`. To undo a change, revert the
    corresponding rebased commit on a new branch and open a PR into `1.x`.
 
-The repository enables squash and rebase. The target rulesets enforce one
-method per branch. Keep `.github/settings.yml` and
-`scripts/setup-branch-protection.sh` aligned. Inspect the rules with
+The repository enables squash and rebase. The `1.x-history` ruleset protects
+the branch for everyone. The separate `1.x` ruleset limits its exception to
+the owner. Keep branch policy in `scripts/setup-branch-protection.sh` to avoid
+conflicting classic protection in `.github/settings.yml`. Inspect the rules with
 `scripts/setup-branch-protection.sh --dry-run` before applying changes.
 
 ## Changesets (Version Management)

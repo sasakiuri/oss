@@ -1,12 +1,10 @@
 # cspell:words sarif
-# Rebase creates new commit IDs. Production sites need checks on those commits.
-# Keep the default branch security baseline and label sync, without replaying
-# the full PR build, test, documentation and reporting jobs.
+# Dispatch once on 1.x after a batch. A manual run has no push range, so
+# check both sites unless the published tree already passed integration CI.
 name: Mainline services
 
 on:
-  push:
-    branches: [1.x]
+  workflow_dispatch:
 
 concurrency:
   group: mainline-${{ github.ref }}
@@ -16,6 +14,7 @@ permissions: {}
 
 jobs:
   approval:
+    if: github.ref == 'refs/heads/1.x'
     runs-on: ubuntu-latest
     permissions: {}
     environment: ci-approval
@@ -32,22 +31,15 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      syncLabels: ${{ steps.plan.outputs.syncLabels }}
-      knowledge: ${{ steps.reuse.outputs.verified == 'true' && 'false' || steps.plan.outputs.knowledge }}
-      about: ${{ steps.reuse.outputs.verified == 'true' && 'false' || steps.plan.outputs.about }}
+      knowledge: ${{ steps.reuse.outputs.verified != 'true' }}
+      about: ${{ steps.reuse.outputs.verified != 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Select affected packages and runners
-        id: plan
-        run: node scripts/select-ci-packages.mjs
-
       - name: Compare the published tree with the tested integration PR
         id: reuse
-        if: steps.plan.outputs.about == 'true' || steps.plan.outputs.knowledge == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verified-promotion.mjs
@@ -74,7 +66,7 @@ jobs:
     name: Knowledge CI Required
     runs-on: ubuntu-latest
     needs: [approval, changes, knowledge]
-    if: ${{ always() }}
+    if: ${{ always() && github.ref == 'refs/heads/1.x' }}
     permissions:
       contents: read
     steps:
@@ -95,7 +87,7 @@ jobs:
     name: About CI Required
     runs-on: ubuntu-latest
     needs: [approval, changes, about]
-    if: ${{ always() }}
+    if: ${{ always() && github.ref == 'refs/heads/1.x' }}
     permissions:
       contents: read
     steps:
@@ -113,8 +105,7 @@ jobs:
         run: node scripts/check-required-ci.mjs about
 
   sync-labels:
-    needs: [approval, changes]
-    if: needs.changes.outputs.syncLabels == 'true'
+    needs: approval
     uses: ./.github/workflows/sync-labels.yml
     permissions:
       contents: read
