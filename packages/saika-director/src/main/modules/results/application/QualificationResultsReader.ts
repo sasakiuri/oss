@@ -4,7 +4,7 @@ import {
   type IScoringDecisionRepository,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import type { CompetitionTypeRegistry, RankingShotEvidence } from '@/shared/competitionTypes';
+import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 
 import type { IResultRepository } from '../domain/IResultRepository';
@@ -100,9 +100,10 @@ export class QualificationResultsReader implements IQualificationResultsReader {
         history,
         overlay,
       );
+      const filedIssues = filedResultUnitIssues(result, definition);
+      const held = filedIssues.includes(FILED_RESULT_UNIT_ISSUE);
       return new QualificationProjection(
         {
-          filedRankingShots: overlaid.filedRankingShots,
           decisions: history,
           classification: overlay,
           scoreRevision: correction.revision
@@ -121,18 +122,14 @@ export class QualificationResultsReader implements IQualificationResultsReader {
           scoreAdjustmentX10: Math.round(result.totalScore * 10) - projection.totalScoreX10,
           remarks: [...overlaid.remarks, ...correction.remarks, ...projection.remarks],
           activeDecisionIds: [...overlaid.ids, ...correction.ids, ...projection.activeDecisionIds],
-          issues: [
-            ...overlaid.issues,
-            ...filedResultUnitIssues(result, definition),
-            ...correction.issues,
-            ...projection.issues,
-          ],
+          issues: [...overlaid.issues, ...filedIssues, ...correction.issues, ...projection.issues],
         },
         strategy,
         definition.resultFormat,
         participant.officialEntry.entryStatus,
-        scores.rankingShots,
+        held ? overlaid.filedRankingShots : scores.rankingShots,
         scores.shotsX10.map((score) => score / 10),
+        held,
       );
     });
 
@@ -153,11 +150,7 @@ export class QualificationResultsReader implements IQualificationResultsReader {
           `Stored result has ${source.shots.length} shot slots; the Rule Pack requires ${definition.resultFormat.totalShots}`,
         );
       }
-      const held = projection.issues.includes(FILED_RESULT_UNIT_ISSUE);
-      const displayEvidence = held ? ranked.result.inputs.filedRankingShots : rankingShots;
-      const series = held ? source.seriesScores : ranked.result.seriesScores;
-      const entries = held ? source.shots : ranked.result.shots;
-      const total = held ? source.totalScore : ranked.result.totalScore;
+      const { held, seriesScores: series, shots: entries, totalScore: total } = ranked.result;
       const dtoWithoutRevision = {
         id: source.id.value,
         participantId: source.participantId.value,
@@ -199,10 +192,10 @@ export class QualificationResultsReader implements IQualificationResultsReader {
           familyName: source.familyName,
           seriesScores: series,
           status: source.status,
-          rankingShots: displayEvidence,
+          rankingShots,
           shots: displayResultShots(
             entries,
-            displayEvidence,
+            rankingShots,
             held ? entries.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false })) : shotOrigins,
           ),
         },
@@ -213,7 +206,6 @@ export class QualificationResultsReader implements IQualificationResultsReader {
 
 /** The decisions, classification, score revision and shot origins a Qualification result was projected with. */
 interface QualificationProjectionInputs {
-  readonly filedRankingShots: readonly RankingShotEvidence[];
   readonly decisions: readonly ScoringDecision[];
   readonly classification: ResultClassificationOverlay | undefined;
   readonly scoreRevision: string;
