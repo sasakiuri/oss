@@ -56,7 +56,10 @@ export class TeamResultsService {
           entryStatus: official?.entryStatus ?? entry.entryStatus,
           totalScore: official?.totalScore ?? null,
           seriesScores: official?.seriesScores ?? [],
-          rankingShots: credit?.display.rankingShots ?? [],
+          rankingShots:
+            credit && credit.display.rankingShots.length === credit.result.evidenceSummary.expectedShots
+              ? credit.display.rankingShots
+              : [],
           ...(projection &&
             filed &&
             !credit && {
