@@ -249,7 +249,7 @@ describe('SettingsConnectionTab', () => {
       expect(connectButton).not.toBeDisabled();
     });
 
-    it('keeps Connect enabled for a user-selected port after a later port scan returns empty', async () => {
+    it('requires reselection when a refresh removes the port, even if the name later returns', async () => {
       const { rerender } = await renderTab();
 
       fireEvent.click(screen.getByTestId('port-select-trigger'));
@@ -261,7 +261,13 @@ describe('SettingsConnectionTab', () => {
         portOptions: [],
       };
       rerender(<SettingsConnectionTab />);
+      expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
+      expect(screen.getByText('Connect')).toBeDisabled();
 
+      portListState = defaultPortListResult;
+      rerender(<SettingsConnectionTab />);
+      expect(screen.getByText('Connect')).toBeDisabled();
+      fireEvent.click(screen.getByTestId('port-select-trigger'));
       expect(screen.getByText('Connect')).not.toBeDisabled();
     });
 

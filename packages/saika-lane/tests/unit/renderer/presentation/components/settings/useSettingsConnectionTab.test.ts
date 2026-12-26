@@ -73,6 +73,26 @@ it.each(['empty', 'failure'])('restores a different manufacturer after an %s ini
   expect(list.mock.calls).toEqual([[{ manufacturer: 'KOHTO' }], [{ manufacturer: 'DISAG' }]]);
 });
 
+it('requires a new selection if the manually chosen USB port disappears on refresh', async () => {
+  api.settings.getAppSettings.mockResolvedValue(await saved(kohto));
+  api.usb.getDevicesByManufacturer.mockResolvedValue(listed(kohto));
+  const { result } = renderHook(() => useSettingsConnectionTab());
+  await waitFor(() => expect(result.current.selectedPort).toBe('COM3'));
+  act(() => result.current.handlePortChange('COM4'));
+  expect(result.current.isConnectDisabled).toBe(false);
+  api.usb.listPorts.mockResolvedValue({ success: true, data: { ports: [{ path: 'COM3', serialNumber: 'saved' }] } });
+  act(() => result.current.refreshPorts());
+  await waitFor(() => expect(result.current.isLoadingPorts).toBe(false));
+  expect(result.current.selectedPort).toBe('');
+  expect(result.current.isConnectDisabled).toBe(true);
+  await act(async () => {
+    await result.current.handleConnect();
+  });
+  expect(api.usb.connect).not.toHaveBeenCalled();
+  act(() => result.current.handlePortChange('COM3'));
+  expect(result.current.isConnectDisabled).toBe(false);
+});
+
 it('keeps a manual profile when the saved connection arrives later', async () => {
   const settings = await saved(redDot);
   const pending = deferred<typeof settings>();
