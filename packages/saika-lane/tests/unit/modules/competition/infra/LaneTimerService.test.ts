@@ -166,6 +166,22 @@ describe('LaneTimerService', () => {
       expect(mockEventBus.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'TimerExpired' }));
     });
 
+    it('does not subtract elapsed time twice on a retransmitted start', async () => {
+      let current = buildCompetitionState().startStage().replaceTimer(600, 600);
+      vi.mocked(mockCompetitionRepo.findById).mockImplementation(async () => current);
+      vi.mocked(mockCompetitionRepo.save).mockImplementation(async (state) => {
+        current = state;
+      });
+      const start = new Date(Date.now() - 310_000).toISOString();
+
+      await timerService.startAt(current.id, start, 600);
+      await timerService.startAt(current.id, start, 600);
+
+      expect(current.timer.remainingSeconds).toBe(290);
+      expect(timerService.sample(current.id)).toMatchObject({ remainingMs: 290_000 });
+      expect(timerService.savedClock(current)).not.toBeNull();
+    });
+
     it('recent past time: timer starts with remaining time', async () => {
       const state = buildCompetitionState().startStage();
       vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(state);
@@ -174,8 +190,9 @@ describe('LaneTimerService', () => {
       const tenSecondsAgo = new Date(Date.now() - 10_000).toISOString();
       await timerService.startAt('comp-1', tenSecondsAgo, 60);
 
-      // saved with tickTimerBy(10)
-      expect(mockCompetitionRepo.save).toHaveBeenCalled();
+      expect(mockCompetitionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ timer: expect.objectContaining({ remainingSeconds: 50, totalSeconds: 60 }) }),
+      );
       // timer is started
       expect(vi.getTimerCount()).toBe(1);
     });
