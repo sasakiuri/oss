@@ -126,7 +126,15 @@ describe('Final result verification flow', () => {
     expect(store.approvals).toHaveLength(0);
     expect(status.readyForApproval).toBe(false);
     expect(status.issues).toContain(issue);
-    results[1] = { ...results[1]!, placementReviewId: 'review', placementReviewRequired: false, projectionIssues: [] };
+    results[1] = {
+      ...results[1]!,
+      placementReviewId: 'review',
+      placementReviewRequired: false,
+      projectionIssues: ['Jury evidence changed'],
+    };
+    expect(source.load(EVENT_ID).issues).toContain('Jury evidence changed');
+    expect(service.getStatus(EVENT_ID, 'FINAL').readyForApproval).toBe(false);
+    results[1] = { ...results[1]!, projectionIssues: [] };
     expect(service.getStatus(EVENT_ID, 'FINAL').readyForApproval).toBe(true);
   });
   it('checks and signs an individual Final through the scope-neutral workflow', async () => {
