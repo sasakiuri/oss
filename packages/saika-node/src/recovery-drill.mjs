@@ -72,7 +72,7 @@ async function rehearse(directory) {
   };
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   if (process.argv.length !== 3) throw new Error('Usage: recovery-drill.mjs NEW_DIRECTORY');
   console.log(JSON.stringify(await rehearse(resolve(process.argv[2])), null, 2));
 });

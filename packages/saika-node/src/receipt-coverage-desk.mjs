@@ -126,7 +126,7 @@ export async function receiptCoverageDesk(action, options) {
   return known.run({ client, caps }, options);
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { action, values } = readAction(
     Object.fromEntries(Object.entries(actions).map(([name, { options }]) => [name, options])),
     'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID. For candidate use --preparer FILE with --scope-id ID or --command FILE.',

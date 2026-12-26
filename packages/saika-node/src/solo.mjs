@@ -8,7 +8,7 @@ import { runCli } from './app/cli.mjs';
 import { initialize, nextMeet, readReceipt, retryDelivery, submitOriginal } from './app/solo.mjs';
 import { inspect, readProfile } from './records/personal/solo-capture.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const {
     values,
     positionals: [action, directory, file],

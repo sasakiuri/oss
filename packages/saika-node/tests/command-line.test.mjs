@@ -3,17 +3,30 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { testDirectory } from './support/work-dir.mjs';
 
 const src = new URL('../src/', import.meta.url);
 const tools = ['', 'venue-sync/'].flatMap((dir) =>
   readdirSync(new URL(dir, src))
     .filter((name) => name.endsWith('.mjs'))
     .map((name) => dir + name)
-    .filter((name) => readFileSync(new URL(name, src), 'utf8').includes('\nrunCli(import.meta.url,')),
+    .filter((name) => readFileSync(new URL(name, src), 'utf8').includes('\nrunCli(import.meta.main,')),
 );
+
+for (const command of ['retire-writer.mjs', 'recovery-drill.mjs']) {
+  test(`a linked command directory still runs ${command} and reports invalid arguments`, async (t) => {
+    const entry = join(testDirectory(t, 'cli-link'), 'current');
+    symlinkSync(fileURLToPath(src), entry, 'junction');
+    const { code, stderr } = await stderrOf(pathToFileURL(join(entry, command)).href, []);
+    assert.equal(code, 1);
+    assert.ok(stderr.startsWith('Usage: ' + command + ' '), stderr);
+  });
+}
 
 test('every command-line tool reports an incomplete command line as a message without a stack trace', async () => {
   // Operators start these 26 tools by path (README); runCli gives them one failure convention.

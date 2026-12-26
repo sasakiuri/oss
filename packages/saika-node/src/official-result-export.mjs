@@ -59,7 +59,7 @@ async function inspectFile(file, profile) {
   }
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({
     options: { profile: { type: 'string' }, file: { type: 'string' }, watch: { type: 'boolean' } },
   });

@@ -338,7 +338,7 @@ export async function venueResultsDesk(action, options) {
   return (Object.hasOwn(actions, action) ? actions[action] : otherAction).run({ client, caps }, options);
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { action, values } = readAction(
     Object.fromEntries(Object.entries(actions).map(([name, { options }]) => [name, options])),
     'Use --enrollment FILE with attach-source --scope FILE --command FILE --file ORIGINAL, attach-source-index --scope FILE --command FILE --file INDEX, import-source --command FILE, input-status --job ID, withdraw-input --command FILE, status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',

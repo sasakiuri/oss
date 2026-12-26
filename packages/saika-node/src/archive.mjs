@@ -557,7 +557,7 @@ export async function archiveCommand(argv) {
   return command.run(args, values);
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   try {
     const { result, review } = await archiveCommand(process.argv.slice(2));
     if (review) process.exitCode = 2;

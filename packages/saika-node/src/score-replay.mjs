@@ -16,7 +16,7 @@ import {
 } from './records/replay/score-replay-store.mjs';
 import { problem } from './wire.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const [action, dir, file] = process.argv.slice(2);
   if (!['import', 'submit', 'view', 'serve'].includes(action) || !dir)
     throw new Error('Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE, view DIRECTORY or serve DIRECTORY.');

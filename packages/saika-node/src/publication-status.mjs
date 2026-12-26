@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { runCli } from './app/cli.mjs';
 import { publicationChecks } from './client/publication-checks.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({
     options: {
       reader: { type: 'string' },

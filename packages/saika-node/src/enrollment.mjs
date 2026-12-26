@@ -373,7 +373,7 @@ export function enroll(
   });
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: Object.fromEntries(

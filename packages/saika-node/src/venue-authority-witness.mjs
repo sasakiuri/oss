@@ -82,7 +82,7 @@ export function operateWitness(action, filename, input) {
   }
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const [action, filename, argument, nodeId] = process.argv.slice(2);
   if (!filename || !['init', 'public', 'permit', 'release'].includes(action))
     throw new Error(

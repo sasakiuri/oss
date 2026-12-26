@@ -67,7 +67,7 @@ export function reviewSourceRetention(db, digest, retainUntil) {
   }
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   let db;
   try {
     const { positionals, values } = parseArgs({

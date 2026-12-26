@@ -6,7 +6,7 @@ import { runCli } from './app/cli.mjs';
 import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { clockReadings } from './records/procedures/exhibition-clocks.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   if (process.argv.length !== 3) throw new Error('Use exhibition-timing.mjs LEDGER.');
   const db = openLedgerReader(resolve(process.argv[2]));
   try {
