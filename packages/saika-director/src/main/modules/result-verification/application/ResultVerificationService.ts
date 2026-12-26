@@ -14,7 +14,11 @@ import type {
 import type { IResultVerificationRepository } from '../domain/IResultVerificationRepository';
 import { ResultListApprovalEntry, getActiveResultListApprovals } from '../domain/ResultListApprovalEntry';
 import { ResultVerificationCheck } from '../domain/ResultVerificationCheck';
-import type { IResultVerificationSourceResolver, ResultVerificationSourceSnapshot } from './ResultVerificationSource';
+import {
+  rankedVerificationResults,
+  type IResultVerificationSourceResolver,
+  type ResultVerificationSourceSnapshot,
+} from './ResultVerificationSource';
 import { sha256Json } from '@/main/domain/sha256Json';
 
 /** Scope-neutral workflow that validates checks and approvals against live result revisions. */
@@ -34,10 +38,7 @@ export class ResultVerificationService {
       throw new Error('Result verification source returned another event or result scope');
     }
     const snapshotRevision = calculateSnapshotRevision(snapshot);
-    const requiredRankedResults = [...snapshot.results]
-      .filter((result) => result.rank > 0 && result.classificationCode === null)
-      .sort((left, right) => left.rank - right.rank)
-      .slice(0, snapshot.configuredIndividualChecks);
+    const requiredRankedResults = rankedVerificationResults(snapshot.results, snapshot.configuredIndividualChecks);
     const requiredIds = new Set(requiredRankedResults.map((result) => result.resultId));
     const resultIds = new Set(snapshot.results.map((result) => result.resultId));
     const checks = this.repository.findChecksByEvent(eventId).filter((check) => resultIds.has(check.resultId));

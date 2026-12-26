@@ -207,6 +207,7 @@ describe('EST backup to individual result checks', () => {
       { getQualification: () => [] },
       { load: vi.fn() },
       { get: vi.fn() },
+      () => 10,
     );
     const run = await service.verify({
       eventId,
@@ -224,6 +225,49 @@ describe('EST backup to individual result checks', () => {
       status: 'MATCH',
       resultBinding: { resultId: ids[0], participantId: ids[0], resultRevision: result.revision },
     });
+  });
+
+  it.each([0, 1])('checks only the configured %i ranked individuals, even at a shared rank', async (limit) => {
+    const f = setup();
+    const result: RankedResultDto = {
+      ...f.results[0]!,
+      entryStatus: 'COMPETING',
+      relayNumber: 1,
+      id: ids[0]!,
+      participantId: ids[0]!,
+      familyName: 'Athlete',
+      projectionIssues: [],
+      remarks: [],
+      seriesScores: [630],
+      baseTotalScore: 630,
+      scoreAdjustment: 0,
+      deductionTotal: 0,
+      confirmedAt: '2026-09-09T00:00:00Z',
+    };
+
+    const athletes = ids.map((id) =>
+      Participant.create(ParticipantId.create(id), EventId.create(eventId), id, 'Club', null, 0, id),
+    );
+    const ranked = [result, { ...result, id: ids[1]!, participantId: ids[1]! }];
+    const service = new EstBackupVerificationService(
+      f.runs,
+      { findByEventId: () => athletes },
+      { getByEvent: () => ranked, getByRelay: () => [] },
+      { getQualification: () => [] },
+      { load: vi.fn() },
+      { get: vi.fn() },
+      () => limit,
+    );
+    const run = await service.verify({
+      eventId,
+      resultKind: 'INDIVIDUAL',
+      keyType: 'PARTICIPANT_ID',
+      sourceName: 'EST backup',
+      records: ids.map((key) => ({ key, totalScore: 630 })),
+      officialName: 'RTS official',
+    });
+    expect(run.items.filter((item) => item.officialRank !== null).map((item) => item.key)).toEqual(ids.slice(0, limit));
+    expect(run.verified).toBe(limit === 1);
   });
 
   it('persists result bindings and selected checks, preserves independent approval and skips current matches after reload', async () => {

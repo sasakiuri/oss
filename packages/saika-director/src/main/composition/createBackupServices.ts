@@ -86,6 +86,7 @@ export function createBackupServices({
     teamResultsService,
     new FinalEstBackupSubjectSource(finalVerificationSource, participantRepository),
     estBackupSourceService,
+    (eventId) => eventDefinitionReader.get(eventId).resultVerification?.topIndividualResults ?? 0,
   );
 
   return {

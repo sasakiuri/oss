@@ -81,6 +81,7 @@ function harness() {
     teamResults,
     { load: vi.fn() },
     { get: vi.fn() },
+    () => 10,
   );
   return {
     service,

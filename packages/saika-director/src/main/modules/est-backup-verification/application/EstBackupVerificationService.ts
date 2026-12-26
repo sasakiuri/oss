@@ -1,10 +1,11 @@
 import type { IParticipantRepository } from '@/main/modules/championship';
 import { backupRecordsDigest, type IEstBackupSourceReader } from '@/main/modules/est-backup-sources';
-import type {
-  ITeamResultVerificationReadiness,
-  TeamResultVerificationKind,
-  TeamResultVerificationReadiness,
-  TeamResultVerificationReadinessRequest,
+import {
+  rankedVerificationResults,
+  type ITeamResultVerificationReadiness,
+  type TeamResultVerificationKind,
+  type TeamResultVerificationReadiness,
+  type TeamResultVerificationReadinessRequest,
 } from '@/main/modules/result-verification';
 import type { IQualificationResultsReader, QualificationResultProjection } from '@/main/modules/results';
 import type {
@@ -38,6 +39,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     private readonly teamResults: TeamQualificationResultsReader,
     private readonly finalSubjects: IEstBackupSubjectSource,
     private readonly sources: IEstBackupSourceReader,
+    private readonly individualCheckCount: (eventId: string) => number,
   ) {}
 
   async list(eventId: string): Promise<EstBackupVerificationRunDto[]> {
@@ -185,31 +187,30 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
   ): OfficialBackupSubject[] {
     if (keyType === 'TEAM_ID') throw new Error('Individual backup verification cannot use TEAM_ID');
     const participants = new Map(this.participants.findByEventId(eventId).map((item) => [item.id.value, item]));
-    return this.qualificationResults
-      .getByEvent(eventId)
-      .filter((result) => result.rank > 0 && result.rank <= 10)
-      .sort((a, b) => a.rank - b.rank)
-      .map((result) => {
-        const participant = participants.get(result.participantId);
-        if (!participant) throw new Error(`Participant ${result.participantId} was not found`);
-        const key =
-          keyType === 'PARTICIPANT_ID'
-            ? participant.id.value
-            : keyType === 'START_NUMBER'
-              ? participant.officialEntry.startNumber
-              : participant.officialEntry.issfId;
-        if (!key) throw new Error(`${result.playerName} has no ${keyType} for backup comparison`);
-        return {
-          resultBinding: { resultId: result.id, participantId: result.participantId, resultRevision: result.revision },
-          key,
-          name: result.playerName,
-          rank: result.rank,
-          totalScore: result.totalScore,
-          seriesScores: result.seriesScores,
-          ...(result.shotScores ? { shotScores: result.shotScores } : {}),
-          interventionCount: result.decisionCount,
-        };
-      });
+    return rankedVerificationResults(
+      this.qualificationResults.getByEvent(eventId),
+      this.individualCheckCount(eventId),
+    ).map((result) => {
+      const participant = participants.get(result.participantId);
+      if (!participant) throw new Error(`Participant ${result.participantId} was not found`);
+      const key =
+        keyType === 'PARTICIPANT_ID'
+          ? participant.id.value
+          : keyType === 'START_NUMBER'
+            ? participant.officialEntry.startNumber
+            : participant.officialEntry.issfId;
+      if (!key) throw new Error(`${result.playerName} has no ${keyType} for backup comparison`);
+      return {
+        resultBinding: { resultId: result.id, participantId: result.participantId, resultRevision: result.revision },
+        key,
+        name: result.playerName,
+        rank: result.rank,
+        totalScore: result.totalScore,
+        seriesScores: result.seriesScores,
+        ...(result.shotScores ? { shotScores: result.shotScores } : {}),
+        interventionCount: result.decisionCount,
+      };
+    });
   }
 
   private teamSubjects(
