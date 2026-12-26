@@ -77,7 +77,7 @@ export function checkWriterBuild(database, manifestFile, manifestSha256) {
   };
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({
     options: { database: { type: 'string' }, manifest: { type: 'string' }, sha256: { type: 'string' } },
   });

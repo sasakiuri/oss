@@ -41,7 +41,7 @@ export function startNode(filename) {
   return server;
 }
 
-runCli(import.meta.url, () => {
+runCli(import.meta.main, () => {
   const { values } = parseArgs({ options: { config: { type: 'string' }, 'protocol-sha256': { type: 'string' } } });
   if (!values.config) throw new Error('Usage: npm start -- --config /path/to/node.json');
   if (values['protocol-sha256'] !== undefined) requireOfficeProtocol(values['protocol-sha256']);

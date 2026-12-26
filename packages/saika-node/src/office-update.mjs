@@ -80,7 +80,7 @@ export async function stageOfficeUpdate({ config, archive, signature, sha256, ou
   });
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({
     options: {
       config: { type: 'string' },

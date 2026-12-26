@@ -167,7 +167,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
   }
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({
     options: {
       config: { type: 'string' },

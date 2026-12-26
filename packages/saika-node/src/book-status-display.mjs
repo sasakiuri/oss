@@ -243,7 +243,7 @@ export function startBookStatusDisplay(configFile) {
   return { server, close };
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   if (process.argv.length !== 3) throw new Error('Usage: book-status-display.mjs CONFIG.json');
   const { server, close } = startBookStatusDisplay(process.argv[2]);
   server.once('error', (error) => {

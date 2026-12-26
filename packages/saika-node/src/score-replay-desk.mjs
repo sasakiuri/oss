@@ -143,4 +143,4 @@ function run(directories) {
     throw error;
   }
 }
-runCli(import.meta.url, () => run(process.argv.slice(2)));
+runCli(import.meta.main, () => run(process.argv.slice(2)));

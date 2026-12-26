@@ -8,7 +8,7 @@ import { runCli } from './app/cli.mjs';
 import { retireOfficeWriter } from './ledger/writer-lease.mjs';
 import { validateRecord } from './wire.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({ options: { config: { type: 'string' }, reason: { type: 'string' } } });
   if (!values.config || !values.reason)
     throw new Error('Usage: retire-writer.mjs --config OLD_ACTIVE_CONFIG --reason REASON');
