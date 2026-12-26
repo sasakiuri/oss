@@ -89,6 +89,7 @@ describe('retained EST backup sources', () => {
       { getQualification: () => [] },
       { load: vi.fn() },
       h.sources,
+      () => 10,
     );
     const request = {
       eventId,

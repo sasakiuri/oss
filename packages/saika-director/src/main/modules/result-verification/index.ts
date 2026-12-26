@@ -2,6 +2,7 @@ export { resultVerificationModule } from './resultVerification.module';
 export { ResultVerificationService } from './application/ResultVerificationService';
 export {
   ResultVerificationSourceRegistry,
+  rankedVerificationResults,
   type IResultVerificationSource,
   type IResultVerificationSourceResolver,
   type ResultVerificationSourceSnapshot,

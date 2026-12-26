@@ -53,6 +53,17 @@ export interface ResultVerificationSourceSnapshot {
   readonly issues: readonly string[];
 }
 
+/** The same ranked subjects must be used for the RTS review and independent EST comparison. */
+export function rankedVerificationResults<T extends { rank: number; classificationCode: string | null }>(
+  results: readonly T[],
+  count: number,
+): T[] {
+  return results
+    .filter((result) => result.rank > 0 && result.classificationCode === null)
+    .sort((left, right) => left.rank - right.rank)
+    .slice(0, count);
+}
+
 export interface IResultVerificationSource {
   readonly resultScope: ResultScope;
   load(eventId: string): ResultVerificationSourceSnapshot;
