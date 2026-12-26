@@ -72,6 +72,14 @@ export async function verifyMeetingMinutes({
     ...command('RecordTechnicalMeeting', { ...payload, ...changes }),
     targetId: changes.meetingId ?? meetingId,
   });
+  const invalidClock = make({
+    heldAt: {
+      ...payload.heldAt,
+      recordedAt: '2026-11-13T00:00:00Z',
+      recordedSource: { localTime: '2026-11-13T09:00', timeZone: 'America/New_York', offset: '+09:00' },
+    },
+  });
+  assert.equal((await send(invalidClock)).status, 422);
   const original = make();
   assert.equal((await send(make({ minutesDigest: 'sha256:' + '1'.repeat(64) }))).status, 404);
   assert.equal((await send(make({ scope: { ...scope, meetId: randomUUID() } }))).status, 403);
