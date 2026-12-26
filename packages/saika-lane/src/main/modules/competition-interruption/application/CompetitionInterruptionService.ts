@@ -114,7 +114,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       input.authorizedRemainingSeconds,
     );
     const afterResume = await this.competitionRepository.findById(input.competitionId);
-    if (!afterResume || !afterResume.canUpdateTimer()) {
+    if (!afterResume || !afterResume.canUpdateTimer() || afterResume.timer.isExpired) {
       this.repository.delete(input.competitionId);
       throw new Error('The authorized Lane timer expired before the resume operation completed');
     }
