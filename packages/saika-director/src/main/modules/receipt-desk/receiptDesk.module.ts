@@ -70,16 +70,20 @@ export const receiptDeskModule = defineModule({
       vote: (input, event) => ballot(event, input.context, (client) => client.vote(input)),
       close: (input, event) => ballot(event, input.context, (client) => client.close(input)),
     });
+    const rosterForMeet = (localCaseId: string, context: DeskContext) => {
+      const { digest, eventId } = requests.filedDocument(localCaseId);
+      if (requests.meetOf(eventId) !== context.meetId)
+        throw new Error('The local roster request belongs to a different meet.');
+      return { eventId, digest };
+    };
     ipcRouter.register(receiptDeskContract, {
       fileApprovedRoster: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
         run(event, context, async (client) => {
-          const { eventId, digest } = requests.filedDocument(localCaseId);
           const original = await client.reviewRosterCase({
             localCaseId,
             centralCaseId,
             evidenceEntryId,
-            eventId,
-            digest,
+            ...rosterForMeet(localCaseId, context),
           });
           const ruling = await client.approvedRoster(original, localCaseId);
           if (access(event).actorId !== context.principalId)
@@ -87,12 +91,14 @@ export const receiptDeskModule = defineModule({
           return requests.fileRuling(ruling);
         }),
       reviewRosterCase: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
-        run(event, context, async (client) => {
-          const { digest, eventId } = requests.filedDocument(localCaseId);
-          if (requests.meetOf(eventId) !== context.meetId)
-            throw new Error('The local roster request belongs to a different meet.');
-          return client.reviewRosterCase({ localCaseId, centralCaseId, evidenceEntryId, digest, eventId });
-        }),
+        run(event, context, (client) =>
+          client.reviewRosterCase({
+            localCaseId,
+            centralCaseId,
+            evidenceEntryId,
+            ...rosterForMeet(localCaseId, context),
+          }),
+        ),
       history: ({ context, caseId, after }, event) => run(event, context, (client) => client.history(caseId, after)),
       recordSubmission: ({ context, submission }, event) =>
         run(event, context, (client) => client.recordSubmission(submission)),
