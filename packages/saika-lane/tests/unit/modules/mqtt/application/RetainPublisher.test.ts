@@ -424,6 +424,21 @@ describe('RetainPublisher', () => {
     expect(shotPublishes).toHaveLength(0);
   });
 
+  it('disconnects without replaying an unverified backlog when the competition lookup fails', async () => {
+    const destination = { brokerUrl: 'mqtt://original:1883', laneId: laneIdentity.laneId() };
+    retainPublisher.registerCallbacks(false, destination);
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
+    vi.mocked(competitionRepository.findActive).mockRejectedValueOnce(new Error('Storage unavailable'));
+
+    await expect(retainPublisher.recordManualDisconnect()).resolves.toBeUndefined();
+    expect(mockLogger.warn).toHaveBeenCalledWith(expect.any(String), 'mqtt', { error: 'Storage unavailable' });
+
+    retainPublisher.registerCallbacks(true, destination);
+    await retainPublisher.republish();
+    expect(sessionRepository.findById).not.toHaveBeenCalled();
+    expect(mqttClient.publish).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['mqtt://original:1883', 1],
     ['mqtt://another:1883', 0],
