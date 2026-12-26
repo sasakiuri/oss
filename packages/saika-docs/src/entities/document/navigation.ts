@@ -9,6 +9,7 @@ const featured = [
   ['/director/', 'Director 操作ガイド'],
   ['/director/operations/', 'Director 運用ガイド'],
   ['/director/results/', 'Director 成績・データ保管ガイド'],
+  ['/vista/requirements/', 'Vista の設定と表示'],
   ['/common/glossary/', '用語集'],
 ] as const;
 
@@ -40,7 +41,8 @@ export function createNavigation(documents: readonly DocumentRecord[]) {
     });
 
   function adjacentDocuments(href: string) {
-    const index = positions.get(href) ?? -1;
+    const index = positions.get(href);
+    if (index === undefined) return { previous: undefined, next: undefined };
     return { previous: ordered[index - 1], next: ordered[index + 1] };
   }
   return { groups, adjacentDocuments };

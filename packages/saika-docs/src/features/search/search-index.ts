@@ -10,15 +10,17 @@ export function createSearchIndex(documents: SearchDocument[]) {
     // Browser ICU dictionaries segment compound Japanese words differently.
     // Stable bigrams also find terms within compounds such as 「射座番号」.
     tokenize: (text) =>
-      (
-        text.normalize('NFKC').match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+|[\p{L}\p{N}_]+/gu) ?? []
-      ).flatMap((word) => {
-        if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word)) return [word];
-        const characters = Array.from(word);
-        return characters.length < 2
-          ? characters
-          : characters.slice(1).map((character, i) => characters[i] + character);
-      }),
+      text
+        .normalize('NFKC')
+        // Capture Japanese runs before matching other letters, so IPv4アドレス keeps IPv4 intact.
+        .split(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+)/u)
+        .flatMap((word, index) => {
+          if (index % 2 === 0) return word.match(/[\p{L}\p{N}_]+/gu) ?? [];
+          const characters = Array.from(word);
+          return characters.length < 2
+            ? characters
+            : characters.slice(1).map((character, i) => characters[i] + character);
+        }),
     searchOptions: { prefix: true, fuzzy: 0.1, boost: { title: 4, section: 6, text: 1 } },
   });
   index.addAll(documents);

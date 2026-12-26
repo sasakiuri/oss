@@ -55,6 +55,7 @@ export function SiteHeader({ groups }: { groups: NavigationGroup[] }) {
     { href: '/getting-started/', title: '導入と接続' },
     { href: '/lane/', title: 'Lane' },
     { href: '/director/', title: 'Director' },
+    { href: '/vista/requirements/', title: 'Vista' },
     { href: '/documents/', title: '文書一覧' },
   ];
   return (

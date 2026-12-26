@@ -32,16 +32,21 @@ export function SearchDialog() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const { data, isPending, isError, refetch } = useQuery({
+  const {
+    data: index,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['document-search'],
     enabled: open,
     queryFn: async ({ signal }) => {
       const response = await fetch(withBasePath('/search-index.json'), { signal });
       if (!response.ok) throw new Error('Search index unavailable');
-      return searchSchema.parse(await response.json());
+      // Index construction can also fail (for example, on duplicate document IDs).
+      return createSearchIndex(searchSchema.parse(await response.json()));
     },
   });
-  const index = useMemo(() => (data ? createSearchIndex(data) : undefined), [data]);
   const results = useMemo(() => index?.search(deferredQuery).slice(0, 20) ?? [], [index, deferredQuery]);
   return (
     <Dialog
