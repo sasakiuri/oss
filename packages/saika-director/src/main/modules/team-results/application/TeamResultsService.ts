@@ -1,5 +1,9 @@
 import type { IParticipantRepository } from '@/main/modules/championship';
-import type { QualificationResultsReader, QualificationResultProjection } from '@/main/modules/results';
+import {
+  rankWithTies,
+  type QualificationResultsReader,
+  type QualificationResultProjection,
+} from '@/main/modules/results';
 import type { TeamResultDto, TeamResultFormatDto } from '@/shared/ipc/contracts';
 
 import {
@@ -84,29 +88,20 @@ export class TeamResultsService {
       return { ...result, composition: roster.composition };
     });
 
-    const eligible = evaluated.filter((team) => team.eligible).sort((a, b) => this.policy.compare(a, b));
-    const ranked = eligible.map((team, index) => {
-      const prior = eligible[index - 1];
-      const rank =
-        prior && this.policy.compare(prior, team) === 0 ? rankedRank(eligible, index, this.policy) : index + 1;
-      return toDto(team, rank, hasUnresolvedTie(team, eligible, this.policy));
+    const eligible = evaluated.filter((team) => team.eligible);
+    const ordered = rankWithTies(eligible, {
+      score: (team) => Math.round(team.totalScore! * 10),
+      compare: (left, right) => this.policy.compare(left, right) ?? 0,
+      comparisonIssues: (left, right) =>
+        this.policy.compare(left, right) === null ? ['Team countback needs review'] : [],
+      displayOrder: (left, right) =>
+        left.teamName.localeCompare(right.teamName) || left.teamId.localeCompare(right.teamId),
     });
+    const ranked = ordered.map(({ item, rank }, index) =>
+      toDto(item, rank, ordered[index - 1]?.rank === rank || ordered[index + 1]?.rank === rank),
+    );
     return [...ranked, ...evaluated.filter((team) => !team.eligible).map((team) => toDto(team, 0, false))];
   }
-}
-
-function rankedRank(teams: readonly EvaluatedTeamResult[], index: number, policy: ITeamResultPolicy): number {
-  let first = index;
-  while (first > 0 && policy.compare(teams[first - 1]!, teams[index]!) === 0) first -= 1;
-  return first + 1;
-}
-
-function hasUnresolvedTie(
-  team: EvaluatedTeamResult,
-  teams: readonly EvaluatedTeamResult[],
-  policy: ITeamResultPolicy,
-): boolean {
-  return teams.some((candidate) => candidate !== team && policy.compare(candidate, team) === 0);
 }
 
 function toDto(
