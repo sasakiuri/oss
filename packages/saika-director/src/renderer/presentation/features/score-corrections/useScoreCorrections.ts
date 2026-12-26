@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
@@ -25,6 +25,7 @@ interface CorrectionDraft {
  * commands. `onChanged` runs after a correction was applied or withdrawn and read again.
  */
 export function useScoreCorrections(resultId: string, resultScope: ResultScope, onChanged: () => void) {
+  const previewRevision = useRef(0);
   const [preview, setPreview] = useState<ScoreCorrectionPreviewDto | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const { busy, error, setError, run: perform } = useAsyncAction();
@@ -42,6 +43,7 @@ export function useScoreCorrections(resultId: string, resultScope: ResultScope, 
 
   /** Forgets the previewed correction and its confirmation, such as after the draft changed. */
   const discardPreview = () => {
+    previewRevision.current += 1;
     setPreview(null);
     setConfirmed(false);
   };
@@ -52,6 +54,7 @@ export function useScoreCorrections(resultId: string, resultScope: ResultScope, 
       run(async () => {
         const selected = workspace?.cases.find((item) => item.id === caseId);
         if (!selected) throw new Error('Select linked evidence with a Jury decision');
+        const requested = ++previewRevision.current;
         const response = await scoreCorrectionsService.preview({
           resultId,
           resultScope,
@@ -61,6 +64,7 @@ export function useScoreCorrections(resultId: string, resultScope: ResultScope, 
           statement,
           changes,
         });
+        if (!query.visit.active || requested !== previewRevision.current) return;
         const proposed = unwrap(response);
         setConfirmed(false);
         setPreview(proposed);
