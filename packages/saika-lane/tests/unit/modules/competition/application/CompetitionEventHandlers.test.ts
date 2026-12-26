@@ -85,6 +85,27 @@ describe('createShotRecordedHandler', () => {
     expect(mockEventBus.emit).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { sessionId: 'old-session', competitionId: 'comp-1', stageIndex: 1, seriesIndex: 0 },
+    { sessionId: 'session-1', competitionId: 'old-run', stageIndex: 1, seriesIndex: 0 },
+    { sessionId: 'session-1', competitionId: 'comp-1', stageIndex: 0, seriesIndex: 0 },
+    { sessionId: 'session-1', competitionId: 'comp-1', stageIndex: 1, seriesIndex: 1 },
+  ])(
+    'does not count a delayed shot from a different run or series: %o',
+    async ({ sessionId, ...competitionContext }) => {
+      const state = buildCompetitionState().startStage().endStage().advanceToNextStage().startNextSeries();
+      vi.mocked(mockRepo.findActive).mockResolvedValue(state);
+      const handler = createShotRecordedHandler({ competitionRepository: mockRepo, eventBus: mockEventBus });
+      await handler({
+        ...matchShotEvent,
+        aggregateId: sessionId,
+        shot: { ...matchShotEvent.shot, competitionContext } as ShotRecordedEvent['shot'],
+      });
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
+    },
+  );
+
   it('should record and save shot in ACTIVE state', async () => {
     const state = buildCompetitionState().startStage();
     vi.mocked(mockRepo.findActive).mockResolvedValue(state);
@@ -250,6 +271,20 @@ describe('createPhaseChangedHandler', () => {
       );
     });
     expect(mockTimerService.stop).not.toHaveBeenCalled();
+  });
+
+  it('ignores an ACTIVE read that resolves after the competition was finished', async () => {
+    const state = buildCompetitionState().startStage();
+    vi.mocked(mockRepo.findById).mockResolvedValue(state);
+    const handler = createPhaseChangedHandler({
+      competitionRepository: mockRepo,
+      timerService: mockTimerService as unknown as ICompetitionTimer,
+    });
+    handler(makePhaseChangedEvent('ACTIVE'));
+    handler(makePhaseChangedEvent('FINISHED'));
+    await Promise.resolve();
+    expect(mockTimerService.stop).toHaveBeenCalledOnce();
+    expect(mockTimerService.start).not.toHaveBeenCalled();
   });
 
   it('should not start timer when competition is not found in ACTIVE phase', async () => {

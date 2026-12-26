@@ -6,7 +6,7 @@ import { commandSchemasForScope, type MqttCommandActionOf } from '@sasakiuri/sai
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
-import type { DirectorMembership } from '@/main/modules/lane-assignment';
+import type { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
 import type { CompetitionCueSubscriber } from '@/main/modules/mqtt/application/CompetitionCueSubscriber';
 import type { CompetitionStateSubscriber } from '@/main/modules/mqtt/application/CompetitionStateSubscriber';
 import type { LaneSafetyStatePublisher } from '@/main/modules/mqtt/application/LaneSafetyStatePublisher';
@@ -67,6 +67,7 @@ export interface LaneTier1CommandHandlerDeps {
   competitionStateSubscriber: Pick<CompetitionStateSubscriber, 'subscribe' | 'unsubscribe'>;
   competitionCueSubscriber: Pick<CompetitionCueSubscriber, 'subscribe' | 'unsubscribe'>;
   retainPublisher: Pick<RetainPublisher, 'clearCompetitionTopics'>;
+  laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   membership: DirectorMembership;
   laneIdentity: Pick<LaneIdentity, 'laneId'>;
   safetyStopControl: ILaneSafetyStopControl;
@@ -105,7 +106,7 @@ export class LaneTier1CommandHandler {
     const savedCompetitionId = this.competitionId;
     if (savedCompetitionId) {
       try {
-        await this.activateCompetitionSubscriptions(savedCompetitionId);
+        await this.activateCompetitionSubscriptions(savedCompetitionId, 'restore');
       } catch (error) {
         await this.deactivateCompetitionSubscriptions();
         this.deps.membership.setCompetitionId(null);
@@ -173,7 +174,7 @@ export class LaneTier1CommandHandler {
         }
 
         try {
-          await this.activateCompetitionSubscriptions(competitionId);
+          await this.activateCompetitionSubscriptions(competitionId, 'join');
         } catch (error) {
           await this.deactivateCompetitionSubscriptions();
           throw error;
@@ -209,6 +210,8 @@ export class LaneTier1CommandHandler {
           if (result.status === 'rejected') throw result.reason;
         }
 
+        // A failed leave keeps both membership and the assignment needed on reconnect.
+        this.deps.laneAssignments.clearStored(competitionId);
         this.deps.membership.setCompetitionId(null);
 
         getLogger().info(`[LaneTier1CommandHandler] Left competition: ${competitionId}`, 'mqtt');
@@ -276,10 +279,10 @@ export class LaneTier1CommandHandler {
     }
   }
 
-  private async activateCompetitionSubscriptions(competitionId: string): Promise<void> {
+  private async activateCompetitionSubscriptions(competitionId: string, mode: 'join' | 'restore'): Promise<void> {
     // The state subscriber is first so the retained Director state can create
     // the matching local competition before any broadcast command is accepted.
-    await this.deps.competitionStateSubscriber.subscribe(competitionId);
+    await this.deps.competitionStateSubscriber.subscribe(competitionId, mode);
     await this.deps.competitionCueSubscriber.subscribe(competitionId);
     await this.deps.broadcastHandler.subscribeToCompetition(competitionId);
     await this.deps.perLaneHandler.subscribeToCompetition(competitionId);

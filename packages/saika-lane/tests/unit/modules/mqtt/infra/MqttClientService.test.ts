@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { EventEmitter } from 'node:events';
+
 import mqtt from 'mqtt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -170,6 +172,19 @@ describe('MqttClientService', () => {
       await expect(service.publish('topic', 'payload')).rejects.toMatchObject({ code: 'MQTT_CLIENT_NOT_CONNECTED' });
     });
 
+    it('fails the initial attempt if the broker closes before acknowledging the connection', async () => {
+      const client = Object.assign(new EventEmitter(), { end: mockClient.end });
+      vi.mocked(mqtt.connect).mockReturnValueOnce(client as unknown as mqtt.MqttClient);
+      const connecting = service.connect({ brokerUrl: 'mqtt://localhost', clientId: 'c' });
+
+      client.emit('close');
+
+      await expect(connecting).rejects.toMatchObject({ code: 'MQTT_CONNECTION_FAILED' });
+      expect(client.listenerCount('close')).toBe(0);
+      await service.disconnect();
+      expect(client.end).toHaveBeenCalledExactlyOnceWith(true, {}, expect.any(Function));
+    });
+
     it('should close an existing client before connecting again', async () => {
       mockClient.on.mockImplementation((event: string, handler: Function) => {
         if (event === 'connect') setTimeout(() => handler(), 0);
@@ -196,6 +211,7 @@ describe('MqttClientService', () => {
 
       expect(mockClient.removeListener).toHaveBeenCalledWith('connect', expect.any(Function));
       expect(mockClient.removeListener).toHaveBeenCalledWith('error', expect.any(Function));
+      expect(mockClient.removeListener).toHaveBeenCalledWith('close', expect.any(Function));
     });
   });
 

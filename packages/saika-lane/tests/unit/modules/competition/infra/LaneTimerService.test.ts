@@ -893,7 +893,7 @@ describe('LaneTimerService', () => {
         },
       );
 
-      it.each(['loading', 'the first save'] as const)(
+      it.each(['loading', 'the first save', 'the second save'] as const)(
         'leaves a newer clock running when it replaces the expiring one during %s',
         async (step) => {
           const pending = deferred<void>();
@@ -902,19 +902,19 @@ describe('LaneTimerService', () => {
             if (step === 'loading') await pending.promise;
             return state;
           });
+          const saves = step === 'loading' ? 0 : step === 'the first save' ? 1 : 2;
+          if (saves === 2) vi.mocked(mockCompetitionRepo.save).mockResolvedValueOnce(undefined);
           vi.mocked(mockCompetitionRepo.save).mockImplementationOnce(() => pending.promise);
           timerService.start('comp-1', 1, 600);
 
           const tick = tickToDeadline();
-          await vi.waitFor(() =>
-            expect(step === 'loading' ? mockCompetitionRepo.findById : mockCompetitionRepo.save).toHaveBeenCalled(),
-          );
+          await vi.waitFor(() => expect(mockCompetitionRepo.save).toHaveBeenCalledTimes(saves));
           timerService.start('comp-1', 300, 300);
           vi.mocked(mockEventBus.emit).mockClear();
           pending.resolve();
           await tick;
 
-          expect(mockCompetitionRepo.save).toHaveBeenCalledTimes(step === 'loading' ? 0 : 1);
+          expect(mockCompetitionRepo.save).toHaveBeenCalledTimes(saves);
           expect(mockEventBus.emit).not.toHaveBeenCalled();
           expect(vi.getTimerCount()).toBe(1);
         },

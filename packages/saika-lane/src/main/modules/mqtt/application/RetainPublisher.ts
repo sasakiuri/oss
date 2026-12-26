@@ -6,7 +6,6 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { CompetitionShotHistory } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
-import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -29,7 +28,6 @@ export interface RetainPublisherDeps {
   retainedTopics: readonly RetainedTopic[];
   /** Published again after the shot replay, which tells Director that the replay is complete. */
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
-  laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   /** Shots a dedicated workflow captured; like live publication, replay leaves them to that workflow's topic. */
   shotOwnedElsewhere: (shotId: string) => boolean;
   /** Competition-owned topics wait until Lane startup is READY. */
@@ -50,6 +48,7 @@ export class RetainPublisher {
   private replay: ShotReplay | null = { since: new Date(0) };
   private destination?: Destination;
   private isInitialConnect = true;
+  private connection = new AbortController();
 
   constructor(private readonly deps: RetainPublisherDeps) {}
 
@@ -63,6 +62,9 @@ export class RetainPublisher {
     this.deps.mqttClient.onDisconnect(() => {
       if (this.destination !== destination) return;
       this.replay ??= { since: new Date() };
+      // A stale replay must not signal completion or clear the next connection's backlog.
+      this.connection.abort(new Error('MQTT disconnected during replay'));
+      this.connection = new AbortController();
     });
 
     this.deps.mqttClient.onConnect(() => {
@@ -111,6 +113,7 @@ export class RetainPublisher {
   async republish(): Promise<void> {
     const destination = this.destination;
     const replay = this.replay;
+    const { signal } = this.connection;
     const logger = getLogger();
     logger.info('[RetainPublisher] Republishing retained topics on reconnect', 'mqtt');
 
@@ -119,11 +122,13 @@ export class RetainPublisher {
 
     // Lane-owned topics; those of the `lane` scope, such as the safety state, survive without competition membership.
     for (const topic of this.deps.retainedTopics) if (topic.scope === 'lane') await topic.publish();
+    signal.throwIfAborted();
     if (!this.deps.canPublishCompetition()) return;
     for (const topic of this.deps.retainedTopics) if (topic.scope === 'ready') await topic.publish();
 
     // 2. Re-publish competition-related Retain topics
     const competition = await this.deps.competitionRepository.findActive();
+    signal.throwIfAborted();
     if (!competition) {
       if (this.replay === replay) this.replay = null;
       return;
@@ -131,16 +136,21 @@ export class RetainPublisher {
 
     // 3. Re-publish the competition topics together, then the assignment
     await Promise.all(this.competitionTopics('competition').map((topic) => topic.publish(competition.id)));
+    signal.throwIfAborted();
+    if (this.destination !== destination) return;
     for (const topic of this.competitionTopics('assignment')) await topic.publish(competition.id);
 
     // 4. Replay shot backlog recorded during disconnection (isReplay=true)
     if (this.destination !== destination) return;
-    if (replay) await this.replayBacklog(competition, replay);
+    signal.throwIfAborted();
+    if (replay) await this.replayBacklog(competition, signal, replay);
+    signal.throwIfAborted();
     if (this.destination !== destination) return;
 
     // 5. Re-publish LaneCompetitionState as replay completion notification
     // (MQTT_DESIGN.md 7.4: means for the director to detect replay completion)
     await this.deps.competitionStatePublisher.publishCurrentState();
+    signal.throwIfAborted();
 
     if (this.replay === replay) this.replay = null;
   }
@@ -151,20 +161,17 @@ export class RetainPublisher {
    * itself cannot reach the broker after the clear.
    */
   async clearCompetitionTopics(competitionId: string, laneId: string): Promise<void> {
-    try {
-      await Promise.all(
-        this.deps.retainedTopics.filter(isCompetitionTopic).map((topic) => topic.clear(competitionId, laneId)),
-      );
-    } finally {
-      this.deps.laneAssignments.clearStored(competitionId);
-    }
+    await Promise.all(
+      this.deps.retainedTopics.filter(isCompetitionTopic).map((topic) => topic.clear(competitionId, laneId)),
+    );
   }
 
   async replayTransferredSession(competitionId: string): Promise<void> {
+    const { signal } = this.connection;
     const competition = await this.deps.competitionRepository.findById(competitionId);
     if (!competition) throw new Error('Transferred competition not found');
     // Transfer activation awaits every publish and must propagate delivery failures to the command handler.
-    await this.replayBacklog(competition);
+    await this.replayBacklog(competition, signal);
   }
 
   private competitionTopics(scope: CompetitionRetainedTopic['scope']): CompetitionRetainedTopic[] {
@@ -172,7 +179,7 @@ export class RetainPublisher {
   }
 
   /** Replays the competition's session shots since a time, placed in that competition. */
-  private async replayBacklog(competition: CompetitionState, replay?: ShotReplay): Promise<void> {
+  private async replayBacklog(competition: CompetitionState, signal: AbortSignal, replay?: ShotReplay): Promise<void> {
     const { since, manual } = replay ?? { since: new Date(0) };
     const logger = getLogger();
     const { id: competitionId, sessionId } = competition;
@@ -186,11 +193,12 @@ export class RetainPublisher {
     )
       return;
     const session = await this.deps.sessionRepository.findById(sessionId);
+    signal.throwIfAborted();
     if (!session) return;
 
-    // Filter shots recorded after disconnection (sorted by timestamp ascending)
+    // Compare times on Lane's clock, while preserving target timestamps for firing order.
     const backlogShots = session.allShots
-      .filter((shot: Shot) => shot.timestamp >= since && !this.deps.shotOwnedElsewhere(shot.id))
+      .filter((shot: Shot) => shot.receivedAt >= since && !this.deps.shotOwnedElsewhere(shot.id))
       .sort((a: Shot, b: Shot) => a.timestamp.getTime() - b.timestamp.getTime());
 
     if (backlogShots.length === 0) return;
@@ -222,6 +230,7 @@ export class RetainPublisher {
       );
 
       await this.deps.mqttClient.publish(topic, payload, { qos: 1, retain: false });
+      signal.throwIfAborted();
     }
   }
 }

@@ -101,6 +101,7 @@ describe('Final single-shot timer lifecycle', () => {
           }),
         });
         await shotCompleted;
+        expect(timer.sample(state.id)).toMatchObject({ running: false, remainingMs: 33_000 });
         await startFollowingShot();
         expect((await repository.findById(state.id))?.currentSeriesIndex).toBe(2);
       } finally {

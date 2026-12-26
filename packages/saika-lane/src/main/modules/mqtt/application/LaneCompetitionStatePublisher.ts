@@ -32,8 +32,18 @@ export class LaneCompetitionStatePublisher {
     this.laneIdentity = laneIdentity;
     this.competitionRepository = competitionRepository;
 
-    const publishEventState = (event: { aggregateId: string }): void => {
-      void this.publishCurrentState(event.aggregateId).catch((error: unknown) => this.logPublishError(error));
+    // One transition can emit both PhaseChanged and SeriesCompleted. Share the
+    // queued read until it starts, keeping explicit command snapshots separate.
+    const pending = new Set<string>();
+    const publishEventState = ({ aggregateId }: { aggregateId: string }): void => {
+      if (pending.has(aggregateId)) return;
+      pending.add(aggregateId);
+      void this.publications
+        .run(() => {
+          pending.delete(aggregateId);
+          return this.publishStateInternal(aggregateId);
+        })
+        .catch((error: unknown) => this.logPublishError(error));
     };
     eventBus.on('PhaseChanged', publishEventState);
     eventBus.on('StageAdvanced', publishEventState);

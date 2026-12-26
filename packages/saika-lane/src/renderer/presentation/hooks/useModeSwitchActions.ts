@@ -120,7 +120,15 @@ export function useModeSwitchActions() {
       setProgressError(null);
       try {
         for (const [index, step] of steps.entries()) {
-          if (index > 0 && !isProgressAllowed()) return;
+          if (index > 0) {
+            if (!isProgressAllowed()) return;
+            const current = useCompetitionStore.getState();
+            if (
+              step.command !== 'switchMode' &&
+              (current.competitionId !== step.competitionId || current.phase === 'FINISHED')
+            )
+              return;
+          }
           await runStep(step);
         }
         if (resetsPreparationNumbers) markPreparationShotNumberReset();

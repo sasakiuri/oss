@@ -186,6 +186,23 @@ describe('MqttConnectionController', () => {
     await controller.connect(input);
     expect(deps.mqttClient.connect).toHaveBeenCalledTimes(3);
   });
+  it('finishes connecting before disconnecting and does not join a connect across a disconnect', async () => {
+    const { controller, calls, deps } = setup();
+    const input = { brokerUrl: 'mqtt://broker:1883' };
+    const first = controller.connect(input);
+    const disconnect = controller.disconnect();
+    const next = controller.connect(input);
+    await Promise.all([first, disconnect, next]);
+
+    expect(deps.mqttClient.connect).toHaveBeenCalledTimes(2);
+    expect(calls.filter((call) => call.startsWith('event '))).toEqual([
+      'event MqttConnected',
+      'event MqttDisconnected',
+      'event MqttConnected',
+    ]);
+    expect(controller.status().status).toBe('connected');
+  });
+
   it('reports the last connection error until a later connection succeeds', async () => {
     const { controller, deps, calls } = setup();
     vi.mocked(deps.retainPublisher.republish).mockRejectedValueOnce(new Error('score replay failed'));

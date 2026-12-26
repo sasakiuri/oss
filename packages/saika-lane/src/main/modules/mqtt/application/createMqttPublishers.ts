@@ -204,7 +204,6 @@ export function createMqttPublishers(deps: MqttPublisherDeps) {
     hardwarePublisher,
     retainedTopics,
     competitionStatePublisher,
-    laneAssignments,
     shotOwnedElsewhere,
     canPublishCompetition: isReady,
   });
