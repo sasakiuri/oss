@@ -66,9 +66,12 @@ describe('document search', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('reports an unavailable index and loads it again on retry', async () => {
+  it.each([
+    ['unavailable', () => new Response('missing', { status: 404 })],
+    ['duplicate document IDs', () => Response.json([...documents, documents[0]])],
+  ] as const)('recovers on retry after a search index error (%s)', async (_reason, response) => {
     const user = userEvent.setup();
-    fetch.mockResolvedValueOnce(new Response('missing', { status: 404 }));
+    fetch.mockResolvedValueOnce(response());
     renderDialog();
     await user.click(screen.getByRole('button', { name: '文書を検索' }));
     const dialog = screen.getByRole('dialog', { name: '文書を検索' });

@@ -89,6 +89,13 @@ describe('Markdown catalog', () => {
     expect(adjacent('/getting-started/')).toEqual(['README.md', undefined]);
     expect(adjacent('/admin/backup/')).toEqual([undefined, 'NOTICE.md']);
     expect(adjacent('/notice/')).toEqual(['admin/BACKUP.md', undefined]);
+    expect(adjacent('/unknown/')).toEqual([undefined, undefined]);
+  });
+  it('lists the Vista guide once alongside the other applications', () => {
+    const vista = parseDocument('vista/REQUIREMENTS.md', '# Saika Vista').record;
+    const { groups } = createNavigation([vista]);
+    expect(groups[0]?.items).toContainEqual({ href: vista.href, title: 'Vista の設定と表示' });
+    expect(groups.flatMap((group) => group.items).filter((item) => item.href === vista.href)).toHaveLength(1);
   });
 });
 
@@ -100,4 +107,13 @@ it('finds Japanese words inside unspaced text and English technical terms', () =
   expect(index.search('射座').map((result) => result.id)).toContain('/lane/');
   expect(index.search('mqtt').map((result) => result.id)).toContain('/director/#mqtt');
   expect(index.search('存在しない語彙')).toEqual([]);
+});
+
+it('keeps technical terms intact next to Japanese text and normalizes full-width queries', () => {
+  const index = createSearchIndex([
+    { id: '/connection/', title: '接続', section: '', text: '表示する IPv4アドレスを確認します。' },
+    { id: '/rules/', title: '規則', section: '', text: '得点を確認します。' },
+  ]);
+  expect(index.search('ＩＰｖ４').map((result) => result.id)).toEqual(['/connection/']);
+  expect(index.search('アドレス').map((result) => result.id)).toEqual(['/connection/']);
 });
