@@ -28,6 +28,7 @@ import type {
 } from '@/main/modules/qualification-recovery';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 
+import { buildCompetitionState } from '../../../../../helpers/factories';
 import { flushPromises } from '../../../../../helpers/flushPromises';
 import {
   createMockCompetitionRepository,
@@ -642,6 +643,37 @@ describe('PerLaneCommandHandler', () => {
         throw new Error(TRANSFER_PENDING);
       });
     }
+
+    it('cancels an assignment if the Lane rejoins the same competition during the executing ACK', async () => {
+      mqttClient.publish.mockImplementationOnce(async () => {
+        await handler.unsubscribeFromCompetition();
+        await handler.subscribeToCompetition(COMPETITION_ID);
+      });
+
+      await sendMessage('assign-athlete', buildCommand({ athlete: null }));
+
+      expect(laneAssignments.assign).not.toHaveBeenCalled();
+      expect(acknowledgements()).toMatchObject([
+        { status: 'executing' },
+        { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
+      ]);
+    });
+
+    it('does not reset a session if the Lane leaves during the competition lookup', async () => {
+      vi.mocked(competitionRepo.findById).mockImplementationOnce(async () => {
+        await handler.unsubscribeFromCompetition();
+        return buildCompetitionState({ id: COMPETITION_ID, sessionId: SESSION_ID });
+      });
+
+      await sendMessage('reset-session', buildCommand());
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(scorePublisher.publishCurrentScore).not.toHaveBeenCalled();
+      expect(acknowledgements()).toMatchObject([
+        { status: 'executing' },
+        { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
+      ]);
+    });
 
     it('refuses a blocked action during a pending transfer before checking the safety stop', async () => {
       pendTransfer();
