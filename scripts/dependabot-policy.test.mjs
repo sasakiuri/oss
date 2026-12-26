@@ -58,6 +58,10 @@ test("one root lockfile, all ecosystems use the dependency batch, no direct auto
       "patch",
     ]);
   }
+  assert.deepEqual(npm[0].groups["npm-major"], {
+    "applies-to": "version-updates",
+    "update-types": ["major"],
+  });
   const actions = updates.find(
     (u) => u["package-ecosystem"] === "github-actions",
   );

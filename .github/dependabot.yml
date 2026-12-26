@@ -29,7 +29,7 @@ updates:
         update-types:
           - minor
           - patch
-      major-updates:
+      npm-major:
         applies-to: version-updates
         update-types:
           - major
