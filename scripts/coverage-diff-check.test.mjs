@@ -155,6 +155,22 @@ test("coverage exclusions and partial scope do not require unrelated reports", (
   });
 });
 
+test("declaration files have no runtime lines and leave changed source files measured", (t) => {
+  const f = fixture(t);
+  f.save();
+  for (const extension of ["d.ts", "d.mts", "d.cts"]) {
+    const path = `packages/example/src/env.${extension}`;
+    writeFileSync(resolve(f.root, path), "declare const version: string;\n");
+    f.changed.set(path, new Set([1]));
+  }
+  assert.deepEqual(measureChangedCoverage(f), {
+    covered: 1,
+    total: 2,
+    missed: ["packages/example/src/code.ts:2"],
+    files: 1,
+  });
+});
+
 test("erased types, re-export barrels and comment-only changes do not require measurements", (t) => {
   const f = fixture(t);
   for (const source of [
