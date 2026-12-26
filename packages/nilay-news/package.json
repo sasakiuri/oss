@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260927.1",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.66.1",
     "@sasakiuri/eslint-config": "*",
     "@sasakiuri/stylelint-config": "*",
     "@sasakiuri/typescript-config": "*",
