@@ -96,7 +96,13 @@ export function createFinalScriptStepPort(
       const definition = preconditions.definitionOf(competition);
       const alreadyAtTarget =
         competition.phase === 'MATCH' && competition.laneIds.every((laneId) => laneStateAtSeries(laneId, target));
-      if (alreadyAtTarget) return null;
+      const pending = competition.pendingTimer;
+      const awaitingSeriesAck =
+        pending?.action === 'timer-started' &&
+        pending.timerScope === 'SERIES' &&
+        pending.stageIndex === target.stageIndex &&
+        pending.seriesIndex === target.seriesIndex;
+      if (alreadyAtTarget && !awaitingSeriesAck) return null;
 
       const previous = getPreviousSeriesPosition(definition, target);
       if (!previous) {
