@@ -77,6 +77,25 @@ describe('IssfTeamResultPolicy', () => {
     },
   );
 
+  it('counts back ten shots at a time for 25m teams firing five-shot series (ISSF 6.15.1(b), 6.15.5)', () => {
+    const policy = new IssfTeamResultPolicy();
+    const scored = (id: string, lastTen: number[], lastTwoSeries: number[]) => {
+      const input = team(id, [...Array<number>(50).fill(9), ...lastTen], false);
+      const members = input.members.map((m) => ({
+        ...m,
+        seriesScores: [...Array<number>(10).fill(45), ...lastTwoSeries],
+        rankingShots: m.rankingShots.map((shot, index) => ({ ...shot, seriesIndex: Math.floor(index / 5) })),
+      }));
+      return evaluate({ ...input, members }, 'ISSF_FULL_RING');
+    };
+    // Both teams finish with 90 per member. The last shot separates them.
+    const left = scored('left', [8, 9, 9, 9, 9, 10, 9, 9, 9, 9], [44, 46]);
+    const right = scored('right', [9, 9, 9, 9, 9, 8, 9, 9, 9, 10], [45, 45]);
+
+    expect(left.tieEvidence.seriesTotals.slice(-2)).toEqual([132, 138]);
+    expect(policy.compare(left, right)).toBeGreaterThan(0);
+  });
+
   it('advances to the last shot when equal totals have different binary representations', () => {
     const policy = new IssfTeamResultPolicy();
     const a = team('a', [9.1, 9], false);

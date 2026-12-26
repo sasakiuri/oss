@@ -111,7 +111,7 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
         return rightEvidence.innerTens - leftEvidence.innerTens;
       }
     }
-    const seriesOrder = compareBackward(leftEvidence.seriesTotals, rightEvidence.seriesTotals);
+    const seriesOrder = compareSeries(leftEvidence, rightEvidence);
     if (seriesOrder !== 0) return seriesOrder;
     if (leftEvidence.manualReviewRequired || rightEvidence.manualReviewRequired) return 0;
     if (left.tieBreakPolicy === 'ISSF_DECIMAL_RIFLE') {
@@ -177,9 +177,17 @@ function scoreOrder(left: number, right: number): number {
   return Math.round(right * 10) - Math.round(left * 10);
 }
 
-function compareBackward(left: readonly number[], right: readonly number[]): number {
-  for (let index = Math.max(left.length, right.length) - 1; index >= 0; index -= 1) {
-    const difference = scoreOrder(left[index] ?? 0, right[index] ?? 0);
+/** ISSF 6.15.1(b) uses ten shots, including two consecutive five-shot series at 25 m. */
+function compareSeries(left: TeamTieEvidence, right: TeamTieEvidence): number {
+  const count = Math.max(left.seriesTotals.length, right.seriesTotals.length);
+  const shots = Math.max(left.ringShotTotals.length, right.ringShotTotals.length);
+  const ratio = (10 * count) / shots;
+  const block = shots >= 10 && Number.isInteger(ratio) && ratio >= 1 ? ratio : 1;
+  for (let end = count; end > 0; end -= block) {
+    let difference = 0;
+    for (let index = Math.max(0, end - block); index < end; index++) {
+      difference += scoreOrder(left.seriesTotals[index] ?? 0, right.seriesTotals[index] ?? 0);
+    }
     if (difference !== 0) return difference;
   }
   return 0;
