@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, type RefObject } from 'react';
 
-const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE_SELECTOR =
+  'button, [href], input, select, textarea, details > summary:first-of-type, [tabindex]:not([tabindex="-1"])';
+
+function isTabbable(element: HTMLElement): boolean {
+  if (element.matches(':disabled') || element.tabIndex < 0) return false;
+  let closed = element.closest('details:not([open])');
+  while (closed) {
+    if (!closed.querySelector(':scope > summary')?.contains(element)) return false;
+    closed = closed.parentElement?.closest('details:not([open])') ?? null;
+  }
+  return true;
+}
 
 /**
  * Hook that manages focus trapping within modals and focus restoration.
@@ -31,7 +42,7 @@ export function useFocusTrap(isActive: boolean, containerRef: RefObject<HTMLElem
       if (event.key !== 'Tab' || !containerRef.current) return;
 
       const focusableElements = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-      const focusableArray = Array.from(focusableElements).filter((element) => !element.matches(':disabled'));
+      const focusableArray = Array.from(focusableElements).filter(isTabbable);
       const firstElement = focusableArray[0];
       const lastElement = focusableArray[focusableArray.length - 1];
 
