@@ -118,7 +118,26 @@ upsert_ruleset() {
   fi
 }
 
-# Keep the default branch aligned with the live ruleset and settings.yml.
+# Protect history before granting any exceptions to the PR rules.
+# Never add a bypass actor here, including the repository owner.
+upsert_ruleset "1.x-history" '{
+  "name": "1.x-history",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["~DEFAULT_BRANCH"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" }
+  ],
+  "bypass_actors": []
+}'
+
+# Only @sasakiuri may push directly or skip the PR checks.
 # GitHub Actions (15368) must report every required check.
 # Dependabot approvals use github-actions[bot], which is not a code owner.
 upsert_ruleset "1.x" '{
@@ -132,8 +151,6 @@ upsert_ruleset "1.x" '{
     }
   },
   "rules": [
-    { "type": "deletion" },
-    { "type": "non_fast_forward" },
     { "type": "required_linear_history" },
     {
       "type": "pull_request",
@@ -161,7 +178,9 @@ upsert_ruleset "1.x" '{
       }
     }
   ],
-  "bypass_actors": []
+  "bypass_actors": [
+    { "actor_type": "User", "actor_id": 34340317, "bypass_mode": "always" }
+  ]
 }'
 # Remove the old ruleset only after its replacement has been applied.
 delete_ruleset_if_exists "protect-1.x"

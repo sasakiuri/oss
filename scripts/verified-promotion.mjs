@@ -113,6 +113,6 @@ if (import.meta.main) {
     process.env.GITHUB_STEP_SUMMARY,
     verified
       ? `Verified identical tree and successful [integration CI](https://github.com/${repository}/actions/runs/${verified}). Reusing both site suites.\n`
-      : "No matching full integration CI. Running checks for affected sites.\n",
+      : "No matching full integration CI. Running checks for both sites.\n",
   );
 }
