@@ -18,7 +18,10 @@ repository:
   has_wiki: false
   has_downloads: true
   default_branch: 1.x
-  allow_squash_merge: false
+  # Rulesets narrow the available methods for each target branch.
+  allow_squash_merge: true
+  squash_merge_commit_title: PR_TITLE
+  squash_merge_commit_message: BLANK
   allow_merge_commit: false
   allow_rebase_merge: true
   delete_branch_on_merge: true

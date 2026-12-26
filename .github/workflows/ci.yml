@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [1.x]
   pull_request:
     branches: [1.x]
   workflow_dispatch:
@@ -84,6 +82,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check the GitHub rebase limit before starting application jobs
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          count=$(git rev-list --count "$BASE_SHA..$HEAD_SHA")
+          if (( count > 100 )); then
+            echo "::error::This PR contains $count commits. Split it into batches of at most 100 before rebasing."
+            exit 1
+          fi
       - name: Verify CI selection and gate behavior
         run: node --test scripts/select-ci-packages.test.mjs scripts/run-package-ci.test.mjs scripts/check-required-ci.test.mjs scripts/install-ci-dependencies.test.mjs scripts/install-windows-browser-deps.test.mjs
       - name: Select affected packages and runners
@@ -556,7 +565,6 @@ jobs:
         with:
           sarif_file: ${{ steps.gitleaks.outputs.report }}
 
-  # PR-only jobs may skip on pushes to 1.x, which attach checks to mainline SHAs.
   # Manual-run checks do not satisfy PR required checks.
   dependency-review:
     needs: approval
@@ -632,7 +640,7 @@ jobs:
 
   osv-scan-push:
     needs: approval
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/1.x')
+    if: github.event_name == 'workflow_dispatch'
     permissions:
       actions: read
       contents: read
@@ -715,7 +723,7 @@ jobs:
 
   sync-labels:
     needs: [approval, changes]
-    if: needs.changes.outputs.syncLabels == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/1.x'))
+    if: github.event_name == 'pull_request' && needs.changes.outputs.syncLabels == 'true'
     uses: ./.github/workflows/sync-labels.yml
     permissions:
       contents: read

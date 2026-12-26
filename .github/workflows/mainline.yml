@@ -1,0 +1,175 @@
+# cspell:words sarif
+# Rebase creates new commit IDs. Production sites need checks on those commits.
+# Keep the default branch security baseline and label sync, without replaying
+# the full PR build, test, documentation and reporting jobs.
+name: Mainline services
+
+on:
+  push:
+    branches: [1.x]
+
+concurrency:
+  group: mainline-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: ci-approval
+    steps:
+      - name: Confirm approval
+        run: "true"
+
+  changes:
+    needs: approval
+    name: Changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      syncLabels: ${{ steps.plan.outputs.syncLabels }}
+      knowledge: ${{ steps.plan.outputs.knowledge }}
+      about: ${{ steps.plan.outputs.about }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select affected packages and runners
+        id: plan
+        run: node scripts/select-ci-packages.mjs
+
+  knowledge:
+    needs: [approval, changes]
+    if: needs.changes.outputs.knowledge == 'true'
+    uses: ./.github/workflows/web-ci.yml
+    with:
+      application: nilay-knowledge
+    permissions:
+      contents: read
+
+  about:
+    needs: [approval, changes]
+    if: needs.changes.outputs.about == 'true'
+    uses: ./.github/workflows/web-ci.yml
+    with:
+      application: nilay-about
+    permissions:
+      contents: read
+
+  knowledge-required:
+    name: Knowledge CI Required
+    runs-on: ubuntu-latest
+    needs: [approval, changes, knowledge]
+    if: ${{ always() }}
+    permissions:
+      contents: read
+    steps:
+      - name: Require owner approval
+        env:
+          APPROVAL_RESULT: ${{ needs.approval.result }}
+        shell: bash
+        run: test "$APPROVAL_RESULT" = success
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Require successful Knowledge checks
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/check-required-ci.mjs knowledge
+
+  about-required:
+    name: About CI Required
+    runs-on: ubuntu-latest
+    needs: [approval, changes, about]
+    if: ${{ always() }}
+    permissions:
+      contents: read
+    steps:
+      - name: Require owner approval
+        env:
+          APPROVAL_RESULT: ${{ needs.approval.result }}
+        shell: bash
+        run: test "$APPROVAL_RESULT" = success
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Require successful About checks
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/check-required-ci.mjs about
+
+  sync-labels:
+    needs: [approval, changes]
+    if: needs.changes.outputs.syncLabels == 'true'
+    uses: ./.github/workflows/sync-labels.yml
+    permissions:
+      contents: read
+      issues: write
+
+  analyze:
+    needs: approval
+    permissions:
+      security-events: write
+      contents: read
+    name: Mainline analysis (${{ matrix.language }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/codeql
+        with:
+          language: ${{ matrix.language }}
+          category: /language:${{ matrix.language }}
+
+  gitleaks:
+    name: Mainline Gitleaks
+    needs: approval
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        id: gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload SARIF results
+        if: always() && steps.gitleaks.outputs.report != ''
+        uses: github/codeql-action/upload-sarif@480db559a14342288b67e54bd959dd52dc3ee68f # v3
+        with:
+          sarif_file: ${{ steps.gitleaks.outputs.report }}
+
+  osv-scan-push:
+    needs: approval
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b8ac13f90f0ad78cebdcdbe5d39fcc8ff11301ba # v2
+    with:
+      scan-args: |-
+        --recursive
+        ./

@@ -133,7 +133,10 @@ see [the site development guide](docs/reference-nextjs.md#api-and-http-load-chec
 Workflow runs require owner approval through the `ci-approval` environment before
 runners start. Pull request checks share one approval in `ci.yml`, including
 CodeQL, Gitleaks, dependency review, title validation, OSV, and test reports.
-CI does not run for pull requests targeting `canary`.
+Only PRs targeting `1.x` request CI. The owner approves the run for the latest
+revision in Actions. Approval allows the jobs to start. Check
+workflow changes, permissions and the candidate commit before approving.
+A manual dispatch is for diagnostics and cannot replace the PR checks.
 Reusable workflows inherit caller approval; direct manual runs request their own.
 Scheduled Actions runs are disabled. To run CodeQL, the full OSV scan, Knowledge
 content links, Docs deep quality, Stale Issues, and Lock Threads together, run
@@ -178,16 +181,22 @@ only the affected applications and their dependents run their normal checks.
 
 Repository formatting, CSS, document links, spelling, and tooling tests run
 on every CI invocation. Pull requests also validate every commit in the PR
-range. Change-based package selection applies to pull requests and mainline pushes
-(the push's `before`..head range). For full verification of all workspaces and
-infrastructure checks, including Actions security checks, run
+range. Direct PRs use change detection. A PR from `integration/**/*` to `1.x`
+checks every workspace, platform and applicable test suite, including infrastructure,
+label preview and Knowledge links. For a separate full diagnostic run, use
 `gh workflow run ci.yml --ref 1.x` and approve `ci-approval` in Actions.
 Infrastructure checks run when workflows, Actions,
 shell scripts, Dockerfiles, their lint configuration, or the infrastructure lint
 tool change. Security checks remain enabled. `CI Required` rejects failed
 detection, failed applicable checks, and unexpected skips. For pull requests to
 `1.x`, it also requires `Analyze (javascript-typescript)`, `gitleaks`,
-`dependency-review`, and `validate` to succeed; pushes require CodeQL and Gitleaks.
+`dependency-review`, and `validate` to succeed.
+
+Rebase creates new commit IDs. On a push to `1.x`, `mainline.yml` keeps the
+CodeQL, Gitleaks and OSV baseline, label updates and production checks for the
+affected sites on the published commit. This has its own owner approval.
+It does not repeat the shared build, unit, desktop E2E or Docs jobs. Release,
+version and deployment workflows keep their own approval steps.
 Title validation reads the base branch policy and the current title from the API
 on PR open, reopen, and push; editing the title or body does not rerun CI.
 After fixing the title, rerun the failed `validate` job or push a new commit.
@@ -325,15 +334,45 @@ type(scope): message
 
 ## Branch Strategy
 
-| Branch                                 | Purpose              |
-| -------------------------------------- | -------------------- |
-| `1.x`                                  | Main branch (stable) |
-| `staging`                              | Staging environment  |
-| `canary`                               | Next development     |
-| `feature/{package-name}/{description}` | New features         |
-| `fix/{package-name}/{description}`     | Bug fixes            |
+Use `1.x` as the stable branch. Keep small, independent changes on the direct
+PR path. For related tasks that share contracts or must ship together, use a
+short-lived integration branch. No permanent development branch is needed.
 
-**Example:** `feature/saika-lane/add-disag-adapter`
+| PR target                    | Source                                   | Merge method | GitHub Actions CI                        |
+| ---------------------------- | ---------------------------------------- | ------------ | ---------------------------------------- |
+| `integration/<area>/<batch>` | One task branch                          | Squash       | None. Record local checks in the PR.     |
+| `1.x`                        | Integration branch                       | Rebase       | Full suite after owner approval          |
+| `1.x`                        | Independent change, hotfix or version PR | Rebase       | Affected workspaces after owner approval |
+
+### Working in parallel
+
+1. One integrator creates a fresh branch such as `integration/saika/next` from
+   the latest `1.x`. Agree on the issues, package owners and dependency order.
+   Assign a single writer for each shared contract, migration sequence, root
+   lockfile and workflow. Land prerequisite changes first.
+2. Each author or agent starts from that integration branch in a separate worktree.
+   Use one branch per task, for example `feature/saika-director/import`. Keep
+   test databases and server ports separate. Follow the local checks below and
+   include the commands and results in the PR. Review the diff before squashing.
+3. Use a Conventional Commit as the squash title. Check the final header
+   including the PR number against the 100-character limit. Delete merged task
+   branches and start follow-up work from the updated integration branch.
+4. Keep batches reviewable. Stop adding tasks before the GitHub limit of
+   100 commits per rebase. Freeze the batch, inspect the combined diff and run
+   `git rev-list --count origin/1.x..HEAD`. Open one PR into `1.x` with a list
+   of the task PRs. Approve the latest **CI** run through `ci-approval`.
+5. If CI fails, fix the issue through another task PR and review the new run.
+   If `1.x` advances, create a fresh batch from the new tip and replay the
+   individual changes through task PRs. Never force push a shared branch.
+   Allow only one batch at a time to enter final verification.
+6. After all required checks pass, rebase and merge the candidate. Retire its
+   branch and start the next batch from `1.x`. To undo a change, revert the
+   corresponding rebased commit on a new branch and open a PR into `1.x`.
+
+The repository enables squash and rebase. The target rulesets enforce one
+method per branch. Keep `.github/settings.yml` and
+`scripts/setup-branch-protection.sh` aligned. Inspect the rules with
+`scripts/setup-branch-protection.sh --dry-run` before applying changes.
 
 ## Changesets (Version Management)
 
@@ -360,7 +399,7 @@ release scripts; `scripts/saika-suite.test.mjs` keeps it equal to the fixed grou
 
 ## Pull Request Process
 
-1. **Create a branch** from `1.x` following the naming convention above.
+1. **Create a branch** from the intended PR target described above.
 2. **Make your changes** -- keep commits atomic and focused.
 3. **Add a changeset** -- run `npx changeset` if your changes affect package consumers.
 4. **Run checks** -- ensure the following all pass:
@@ -370,7 +409,7 @@ release scripts; `scripts/saika-suite.test.mjs` keeps it equal to the fixed grou
    npx turbo depcruise
    npm run syncpack
    ```
-5. **Submit a PR** to `1.x` with a clear description of the changes.
+5. **Submit a PR** to that target with a clear description and local test results.
 6. **Address review feedback** promptly.
 
 ## Reporting Issues
