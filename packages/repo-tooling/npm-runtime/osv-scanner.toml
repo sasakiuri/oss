@@ -1,13 +1,147 @@
-# Advisories in dependencies that npm 11.21.2 bundles. Bundled packages cannot be
-# overridden, and no npm release bundles fixed glob or minimatch yet. The expiry
-# makes the Security workflow fail again so the npm version is revisited.
+# Temporary exceptions for this directory only. Recheck upstream before expiry.
+# Source: https://github.com/sasakiuri/oss/actions/runs/51938571521/job/160584055119
 
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
-ignoreUntil = 2026-12-09T00:00:00Z
-reason = "npm 11.21.2 bundles glob 13.0.6; no npm release bundles a fixed version yet."
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles glob 13.0.6 in the isolated package manager. Check for an npm distribution bundling the fix in 13.0.7 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles glob 13.0.6 in the isolated package manager. Check for an npm distribution bundling the fix in 14.0.6 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles minimatch 10.2.5 in the isolated package manager. Check for an npm distribution bundling the fix in 11.0.8 or later."
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
-ignoreUntil = 2026-12-09T00:00:00Z
-reason = "npm 11.21.2 bundles minimatch 10.2.5; no npm release bundles a fixed version yet."
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles minimatch 10.2.5 in the isolated package manager. Check for an npm distribution bundling the fix in 11.0.1 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-67xj-gfww-g738"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles postcss-selector-parser 7.1.6 in the isolated package manager. Check for an npm distribution bundling the fix in 7.1.8 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-fc4x-77cm-c82f"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles promzard 3.0.1 in the isolated package manager. No patched version is available. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-25mm-r35j-6hgm"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-3wwj-8j6r-q339"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-6wwr-g865-f46r"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-72fp-85cc-g945"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-98v3-7xjr-fg83"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-9hmx-4f52-v64x"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-ph3c-p786-j4rp"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Check for an npm distribution bundling the fix in 7.5.24 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."
+
+[[IgnoredVulns]]
+id = "GHSA-xm6h-2993-3ch9"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "npm 11.21.2 bundles tar 7.5.22 in the isolated package manager. Forcing tar 8 breaks package extraction. Recheck the upstream npm bundle."

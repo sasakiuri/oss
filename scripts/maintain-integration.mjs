@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Only run on the trusted default branch after approval. Never execute a PR.
 const repo = "sasakiuri/oss";
-const batch = "integration/deps/next";
+const batch = "integration/deps/queue";
 const branch = "1.x";
 const isLocal = (pr) =>
   pr.head.repo?.full_name === repo && pr.base.repo?.full_name === repo;

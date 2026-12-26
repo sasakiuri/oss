@@ -3,7 +3,7 @@
 # branch independently. Approved mainline maintenance moves those into the batch.
 version: 2
 updates:
-  - target-branch: integration/deps/next
+  - target-branch: integration/deps/queue
     package-ecosystem: npm
     directory: /
     schedule:
@@ -35,7 +35,7 @@ updates:
           - major
     cooldown:
       default-days: 7
-  - target-branch: integration/deps/next
+  - target-branch: integration/deps/queue
     package-ecosystem: github-actions
     directory: /
     schedule:
@@ -56,7 +56,7 @@ updates:
           - patch
     cooldown:
       default-days: 7
-  - target-branch: integration/deps/next
+  - target-branch: integration/deps/queue
     package-ecosystem: docker-compose
     directory: /
     schedule:
@@ -66,7 +66,7 @@ updates:
       timezone: Asia/Tokyo
     cooldown:
       default-days: 7
-  - target-branch: integration/deps/next
+  - target-branch: integration/deps/queue
     package-ecosystem: docker
     directories:
       - /docker/docs
@@ -79,7 +79,7 @@ updates:
       timezone: Asia/Tokyo
     cooldown:
       default-days: 7
-  - target-branch: integration/deps/next
+  - target-branch: integration/deps/queue
     package-ecosystem: pip
     directory: /docker/pdf
     schedule:

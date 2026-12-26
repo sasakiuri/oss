@@ -1,0 +1,7 @@
+# Temporary exceptions for this directory only. Recheck upstream before expiry.
+# Source: https://github.com/sasakiuri/oss/actions/runs/51938571521/job/160584055119
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-09T13:27:46Z
+reason = "Pillow 13.0.0 is required by WeasyPrint in the PDF image. No patched release is available. Rebuild with a fixed version when released."

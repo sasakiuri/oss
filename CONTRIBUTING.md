@@ -295,7 +295,7 @@ Docs runs a local production-server k6 smoke test in its dedicated workflow.
 ### Dependency batches
 
 All five Dependabot ecosystems send weekly version PRs to
-`integration/deps/next`. The shared npm lockfile has one update policy.
+`integration/deps/queue`. The shared npm lockfile has one update policy.
 Review and squash individual updates there. Keep major upgrades separate when
 they require migration. GitHub initially targets `1.x` for security fixes.
 Each approved Mainline run moves eligible open Dependabot PRs into the batch.
@@ -308,11 +308,19 @@ Approved Mainline maintenance recreates a missing dependency branch from
 the latest `1.x`. It never resets an existing branch or moves updates into
 a batch with an open promotion. If the batch falls behind, follow the fresh
 batch procedure below. To restore a missing branch manually, run
-`node scripts/start-integration.mjs deps/next` with the GitHub CLI.
+`node scripts/start-integration.mjs deps/queue` with the GitHub CLI.
 
 After routing, a separate job cancels obsolete waiting PR checks only after
 confirming that the PR closed, changed its base or received a newer revision.
 It preserves ambiguous runs, active work, deployments and releases.
+
+OSV scans use directory-specific exceptions for the PDF image (Pillow)
+and isolated npm runtime only. The 30 advisory IDs from
+[the December scan](https://github.com/sasakiuri/oss/actions/runs/51938571521)
+expire at `2027-01-09T13:27:46Z`. Upgrade the affected artifacts and remove
+the matching entries as fixes become available. The application lockfile
+has no exceptions. Run `osv-scanner --recursive ./` without a global config
+to use the same filters as CI.
 
 The root `braces` override pins a reviewed MIT-licensed depth-guard derivative
 for the [braces recursion advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm).

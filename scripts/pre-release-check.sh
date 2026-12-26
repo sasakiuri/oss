@@ -239,7 +239,8 @@ check_osv_scanner() {
     CHECK_STATUS="WARN"
     return
   fi
-  if ! osv-scanner --recursive --config=osv-scanner.toml ./ 2>&1; then
+  # Match CI. A global --config would override the per-directory expiry rules.
+  if ! osv-scanner --recursive ./ 2>&1; then
     CHECK_STATUS="FAIL"
   fi
 }

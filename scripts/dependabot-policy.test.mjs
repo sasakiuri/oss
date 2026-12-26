@@ -9,7 +9,7 @@ const config = (file) =>
   yaml.load(
     readFileSync(new URL("../.github/" + file, import.meta.url), "utf8"),
   );
-const batch = "integration/deps/next";
+const batch = "integration/deps/queue";
 const repo = { full_name: "sasakiuri/oss" };
 const tip = "a".repeat(40);
 const pull = {
