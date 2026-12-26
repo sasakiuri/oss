@@ -35,6 +35,14 @@ async function downloadUpdate(service: UpdaterService, autoUpdater: FakeAutoUpda
   autoUpdater.emit('update-downloaded', { version: '0.4.0' });
 }
 
+function pendingDownload() {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((_resolve, fail) => {
+    reject = fail;
+  });
+  return { promise, reject };
+}
+
 describe('UpdaterService', () => {
   it('does not load the updater or notify state during construction', async () => {
     const { service, loadAutoUpdater, onStateChange } = setup({ isPackaged: false });
@@ -75,26 +83,78 @@ describe('UpdaterService', () => {
 
   it('consumes a later download rejection while reporting its error event only once', async () => {
     const { service, autoUpdater, onStateChange } = setup();
-    let failDownload!: (error: Error) => void;
-    const downloadPromise = new Promise<void>((_resolve, reject) => {
-      failDownload = reject;
-    });
+    const download = pendingDownload();
     autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
       autoUpdater.emit('update-available', { version: '0.4.0' });
-      return { downloadPromise };
+      return { downloadPromise: download.promise };
     });
 
     expect((await service.checkForUpdates()).status).toBe('available');
     onStateChange.mockClear();
     const failure = new Error('download interrupted');
     autoUpdater.emit('error', failure);
-    failDownload(failure);
+    download.reject(failure);
     await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(service.getState()).toMatchObject({ status: 'error', canCheckForUpdates: true });
     expect(onStateChange).toHaveBeenCalledOnce();
     await service.checkForUpdates();
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports the same check failure only once when the provider emits and rejects', async () => {
+    const log = vi.fn();
+    const { service, autoUpdater, onStateChange } = setup({ log });
+    autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+      const error = new Error('feed unreachable');
+      onStateChange.mockClear();
+      autoUpdater.emit('error', error);
+      throw error;
+    });
+    expect(await service.checkForUpdates()).toMatchObject({ status: 'error', errorMessage: 'feed unreachable' });
+    expect(onStateChange).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledOnce();
+  });
+
+  it('allows retry after a cancelled download without an error event and clears obsolete release details', async () => {
+    const { service, autoUpdater } = setup();
+    const download = pendingDownload();
+    autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+      autoUpdater.emit('update-available', { version: '0.4.0', releaseName: 'Preview', releaseNotes: 'Old notes' });
+      return { downloadPromise: download.promise };
+    });
+    await service.checkForUpdates();
+    autoUpdater.emit('download-progress', { percent: 50, transferred: 5, total: 10, bytesPerSecond: 3 });
+    download.reject(new Error('cancelled'));
+    await Promise.resolve();
+    expect(service.getState()).toMatchObject({
+      status: 'error',
+      canCheckForUpdates: true,
+      errorMessage: 'cancelled',
+      downloadPercent: null,
+    });
+    expect(await service.checkForUpdates()).toMatchObject({
+      status: 'checking',
+      targetVersion: null,
+      releaseName: null,
+      releaseNotes: null,
+    });
+  });
+
+  it('ignores an old download rejection after a retry has started', async () => {
+    const { service, autoUpdater } = setup();
+    const download = pendingDownload();
+    autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+      autoUpdater.emit('update-available', { version: '0.4.0' });
+      return { downloadPromise: download.promise };
+    });
+    await service.checkForUpdates();
+    autoUpdater.emit('error', new Error('offline'));
+    await service.checkForUpdates();
+    autoUpdater.emit('update-available', { version: '0.5.0' });
+    download.reject(new Error('old failure'));
+    await Promise.resolve();
+    expect(service.getState()).toMatchObject({ status: 'available', targetVersion: '0.5.0', errorMessage: null });
   });
 
   it.each(['director', 'vista'] as const)(
@@ -443,6 +503,25 @@ describe('update state transitions and metadata', () => {
       releaseNotes: 'Final notes',
       transferredBytes: 5,
     });
+  });
+
+  it('keeps progress and installation state valid for an unknown size or a zero elapsed time', async () => {
+    const { service, autoUpdater } = setup();
+    await service.checkForUpdates();
+    autoUpdater.emit('update-available', { version: '0.4.0', releaseDate: new Date(NaN) });
+    autoUpdater.emit('download-progress', { percent: NaN, transferred: -1, total: Infinity, bytesPerSecond: Infinity });
+    expect(AppUpdateStateSchema.parse(service.getState())).toMatchObject({
+      status: 'downloading',
+      releaseDate: null,
+      downloadPercent: null,
+      transferredBytes: null,
+      totalBytes: null,
+      bytesPerSecond: null,
+    });
+    autoUpdater.emit('download-progress', { percent: 0, transferred: 0, total: 10, bytesPerSecond: -2 });
+    expect(service.getState()).toMatchObject({ downloadPercent: 0, transferredBytes: 0, bytesPerSecond: null });
+    autoUpdater.emit('update-downloaded', { version: '0.4.0' });
+    expect(AppUpdateStateSchema.parse(service.getState())).toMatchObject({ canInstallUpdate: true });
   });
 
   it.each([new Error('broken'), 'network error', new Error(' '), ' ', {}, null])(
