@@ -18,6 +18,7 @@ and coordinates Lane instances. Vista displays their data on audience monitors.
 | `saika-platform` | Main-process parts shared by Lane, Director and Vista         |
 | `saika-rules`    | Versioned competition definitions and validation              |
 | `saika-updater`  | Update downloads, installation, and restart coordination      |
+| `repo-tooling`   | Repository formatting, styles, document links and boundaries  |
 | `*-config`       | Shared lint, formatting, TypeScript, and Lighthouse settings  |
 
 npm workspaces links packages locally. Turborepo runs builds and checks according
@@ -40,20 +41,36 @@ Director's `DeskConnection` builds every request path and checks each command ac
 Both desks fetch up to eight resource references at a time. Each collection checks the
 kind, schema and path of every reference before fetching details. The receipt desk
 keeps the server cursor even if no entry on the page belongs in the case history.
-Inside the
-Node, `app/roles.mjs` describes each permission once (grant terms, commands and readable
-resources), `http/routes.mjs` lists the HTTP API in matching order, and `app/composition.mjs`
-builds the stores on the ledger, each with the stores it uses. Procedure-official commands are
-entries of `records/procedures/procedure-operations.mjs`, decision effects entries of
-`decision-effects.mjs`, the papers of a manual outcome entries of `paper-extensions.mjs`, and
-`records/cases/procedure-records.mjs` owns the procedure tables, readable procedure
-resources and case closure checks. The personal service in `app/solo.mjs` uses
-`records/personal/` for simulator registration and original records.
-`ledger/schema.mjs` declares the ledger's numbered migrations, applied when a writer opens it. Its library modules are
-layered as `http/`, `app/`, `records/` and `ledger/`, each importing only the layers below it,
-and dependency-cruiser checks the direction. Command-line tools stay at the top of `src/`
-because operators start them by path; no library module imports one. See the
-[Node operator guide](packages/saika-node/README.md).
+
+Inside the Node, `app/roles.mjs` describes the grant terms, commands and readable
+resources for each permission. `http/routes.mjs` lists the HTTP API in matching
+order, and `app/composition.mjs` builds the stores on the ledger. In
+`records/procedures/`, `procedure-operations.mjs` lists the commands of a
+procedure official. `decision-application.mjs` uses `decision-effects.mjs` to
+select the handler for recording or confirming an application. The handlers
+share the decision and receipt checks in `procedure-case.mjs`. The papers
+for a manual outcome are defined in `paper-extensions.mjs`. Notice dispatch,
+receipt, copy correction and manual reconciliation use `utcInstantKey` to
+compare UTC times with their full fractional precision.
+`records/cases/procedure-records.mjs` owns the procedure tables, readable
+procedure resources and case closure checks.
+
+The personal service in `app/solo.mjs` uses `records/personal/` for simulator
+registration and original records. The offline `score-replay-desk.mjs` binds
+the readiness token to the selected step and revision. It sends `ResumeStep`
+for a paused review and `AuthorizeStep` for a new one after confirmation.
+
+`ledger/schema.mjs` declares the numbered migrations applied when a writer
+opens the ledger. The writer and `office-checkpoint.mjs` share a 64-bit filing
+count and monotonic timestamp. The worker waits at least two seconds after
+the last busy period before a periodic WAL checkpoint.
+
+Dependency-cruiser checks import direction between `http/`, `app/`, `records/`
+and `ledger/`. The venue exchange belongs to the records layer. The HTTPS
+office client in `client/` depends only on its own modules and common wire
+and validation helpers within the Node. Library modules cannot import command-line
+entry points. These retain their paths in `src/`, including `venue-sync/status.mjs`.
+See the [Node operator guide](packages/saika-node/README.md).
 
 ## Application Composition
 
@@ -69,12 +86,15 @@ Feature code is separated into layers:
 - `application/` coordinates operations through those interfaces.
 - `infra/` implements storage, device, and network access.
 
-Lane's `createLaneServices` constructs shared instances; `createLaneApp` loads the
-module catalog and restores state. A Lane module's `register` returns the forwarding
-rules of its renderer events and, if it starts something to release, a `dispose`;
-when the main window closes, the modules are disposed, the last registered first,
-before the application's own teardown. `bindMainWindow` registers window controls, and
-`bindCompetitionEvents` returns subscriptions to release at shutdown. A Lane feature
+Lane's `createLaneServices` builds the registry from `createCoreServices` and
+`createProcedureServices`. `createLaneApp` loads the module catalog and restores
+state. Each module's `register` returns its renderer event rules and an optional
+`dispose` callback. When the main window closes, Lane calls those callbacks in
+reverse registration order, releases the subscriptions from `bindCompetitionEvents`
+and stops event forwarding, timed-target control and the competition timer.
+A print window can still be open.
+Lane closes SQLite on the application's `will-quit` event. `bindMainWindow`
+registers window controls. A Lane feature
 reaches another feature through its public interfaces or a service built in
 `composition/`, never through the other feature's `infra/`, and it reads or writes
 another feature's tables only through that feature's port. The session module owns
@@ -132,7 +152,8 @@ It has no application, UI, transport, or persistence dependencies. Lane and
 Director adapt supported capabilities into their own competition models;
 local definitions can supply fallback policies. The ISSF and JRSF 10m finals
 build their match commands from the stages, series and timers in the course of
-fire.
+fire. The ISSF 25m Rapid Fire and Standard Pistol qualification packs use their
+match stages to define malfunction, missing-shot and interruption procedures.
 
 The target faces and scoring gauges a Rule Pack names by ID are also defined
 there (`TargetScoringProfile.ts`, `ScoringGaugeProfile.ts`): ring lines, the
@@ -169,9 +190,10 @@ Lane and Director list their procedure contracts in `laneBridgeContracts` and
 `directorBridgeContracts`, keyed by `window.electronAPI` namespace. The preload
 bridge and the `ElectronAPI` type are derived from that map. Lane's
 `shotInjectionContract`, which records a shot without a target for E2E tests,
-is outside the map. Main alone decides from `app.isPackaged`: it serves the
-contract only in unpackaged runs (development and E2E) and then adds an argument
-to the window, which only tells the preload to expose it. Director's operator
+is outside the map. Main registers `shotInjection.recordShot` whenever
+`!app.isPackaged`, including manual unpackaged launches, development and E2E.
+The window argument tells preload to expose the bridge. Packaged builds omit
+the handler. Director's operator
 access table holds the access rule of every procedure: one entry per contract
 namespace with its permission, and by procedure name the operations that need
 another permission, the reads that need sign-in and the commands open while
@@ -181,9 +203,11 @@ handler runs; queries are open by default so displays keep reading while signed
 out. All three applications build their update procedures
 with `createUpdaterContract` from `saika-updater/ipc`. Vista supplies its
 existing channel names and Lane and Director use the namespace defaults. Their update
-panels follow the update state with `useAppUpdate` from `saika-updater/renderer`,
-which subscribes before reading, lets a sent state win over an older read or
-check result, and keeps the busy flag and the failure to show.
+panels follow the update state with `useAppUpdate` from `saika-updater/renderer`.
+It subscribes before reading and gives a pushed state precedence over an older
+read or check result. Switching sources clears the busy flag and error, and
+pending actions from the previous subscription can no longer change them.
+All three applications install a downloaded update only on explicit restart.
 
 Vista defines its operator and audience procedures in `shared/ipc.ts` with
 `defineContract` and installs them with `IpcProcedureRegistry`. Their channels
@@ -205,6 +229,9 @@ Contracts can be imported by all three processes without loading Electron servic
 or main-process code. The main process checks authorization separately from schema
 validation.
 
+In the Lane renderer, `useFocusTrap` includes the first `summary` of each
+`details` element in the tab order and skips controls hidden in closed sections.
+
 In the Director renderer, hooks own IPC and components render what hooks return.
 `useScopedQuery` holds one scope's data for one visit of that scope and drops
 responses of an earlier visit, of an unmounted owner or of a replaced request,
@@ -219,11 +246,15 @@ the initial read also fetch a fresh list to include the other athletes. The
 competition control screen reports errors only for current MQTT snapshot queries
 and keeps the last known state on a failed refresh. The participant and assignment
 editors share `useEditorSaveState`. They keep local edits across refreshes and
-mark a draft as saved only if it still matches the submitted revision. The
-Range Incident Report workspace, which keeps the previous event's reports until the
-next ones arrive, the desk sessions and query-plus-event state (`useLiveSnapshot`)
-keep their own lifecycles. Commands run through `useAsyncAction`, one at a time
-where a screen needs that. Championship screens share a store and request numbers.
+mark a draft as saved only if it still matches the submitted revision.
+`useScoreCorrections` discards a pending preview when the draft changes or
+the visit ends. Pausing a poll in `useScopedQuery` invalidates its pending read
+and clears the loading flag. The Range Incident Report workspace keeps the
+previous reports until the next ones arrive and ignores late replies from
+earlier visits. The desk sessions and `useLiveSnapshot` keep their own lifecycles.
+`useAsyncAction` stays busy until all its actions settle. Its `exclusive` option
+ignores a second request while the first runs.
+Championship screens share a store and request numbers.
 `useChampionshipActions` checks that the caller is mounted, the request is current
 and the selected event still matches. Its `loadEventRoster` reads participants
 and assignments together. Each screen decides which failures to report.
@@ -315,6 +346,12 @@ Final control passes the Rule Pack's `RuleCommandScriptStep` to the MQTT executo
 The executor dispatches each effect or leaves a step without a transport command.
 The renderer receives the presentation fields through the Final operations contract.
 
+For `advance-series`, `getNextSeriesTimer` selects the destination series.
+With `resumeOnly` the destination is the current series, including the last
+one. Timed-target programs and stage-timed series need no new series timer.
+After a successful broadcast without a new timer, `CompetitionTimerCommands`
+keeps the active stage clock if it belongs to the command's stage.
+
 `KeyedOperationQueue` orders operations that share a competition or membership.
 `RuntimeOperationGate` excludes broker changes while controls are running. Every
 MQTT command, from IPC or the command bus, is one control: handler factories apply
@@ -341,6 +378,10 @@ renderer calls one procedure of the module and never reports a Lane outcome itse
 `RangeInterruptionService` prepares a command from the same ledger state used
 to validate it. A range retry addresses only the Lanes still awaiting confirmation.
 Before recording the reply, the service reads the current state again.
+`QualificationRecoveryExecutionService` records the first Lane observation by
+run and publication time. Different states with that same key get a state
+digest suffix so a replay still finds the original event. The recovery view
+reports the latest command error or Lane refusal and clears it on success.
 The reserve transfer workspace groups the histories of all requests in one query.
 It returns the requests, operation names, prepared summaries and digests, and the first
 recorded resume grant. Full snapshots stay in the journal until a transfer needs them.
@@ -349,19 +390,23 @@ In Final operations, the entry type determines which step and execution fields
 are required. Only execution results refer to a confirmation. Individual and
 Mixed Team retirement entries carry command outcomes, and a void carries none.
 
+Lane's MQTT module builds the publishers and replay coordinator in
+`createMqttPublishers`, the inbound handlers in `createMqttCommandHandlers`
+and the operator controls in `createMqttIpcHandlers`.
 Lane's handlers share one `LaneCommandProcessor`, which validates payloads and
 issuer authorization, deduplicates commands, and sends acknowledgements. Tier1,
 broadcast, and per-Lane handlers each declare a table of the actions in their
 topic scope: the protocol schema and one `LaneCommandPolicy` per action, which says
-whether the action waits for Lane startup, what an active safety stop, interruption
+whether the action requires Lane startup to be complete, what an active safety stop, interruption
 or pending reserve transfer does to it, and after which error codes the same command
-ID may run again. The processor applies the policy after the `executing`
-acknowledgement, and an action without a `case` in its handler fails type checking.
+ID may run again. The processor checks targeting, startup readiness and duplicate
+IDs before sending `executing`. It then checks the safety stop, interruption and
+transfer policies. An action without a `case` in its handler fails type checking.
 Commands that change a competition or session also go through the command bus, where
 `ReserveTransferCommandGuard` holds a listed set of them while a transfer is pending.
-The broadcast handler keeps the subscription, the waits for Director start times,
-which end when the Lane leaves the competition, and the acknowledgements. It passes
-each competition command to an application service of the competition module:
+The broadcast handler checks the subscription generation before executing a
+command, including after sending `executing`. Leaving the competition cancels
+pending waits for Director start times. The handler delegates to
 `DirectorProgression` for stages, series, timers and finish, `DirectorShootOff` and
 `DirectorTimedTarget` for shoot-off windows and timed-target sequences. These
 services accept retried commands and check the safety stop again after each wait or
@@ -370,6 +415,12 @@ match stage and opening the first series. `timedTargetProgramTiming` provides
 the same signal offsets for the Lane schedule and the shoot-off slots. Only
 the shoot-off timer rounds up to seconds. Both an explicit finish and an
 advance past the last stage close the session before the phase event.
+`LaneTimerService.startAt` calculates the remaining time from the original
+start and duration on each retry. After saving an expiry it checks that the
+same timer is still current before notifying listeners. An interruption
+resume fails if the authorized timer has already expired when Lane checks
+the saved competition.
+
 `MqttConnectionController` connects and disconnects the broker and publishes the
 retained states on connect. `laneRetainedTopics` lists Lane's retained topics once, in
 publication order, each with a scope: `lane` (published before startup is READY),
@@ -384,7 +435,7 @@ including shots excluded from replay when numbering the series.
 
 The Lane-owned signals (Range Officer request,
 qualification malfunction, EST complaint) share `LaneSignalService`, which allows
-one active signal at a time, and `laneSignalIpcHandlers`, which serves each signal
+one active signal per kind, and `laneSignalIpcHandlers`, which serves each signal
 over IPC and publishes every change retained. The qualification malfunction and EST
 complaint capture, check and store their shared context with
 `captureLaneSignalContext`, `copyLaneSignalContext` and the context column mappers of
@@ -487,7 +538,9 @@ The migration from external files uses the same checks and retains source files.
 `AppSettingsStore` supplies the initial settings and allocates Lane identities.
 `AppSettingsFile` reads `settings.json`, backs up corrupt input, and replaces
 the file with `replaceFileSync` from `saika-platform`, which renames a flushed
-temporary file over it.
+temporary file over it. Both `replaceFileSync` and `replaceFile` apply the
+existing file's permissions to the temporary file before writing its contents
+unless the caller supplies a mode.
 `SettingsDocument` normalizes fields and creates DTOs; `LegacySettingsBridge`
 synchronizes electron-store values. Device migrations run before normalization.
 Other services read the Lane ID, alias and number through the `LaneIdentity`
@@ -514,6 +567,9 @@ read the verification, holds and journal or declaration in that transaction.
 The publication status query reads the journal first. A relay printout also
 ranks the relay within the same snapshot.
 Reading the effective review settings skips the policy editor's permission check.
+`PublicationReviewPolicyEditability` allows changes only for the event's own
+Qualification or Final scope, until official publication or Final declaration.
+Elimination and Individual events use the shared defaults.
 A printed Qualification results list takes its results and the certification beneath
 them from `PrintableResultLists`, which reads them with that state in one transaction.
 `officialListState` alone decides whether the recorded Official revision is still the
@@ -531,6 +587,12 @@ filed result takes its series from `qualificationSeriesLayout`, the series its
 definition declares (even series for older rows), or `finalSeriesLayout`.
 For decimal scores, the unit check also accepts a series total that is the exact
 sum of that series' filed shots, including floating-point rounding.
+Both readers calculate score adjustments in integer tenths and report zero
+adjustment for a result held for invalid score units. For a held Qualification
+result, ranking, evidence checks and display all use the filed scores and
+ranking evidence. A held Final retains the original shots in the display.
+`FinalResultVerificationSource` includes outstanding issues for unranked and
+classified finalists in the list checks, since they have no ranked check.
 A damaged item of the filed Qualification ranking evidence keeps its position.
 Readers use the score and series at that position, leaving the shot ID, decimal
 evidence and inner ten unknown. Re-filing the same immutable result retains the
@@ -591,8 +653,11 @@ to the selected display and rendering acknowledgement.
 `VistaApplication` composes `SourceAcquisition`, which polls sources for the
 selected subjects, `PeerController`, which sends settings to paired display PCs
 through one queue per PC, and `DisplayServer`, which serves this PC's screens to
-its controller. Once Vista knows a peer's ID, it queues registration behind
-any pending deliveries to that PC. Local and remote requests to apply or remove a screen use
+its controller. A failed catalog refresh leaves the latest valid catalog in
+memory. After restarting, Vista uses the catalog saved at registration until
+the source responds. Peer registration and removal wait for pending deliveries
+to that PC. After a confirmed release, Vista removes the saved peer and clears
+its cached screen and delivery state. Local and remote requests to apply or remove a screen use
 `LocalScreens` to persist the change before opening or closing its audience window. `OutputWindows`
 owns the windows. Renderers refetch when the state they display changes.
 Vista's screen schema, selection policy, editor and paging code use
@@ -638,7 +703,9 @@ the code and metadata through `ServiceError` for callers to handle.
 Saika Docs renders Markdown with Next.js App Router. Document parsing, search,
 components, and routes live in separate layers. The site supports server hosting
 and static export, with sanitized Markdown, Japanese search, diagrams, and PDF
-output. The [site development guide](docs/reference-nextjs.md) covers commands,
+output. The single-file HTML, PDF and Pandoc manuals use `bookAnchors` to
+prefix heading IDs with the chapter ID and resolve links to the correct chapter.
+The [site development guide](docs/reference-nextjs.md) covers commands,
 configuration, generated content, and deployment checks.
 
 ## Design Rationale

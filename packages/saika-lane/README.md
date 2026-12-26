@@ -9,8 +9,9 @@ Saika Lane connects a range PC to an electronic target, displays incoming shots,
 - Display shot positions, scores, and session history.
 - Connect to supported targets through device-specific protocols and adapters.
 - When restoring a session, Lane rebuilds each series from match shots in shot-number order. Sighting shots stay in the history.
-- Run ISSF 10m Individual and Mixed Team, 50m Rifle, and 25m Pistol courses with series and single-shot timers.
-- Pause and resume a Lane under Director control, preserving the timer across interruptions and restarts.
+- Run ISSF 10m Individual and Mixed Team, 50m and 300m Rifle, and 25m and 50m Pistol courses with stage, series, and single-shot timers.
+- Run Beam Rifle and Beam Pistol qualifications and JRSF 2026 individual finals.
+- Pause and resume a Lane under Director control. If an ordinary timer was running at shutdown, Lane holds the last saved remaining time as unverified on restart.
 - Display STOP / UNLOAD, block firing commands, and keep subsequent shots out of scoring during a safety stop.
 - Record timed-target and recovery firing separately from ordinary match shots; apply the authorized scoring decision.
 - Record Director-authorized Final retirement and preserve the results.
@@ -34,7 +35,9 @@ Course details and operating limits are described in the [Lane specification](..
 - 10m Beam Rifle
 - 10m Beam Pistol
 - 50m Rifle
+- 300m Rifle
 - 25m Pistol
+- 50m Pistol
 
 ## Tech Stack
 
@@ -101,7 +104,9 @@ By default, Saika Lane stores persistent data under the OS-specific user data di
 | `logs/combined.log`                      | Log    | Application log (rotated, 5 MB x 5 files)                                      |
 | `logs/error.log`                         | Log    | Error-only log (rotated, 5 MB x 5 files)                                       |
 | `logs/score-discrepancy.csv`             | CSV    | Records of score mismatches between device and app calculation                 |
-| `ShotLog/<timestamp>_<discipline>.jsonl` | JSONL  | Per-session shot log with coordinates, scores, and metadata                    |
+| `ShotLog/<timestamp>_<discipline>.jsonl` | JSONL  | Shot coordinates, scores, and metadata for sessions started in this process    |
+
+After a restart, shots in a restored session are saved to SQLite without appending to the session's JSONL file.
 
 ### Deleting all data
 
@@ -139,8 +144,11 @@ npm run dev -w @sasakiuri/saika-lane
 # Build
 npm run build -w @sasakiuri/saika-lane
 
-# Run tests
-npm test -w @sasakiuri/saika-lane
+# Run tests with the Node.js native module and restore the Electron build even on failure
+(
+  trap 'npm run postinstall' EXIT
+  npm rebuild better-sqlite3 && npm test -w @sasakiuri/saika-lane
+)
 
 # Lint
 npm run lint -w @sasakiuri/saika-lane
@@ -159,6 +167,7 @@ The 25m timed-target engine is independent of the device adapter and can be adju
 | `SAIKA_MQTT_LANE_PASSWORD`         | Non-empty string                   | —          | MQTT password; must be set together with the username                 |
 
 `SAIKA_COMMAND_PAUSE_ENFORCEMENT` independently selects `ADVISORY` (default), `REQUIRED`, or `DISABLED`.
+Use these uppercase values exactly, without leading or trailing spaces.
 P25/CFP and STDP Qualification programs carry an UNLOAD pause rule. Record the actual command and official in
 Director's timed-target panel. In required mode, a new LOAD needs that record and the program's minimum pause;
 Lane persists the evidence and restores the gate after restart. Advisory mode shows the pause without adding a

@@ -31,16 +31,21 @@ Run these commands from the root with the pinned Node.js and npm versions:
 
 ```bash
 npm run check # Types, lint, architecture, contracts, dependencies, and licenses
-npm run qa    # Also builds, runs coverage and tooling tests, checks sizes, and audits dependencies
+(
+  set -e
+  trap 'npm run postinstall' EXIT
+  npm rebuild better-sqlite3
+  npm run qa  # Also builds, runs coverage and tooling tests, checks sizes, and audits dependencies
+)
 ```
 
 `make check` and `make qa` invoke the same commands. `make qa-docs` retains the
 Docs-only checks. The other Make setup and development targets serve Saika Docs.
 
-`qa` rebuilds `better-sqlite3` for Node.js before testing. Run `npm run postinstall`
-afterwards, even if a check failed, before returning to Electron development or
-E2E tests. To run only coverage, use `npm rebuild better-sqlite3` followed by
-`npm run test:coverage`. This uses the same package test selection as CI, includes
+Lane and Director unit tests use the Node.js build of `better-sqlite3`. The
+subshell restores the Electron build afterward, even if a check fails. `qa` also
+rebuilds the module before coverage. To run only coverage, replace `npm run qa`
+in the subshell with `npm run test:coverage`. This uses the same package test selection as CI, includes
 Docs, reads current workspace manifests, and runs ordinary tests for packages
 without coverage scripts. `npm run test:tooling` checks repository and Docs tools.
 Local coverage uses two Vitest workers by default. Set `VITEST_MAX_WORKERS` to
@@ -64,19 +69,23 @@ PDF output, hosting, and optional telemetry.
 
 ### Running Tests
 
-```bash
-npm rebuild better-sqlite3
-npx turbo test
-```
-
-Before returning to Electron development or E2E tests, run `npm run postinstall`
-from the root to rebuild the native modules for Electron.
-
-On machines with limited resources, bound workspace and test-worker parallelism:
+Run unit tests from the root. The same rebuild and cleanup apply when you run
+just the Lane or Director tests. Use the Electron build for desktop E2E tests.
 
 ```bash
-npx turbo test --concurrency=1 -- --maxWorkers=2
+(
+  set -e
+  trap 'npm run postinstall' EXIT
+  npm rebuild better-sqlite3
+  npm test
+)
 ```
+
+On machines with limited resources, replace `npm test` in the subshell with
+`VITEST_MAX_WORKERS=2 npm test -- --env-mode=loose --concurrency=1`.
+Turbo then runs one workspace at a time and passes the worker limit to Vitest.
+Passing `--maxWorkers` to every test command would also send it to packages
+that use the Node.js test runner.
 
 Runtime coverage includes files not reached by tests. Each workspace defines
 its own measured thresholds; keep those gates when updating test tooling.
@@ -118,6 +127,15 @@ Saika Node uses `node:test`; run its tests from the root
 HTTP tests start their own Node through `tests/support/node-harness.mjs`, and
 `tests/support/meeting-world.mjs` prepares a meet with adopted rules and an
 appointed official.
+
+Saika Node checks JavaScript with JSDoc and per-file `// @ts-check` under its
+non-strict `tsconfig.json`. Check changes against both the workspace compiler
+and the root compiler from the repository root.
+
+```bash
+npm run typecheck --workspace=@sasakiuri/saika-node
+node node_modules/typescript/bin/tsc --project packages/saika-node/tsconfig.json
+```
 
 Golden tests pin released values: MQTT topics and command actions in Protocol,
 Lane error codes, settings parse results and migrated schema, Director digests and
@@ -336,8 +354,9 @@ Common additions touch a fixed set of places:
   namespace. In Lane module tests, use `registeredHandlers(ipcRouter, contract)`
   from `tests/helpers/mockDependencies.ts` to check a single registration and
   infer the procedure signatures. Lane's `shotInjection.recordShot`, which the
-  E2E specs use to record shots without a target, exists only in unpackaged runs
-  (`npm run dev` and E2E); main serves it only when `app.isPackaged` is false. Lane's contracts barrel lists only the names
+  E2E specs use to record shots without a target, is registered whenever
+  `app.isPackaged` is false. This includes manual unpackaged launches, development
+  and E2E. Packaged releases omit the handler. Lane's contracts barrel lists only the names
   imported through it, and the renderer imports schema values from their contract
   file (`no-renderer-runtime-to-contract-barrel`).
 - **Director case screen**: give the feature a `use…Cases` hook on
@@ -378,7 +397,9 @@ Common additions touch a fixed set of places:
   declaration status read it through `ResultListStateReader`. A publication journal
   rule is a refusal function in `ResultPublication` that both the command and the
   replay call; a reader of a filed result takes its series from
-  `qualificationSeriesLayout` or `finalSeriesLayout`. Result services take every
+  `qualificationSeriesLayout` or `finalSeriesLayout`. For unit holds, check the
+  filed scores and evidence used by the ranking, verification and display.
+  Cover unranked finalists in list verification. Result services take every
   collaborator from composition; unit tests pass the stand-ins in
   `tests/helpers/resultCollaborators.ts`.
 - **Director migration**: add the next numbered file under
@@ -424,7 +445,11 @@ Common additions touch a fixed set of places:
   rejection has a problem and a null result reference.
   A procedure-official command is an entry in
   `src/records/procedures/procedure-operations.mjs` instead; the roles registry lists
-  those entries (see the Node README, "Procedure modules"). For a public procedure
+  those entries (see the Node README, "Procedure modules"). When adding a decision
+  effect, check its owner binding and drafting rules, then describe its application
+  in `decision-effects.mjs`. Reuse the checks in `procedure-case.mjs` for recording
+  and confirmation. Compare validated UTC times with `utcInstantKey` to preserve
+  fractional seconds beyond milliseconds. For a public procedure
   resource, declare the kind, revision support and any storage schema override in
   `publicProcedureKinds` in `src/records/cases/procedure-records.mjs`.
 - **Saika Node archive check**: write the reader in
@@ -562,9 +587,12 @@ release job uses the same products and directories to check AppImage startup.
    ```bash
    npm run check
    npm run test:tooling
-   npm rebuild better-sqlite3
-   npm test
-   npm run postinstall # Also run after a test failure
+   (
+     set -e
+     trap 'npm run postinstall' EXIT
+     npm rebuild better-sqlite3
+     npm test
+   )
    ```
 5. **Submit a PR** to `1.x` with a clear description of the changes.
 6. **Address review feedback** promptly.

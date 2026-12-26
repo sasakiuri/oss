@@ -129,7 +129,7 @@ externalRowId,playerName,affiliation,startNumber
 | 1    | Start sighting                | 必要な事前確認を済ませ、対象 Lane が試射に入ったこと |
 | 2    | End sighting                  | 試射が終了したこと                                   |
 | 3    | Start match                   | 必要な標的準備を確認し、対象 Lane が本射に入ったこと |
-| 4    | Next series（必要な競技のみ） | 次のシリーズに進んだこと                             |
+| 4    | Next series（必要な競技のみ） | 次のシリーズまたは開始待ちのシリーズが始まったこと   |
 | 5    | Finish competition            | 成績の保存先と終了結果を確認する。次節参照           |
 
 操作後は対象 Lane の応答（ACK）を確認します。
@@ -197,7 +197,7 @@ Lane が再起動した場合、参加中の通常時計はシリーズ間も停
 
 ## アプリを更新する
 
-インターネットへ接続すると起動時に更新を確認し、新しい版をダウンロードします。「Settings」→「Updates」の「Application updates」から「Check for updates」で再確認できます。準備できた版は「Restart and install」で適用します。管理者の担当者権限が必要です。
+インターネットに接続していると、起動時に更新の有無が確認され、新しい版がダウンロードされます。「Settings」→「Updates」の「Application updates」で「Check for updates」を押すと再確認できます。準備できた版は「Restart and install」で適用します。サインインが必須の場合は、「Administration」の権限を持つ担当者が操作してください。
 
 再起動すると Lane との接続、競技制御、結果ボード、Vista への共有が停止します。競技運用を安全に止め、編集内容を保存してから確認画面で実行してください。通常の終了時には自動適用しません。通信エラーは接続を復旧して再確認します。終了処理後にインストールが失敗した場合は、エラーを通知してアプリを再起動します。
 
