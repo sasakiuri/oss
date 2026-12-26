@@ -511,7 +511,7 @@ test("fork write jobs keep exact conditions and only their pinned actions", () =
   );
   assert.equal(ci.jobs.report.if, conditions["ci.yml/report"]);
   for (const [id, count, action] of [
-    ["label", 1, "actions/labeler@8558fd74291d67161a8a78ce36a881fa63b766a9"],
+    ["label", 1, "actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13"],
     [
       "report",
       2,
