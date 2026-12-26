@@ -31,14 +31,14 @@
     "api:generate": "node scripts/wire-types.mjs --write"
   },
   "devDependencies": {
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@vitest/coverage-v8": "4.1.12",
     "@sasakiuri/eslint-config": "*",
     "@sasakiuri/prettier-config": "*",
     "@sasakiuri/typescript-config": "*",
     "eslint": "^9",
-    "prettier": "^3.6.2",
+    "prettier": "^3.10.3",
     "typescript": "5.7.3",
     "vitest": "4.1.12",
     "ajv": "^8.20.0",
