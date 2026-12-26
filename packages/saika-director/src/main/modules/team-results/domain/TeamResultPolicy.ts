@@ -57,7 +57,8 @@ export interface ITeamResultPolicy {
     format: TeamResultFormat,
     tieBreakPolicy: TeamTieBreakPolicy,
   ): EvaluatedTeamResult;
-  compare(left: EvaluatedTeamResult, right: EvaluatedTeamResult): number;
+  /** Null marks insufficient evidence. Zero means the available criteria leave the teams tied. */
+  compare(left: EvaluatedTeamResult, right: EvaluatedTeamResult): number | null;
 }
 
 /** Pure ISSF team composition and tie-breaking policy (3.3.2.3, 6.15.5, 6.18). */
@@ -91,7 +92,7 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
     };
   }
 
-  compare(left: EvaluatedTeamResult, right: EvaluatedTeamResult): number {
+  compare(left: EvaluatedTeamResult, right: EvaluatedTeamResult): number | null {
     if (left.tieBreakPolicy !== right.tieBreakPolicy) {
       throw new Error('Team results using different tie-break policies cannot be compared');
     }
@@ -103,17 +104,16 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
     const leftEvidence = left.tieEvidence;
     const rightEvidence = right.tieEvidence;
     if (left.tieBreakPolicy === 'ISSF_FULL_RING') {
-      if (
-        leftEvidence.innerTens !== null &&
-        rightEvidence.innerTens !== null &&
-        leftEvidence.innerTens !== rightEvidence.innerTens
-      ) {
-        return rightEvidence.innerTens - leftEvidence.innerTens;
-      }
+      if (leftEvidence.innerTens === null || rightEvidence.innerTens === null) return null;
+      if (leftEvidence.innerTens !== rightEvidence.innerTens) return rightEvidence.innerTens - leftEvidence.innerTens;
     }
+    const members = [...left.members, ...right.members];
+    if (members.some((member) => member.seriesScores.length !== leftEvidence.seriesTotals.length)) return null;
     const seriesOrder = compareSeries(leftEvidence, rightEvidence);
     if (seriesOrder !== 0) return seriesOrder;
-    if (leftEvidence.manualReviewRequired || rightEvidence.manualReviewRequired) return 0;
+    if (leftEvidence.manualReviewRequired || rightEvidence.manualReviewRequired) return null;
+    const shotCount = leftEvidence.ringShotTotals.length;
+    if (!shotCount || members.some((member) => member.rankingShots.length !== shotCount)) return null;
     if (left.tieBreakPolicy === 'ISSF_DECIMAL_RIFLE') {
       return compareNullableBackward(leftEvidence.decimalShotTotals, rightEvidence.decimalShotTotals);
     }
@@ -147,7 +147,10 @@ function aggregateTieEvidence(members: readonly TeamResultMemberInput[]): TeamTi
   );
   const maxShots = Math.max(0, ...members.map((member) => member.rankingShots.length));
   const allInnerTensKnown = members.every(
-    (member) => member.rankingShots.length > 0 && member.rankingShots.every((shot) => shot.innerTen !== null),
+    (member) =>
+      member.rankingShots.length === maxShots &&
+      maxShots > 0 &&
+      member.rankingShots.every((shot) => shot.innerTen !== null),
   );
   const innerTenByShot = Array.from({ length: maxShots }, (_, index) => {
     const values = members.map((member) => member.rankingShots[index]?.innerTen);
@@ -193,11 +196,11 @@ function compareSeries(left: TeamTieEvidence, right: TeamTieEvidence): number {
   return 0;
 }
 
-function compareNullableBackward(left: readonly (number | null)[], right: readonly (number | null)[]): number {
+function compareNullableBackward(left: readonly (number | null)[], right: readonly (number | null)[]): number | null {
   for (let index = Math.max(left.length, right.length) - 1; index >= 0; index -= 1) {
     const leftValue = left[index];
     const rightValue = right[index];
-    if (leftValue === null || leftValue === undefined || rightValue === null || rightValue === undefined) return 0;
+    if (leftValue === null || leftValue === undefined || rightValue === null || rightValue === undefined) return null;
     const difference = scoreOrder(leftValue, rightValue);
     if (difference !== 0) return difference;
   }
