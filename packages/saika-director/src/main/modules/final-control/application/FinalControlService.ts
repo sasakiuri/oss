@@ -158,6 +158,7 @@ export class FinalControlService {
   }
 
   voidDecision(input: VoidFinalControlDecisionPayload): FinalControlDecisionDto {
+    if (this.retirements.hasPending(input.decisionId)) throw new Error('Final retirement is in progress');
     const decision = this.requireDecision(input.decisionId);
     if (decision.voided) return decision;
     if (decision.commandCompleted) {
