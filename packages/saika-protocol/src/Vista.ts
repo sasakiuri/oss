@@ -182,10 +182,16 @@ export const VistaSnapshotSchema = z
       }
     };
     const participants = new Set<string>();
+    const lanes = new Set<string>();
     for (const [participantIndex, participant] of snapshot.participants.entries()) {
       if (participants.has(participant.id)) context.addIssue({ code: 'custom', message: 'Duplicate participant' });
       participants.add(participant.id);
       const path = ['participants', participantIndex];
+      // Vista can follow a lane as well as an athlete. Both must identify a single card.
+      if (lanes.has(participant.laneId)) {
+        context.addIssue({ code: 'custom', path: [...path, 'laneId'], message: 'Duplicate lane assignment' });
+      }
+      lanes.add(participant.laneId);
       checkPosition(
         participant.currentStage,
         participant.currentSeries,
@@ -193,7 +199,17 @@ export const VistaSnapshotSchema = z
         [...path, 'currentSeries'],
         participant.mode === 'shoot-off',
       );
+      const totals = new Set<string>();
       for (const [seriesIndex, series] of participant.series.entries()) {
+        const position = `${series.stage}:${series.index}`;
+        if (totals.has(position)) {
+          context.addIssue({
+            code: 'custom',
+            path: [...path, 'series', seriesIndex, 'index'],
+            message: 'Duplicate series total',
+          });
+        }
+        totals.add(position);
         checkPosition(
           series.stage,
           series.index,
