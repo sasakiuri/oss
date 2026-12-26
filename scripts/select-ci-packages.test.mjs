@@ -89,6 +89,44 @@ test("manual and scheduled checks cover every workspace even after cancelled run
   );
 });
 
+test("integration PRs to 1.x check the entire candidate even with an empty diff", () => {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  const plan = (ref, base = "1.x") =>
+    planForEvent(
+      "pull_request",
+      { pull_request: { base: { ref: base, sha: head }, head: { ref } } },
+      head,
+    );
+  const full = planForEvent("workflow_dispatch", {}, head);
+  for (const ref of ["integration/batch", "integration/saika/next"]) {
+    assert.deepEqual(plan(ref), {
+      ...full,
+      reasons: ["Full verification for integration PR."],
+      syncLabels: true,
+      knowledgeLinks: true,
+    });
+  }
+  for (const ref of ["feature/one", "integration-fix", "fix/integration/one"])
+    assert.equal(plan(ref).ci, false, ref);
+  assert.equal(plan("integration/batch", "other").ci, false);
+  assert.throws(
+    () =>
+      planForEvent(
+        "pull_request",
+        {
+          pull_request: {
+            base: { ref: "1.x" },
+            head: { ref: "integration/a" },
+          },
+        },
+        "invalid",
+      ),
+    /explicit head commit/,
+  );
+});
+
 test("an application change selects only that application", () => {
   const plan = select(["packages/saika-lane/src/main.ts"]);
   assert.deepEqual(names(plan), ["saika-lane"]);

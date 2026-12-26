@@ -483,11 +483,25 @@ export function planForRevision(base, head, cwd = process.cwd()) {
 }
 
 export function planForEvent(eventName, event, head, cwd = process.cwd()) {
-  if (eventName === "pull_request")
-    return planForRevision(event.pull_request?.base?.sha, head, cwd);
+  if (eventName === "pull_request") {
+    const pr = event.pull_request;
+    if (pr?.base?.ref === "1.x" && pr.head?.ref?.startsWith("integration/")) {
+      // The component PRs have no hosted checks. Exercise the entire merged tree.
+      return {
+        ...fullPlan(head, cwd, "integration PR"),
+        syncLabels: true,
+        knowledgeLinks: true,
+      };
+    }
+    return planForRevision(pr?.base?.sha, head, cwd);
+  }
   if (eventName === "push") return planForRevision(event.before, head, cwd);
   if (!["workflow_dispatch", "schedule"].includes(eventName))
     throw new Error(`Unsupported CI event: ${eventName}`);
+  return fullPlan(head, cwd, eventName);
+}
+
+function fullPlan(head, cwd, eventName) {
   if (!/^[a-f0-9]{40}$/.test(head ?? ""))
     throw new Error("Expected an explicit head commit SHA.");
   return {
