@@ -216,18 +216,19 @@ function handlerCount(bus: MockEventBus, eventType: string): number {
 // ---------- Tests ----------
 
 describe('ContractEventForwarder', () => {
-  let laneEventForwarding: Awaited<ReturnType<typeof loadLaneBindings>>['eventForwarding'];
+  let laneEventForwarding: ReturnType<typeof loadLaneBindings>['eventForwarding'];
   let installed: string[];
-  beforeAll(async () => {
-    const bindings = await loadLaneBindings(false);
+  beforeAll(() => {
+    const bindings = loadLaneBindings(false);
     laneEventForwarding = bindings.eventForwarding;
     installed = bindings.channels;
   });
-  it('registers exactly the renderer procedures and only adds injection for unpackaged runs', async () => {
+  it('registers exactly the renderer procedures and only adds injection for unpackaged runs', () => {
     const expected = Object.values(laneBridgeContracts).flatMap((contract) => Object.values(contract.channels));
     expect(installed.sort()).toEqual([...expected].sort());
-    const development = await loadLaneBindings(true);
+    const development = loadLaneBindings(true);
     expect(development.channels.sort()).toEqual([...expected, ...Object.values(shotInjectionContract.channels)].sort());
+    expect(loadLaneBindings(false).channels.sort()).toEqual([...expected].sort());
   });
 
   let eventBus: MockEventBus;
