@@ -10,7 +10,7 @@ export interface UpdateInfoLike {
 
 function toIsoString(value: string | Date | null | undefined): string | null {
   if (value instanceof Date) {
-    return value.toISOString();
+    return Number.isFinite(value.getTime()) ? value.toISOString() : null;
   }
 
   if (typeof value === 'string' && value.trim() !== '') {

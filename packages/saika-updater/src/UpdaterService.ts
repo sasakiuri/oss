@@ -22,6 +22,13 @@ export interface UpdaterServiceOptions {
 
 const DEFAULT_UNSUPPORTED_MESSAGE = 'Auto-update is available only in packaged releases.';
 
+const NO_RELEASE = {
+  targetVersion: null,
+  releaseName: null,
+  releaseDate: null,
+  releaseNotes: null,
+} as const;
+
 const NO_DOWNLOAD_PROGRESS = {
   downloadPercent: null,
   transferredBytes: null,
@@ -29,14 +36,15 @@ const NO_DOWNLOAD_PROGRESS = {
   bytesPerSecond: null,
 } as const;
 
+function nonNegativeMeasurement(value: number): number | null {
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 function createInitialState(currentVersion: string, isPackaged: boolean): AppUpdateStateDto {
   return {
     status: isPackaged ? 'idle' : 'unsupported',
     currentVersion,
-    targetVersion: null,
-    releaseName: null,
-    releaseDate: null,
-    releaseNotes: null,
+    ...NO_RELEASE,
     ...NO_DOWNLOAD_PROGRESS,
     lastCheckedAt: null,
     errorMessage: isPackaged ? null : DEFAULT_UNSUPPORTED_MESSAGE,
@@ -66,6 +74,7 @@ export class UpdaterService {
   private state: AppUpdateStateDto;
   private autoUpdater: AutoUpdaterLike | null = null;
   private checkPromise: Promise<AppUpdateStateDto> | null = null;
+  private checkGeneration = 0;
   private installPromise: Promise<void> | null = null;
   private captureInstallError: ((error: Error) => void) | null = null;
 
@@ -129,12 +138,13 @@ export class UpdaterService {
   }
 
   private async check(): Promise<AppUpdateStateDto> {
+    const generation = ++this.checkGeneration;
     const updater = await this.getAutoUpdater().catch((error: unknown) => {
       this.handleError(error);
       return null;
     });
     if (!updater) return this.state;
-    this.setUpdatePhase('checking', NO_DOWNLOAD_PROGRESS);
+    this.setUpdatePhase('checking', { ...NO_RELEASE, ...NO_DOWNLOAD_PROGRESS });
     try {
       const result = await updater.checkForUpdates();
       if (result === null) {
@@ -143,11 +153,21 @@ export class UpdaterService {
           errorMessage: 'Auto-update is not available for this installation.',
         });
       } else {
-        // Download failures also emit the error event used to update the application state.
-        void result?.downloadPromise?.catch(() => undefined);
+        // A cancelled download can reject without an error event. A previous
+        // attempt can also settle after an error event has allowed a retry.
+        void result?.downloadPromise?.catch((error: unknown) => {
+          const { status } = this.state;
+          if (
+            generation === this.checkGeneration &&
+            (status === 'available' || status === 'downloading' || status === 'checking')
+          ) {
+            this.handleError(error);
+          }
+        });
       }
     } catch (error) {
-      this.handleError(error);
+      // electron-updater emits the check error before rejecting with it.
+      if (this.state.status !== 'error' || this.state.errorMessage !== toErrorMessage(error)) this.handleError(error);
     }
     return this.state;
   }
@@ -216,10 +236,10 @@ export class UpdaterService {
 
     updater.on('download-progress', (progress) => {
       this.setUpdatePhase('downloading', {
-        downloadPercent: Math.min(100, Math.max(0, progress.percent)),
-        transferredBytes: progress.transferred,
-        totalBytes: progress.total,
-        bytesPerSecond: progress.bytesPerSecond,
+        downloadPercent: Number.isFinite(progress.percent) ? Math.min(100, Math.max(0, progress.percent)) : null,
+        transferredBytes: nonNegativeMeasurement(progress.transferred),
+        totalBytes: nonNegativeMeasurement(progress.total),
+        bytesPerSecond: nonNegativeMeasurement(progress.bytesPerSecond),
       });
     });
 
