@@ -83,15 +83,17 @@ export class RetainPublisher {
   /** A graceful disconnect removes the close listener. Bind this gap to the actual connection, not saved settings. */
   async recordManualDisconnect(): Promise<void> {
     const destination = this.destination;
-    if (this.replay || !destination?.laneId || !this.deps.canPublishCompetition()) return;
-    const since = new Date();
+    // Invalidate late callbacks before looking up the active competition.
+    this.destination = undefined;
+    if (!destination || this.replay?.manual || !this.deps.canPublishCompetition()) return;
+    // Keep an earlier failed replay's start, but do not carry it to another broker without a verified scope.
+    const since = this.replay?.since ?? new Date();
+    this.replay = null;
+    if (!destination.laneId) return;
     try {
       const competition = await this.deps.competitionRepository.findActive();
-      if (!competition || this.destination !== destination || this.deps.laneIdentity.laneId() !== destination.laneId)
-        return;
-      // A late callback on the closing client cannot consume this replay for the next connection.
-      this.destination = undefined;
-      this.replay ??= {
+      if (!competition || this.destination || this.deps.laneIdentity.laneId() !== destination.laneId) return;
+      this.replay = {
         since,
         manual: { ...destination, competitionId: competition.id, sessionId: competition.sessionId },
       };
