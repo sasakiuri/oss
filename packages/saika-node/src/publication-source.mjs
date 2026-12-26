@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { runCli } from './app/cli.mjs';
 import { registerPublicationSource } from './records/results/director-publication-source.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { values } = parseArgs({ options: { database: { type: 'string' }, meet: { type: 'string' } } });
   if (!values.database || !values.meet) throw new Error('Use --database DIRECTOR_DATABASE --meet CHAMPIONSHIP_UUID.');
   console.log(

@@ -4,7 +4,7 @@ import { runCli } from './app/cli.mjs';
 import { readLocalRecord } from './client/office-client.mjs';
 import { operateSimulatorRegistry } from './records/personal/simulator-registry.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const [action, dir, arg] = process.argv.slice(2);
   if (!dir || !['inspect', 'query', 'submit', 'receive'].includes(action))
     throw new Error(

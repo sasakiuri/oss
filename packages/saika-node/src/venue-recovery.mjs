@@ -200,7 +200,7 @@ export function confirmReceivedPrefix(config, peer, receipt) {
   });
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: Object.fromEntries(['config', 'peer', 'archive', 'sha256', 'receipt'].map((k) => [k, { type: 'string' }])),

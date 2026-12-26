@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 /**
  * Runs a command-line tool's `main` when its module is the process entry point (`node src/TOOL.mjs ...`), and
  * does nothing when the module is imported as a library. A failure prints its message to stderr and sets exit
  * code 1. `main` may set another exit code itself, such as 2 for a result that needs review.
- * @param {string} moduleUrl The tool's `import.meta.url`.
+ * @param {boolean} isMain The tool's `import.meta.main`.
  * @param {() => unknown} main
  */
-export async function runCli(moduleUrl, main) {
-  if (!process.argv[1] || resolve(process.argv[1]) !== fileURLToPath(moduleUrl)) return;
+export async function runCli(isMain, main) {
+  if (!isMain) return;
   try {
     await main();
   } catch (error) {

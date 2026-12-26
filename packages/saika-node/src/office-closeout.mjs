@@ -10,7 +10,7 @@ import { readLocalRecord } from './client/office-client.mjs';
 import { inspectMeetDispositions, inspectOfficeCloseout } from './records/archive/archive-office-closeout.mjs';
 import { signOfficeCloseout, verifyOfficeCloseout } from './records/office/office-closeout-statement.mjs';
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {

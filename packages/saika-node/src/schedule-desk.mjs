@@ -121,7 +121,7 @@ export async function scheduleDesk(action, options) {
   // The command line names one of the actions; called with another, the desk files the proposal.
   return (Object.hasOwn(actions, action) ? actions[action] : actions.file).run({ client, caps }, options);
 }
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const { action, values } = readAction(
     Object.fromEntries(Object.entries(actions).map(([name, { options }]) => [name, options])),
     'Use attach with --enrollment, --command and --file, file with --enrollment and --command, show with --enrollment and --proposal, collection with --enrollment and --run, or hall-return with --enrollment, --decision and --effect.',

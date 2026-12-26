@@ -289,7 +289,7 @@ export async function receiptEvidence(action, options) {
   return actions[action].run(options);
 }
 
-runCli(import.meta.url, async () => {
+runCli(import.meta.main, async () => {
   const names = Object.values(actions).flatMap(({ options }) => options);
   const {
     positionals: [action],
