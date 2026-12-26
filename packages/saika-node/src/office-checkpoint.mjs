@@ -3,23 +3,23 @@
 import { DatabaseSync } from 'node:sqlite';
 import { parentPort, workerData } from 'node:worker_threads';
 
-const state = new Int32Array(workerData.state);
+const state = new BigInt64Array(workerData.state);
 const closed = () => {
-  Atomics.store(state, 2, 1);
+  Atomics.store(state, 2, 1n);
   Atomics.notify(state, 2);
 };
 process.once('exit', closed);
 const db = new DatabaseSync(workerData.database);
 db.exec('PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA busy_timeout=0');
 const checkpoint = db.prepare('PRAGMA wal_checkpoint(PASSIVE)');
-let lastCount = -1;
+let lastCount = -1n;
 function checkpointWhenQuiet() {
   const count = Atomics.load(state, 1);
   const lastBusy = Atomics.load(state, 0);
   // Load lastBusy before reading the clock and keep the difference signed so a concurrent
   // burst timestamp ahead of this read cannot wrap unsigned past the 2000 ms quiet guard.
-  const quietMs = (Math.trunc(performance.now()) - lastBusy) | 0;
-  if (count === lastCount || quietMs < 2000) return;
+  const quietMs = BigInt(Math.trunc(performance.now())) - lastBusy;
+  if (count === lastCount || quietMs < 2000n) return;
   checkpoint.get();
   lastCount = count;
 }
