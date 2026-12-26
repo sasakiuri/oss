@@ -125,7 +125,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
     "fast-check": "4.9.0",
-    "jsdom": "25.0.1",
+    "jsdom": "28.1.0",
     "lighthouse": "^13.4.1",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.7.2",
@@ -144,7 +144,7 @@
     "tsx": "^4.21.0",
     "typescript": "5.9.3",
     "vfile": "^6.0.3",
-    "vite": "6.4.5",
+    "vite": "6.4.6",
     "vitest": "4.1.12"
   },
   "description": "Nilay Knowledge website for shooting and hunting information",

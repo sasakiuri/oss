@@ -835,8 +835,8 @@ THE SOFTWARE.
 
 The following npm packages may be included in this product:
 
- - builder-util-runtime@9.7.0
- - electron-updater@6.8.9
+ - builder-util-runtime@9.7.1
+ - electron-updater@6.8.12
 
 These packages each contain the following license:
 
@@ -2387,7 +2387,7 @@ software or this license, under any kind of legal claim.***
 The following npm packages may be included in this product:
 
  - semver@7.7.4
- - semver@7.8.5
+ - semver@7.8.6
 
 These packages each contain the following license:
 
@@ -2885,7 +2885,7 @@ THE SOFTWARE.
 
 The following npm package may be included in this product:
 
- - ws@8.21.3
+ - ws@8.23.4
 
 This package contains the following license:
 
