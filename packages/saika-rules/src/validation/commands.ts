@@ -28,7 +28,7 @@ export function validateCommands(pack: RulePack): void {
       'commands.preparationWarningsAtRemainingSeconds',
     );
     validateWarnings(commands.matchWarningsAtRemainingSeconds, undefined, 'commands.matchWarningsAtRemainingSeconds');
-    if (commands.finalScript) validateFinalCommandScript(pack, commands.finalScript);
+    if (commands.finalScript !== undefined) validateFinalCommandScript(pack, commands.finalScript);
   }
 }
 

@@ -192,6 +192,7 @@ export function validateTimedTargetCapability(pack: RulePack): void {
       }
     }
   } else {
+    if (pack.round !== 'FINAL') throw new Error('Final timed-target recovery requires a Final Rule Pack');
     validatePositiveInteger(recovery.remedyReadySeconds, 'timedTarget.recovery.remedyReadySeconds');
     if (recovery.nonAllowableMalfunctionPenaltyHits !== undefined) {
       validatePositiveInteger(

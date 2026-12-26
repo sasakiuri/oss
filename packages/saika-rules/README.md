@@ -30,6 +30,11 @@ policies. See
 [shared competition rules](../../ARCHITECTURE.md#shared-competition-rules) for
 validation and fingerprint compatibility.
 
+`RulePackRegistry.register` validates and freezes the supplied definition in place.
+Stage IDs must be unique. Effective dates and the date passed to `findForEvent`
+use `YYYY-MM-DD` with inclusive boundaries. Omit `effectiveUntil` for an open-ended
+definition. An invalid lookup date returns `null`.
+
 The ISSF 10m Air Rifle and Air Pistol Qualification and Final definitions use
 Edition 2025, Second Print 07/2026, effective 1 July 2026. Qualification includes
 the ten-minute score-protest window; Final uses its own score-protest rules.

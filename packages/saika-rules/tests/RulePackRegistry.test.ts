@@ -12,6 +12,14 @@ function pack(id: string, effectiveFrom: string, effectiveUntil?: string): RuleP
 }
 
 describe('Rule Pack selection', () => {
+  it('rejects a null Final script before registering an imported definition', () => {
+    const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
+    Object.assign(incoming.capabilities.commands!, { finalScript: null });
+    const registry = new RulePackRegistry();
+    expect(() => registry.register(incoming)).toThrow('Unsupported Final script');
+    expect(registry.getAll()).toEqual([]);
+  });
+
   it('lists unsupported steps even on an unused branch and leaves the registry untouched', () => {
     const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
     const branch = incoming.capabilities.commands!.finalScript!.shootOff;
@@ -64,6 +72,28 @@ describe('Rule Pack selection', () => {
     expect(new RulePackRegistry([first, second]).findForEvent('AR60', '2026-07-01')).toBe(first);
     expect(new RulePackRegistry([second, first]).findForEvent('AR60', '2026-07-01')).toBe(second);
   });
+
+  it('validates a definition before registration and protects the registered dates from changes', () => {
+    const registry = new RulePackRegistry();
+    const invalid = pack('event', '2026-07-01', '');
+    expect(() => registry.register(invalid)).toThrow('authority.effectiveUntil');
+    expect(registry.getAll()).toEqual([]);
+    expect(Object.isFrozen(invalid.authority)).toBe(false);
+
+    const valid = pack('event', '2026-07-01');
+    registry.register(valid);
+    expect(Reflect.set(valid.authority, 'effectiveFrom', '2027-01-01')).toBe(false);
+    expect(registry.findForEvent('AR60', '2026-07-01')).toBe(valid);
+  });
+
+  it.each(['2026-02-29', '2026-04-31', '2026-1-01', '2026-10-01T00:00:00Z', 'unknown'])(
+    'does not select rules for an invalid calendar date %s',
+    (date) => {
+      const registry = new RulePackRegistry([pack('event', '2026-01-01')]);
+      expect(registry.findForEvent('AR60', date)).toBeNull();
+      expect(registry.findForEvent('AR60', '2028-02-29')?.id).toBe('event');
+    },
+  );
 
   it('includes both effective boundaries and excludes dates outside them', () => {
     const bounded = pack('bounded', '2026-07-01', '2026-12-31');

@@ -183,6 +183,39 @@ describe('Rule Pack compatibility', () => {
 
   const invalidPacks: ReadonlyArray<readonly [string, RulePack, string]> = [
     [
+      'empty expiry date',
+      { ...ISSF_2026_AR60, authority: { ...ISSF_2026_AR60.authority, effectiveUntil: '' } },
+      'authority.effectiveUntil must use YYYY-MM-DD',
+    ],
+    [
+      'ambiguous stage references',
+      {
+        ...ISSF_2026_AR60,
+        capabilities: {
+          ...ISSF_2026_AR60.capabilities,
+          courseOfFire: {
+            ...ISSF_2026_AR60.capabilities.courseOfFire,
+            stages: ISSF_2026_AR60.capabilities.courseOfFire.stages.map((stage) => ({ ...stage, id: 'MATCH' })),
+          },
+        },
+      },
+      'courseOfFire.stages must have unique IDs',
+    ],
+    [
+      'Final recovery policy attached to Qualification',
+      {
+        ...ISSF_2026_P25,
+        capabilities: {
+          ...ISSF_2026_P25.capabilities,
+          timedTarget: {
+            ...ISSF_2026_P25.capabilities.timedTarget!,
+            recovery: ISSF_2026_P25_FINAL.capabilities.timedTarget!.recovery,
+          },
+        },
+      },
+      'Final timed-target recovery requires a Final Rule Pack',
+    ],
+    [
       'course totals before command validation',
       {
         ...ISSF_2026_AR60,
