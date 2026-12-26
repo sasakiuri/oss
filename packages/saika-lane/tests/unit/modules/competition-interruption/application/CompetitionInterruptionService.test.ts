@@ -243,6 +243,30 @@ describe('CompetitionInterruptionService', () => {
     },
   );
 
+  it('clears the interruption when the authorized stage timer expires during resume', async () => {
+    const match = CompetitionState.create(COMPETITION_ID, 'session-1', BR60S.config)
+      .startStage()
+      .endStage()
+      .advanceToNextStage()
+      .startNextSeries();
+    vi.mocked(competitionRepository.findById).mockResolvedValue(match);
+    await service.pause({ competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID, pausedAt: new Date() });
+    vi.mocked(timerService.resumeAt).mockImplementationOnce(async () => {
+      vi.mocked(competitionRepository.findById).mockResolvedValue(match.expireTimer());
+    });
+
+    await expect(
+      service.resume({
+        competitionId: COMPETITION_ID,
+        interruptionId: INTERRUPTION_ID,
+        timerStartAt: new Date(),
+        authorizedRemainingSeconds: 240,
+        unlimitedSightingShots: false,
+      }),
+    ).rejects.toThrow('The authorized Lane timer expired before the resume operation completed');
+    expect(service.get(COMPETITION_ID)).toBeNull();
+  });
+
   it('persists RUNNING_MATCH before switching mode so a concurrent refresh reads the resumed mode', async () => {
     const competition = CompetitionState.create(COMPETITION_ID, 'session-1', BR60S.config)
       .startStage()
