@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { AppUpdater } from '@/main/updater/AppUpdater';
@@ -82,7 +82,8 @@ export function bindMainWindow(mainWindow: BrowserWindow, ipcRouter: IpcRouter):
       })
       .then(({ response }) => {
         if (response === 0) {
-          mainWindow.destroy();
+          skipCloseConfirmation = true;
+          app.quit();
         }
       });
   });
