@@ -53,5 +53,5 @@
     }
   },
   "globalDependencies": [".env", ".env.local", "package.json"],
-  "globalPassThroughEnv": ["CI", "NODE_ENV"]
+  "globalPassThroughEnv": ["CI", "NODE_ENV", "NEXT_TELEMETRY_DISABLED"]
 }
