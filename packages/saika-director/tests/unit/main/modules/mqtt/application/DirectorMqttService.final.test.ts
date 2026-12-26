@@ -172,72 +172,77 @@ describe('DirectorMqttService Final commands', () => {
     await service.disconnect();
   });
 
-  it.each([249_999, 250_000])(
-    'checks the pending series deadline after waiting %i ms in the cue queue',
-    async (delay) => {
-      vi.useFakeTimers();
-      const service = createService(transport);
-      const position = { stageIndex: 1, seriesIndex: 1 };
-      await startMatchCompetition(service, transport, 'Final', {
-        pendingTimer: {
-          action: 'timer-started',
-          timerScope: 'SERIES',
-          timerStartAt: new Date().toISOString(),
-          timerDurationSeconds: 250,
-          ...position,
-        },
-      });
-      const port = createFinalScriptStepPort(
-        { competitionId: COMPETITION_ID, runId: RUN_ID, iteration: 0 },
-        {
-          mqttService: service,
-          preconditions: new CompetitionDefinitionPreconditions({ get: vi.fn() }, (id) => service.getCompetition(id)),
-          finalResultDeclarationService: { getStatus: vi.fn(), declare: vi.fn() },
-        },
-      );
-      const topic = `saika/competition/${COMPETITION_ID}/cue`;
-      let release!: () => void;
-      const waiting = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      transport.publishBarrierForTopic = (name) => (name === topic ? waiting : null);
-      const clearing = service.clearCompetitionCue({ competitionId: COMPETITION_ID });
-      const cue = {
-        schemaVersion: 1,
-        competitionId: COMPETITION_ID,
-        runId: RUN_ID,
-        cueId: RECOVERY_DECISION_ID,
-        confirmationEntryId: INTERRUPTION_ID,
-        branch: 'MAIN',
-        iteration: 0,
-        stepId: 'start',
-        actor: 'CRO',
-        kind: 'COMMAND',
-        text: 'START',
-        ruleReference: 'ISSF 6.17.2',
-        effect: { type: 'OPEN_FIRING', purpose: 'MATCH' },
-        publishedAt: new Date().toISOString(),
-      } as const;
-      const retry = port.publishCue(cue, {
-        ...cue.effect,
-        participantSelection: 'ALL_ACTIVE',
-        target: { stageId: 'stage-1', ...position },
-        durationSeconds: 250,
-      });
-      await vi.advanceTimersByTimeAsync(delay);
-      release();
-      await clearing;
-      const [result] = await Promise.allSettled([retry]);
-      expect(result).toEqual(
-        delay === 250_000
-          ? { status: 'rejected', reason: new Error('The pending series timer has expired') }
-          : { status: 'fulfilled', value: undefined },
-      );
-      const retained = transport.publications.filter((entry) => entry.topic === topic && entry.payload);
-      expect(retained.map(({ payload }) => JSON.parse(payload))).toEqual(delay === 250_000 ? [] : [cue]);
-      await service.disconnect();
-    },
-  );
+  it.each([
+    [0, 249_999],
+    [0, 250_000],
+    [1, 249_999],
+    [1, 250_000],
+  ])('checks the deadline of series %i after waiting %i ms in the cue queue', async (seriesIndex, delay) => {
+    vi.useFakeTimers();
+    const service = createService(transport);
+    const position = { stageIndex: 1, seriesIndex };
+    const first = seriesIndex === 0;
+    await startMatchCompetition(service, transport, 'Final', {
+      phase: first ? 'SIGHTING_COMPLETE' : 'MATCH',
+      pendingTimer: {
+        action: first ? 'start-match' : 'timer-started',
+        timerScope: first ? 'STAGE' : 'SERIES',
+        timerStartAt: new Date().toISOString(),
+        timerDurationSeconds: 250,
+        stageIndex: position.stageIndex,
+        seriesIndex: first ? null : seriesIndex,
+      },
+    });
+    const port = createFinalScriptStepPort(
+      { competitionId: COMPETITION_ID, runId: RUN_ID, iteration: 0 },
+      {
+        mqttService: service,
+        preconditions: new CompetitionDefinitionPreconditions({ get: vi.fn() }, (id) => service.getCompetition(id)),
+        finalResultDeclarationService: { getStatus: vi.fn(), declare: vi.fn() },
+      },
+    );
+    const topic = `saika/competition/${COMPETITION_ID}/cue`;
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    transport.publishBarrierForTopic = (name) => (name === topic ? waiting : null);
+    const clearing = service.clearCompetitionCue({ competitionId: COMPETITION_ID });
+    const cue = {
+      schemaVersion: 1,
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      cueId: RECOVERY_DECISION_ID,
+      confirmationEntryId: INTERRUPTION_ID,
+      branch: 'MAIN',
+      iteration: 0,
+      stepId: 'start',
+      actor: 'CRO',
+      kind: 'COMMAND',
+      text: 'START',
+      ruleReference: 'ISSF 6.17.2',
+      effect: { type: 'OPEN_FIRING', purpose: 'MATCH' },
+      publishedAt: new Date().toISOString(),
+    } as const;
+    const retry = port.publishCue(cue, {
+      ...cue.effect,
+      participantSelection: 'ALL_ACTIVE',
+      target: { stageId: 'stage-1', ...position },
+      durationSeconds: 250,
+    });
+    await vi.advanceTimersByTimeAsync(delay);
+    release();
+    await clearing;
+    const [result] = await Promise.allSettled([retry]);
+    expect(result).toEqual(
+      delay === 250_000
+        ? { status: 'rejected', reason: new Error('The pending series timer has expired') }
+        : { status: 'fulfilled', value: undefined },
+    );
+    const retained = transport.publications.filter((entry) => entry.topic === topic && entry.payload);
+    expect(retained.map(({ payload }) => JSON.parse(payload))).toEqual(delay === 250_000 ? [] : [cue]);
+    await service.disconnect();
+  });
 
   it('schedules a fresh start after a STOP that prevented the first series dispatch', async () => {
     vi.useFakeTimers();
