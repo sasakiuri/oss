@@ -155,6 +155,9 @@
     "storybook": "10.6.3",
     "htmlparser2@<11": {
       "domutils": "^4.1.0"
+    },
+    "jsdom@25.0.1": {
+      "parse5": "^8.1.1"
     }
   }
 }
