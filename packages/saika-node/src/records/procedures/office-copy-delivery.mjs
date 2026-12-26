@@ -7,6 +7,7 @@ import { ApiError } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 /** `excluded` names the papers that may not accompany the copy delivery change on its effect. */
 export function checkOfficeCopyDelivery(proposal, policy, manifest, now, excluded, db, workspace, current) {
@@ -30,7 +31,10 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, exclude
       changeDigest !== digest({ scope: proposal.scope, ...details }) ||
       ![change.fromDesk, change.toDesk, change.impact, change.recheckCondition].every((text) => text.trim()) ||
       change.fromDesk.trim() === change.toDesk.trim() ||
-      !(Date.parse(change.validFrom) < Date.parse(change.validUntil) && now < Date.parse(change.validUntil))
+      !Number.isFinite(Date.parse(change.validFrom)) ||
+      !Number.isFinite(Date.parse(change.validUntil)) ||
+      utcInstantKey(change.validFrom) >= utcInstantKey(change.validUntil) ||
+      utcInstantKey(new Date(now).toISOString()) >= utcInstantKey(change.validUntil)
     )
       throw new ApiError(409, 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
     const condition = change.correction;
@@ -38,7 +42,7 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, exclude
       condition &&
       (condition.workOrderCaseId === proposal.caseId ||
         now > Date.parse(condition.dueAt) ||
-        Date.parse(condition.dueAt) > Date.parse(change.validUntil) ||
+        utcInstantKey(condition.dueAt) > utcInstantKey(change.validUntil) ||
         !effect.payload.evidenceRefs.some((r) => r.kind === 'DOCUMENT' && r.digest === condition.findingDigest) ||
         !citedAtFreeze(db, workspace, current, proposal, condition.findingDigest))
     )
@@ -47,11 +51,12 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, exclude
 }
 
 export function officeCopyDeliveryState(change, status, now, inspectedAt) {
-  if (now >= Date.parse(change.validUntil)) return 'EXPIRED';
+  const current = utcInstantKey(new Date(now).toISOString());
+  if (current >= utcInstantKey(change.validUntil)) return 'EXPIRED';
   if (!isCurrentDecision(status, status.decisionId) || !isUnstayed(status)) return 'REVIEW_REQUIRED';
   if (change.correction && !(inspectedAt <= now))
     return now > Date.parse(change.correction.dueAt) ? 'CORRECTION_OVERDUE' : 'CORRECTION_REQUIRED';
-  if (now < Date.parse(change.validFrom)) return 'SCHEDULED';
+  if (current < utcInstantKey(change.validFrom)) return 'SCHEDULED';
   return isServed(status) ? 'WITHIN_APPROVED_PERIOD' : 'AWAITING_NOTICE';
 }
 
@@ -81,18 +86,18 @@ export function verifyOfficeCopyInspection(db, blobs, workspace, actor, decision
     throw new ApiError(409, 'OFFICE_COPY_INSPECTION_NOT_AUTHORIZED');
   const row = filedReceipt(db, workspace, condition.workOrderCaseId);
   const order = row && JSON.parse(row.record);
-  const observed = Date.parse(inspection.verifiedAt);
-  const recorded = Date.parse(now);
+  const observed = utcInstantKey(inspection.verifiedAt);
+  const recorded = utcInstantKey(now);
   const sourceDigests = [condition.findingDigest, digest(decision), inspection.completionDigest];
   const cites = (refs, digest) => refs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === digest);
   if (
     !order ||
     order.enteredByPersonId !== condition.responsiblePersonId ||
     !isDeepStrictEqual(order.scope, decision.proposal.scope) ||
-    Date.parse(order.enteredAt) < Date.parse(decision.issuedAt.recordedAt) ||
-    Date.parse(order.enteredAt) > observed ||
+    utcInstantKey(order.enteredAt) < utcInstantKey(decision.issuedAt.recordedAt) ||
+    utcInstantKey(order.enteredAt) > observed ||
     observed > recorded ||
-    recorded > Date.parse(condition.dueAt) ||
+    recorded > utcInstantKey(condition.dueAt) ||
     new Set([...sourceDigests, inspection.verificationDigest]).size !== 4 ||
     !sourceDigests.every((hash) => cites(order.evidenceRefs, hash)) ||
     !cites(receipt.evidenceRefs, inspection.completionDigest) ||
