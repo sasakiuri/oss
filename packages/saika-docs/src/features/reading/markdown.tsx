@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { Root } from 'hast';
 import { toString } from 'hast-util-to-string';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -13,6 +14,7 @@ import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import remarkGithubBlockquoteAlert from 'remark-github-blockquote-alert';
 import remarkMath from 'remark-math';
+import { CONTINUE, SKIP, visit } from 'unist-util-visit';
 
 import { diagramFormats, remarkCodeMeta } from '@/entities/document/code-meta';
 import type { DocumentRecord } from '@/entities/document/model';
@@ -24,6 +26,29 @@ import { DotChart } from './dot-chart';
 import { MermaidChart } from './mermaid-chart';
 
 const diagramLanguages = [...diagramFormats.keys()];
+
+// Keep the serialized line breaks before Markdown tables. The HTML parser now keeps them inside
+// the table, where React drops them. Raw HTML is still unparsed here and cell content stays intact.
+function rehypeTableSpacing() {
+  return (tree: Root) => {
+    visit(tree, 'element', (table, index, parent) => {
+      if (table.tagName !== 'table' || !parent || index === undefined) return;
+      let spacing = '';
+      visit(table, 'element', (part) => {
+        if (!['table', 'thead', 'tbody', 'tr'].includes(part.tagName)) return SKIP;
+        part.children = part.children.filter((child) => {
+          if (child.type !== 'text' || child.position || child.value !== '\n') return true;
+          spacing += child.value;
+          return false;
+        });
+        return CONTINUE;
+      });
+      if (!spacing) return;
+      parent.children.splice(index, 0, { type: 'text', value: spacing });
+      return index + 2;
+    });
+  };
+}
 
 export function DocumentMarkdown({ document }: { document: DocumentRecord }) {
   const env = readServerEnv();
@@ -39,6 +64,7 @@ export function DocumentMarkdown({ document }: { document: DocumentRecord }) {
           [remarkDocumentLinks, { sourcePath: document.sourcePath, sourceRef: env.DOCS_SOURCE_REF }],
         ]}
         rehypePlugins={[
+          rehypeTableSpacing,
           rehypeRaw,
           [
             rehypeSanitize,

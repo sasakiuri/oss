@@ -164,6 +164,18 @@ describe('Document HTML golden files', () => {
     expect(unresolvedFragments(rendered(sourcePath, source))).toEqual([]);
   });
 
+  it('keeps generated line breaks before a Markdown table without moving cell content or raw HTML', () => {
+    const container = rendered(
+      'common/TARGET_SPEC.md',
+      ['before', '', '| unit |', '| --- |', '| **mm** |', '', '<table><tr><td>raw</td></tr></table>'].join('\n'),
+    );
+    const [markdown, html] = container.querySelectorAll('.table-scroll');
+    expect(markdown?.previousSibling?.textContent).toBe('\n'.repeat(12));
+    expect(markdown?.querySelector('td strong')?.textContent).toBe('mm');
+    expect(html?.previousSibling?.textContent).toBe('\n');
+    expect(html?.querySelector('td')?.textContent).toBe('raw');
+  });
+
   it('links footnote references and back-references to their targets', () => {
     const [, sourcePath, source] = documents.find(([name]) => name === 'links')!;
     const container = rendered(sourcePath, source);
