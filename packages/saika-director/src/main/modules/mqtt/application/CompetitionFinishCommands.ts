@@ -67,16 +67,18 @@ export class CompetitionFinishCommands {
     const { deadlines, snapshots } = this.context;
     this.context.callbacks.assertCompetitionFinishAllowed?.(competitionId);
     let state = this.competitions.requireCompetition(competitionId);
+    // A retained membership may repeat a Lane. Match the unique targets used for ACKs and cleanup.
+    const finishLaneIds = [...new Set(state.laneIds)];
     deadlines.clear(competitionId);
     const finalSnapshotBaseline =
       state.phase !== 'MATCH_COMPLETE' && beforeCleanup
-        ? snapshots.captureCompetitionLaneSnapshotRevisions(competitionId, state.laneIds)
+        ? snapshots.captureCompetitionLaneSnapshotRevisions(competitionId, finishLaneIds)
         : null;
     let result: CommandExecutionResult;
     try {
       result =
         state.phase === 'MATCH_COMPLETE'
-          ? this.completedFinishResult(state.laneIds)
+          ? this.completedFinishResult(finishLaneIds)
           : await this.context.timers.publishBroadcast(competitionId, 'finish-competition', {});
     } catch (error) {
       deadlines.restore(state);
@@ -87,7 +89,7 @@ export class CompetitionFinishCommands {
       if (beforeCleanup && !state.cleanupPreparedAt) {
         const { errors: snapshotErrors, lanes } = await snapshots.waitForFreshFinalLaneSnapshots(
           competitionId,
-          state.laneIds,
+          finishLaneIds,
           finalSnapshotBaseline ?? new Map(),
           finalSnapshotBaseline ? result.commandId : undefined,
         );
