@@ -346,6 +346,7 @@ export class LaneTimerService implements ICompetitionTimer {
 
     const expired = updated.expireTimer();
     await this.competitionRepository.save(expired);
+    if (!path.proceed()) return;
     if (path.sampleGeneration !== undefined) this.sampleExpiry(competitionId, path.sampleGeneration);
 
     this.eventBus.emit({
