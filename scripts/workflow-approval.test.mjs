@@ -16,6 +16,8 @@ import { test } from "node:test";
 
 import yaml from "js-yaml";
 
+import { startIntegration } from "./start-integration.mjs";
+
 const directory = new URL("../.github/workflows/", import.meta.url);
 const workflows = readdirSync(directory)
   .filter((file) => /\.ya?ml$/.test(file))
@@ -46,6 +48,8 @@ const inheritedCondition =
 const deploymentCondition =
   "github.event_name == 'workflow_dispatch' || (github.event.client_payload.project.id == 'prj_yiyI5AfNEtF7WiQdwjTDnQil9zY3' &&\n github.event.client_payload.environment == 'production')";
 const conditions = {
+  "integration.yml/approval": "github.ref == 'refs/heads/1.x'",
+  "issue-check.yml/approval": String.raw`github.event.issue.user.type != 'Bot' && github.event.issue.body != '' && !(startsWith(github.event.issue.body, '### ') && contains(github.event.issue.body, fromJSON('"\n### "')))`,
   "knowledge-deployment.yml/approval": deploymentCondition,
   "ci.yml/report":
     "${{ !cancelled() && needs.approval.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}",
@@ -392,6 +396,7 @@ test("repository settings and rules keep task and promotion merges distinct", ()
       ([, name, body]) => [name, JSON.parse(body)],
     ),
   );
+  assert.equal(settings.repository.delete_branch_on_merge, true);
   assert.equal(settings.repository.allow_merge_commit, false);
   assert.equal(settings.repository.squash_merge_commit_title, "PR_TITLE");
   for (const [name, ref, method] of [
@@ -696,4 +701,107 @@ test("Scorecard keeps publication permissions and steps isolated from approval",
       .with.publish_results,
     true,
   );
+});
+
+test("integration creation only runs on the approved 1.x workflow", () => {
+  const workflow = workflows.find(({ file }) => file === "integration.yml");
+  assert.deepEqual(workflowEvents(workflow), ["workflow_dispatch"]);
+  assert.deepEqual(workflow.permissions, {});
+  const { create } = workflow.jobs;
+  assert.deepEqual(create.permissions, { contents: "write" });
+  assert.equal(create.if, conditions["integration.yml/approval"]);
+  assert.equal(create.steps[0].with["persist-credentials"], false);
+  assert.equal(create.steps.at(-1).env.BATCH, "${{ inputs.batch }}");
+  assert.equal(
+    create.steps.at(-1).run,
+    'node scripts/start-integration.mjs "$BATCH"',
+  );
+});
+
+test("integration creation reads the latest tip and never replaces an existing ref", () => {
+  const sha = "f".repeat(40);
+  const object = { type: "commit", sha };
+  const ref = "refs/heads/integration/saika/next-1";
+  const calls = [];
+  const request = (...args) => {
+    calls.push(args);
+    if (args.length === 1) return { object };
+    if (calls.length > 2) throw new Error("already exists");
+    return { ref, object };
+  };
+  for (const invalid of [
+    undefined,
+    "",
+    "1.x",
+    "a/",
+    "/next",
+    "x/y/z",
+    "x/..",
+    "A/b",
+    "a/b\n",
+    "a/b;echo",
+  ]) {
+    assert.throws(() => startIntegration(invalid, request), /area\/batch/);
+  }
+  assert.deepEqual(calls, []);
+  assert.throws(
+    () => startIntegration("a/b", () => ({ object: { type: "tag", sha } })),
+    /commit/,
+  );
+  startIntegration("saika/next-1", request);
+  assert.throws(
+    () => startIntegration("saika/next-1", request),
+    /already exists/,
+  );
+  const expected = [
+    ["repos/sasakiuri/oss/git/ref/heads/1.x"],
+    [
+      "--method",
+      "POST",
+      "repos/sasakiuri/oss/git/refs",
+      "-f",
+      `ref=${ref}`,
+      "-f",
+      `sha=${sha}`,
+    ],
+  ];
+  assert.deepEqual(calls, [...expected, ...expected]);
+});
+
+test("only superseded automatic reviews share an approval queue", () => {
+  for (const [file, group] of [
+    [
+      "scorecard.yml",
+      "scorecard-approval-${{ github.event_name == 'push' && github.ref || github.run_id }}",
+    ],
+    [
+      "knowledge-deployment.yml",
+      "knowledge-approval-${{ github.event_name == 'repository_dispatch' && 'production' || github.run_id }}",
+    ],
+  ]) {
+    const workflow = workflows.find((item) => item.file === file);
+    assert.equal(workflow.concurrency, undefined);
+    assert.deepEqual(workflow.jobs.approval.concurrency, {
+      group,
+      "cancel-in-progress": true,
+    });
+  }
+});
+
+test("Vercel excludes nested task branches and preserves site environments", () => {
+  for (const site of ["nilay-about", "nilay-knowledge", "saika-docs"]) {
+    const config = JSON.parse(
+      readFileSync(
+        new URL(`../../packages/${site}/vercel.json`, directory),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(config.git.deploymentEnabled, {
+      "1.x": true,
+      canary: true,
+      staging: true,
+      ...(site === "saika-docs" ? {} : { "integration/**": true }),
+      "**": false,
+    });
+  }
 });

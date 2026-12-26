@@ -1,4 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd ../.. && npx --yes --package=npm@11.21.2 -- npm ci --ignore-scripts"
+  "installCommand": "cd ../.. && npx --yes --package=npm@11.21.2 -- npm ci --ignore-scripts",
+  "git": {
+    "deploymentEnabled": {
+      "1.x": true,
+      "canary": true,
+      "staging": true,
+      "integration/**": true,
+      "**": false
+    }
+  }
 }

@@ -202,9 +202,8 @@ export function e2eMatrix(packages, runners) {
         ? []
         : runners.flatMap((os) => {
             if (!runsOn(pkg, os)) return [];
-            const shards = [knowledgeName, aboutName].includes(pkg.name)
-              ? 2
-              : 1;
+            const shards =
+              pkg.name === aboutName ? 4 : pkg.name === knowledgeName ? 2 : 1;
             return Array.from({ length: shards }, (_, index) => ({
               package: pkg.name,
               directory: pkg.directory,

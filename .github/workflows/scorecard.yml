@@ -11,6 +11,9 @@ permissions:
 jobs:
   # Keep approval outside the publishing job: only that job may write an ID token.
   approval:
+    concurrency:
+      group: scorecard-approval-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions: {}
     environment: ci-approval
