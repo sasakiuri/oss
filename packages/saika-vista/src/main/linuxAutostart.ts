@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export function linuxAutostartEntry(executable: string): string {
   if (/[\n\r]/.test(executable)) throw new Error('The application path is not supported for login startup');
   // Encode both Exec quoting and Desktop Entry string escaping in one pass.

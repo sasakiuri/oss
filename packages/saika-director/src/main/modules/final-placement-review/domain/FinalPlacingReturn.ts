@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { EventResultLink, FinalResultsSnapshot } from '@/main/modules/results';
 import type { FiledPlacingReturn, FinalPlacingReturnPaper } from '@/shared/ipc/contracts/finalPlacementReview.contract';
 

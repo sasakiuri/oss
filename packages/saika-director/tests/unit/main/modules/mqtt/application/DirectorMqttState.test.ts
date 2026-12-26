@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorMqttState } from '@/main/modules/mqtt/application/DirectorMqttState';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';

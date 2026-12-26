@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
 import { MAX_TIMING_MEASUREMENT_BYTES } from '@/shared/ipc/contracts/timingMeasurements.schema';
 

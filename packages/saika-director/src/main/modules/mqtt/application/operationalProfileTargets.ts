@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { DirectorOperationalSettingId, OperationalSettingTarget } from '@/main/modules/operational-profiles';
 import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 

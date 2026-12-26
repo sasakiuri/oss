@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // A stand-in records office for the command-line desks, for states a real Node cannot reach quickly.
 //

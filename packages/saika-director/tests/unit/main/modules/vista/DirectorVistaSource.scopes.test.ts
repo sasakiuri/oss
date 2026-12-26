@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from 'node:crypto';
 import { VistaSourceHistory } from '@/main/modules/vista/application/VistaSourceHistory';
 import { describe, expect, it, vi } from 'vitest';

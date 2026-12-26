@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { IScoreDiscrepancyLogger } from '@/main/modules/session/domain/IScoreDiscrepancyLogger';
 import { Score } from '@/main/modules/session/domain/Score';

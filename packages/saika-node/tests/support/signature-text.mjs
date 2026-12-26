@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Other texts of a 64-byte Ed25519 signature that Buffer.from decodes to the same bytes. Signed statements that
 // read their signature exactly refuse them; those that read it leniently accept them.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createHash, randomUUID } from 'node:crypto';
 import { on } from 'node:events';

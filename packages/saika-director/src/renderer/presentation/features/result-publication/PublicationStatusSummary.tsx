@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { TriangleAlert } from 'lucide-react';
 
 import type { ResultPublicationStatusDto } from '@/shared/ipc/contracts/resultPublication.contract';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from '@playwright/test';
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';

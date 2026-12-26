@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { RetireFinalistTransportToken } from '@/main/modules/final-control';
 import { ExecuteFinalScriptStepToken, FinalCompetitionTypeToken } from '@/main/modules/final-operations';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';

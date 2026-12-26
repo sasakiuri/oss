@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // How signed statements without a test of their own read their signature text. The spectator clock, archived
 // collection seals and venue recovery receipts accept only the canonical text of a signature; score replay papers

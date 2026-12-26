@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { writeFile } from 'node:fs/promises';
 
 import { inventory, sourceIdentity, sourceEpoch, sha256, verifyArtifact } from './lib/artifact.mjs';

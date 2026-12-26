@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import { findEstComplaintProcedure, missingShotComplaintGuidance } from '@sasakiuri/saika-rules';
 import { CheckCircle2, MonitorX } from 'lucide-react';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IpcErrorDto } from '@sasakiuri/saika-ipc';
 
 import { laneBridgeContracts, type LaneBridge } from '@/shared/ipc/laneBridgeContracts';

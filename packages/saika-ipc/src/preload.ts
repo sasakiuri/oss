@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Preload bridges. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
 import { z } from 'zod';
 

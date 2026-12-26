@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** One entry type of a procedure: the statuses it may follow and the status it leaves the case in. */
 export interface LifecycleTransition<Status extends string> {

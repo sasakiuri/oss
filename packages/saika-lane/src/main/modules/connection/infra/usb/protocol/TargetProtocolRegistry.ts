@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { USBConnectionConfig } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { TargetProtocolId } from '@/shared/target/targetDevices';

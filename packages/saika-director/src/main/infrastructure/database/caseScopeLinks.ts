@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type Database from 'better-sqlite3';
 import { CaseScopeLink, type CaseScopeType, serializeCaseScopeLink } from '@/main/domain/caseScope';
 import { selectGroupedBy } from './selectGroupedBy';

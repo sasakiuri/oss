@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ResultPublicationStatusDto } from '@/shared/ipc/contracts';
 
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';

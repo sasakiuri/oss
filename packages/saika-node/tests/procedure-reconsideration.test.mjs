@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Reconsideration (AUTHORIZE_RECONSIDERATION): a permit on its own case reopens a decided case for a new ruling.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

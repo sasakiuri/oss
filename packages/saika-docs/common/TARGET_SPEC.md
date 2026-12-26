@@ -2,7 +2,7 @@
 description: Saika Lane が描画と座標採点に使用する標的寸法、採点ゲージ、インナー 10 の定義を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 標的・採点データ
 

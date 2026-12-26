@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Displays the selected discipline, lane, session scores, and shot history. */
 
 import React, { useMemo } from 'react';

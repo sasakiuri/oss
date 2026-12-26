@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
 import { useLoadedValue } from '@/renderer/presentation/hooks/useLoadedValue';
 import { vistaService } from '@/renderer/services/vistaService';

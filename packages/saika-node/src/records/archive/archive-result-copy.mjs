@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Reads local printed copies and venue returns, not a ledger (archive.mjs inspect-result and inspect-return).
 import { createHash } from 'node:crypto';

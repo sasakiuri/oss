@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/shared-infra/validation';
 
 import type { QualificationRecoveryFiringAuthorization } from './QualificationRecoveryProgram';

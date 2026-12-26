@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The office inventory runs on a verified archive snapshot (office-closeout.mjs) and on the live ledger when a meet
 // closure is recorded.

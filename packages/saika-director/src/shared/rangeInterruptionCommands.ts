@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneCommandStatus } from './laneCommandOutcome';
 import type { RANGE_COMMAND_OPERATIONS } from './ipc/contracts/rangeInterruptions.contract';
 

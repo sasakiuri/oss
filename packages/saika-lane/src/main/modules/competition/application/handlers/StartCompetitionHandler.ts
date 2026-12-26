@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';

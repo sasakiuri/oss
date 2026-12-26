@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from 'vitest';
 
 import { ShotObservationEvidencePublisher } from '@/main/modules/mqtt/application/ShotObservationEvidencePublisher';

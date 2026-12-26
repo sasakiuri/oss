@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { ArchivedResultInputs } from '../archived-result-inputs.mjs';
 import { AuthorityRegistry } from '../authority-registry.mjs';

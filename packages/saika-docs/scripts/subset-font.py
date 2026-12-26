@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Run from saika-docs after content:generate, with fonttools[woff]==4.57.0."""
 import json
 from pathlib import Path

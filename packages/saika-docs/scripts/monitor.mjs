@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { connect } from 'node:tls';
 
 const configured = process.env.MONITOR_URL;

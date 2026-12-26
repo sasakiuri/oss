@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import React, { useRef } from 'react';
 
 import { useBodyScrollLock } from '@/renderer/presentation/hooks/useBodyScrollLock';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // HTTP test harness for a running Saika Node.
 //
 // `startTestNode(t)` writes TLS material, a configuration, `grants.json` and `approvals.json` into a

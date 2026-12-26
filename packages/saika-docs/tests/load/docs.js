@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /* global __ENV */
 import { check, sleep } from 'k6';
 import http from 'k6/http';

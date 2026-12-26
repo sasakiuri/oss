@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionTypeDefinition, CompetitionTypeRegistry } from '@/shared/competitionTypes';
 
 import type { IEventRepository } from '../domain/IEventRepository';

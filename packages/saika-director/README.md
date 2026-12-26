@@ -167,5 +167,5 @@ documented in [`@sasakiuri/saika-docs`](../saika-docs/director/README.md).
 
 ## License
 
-MIT License — see [LICENSE](./LICENSE). Third-party notices are generated in
+Apache License, Version 2.0 — see [LICENSE](./LICENSE). Third-party notices are generated in
 `THIRD-PARTY-LICENSES.txt`.

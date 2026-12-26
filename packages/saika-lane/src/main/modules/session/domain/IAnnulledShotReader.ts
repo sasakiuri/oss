@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /**
  * Shots an official decision annulled, such as the originals of a repeated qualification series. They stay stored

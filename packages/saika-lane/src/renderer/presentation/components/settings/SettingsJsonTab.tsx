@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ErrorAlert } from '@/renderer/presentation/components/common/ErrorAlert';
 
 import { useSettingsJsonTab } from './useSettingsJsonTab';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { approvedAction, historicalMandate, requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';

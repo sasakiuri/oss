@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { vi, type Mock } from 'vitest';
 
 type CloseHandler = (event: { preventDefault: () => void }) => void;

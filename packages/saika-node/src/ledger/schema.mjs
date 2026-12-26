@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The ledger format: the migrations that bring a ledger to the current version, and the optional sections a
 // ledger gains when it first uses a feature. tests/ledger-schema.test.mjs pins the resulting schema and

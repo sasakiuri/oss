@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The records custodian's signed closeout statement of an office archive (office-closeout.mjs), which a meet closure
 // verifies.

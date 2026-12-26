@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
@@ -72,6 +72,11 @@ async function stop() {
 }
 try {
   tar('-xzf', archive, '-C', work);
+  assert.deepEqual(
+    await readFile(join(installed, 'LICENSE')),
+    await readFile(join(installed, 'packages/saika-node/LICENSE')),
+    'The distribution license differs from the Saika Node license',
+  );
   const manuals = files
     .filter((file) => file.startsWith('package/packages/') && file.endsWith('.md'))
     .map((file) => file.slice('package/'.length));

@@ -1,5 +1,5 @@
 import { relayQueries } from './relayQueries';
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { filingFor } from '../../../../../helpers/eventDefinitions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

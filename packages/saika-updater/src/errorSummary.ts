@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export function updateErrorSummary(message: string): string {
   if (message.startsWith('Cannot find ') && message.includes('latest release artifacts')) {
     return 'Update information is unavailable. Try again later.';

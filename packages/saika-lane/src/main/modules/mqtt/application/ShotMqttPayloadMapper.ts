@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionShotPayload } from '@sasakiuri/saika-protocol/Shots';
 
 import type { CompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';

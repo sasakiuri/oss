@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { access, copyFile, mkdir, writeFile } from 'node:fs/promises';
 
 import remarkStringify from 'remark-stringify';

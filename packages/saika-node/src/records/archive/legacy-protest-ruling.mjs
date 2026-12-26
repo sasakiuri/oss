@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Reads a closed legacy Director database copy, not a Node ledger.
 import { createReadStream, createWriteStream } from 'node:fs';

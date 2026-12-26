@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The exhibition score clock: one registered local score sheet whose attempt clocks the AUTHORIZE_TIME_RELIEF
 // effect credits, and the readings of every clock at one instant (exhibition-timing.mjs).

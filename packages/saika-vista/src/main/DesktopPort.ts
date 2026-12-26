@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Monitor, ScreenConfig } from '../shared/model';
 
 /** The operating system and audience windows of this PC, as seen by the application. */

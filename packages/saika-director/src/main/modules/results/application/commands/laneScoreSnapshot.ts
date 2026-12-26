@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 

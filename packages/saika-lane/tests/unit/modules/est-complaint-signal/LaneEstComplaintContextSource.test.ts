@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import { EstComplaintSignalContextSchema } from '@sasakiuri/saika-protocol/EstComplaintSignal';
 import { describe, expect, it, vi } from 'vitest';

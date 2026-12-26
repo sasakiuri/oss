@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { GetFiringPointAssignmentsByRelayToken, type RelayFiringPointAssignment } from '@/main/modules/championship';
 import { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 

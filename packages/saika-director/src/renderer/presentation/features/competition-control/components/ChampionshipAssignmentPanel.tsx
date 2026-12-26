@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo } from 'react';
 
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';

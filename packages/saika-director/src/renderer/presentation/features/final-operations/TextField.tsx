@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { blockInputClass, mutedLabelClass } from '../shared/common/formClasses';
 
 interface TextFieldProps {

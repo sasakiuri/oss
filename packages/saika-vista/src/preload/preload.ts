@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Contract, IpcErrorDto, ProcedureMap } from '@sasakiuri/saika-ipc';
 import { createEventBridge, createProcedureBridge, type IpcInvoker } from '@sasakiuri/saika-ipc/preload';
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';

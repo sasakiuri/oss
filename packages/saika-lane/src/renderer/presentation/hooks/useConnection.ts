@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Manages target connection commands and subscribes to connection status changes. */
 
 import { useCallback } from 'react';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { mqttContract } from '@/shared/ipc/contracts';
 import { SAFETY_STOP_CLEARANCE_RULE_REFERENCES, SafetyStopClearancePolicy } from '../domain/SafetyStopClearancePolicy';
 import type { DirectorMqttService } from './DirectorMqttService';

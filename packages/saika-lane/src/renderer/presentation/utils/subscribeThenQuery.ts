@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** What to do with the events and the query reply of {@link subscribeThenQuery}. */
 export interface SnapshotHandlers<E, R> {

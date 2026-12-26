@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import type { ShotObservationEvidencePayload } from '@sasakiuri/saika-protocol/Shots';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';

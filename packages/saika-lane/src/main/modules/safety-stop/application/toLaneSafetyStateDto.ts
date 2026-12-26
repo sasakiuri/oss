@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneSafetyStateDto } from '@/shared/ipc/contracts';
 
 import type { ILaneSafetyStopControl } from '../domain/ILaneSafetyStopControl';

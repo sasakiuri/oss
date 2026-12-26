@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Log levels. The IPC event schema validates against this list, so the type and the schema cannot drift.
  */

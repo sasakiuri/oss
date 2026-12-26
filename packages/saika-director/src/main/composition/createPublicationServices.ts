@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RulePackRegistry } from '@sasakiuri/saika-rules';
 import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness';
 import { SqliteBackupCaptureReadinessSettingsRepository } from '@/main/modules/backup-capture-readiness/infra/SqliteBackupCaptureReadinessSettingsRepository';

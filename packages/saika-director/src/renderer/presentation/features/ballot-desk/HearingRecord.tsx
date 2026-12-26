@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { BallotHearing, IndividualDetail } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { WithdrawalDetails } from '../shared/desk/WithdrawalDetails';
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { errorMessage } from '@/shared/errors/errorMessage';

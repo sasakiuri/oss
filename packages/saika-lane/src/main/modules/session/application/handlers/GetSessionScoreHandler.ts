@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';

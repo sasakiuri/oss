@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Provenance of a shot timestamp, independent of clock accuracy and scoring eligibility. */
 export type ShotTimestampSource = 'LANE_RECEIPT' | 'DEVICE_REPORTED' | 'UNKNOWN';

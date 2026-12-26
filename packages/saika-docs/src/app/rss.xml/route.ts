@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { getDocuments } from '@/entities/document/server/repository';
 import { site, absoluteUrl } from '@/shared/config/site';
 

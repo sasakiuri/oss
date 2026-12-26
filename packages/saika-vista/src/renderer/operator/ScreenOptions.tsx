@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { SCREEN_VIEWS, type ScreenConfig } from '../../shared/model';
 
 import { NumberField } from './NumberField';

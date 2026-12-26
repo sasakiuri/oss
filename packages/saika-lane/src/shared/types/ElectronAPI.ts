@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Renderer bridge types inferred from the shared IPC contracts. */
 
 import type { InferBridge, InferEventBridge } from '@sasakiuri/saika-ipc';

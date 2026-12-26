@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Runs on a verified archive snapshot (archive.mjs inspect-collection) and on the live ledger for a scheduled run's
 // registered plan (scheduled runs, archived capture seals).

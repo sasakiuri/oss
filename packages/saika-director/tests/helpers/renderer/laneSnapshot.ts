@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
 /** A discovered Lane with no hardware, assignment, competition or shots yet. */

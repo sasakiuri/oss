@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { GetEventByIdToken } from '@/main/modules/championship';
 import { FileCompetitionResultsToken, type PublishResultsResponse } from '@/main/modules/results';
 import { assertParticipantEligible } from '@/main/shared-infra/operations/ParticipantEligibility';

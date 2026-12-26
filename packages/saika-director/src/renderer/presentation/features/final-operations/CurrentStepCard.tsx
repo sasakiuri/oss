@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Clock3 } from 'lucide-react';
 
 import type { DirectorLaneSnapshotDto, FinalOperationRunDto } from '@/shared/ipc/contracts';

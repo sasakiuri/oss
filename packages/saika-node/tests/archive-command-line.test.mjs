@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The command line of `archive.mjs` as an operator meets it: the usage line, which command each option belongs
 // to, the order in which these checks fail and the positional arguments each command takes. Each command's

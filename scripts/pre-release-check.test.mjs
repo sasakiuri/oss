@@ -28,17 +28,19 @@ function fixture(t) {
   }
   function pkg(name, options = {}) {
     const dir = `packages/${name}`;
+    const license =
+      options.license ?? (suite.includes(name) ? "Apache-2.0" : "MIT");
     write(
       `${dir}/package.json`,
       JSON.stringify({
         name: `@sasakiuri/${name}`,
         version: "0.4.0",
         private: true,
-        license: "MIT",
+        license,
         ...options,
       }),
     );
-    write(`${dir}/LICENSE`, "MIT\n");
+    write(`${dir}/LICENSE`, `${license}\n`);
     write(`${dir}/README.md`, `# ${name}\n`);
   }
   mkdirSync(join(root, "scripts"));
@@ -146,6 +148,35 @@ test("accepts private websites and configs, independent versions, reserved direc
   f.write("packages/saika-vista/.local/note.md", "日本語のローカルメモ\n");
   const result = f.run();
   assert.equal(result.status, 0, result.output);
+});
+
+test("requires Apache-2.0 only for the Saika suite, Node and shared libraries", (t) => {
+  const f = fixture(t);
+  const independent = [
+    "saika-node",
+    "saika-ipc",
+    "saika-platform",
+    "saika-protocol",
+    "saika-rules",
+    "saika-updater",
+  ];
+  for (const name of independent) f.pkg(name, { license: "Apache-2.0" });
+  const accepted = f.run();
+  assert.equal(accepted.status, 0, accepted.output);
+
+  for (const name of [...suite, ...independent])
+    f.pkg(name, { license: "MIT" });
+  f.pkg("saika-unknown", { license: "Apache-2.0" });
+  const rejected = f.run();
+  assert.equal(rejected.status, 1, rejected.output);
+  assert.match(rejected.output, /FAIL +Publishing \/ License consistency/);
+  for (const name of [...suite, ...independent]) {
+    assert.ok(
+      rejected.output.includes(`${name}: MIT (expected: Apache-2.0)`),
+      rejected.output,
+    );
+  }
+  assert.match(rejected.output, /saika-unknown: Apache-2\.0 \(expected: MIT\)/);
 });
 
 test("preserves Nilay software and content licenses without relaxing other packages", (t) => {

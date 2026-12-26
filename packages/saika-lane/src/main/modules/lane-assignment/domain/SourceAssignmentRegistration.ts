@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
 import type { LaneAssignmentSnapshot } from './LaneAssignment';

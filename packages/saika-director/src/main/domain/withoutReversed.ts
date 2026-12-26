@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /**
  * The active entries of an append-only history: the entries `isActive` accepts that no entry of the history

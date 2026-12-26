@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Session command and query tokens carry their input and output types for dispatch. */
 
 import type { LaneQuerySuccessResponse } from '@sasakiuri/saika-protocol';

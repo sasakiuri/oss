@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Public MQTT phases are independent of the internal competition Phase type. */
 
 export const MqttLanePhase = {

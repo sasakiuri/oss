@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { containsScope, isAdoptedRuleRef } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';

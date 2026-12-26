@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Golden record of what each permission can do over HTTP under a grant that satisfies all its terms:
 // the commands it is offered, whether its capabilities name the person, the resource kinds it can list

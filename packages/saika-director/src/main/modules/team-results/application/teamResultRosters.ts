@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { Participant } from '@/main/modules/championship';
 import type { TeamResultDto } from '@/shared/ipc/contracts';
 import type { FiledTeamComposition, FiledTeamEntry, TeamCompositionMember } from './TeamResultPorts';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { describe, expect, it, vi } from 'vitest';
 

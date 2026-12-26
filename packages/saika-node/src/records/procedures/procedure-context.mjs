@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The procedure context of an official's command or read on one case: the case, its routing, the adopted policy
 // and rule edition, the appeal review, a reserved rehearing and the official's mandate.

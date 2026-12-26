@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { toString } from 'hast-util-to-string';
 import Image from 'next/image';
 import Link from 'next/link';

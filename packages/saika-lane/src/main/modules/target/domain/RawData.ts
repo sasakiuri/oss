@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 
 /** A target record delimited by its protocol, and its reception metadata. */

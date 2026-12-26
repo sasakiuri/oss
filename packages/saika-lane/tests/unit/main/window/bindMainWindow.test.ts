@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { EventEmitter } from 'node:events';
 
 import type { BrowserWindow } from 'electron';

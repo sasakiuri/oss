@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { AppendQualificationMalfunctionEntryPayload, QualificationMalfunctionCaseDto } from './ipc/contracts';
 import { lifecycleEntryTypes, type Lifecycle } from './procedureLifecycle';
 

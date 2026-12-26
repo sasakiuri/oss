@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { DispatchBus, type DispatchToken } from './DispatchBus';
 export type CommandToken<Input, Output = void> = DispatchToken<'Command', Input, Output>;
 export type CommandHandler<Input, Output = void> = (input: Input) => Promise<Output>;

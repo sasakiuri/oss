@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // cspell:ignore fontname
 import { instance } from '@viz-js/viz';
 

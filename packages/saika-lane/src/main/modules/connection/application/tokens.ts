@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Target connection command tokens carry their input and output types for dispatch. */
 
 import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSettings';
 
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';

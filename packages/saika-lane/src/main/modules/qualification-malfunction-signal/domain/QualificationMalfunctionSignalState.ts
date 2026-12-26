@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { copyLaneSignalContext, type LaneSignalContext } from '@/main/modules/lane-signal';
 import { optionalText, requiredText, validTime } from '@/main/shared-infra/validation';
 

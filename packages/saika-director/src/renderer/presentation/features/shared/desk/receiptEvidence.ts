@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
 import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
 

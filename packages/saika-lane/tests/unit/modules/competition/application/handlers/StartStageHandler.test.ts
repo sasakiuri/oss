@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createStartStageHandler } from '@/main/modules/competition/application/handlers/StartStageHandler';

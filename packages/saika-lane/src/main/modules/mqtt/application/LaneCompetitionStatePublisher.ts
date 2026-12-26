@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Publishes persisted competition progress, converting internal phases through PhaseMapper. */
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';

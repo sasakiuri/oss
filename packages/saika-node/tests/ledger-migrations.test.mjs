@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The ledger migrations are part of the ledger format. tests/ledger-migrations.json lists the published ones;
 // add a migration instead of editing one (README, "Ledger schema").

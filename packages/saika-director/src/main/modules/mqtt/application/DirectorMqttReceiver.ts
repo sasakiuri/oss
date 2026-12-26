@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 import { parseMqttTopic, type ParsedMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 import { CommandAcknowledgementSchema, type CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';

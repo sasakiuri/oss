@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { vistaContract } from '@/shared/ipc/contracts';

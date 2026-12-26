@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { RANGE_INTERRUPTION_CAUSES } from '@/shared/ipc/contracts/rangeInterruptions.contract';
 import { qualificationRecoveryRefusal } from '@/shared/rangeInterruptionLifecycle';
 import { useState } from 'react';

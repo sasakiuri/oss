@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Republishes retained state after reconnecting and marks replayed shots with isReplay=true. */
 
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';

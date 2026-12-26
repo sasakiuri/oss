@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { DispatchBus, type DispatchToken } from './DispatchBus';
 type QueryToken<Input, Output> = DispatchToken<'Query', Input, Output>;
 

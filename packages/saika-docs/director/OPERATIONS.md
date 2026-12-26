@@ -2,7 +2,7 @@
 description: Director の担当者登録、射座の抽選、スタートリスト配布、開始条件、25m・決勝の進行、銃器故障の記録、中断からの復旧、標的調査を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Director 運用ガイド
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Runs on a verified archive snapshot and on the live ledger, through the office inventory.
 import { createHash } from 'node:crypto';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Applies main's competition state to the renderer and reads or changes it on request. */
 import { competitionService } from '@/renderer/services/competitionService';
 import { errorMessage } from '@/shared/errors/errorMessage';

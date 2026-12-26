@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { TimedTargetStatePayloadSchema } from '@sasakiuri/saika-protocol/TimedTargetState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';

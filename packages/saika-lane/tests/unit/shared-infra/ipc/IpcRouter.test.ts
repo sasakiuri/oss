@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { command, CommandResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';

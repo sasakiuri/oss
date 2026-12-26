@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Personal installation, inbox delivery, storage-fault retry and service lifecycle.
 import { randomUUID } from 'node:crypto';

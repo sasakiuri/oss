@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { defineBuiltInRulePack } from '../BuiltInRulePack';
 import { build10mFinalCommands } from '../issf-2026/finalCommandScript';
 import { type RulePack } from '../RulePack';

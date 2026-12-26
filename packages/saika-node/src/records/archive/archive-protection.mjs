@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Runs on archive directories and custody receipts (archive.mjs protect and protection-status), not on a live ledger.
 import { createHash, randomUUID } from 'node:crypto';

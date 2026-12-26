@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { TeamRosterBasis } from '@/shared/ipc/contracts/teamRosterRequest.schema';
 
 export function TeamRosterRequestEvidence({ basis }: { basis: TeamRosterBasis }) {

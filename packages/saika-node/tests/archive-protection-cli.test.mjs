@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Characterizes the custody commands of `archive.mjs` as an operator runs them: protect, protection-status and
 // export-legacy-ruling. A successful `protect` needs a source and an archive root on separate mounted

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 
 import { defineRulePack, ISSF_2026_AR60, JRSF_2026_BR60S_FINAL, RulePackRegistry, type RulePack } from '../src';

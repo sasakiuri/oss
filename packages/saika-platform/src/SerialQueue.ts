@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Runs operations one at a time in call order. A failed operation rejects only
  * the promise returned to its caller; later operations still run.

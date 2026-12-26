@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ListChecks, RefreshCw } from 'lucide-react';
 
 import type { CompetitionPhase } from '@sasakiuri/saika-protocol/CompetitionState';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import type { ShotObservation, ShotObservationOutcome, ShotObservationOutcomeType } from './ShotObservation';
 import type { ShotObservationEvidence } from './ShotObservationEvidence';

@@ -2,7 +2,7 @@
 description: 大会・参加者・射座割を登録し、Lane の競技参加から試射、本射、成績保存まで進める手順を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Director 操作ガイド
 

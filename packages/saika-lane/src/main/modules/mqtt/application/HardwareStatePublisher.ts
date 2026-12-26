@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Publishes connection changes and a hardware heartbeat every 60 seconds. */
 
 import type { HardwareStatePayload } from '@sasakiuri/saika-protocol/LaneState';

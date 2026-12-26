@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { EstComplaintContextDto, QualificationMalfunctionSignalDto } from '@/shared/ipc/contracts';
 import { INCIDENT_MESSAGE_LIMIT } from '@/shared/ipc/contracts/mqtt.contract';
 

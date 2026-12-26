@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { calculateRedDotBcc } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 
 const VALID_FRAME_HEX =

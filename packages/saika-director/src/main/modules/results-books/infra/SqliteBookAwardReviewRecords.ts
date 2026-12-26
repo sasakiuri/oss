@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type Database from 'better-sqlite3';
 import type { IParticipantRosterRequests } from '@/main/modules/adjudication-cases';
 import type { IAppliedScoreCorrections } from '@/main/modules/score-corrections';
