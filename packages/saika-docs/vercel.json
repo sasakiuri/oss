@@ -5,7 +5,7 @@
       "1.x": true,
       "canary": true,
       "staging": true,
-      "*": false
+      "**": false
     }
   }
 }

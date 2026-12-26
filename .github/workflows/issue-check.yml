@@ -10,6 +10,11 @@ permissions:
 
 jobs:
   approval:
+    # Skip obvious no-ops before requesting a review. The script still
+    # checks the complete body before writing any label or comment.
+    if: >-
+      github.event.issue.user.type != 'Bot' && github.event.issue.body != '' &&
+      !(startsWith(github.event.issue.body, '### ') && contains(github.event.issue.body, fromJSON('"\n### "')))
     runs-on: ubuntu-latest
     permissions: {}
     environment: ci-approval

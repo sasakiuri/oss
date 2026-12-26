@@ -11,7 +11,7 @@ each Labs tool has its own Material Design layout.
 ## CI and deployment
 
 Build, type, lint, unused-code, unit coverage and browser checks run in this site's
-Linux workflow. Both browser shards retain every configured browser project.
+Linux workflow. Four browser shards cover all configured browser projects.
 Require `About CI Required` in the Vercel project's production Deployment Checks.
 It aggregates only this site's checks and does not wait for other applications.
 The shared CI selection includes changes to this site and its dependencies.

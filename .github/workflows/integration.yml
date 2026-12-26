@@ -1,0 +1,41 @@
+name: Start integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Fresh area/batch name, for example saika/next
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  approval:
+    if: github.ref == 'refs/heads/1.x'
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: ci-approval
+    steps:
+      - name: Confirm approval
+        run: "true"
+
+  create:
+    needs: approval
+    if: github.ref == 'refs/heads/1.x'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.16.0"
+      - name: Create a fresh branch from the current 1.x tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH: ${{ inputs.batch }}
+        run: node scripts/start-integration.mjs "$BATCH"

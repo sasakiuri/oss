@@ -3,5 +3,14 @@
   "framework": "nextjs",
   "installCommand": "cd ../.. && npx --yes --package=npm@11.21.2 -- npm ci --ignore-scripts --workspace=@sasakiuri/nilay-knowledge --include-workspace-root=false",
   "buildCommand": "npm run build",
-  "outputDirectory": ".next"
+  "outputDirectory": ".next",
+  "git": {
+    "deploymentEnabled": {
+      "1.x": true,
+      "canary": true,
+      "staging": true,
+      "integration/**": true,
+      "**": false
+    }
+  }
 }
