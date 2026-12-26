@@ -99,8 +99,13 @@ export class LaneTimerService implements ICompetitionTimer {
    * @param absoluteTime - Start time in ISO 8601 format
    * @param durationSeconds - Total duration of the timer in seconds
    */
-  startAt(competitionId: string, absoluteTime: string, durationSeconds: number): Promise<void> {
-    return this.startAbsolute(competitionId, absoluteTime, durationSeconds, 'start');
+  startAt(
+    competitionId: string,
+    absoluteTime: string,
+    durationSeconds: number,
+    assertStartAllowed?: () => void,
+  ): Promise<void> {
+    return this.startAbsolute(competitionId, absoluteTime, durationSeconds, 'start', assertStartAllowed);
   }
 
   private async startAbsolute(
@@ -108,13 +113,17 @@ export class LaneTimerService implements ICompetitionTimer {
     absoluteTime: string,
     durationSeconds: number,
     operation: 'start' | 'resume',
+    assertStartAllowed?: () => void,
   ): Promise<void> {
+    assertStartAllowed?.();
     this.stop();
     this.assertRunPermitted();
 
     const startMs = new Date(absoluteTime).getTime();
     const generation = this.startGeneration;
     const proceed = () => {
+      // Only the pending start belongs to the command. Never stop a later clock on cancellation.
+      assertStartAllowed?.();
       if (generation !== this.startGeneration) {
         // An interruption may only be marked as resumed when its own start was not cancelled.
         if (operation === 'resume')
@@ -302,14 +311,22 @@ export class LaneTimerService implements ICompetitionTimer {
   }
 
   /** Persists an authorized timer value and starts it at the supplied absolute time. */
-  async resumeAt(competitionId: string, absoluteTime: string, durationSeconds: number): Promise<void> {
+  async resumeAt(
+    competitionId: string,
+    absoluteTime: string,
+    durationSeconds: number,
+    assertStartAllowed?: () => void,
+  ): Promise<void> {
+    assertStartAllowed?.();
     this.assertRunPermitted();
     const state = await this.competitionRepository.findById(competitionId);
+    assertStartAllowed?.();
     this.assertRunPermitted();
     if (!state || !state.canUpdateTimer()) throw new Error(`Competition ${competitionId} is not active`);
     await this.competitionRepository.save(state.replaceTimer(durationSeconds, durationSeconds));
+    assertStartAllowed?.();
     this.assertRunPermitted();
-    await this.startAbsolute(competitionId, absoluteTime, durationSeconds, 'resume');
+    await this.startAbsolute(competitionId, absoluteTime, durationSeconds, 'resume', assertStartAllowed);
   }
 
   /** Applies a Director timer-expired command immediately and idempotently. */
@@ -473,5 +490,6 @@ export class LaneTimerService implements ICompetitionTimer {
 }
 
 function isTimerRunBlockedError(error: unknown): boolean {
-  return (error as { code?: unknown } | null)?.code === 'LANE_TIMER_RUN_BLOCKED';
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 'LANE_TIMER_RUN_BLOCKED' || code === 'MQTT_NOT_IN_COMPETITION';
 }

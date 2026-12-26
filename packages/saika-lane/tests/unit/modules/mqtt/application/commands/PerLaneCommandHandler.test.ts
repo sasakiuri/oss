@@ -12,7 +12,10 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 }));
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
+import { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
+import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
 import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMalfunctionFiringControl, MalfunctionFiringRun } from '@/main/modules/malfunction-firing';
 import { CommandIdempotencyGuard } from '@/main/modules/mqtt/application/commands/CommandIdempotencyGuard';
@@ -28,12 +31,15 @@ import type {
 } from '@/main/modules/qualification-recovery';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 
-import { buildCompetitionState } from '../../../../../helpers/factories';
+import { buildCompetitionState, buildSession } from '../../../../../helpers/factories';
 import { flushPromises } from '../../../../../helpers/flushPromises';
 import {
   createMockCompetitionRepository,
   createMockCommandBus,
+  createMockEventBus,
   createMockMqttClient,
+  createMockSessionRepository,
+  createMockStorage,
 } from '../../../../../helpers/mockDependencies';
 
 const LANE_ID = 'a1111111-1111-4111-a111-111111111111';
@@ -386,13 +392,16 @@ describe('PerLaneCommandHandler', () => {
           unlimitedSightingShots: true,
         }),
       );
-      expect(interruptionControl.resume).toHaveBeenCalledWith({
-        competitionId: COMPETITION_ID,
-        interruptionId: INTERRUPTION_ID,
-        timerStartAt: new Date('2026-08-31T01:10:00.000Z'),
-        authorizedRemainingSeconds: 540,
-        unlimitedSightingShots: true,
-      });
+      expect(interruptionControl.resume).toHaveBeenCalledWith(
+        {
+          competitionId: COMPETITION_ID,
+          interruptionId: INTERRUPTION_ID,
+          timerStartAt: new Date('2026-08-31T01:10:00.000Z'),
+          authorizedRemainingSeconds: 540,
+          unlimitedSightingShots: true,
+        },
+        expect.any(Function),
+      );
 
       guard.clear();
       await sendMessage('resume-match', buildCommand({ interruptionId: INTERRUPTION_ID }));
@@ -651,6 +660,50 @@ describe('PerLaneCommandHandler', () => {
         throw new Error(TRANSFER_PENDING);
       });
     }
+
+    it('keeps a scheduled resume pending when the Lane rejoins before the authorized start', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      try {
+        const storage = createMockStorage();
+        const events = createMockEventBus();
+        const clock = new LaneTimerService(competitionRepo, events, storage);
+        const sessions = createMockSessionRepository();
+        const session = buildSession();
+        vi.mocked(sessions.findById).mockResolvedValue(session);
+        const active = buildCompetitionState({ id: COMPETITION_ID, sessionId: session.id }).startStage();
+        vi.mocked(competitionRepo.findById).mockResolvedValue(active);
+        const control = new CompetitionInterruptionService(
+          new LocalCompetitionInterruptionRepository(storage),
+          competitionRepo,
+          clock,
+          commandBus,
+          events,
+          sessions,
+        );
+        await control.pause({ competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID, pausedAt: new Date() });
+        vi.mocked(interruptionControl.resume).mockImplementation(control.resume.bind(control));
+
+        await sendMessage('resume-timer', {
+          ...timerCommand,
+          timerStartAt: new Date(Date.now() + 2_000).toISOString(),
+        });
+        expect(acknowledgements()).toMatchObject([{ status: 'executing' }]);
+        expect(control.get(COMPETITION_ID)?.status).toBe('RESUME_PENDING');
+        await handler.unsubscribeFromCompetition();
+        await handler.subscribeToCompetition(COMPETITION_ID);
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(clock.sample(COMPETITION_ID)).toBeNull();
+        expect(control.get(COMPETITION_ID)?.status).toBe('RESUME_PENDING');
+        expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+        expect(acknowledgements()).toMatchObject([
+          { status: 'executing' },
+          { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
     it('cancels an assignment if the Lane rejoins the same competition during the executing ACK', async () => {
       mqttClient.publish.mockImplementationOnce(async () => {

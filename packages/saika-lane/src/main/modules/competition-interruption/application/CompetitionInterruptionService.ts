@@ -85,7 +85,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     return record;
   }
 
-  async resume(input: ResumeLaneCompetitionInput): Promise<LaneInterruptionRecord> {
+  async resume(input: ResumeLaneCompetitionInput, assertStillJoined?: () => void): Promise<LaneInterruptionRecord> {
     const current = this.requireMatching(input.competitionId, input.interruptionId);
     if (current.restartHold) throw new Error('Apply an official Lane pause before resuming the saved run');
     if (current.status === 'SIGHTING' || current.status === 'RUNNING_MATCH') return current;
@@ -97,6 +97,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     this.repository.save(pending);
 
     let competition = await this.requireActiveCompetition(input.competitionId);
+    assertStillJoined?.();
     if (
       input.unlimitedSightingShots &&
       competition.phase === 'ACTIVE' &&
@@ -110,15 +111,14 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       });
       await this.competitionRepository.save(competition);
     }
-    await this.commandBus.execute(SwitchModeToken, {
-      sessionId: competition.sessionId,
-      preserveSeries: true,
-      mode: await this.resumedMode(competition, pending),
-    });
+    const mode = await this.resumedMode(competition, pending);
+    assertStillJoined?.();
+    await this.commandBus.execute(SwitchModeToken, { sessionId: competition.sessionId, preserveSeries: true, mode });
     await this.timerService.resumeAt(
       input.competitionId,
       input.timerStartAt.toISOString(),
       input.authorizedRemainingSeconds,
+      assertStillJoined,
     );
     const afterResume = await this.competitionRepository.findById(input.competitionId);
     if (!afterResume || !afterResume.canUpdateTimer() || afterResume.timer.isExpired) {

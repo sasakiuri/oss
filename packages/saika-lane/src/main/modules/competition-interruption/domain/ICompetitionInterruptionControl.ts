@@ -22,7 +22,7 @@ export interface ResumeLaneMatchInput {
 
 export interface ICompetitionInterruptionControl {
   pause(input: PauseLaneCompetitionInput): Promise<LaneInterruptionRecord>;
-  resume(input: ResumeLaneCompetitionInput): Promise<LaneInterruptionRecord>;
+  resume(input: ResumeLaneCompetitionInput, assertStillJoined?: () => void): Promise<LaneInterruptionRecord>;
   resumeMatch(input: ResumeLaneMatchInput): Promise<LaneInterruptionRecord>;
   get(competitionId: string): LaneInterruptionRecord | null;
   clear(competitionId: string): void;

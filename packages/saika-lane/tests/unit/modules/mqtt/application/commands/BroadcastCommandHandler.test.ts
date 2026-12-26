@@ -28,6 +28,7 @@ import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import { Timer } from '@/main/modules/competition/domain/Timer';
+import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import {
@@ -46,7 +47,10 @@ import { buildCompetitionState } from '../../../../../helpers/factories';
 import { flushPromises } from '../../../../../helpers/flushPromises';
 import {
   createMockCommandBus,
+  createMockCompetitionRepository,
+  createMockEventBus,
   createMockMqttClient,
+  createMockStorage,
   createMockTimerService,
   createSafetyLatch,
 } from '../../../../../helpers/mockDependencies';
@@ -739,6 +743,48 @@ describe('BroadcastCommandHandler', () => {
       expect(commandBus.execute).not.toHaveBeenCalled();
       expect(timerService.startAt).not.toHaveBeenCalled();
       expect(timerService.expire).not.toHaveBeenCalled();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } });
+    },
+  );
+
+  it.each(['waiting', 'loading', 'replaced'] as const)(
+    'rejects timer-started when the subscription ends before the clock starts (%s)',
+    async (step) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      const repository = createMockCompetitionRepository();
+      const active = buildCompetitionState({ id: COMPETITION_ID }).startStage();
+      vi.mocked(repository.findById).mockResolvedValue(active);
+      competitionRepository = repository;
+      timerService = new LaneTimerService(repository, createMockEventBus(), createMockStorage());
+      handler = createHandler();
+
+      await sendMessage(
+        'timer-started',
+        buildCommand({
+          timerScope: 'STAGE',
+          timerStartAt: new Date(Date.now() + 2_000).toISOString(),
+          timerDurationSeconds: 600,
+          stageIndex: 0,
+          seriesIndex: null,
+        }),
+      );
+      expect(lastAcknowledgement().status).toBe('executing');
+      if (step === 'loading') {
+        vi.mocked(repository.findById).mockImplementationOnce(async () => {
+          await handler.unsubscribeFromCompetition();
+          return active;
+        });
+      } else {
+        await handler.unsubscribeFromCompetition();
+        await handler.subscribeToCompetition(COMPETITION_ID);
+        if (step === 'replaced') timerService.start(COMPETITION_ID, 30, 30);
+      }
+
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      const clock = timerService.sample(COMPETITION_ID);
+      const replacement = expect.objectContaining({ running: true, remainingMs: 28_000 });
+      expect(clock).toEqual(step === 'replaced' ? replacement : null);
       expect(lastAcknowledgement()).toMatchObject({ status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } });
     },
   );

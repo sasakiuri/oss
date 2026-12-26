@@ -163,7 +163,7 @@ describe('CompetitionInterruptionService', () => {
 
     const resumed = await service.resume(input);
     expect(resumed.status).toBe('SIGHTING');
-    expect(timerService.resumeAt).toHaveBeenLastCalledWith(COMPETITION_ID, '2026-08-31T01:10:00.000Z', 540);
+    expect(timerService.resumeAt).toHaveBeenLastCalledWith(COMPETITION_ID, '2026-08-31T01:10:00.000Z', 540, undefined);
     expect(commandBus.execute).toHaveBeenCalledTimes(2);
 
     const matched = await service.resumeMatch({ competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID });

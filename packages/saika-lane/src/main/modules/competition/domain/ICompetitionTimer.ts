@@ -18,7 +18,12 @@ export interface ICompetitionTimer {
   /** Starts counting down `remainingSeconds` from now. */
   start(competitionId: string, remainingSeconds: number, totalSeconds: number, stageTimerIndex?: number | null): void;
   /** Starts a clock that began at `absoluteTime` (ISO 8601); expires at once when already elapsed. */
-  startAt(competitionId: string, absoluteTime: string, durationSeconds: number): Promise<void>;
+  startAt(
+    competitionId: string,
+    absoluteTime: string,
+    durationSeconds: number,
+    assertStartAllowed?: () => void,
+  ): Promise<void>;
   /** Whether the running clock is the stage clock of `stageIndex`. */
   isStageTimerRunning(competitionId: string, stageIndex: number): boolean;
   /** Stops the clock and retains its actual remaining time for sampling. */
@@ -28,7 +33,12 @@ export interface ICompetitionTimer {
   /** Freezes and persists the exact in-memory countdown. */
   pause(competitionId: string): Promise<{ remainingSeconds: number; totalSeconds: number }>;
   /** Persists an authorized timer value and starts it at `absoluteTime`. */
-  resumeAt(competitionId: string, absoluteTime: string, durationSeconds: number): Promise<void>;
+  resumeAt(
+    competitionId: string,
+    absoluteTime: string,
+    durationSeconds: number,
+    assertStartAllowed?: () => void,
+  ): Promise<void>;
   /** Expires the competition clock immediately and idempotently. */
   expire(competitionId: string): Promise<void>;
   /** Samples the actual in-memory clock; persisted timer values may be stale. */
