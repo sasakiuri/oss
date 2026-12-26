@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isDeepStrictEqual } from 'node:util';
+
 import { VISTA_PROTOCOL_VERSION } from '@sasakiuri/saika-protocol/Vista';
 
-import type { PeerView } from '../shared/model';
+import type { PeerView, ScreenConfig } from '../shared/model';
 
 import type { Document } from './document';
+
+/** Restoring one PC from a backup can leave the same revision on two different configurations. */
+export function screenConflict(requested: ScreenConfig, actual?: ScreenConfig): string | null {
+  return actual?.revision === requested.revision && !isDeepStrictEqual(actual, requested)
+    ? 'Conflicting screen settings use the same revision on the display PC. Apply the settings again.'
+    : null;
+}
 
 /** Combines requested screen settings with the last status received from the display PC. */
 export function peerView(
@@ -15,13 +24,14 @@ export function peerView(
   const error = cached?.error ?? (reported ? null : 'Waiting for the display PC to reconnect');
   const screens = peer.desired.map((config) => {
     const actual = reported?.screens.find((screen) => screen.config.id === config.id);
+    const conflict = screenConflict(config, actual?.config);
     return {
       config,
-      appliedRevision: actual?.appliedRevision ?? null,
+      appliedRevision: conflict ? null : (actual?.appliedRevision ?? null),
       renderedRevision: actual?.renderedRevision ?? null,
-      renderAlive: !error && (actual?.renderAlive ?? false),
+      renderAlive: !error && !conflict && (actual?.renderAlive ?? false),
       monitorAvailable: actual?.monitorAvailable ?? !!reported,
-      error: error ?? screenErrors?.get(config.id) ?? actual?.error ?? null,
+      error: error ?? conflict ?? screenErrors?.get(config.id) ?? actual?.error ?? null,
     };
   });
   return {

@@ -78,7 +78,9 @@ export function ScreenEditor({
               className="primary"
               type="submit"
               form={`screen-settings-${draft.id}`}
-              disabled={busy || !valid || (!dirty && !!status && !node.persistenceError)}
+              disabled={
+                busy || !valid || (!dirty && status?.appliedRevision === draft.revision && !node.persistenceError)
+              }
             >
               {applying ? 'Applying…' : 'Apply to screen'}
             </button>

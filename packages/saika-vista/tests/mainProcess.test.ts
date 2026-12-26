@@ -342,6 +342,11 @@ describe('Vista main process', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now);
     await rendered(sender(output), 2);
     expect(desktop().status(config.id)).toEqual({ revision: 2, alive: true });
+    vi.spyOn(Date, 'now').mockReturnValue(now - 1000);
+    expect(desktop().status(config.id).alive).toBe(false);
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    expect(desktop().status(config.id).alive).toBe(false);
+    await rendered(sender(output), 2);
     vi.spyOn(Date, 'now').mockReturnValue(now + 3999);
     expect(desktop().status(config.id).alive).toBe(true);
     vi.spyOn(Date, 'now').mockReturnValue(now + 4000);

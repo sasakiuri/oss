@@ -76,6 +76,19 @@ it('does not notify the renderers for an idle poll round', async () => {
   expect(changed).not.toHaveBeenCalled();
 });
 
+it('refreshes the source catalog after the clock moves backwards', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const subjects = ['first'];
+  const server = await sourceServer({ secret, subjects });
+  afterTest(() => server.close());
+  const { app, poll } = await start(desktopPort());
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  subjects[0] = 'second';
+  vi.setSystemTime(Date.now() - 2000);
+  await poll();
+  expect(app.view().sources[0]?.catalog.subjects[0]?.id).toBe('second');
+});
+
 it('notifies the renderers of a freshness-only update once its receipt time reaches a new second', async () => {
   const { app, changed, poll } = await liveScreen();
   const before = app.view().snapshots[0]!.receivedAt;

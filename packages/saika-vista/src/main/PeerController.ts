@@ -7,7 +7,7 @@ import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } fro
 import { VISTA_DISPLAY_PATH, type DisplayOwner, type DisplayPostPath, type DisplayRequest } from './displayRequests';
 import type { DisplayState } from './DisplayState';
 import { Endpoint, messageOf, snapshotKey, type Document } from './document';
-import { peerView } from './peerView';
+import { peerView, screenConflict } from './peerView';
 
 type Peer = Document['peers'][number];
 
@@ -235,7 +235,10 @@ export class PeerController {
       let node = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.register, this.owner());
       const screenErrors = new Map<string, string>();
       for (const config of peer.desired) {
-        if (node.screens.find((screen) => screen.config.id === config.id)?.appliedRevision !== config.revision) {
+        const actual = node.screens.find((screen) => screen.config.id === config.id);
+        const conflict = screenConflict(config, actual?.config);
+        if (conflict) screenErrors.set(config.id, conflict);
+        else if (actual?.appliedRevision !== config.revision) {
           try {
             node = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.apply, { ...this.owner(), config });
           } catch (error) {
@@ -258,9 +261,11 @@ export class PeerController {
         configs,
       });
       // Heartbeats still refresh source freshness. The receiver separately acknowledges actual rendering.
+      const elapsed = Date.now() - (this.frameAt.get(peer.id) ?? 0);
       if (
         this.signatures.get(peer.id) !== signature ||
-        Date.now() - (this.frameAt.get(peer.id) ?? 0) > 1000 ||
+        elapsed < 0 ||
+        elapsed > 1000 ||
         node.identity.bootId !== this.views.get(peer.id)?.node?.identity.bootId
       ) {
         node = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.frame, {

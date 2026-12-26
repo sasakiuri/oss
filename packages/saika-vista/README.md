@@ -37,6 +37,7 @@ Keep device clocks within 30 seconds of each other, including on an offline LAN.
 The operator and audience screens use a dark theme, consistent with Lane and Director, regardless of the operating system's appearance setting.
 
 - Choose target grids, athlete focus, Director standings or final summaries. Page density, fixed/automatic paging, page duration, zoom and shot filters are independent per screen. Shot filters operate within the participant's current sighting, match or shoot-off mode and preserve competition totals. Target cards and ranking rows scale to fit the screen; choose fewer positions for larger text and targets. The density limit applies to one page, not the total number of lanes or monitors.
+- The header follows the visible page. When a page combines different subjects, it shows the screen name and **Multiple sessions**. Check individual clocks on the target cards.
 - Open **Target appearance** in the screen editor for zoom and shot filters, and **Startup and standby** for automatic opening and standby settings. Screen rows identify the assigned monitor; use the search field to find a screen or PC.
 - Final shows target cards for live or reference standings. For competition results, it shows the complete result scope with Director's result names, scores, places and classifications, together with the supplied publication state. Lane and athlete selections stay saved for target views; they do not filter result rows. Page counts and density follow the displayed result rows.
 - New screens default to **Standby**. The audience sees the standby state and screen name while acquisition and storage continue. Use **Resume display** to show the selected subjects. If you have selected any subjects, the operator or display PC must have current data or a saved finished result for at least one of them. A source's next session never silently replaces the selected competition.
@@ -68,6 +69,8 @@ If a saved competition or session is invalid, Vista identifies it in the operato
 After restart, saved data stays unconfirmed until its source responds for that competition or session. Standby also survives restart. Replacing or disconnecting a monitor closes its audience window; assign the replacement in Audience screens. If a screen set to open at startup cannot open, for example because its monitor is missing, the operator window reports it until that screen opens or is removed. For offline PCs, Vista shows the requested settings and the last confirmed settings separately. Removing a remote PC requires its response; if the old controller is unavailable, revoke control on the display PC.
 
 A rejected screen setting retains its preceding applied selection and reports the error on that screen. Other screens on the same PC continue receiving updates and accepting settings.
+
+After restoring a backup, the controller and display PC may have different settings with the same revision. Vista reports the conflict and leaves the audience screen unchanged. Review the requested settings, then choose **Apply to screen** to send a new revision.
 
 Use **Revoke remote controller** on the display PC, then pair the replacement operator with the new secret. Requests from the old controller are rejected, including delayed settings changes.
 

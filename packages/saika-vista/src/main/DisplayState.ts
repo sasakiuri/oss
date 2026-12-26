@@ -38,6 +38,7 @@ export class DisplayState {
   private frameSequence = -1;
   private identify = new Map<string, number>();
   private entries = new Map<string, SnapshotEntry>();
+  private readonly expired = new WeakSet<SnapshotEntry>();
   private invalidSnapshots: InvalidSnapshot[] = [];
   private frameErrors: InvalidSnapshot[] = [];
   private updates: Array<{
@@ -350,11 +351,13 @@ export class DisplayState {
   }
 
   getEntries(): SnapshotEntry[] {
-    return [...this.entries.values()].map((entry) =>
-      entry.state === 'live' && Date.now() - entry.receivedAt > LIVE_DATA_MAX_AGE_MS
-        ? { ...entry, state: 'stale', error: 'Updates have stopped' }
-        : entry,
-    );
+    const now = Date.now();
+    return [...this.entries.values()].map((entry) => {
+      if (entry.state !== 'live') return entry;
+      // A wall-clock correction cannot reconfirm an old receipt. A fresh poll replaces the entry.
+      if (now < entry.receivedAt || now - entry.receivedAt > LIVE_DATA_MAX_AGE_MS) this.expired.add(entry);
+      return this.expired.has(entry) ? { ...entry, state: 'stale', error: 'Updates have stopped' } : entry;
+    });
   }
 
   snapshotErrors(selections?: SubjectRef[]): string | null {
