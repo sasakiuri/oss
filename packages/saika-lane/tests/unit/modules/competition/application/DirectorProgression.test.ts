@@ -546,7 +546,7 @@ describe('DirectorProgression', () => {
     it('starts the timer Director started', async () => {
       await progression.timerStarted(COMPETITION_ID, timer);
 
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, timer.timerStartAt, 600);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, timer.timerStartAt, 600, undefined);
     });
 
     it('ignores a timer start of a finished competition', async () => {

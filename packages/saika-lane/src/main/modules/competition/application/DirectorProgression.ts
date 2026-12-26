@@ -225,7 +225,12 @@ export class DirectorProgression {
     if ((await requireCompetition(this.deps.competitionRepository, competitionId)).phase === 'FINISHED') return;
     assertStillJoined?.();
     assertSafetyStopCleared(this.deps.safetyStopControl, 'timer-started');
-    await this.deps.timerService.startAt(competitionId, timer.timerStartAt, timer.timerDurationSeconds);
+    await this.deps.timerService.startAt(
+      competitionId,
+      timer.timerStartAt,
+      timer.timerDurationSeconds,
+      assertStillJoined,
+    );
   }
 
   /** Expires the timer Director reports expired, unless the competition has finished. */
