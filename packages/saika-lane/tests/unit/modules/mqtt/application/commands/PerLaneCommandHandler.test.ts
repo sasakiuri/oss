@@ -226,6 +226,14 @@ describe('PerLaneCommandHandler', () => {
     );
   });
 
+  it('does not open a subscription superseded by a leave while closing the previous topic', async () => {
+    const opening = handler.subscribeToCompetition(COMPETITION_ID);
+    await handler.unsubscribeFromCompetition();
+    await opening;
+    expect(mqttClient.subscribe).not.toHaveBeenCalled();
+    expect(mqttClient.onMessage).not.toHaveBeenCalled();
+  });
+
   it('subscribes before it registers the command listener', async () => {
     await handler.subscribeToCompetition(COMPETITION_ID);
     const [subscribedAt] = vi.mocked(mqttClient.subscribe).mock.invocationCallOrder;

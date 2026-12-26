@@ -18,10 +18,14 @@ export class TopicSubscription {
   private removeListener: (() => void) | null = null;
 
   /** A new subscription to the same competition must not revive an earlier command. */
-  competitionGuard(): () => void {
+  competitionGuard() {
     const generation = this.generation;
-    return () => {
-      if (generation !== this.generation) throw ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION');
+    const isCurrent = () => generation === this.generation;
+    return {
+      isCurrent,
+      assertStillJoined: () => {
+        if (!isCurrent()) throw ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION');
+      },
     };
   }
 

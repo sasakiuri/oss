@@ -167,7 +167,6 @@ export class BroadcastCommandHandler {
   private readonly subscription: TopicSubscription;
   /** Start times commands of the joined competition still wait for; leaving or disconnecting cancels them. */
   private readonly pendingWaits = new Set<{ timer: ReturnType<typeof setTimeout>; cancel: () => void }>();
-  /** Changes whenever the competition subscription is closed or replaced. */
 
   constructor(private readonly deps: BroadcastCommandHandlerDeps) {
     this.subscription = new TopicSubscription(deps.mqttClient, {
@@ -180,8 +179,10 @@ export class BroadcastCommandHandler {
    * Subscribes to competition broadcast commands
    */
   async subscribeToCompetition(competitionId: string): Promise<void> {
-    await this.unsubscribeFromCompetition();
-    const assertStillJoined = this.subscription.competitionGuard();
+    const closing = this.unsubscribeFromCompetition();
+    const { isCurrent, assertStillJoined } = this.subscription.competitionGuard();
+    await closing;
+    if (!isCurrent()) return;
 
     await this.subscription.open(mqttTopicFilters.competitionCommands(competitionId), (msgTopic, payload) => {
       const parsed = parseMqttTopic(msgTopic);
