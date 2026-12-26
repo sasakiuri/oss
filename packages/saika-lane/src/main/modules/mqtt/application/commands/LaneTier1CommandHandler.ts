@@ -202,9 +202,10 @@ export class LaneTier1CommandHandler {
         if (shootOff?.competitionId === competitionId) {
           this.deps.competitionShootOffControl.close(competitionId, shootOff.runId, shootOff.iteration);
         }
+        // Cancel scheduled starts before a broker round trip can let a shoot-off reopen. Tier 1 stays active.
+        const cleanup = this.deactivateCompetitionSubscriptions();
         await this.deps.retainPublisher.clearCompetitionTopics(competitionId, this.deps.laneIdentity.laneId());
-        const cleanup = await this.deactivateCompetitionSubscriptions();
-        for (const result of cleanup) {
+        for (const result of await cleanup) {
           if (result.status === 'rejected') throw result.reason;
         }
 

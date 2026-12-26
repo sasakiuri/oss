@@ -549,6 +549,43 @@ describe('LaneTier1CommandHandler', () => {
       expect(handler.competitionId).toBeNull();
     });
 
+    it('cancels pending starts before retained cleanup while keeping the safety STOP available', async () => {
+      membership.setCompetitionId(COMPETITION_ID);
+      let finishCleanup!: () => void;
+      vi.mocked(retainPublisher.clearCompetitionTopics).mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishCleanup = resolve;
+          }),
+      );
+      await sendMessage('leave-competition', buildCommand({ competitionId: COMPETITION_ID }));
+      expect(retainPublisher.clearCompetitionTopics).toHaveBeenCalledOnce();
+      expect(handler.competitionId).toBe(COMPETITION_ID);
+      // Closing the competition subscriptions cancels starts still waiting for their firing time.
+      expect(broadcastHandler.unsubscribeFromCompetition).toHaveBeenCalledOnce();
+      expect(perLaneHandler.unsubscribeFromCompetition).toHaveBeenCalledOnce();
+
+      mqttClient.emitMessage(
+        `saika/lane/${LANE_ID}/command/activate-safety-stop`,
+        Buffer.from(
+          JSON.stringify(
+            buildCommand({
+              commandId: 'f6666666-6666-4666-a666-666666666666',
+              safetyStopId: 'd4444444-4444-4444-a444-444444444444',
+              reason: 'Unsafe condition',
+            }),
+          ),
+        ),
+      );
+      await flushPromises();
+      expect(safetyStopControl.activate).toHaveBeenCalledOnce();
+      expect(handler.competitionId).toBe(COMPETITION_ID);
+
+      finishCleanup();
+      await flushPromises();
+      expect(handler.competitionId).toBeNull();
+    });
+
     it('sends error ACK when not in competition', async () => {
       await sendMessage('leave-competition', buildCommand({ competitionId: COMPETITION_ID }));
 
