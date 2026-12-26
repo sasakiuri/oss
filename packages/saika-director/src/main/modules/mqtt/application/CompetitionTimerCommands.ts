@@ -267,6 +267,11 @@ export class CompetitionTimerCommands {
       ...(nextSeriesTimer ? { timerStartAt, timerDurationSeconds: nextSeriesTimer.durationSeconds } : {}),
     });
     if (result.success) {
+      // A stage clock continues between its series without a new timer in the broadcast.
+      const stageTimer =
+        state.activeTimer?.timerScope === 'STAGE' && state.activeTimer.stageIndex === stageIndex
+          ? state.activeTimer
+          : undefined;
       const activeTimer =
         nextSeriesTimer && timerStartAt
           ? {
@@ -276,7 +281,7 @@ export class CompetitionTimerCommands {
               stageIndex: nextSeriesTimer.stageIndex,
               seriesIndex: nextSeriesTimer.seriesIndex,
             }
-          : undefined;
+          : stageTimer;
       await this.competitions.retainCompetitionState(state, { activeTimer, pendingTimer: undefined });
     }
     return result;

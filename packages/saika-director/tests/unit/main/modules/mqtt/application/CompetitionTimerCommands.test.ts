@@ -264,6 +264,21 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
     expect(context.onFiringBoundary).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('keeps the running stage clock across series (resumeOnly %s)', async (resumeOnly) => {
+    const activeTimer = {
+      ...SERIES_TIMER,
+      timerScope: 'STAGE' as const,
+      seriesIndex: null,
+      timerDurationSeconds: 4500,
+    };
+    const { timers, published, current } = setup(competitionState({ competitionTypeId: 'AR60', activeTimer }));
+
+    await timers.advanceSeries({ competitionId: COMPETITION_ID, stageIndex: 1, fromSeriesIndex: 1, resumeOnly });
+
+    expect(published[0]?.payload).not.toHaveProperty('timerStartAt');
+    expect(current().activeTimer).toEqual(activeTimer);
+  });
+
   it('resumes the current series without a timer and clears the retained timer', async () => {
     const { timers, competitions, published, current } = setup(competitionState({ activeTimer: SERIES_TIMER }));
 
