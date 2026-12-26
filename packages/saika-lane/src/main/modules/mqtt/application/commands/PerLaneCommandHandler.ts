@@ -171,8 +171,10 @@ export class PerLaneCommandHandler {
    * Subscribes to lane-specific commands
    */
   async subscribeToCompetition(competitionId: string): Promise<void> {
-    await this.unsubscribeFromCompetition();
-    const assertStillJoined = this.subscription.competitionGuard();
+    const closing = this.unsubscribeFromCompetition();
+    const { isCurrent, assertStillJoined } = this.subscription.competitionGuard();
+    await closing;
+    if (!isCurrent()) return;
 
     const topic = mqttTopicFilters.laneCompetitionCommands(competitionId, this.deps.laneIdentity.laneId());
     await this.subscription.open(topic, (msgTopic, payload) => {
