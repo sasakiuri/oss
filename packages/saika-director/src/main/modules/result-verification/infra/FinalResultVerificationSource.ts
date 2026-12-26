@@ -39,14 +39,15 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
     if (isMixed && individualSnapshot.results.length > 0) {
       issues.push('Individual Final results are present for a Mixed Team event');
     }
-    // A disqualified finalist has no ranked check, but the classification still affects the placings.
-    if (
-      !isMixed &&
-      individualSnapshot.results.some(
-        (row) => row.placementReviewRequired && (row.rank === 0 || row.classificationCode !== null),
-      )
-    ) {
-      issues.push(PLACEMENT_REVIEW_ISSUE);
+    // Unranked finalists have no individual check to report their outstanding issues.
+    if (!isMixed) {
+      const unrankedIssues = new Set<string>();
+      for (const row of individualSnapshot.results) {
+        if (row.rank !== 0 && row.classificationCode === null) continue;
+        if (row.placementReviewRequired) unrankedIssues.add(PLACEMENT_REVIEW_ISSUE);
+        for (const issue of row.projectionIssues) unrankedIssues.add(issue);
+      }
+      issues.push(...unrankedIssues);
     }
     if (!isMixed && mixedResults.length > 0) {
       issues.push('Mixed Team Final results are present for an individual event');
