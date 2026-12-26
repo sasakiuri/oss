@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The personal profile, simulator originals, local receipts and the registered venue exchange.
 import { createHash } from 'node:crypto';

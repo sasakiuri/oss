@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IShotObservationEvidenceJournal } from '@/main/modules/mqtt';
 import { archivedOriginalConflicts, type ObservationReviewService } from '@/main/modules/observation-reviews';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';

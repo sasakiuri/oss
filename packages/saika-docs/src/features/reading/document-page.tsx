@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ArrowLeft, ArrowRight, FileCode2 } from 'lucide-react';
 import Link from 'next/link';
 

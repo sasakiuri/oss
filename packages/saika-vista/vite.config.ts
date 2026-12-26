@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { resolve } from 'node:path';
 
 import react from '@vitejs/plugin-react';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RefObject } from 'react';
 
 import type { EquipmentAthlete, EquipmentDetails } from '@/shared/ipc/contracts';

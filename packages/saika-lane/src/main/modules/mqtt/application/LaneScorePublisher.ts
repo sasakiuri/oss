@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Publishes a retained score from one persisted session snapshot at QoS 1. */
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';

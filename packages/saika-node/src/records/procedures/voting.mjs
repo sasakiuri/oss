@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Deliberation and issuance: an individual decision, or a panel's deliberation, ballots, casting vote and decision.
 import { isDeepStrictEqual } from 'node:util';

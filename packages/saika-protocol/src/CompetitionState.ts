@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
 const CompetitionPhaseSchema = z.enum(['NOT_STARTED', 'SIGHTING', 'SIGHTING_COMPLETE', 'MATCH', 'MATCH_COMPLETE']);

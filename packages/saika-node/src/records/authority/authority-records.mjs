@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Readers of the authority_registry table, which AuthorityRegistry writes: versioned rule manifests, policies,
 // procedure bundles, appointments and delegations.

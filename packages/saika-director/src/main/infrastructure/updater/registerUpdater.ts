@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import { BrowserWindow, dialog } from 'electron';
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';

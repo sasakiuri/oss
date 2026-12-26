@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneSignalServices } from '@/main/composition/ServiceRegistry';
 import type { DirectorMembership } from '@/main/modules/lane-assignment';
 import { currentLaneSafetyState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';

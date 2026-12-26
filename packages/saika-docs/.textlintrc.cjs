@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Textlint's configuration loader evaluates JavaScript as CommonJS.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const shared = require('../../.textlintrc.json');

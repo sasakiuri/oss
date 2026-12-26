@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The filed papers of a selection withdrawal, checked against the issued standings they withdraw an entry from:
 // when the withdrawal is drafted, issued and applied on the live ledger, and on a verified archive snapshot

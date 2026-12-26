@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export { QualificationRecoveryService } from './application/QualificationRecoveryService';
 export { QualificationRecoveryAdjudicationService } from './application/QualificationRecoveryAdjudicationService';
 export { QualificationRecoverySettlementService } from './application/QualificationRecoverySettlementService';

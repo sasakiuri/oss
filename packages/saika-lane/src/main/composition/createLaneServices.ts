@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { BrowserWindow } from 'electron';
 
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';

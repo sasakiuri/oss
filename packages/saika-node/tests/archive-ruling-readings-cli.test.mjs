@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Characterizes the archive commands that read the result readings cited by an issued manual ruling, end to end
 // through `archive.mjs`: compare-filed-readings and export-observation-assessment. The exit status and the
 // printed JSON envelope are the operator's contract.

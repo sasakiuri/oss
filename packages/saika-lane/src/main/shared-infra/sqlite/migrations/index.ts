@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { migration001 } from './001_score_units';
 import { migration002 } from './002_shot_observations';
 import { migration003 } from './003_shot_evidence_outbox';

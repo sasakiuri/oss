@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export { BoundedShotTimingPolicy, type IShotTimingPolicy } from './domain/ShotTimingPolicy';
 export {
   TimedTargetSequenceService,

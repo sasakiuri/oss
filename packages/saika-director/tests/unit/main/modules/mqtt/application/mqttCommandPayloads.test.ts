@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { MQTT_COMMAND_ACTIONS, MQTT_COMMAND_SCHEMAS, type MqttCommandAction } from '@sasakiuri/saika-protocol/commands';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

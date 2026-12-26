@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // cspell:ignore aabbcc
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Saves `blob` as the file `name` through a detached link and revokes its object URL once the download starts. */
 export function downloadFile(name: string, blob: Blob): void {

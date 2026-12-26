@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FinalPlacementReviewStatusDto } from '@/shared/ipc/contracts';
 
 import { fullWidthInputClass } from '../shared/common/formClasses';

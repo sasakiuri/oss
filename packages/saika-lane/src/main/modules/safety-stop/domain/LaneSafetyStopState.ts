@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { nonNegativeInteger, requiredText, validTime } from '@/main/shared-infra/validation';
 
 export type LaneSafetyStopStatus = 'STOPPED' | 'CLEAR';

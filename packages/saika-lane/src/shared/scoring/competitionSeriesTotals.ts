@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** A score placed in a series of a competition stage. */
 export interface PlacedScore {

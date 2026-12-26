@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A records office in which every implemented command is available to some permission.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';

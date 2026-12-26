@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import type { StorageValue } from '@/main/shared-infra/storage/types';
 import {

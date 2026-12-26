@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 export const RED_DOT_FRAME_LENGTH = 59;
 export const RED_DOT_BCC_OFFSET = 57;

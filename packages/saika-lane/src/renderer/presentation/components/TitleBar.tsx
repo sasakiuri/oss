@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Application menu and window controls. */
 
 import { Copy, Minus, Square, Target, X } from 'lucide-react';

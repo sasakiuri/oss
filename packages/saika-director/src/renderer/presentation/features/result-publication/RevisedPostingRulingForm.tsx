@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FormEvent } from 'react';
 import type { RecordDeadlineRulingPayload } from '@/shared/ipc/contracts/resultPublication.contract';
 

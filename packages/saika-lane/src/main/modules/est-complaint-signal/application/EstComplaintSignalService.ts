@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import { LaneSignalService, type ILaneSignalRepository } from '@/main/modules/lane-signal';
 

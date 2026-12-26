@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 import { MAX_LABEL_SCORE, TARGET_COLORS } from './targetColors';
 import type { TargetGeometry } from './targetGeometry';

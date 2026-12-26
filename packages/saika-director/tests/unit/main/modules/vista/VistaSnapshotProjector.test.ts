@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { vistaResultLayout } from '@/main/modules/vista/application/VistaResultLayout';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 import { describe, expect, it, vi } from 'vitest';

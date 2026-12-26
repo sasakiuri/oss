@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Restores the main-owned run before leaving the minimum two-second splash. */
 import { useCallback, useEffect, useState } from 'react';
 

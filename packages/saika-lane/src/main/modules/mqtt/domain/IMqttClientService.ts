@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Cancellation retains the normal failure code but disconnect owns its cleanup and notification. */
 export class MqttConnectCancelled extends Error {}
 

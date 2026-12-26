@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from 'react';
 
 import { startCompetitionType } from '@/renderer/presentation/stores/competitionTypeChoice';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 
 /** @typedef {import('node:sqlite').DatabaseSync} DatabaseSync */

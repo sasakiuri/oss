@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
 
 import { subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';

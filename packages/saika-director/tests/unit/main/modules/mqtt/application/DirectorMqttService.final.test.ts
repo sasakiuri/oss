@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { CompetitionDefinitionPreconditions } from '@/main/modules/mqtt/application/CompetitionDefinitionPreconditions';
 import { createFinalScriptStepPort } from '@/main/modules/mqtt/application/createFinalScriptStepPort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

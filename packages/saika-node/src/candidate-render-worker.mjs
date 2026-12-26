@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { once } from 'node:events';
 import { parentPort, workerData } from 'node:worker_threads';

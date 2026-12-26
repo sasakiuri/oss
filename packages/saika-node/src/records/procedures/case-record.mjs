@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The case record a panel hears: the frozen evidence cut and the panel's constitution.
 import { createHash } from 'node:crypto';

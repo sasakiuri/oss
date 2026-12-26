@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react';
 import type { BookAwardReview } from '@/shared/ipc/contracts/bookAwardReview.schema';
 import type { ResultsBookDto } from '@/shared/ipc/contracts';

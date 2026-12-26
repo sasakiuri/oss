@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import GithubSlugger from 'github-slugger';
 import matter from 'gray-matter';
 import type { Root } from 'mdast';

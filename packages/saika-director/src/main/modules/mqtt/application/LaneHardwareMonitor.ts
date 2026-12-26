@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { HardwareStatePayload } from '@sasakiuri/saika-protocol/LaneState';
 
 import { LANE_REPORT_FRESH_MS } from '../domain/LaneReportFreshness';

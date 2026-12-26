@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export interface EvidenceSectionQuery {
   readonly id: string;
   /** The table the section's records come from. */

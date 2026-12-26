@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** The renderer side of application updates: one React hook for the update panels of Lane, Director and Vista. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 

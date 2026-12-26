@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useState } from 'react';
 import { adjudicationCasesService } from '@/renderer/services';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** An original filed in a target-examination case, whose custody record names that case's evidence and hash. */
 export interface EventEvidenceOriginal {

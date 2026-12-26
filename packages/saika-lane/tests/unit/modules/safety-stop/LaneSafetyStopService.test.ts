@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from 'vitest';
 
 import { LaneSafetyStopService } from '@/main/modules/safety-stop/application/LaneSafetyStopService';

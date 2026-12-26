@@ -2,7 +2,7 @@
 description: Saika Lane の RedDot 接続設定、初期化、受信形式、座標変換と実機検証の状態を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # DISAG RedDot 受信互換仕様（Saika Lane）
 

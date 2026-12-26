@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RulePackIdentity } from '@sasakiuri/saika-rules';
 import { STARTING_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 import type Database from 'better-sqlite3';

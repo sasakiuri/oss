@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Each certificate is bound to its publication or individual certified result.
 const counter = (value) => typeof value === 'string' && /^(?:0|[1-9][0-9]{0,18})$/.test(value);
 const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);

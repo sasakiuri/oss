@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /// <reference types="vite/client" />
 
 /** Application version injected by Vite define at build time */

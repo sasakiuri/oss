@@ -2,7 +2,7 @@
 description: Vista の表示内容、保存・復元、端末管理と会場試験の条件を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Saika Vista の表示仕様
 

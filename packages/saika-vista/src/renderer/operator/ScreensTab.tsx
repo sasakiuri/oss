@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenConfig, type ScreenStatus } from '../../shared/model';
 import { defaultConfig, renderConfirmed } from '../viewModel';
 

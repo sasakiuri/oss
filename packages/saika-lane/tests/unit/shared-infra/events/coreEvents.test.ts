@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import type { Discipline } from '@/main/modules/session/domain/Discipline';

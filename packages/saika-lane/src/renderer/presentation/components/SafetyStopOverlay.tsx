@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
 
 const screen = {

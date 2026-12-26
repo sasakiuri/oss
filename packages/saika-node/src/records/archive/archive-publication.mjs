@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Reads an issued publication on a verified archive snapshot (archive.mjs verify and compare-rules) or on the live
 // ledger (selection withdrawal and advancement).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { SerialPort } from 'serialport';
 
 import { Connection } from '@/main/modules/connection/domain/Connection';

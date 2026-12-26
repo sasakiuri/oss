@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Common registration data for HTTP and in-process scenarios. Each call builds a new payload.
 import { randomUUID } from 'node:crypto';
 

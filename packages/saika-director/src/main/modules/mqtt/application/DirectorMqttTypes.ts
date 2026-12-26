@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { LaneCommandOutcome } from '@/shared/laneCommandOutcome';
 import type { PendingObservationInput } from '../domain/IShotObservationEvidenceJournal';
 import type { MqttCommandAction } from '@sasakiuri/saika-protocol/commands';

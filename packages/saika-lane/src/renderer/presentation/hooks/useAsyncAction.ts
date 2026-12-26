@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useCallback, useRef, useState } from 'react';
 
 export interface UseAsyncActionResult<TArgs extends unknown[], TResult> {

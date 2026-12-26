@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { RequestOptions } from 'node:http';
 
 import { NsisUpdater, type AppUpdater } from 'electron-updater';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Characterizes which check answers first on each HTTP route: the route's permission, query validation,
 // identifier validation or the store lookup. Routes gated by permission answer 404 NOT_FOUND to other
 // permissions before validating identifiers. Venue entries, decision entry order, venue results and command

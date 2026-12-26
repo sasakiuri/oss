@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useMemo } from 'react';
 
 import type { SelectOption } from '@/renderer/presentation/components/common/Select';

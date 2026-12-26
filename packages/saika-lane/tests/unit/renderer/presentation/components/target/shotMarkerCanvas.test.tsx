@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pins the canvas output of the print series targets and the screen shot markers as display lists: every
  * context property set and drawing call in order. The same display list draws the same pixels.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { act } from '@testing-library/react';
 import { expect, vi } from 'vitest';
 

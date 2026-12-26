@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { CASE_LIFECYCLE, type CaseEntryType, type CaseStatus } from '@/shared/caseLifecycle';
 import { lifecycleAllows } from '@/shared/procedureLifecycle';
 

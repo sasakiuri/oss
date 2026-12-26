@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { join } from 'node:path';
 import { app } from 'electron';
 import { mainWindowSender } from '@/main/shared-infra/ipc/IpcRouter';

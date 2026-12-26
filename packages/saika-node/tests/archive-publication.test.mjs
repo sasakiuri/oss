@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Characterizes the archive commands that replay and re-rank an issued final qualification result, end to end
 // through `archive.mjs` as an operator runs them: `verify --publication` and `compare-rules`. The exit status, the
 // printed JSON and its top-level keys are the operator's contract. The ledger comes from support/issued-meet.mjs.

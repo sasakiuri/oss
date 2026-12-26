@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Smoke tests for the command-line desks and the publication status display that no other test loads.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

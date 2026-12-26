@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { IMqttTransport, MqttMessageHandler } from '@/main/modules/mqtt/domain/IMqttTransport';
 
 export class FakeMqttTransport implements IMqttTransport {

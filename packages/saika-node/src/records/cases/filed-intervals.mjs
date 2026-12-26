@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The rules for filed interval accounting papers (FiledIntervalAccounting) that the time relief check of a drafted
 // proposal's frozen case record (checkFiledTimeRelief), the archived interval check

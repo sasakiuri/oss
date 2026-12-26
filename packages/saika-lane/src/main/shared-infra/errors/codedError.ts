@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /**
  * An Error that carries a wire-visible `code` outside the error catalog. MQTT

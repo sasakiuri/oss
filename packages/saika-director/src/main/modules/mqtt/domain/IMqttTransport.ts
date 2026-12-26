@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 export type MqttMessageHandler = (topic: string, payload: Buffer) => void;
 
 export interface MqttCredentials {

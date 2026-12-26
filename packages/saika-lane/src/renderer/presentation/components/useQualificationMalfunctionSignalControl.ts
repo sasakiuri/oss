@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useIncidentSignal } from '@/renderer/presentation/hooks/useIncidentSignal';
 import { mqttService } from '@/renderer/services/mqttService';
 import type { QualificationMalfunctionSignalDto } from '@/shared/ipc/contracts';

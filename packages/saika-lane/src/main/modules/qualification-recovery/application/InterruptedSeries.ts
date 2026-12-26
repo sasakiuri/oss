@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { emitPhaseChanged } from '@/main/modules/competition/application/emitPhaseChanged';
 import { emitSeriesCompleted } from '@/main/modules/competition/application/emitSeriesCompleted';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';

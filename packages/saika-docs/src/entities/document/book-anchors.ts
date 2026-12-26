@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Anchors of the single-file manual that the HTML, PDF and Pandoc outputs share. Each document is a chapter
  * `chapter-<index>` in catalog order, its heading IDs are prefixed with the chapter, and a site link to a document

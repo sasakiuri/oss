@@ -759,6 +759,17 @@ check_license_consistency() {
     const path = require('path');
     const rootPkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
     const rootLicense = rootPkg.license || '(not set)';
+    const { applications } = require('./scripts/saika-suite.json');
+    // Node and the shared libraries are versioned separately from the suite.
+    const saikaPackages = new Set([
+      ...applications.map(({ directory }) => path.basename(directory)),
+      'saika-node',
+      'saika-ipc',
+      'saika-platform',
+      'saika-protocol',
+      'saika-rules',
+      'saika-updater',
+    ]);
     const dirs = fs.readdirSync('packages', { withFileTypes: true })
       .filter(d => d.isDirectory())
       .map(d => d.name);
@@ -771,7 +782,7 @@ check_license_consistency() {
       // Preserve Nilay Knowledge's software and site-text licenses.
       const expectedLicense = dir === 'nilay-knowledge'
         ? '(MIT AND CC-BY-SA-4.0)'
-        : rootLicense;
+        : saikaPackages.has(dir) ? 'Apache-2.0' : rootLicense;
       if (license !== expectedLicense) {
         mismatches.push(dir + ': ' + license + ' (expected: ' + expectedLicense + ')');
       }

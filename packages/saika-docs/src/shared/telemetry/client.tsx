@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 'use client';
 import { GoogleTagManager } from '@next/third-parties/google';
 import Script from 'next/script';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { MQTT_SINGLE_LEVEL_WILDCARD, mqttTopicFilters, mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { IMqttTransport, MqttMessageHandler } from '../domain/IMqttTransport';

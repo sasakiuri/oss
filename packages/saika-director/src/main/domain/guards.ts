@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Returns the trimmed text, or throws `<name> is required` when nothing remains. */
 export function requiredText(value: string, name: string): string {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { BellRing, CheckCircle2 } from 'lucide-react';
 
 import type { RequestRangeOfficerInput } from '@/shared/ipc/contracts';

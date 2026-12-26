@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: MIT
+-- SPDX-License-Identifier: Apache-2.0
 -- Fail the build if Graphviz fails; never replace a failed diagram with empty content.
 function CodeBlock(block)
   if block.classes:includes('dot') or block.classes:includes('graphviz') then

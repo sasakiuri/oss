@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 

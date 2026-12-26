@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 import { acceptedCaseWithdrawal, caseHandover, deskReceipt } from './receiptDesk.contract';

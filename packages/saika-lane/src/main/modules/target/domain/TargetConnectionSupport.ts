@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
 /** The adapter lookups that decide whether a manufacturer or device can be connected. */

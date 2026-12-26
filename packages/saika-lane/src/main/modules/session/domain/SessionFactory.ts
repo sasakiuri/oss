@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Converts sessions to and from their stored form; Session.create() creates new sessions. */
 
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';

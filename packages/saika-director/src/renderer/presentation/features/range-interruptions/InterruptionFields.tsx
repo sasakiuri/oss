@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { Button } from '../shared/common/Button';
 
 /** The cancel and submit buttons of an interruption form. */

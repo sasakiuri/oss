@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Readers of the case_receipts table: one immutable original receipt per case, written by CaseStore.
 

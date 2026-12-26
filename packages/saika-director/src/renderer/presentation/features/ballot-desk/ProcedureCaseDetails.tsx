@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from 'react';
 
 import type { ProcedureView } from '@/shared/ipc/contracts/caseProcedure.schema';

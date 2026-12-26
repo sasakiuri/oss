@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
 
 import { useVistaSettingsPanel } from './useVistaSettingsPanel';

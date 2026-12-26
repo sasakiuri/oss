@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { RED_DOT_FRAME_LENGTH } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 
 import {

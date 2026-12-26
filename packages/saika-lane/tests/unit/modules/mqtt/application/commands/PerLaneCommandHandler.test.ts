@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { MalfunctionFiringRequestPayload } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 

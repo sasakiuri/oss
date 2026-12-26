@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** The part of a Lane-owned signal state that the signal service relies on. */
 export interface LaneSignalState<Self> {

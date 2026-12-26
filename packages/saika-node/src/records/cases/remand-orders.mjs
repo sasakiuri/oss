@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The remand orders of appeal rulings: the order a rehearing case is filed under and whether its ruling is released,
 // which the case store checks when it receives the rehearing filing.

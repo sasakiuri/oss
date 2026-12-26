@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { isDomainError } from '@/main/shared-infra/errors/isDomainError';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { runCli } from './app/cli.mjs';
 import { readLocalRecord } from './client/office-client.mjs';

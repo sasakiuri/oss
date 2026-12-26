@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Characterizes the archive commands that read issued office rulings and filings, end to end through
 // `archive.mjs`: public-ruling, eligibility-reviews, roster-history and inspect-collection. The exit status
 // and the printed JSON envelope are the operator's contract.

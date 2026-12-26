@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { CASE_ENTRY_TYPES, CASE_STATUSES } from './ipc/contracts/caseEntry.schema';
 import { lifecycleEntryTypes, lifecycleStatus, type Lifecycle } from './procedureLifecycle';
 

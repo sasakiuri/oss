@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { caseKindLabels } from '../shared/desk/caseKindLabels';
 import { Button } from '../shared/common/Button';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';

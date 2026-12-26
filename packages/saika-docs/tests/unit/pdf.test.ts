@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { afterEach, expect, it, vi } from 'vitest';
 
 const { launch, close, write } = vi.hoisted(() => ({ launch: vi.fn(), close: vi.fn(), write: vi.fn() }));

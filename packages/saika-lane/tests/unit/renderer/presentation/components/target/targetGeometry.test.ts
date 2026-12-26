@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 

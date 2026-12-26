@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
@@ -85,7 +85,7 @@ try {
   for (const file of ['openapi.yaml', 'wire.schema.json', 'venue-signature-vector.json']) {
     await copyFile(join(root, protocolPath, 'contracts/v3', file), join(stage, protocolPath, 'contracts/v3', file));
   }
-  await copyFile(join(root, 'LICENSE'), join(stage, 'LICENSE'));
+  await copyFile(join(root, nodePath, 'LICENSE'), join(stage, 'LICENSE'));
   const lockHash = createHash('sha256')
     .update(await readFile(join(install, 'package-lock.json')))
     .digest('hex');

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Field validators for domain records and commands. Their error messages reach
  * MQTT acknowledgements; keep each text unchanged.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { AdapterContext, DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
 import type { RawData } from '@/main/modules/target/domain/RawData';

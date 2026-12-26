@@ -2,7 +2,7 @@
 description: Saika Lane が BPT-216 から受理するデータ形式、受信処理、座標変換と検証状態を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # BPT-216 受信互換仕様（Saika Lane）
 

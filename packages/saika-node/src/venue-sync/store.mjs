@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 

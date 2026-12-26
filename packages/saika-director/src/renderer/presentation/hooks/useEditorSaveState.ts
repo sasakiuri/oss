@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useCallback, useRef, useState } from 'react';
 
 /** A refresh must not replace local edits. A save can clear only the edits it submitted. */

@@ -2,7 +2,7 @@
 description: 操作ガイド、機器の受信互換仕様、競技・帳票の資料、文書の保守に関する参照先を案内します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 文書一覧
 

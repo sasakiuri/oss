@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The two readers of an official's mandate: requireAppointment for grants that pin an appointment and its
 // generation, and the procedure store's readers for procedure officials, whose grants name only the person.

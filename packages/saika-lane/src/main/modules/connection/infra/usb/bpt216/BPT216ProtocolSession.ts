@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 export interface BPT216SerialPort {
   on(event: 'data', listener: (chunk: Buffer) => void): unknown;

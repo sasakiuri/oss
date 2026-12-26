@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Characterizes `archive.mjs compare-origin` as an operator runs it on the archives of a sending office and an
 // independent receiver of its case markers (see venue-sync.test.mjs for the function-level cases).

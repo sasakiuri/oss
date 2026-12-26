@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FinalRecoveryIncidentTypeDto, FinalRecoveryProcedureProfileDto } from './ipc/contracts';
 
 /** The 25m pistol Final profiles, whose recovery firing replaces or completes a five-shot series. */

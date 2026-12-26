@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The stored form of a session that a reserve-lane transfer bundle carries. `SessionFactory.toStorageData` writes it,
  * `parseSessionStorageData` validates it and `SessionFactory.fromStorageData` rebuilds the session from it.

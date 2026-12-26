@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { EventLabels, IChampionshipRecordReader, ParticipantRecord } from '@/main/modules/championship';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import { projectFinalOperation, type IFinalOperationRepository } from '@/main/modules/final-operations';

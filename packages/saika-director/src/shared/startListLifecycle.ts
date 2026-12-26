@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { StartListEntryDto, StartListVersionDto } from './ipc/contracts';
 
 type ApprovalState = Pick<StartListVersionDto, 'status' | 'distributionMode' | 'contentApproval' | 'paperlessApproval'>;

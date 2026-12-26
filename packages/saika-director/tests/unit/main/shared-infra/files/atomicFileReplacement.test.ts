@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The three atomic writers move a fully written temporary file over the destination, keep the previous file
  * until the move succeeds, and differ only in how the temporary file is written.

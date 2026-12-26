@@ -4,7 +4,7 @@
   "private": true,
   "description": "Multi-lane shooting competition director for Saika Lane",
   "desktopName": "Saika Director",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "sasakiuri <sasakiuri@users.noreply.github.com>",
   "repository": {
     "type": "git",

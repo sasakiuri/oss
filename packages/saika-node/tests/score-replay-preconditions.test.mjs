@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The order in which a score replay refuses a request. A refused request records a single code, so when two
 // checks fail at once the earlier one decides what the reviewer is told. These cases fix that order for the

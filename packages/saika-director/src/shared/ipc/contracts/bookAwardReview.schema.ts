@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 import { resultScopeSchema } from './resultScope.schema';
 import { uuidSchema as id, sha256HexSchema as digest } from './primitives.schema';

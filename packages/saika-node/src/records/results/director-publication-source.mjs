@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // A registered Director database as a publication source: its registration, the status of its certified Results
 // Book editions and the certified attempt registers filed from it. Node reads it in a query-only snapshot and

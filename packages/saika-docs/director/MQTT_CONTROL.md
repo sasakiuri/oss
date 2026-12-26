@@ -2,7 +2,7 @@
 description: Director の競技参加、選手割当、タイマー、成績保存、操作の再試行と再接続の条件を説明します。
 ---
 
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Director MQTT 制御・運用
 

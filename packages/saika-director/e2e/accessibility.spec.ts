@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 

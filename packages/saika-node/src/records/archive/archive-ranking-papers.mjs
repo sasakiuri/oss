@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // Pure comparison of filed team papers under two issued editions (archive.mjs compare-ranking-papers).
 import { createHash } from 'node:crypto';

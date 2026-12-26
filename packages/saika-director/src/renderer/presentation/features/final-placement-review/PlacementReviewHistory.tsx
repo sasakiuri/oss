@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { FinalPlacementReviewStatusDto } from '@/shared/ipc/contracts';
 
 /** The append-only placement reviews and revocations of the event. */

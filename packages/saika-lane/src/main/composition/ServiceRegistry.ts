@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** The services composition builds once; each module receives only the entries it lists in its deps. */
 
 import type Database from 'better-sqlite3';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from 'vitest';
 
 import { bindCompetitionEvents } from '@/main/composition/bindCompetitionEvents';

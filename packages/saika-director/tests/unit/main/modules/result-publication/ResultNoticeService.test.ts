@@ -1,5 +1,5 @@
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { afterEach, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 

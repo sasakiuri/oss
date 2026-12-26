@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The paper extensions of a manual outcome: papers an effect of kind MANUAL_OUTCOME_ONLY carries in its payload,
 // such as a roster change or a timetable review, with what each needs when a proposal is drafted, the decision is

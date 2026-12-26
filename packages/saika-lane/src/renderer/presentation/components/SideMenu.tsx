@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Controls zoom, competition progress, official requests, printing, and settings. */
 
 import { Printer, Settings, TableProperties, Target, ZoomIn } from 'lucide-react';

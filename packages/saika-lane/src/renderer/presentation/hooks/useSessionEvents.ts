@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect } from 'react';
 
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';

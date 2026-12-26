@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Serializes operations sharing any key, while independent resources can proceed concurrently. */
 export class KeyedOperationQueue {
   private readonly tails = new Map<string, Promise<void>>();

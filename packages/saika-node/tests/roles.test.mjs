@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // The roles registry against the protocol registries. tests/capabilities.test.mjs pins what each permission is
 // offered and can read over HTTP.

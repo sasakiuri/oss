@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Provides a CJS-compatible require globally for loading native module (serialport)
  * bindings in an ESM environment.

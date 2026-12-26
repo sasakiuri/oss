@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { requiredText, validDate } from '@/main/domain/guards';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type {

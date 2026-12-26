@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /** Displays live logs with auto-scroll and clear controls. */
 
 import React, { useEffect, useRef } from 'react';

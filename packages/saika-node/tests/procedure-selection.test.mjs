@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Eligibility rulings that rest on filed result papers: selection withdrawals, the advancement they authorize,
 // and entry category corrections.
 import assert from 'node:assert/strict';

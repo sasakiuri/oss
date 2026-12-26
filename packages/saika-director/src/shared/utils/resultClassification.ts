@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 /** Entry statuses and sanctions a result list shows in place of a rank. */
 export const RESULT_LIST_CLASSIFICATION_CODES = ['RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB', 'AD_DSQ'] as const;

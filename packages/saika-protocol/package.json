@@ -3,7 +3,7 @@
   "version": "0.2.3",
   "private": true,
   "description": "Application-neutral wire contracts for Saika: Lane and Director MQTT messages and Vista transport",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

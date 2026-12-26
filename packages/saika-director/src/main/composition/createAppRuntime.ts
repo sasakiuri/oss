@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { DomainEventForwarder } from '@/main/shared-infra/ipc/DomainEventForwarder';
 import { AppLifecycle } from '@/main/shared-infra/lifecycle/AppLifecycle';

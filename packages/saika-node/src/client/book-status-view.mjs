@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';

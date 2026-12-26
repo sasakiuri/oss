@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { TimedTargetStatePayload } from '@sasakiuri/saika-protocol/TimedTargetState';
 
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';

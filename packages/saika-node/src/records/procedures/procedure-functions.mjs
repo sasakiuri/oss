@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @ts-check
 // What each procedure function permits. The names are the operations of a procedure official as listed in an
 // appointment's eligibleFunctions, and ReadCase for reading a case.
