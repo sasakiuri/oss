@@ -81,6 +81,7 @@ export class RangeInterruptionCommands {
 
   async resumeRangeTimers({ laneIds, ...input }: RangeTimerResumeInput): Promise<CommandBatchResult<'resume-timer'>> {
     const uniqueLaneIds = this.requireRangeOperationLanes(input.competitionId, laneIds);
+    this.competitions.assertSafetyCleared(uniqueLaneIds, 'resume range timers');
     this.competitions.assertTimedCommandReadiness(uniqueLaneIds);
     const timerStartAt = new Date(Date.now() + this.startDelayMs).toISOString();
     return fanOutLaneCommands(
@@ -103,8 +104,10 @@ export class RangeInterruptionCommands {
   }
 
   async resumeRangeMatch({ laneIds, ...input }: RangeInterruptionTarget): Promise<CommandBatchResult<'resume-match'>> {
+    const uniqueLaneIds = this.requireRangeOperationLanes(input.competitionId, laneIds);
+    this.competitions.assertSafetyCleared(uniqueLaneIds, 'resume MATCH fire on the range');
     return fanOutLaneCommands(
-      this.requireRangeOperationLanes(input.competitionId, laneIds),
+      uniqueLaneIds,
       (laneId) => this.resumeLaneMatch({ ...input, laneId }),
       (laneId, error) => this.interruptionCommandFailure('resume-match', laneId, error),
     );
