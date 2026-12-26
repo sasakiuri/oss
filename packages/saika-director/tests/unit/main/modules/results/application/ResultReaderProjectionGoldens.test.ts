@@ -315,8 +315,10 @@ describe('result reader projection goldens', () => {
       ),
     );
 
-    expect(sha256Json(reader.getSnapshot(EVENT_ID))).toMatchInlineSnapshot(
-      `"419707ee7bb1a1d231269cd420ff898e29dd4ecfefb88b7e212b01ef438d2bb3"`,
+    const snapshot = reader.getSnapshot(EVENT_ID);
+    expect(snapshot.results.find((row) => row.id === uuid(3, 5))?.scoreAdjustment).toBe(0.6);
+    expect(sha256Json(snapshot)).toMatchInlineSnapshot(
+      `"b095147d7176ce08148d7f0d0e07de9880498cbf9b265570ba76e5a47b298329"`,
     );
     expect(sha256Json(reader.projectSnapshot(EVENT_ID).display)).toMatchInlineSnapshot(
       `"b0ca3b592e531bacf77f344af6908b1e7756218ad504c3c834f5ee99ecc297ad"`,

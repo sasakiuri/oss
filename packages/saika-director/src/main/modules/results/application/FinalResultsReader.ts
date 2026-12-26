@@ -213,7 +213,7 @@ export class FinalResultsReader implements IFinalResultsReader {
         seriesShotCounts,
         baseTotalScore: result.totalScore,
         totalScore: total,
-        scoreAdjustment: result.totalScore - total,
+        scoreAdjustment: held ? 0 : (Math.round(result.totalScore * 10) - projection.totalScoreX10) / 10,
         deductionTotal: projection.deductionTotalX10 / 10,
         classificationCode: projection.classificationCode,
         decisionCount: projection.activeDecisionIds.length + correction.ids.length,
