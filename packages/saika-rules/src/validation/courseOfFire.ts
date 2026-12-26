@@ -5,8 +5,11 @@ import { validateNonNegativeInteger, validatePositiveInteger, validateText } fro
 export function validateCourseOfFire(pack: RulePack): void {
   const stages = pack.capabilities.courseOfFire.stages;
   if (stages.length === 0) throw new Error('courseOfFire.stages must not be empty');
+  const stageIds = new Set<string>();
   for (const stage of stages) {
     validateText(stage.id, 'stage.id');
+    if (stageIds.has(stage.id)) throw new Error('courseOfFire.stages must have unique IDs');
+    stageIds.add(stage.id);
     validateText(stage.name, 'stage.name');
     if (stage.series.length === 0) throw new Error(`Stage ${stage.id} must contain a series`);
     validatePositiveInteger(stage.timer.durationSeconds, `Stage ${stage.id} timer duration`);

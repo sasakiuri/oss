@@ -22,7 +22,7 @@ export function defineRulePack(pack: RulePack): RulePack {
     validateText(pack.capabilities.target.scoringGaugeProfileId, 'target.scoringGaugeProfileId');
   }
   validateIsoDate(pack.authority.effectiveFrom, 'authority.effectiveFrom');
-  if (pack.authority.effectiveUntil) {
+  if (pack.authority.effectiveUntil !== undefined) {
     validateIsoDate(pack.authority.effectiveUntil, 'authority.effectiveUntil');
     if (pack.authority.effectiveUntil < pack.authority.effectiveFrom) {
       throw new Error('authority.effectiveUntil must not precede authority.effectiveFrom');
