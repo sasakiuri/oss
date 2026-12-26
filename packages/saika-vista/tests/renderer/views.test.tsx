@@ -188,6 +188,40 @@ describe('audience presentation integrity', () => {
     expect(pageAt({ ...config, autoRotate: false, page: 2 }, 10, 15000).page).toBe(2);
     expect(pageAt({ ...config, view: 'focus' }, 10, 5000)).toMatchObject({ page: 1, slots: 1 });
   });
+  it('shows the event and clock of the visible page regardless of source arrival order', () => {
+    const first = entry();
+    first.snapshot.clock = {
+      generation: 'g',
+      revision: 1,
+      state: 'running',
+      label: 'First clock',
+      remainingMs: 60000,
+      sampledAt: first.snapshot.capturedAt,
+    };
+    const second = entry();
+    second.snapshot.sourceId = 'lane-two';
+    second.snapshot.label = 'Lane 2 · Air pistol';
+    second.snapshot.phase = 'PREPARATION';
+    second.snapshot.clock = { ...first.snapshot.clock, label: 'Second clock' };
+    const config = { ...screenConfig(), slots: 1 };
+    config.selections.push({ ...config.selections[0]!, sourceId: 'lane-two' });
+    const state = { config, entries: [second, first], identifyUntil: 0 };
+    const { rerender } = render(<AudienceView state={state} />);
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByText(first.snapshot.label)).toBeInTheDocument();
+    expect(header.getByText('First clock')).toBeInTheDocument();
+    rerender(<AudienceView state={state} elapsed={5000} />);
+    expect(header.getByText(second.snapshot.label)).toBeInTheDocument();
+    expect(header.getByText('PREPARATION')).toBeInTheDocument();
+    expect(header.getByText('Second clock')).toBeInTheDocument();
+    rerender(<AudienceView state={{ ...state, entries: [first] }} elapsed={5000} />);
+    expect(header.getByText('Waiting for competition')).toBeInTheDocument();
+    expect(header.queryByText('First clock')).not.toBeInTheDocument();
+    rerender(<AudienceView state={{ ...state, config: { ...config, slots: 2 } }} />);
+    expect(header.getByText(config.name)).toBeInTheDocument();
+    expect(header.getByText('Multiple sessions')).toBeInTheDocument();
+    expect(header.queryByText(/clock/i)).not.toBeInTheDocument();
+  });
   it.each(['sighting', 'shoot-off'] as const)(
     'does not attach a match series total to the current %s series',
     (mode) => {

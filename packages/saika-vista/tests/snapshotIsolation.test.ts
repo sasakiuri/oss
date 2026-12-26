@@ -34,10 +34,15 @@ const healthy = (revision = 1): SnapshotEntry => ({
   ...entry(revision),
   snapshot: { ...snapshot(revision), subjectId: 'healthy-session' },
 });
-const faults = ['missing', 'type', 'range', 'version', 'identity', 'score-precision'] as const;
+const faults = ['missing', 'type', 'range', 'version', 'identity', 'score-precision', 'duplicate-series'] as const;
 const receivedFaults = [...faults, 'non-finite', 'null'] as const;
 function invalidEntry(fault: (typeof receivedFaults)[number]): unknown {
   const original = entry(2);
+  if (fault === 'duplicate-series') {
+    const { series } = original.snapshot.participants[0]!;
+    series.push({ ...series[0]! });
+    return original;
+  }
   if (fault === 'null') return null;
   if (fault === 'non-finite') {
     original.snapshot.participants[0]!.shots[0]!.x = Infinity;

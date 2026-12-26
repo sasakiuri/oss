@@ -86,7 +86,10 @@ export class OutputWindows {
   /** The last confirmed revision, and whether the window confirmed rendering within four seconds. */
   status(id: string): { revision: number | null; alive: boolean } {
     const output = this.outputs.get(id);
-    return { revision: output?.revision ?? null, alive: !!output && Date.now() - output.renderedAt < 4000 };
+    if (!output) return { revision: null, alive: false };
+    const elapsed = Date.now() - output.renderedAt;
+    if (elapsed < 0 || elapsed >= 4000) output.renderedAt = 0;
+    return { revision: output.revision, alive: output.renderedAt !== 0 };
   }
 
   /** The screen shown by the audience window that owns these web contents. */

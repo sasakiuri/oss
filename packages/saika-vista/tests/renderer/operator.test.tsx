@@ -402,6 +402,31 @@ describe('operator workflows', () => {
     expect(screen.queryByRole('option', { name: /Lane two/ })).not.toBeInTheDocument();
     expect(bridge.command).not.toHaveBeenCalled();
   });
+  it('uses fixed lane IDs when replacing an athlete-tracking Director source with Lane', async () => {
+    const director = structuredClone(state.sources[0]!);
+    director.id = 'director';
+    director.catalog.identity.sourceId = director.id;
+    director.catalog.identity.kind = 'director';
+    state.sources.push(director);
+    const selected = state.local.screens[0]!.config.selections[0]!;
+    selected.sourceId = director.id;
+    selected.follow = 'athlete';
+    selected.participantIds = ['athlete-one'];
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    fireEvent.change(screen.getByLabelText('Data source'), { target: { value: 'lane-one' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply to screen' })).toBeEnabled());
+    expect(screen.getByLabelText('Follow')).toHaveValue('lane');
+    expect(screen.getByRole('option', { name: 'Athletes across lane changes' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await screen.findByText('No changes');
+    expect(state.local.screens[0]!.config.selections[0]).toMatchObject({
+      sourceId: 'lane-one',
+      follow: 'lane',
+      participantIds: ['lane-one'],
+    });
+  });
+
   it('inspects newly selected subjects before Apply so the operator can select participants', async () => {
     render(<Operator />);
     fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
@@ -512,6 +537,7 @@ describe('operator workflows', () => {
     expect(within(status).getByText('Last received on this PC: Never')).toBeInTheDocument();
     expect(screen.getByText('Last v1 · unconfirmed')).toBeInTheDocument();
     expect(screen.queryByText('Rendered v2')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply to screen' })).toBeEnabled();
   });
   it.each(['targets', 'focus', 'ranking', 'final'] as const)(
     'can select a later fixed page on an inherited remote %s screen without a local snapshot',

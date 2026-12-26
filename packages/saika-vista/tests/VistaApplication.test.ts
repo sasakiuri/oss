@@ -26,7 +26,7 @@ import {
   startApplication,
   temporaryDirectory,
 } from './applicationFixtures';
-import { screenConfig, snapshot } from './fixtures';
+import { publishedSnapshot, screenConfig, snapshot } from './fixtures';
 
 vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => '/opt/saika-vista' } }));
 
@@ -492,6 +492,71 @@ it('centrally applies remote screens, transfers saved data, and rejects old secr
     ),
   ).rejects.toThrow();
   expect(display.view().local.controllerId).toBeNull();
+});
+
+it('does not forward a future receipt as confirmed publication after a controller clock setback', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const controller = await start();
+  const scheduled = await pausePolling(controller);
+  const display = await start();
+  const nodeId = display.identity.sourceId;
+  const entry = { snapshot: publishedSnapshot(), state: 'live' as const, receivedAt: Date.now(), error: null };
+  await controller.state.updateEntry(entry);
+  await controller.command({
+    type: 'connectPeer',
+    endpoint: `http://127.0.0.1:${display.state.document.port}`,
+    secret: display.view().pairingSecret,
+  });
+  await controller.command({ type: 'apply', nodeId, config: screenConfig() });
+  expect(publicationLabel(display.view().snapshots[0]!)).toContain('Official');
+  vi.setSystemTime(entry.receivedAt - 2000);
+  await scheduled.peers.sync(nodeId);
+  expect(publicationLabel(controller.view().snapshots[0]!)).toContain('publication unconfirmed');
+  expect(publicationLabel(display.view().snapshots[0]!)).toContain('publication unconfirmed');
+  vi.setSystemTime(entry.receivedAt + 1000);
+  await scheduled.peers.sync(nodeId);
+  expect(publicationLabel(display.view().snapshots[0]!)).toContain('publication unconfirmed');
+  await controller.state.updateEntry({ ...entry, receivedAt: Date.now() });
+  await scheduled.peers.sync(nodeId);
+  expect(publicationLabel(display.view().snapshots[0]!)).toContain('Official');
+
+  // If a poll refreshes the same revision before the next sync, the frame
+  // signature stays live. The previous heartbeat must not delay this update.
+  vi.setSystemTime(entry.receivedAt - 10_000);
+  await controller.state.updateEntry({ ...entry, receivedAt: Date.now() });
+  await scheduled.peers.sync(nodeId);
+  expect(display.view().snapshots[0]).toMatchObject({ state: 'live', receivedAt: Date.now() });
+});
+
+it('does not confirm different settings with the same revision after restoring a controller backup', async () => {
+  const controller = await start();
+  await pausePolling(controller);
+  const display = await start(desktopPort({ status: () => ({ revision: 2, alive: true }) }));
+  const nodeId = display.identity.sourceId;
+  const config = { ...screenConfig(), selections: [], standby: true };
+  await display.command({ type: 'apply', nodeId, config });
+  await controller.command({
+    type: 'connectPeer',
+    endpoint: `http://127.0.0.1:${display.state.document.port}`,
+    secret: display.view().pairingSecret,
+  });
+  // Version two reached the display but is absent from the controller backup.
+  await display.state.apply({ ...config, revision: 2, standby: false }, display.node().monitors, {
+    controllerId: controller.identity.sourceId,
+    controllerGeneration: controller.state.document.generation,
+  });
+  const desired = { ...config, revision: 2, name: 'East stand' };
+  await expect(controller.command({ type: 'apply', nodeId, config: desired })).rejects.toThrow(/conflict/i);
+  expect(controller.view().peers[0]!.node!.screens[0]).toMatchObject({
+    config: desired,
+    appliedRevision: null,
+    renderAlive: false,
+    error: expect.stringMatching(/conflict/i),
+  });
+  expect(display.state.audience(config.id).config.standby).toBe(false);
+  await controller.command({ type: 'apply', nodeId, config: { ...desired, revision: 3 } });
+  expect(display.state.audience(config.id).config.standby).toBe(true);
+  expect(controller.view().peers[0]!.node!.screens[0]).toMatchObject({ appliedRevision: 3, error: null });
 });
 
 it('isolates a replacement controller cache conflict and restores healthy remote updates after restart', async () => {

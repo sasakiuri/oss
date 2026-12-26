@@ -28,12 +28,14 @@ export function SelectionEditor({
   const participants = entry?.snapshot.participants ?? [];
   const changeSubject = (sourceId: string, subjectId: string) => {
     const snapshot = findEntry(state.snapshots, { sourceId, subjectId })?.snapshot;
+    const follow = sources.find((s) => s.id === sourceId)?.catalog.identity.kind === 'lane' ? 'lane' : selection.follow;
     onChange({
       ...selection,
       sourceId,
       subjectId,
+      follow,
       label: '',
-      participantIds: snapshot?.participants.map((p) => participantKey(selection.follow, p)) ?? [],
+      participantIds: snapshot?.participants.map((p) => participantKey(follow, p)) ?? [],
     });
     if (sourceId && subjectId) void inspect({ type: 'inspectSubject', sourceId, subjectId });
   };

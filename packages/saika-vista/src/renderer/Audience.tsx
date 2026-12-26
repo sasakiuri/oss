@@ -231,7 +231,11 @@ export function AudienceView({
   const capacity = Math.min(page.slots, slots.length);
   const columns = Math.max(1, Math.ceil(Math.sqrt(capacity)));
   const rows = Math.max(1, Math.ceil(capacity / columns));
-  const selectedEntry = entries.find((e) => config.selections.some((s) => sameSubject(s, e.snapshot)));
+  // A subject's phase and clock apply only to its own page, regardless of arrival order.
+  const visible = slots.slice(page.start, page.start + page.slots);
+  const first = visible[0];
+  const mixed = first && visible.some((slot) => !sameSubject(first.selection, slot.selection));
+  const selectedEntry = mixed ? undefined : first?.entry;
   const resultRows = usesRankingRows(config, entries);
   const competitionResults = resultRows && selectedEntry?.snapshot.ranking?.kind === 'competition';
   return (
@@ -246,7 +250,9 @@ export function AudienceView({
             <span>
               {competitionResults
                 ? selectedEntry.snapshot.ranking!.scope
-                : selectedEntry?.snapshot.phase || 'Waiting for competition'}
+                : mixed
+                  ? 'Multiple sessions'
+                  : selectedEntry?.snapshot.phase || 'Waiting for competition'}
             </span>
           </div>
           {selectedEntry && !competitionResults && (
@@ -273,7 +279,7 @@ export function AudienceView({
               className="target-grid"
               style={{ '--columns': String(columns), '--rows': String(rows) } as React.CSSProperties}
             >
-              {slots.slice(page.start, page.start + page.slots).map((slot) => (
+              {visible.map((slot) => (
                 <TargetCard key={slot.key} slot={slot} config={config} now={now} final={config.view === 'final'} />
               ))}
             </section>
