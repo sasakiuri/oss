@@ -163,7 +163,8 @@ export class RetainPublisher {
   async replayTransferredSession(competitionId: string): Promise<void> {
     const competition = await this.deps.competitionRepository.findById(competitionId);
     if (!competition) throw new Error('Transferred competition not found');
-    await this.replayBacklog(competition, { since: new Date(0) });
+    // Transfer activation awaits every publish and must propagate delivery failures to the command handler.
+    await this.replayBacklog(competition);
   }
 
   private competitionTopics(scope: CompetitionRetainedTopic['scope']): CompetitionRetainedTopic[] {
@@ -171,7 +172,8 @@ export class RetainPublisher {
   }
 
   /** Replays the competition's session shots since a time, placed in that competition. */
-  private async replayBacklog(competition: CompetitionState, { since, manual }: ShotReplay): Promise<void> {
+  private async replayBacklog(competition: CompetitionState, replay?: ShotReplay): Promise<void> {
+    const { since, manual } = replay ?? { since: new Date(0) };
     const logger = getLogger();
     const { id: competitionId, sessionId } = competition;
     const destination = this.destination;
@@ -204,7 +206,8 @@ export class RetainPublisher {
 
     const history = new CompetitionShotHistory(competition, session.allShots);
     for (const shot of backlogShots) {
-      if (this.destination !== destination || (manual && this.deps.laneIdentity.laneId() !== manual.laneId)) return;
+      if ((replay && this.destination !== destination) || (manual && this.deps.laneIdentity.laneId() !== manual.laneId))
+        return;
       const placement = history.placement(shot);
       const payload = JSON.stringify(
         toCompetitionShotPayload({

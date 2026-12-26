@@ -207,6 +207,20 @@ describe('RetainPublisher', () => {
     ]);
   });
 
+  it('does not acknowledge a transferred session when a manual disconnect interrupts delivery', async () => {
+    retainPublisher.registerCallbacks(true, { brokerUrl: 'mqtt://original:1883', laneId: laneIdentity.laneId() });
+    await retainPublisher.republish();
+    vi.mocked(competitionRepository.findById).mockResolvedValue(mockCompetition);
+    vi.mocked(sessionRepository.findById).mockResolvedValue(
+      createMockSession([createTestShot(new Date(1000), 1), createTestShot(new Date(2000), 2)]) as never,
+    );
+    mqttClient.publish.mockImplementationOnce(async () => {
+      await retainPublisher.recordManualDisconnect();
+      mqttClient.publish.mockRejectedValue(new Error('connection closed'));
+    });
+    await expect(retainPublisher.replayTransferredSession(mockCompetition.id)).rejects.toThrow('connection closed');
+  });
+
   it('should register onConnect and onDisconnect callbacks', () => {
     expect(mqttClient.onConnect).toHaveBeenCalled();
     expect(mqttClient.onDisconnect).toHaveBeenCalled();
