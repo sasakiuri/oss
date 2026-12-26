@@ -35,6 +35,10 @@ export function useSettingsConnectionTab() {
     savedConnectionSettings && !isLoadingPorts && !portError
       ? resolveSavedConnectionPort(savedConnectionSettings, ports)
       : null;
+  // An explicit empty selection prevents an unplugged port from falling back to the saved device.
+  if (!isLoadingPorts && chosenPort && !ports.some((port) => port.path === chosenPort)) {
+    setChosenPort('');
+  }
   const selectedPort = chosenPort ?? restoredPort?.portName ?? '';
 
   // Restore once the first list settles. A manual profile choice takes precedence.
@@ -93,7 +97,7 @@ export function useSettingsConnectionTab() {
     [selectDevice, clearError],
   );
 
-  const canConnect = !unsupportedProfile && !!selectedPort && !!selectedDevice;
+  const canConnect = !isLoadingPorts && !portError && !unsupportedProfile && !!selectedPort && !!selectedDevice;
   const handleConnect = useCallback(async () => {
     if (!canConnect) return;
 
