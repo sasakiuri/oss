@@ -9,7 +9,7 @@ import type {
 import type { FiringBoundarySignal } from '../domain/IFiringWindowJournal';
 
 import { firingBoundaryOf, type CompetitionBroadcastAction } from './competitionBroadcasts';
-import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
+import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { CommandFields, DirectorCommandPort } from './DirectorCommandPort';
 import type { CommandExecutionResult } from './DirectorMqttTypes';
 
@@ -234,6 +234,7 @@ export class CompetitionTimerCommands {
       seriesIndex: null,
     });
     const activeTimer = prepared.timer;
+    if (roundTypeOf(state) === 'Final') assertSeriesTimerOpen(activeTimer);
     const result = await this.publishBroadcast(competitionId, 'start-match', {
       timerStartAt: activeTimer.timerStartAt,
       timerDurationSeconds: activeTimer.timerDurationSeconds,

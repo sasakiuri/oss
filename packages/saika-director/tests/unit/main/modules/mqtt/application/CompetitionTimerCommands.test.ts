@@ -217,6 +217,28 @@ describe('CompetitionTimerCommands.endSighting', () => {
   });
 });
 
+describe('CompetitionTimerCommands.startMatch', () => {
+  it('rejects an expired first Final series without replacing its pending start', async () => {
+    const state = competitionState({
+      phase: 'SIGHTING_COMPLETE',
+      pendingTimer: {
+        action: 'start-match',
+        timerScope: 'STAGE',
+        timerStartAt: new Date(NOW.getTime() - 250_000).toISOString(),
+        timerDurationSeconds: 250,
+        stageIndex: 1,
+        seriesIndex: null,
+      },
+    });
+    const { timers, competitions, published } = setup(state);
+    await expect(timers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 250 })).rejects.toThrow(
+      /expired/i,
+    );
+    expect(published).toEqual([]);
+    expect(competitions.retainCompetitionState).not.toHaveBeenCalled();
+  });
+});
+
 describe('CompetitionTimerCommands.advanceSeries', () => {
   it('does not dispatch if a safety STOP arrives while retaining the scheduled start', async () => {
     const { competitions, timers, published } = setup(competitionState());
