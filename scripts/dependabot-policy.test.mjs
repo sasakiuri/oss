@@ -7,6 +7,7 @@ import {
   routeUpdates,
   retireChecks,
   refreshConflicts,
+  refreshLocal,
 } from "./maintain-integration.mjs";
 
 const config = (file) =>
@@ -52,6 +53,20 @@ test("one root lockfile, all ecosystems use the dependency batch, no direct auto
   const npm = updates.filter((u) => u["package-ecosystem"] === "npm");
   assert.equal(npm.length, 1);
   assert.equal(npm[0].directory, "/");
+  const groups = Object.keys(npm[0].groups);
+  assert.ok(groups.indexOf("vitest-suite") < groups.indexOf("npm-development"));
+  assert.deepEqual(npm[0].groups["vitest-suite"], {
+    "applies-to": "version-updates",
+    patterns: ["vitest", "@vitest/*"],
+    "update-types": ["minor", "patch"],
+  });
+  const images = updates.find((u) => u["package-ecosystem"] === "docker");
+  assert.deepEqual(images.ignore, [
+    {
+      "dependency-name": "node",
+      "update-types": ["version-update:semver-major"],
+    },
+  ]);
   for (const group of ["npm-development", "npm-production"]) {
     assert.deepEqual(npm[0].groups[group]["update-types"].sort(), [
       "minor",
@@ -214,13 +229,19 @@ test("recreate only unresolved conflicts on a verified bot-only batch head", asy
     commits = [commit],
     comments = [],
     promote = false,
+    advance = false,
+    local = false,
   } = {}) {
     let calls = 0,
-      reads = 0;
+      reads = 0,
+      tips = 0;
     const writes = [];
-    await refreshConflicts(tip, async (path, method, body) => {
+    function request(path, method, body) {
       if (method) return writes.push([path, method, body]);
-      if (path === "git/ref/heads/1.x") return { object: { sha: tip } };
+      if (path === "git/ref/heads/1.x")
+        return {
+          object: { sha: advance && ++tips > 1 ? "d".repeat(40) : tip },
+        };
       if (path.startsWith("pulls?state=open&base=1.x"))
         return promote && ++calls > 1
           ? [{ ...pull, head: { ...pull.head, ref: batch } }]
@@ -231,12 +252,41 @@ test("recreate only unresolved conflicts on a verified bot-only batch head", asy
       if (path === "pulls/12/commits?per_page=2") return commits;
       if (path.startsWith("issues/12/comments?")) return comments;
       assert.fail(path);
-    });
+    }
+    if (local) {
+      await refreshLocal((name, args, options) => {
+        if (name === "git") {
+          assert.deepEqual(args, ["rev-parse", "HEAD"]);
+          return tip + "\n";
+        }
+        assert.equal(name, "gh");
+        assert.deepEqual(args.slice(0, 4), [
+          "api",
+          "--hostname",
+          "github.com",
+          "--method",
+        ]);
+        const [, , , , method, endpoint, ...flags] = args;
+        if (endpoint === "user") return JSON.stringify({ login: "sasakiuri" });
+        const prefix = "repos/sasakiuri/oss/";
+        assert.ok(endpoint.startsWith(prefix));
+        const path = endpoint.slice(prefix.length);
+        if (method === "GET") return JSON.stringify(request(path));
+        assert.deepEqual(flags, ["--input", "-"]);
+        return JSON.stringify(request(path, method, JSON.parse(options.input)));
+      });
+    } else await refreshConflicts(tip, request);
     return writes;
   }
   assert.deepEqual(await attempt(), [
     ["issues/12/comments", "POST", { body: "@dependabot recreate" }],
   ]);
+  assert.deepEqual(await attempt({ local: true }), await attempt());
+  await assert.rejects(attempt({ advance: true }), /Stale/);
+  await assert.rejects(
+    refreshLocal(() => '{"login":"someone-else"}'),
+    /owner/,
+  );
   for (const patch of [
     { user: { ...pull.user, id: 1 } },
     { commits: 2 },
@@ -256,6 +306,7 @@ test("recreate only unresolved conflicts on a verified bot-only batch head", asy
     { commits: [{ ...commit, author: { login: "owner", id: 1 } }] },
     { commits: [{ ...commit, commit: { verification: { verified: false } } }] },
     { final: { ...dirty, head: { ...dirty.head, sha: tip } } },
+    { final: { ...dirty, updated_at: "2026-12-26T00:00:00Z" } },
     { final: { ...dirty, base: { ...dirty.base, sha: "c".repeat(40) } } },
     {
       comments: [

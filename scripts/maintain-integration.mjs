@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Only run on the trusted default branch after approval. Never execute a PR.
+// Use a trusted 1.x checkout. Never check out or execute a proposed update.
+import { execFileSync } from "node:child_process";
+
 const repo = "sasakiuri/oss";
 const batch = "integration/deps/queue";
 const branch = "1.x";
@@ -73,9 +75,12 @@ const conflicted = (pr, sha) =>
   !/Dependabot is (rebasing|recreating)/i.test(pr.body ?? "");
 
 export async function refreshConflicts(tip, get = api) {
-  const current = await get("git/ref/heads/1.x");
-  if (current.object.sha !== tip || !/^[0-9a-f]{40}$/.test(tip))
-    throw new Error("Stale 1.x revision");
+  const checkTip = async () => {
+    const current = await get("git/ref/heads/1.x");
+    if (current.object.sha !== tip || !/^[0-9a-f]{40}$/.test(tip))
+      throw new Error("Stale 1.x revision");
+  };
+  await checkTip();
   const promoting = async () =>
     (await pages(get, "pulls?state=open&base=1.x")).some(
       (pr) => isLocal(pr) && pr.head.ref === batch,
@@ -117,10 +122,12 @@ export async function refreshConflicts(tip, get = api) {
       )
     )
       continue;
+    await checkTip();
     if (await promoting()) return;
     const final = await get(path);
     if (
       !conflicted(final, sha) ||
+      final.updated_at !== fresh.updated_at ||
       final.base.sha !== fresh.base.sha ||
       final.head.ref !== fresh.head.ref
     )
@@ -128,6 +135,39 @@ export async function refreshConflicts(tip, get = api) {
     await get(comments, "POST", { body: "@dependabot recreate" });
     console.log("Requested recreation of dependency PR #" + pr.number);
   }
+}
+
+// The owner can request the same conflict repairs without running Mainline.
+// Use gh's credential store. No token is read into this process.
+export async function refreshLocal(run = execFileSync) {
+  const text = (command, args, input) =>
+    run(command, args, {
+      encoding: "utf8",
+      input,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+  const gh = (path, method = "GET", body) =>
+    JSON.parse(
+      text(
+        "gh",
+        [
+          "api",
+          "--hostname",
+          "github.com",
+          "--method",
+          method,
+          path,
+          ...(body ? ["--input", "-"] : []),
+        ],
+        body && JSON.stringify(body),
+      ),
+    );
+  if (gh("user").login !== "sasakiuri")
+    throw new Error("Use the repository owner's GitHub CLI account.");
+  const tip = text("git", ["rev-parse", "HEAD"]).trim();
+  await refreshConflicts(tip, (path, method, body) =>
+    gh("repos/" + repo + "/" + path, method, body),
+  );
 }
 
 const waiting = (run) =>
@@ -186,7 +226,15 @@ export async function retireChecks(get = api) {
   }
 }
 
-if (import.meta.main) {
+if (
+  import.meta.main &&
+  process.argv[2] === "refresh" &&
+  !process.env.GITHUB_ACTIONS
+) {
+  if (process.argv.length !== 3)
+    throw new Error("Expected refresh without arguments");
+  await refreshLocal();
+} else if (import.meta.main) {
   if (
     process.env.GITHUB_REPOSITORY !== repo ||
     process.env.GITHUB_REF !== "refs/heads/1.x"

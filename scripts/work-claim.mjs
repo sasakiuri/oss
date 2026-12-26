@@ -28,16 +28,55 @@ function overlaps(left, right) {
   return a.startsWith(b) || b.startsWith(a);
 }
 
+// Read both sides of renames. Keep staged edits visible even if a later edit
+// in the working tree has restored the file to its original contents.
+function checkScope(git, root, claims, base = "origin/1.x") {
+  const own = claims.find((claim) => claim.root === root);
+  if (!own) throw new Error("Reserve a scope for this worktree first.");
+  const target = git(
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    base + "^{commit}",
+  );
+  const fork = git("merge-base", target, "HEAD");
+  const names = (...args) =>
+    git("-C", root, ...args)
+      .split("\0")
+      .filter(Boolean);
+  const diff = ["--name-only", "--no-renames", "-z"];
+  const changed = new Set([
+    ...names("diff", ...diff, fork, "HEAD", "--"),
+    ...names("diff", ...diff, "--cached", "--"),
+    ...names("diff", ...diff, "--"),
+    ...names("ls-files", "--others", "--exclude-standard", "-z"),
+  ]);
+  const outside = [...changed].filter(
+    (file) =>
+      !own.paths.some((path) => file === path || file.startsWith(path + "/")),
+  );
+  if (outside.length)
+    throw new Error("Outside this worktree's scope:\n" + outside.join("\n"));
+  return [own];
+}
+
 export function workClaim(args, cwd = process.cwd()) {
   const git = (...params) =>
-    execFileSync("git", params, { cwd, encoding: "utf8" }).trimEnd();
+    execFileSync("git", params, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+    }).trimEnd();
   const root = git("rev-parse", "--show-toplevel");
   const file = join(
     git("rev-parse", "--path-format=absolute", "--git-common-dir"),
     "oss-work-claims.json",
   );
   const lock = file + ".lock";
-  const list = args.length === 0 || (args.length === 1 && args[0] === "--list");
+  const check = args[0] === "--check";
+  if (check && args.length > 2) throw new Error("Expected --check [base]");
+  const list =
+    check || args.length === 0 || (args.length === 1 && args[0] === "--list");
   const release = args.length === 1 && args[0] === "--release";
   const paths = list || release ? [] : [...new Set(args.map(normalize))];
   if (!list) writeFileSync(lock, "", { flag: "wx" });
@@ -55,6 +94,7 @@ export function workClaim(args, cwd = process.cwd()) {
     ).filter(
       (claim) => active.has(claim.root) && (list || claim.root !== root),
     );
+    if (check) return checkScope(git, root, claims, args[1]);
     if (list) return claims;
     for (const claim of claims) {
       for (const path of paths) {

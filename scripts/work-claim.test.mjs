@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -57,4 +57,44 @@ test("local scopes are atomic, reject overlapping paths and expire with worktree
   git("-C", root, "worktree", "remove", other);
   assert.deepEqual(workClaim([], root), []);
   assert.equal(git("-C", root, "status", "--porcelain"), "");
+});
+
+test("scope checks catch committed, staged, renamed and untracked paths without modifying claims", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "work-check-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args],
+      { cwd: root },
+    );
+  git("init", "-q");
+  const site = join(root, "site");
+  mkdirSync(site);
+  const shared = join(root, "shared.txt");
+  writeFileSync(shared, "original");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  git("update-ref", "refs/remotes/origin/1.x", "HEAD");
+  assert.throws(() => workClaim(["--check"], root), /Reserve/);
+  const initial = workClaim(["site"], root);
+  const check = () => workClaim(["--check"], site);
+  writeFileSync(join(site, "local"), "owned");
+  assert.deepEqual(check(), initial);
+  const untracked = join(root, "site-tools");
+  writeFileSync(untracked, "outside");
+  assert.throws(check, /site-tools/);
+  rmSync(untracked);
+  writeFileSync(shared, "changed");
+  assert.throws(check, /shared.txt/);
+  git("add", "shared.txt");
+  writeFileSync(shared, "original");
+  assert.throws(check, /shared.txt/);
+  git("restore", "--staged", "shared.txt");
+  git("mv", "shared.txt", "site/imported.txt");
+  assert.throws(check, /shared.txt/);
+  git("commit", "-qm", "move");
+  assert.throws(check, /shared.txt/);
+  assert.deepEqual(workClaim(["--check", "HEAD"], root), initial);
+  assert.deepEqual(workClaim(["--list"], root), initial);
 });

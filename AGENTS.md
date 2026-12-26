@@ -9,6 +9,9 @@
   Pass `-- --list` to see local work and `-- --release` when finished.
   Separate clones do not share claims. Assign each remote agent a distinct
   path list in its task and give shared files to the integrator.
+- Check your own edits with `npm run work:claim -- --check` before handing
+  them off. For an integration task, append its remote base ref. Coordinate
+  changes outside your scope with the other writer before expanding it.
 - With authorization to publish as @sasakiuri, use a direct, fast-forward
   push to `1.x` by default. Do not open a PR or start hosted CI per task.
   Other contributors use the PR workflow. Never force-push or delete `1.x`.

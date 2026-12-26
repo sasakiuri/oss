@@ -309,6 +309,18 @@ and let the next monthly check use the current groups.
 A maintainer can change the base earlier for an urgent fix. Check the diff and
 lockfile again after changing the base. No dependency PR is automatically merged.
 
+To refresh conflicts without starting Mainline, the owner can run
+`node scripts/maintain-integration.mjs refresh` from a trusted checkout
+of the latest `1.x` with GitHub CLI signed in. This requests
+`@dependabot recreate` on eligible conflicts in the existing batch.
+It leaves branch creation, PR routing, testing and merging to separate steps.
+If the default branch advances during review, fetch the new tip and retry.
+
+Check the Vitest group separately. In each workspace, the UI and coverage
+providers must match their test runner's peer requirements. Upgrade the
+Docs Docker image to a new Node major together with the root Node engine
+and build tools. Monthly updates still cover Node patches and minor versions.
+
 Before promotion, check that there are no outstanding task PRs against the
 batch. Freeze the batch and open one PR to `1.x` for full CI and rebase.
 Approved Mainline maintenance recreates a missing dependency branch from
@@ -610,6 +622,12 @@ using the owner's identity. Force pushes and deletion are blocked for everyone.
    advisory and discarded for removed worktrees. Across separate clones,
    list each agent's allowed paths in the task. Assign the lockfile, shared
    contracts and workflow edits to a single integrator.
+   Check each agent's work before combining it with other changes using
+   `npm run work:claim -- --check`. The check compares committed work with
+   the merge base of `origin/1.x` and reports staged, unstaged and untracked
+   files outside the reservation. Pass a different base after `--check`
+   for a task based on an integration branch. The check never edits files
+   or changes the reservation.
 2. One integrator fetches `origin/1.x`, combines the reviewed commits locally
    and runs `npm run test:changed` on the combined tree. Use
    `npm run test:changed -- --dry-run` to inspect the selection or add

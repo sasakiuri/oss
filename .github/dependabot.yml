@@ -17,6 +17,16 @@ updates:
     commit-message:
       prefix: "chore(root):"
     groups:
+      # Vitest and its UI and coverage peers require matching versions.
+      # Match them before the general development group.
+      vitest-suite:
+        applies-to: version-updates
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+        update-types:
+          - minor
+          - patch
       npm-development:
         applies-to: version-updates
         dependency-type: development
@@ -72,6 +82,10 @@ updates:
       - /docker/docs
       - /docker/pdf
       - /.devcontainer
+    # Coordinate Node major migrations with engines.node and the build tools.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     rebase-strategy: auto
     schedule:
       interval: monthly
