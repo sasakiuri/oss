@@ -143,7 +143,8 @@ Reusable workflows inherit caller approval; direct manual runs request their own
 Scheduled Actions runs are disabled. To run CodeQL, the full OSV scan, Knowledge
 content links, Docs deep quality, Stale Issues, and Lock Threads together, run
 `gh workflow run periodic.yml --ref 1.x`, then approve `ci-approval` in Actions.
-Scorecard and Docs monitoring remain separate workflows. Cache Cleanup is manual:
+Run Scorecard manually with `gh workflow run scorecard.yml --ref 1.x` and
+approve `ci-approval`. Docs monitoring remains separate. For Cache Cleanup,
 run `gh workflow run cache-cleanup.yml --ref 1.x -f pr-number=123` for a closed PR.
 If approval is rejected, only aggregate jobs start runners to report failure.
 After taking their serial lock, News deployment and Version reject older runs when a
@@ -440,7 +441,11 @@ You will be prompted to:
 2. Choose the semver bump type (`patch`, `minor`, or `major`).
 3. Write a short summary of the change.
 
-This creates a markdown file in `.changeset/` that should be committed with your PR. When changesets are merged to `1.x`, a "Version Packages" PR is automatically created. Merging that PR triggers version bumps, tag creation, and the release workflow.
+Commit the generated file in `.changeset/` with your change. Once the batch
+lands on `1.x`, run `gh workflow run version.yml --ref 1.x` and approve
+`ci-approval` to create or update the version PR. After merging that PR,
+run and approve Version again to tag the release if no changesets remain.
+If `1.x` advances while awaiting approval, start a fresh run.
 
 Lane, Director, Vista, and Docs form a Changesets fixed group. A change to any suite
 package advances all four to the same version. The shared `v<version>` release contains

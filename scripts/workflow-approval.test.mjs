@@ -54,6 +54,7 @@ const deploymentCondition =
 const conditions = {
   "integration.yml/approval": "github.ref == 'refs/heads/1.x'",
   "mainline.yml/approval": "github.ref == 'refs/heads/1.x'",
+  "version.yml/approval": "github.ref == 'refs/heads/1.x'",
   "issue-check.yml/approval": String.raw`github.event.issue.user.type != 'Bot' && github.event.issue.body != '' && !(startsWith(github.event.issue.body, '### ') && contains(github.event.issue.body, fromJSON('"\n### "')))`,
   "knowledge-deployment.yml/approval": deploymentCondition,
   "ci.yml/report":
@@ -816,24 +817,45 @@ test("integration creation reads the latest tip and never replaces an existing r
   assert.deepEqual(calls, [...expected, ...expected]);
 });
 
-test("only superseded automatic reviews share an approval queue", () => {
-  for (const [file, group] of [
-    [
-      "scorecard.yml",
-      "scorecard-approval-${{ github.event_name == 'push' && github.ref || github.run_id }}",
-    ],
-    [
-      "knowledge-deployment.yml",
-      "knowledge-approval-${{ github.event_name == 'repository_dispatch' && 'production' || github.run_id }}",
-    ],
-  ]) {
+test("Version and Scorecard require an explicit manual dispatch", () => {
+  for (const file of ["version.yml", "scorecard.yml"]) {
     const workflow = workflows.find((item) => item.file === file);
-    assert.equal(workflow.concurrency, undefined);
-    assert.deepEqual(workflow.jobs.approval.concurrency, {
-      group,
-      "cancel-in-progress": true,
-    });
+    assert.deepEqual(workflowEvents(workflow), ["workflow_dispatch"]);
+    assert.equal(workflow.jobs.approval.environment, "ci-approval");
   }
+});
+
+test("Version rejects a stale 1.x commit before changing packages or tags", () => {
+  const { jobs } = workflows.find((item) => item.file === "version.yml");
+  assert.equal(jobs.approval.if, "github.ref == 'refs/heads/1.x'");
+  const steps = jobs.version.steps;
+  const guard = steps[steps.findIndex((step) => step.id === "changesets") - 1];
+  assert.match(guard.run, /git\/ref\/heads\/1\.x/);
+  assert.equal(guard.env.GH_TOKEN, "${{ github.token }}");
+  assert.ok(!guard.if && !guard["continue-on-error"]);
+  for (const tip of ["current", "stale", ""]) {
+    const result = spawnSync(
+      "bash",
+      ["-e", "-c", 'gh() { test -n "$TIP" && echo "$TIP"; }\n' + guard.run],
+      {
+        env: { ...process.env, GITHUB_SHA: "current", TIP: tip },
+      },
+    );
+    assert.ifError(result.error);
+    assert.equal(result.status === 0, tip === "current");
+  }
+});
+
+test("only automatic Knowledge deployments share an approval queue", () => {
+  const workflow = workflows.find(
+    (item) => item.file === "knowledge-deployment.yml",
+  );
+  assert.equal(workflow.concurrency, undefined);
+  assert.deepEqual(workflow.jobs.approval.concurrency, {
+    group:
+      "knowledge-approval-${{ github.event_name == 'repository_dispatch' && 'production' || github.run_id }}",
+    "cancel-in-progress": true,
+  });
 });
 
 test("Vercel excludes nested task branches and preserves site environments", () => {

@@ -2,13 +2,13 @@
 name: Version
 
 on:
-  push:
-    branches: [1.x]
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   approval:
+    if: github.ref == 'refs/heads/1.x'
     concurrency:
       group: version-${{ github.ref }}-approval
       cancel-in-progress: true
@@ -46,6 +46,17 @@ jobs:
 
       - name: Setup environment
         uses: ./.github/actions/setup-node
+
+      # Pushes no longer start a newer run while approval is pending.
+      - name: Require the current 1.x commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/1.x" --jq .object.sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::error::1.x has advanced. Start Version again on the latest commit."
+            exit 1
+          fi
 
       - name: Create release PR or version bump
         id: changesets
