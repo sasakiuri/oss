@@ -211,6 +211,7 @@ test('manual outcomes retain their restrictions until the designated owner attes
   });
   for (const change of [
     { manualReconciliation: undefined },
+    { manualReconciliation: { ...receipt.manualReconciliation, observedAt: '2026-12-01T00:00:00.0001Z' } },
     { evidenceRefs: [] },
     { status: 'STORED' },
     { manualReconciliation: { ...receipt.manualReconciliation, personId: randomUUID() } },

@@ -202,7 +202,14 @@ test('a roster ruling approves one filed team amendment and records it after the
     code: 'ROSTER_RULING_NOTICE_REQUIRED',
   });
   assert.equal(office.store.rosterRuling(office.clerk, first.caseId), null);
-  office.serve(actor, judge, decision);
+  const issued = decision.issuedAt.recordedAt;
+  after(issued);
+  office.serve(actor, judge, decision, issued.replace('Z', '1Z'));
+  unserved.receipt.manualReconciliation.observedAt = issued;
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', unserved, first.caseId), {
+    status: 409,
+    code: 'ROSTER_RULING_NOTICE_REQUIRED',
+  });
   const applied = office.applyManual(actor, decision, effect);
   assert.equal(office.store.rosterRuling(office.clerk, first.caseId), null);
   // Confirmation records the disposition from the filed request, also for an official with another account.

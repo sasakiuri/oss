@@ -97,6 +97,28 @@ function notifiedCase(t, options = {}) {
   };
 }
 
+test('notice ordering preserves submillisecond precision at the recording time', (t) => {
+  const n = notifiedCase(t);
+  const later = n.event('DISPATCHED', [n.reporter]);
+  later.fact.occurredAt = '2026-12-01T00:00:00.0001Z';
+  assert.throws(() => n.record(later), { code: 'NOTICE_TIME_INVALID' });
+});
+
+test('notice ordering rejects a receipt preceding its dispatch within the same millisecond', (t) => {
+  const n = notifiedCase(t);
+  n.f.store.clock = () => fixtureTime + 1;
+  const dispatch = n.event('DISPATCHED', [n.reporter]);
+  dispatch.fact.recordedAt = new Date(fixtureTime + 1).toISOString();
+  dispatch.fact.occurredAt = '2026-12-01T00:00:00.0009Z';
+  const sent = n.record(dispatch);
+  const receipt = n.event('RECEIVED', [n.reporter], sent.noticeId);
+  receipt.fact.recordedAt = dispatch.fact.recordedAt;
+  receipt.fact.occurredAt = '2026-12-01T00:00:00.0001Z';
+  assert.throws(() => n.record(receipt), { code: 'NOTICE_DISPATCH_MISMATCH' });
+  receipt.fact.occurredAt = '2026-12-01T00:00:00.00090Z';
+  assert.equal(n.record(receipt).noticeId, receipt.noticeId);
+});
+
 test('retains dispatch, refusal and individual receipts and changes only notice status without running a deadline', (t) => {
   const n = notifiedCase(t),
     initial = n.status();

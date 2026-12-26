@@ -36,7 +36,7 @@ test('a correction restores the served copy to the issued text and preserves eve
       purpose: 'DECISION_SERVICE',
       recipientRefs: ['reporter'],
       service: { event: 'RECEIVED' },
-      fact: { occurredAt: '2026-12-01T00:00:00Z' },
+      fact: { occurredAt: '2026-12-01T00:00:00.0002Z' },
     },
   ];
   const check = (notice = corrected, old = copy) => {
@@ -44,6 +44,9 @@ test('a correction restores the served copy to the issued text and preserves eve
     return verifyCorrectedCopy(notice, decision, previous, () => ({ size: data.length, chunks: [data] }));
   };
   check();
+  assert.throws(() => check({ ...corrected, fact: { occurredAt: '2026-12-01T00:00:00.0001Z' } }), {
+    code: 'CORRECTION_NOTICE_MISMATCH',
+  });
   assert.throws(() => check({ ...corrected, servedContentDigest: digest(copy) }), {
     code: 'SUBSTANTIVE_REVIEW_REQUIRED',
   });

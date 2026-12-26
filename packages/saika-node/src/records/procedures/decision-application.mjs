@@ -7,6 +7,7 @@ import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef } from '../../wire.mjs';
 import { procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
@@ -265,24 +266,28 @@ function manualOutcome(
   if (receipt.status === 'APPLIED') {
     requireValue(receipt.resultingRevision === current.caseRevision, 'APPLICATION_RECEIPT_MISMATCH');
     const attestation = receipt.manualReconciliation;
+    const observed = Date.parse(attestation?.observedAt);
+    const observedKey = Number.isFinite(observed) && utcInstantKey(attestation.observedAt);
     requireValue(
       attestation &&
         attestation.personId === actor.personId &&
         attestation.statement.trim() &&
-        Date.parse(attestation.observedAt) >= Date.parse(decision.issuedAt.recordedAt) &&
-        Date.parse(attestation.observedAt) <= Date.parse(now) &&
+        observedKey &&
+        observedKey >= utcInstantKey(decision.issuedAt.recordedAt) &&
+        observedKey <= utcInstantKey(now) &&
         receipt.evidenceRefs.length,
       'MANUAL_RECONCILIATION_PROOF_REQUIRED',
       422,
     );
-    const observed = Date.parse(attestation.observedAt);
     // Whether every required recipient had received the decision when the application was observed.
     const served = () => {
       const pin = get('decision-notice-policy', decisionId);
       const received = new Set(
         status.noticeIds.flatMap((id) => {
           const sent = get('notices', id);
-          return sent.service?.event === 'RECEIVED' && Date.parse(sent.fact.occurredAt) <= observed
+          return sent.service?.event === 'RECEIVED' &&
+            sent.fact.occurredAt &&
+            utcInstantKey(sent.fact.occurredAt) <= observedKey
             ? sent.recipientRefs
             : [];
         }),
