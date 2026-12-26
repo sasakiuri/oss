@@ -17,6 +17,13 @@ export function expectedScoreMode(definition: CompetitionTypeDefinition): LaneSc
   return definition.scoring.precision === 0 ? 'RING' : 'DECIMAL';
 }
 
+/** The MQTT schema checks projection arithmetic, while the event selects the rule and hit threshold. */
+export function matchesResultProjection(definition: CompetitionTypeDefinition, score: LaneScorePayload): boolean {
+  const expected = definition.resultProjection;
+  const actual = score.resultProjection;
+  return actual?.hitThresholdX10 === expected?.hitThresholdX10 && actual?.ruleReference === expected?.ruleReference;
+}
+
 /** Returns the snapshot's shot values in stage and series order. */
 export function flattenShots(score: LaneScorePayload): number[] {
   return [...score.stages]

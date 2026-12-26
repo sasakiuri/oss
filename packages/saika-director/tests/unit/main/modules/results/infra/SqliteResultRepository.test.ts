@@ -5,8 +5,11 @@ import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
+import { FinalResult } from '@/main/modules/results/domain/FinalResult';
+import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
+import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
 import { SqliteShotObservationEvidenceJournal } from '@/main/modules/mqtt/infra/SqliteShotObservationEvidenceJournal';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
@@ -308,6 +311,29 @@ describe('SqliteResultRepository', () => {
     repository.save(original);
     database!.prepare('UPDATE results SET series_scores_json = ? WHERE id = ?').run('[null]', original.id.value);
     expect(() => repository.findById(original.id.value)).toThrow('invalid stored series');
+  });
+
+  it.each(['[null]', '["10"]', '[1e999]'])('rejects corrupt stored Final shots %s before score projection', (json) => {
+    const repository = new SqliteFinalResultRepository(database!);
+    const result = FinalResult.reconstruct({
+      id: FinalResultId.generate(),
+      eventId: EventId.create(EVENT_ID),
+      participantId: ParticipantId.create(FIRST_PARTICIPANT_ID),
+      playerName: 'Athlete',
+      affiliation: '',
+      firingPointNumber: 1,
+      stage1Shots: [10],
+      stage1Total: 10,
+      stage2Shots: [],
+      stage2Total: 0,
+      totalScore: 10,
+      finalRank: 1,
+      remarks: '',
+      status: 'finished',
+    });
+    repository.save(result);
+    database!.prepare('UPDATE final_results SET stage1_shots = ? WHERE id = ?').run(json, result.id.value);
+    expect(() => repository.findById(result.id.value)).toThrow('stage1_shots');
   });
 
   it.each([

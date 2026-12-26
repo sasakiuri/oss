@@ -104,7 +104,10 @@ describe('DirectorMqttState', () => {
     expect(settled).not.toHaveBeenCalled();
     state.updateCompetitionLane('competition-1', 'lane-1', { score: laneScore('current') });
     await result;
-    expect(settled).toHaveBeenCalledWith(new Map());
+    expect(settled).toHaveBeenCalledWith({
+      errors: new Map(),
+      lanes: [expect.objectContaining({ laneId: 'lane-1', score: laneScore('current') })],
+    });
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -114,12 +117,31 @@ describe('DirectorMqttState', () => {
     state.setCompetition(competition());
     const result = state.waitForFreshFinalLaneSnapshots('competition-1', ['lane-1'], new Map(), 'current');
     await vi.advanceTimersByTimeAsync(1000);
-    expect((await result).get('lane-1')).toContain('did not publish its final competition state');
+    expect((await result).errors.get('lane-1')).toContain('did not publish its final competition state');
     state.updateCompetitionLane('competition-1', 'lane-1', {
       competitionState: laneState('current'),
       score: laneScore('current'),
     });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects retained lanes from different finish commands when retrying publication after restart', async () => {
+    vi.useFakeTimers();
+    const state = new DirectorMqttState(1000, vi.fn());
+    const laneIds = ['lane-1', 'lane-2'];
+    state.setCompetition({ ...competition(), phase: 'MATCH_COMPLETE', laneIds });
+    for (const laneId of laneIds) {
+      const command = `finish-${laneId}`;
+      state.updateCompetitionLane('competition-1', laneId, {
+        competitionState: { ...laneState(command), laneId },
+        score: { ...laneScore(command), laneId },
+      });
+    }
+    const result = state.waitForFreshFinalLaneSnapshots('competition-1', laneIds, new Map(), undefined);
+    await vi.advanceTimersByTimeAsync(1000);
+    const { errors, lanes } = await result;
+    expect(errors.get('lane-2')).toContain('current finish command');
+    expect(lanes).toEqual([]);
   });
 
   it('waits for the target series publication independently of command acknowledgements', async () => {
@@ -168,7 +190,7 @@ describe('DirectorMqttState', () => {
     state.reset();
 
     expect(vi.getTimerCount()).toBe(0);
-    expect((await finalWait).get('lane-1')).toContain('did not publish its final competition state');
+    expect((await finalWait).errors.get('lane-1')).toContain('did not publish its final competition state');
     await expect(readyWait).resolves.toEqual(['lane-1']);
 
     state.updateCompetitionLane('competition-1', 'lane-1', { competitionState: laneState('next') });

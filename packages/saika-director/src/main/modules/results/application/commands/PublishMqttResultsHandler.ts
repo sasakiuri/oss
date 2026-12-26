@@ -18,7 +18,7 @@ import {
   type PublishMqttResultsCommand,
   type PublishResultsResponse,
 } from './PublishMqttResults';
-import { expectedScoreMode, laneSnapshotFor } from './laneScoreSnapshot';
+import { expectedScoreMode, laneSnapshotFor, matchesResultProjection } from './laneScoreSnapshot';
 import { assembleRankingEvidence, type RankingShotSourceEvidence } from '../../domain/RankingEvidenceAssembler';
 
 function scoreFromX10(value: number): number {
@@ -158,6 +158,10 @@ export class PublishMqttResultsHandler {
         errors.push(
           `Lane ${lane.laneId} uses ${score.acc} scoring, but competition type ${definition.id} requires ${expectedAcc}`,
         );
+        continue;
+      }
+      if (!matchesResultProjection(definition, score)) {
+        errors.push(`Lane ${lane.laneId} result projection does not match ${definition.id}`);
         continue;
       }
       const relayAssignment = relayAssignmentsByParticipantId.get(athlete.id);

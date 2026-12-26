@@ -4,6 +4,8 @@ export interface RankingSeriesEvidenceInput {
   readonly stageIndex: number;
   readonly seriesIndex: number;
   readonly scoresX10: readonly number[];
+  /** Live series contain only recorded shots. Stored qualification layouts may end with empty zero slots. */
+  readonly recordedShotCount?: number;
 }
 
 export interface RankingShotSourceEvidence {
@@ -52,7 +54,8 @@ export function assembleRankingEvidence(
       const candidates = (
         candidatesByPosition.get(positionKey(entry.stageIndex, entry.seriesIndex, shotIndex + 1)) ?? []
       ).filter((candidate) => candidate.effectiveScoreX10 === effectiveScoreX10);
-      const source = candidates.length === 1 ? candidates[0]! : null;
+      const recorded = shotIndex < (entry.recordedShotCount ?? entry.scoresX10.length);
+      const source = recorded && candidates.length === 1 ? candidates[0]! : null;
       const deviceDecimalScore = source?.deviceScoreX10 ?? null;
       return {
         ringScore: Math.floor(effectiveScoreX10 / 10),

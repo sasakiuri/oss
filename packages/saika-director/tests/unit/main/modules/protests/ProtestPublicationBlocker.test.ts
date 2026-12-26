@@ -12,7 +12,7 @@ import { OptionalResultPublicationBlocker } from '@/main/modules/result-publicat
 import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
 
-import { migratedDatabase } from '../../../../helpers/database';
+import { migratedDatabase, seedParticipant } from '../../../../helpers/database';
 import { manualSigning } from '../../../../helpers/officialSigning';
 
 const eventId = 'event-a';
@@ -84,6 +84,22 @@ describe('Protest publication review', () => {
     expect(blocker.getIssues(eventId, 'QUALIFICATION')).toEqual([]);
     expect(blocker.getIssues(eventId, 'FINAL')).toEqual([expect.stringContaining(value.id)]);
     expect(blocker.getIssues('other-event', 'FINAL')).toEqual([]);
+  });
+
+  it('checks a competition protest when only the imported individual Final identifies its source', () => {
+    const value = open({ scopeType: 'COMPETITION', scopeId: 'competition-a' });
+    seedParticipant(db, { id: 'athlete', event_id: eventId, player_name: 'Athlete' });
+    db.prepare(
+      `INSERT INTO final_results (
+        id, event_id, participant_id, player_name, affiliation, firing_point_number,
+        stage1_shots, stage1_total, stage2_shots, stage2_total, total_score, final_rank, source_competition_id
+      ) VALUES ('result', ?, 'athlete', 'Athlete', '', 1, '[10]', 10, '[]', 0, 10, 1, 'competition-a')`,
+    ).run(eventId);
+    expect(blocker.getIssues(eventId, 'FINAL')).toEqual([expect.stringContaining(value.id)]);
+    expect(blocker.getIssues(eventId, 'QUALIFICATION')).toEqual([]);
+    expect(blocker.getIssues('other-event', 'FINAL')).toEqual([]);
+    db.prepare('UPDATE final_results SET source_competition_id = NULL').run();
+    expect(createResultStorage(db).resultCompetitionScope.competitionIds(eventId, 'FINAL')).toEqual([]);
   });
 
   it('holds official publication without duplicating the protest and supports independent manual operation', async () => {

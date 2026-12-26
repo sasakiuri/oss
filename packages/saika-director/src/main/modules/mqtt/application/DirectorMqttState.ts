@@ -154,12 +154,15 @@ export class DirectorMqttState {
     competitionId: string,
     laneIds: string[],
     baseline: Map<string, CompetitionLaneSnapshotRevision>,
-    finalSnapshotCommandId: string,
+    finalSnapshotCommandId: string | undefined,
   ): Map<string, string> {
     const competition = this.competitions.get(competitionId);
     const dataByLane = this.competitionLaneData.get(competitionId);
     const revisionsByLane = this.competitionLaneSnapshotRevisions.get(competitionId);
     const errors = new Map<string, string>();
+    // A retry of MATCH_COMPLETE does not broadcast again. All retained pairs must still
+    // belong to the same finish command, even if the Director has restarted.
+    let commandId = finalSnapshotCommandId;
 
     for (const laneId of laneIds) {
       const initial = baseline.get(laneId) ?? { competitionState: 0, score: 0 };
@@ -173,7 +176,8 @@ export class DirectorMqttState {
         errors.set(laneId, `Lane ${laneId} did not publish a FINISHED competition state`);
         continue;
       }
-      if (data.competitionState.finalSnapshotCommandId !== finalSnapshotCommandId) {
+      commandId ??= data.competitionState.finalSnapshotCommandId;
+      if (!commandId || data.competitionState.finalSnapshotCommandId !== commandId) {
         errors.set(laneId, `Lane ${laneId} did not publish state for the current finish command`);
         continue;
       }
@@ -181,7 +185,7 @@ export class DirectorMqttState {
         errors.set(laneId, `Lane ${laneId} did not publish its final score`);
         continue;
       }
-      if (data.score.finalSnapshotCommandId !== finalSnapshotCommandId) {
+      if (data.score.finalSnapshotCommandId !== commandId) {
         errors.set(laneId, `Lane ${laneId} did not publish a score for the current finish command`);
         continue;
       }
@@ -204,11 +208,15 @@ export class DirectorMqttState {
     competitionId: string,
     laneIds: string[],
     baseline: Map<string, CompetitionLaneSnapshotRevision>,
-    finalSnapshotCommandId: string,
-  ): Promise<Map<string, string>> {
+    finalSnapshotCommandId: string | undefined,
+  ): Promise<{ errors: Map<string, string>; lanes: CompetitionResultLane[] }> {
     return this.waitForLaneSnapshots(
-      () => this.getFinalLaneSnapshotErrors(competitionId, laneIds, baseline, finalSnapshotCommandId),
-      (errors) => errors.size === 0,
+      () => {
+        const errors = this.getFinalLaneSnapshotErrors(competitionId, laneIds, baseline, finalSnapshotCommandId);
+        // Capture the same values we validated, before any subsequent retained delivery.
+        return { errors, lanes: errors.size ? [] : this.getCompetitionResultLanes(competitionId, laneIds) };
+      },
+      ({ errors }) => errors.size === 0,
     );
   }
 
@@ -328,7 +336,7 @@ export class DirectorMqttState {
     this.updateCompetitionLane(competitionId, laneId, { lastCompetitionShot: null });
   }
 
-  getCompetitionResultLanes(competitionId: string, laneIds: string[]): CompetitionResultLane[] {
+  private getCompetitionResultLanes(competitionId: string, laneIds: string[]): CompetitionResultLane[] {
     if (!this.competitions.has(competitionId)) throw new Error(`MQTT competition not found: ${competitionId}`);
     const dataByLane = this.competitionLaneData.get(competitionId);
     const shotsByLane = this.competitionShots.get(competitionId);

@@ -34,6 +34,30 @@ describe('Qualification source layout', () => {
     expect(layout).toHaveLength(3);
     expect(layout.flatMap((s) => s.scoresX10)).toHaveLength(30);
   });
+  it('links an actual miss but never attaches an old miss to padding in an incomplete or absent series', () => {
+    const layout = layoutQualificationScoreSeries(definition, [
+      { stageIndex: 1, seriesIndex: 0, scoresX10: [0], totalX10: 0 },
+    ]);
+    const miss = {
+      stageIndex: 1,
+      seriesIndex: 0,
+      shotNumberInSeries: 1,
+      shotId: 'recorded',
+      effectiveScoreX10: 0,
+      deviceScoreX10: 0,
+      calculatedScoreX10: 0,
+      calculatedScoreAvailable: true,
+      innerTen: false,
+    };
+    const evidence = assembleRankingEvidence(layout, [
+      miss,
+      { ...miss, shotNumberInSeries: 2, shotId: 'old-second' },
+      { ...miss, seriesIndex: 1, shotId: 'old-series' },
+    ]);
+    expect(evidence[0]).toMatchObject({ shotId: 'recorded', decimalScore: 0, innerTen: false });
+    expect(evidence[1]).toMatchObject({ shotId: null, decimalScore: null, innerTen: null });
+    expect(evidence[5]).toMatchObject({ shotId: null, decimalScore: null, innerTen: null });
+  });
   it('rejects duplicate, unknown and overfull series instead of truncating evidence', () => {
     const series = { stageIndex: 1, seriesIndex: 0, scoresX10: [90], totalX10: 90 };
     expect(() => layoutQualificationScoreSeries(definition, [series, series])).toThrow('duplicate');

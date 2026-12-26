@@ -6,7 +6,13 @@ import { FinalResult } from '../../domain/FinalResult';
 import { FinalResultId } from '../../domain/FinalResultId';
 import { finalPlacings, finalWinnerRefusal } from '../../domain/FinalPlacings';
 import type { IFinalResultRepository } from '../../domain/IFinalResultRepository';
-import { expectedScoreMode, flattenShots, laneSnapshotFor, sumShots } from './laneScoreSnapshot';
+import {
+  expectedScoreMode,
+  flattenShots,
+  laneSnapshotFor,
+  matchesResultProjection,
+  sumShots,
+} from './laneScoreSnapshot';
 import {
   relayAssignments,
   failure,
@@ -51,6 +57,8 @@ export class PublishMqttFinalResultsHandler {
       if (!athlete) return failure(`Lane ${lane.laneId} has no tournament athlete assigned`);
       if (!score) return failure(`Lane ${lane.laneId} has no final score snapshot`);
       if (score.acc !== expectedAcc) return failure(`Lane ${lane.laneId} scoring mode does not match ${definition.id}`);
+      if (!matchesResultProjection(definition, score))
+        return failure(`Lane ${lane.laneId} result projection does not match ${definition.id}`);
       if (seenParticipants.has(athlete.id)) return failure(`Participant ${athlete.id} is assigned more than once`);
       seenParticipants.add(athlete.id);
       const assignment = assignmentByParticipant.get(athlete.id);
