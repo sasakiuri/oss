@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
@@ -85,16 +86,17 @@ export function hallReleaseOrder(workspaceId, decision, effect) {
 
 export function checkOfficeHallRelease(workspaceId, decision, effect, rule, receipt, readEvidence) {
   const expected = hallReleaseOrder(workspaceId, decision, effect);
-  const issued = Date.parse(decision.issuedAt.recordedAt),
-    observed = Date.parse(receipt.manualReconciliation.observedAt);
+  const issued = utcInstantKey(decision.issuedAt.recordedAt),
+    observed = utcInstantKey(receipt.manualReconciliation.observedAt);
   for (const ref of receipt.evidenceRefs) {
     if (ref.kind !== 'DOCUMENT') continue;
     const fact = signedOriginal(readEvidence(ref), ref, 'OfficeHallReleased', rule.custodianKeyDigest);
     if (
       fact &&
       isDeepStrictEqual(fact.order, expected) &&
-      issued <= Date.parse(fact.releasedAt) &&
-      Date.parse(fact.releasedAt) <= observed
+      Number.isFinite(Date.parse(fact.releasedAt)) &&
+      issued <= utcInstantKey(fact.releasedAt) &&
+      utcInstantKey(fact.releasedAt) <= observed
     )
       return;
   }

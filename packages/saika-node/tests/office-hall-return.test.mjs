@@ -65,6 +65,6 @@ test('a hall release requires the booked room, issued order, enrolled custodian 
   // The custodian's signature is read exactly: another text of the same signature is no signature.
   for (const text of [(signature) => signature + '==', looseBits])
     assert.throws(() => submit(fact, custodian, text), { code: 'OFFICE_HALL_RELEASE_RECEIPT_REQUIRED' });
-  for (const releasedAt of ['2026-12-01T07:59:59.999Z', '2026-12-01T08:30:00.001Z'])
+  for (const releasedAt of ['2026-12-01T07:59:59.999Z', '2026-12-01T08:30:00.001Z', '2026-12-01T08:30:00.0001Z'])
     assert.throws(() => submit({ ...fact, releasedAt }), { code: 'OFFICE_HALL_RELEASE_RECEIPT_REQUIRED' });
 });
