@@ -5,7 +5,7 @@ import { publicEnv } from './env';
 
 export const site = {
   name: 'Saika Docs',
-  description: 'Saika Lane と Saika Director の日本語マニュアル・技術資料',
+  description: 'Saika Lane、Saika Director、Saika Vista の日本語マニュアル・技術資料',
   version: packageInfo.version,
   repository: 'https://github.com/sasakiuri/oss',
   url: `${new URL(publicEnv.NEXT_PUBLIC_SITE_URL).origin}${publicEnv.NEXT_PUBLIC_BASE_PATH}`,
