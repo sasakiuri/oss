@@ -254,7 +254,8 @@ describe('progress buttons and commands', () => {
     ['ACTIVE', false, ['endStage', 'advanceStage', 'startNextSeries'], 'End preparation and start the match?'],
     ['ACTIVE', true, [], null],
     ['IDLE', false, [], null],
-    ['SERIES_COMPLETE', true, ['startNextSeries'], null],
+    ['SERIES_COMPLETE', true, ['advanceStage', 'startNextSeries'], null],
+    ['SERIES_COMPLETE', false, ['advanceStage', 'startNextSeries'], null],
     ['SERIES_ENTERED', true, ['startNextSeries'], null],
     ['STAGE_ENTERED', true, ['startNextSeries'], null],
   ] as const)('starts the match from %s (scored=%s) with %j', (phase, scored, commands, confirmation) => {

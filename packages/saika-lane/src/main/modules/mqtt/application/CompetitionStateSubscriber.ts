@@ -26,6 +26,7 @@ import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 const DEFAULT_STATE_TIMEOUT_MS = 5_000;
+type SubscriptionMode = 'join' | 'restore';
 
 export class CompetitionStateSubscriber {
   private readonly subscription: TopicSubscription;
@@ -48,7 +49,7 @@ export class CompetitionStateSubscriber {
     });
   }
 
-  async subscribe(competitionId: string): Promise<CompetitionStatePayload> {
+  async subscribe(competitionId: string, mode: SubscriptionMode = 'join'): Promise<CompetitionStatePayload> {
     await this.unsubscribe();
 
     const topic = mqttTopics.competitionState(competitionId);
@@ -75,7 +76,7 @@ export class CompetitionStateSubscriber {
     try {
       await this.subscription.open(topic, onMessage);
       const state = await this.withTimeout(firstState, competitionId);
-      await this.ensureLocalCompetition(state);
+      await this.ensureLocalCompetition(state, mode);
       getLogger().info(`[CompetitionStateSubscriber] Subscribed to ${topic}`, 'mqtt');
       return state;
     } catch (error) {
@@ -125,7 +126,7 @@ export class CompetitionStateSubscriber {
     this.lastPhase = state.phase;
   }
 
-  private async ensureLocalCompetition(state: CompetitionStatePayload): Promise<void> {
+  private async ensureLocalCompetition(state: CompetitionStatePayload, mode: SubscriptionMode): Promise<void> {
     const compatibility = this.compatibilityPolicy.assess(state, this.definitionResolver(state.competitionTypeId));
     if (!compatibility.joinAllowed) {
       throw ErrorCatalog.createError('MQTT_COMPETITION_STATE_MISMATCH', {
@@ -143,13 +144,9 @@ export class CompetitionStateSubscriber {
     const existing = await this.competitionRepository.findById(state.competitionId);
     if (existing) {
       const active = await this.competitionRepository.findActive();
-      if (
-        state.phase !== 'NOT_STARTED' &&
-        active?.id !== state.competitionId &&
-        !(existing.phase === 'FINISHED' && !active)
-      ) {
+      if (active ? active.id !== state.competitionId : existing.phase !== 'FINISHED') {
         throw ErrorCatalog.createError('MQTT_COMPETITION_STATE_MISMATCH', {
-          detail: 'A different local competition is active',
+          detail: 'The saved competition does not match the active run',
         });
       }
       const totalSeries = existing.config.stages.flatMap((stage) =>
@@ -180,6 +177,13 @@ export class CompetitionStateSubscriber {
       return;
     }
 
+    // Restoring membership during startup recovery must never create a new run
+    // or finish another competition that is still being recovered.
+    if (mode === 'restore') {
+      throw ErrorCatalog.createError('MQTT_COMPETITION_STATE_MISMATCH', {
+        detail: `Saved competition ${state.competitionId} is missing`,
+      });
+    }
     if (state.phase !== 'NOT_STARTED') {
       throw ErrorCatalog.createError('MQTT_COMPETITION_STATE_MISMATCH', {
         detail: `${state.competitionId} is already ${state.phase}`,

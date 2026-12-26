@@ -160,8 +160,14 @@ function standaloneSteps(action: ProgressAction, competition: ProgressCompetitio
       { command: 'advanceStage', competitionId },
       { command: 'startNextSeries', competitionId },
     ];
-  if (phase === 'SERIES_COMPLETE' || phase === 'SERIES_ENTERED' || phase === 'STAGE_ENTERED')
-    return [{ command: 'startNextSeries', competitionId }];
+  // A completed series still points at its last shot. Advance before starting
+  // to avoid resetting the counters on the series that just ended.
+  if (phase === 'SERIES_COMPLETE')
+    return [
+      { command: 'advanceStage', competitionId },
+      { command: 'startNextSeries', competitionId },
+    ];
+  if (phase === 'SERIES_ENTERED' || phase === 'STAGE_ENTERED') return [{ command: 'startNextSeries', competitionId }];
   return [];
 }
 

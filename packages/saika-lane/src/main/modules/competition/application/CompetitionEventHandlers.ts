@@ -27,16 +27,21 @@ export function createShotRecordedHandler(deps: {
   return async (event) => {
     if (event.acquisitionContext?.shotDisposition === 'ISOLATED') return;
     const state = await competitionRepository.findActive();
-    if (!state || !state.canAcceptShot()) return;
-
-    // In IDLE (training mode), shots are accepted but not tracked in competition series
-    if (state.phase !== 'ACTIVE') return;
+    // A session rotation or series change may have completed while the shot was saved.
+    if (state?.phase !== 'ACTIVE' || state.sessionId !== event.aggregateId) return;
+    const context = event.shot.competitionContext;
+    if (
+      context &&
+      (context.competitionId !== state.id || state.comparePosition(context.stageIndex, context.seriesIndex) !== 0)
+    )
+      return;
     if (state.currentStageConfig.scored && event.shot.mode.isSighting()) return;
 
     const newState = state.recordShotInSeries();
     await competitionRepository.save(newState);
 
     if (newState.phase === 'SERIES_COMPLETE') {
+      emitPhaseChanged(eventBus, newState, state.phase);
       emitSeriesCompleted(eventBus, newState);
     } else {
       // Publish only after the authoritative counter has been saved.
@@ -63,16 +68,18 @@ export function createPhaseChangedHandler(deps: {
   timerService: ICompetitionTimer;
 }): (event: PhaseChangedEvent) => void {
   const { competitionRepository, timerService } = deps;
+  let phaseRevision = 0;
 
   const continuesStageClock = (event: PhaseChangedEvent): boolean =>
     timerService.isStageTimerRunning(event.aggregateId, event.stageIndex);
 
   return (event) => {
+    const revision = ++phaseRevision;
     if (event.newPhase === 'ACTIVE') {
       void (async () => {
         try {
           const state = await competitionRepository.findById(event.aggregateId);
-          if (!state || state.phase !== 'ACTIVE') return;
+          if (revision !== phaseRevision || state?.phase !== 'ACTIVE') return;
 
           if (
             state.usesStageTimer &&

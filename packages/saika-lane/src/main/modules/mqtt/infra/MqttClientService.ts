@@ -87,10 +87,15 @@ export class MqttClientService implements IMqttClientService {
         }
       };
 
+      // A broker can close before acknowledging a connection without emitting an error. Settle
+      // the initial attempt so queued disconnects and broker changes can run.
+      const onClose = () => onError(new Error('MQTT connection closed before the broker acknowledged it'));
+
       const cleanup = () => {
         this.cancelPending = null;
         client.removeListener('connect', onConnect);
         client.removeListener('error', onError);
+        client.removeListener('close', onClose);
       };
 
       this.cancelPending = async () => {
@@ -99,6 +104,7 @@ export class MqttClientService implements IMqttClientService {
       };
       client.on('connect', onConnect);
       client.on('error', onError);
+      client.on('close', onClose);
     });
     await attempt;
   }

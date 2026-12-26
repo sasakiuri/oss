@@ -44,6 +44,7 @@ export interface MqttConnectionControllerDeps {
 /** Owns the broker connection: connect, READY reconciliation, disconnect and the last connection error. */
 export class MqttConnectionController {
   private lastConnectError: string | null = null;
+  private inFlightDisconnect: Promise<void> | null = null;
   private inFlightConnect: { key: string; promise: Promise<void> } | null = null;
 
   constructor(private readonly deps: MqttConnectionControllerDeps) {}
@@ -55,6 +56,7 @@ export class MqttConnectionController {
       laneAlias: input.laneAlias ?? this.deps.settingsStore.getMqttSettings().laneAlias,
       autoConnect: input.autoConnect ?? false,
     };
+    if (this.inFlightDisconnect) return this.inFlightDisconnect.then(() => this.connect(normalized));
     const key = JSON.stringify(normalized);
     if (this.inFlightConnect) {
       if (this.inFlightConnect.key === key) return this.inFlightConnect.promise;
@@ -84,7 +86,26 @@ export class MqttConnectionController {
     } else if (settings.enabled && settings.autoConnect) await this.connect(settings);
   }
 
-  async disconnect(): Promise<void> {
+  disconnect(): Promise<void> {
+    if (this.inFlightDisconnect) return this.inFlightDisconnect;
+    // A pending handshake can be cancelled by disconnect. Once the socket is
+    // open, finish subscriptions and replay before the graceful shutdown.
+    const connecting = this.inFlightConnect?.promise;
+    const result =
+      connecting && this.deps.mqttClient.isConnected()
+        ? connecting.then(
+            () => this.disconnectNow(),
+            () => this.disconnectNow(),
+          )
+        : this.disconnectNow();
+    const promise = result.finally(() => {
+      this.inFlightDisconnect = null;
+    });
+    this.inFlightDisconnect = promise;
+    return promise;
+  }
+
+  private async disconnectNow(): Promise<void> {
     const { hardwarePublisher, tier1Handler, mqttClient, eventBus } = this.deps;
     this.lastConnectError = null;
     hardwarePublisher.stopHeartbeat();

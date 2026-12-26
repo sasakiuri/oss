@@ -104,9 +104,7 @@ function retainedTopics(publishers: TopicPublishers): readonly RetainedTopic[] {
   });
 }
 
-type RetainPublisherOverrides = Partial<
-  TopicPublishers & Pick<RetainPublisherDeps, 'laneAssignments' | 'shotOwnedElsewhere'>
->;
+type RetainPublisherOverrides = Partial<TopicPublishers & Pick<RetainPublisherDeps, 'shotOwnedElsewhere'>>;
 
 describe('RetainPublisher', () => {
   let mqttClient: ReturnType<typeof createMockMqttClient>;
@@ -118,7 +116,6 @@ describe('RetainPublisher', () => {
   let competitionStatePublisher: LaneCompetitionStatePublisher;
   let scorePublisher: LaneScorePublisher;
   let assignmentPublisher: LaneAssignmentPublisher;
-  let laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   let retainPublisher: RetainPublisher;
 
   function createRetainPublisher(overrides: RetainPublisherOverrides = {}): RetainPublisher {
@@ -126,7 +123,6 @@ describe('RetainPublisher', () => {
       competitionStatePublisher,
       scorePublisher,
       assignmentPublisher,
-      laneAssignments,
       timedTargetStatePublisher: createIdleStatePublisher(),
       qualificationRecoveryStatePublisher: createIdleStatePublisher(),
       shotOwnedElsewhere: (_shotId: string) => false,
@@ -140,7 +136,6 @@ describe('RetainPublisher', () => {
       hardwarePublisher,
       retainedTopics: retainedTopics(deps),
       competitionStatePublisher: deps.competitionStatePublisher,
-      laneAssignments: deps.laneAssignments,
       shotOwnedElsewhere: deps.shotOwnedElsewhere,
       canPublishCompetition: () => true,
     });
@@ -169,7 +164,6 @@ describe('RetainPublisher', () => {
       publishCurrentAssignment: vi.fn().mockResolvedValue(undefined),
       clear: vi.fn().mockResolvedValue(undefined),
     } as unknown as LaneAssignmentPublisher;
-    laneAssignments = { clearStored: vi.fn() };
 
     retainPublisher = createRetainPublisher();
     retainPublisher.registerCallbacks();
@@ -337,6 +331,47 @@ describe('RetainPublisher', () => {
     expect(payload2.isReplay).toBe(true);
     expect(payload2.shotId).toBe(shot2.id);
     expect(payload2.shotNumberInSeries).toBe(2);
+  });
+
+  it('uses Lane receipt time to select the backlog and preserves the target timestamp on replay', async () => {
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
+    const delayed = Shot.reconstruct({
+      ...createTestShot(new Date(1000), 1),
+      receivedAt: new Date('2026-02-24T12:01:00Z'),
+    });
+    const ahead = Shot.reconstruct({
+      ...createTestShot(new Date('2026-02-24T12:02:00Z'), 2),
+      receivedAt: new Date(2000),
+    });
+    vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([delayed, ahead]) as never);
+
+    await retainPublisher.republish();
+
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
+    expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls[0]![1])).toMatchObject({
+      shotId: delayed.id,
+      timestamp: delayed.timestamp.toISOString(),
+      receivedAt: delayed.receivedAt.toISOString(),
+      isReplay: true,
+    });
+  });
+
+  it('retains the backlog when a second disconnect interrupts replay', async () => {
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
+    const first = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
+    const missed = createTestShot(new Date('2026-02-24T12:02:00Z'), 2);
+    vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([first, missed]) as never);
+    vi.mocked(mqttClient.publish).mockImplementationOnce(async () => mqttClient.emitDisconnect());
+
+    await expect(retainPublisher.republish()).rejects.toThrow('MQTT disconnected during replay');
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
+    vi.mocked(mqttClient.publish).mockClear();
+
+    await retainPublisher.republish();
+    expect(vi.mocked(mqttClient.publish).mock.calls.map(([, payload]) => JSON.parse(payload).shotId)).toEqual([
+      first.id,
+      missed.id,
+    ]);
   });
 
   it('does not replay shots durably owned by an isolated acquisition workflow', async () => {
@@ -535,7 +570,6 @@ describe('RetainPublisher', () => {
         },
       ],
       competitionStatePublisher: { publishCurrentState: record('replay complete') },
-      laneAssignments,
       shotOwnedElsewhere: () => false,
       canPublishCompetition: () => ready,
     });
@@ -584,7 +618,6 @@ describe('RetainPublisher', () => {
         assignments,
       ),
       assignmentPublisher: new LaneAssignmentPublisher(mqttClient, assignments, { laneId: () => 'lane-id' }),
-      laneAssignments: assignments,
       timedTargetStatePublisher: new TimedTargetStatePublisher(
         mqttClient,
         eventBus,
@@ -604,7 +637,7 @@ describe('RetainPublisher', () => {
     for (const topic of laneRetainedCompetitionTopics('competition-id', 'lane-id')) {
       expect(mqttClient.publish).toHaveBeenCalledWith(topic, '', { qos: 1, retain: true });
     }
-    expect(assignments.clearStored).toHaveBeenCalledWith('competition-id');
+    expect(assignments.clearStored).not.toHaveBeenCalled();
   });
 
   it('clears the timed target topic after a state that the leave queued before it', async () => {

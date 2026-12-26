@@ -101,9 +101,34 @@ describe('CompetitionStateSubscriber', () => {
 
   it('reuses an existing compatible competition', async () => {
     vi.mocked(competitionRepository.findById).mockResolvedValue(matchingCompetition());
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(matchingCompetition());
 
     await subscriber.subscribe(COMPETITION_ID);
 
+    expect(commandBus.execute).not.toHaveBeenCalled();
+  });
+
+  it('does not create a replacement run when restoring a membership with no saved competition', async () => {
+    vi.mocked(competitionRepository.findActive).mockResolvedValue({
+      ...matchingCompetition(),
+      id: 'another-competition',
+    } as CompetitionState);
+    await expect(subscriber.subscribe(COMPETITION_ID, 'restore')).rejects.toMatchObject({
+      code: 'MQTT_COMPETITION_STATE_MISMATCH',
+    });
+    expect(commandBus.execute).not.toHaveBeenCalled();
+    expect(mqttClient.unsubscribe).toHaveBeenCalledWith(`saika/competition/${COMPETITION_ID}/state`);
+  });
+
+  it('rejects a saved membership for another run even when Director has not started it', async () => {
+    vi.mocked(competitionRepository.findById).mockResolvedValue(matchingCompetition());
+    vi.mocked(competitionRepository.findActive).mockResolvedValue({
+      ...matchingCompetition(),
+      id: 'another-competition',
+    } as CompetitionState);
+    await expect(subscriber.subscribe(COMPETITION_ID, 'restore')).rejects.toMatchObject({
+      code: 'MQTT_COMPETITION_STATE_MISMATCH',
+    });
     expect(commandBus.execute).not.toHaveBeenCalled();
   });
 
@@ -119,7 +144,7 @@ describe('CompetitionStateSubscriber', () => {
       }),
     );
 
-    await subscriber.subscribe(COMPETITION_ID);
+    await subscriber.subscribe(COMPETITION_ID, 'restore');
 
     expect(commandBus.execute).not.toHaveBeenCalled();
   });
@@ -169,6 +194,7 @@ describe('CompetitionStateSubscriber', () => {
 
   it('rejects an incompatible existing competition', async () => {
     vi.mocked(competitionRepository.findById).mockResolvedValue(matchingCompetition());
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(matchingCompetition());
     retainedPayload = JSON.stringify(validState({ totalShots: 40 }));
 
     await expect(subscriber.subscribe(COMPETITION_ID)).rejects.toMatchObject({
@@ -201,9 +227,11 @@ describe('CompetitionStateSubscriber', () => {
         rulePackIdentity: identity,
       }));
       const previous = { ...identity, fingerprint: { ...identity.fingerprint, value: 'b'.repeat(64) } };
-      vi.mocked(competitionRepository.findById).mockResolvedValue(
-        matchingCompetition(saved === 'missing' ? undefined : saved === 'different' ? previous : identity),
+      const competition = matchingCompetition(
+        saved === 'missing' ? undefined : saved === 'different' ? previous : identity,
       );
+      vi.mocked(competitionRepository.findById).mockResolvedValue(competition);
+      vi.mocked(competitionRepository.findActive).mockResolvedValue(competition);
       const rejoin = subscriber.subscribe(COMPETITION_ID);
       expect(await Promise.allSettled([rejoin])).toMatchObject([
         allowed
@@ -291,6 +319,7 @@ describe('CompetitionStateSubscriber', () => {
   ])('preserves the original $failure error and logs cleanup failures', async ({ failure, code }) => {
     if (failure === 'mismatch') {
       vi.mocked(competitionRepository.findById).mockResolvedValue(matchingCompetition());
+      vi.mocked(competitionRepository.findActive).mockResolvedValue(matchingCompetition());
       retainedPayload = JSON.stringify(validState({ totalShots: 40 }));
     } else retainedPayload = null;
     vi.mocked(mqttClient.unsubscribe).mockRejectedValueOnce(new Error('cleanup failed'));

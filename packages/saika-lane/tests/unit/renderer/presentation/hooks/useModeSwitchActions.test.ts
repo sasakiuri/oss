@@ -113,8 +113,8 @@ describe('useModeSwitchActions (3-button model)', () => {
   });
 
   describe('handleMatchClick', () => {
-    it('calls startNextSeries when phase is SERIES_COMPLETE', async () => {
-      setCompetitionState({ competitionId: 'comp-1', phase: 'SERIES_COMPLETE' });
+    it.each([false, true])('advances before starting a completed series (scored=%s)', async (scored) => {
+      setCompetitionState({ competitionId: 'comp-1', phase: 'SERIES_COMPLETE', scored });
 
       const { result } = renderHook(() => useModeSwitchActions());
 
@@ -122,7 +122,24 @@ describe('useModeSwitchActions (3-button model)', () => {
         await result.current.handleMatchClick();
       });
 
-      expect(progress.startNextSeries).toHaveBeenCalledWith({ competitionId: 'comp-1' });
+      expect(progress.advanceStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+      expect(progress.startNextSeries).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+      expect(progress.advanceStage.mock.invocationCallOrder[0]).toBeLessThan(
+        progress.startNextSeries.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('does not restart a series when advancing finished the competition', async () => {
+      setCompetitionState({ competitionId: 'comp-1', phase: 'SERIES_COMPLETE', scored: true });
+      progress.advanceStage.mockImplementationOnce(async () => setCompetitionState({ phase: 'FINISHED' }));
+      const { result } = renderHook(() => useModeSwitchActions());
+
+      await act(async () => {
+        await result.current.handleMatchClick();
+      });
+
+      expect(progress.advanceStage).toHaveBeenCalledExactlyOnceWith({ competitionId: 'comp-1' });
+      expect(progress.startNextSeries).not.toHaveBeenCalled();
     });
 
     it('calls startNextSeries when phase is SERIES_ENTERED', async () => {
