@@ -29,10 +29,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
+      pull-requests: read
     outputs:
       syncLabels: ${{ steps.plan.outputs.syncLabels }}
-      knowledge: ${{ steps.plan.outputs.knowledge }}
-      about: ${{ steps.plan.outputs.about }}
+      knowledge: ${{ steps.reuse.outputs.verified == 'true' && 'false' || steps.plan.outputs.knowledge }}
+      about: ${{ steps.reuse.outputs.verified == 'true' && 'false' || steps.plan.outputs.about }}
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
@@ -42,6 +44,13 @@ jobs:
       - name: Select affected packages and runners
         id: plan
         run: node scripts/select-ci-packages.mjs
+
+      - name: Compare the published tree with the tested integration PR
+        id: reuse
+        if: steps.plan.outputs.about == 'true' || steps.plan.outputs.knowledge == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verified-promotion.mjs
 
   knowledge:
     needs: [approval, changes]
@@ -173,3 +182,44 @@ jobs:
       scan-args: |-
         --recursive
         ./
+
+  dependencies:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.16.0"
+          package-manager-cache: false
+      - name: Prepare the dependency branch and route default-branch updates
+        run: node scripts/maintain-integration.mjs route
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  retire:
+    needs: [approval, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.16.0"
+          package-manager-cache: false
+      - name: Cancel obsolete waiting PR checks
+        run: node scripts/maintain-integration.mjs retire
+        env:
+          GH_TOKEN: ${{ github.token }}

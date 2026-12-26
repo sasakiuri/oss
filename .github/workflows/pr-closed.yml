@@ -1,0 +1,21 @@
+name: Retire PR checks
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [1.x]
+
+permissions: {}
+
+# Match CI's PR key even when a merge changes github.ref to refs/heads/1.x.
+# Only the workflow concurrency key is needed. No runner or token is used.
+concurrency:
+  group: ci-refs/pull/${{ github.event.number }}/merge
+  cancel-in-progress: true
+
+jobs:
+  cancel:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

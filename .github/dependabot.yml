@@ -1,8 +1,10 @@
 # npm workspaces share the root lockfile; update their manifests together.
-# Version updates wait seven days; security updates bypass cooldown.
+# Version PRs go to the batch. GitHub opens security PRs against the default
+# branch independently. Approved mainline maintenance moves those into the batch.
 version: 2
 updates:
-  - package-ecosystem: npm
+  - target-branch: integration/deps/next
+    package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
@@ -31,31 +33,10 @@ updates:
         applies-to: version-updates
         update-types:
           - major
-      security-prod-safe:
-        applies-to: security-updates
-        dependency-type: production
-        update-types:
-          - patch
-          - minor
-      security-dev-safe:
-        applies-to: security-updates
-        dependency-type: development
-        update-types:
-          - patch
-          - minor
-      security-prod-major:
-        applies-to: security-updates
-        dependency-type: production
-        update-types:
-          - major
-      security-dev-major:
-        applies-to: security-updates
-        dependency-type: development
-        update-types:
-          - major
     cooldown:
       default-days: 7
-  - package-ecosystem: github-actions
+  - target-branch: integration/deps/next
+    package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
@@ -75,7 +56,8 @@ updates:
           - patch
     cooldown:
       default-days: 7
-  - package-ecosystem: docker-compose
+  - target-branch: integration/deps/next
+    package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: weekly
@@ -84,7 +66,8 @@ updates:
       timezone: Asia/Tokyo
     cooldown:
       default-days: 7
-  - package-ecosystem: docker
+  - target-branch: integration/deps/next
+    package-ecosystem: docker
     directories:
       - /docker/docs
       - /docker/pdf
@@ -96,7 +79,8 @@ updates:
       timezone: Asia/Tokyo
     cooldown:
       default-days: 7
-  - package-ecosystem: pip
+  - target-branch: integration/deps/next
+    package-ecosystem: pip
     directory: /docker/pdf
     schedule:
       interval: weekly

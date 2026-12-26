@@ -133,7 +133,9 @@ see [the site development guide](docs/reference-nextjs.md#api-and-http-load-chec
 Workflow runs require owner approval through the `ci-approval` environment before
 runners start. Pull request checks share one approval in `ci.yml`, including
 CodeQL, Gitleaks, dependency review, title validation, OSV, and test reports.
-Only PRs targeting `1.x` request CI. The owner approves the run for the latest
+Only PRs targeting `1.x` request CI. Closing a PR retires its CI through the
+same concurrency group without starting a runner. A newer push replaces older
+runs for the same PR. The owner approves the run for the latest
 revision in Actions. Approval allows the jobs to start. Check
 workflow changes, permissions and the candidate commit before approving.
 A manual dispatch is for diagnostics and cannot replace the PR checks.
@@ -195,8 +197,11 @@ detection, failed applicable checks, and unexpected skips. For pull requests to
 Rebase creates new commit IDs. On a push to `1.x`, `mainline.yml` keeps the
 CodeQL, Gitleaks and OSV baseline, label updates and production checks for the
 affected sites on the published commit. This has its own owner approval.
-It does not repeat the shared build, unit, desktop E2E or Docs jobs. Release,
-version and deployment workflows keep their own approval steps.
+The published site gates reuse a successful full integration run only when
+the merged PR, exact Git tree, source workflow and required jobs match. This
+includes every browser shard. Unavailable or incomplete evidence falls back to
+normal site checks. The shared build, unit, desktop E2E and Docs jobs are not
+repeated. Release, version and deployment workflows retain their own approvals.
 Title validation reads the base branch policy and the current title from the API
 on PR open, reopen, and push; editing the title or body does not rerun CI.
 After fixing the title, rerun the failed `validate` job or push a new commit.
@@ -225,11 +230,27 @@ configuration, workflow, or package files change. Fork PRs skip the Labeler job.
 Docs runs API lint and a local production-server k6 smoke test in its dedicated
 workflow.
 
-Dependabot updates the npm workspaces through the shared root lockfile. Normal
-updates run weekly with a seven-day cooldown; security updates bypass cooldown.
-Production dependencies and major updates require review. Only minor and patch
-updates in the development-dependency and Actions groups are eligible for
-automatic rebase merging after required checks pass.
+### Dependency batches
+
+All five Dependabot ecosystems send weekly version PRs to
+`integration/deps/next`. The shared npm lockfile has one update policy.
+Review and squash individual updates there. Keep major upgrades separate when
+they require migration. GitHub initially targets `1.x` for security fixes.
+Each approved Mainline run moves eligible open Dependabot PRs into the batch.
+A maintainer can change the base earlier for an urgent fix. Check the diff and
+lockfile again after changing the base. No dependency PR is automatically merged.
+
+Before promotion, check that there are no outstanding task PRs against the
+batch. Freeze the batch and open one PR to `1.x` for full CI and rebase.
+Approved Mainline maintenance recreates a missing dependency branch from
+the latest `1.x`. It never resets an existing branch or moves updates into
+a batch with an open promotion. If the batch falls behind, follow the fresh
+batch procedure below. To restore a missing branch manually, run
+`node scripts/start-integration.mjs deps/next` with the GitHub CLI.
+
+After routing, a separate job cancels obsolete waiting PR checks only after
+confirming that the PR closed, changed its base or received a newer revision.
+It preserves ambiguous runs, active work, deployments and releases.
 
 The root `braces` override pins a reviewed MIT-licensed depth-guard derivative
 for the [braces recursion advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm).
