@@ -146,7 +146,7 @@ export class LaneTimerService implements ICompetitionTimer {
       if (!state || !state.canUpdateTimer()) return;
 
       if (elapsedSeconds > 0) {
-        const updated = state.tickTimerBy(elapsedSeconds);
+        const updated = state.replaceTimer(remainingSeconds, durationSeconds);
         await this.competitionRepository.save(updated);
         if (generation !== this.startGeneration) return;
         this.assertRunPermitted();
