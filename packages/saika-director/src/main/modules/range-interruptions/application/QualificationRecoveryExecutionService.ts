@@ -1,4 +1,5 @@
 import { positionAtInterruption } from '../domain/QualificationTimedTargetInterruptionContext';
+import { sha256Json } from '@/main/domain/sha256Json';
 import { recoveryPosition } from '@/main/domain/qualificationRecoveryPosition';
 import type { QualificationTimedTargetSeriesRecoveryRecommendation } from '@sasakiuri/saika-rules';
 
@@ -271,10 +272,14 @@ export class QualificationRecoveryExecutionService {
     const current = this.executionRepository.findByRunId(state.runId);
     if (!current) return false;
     const reason = stateBindingError(current, state);
+    // Preserve the original key on replay, including observations stored before same-tick transitions were supported.
+    const key = `lane-state:${state.runId}:${state.publishedAt}`;
+    const first = current.events.find((event) => event.eventKey === key);
+    const distinct = first && 'state' in first.payload && JSON.stringify(first.payload.state) !== JSON.stringify(state);
     this.appendEvent(
       current.runId,
       reason ? { type: 'LANE_STATE_REJECTED', payload: { state, reason } } : { type: 'LANE_STATE', payload: { state } },
-      `lane-state:${state.runId}:${state.publishedAt}`,
+      distinct ? `${key}:${sha256Json(state)}` : key,
       new Date(state.publishedAt),
     );
     return !reason;
