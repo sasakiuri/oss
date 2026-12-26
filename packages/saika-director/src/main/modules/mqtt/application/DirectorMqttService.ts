@@ -285,9 +285,13 @@ export class DirectorMqttService {
 
   // The retained Final cue shares the competition queue, so finishing clears a cue published before it
   // and a cue published after it finds no competition.
-  readonly publishCompetitionCue = this.inCompetitionQueue((cue: CompetitionCuePayload) =>
-    this.competitions.publishCue(cue),
-  );
+  publishCompetitionCue(cue: CompetitionCuePayload, assertReady?: () => void): Promise<CompetitionCuePayload> {
+    return this.operations.run(competitionQueueKeys(cue.competitionId, false), () => {
+      assertReady?.();
+      return this.competitions.publishCue(cue);
+    });
+  }
+
   readonly clearCompetitionCue = this.inCompetitionQueue((input: CompetitionInput) =>
     this.competitions.clearCue(input.competitionId),
   );
