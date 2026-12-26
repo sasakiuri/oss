@@ -15,11 +15,14 @@ export function getNextSeriesTimer(
   definition: CompetitionTypeDefinition,
   stageIndex: number,
   seriesIndex: number,
+  resumeOnly = false,
 ): { durationSeconds: number; stageIndex: number; seriesIndex: number } | undefined {
   const sourceStage = definition.config.stages[stageIndex];
   if (!sourceStage?.series[seriesIndex]) throw new Error(`Series ${stageIndex}:${seriesIndex} is not configured`);
-  const nextStageIndex = seriesIndex + 1 < sourceStage.series.length ? stageIndex : stageIndex + 1;
-  const nextSeriesIndex = seriesIndex + 1 < sourceStage.series.length ? seriesIndex + 1 : 0;
+  const destination = resumeOnly ? seriesIndex : seriesIndex + 1;
+  const sameStage = destination < sourceStage.series.length;
+  const nextStageIndex = sameStage ? stageIndex : stageIndex + 1;
+  const nextSeriesIndex = sameStage ? destination : 0;
   const nextStage = definition.config.stages[nextStageIndex];
   if (!nextStage?.series[nextSeriesIndex]) return undefined;
   if (nextStage.series[nextSeriesIndex]?.timedTargetProgramId) return undefined;

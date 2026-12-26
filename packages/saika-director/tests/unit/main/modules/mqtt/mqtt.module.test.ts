@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ISSF_2026_AP60, ISSF_2026_AR60, ISSF_2026_P25 } from '@sasakiuri/saika-rules';
+import { ISSF_2026_AP60, ISSF_2026_AR60, ISSF_2026_AR60_FINAL, ISSF_2026_P25 } from '@sasakiuri/saika-rules';
 import { EMPTY_COMPETITION_LANE_DATA } from '@/main/modules/mqtt/application/DirectorMqttTypes';
 import type { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';
 import type {
@@ -41,6 +41,7 @@ const {
     startTimedTarget: vi.fn<DirectorMqttService['startTimedTarget']>(),
     startSighting: vi.fn<DirectorMqttService['startSighting']>(),
     startMatch: vi.fn<DirectorMqttService['startMatch']>(),
+    advanceSeries: vi.fn<DirectorMqttService['advanceSeries']>(),
     startQualificationRecovery: vi.fn<DirectorMqttService['startQualificationRecovery']>(),
     cancelQualificationRecovery: vi.fn<DirectorMqttService['cancelQualificationRecovery']>(),
     settleQualificationRecovery: vi.fn<DirectorMqttService['settleQualificationRecovery']>(),
@@ -159,6 +160,7 @@ type MqttHandlers = Pick<
   | 'createCompetition'
   | 'setBrokerConfig'
   | 'startMatch'
+  | 'advanceSeries'
   | 'startSighting'
   | 'startTimedTarget'
   | 'finishCompetition'
@@ -228,6 +230,7 @@ function registerModule(
       BR60S,
       BP60,
       competitionTypeFromRulePack(ISSF_2026_AR60),
+      competitionTypeFromRulePack(ISSF_2026_AR60_FINAL),
       competitionTypeFromRulePack(ISSF_2026_AP60),
       competitionTypeFromRulePack(ISSF_2026_P25),
     ].map((definition) => [definition.id, definition]),
@@ -1383,6 +1386,20 @@ describe('mqttModule competition definition adapter', () => {
     expect(transportCommands.startMatch).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
       durationSeconds: 2_700,
+    });
+  });
+
+  it.each([
+    [1, 1, 250],
+    [2, 13, 50],
+  ])('resumes the timer of the waiting Final series %i:%i', async (stageIndex, fromSeriesIndex, durationSeconds) => {
+    getSnapshot.mockReturnValue(controlSnapshot([{ competitionTypeId: 'AR60_FINAL', phase: 'MATCH' }]));
+    const { handlers } = registerModule('AR60_FINAL');
+    const input = { competitionId: COMPETITION_ID, stageIndex, fromSeriesIndex, resumeOnly: true };
+    await handlers.advanceSeries(input);
+    expect(transportCommands.advanceSeries).toHaveBeenCalledWith({
+      ...input,
+      nextSeriesTimer: { stageIndex, seriesIndex: fromSeriesIndex, durationSeconds },
     });
   });
 
