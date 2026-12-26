@@ -112,6 +112,24 @@ describe('IssfTeamResultPolicy', () => {
     expect(policy.compare(left, right)).toBeLessThan(0);
   });
 
+  it('finishes full-ring countback before considering EST decimals (ISSF 6.15.1(c-d), 6.15.5)', () => {
+    const policy = new IssfTeamResultPolicy();
+    const scored = (id: string, lastThree: number[]) => {
+      const input = team(id, [...Array<number>(7).fill(9), ...lastThree], false);
+      return evaluate(
+        { ...input, members: input.members.map((m) => ({ ...m, seriesScores: [90], totalScore: 90 })) },
+        'ISSF_FULL_RING',
+      );
+    };
+    const left = scored('left', [8, 10, 9.2]);
+    const right = scored('right', [10, 8, 9.8]);
+    const sameRings = scored('same-rings', [8, 10, 9.8]);
+
+    expect(policy.compare(left, right)).toBeLessThan(0);
+    expect(policy.compare(right, left)).toBeGreaterThan(0);
+    expect(policy.compare(left, sameRings)).toBeGreaterThan(0);
+  });
+
   it('rejects comparison across different event policies', () => {
     const policy = new IssfTeamResultPolicy();
     const fullRing = evaluate(team('left', [10.0], false), 'ISSF_FULL_RING');
