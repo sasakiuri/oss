@@ -6,6 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 export function verifyCorrectedCopy(notice, decision, previous, readBlob) {
@@ -22,7 +23,9 @@ export function verifyCorrectedCopy(notice, decision, previous, readBlob) {
     service.event !== 'DISPATCHED' ||
     service.sourceNoticeId !== null ||
     !isDeepStrictEqual([...original.recipientRefs].sort(), [...notice.recipientRefs].sort()) ||
-    Date.parse(original.fact.occurredAt) > Date.parse(notice.fact.occurredAt)
+    (original.fact.occurredAt &&
+      notice.fact.occurredAt &&
+      utcInstantKey(original.fact.occurredAt) > utcInstantKey(notice.fact.occurredAt))
   )
     throw new ApiError(409, 'CORRECTION_NOTICE_MISMATCH');
   if (notice.servedContentDigest !== digest(decision))

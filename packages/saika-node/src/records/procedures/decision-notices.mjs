@@ -8,6 +8,7 @@ import { resolveIssuedProcedure, resolveIssuedRemedy, resolveManifestPolicy } fr
 import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { casePartySources } from '../cases/case-entries.mjs';
 import { isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import {
@@ -108,10 +109,14 @@ export function recordDecisionNotice({
     delivered ? recipients.length === 1 && service.receivedByRef === recipients[0] : service.receivedByRef === null,
     'NOTICE_RECEIPT_MISMATCH',
   );
+  const recordedAt = new Date(now).toISOString();
+  const occurred = notice.fact.occurredAt && utcInstantKey(notice.fact.occurredAt);
   requireValue(
-    notice.fact.occurredAt &&
-      Date.parse(notice.fact.occurredAt) >= Date.parse(issuedThrough) &&
-      Date.parse(notice.fact.occurredAt) <= now,
+    occurred &&
+      Number.isFinite(Date.parse(notice.fact.occurredAt)) &&
+      issuedThrough &&
+      occurred >= utcInstantKey(issuedThrough) &&
+      occurred <= utcInstantKey(recordedAt),
     'NOTICE_TIME_INVALID',
   );
   const proof = notice.fact.evidenceRefs;
@@ -142,7 +147,8 @@ export function recordDecisionNotice({
         sent.channel === notice.channel &&
         sent.purpose === notice.purpose &&
         recipients.every((ref) => sent.recipientRefs.includes(ref)) &&
-        Date.parse(sent.fact.occurredAt) <= Date.parse(notice.fact.occurredAt),
+        sent.fact.occurredAt &&
+        utcInstantKey(sent.fact.occurredAt) <= occurred,
       'NOTICE_DISPATCH_MISMATCH',
     );
   }
@@ -157,7 +163,7 @@ export function recordDecisionNotice({
     ...notice,
     serviceEntry: {
       recordedByPersonId: personId,
-      recordedAt: new Date(now).toISOString(),
+      recordedAt,
       noticePolicyId: policy.policyId,
       applicableDeadlinePolicyId: policy.deadlinePolicyId ?? null,
       deadlineReview: !requiresReview
