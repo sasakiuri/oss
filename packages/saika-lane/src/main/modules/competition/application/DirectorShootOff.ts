@@ -44,8 +44,14 @@ export class DirectorShootOff {
    * of the Lanes listed before this one), and opens the window for the program's duration from that load. Any other
    * shoot-off waits for the Director start time and opens the window for the commanded duration.
    */
-  async start(competitionId: string, command: StartShootOff, waitUntil: WaitForDirectorStart): Promise<void> {
+  async start(
+    competitionId: string,
+    command: StartShootOff,
+    waitUntil: WaitForDirectorStart,
+    assertStillJoined?: () => void,
+  ): Promise<void> {
     const competition = await requireCompetition(this.deps.competitionRepository, competitionId);
+    assertStillJoined?.();
     if (!competition.isFinal() || competition.phase !== 'SERIES_COMPLETE') {
       throw invalidDirectorTransition('start-shoot-off', competition, 'a completed Final series');
     }
@@ -85,6 +91,7 @@ export class DirectorShootOff {
       timedSequenceId = timedState.sequenceId;
     } else {
       await waitUntil(timerStartAt);
+      assertStillJoined?.();
     }
     if (timerDurationSeconds === undefined) throw new Error('Shoot-off duration is unavailable');
     // The competition lookup yields. Recheck the independent safety latch

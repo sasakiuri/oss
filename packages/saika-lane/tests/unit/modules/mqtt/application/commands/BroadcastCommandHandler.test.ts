@@ -351,7 +351,7 @@ describe('BroadcastCommandHandler', () => {
         call: () => progression.startSighting,
         args: [expect.objectContaining({ timerStartAt: now, timerDurationSeconds: 900 }), expect.any(Function)],
       },
-      { action: 'end-sighting', fields: {}, call: () => progression.endSighting, args: [] },
+      { action: 'end-sighting', fields: {}, call: () => progression.endSighting, args: [expect.any(Function)] },
       {
         action: 'start-match',
         fields: { timerStartAt: now, timerDurationSeconds: 3600 },
@@ -362,20 +362,24 @@ describe('BroadcastCommandHandler', () => {
         action: 'advance-series',
         fields: { stageIndex: 1, fromSeriesIndex: 0, resumeOnly: true },
         call: () => progression.advanceSeries,
-        args: [expect.objectContaining({ stageIndex: 1, fromSeriesIndex: 0, resumeOnly: true }), expect.any(Function)],
+        args: [
+          expect.objectContaining({ stageIndex: 1, fromSeriesIndex: 0, resumeOnly: true }),
+          expect.any(Function),
+          expect.any(Function),
+        ],
       },
       { action: 'finish-competition', fields: {}, call: () => progression.finish, args: [] },
       {
         action: 'timer-started',
         fields: { timerScope: 'STAGE', timerStartAt: now, timerDurationSeconds: 600, stageIndex: 0, seriesIndex: null },
         call: () => progression.timerStarted,
-        args: [expect.objectContaining({ timerStartAt: now, timerDurationSeconds: 600 })],
+        args: [expect.objectContaining({ timerStartAt: now, timerDurationSeconds: 600 }), expect.any(Function)],
       },
       {
         action: 'timer-expired',
         fields: { timerScope: 'STAGE', stageIndex: 0, seriesIndex: null, expiredAt: now },
         call: () => progression.timerExpired,
-        args: [],
+        args: [expect.any(Function)],
       },
       {
         action: 'start-shoot-off',
@@ -390,6 +394,7 @@ describe('BroadcastCommandHandler', () => {
         call: () => shootOff.start,
         args: [
           expect.objectContaining({ commandId: COMMAND_ID, runId: RUN_ID, targetLaneIds: [LANE_ID, OTHER_LANE_ID] }),
+          expect.any(Function),
           expect.any(Function),
         ],
       },
@@ -410,6 +415,7 @@ describe('BroadcastCommandHandler', () => {
             purpose: 'MATCH',
             loadAt: now,
           }),
+          expect.any(Function),
         ],
       },
       {
@@ -686,6 +692,32 @@ describe('BroadcastCommandHandler', () => {
     });
   });
 
+  it.each(['end-sighting', 'timer-started', 'timer-expired', 'advance-series'] as const)(
+    'cancels %s if the Lane leaves during the competition lookup',
+    async (action) => {
+      const now = new Date().toISOString();
+      const stage = { timerScope: 'STAGE', stageIndex: 0, seriesIndex: null };
+      const fields = {
+        'end-sighting': {},
+        'timer-started': { ...stage, timerStartAt: now, timerDurationSeconds: 600 },
+        'timer-expired': { ...stage, expiredAt: now },
+        'advance-series': { stageIndex: 1, fromSeriesIndex: 0 },
+      };
+      if (action === 'advance-series') competitionState = createCompetitionState('SERIES_COMPLETE', 1, 0);
+      vi.mocked(competitionRepository.findById).mockImplementationOnce(async () => {
+        await handler.unsubscribeFromCompetition();
+        return competitionState;
+      });
+
+      await sendMessage(action, buildCommand(fields[action]));
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(timerService.startAt).not.toHaveBeenCalled();
+      expect(timerService.expire).not.toHaveBeenCalled();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } });
+    },
+  );
+
   it('does not activate a stage before the synchronized start time', async () => {
     competitionState = createCompetitionState('IDLE', 0, 0);
     vi.useFakeTimers();
@@ -831,6 +863,17 @@ describe('BroadcastCommandHandler', () => {
         expectCancelledAcknowledgements();
       },
     );
+
+    it('does not open the first match series if the Lane leaves while advancing the stage', async () => {
+      await receiveWaitingStart('start-match');
+      vi.mocked(commandBus.execute).mockImplementationOnce(() => handler.unsubscribeFromCompetition());
+
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(commandBus.execute).toHaveBeenCalledOnce();
+      expect(timerService.startAt).not.toHaveBeenCalled();
+      expectCancelledAcknowledgements();
+    });
 
     it.each(actions)('cancels %s if the Lane rejoins while the executing ACK is pending', async (action) => {
       let release!: () => void;

@@ -60,6 +60,7 @@ export class DirectorProgression {
     assertSafetyStopCleared(this.deps.safetyStopControl, 'start-sighting');
     if (state.phase === 'IDLE') {
       await this.deps.commandBus.execute(StartStageToken, { competitionId });
+      assertStillJoined();
       await this.startTimer(command, competitionId);
       return;
     }
@@ -74,8 +75,9 @@ export class DirectorProgression {
   }
 
   /** Ends the running sighting stage; a Lane past it has already applied the command. */
-  async endSighting(competitionId: string): Promise<void> {
+  async endSighting(competitionId: string, assertStillJoined?: () => void): Promise<void> {
     const state = await requireCompetition(this.deps.competitionRepository, competitionId);
+    assertStillJoined?.();
     if (state.isSightingStage() && state.phase === 'ACTIVE') {
       await this.deps.commandBus.execute(EndStageToken, { competitionId });
       return;
@@ -117,8 +119,10 @@ export class DirectorProgression {
         throw invalidDirectorTransition('start-match', state, 'a completed sighting stage');
       }
       await this.deps.commandBus.execute(AdvanceStageToken, { competitionId });
+      assertStillJoined();
       assertSafetyStopCleared(this.deps.safetyStopControl, 'start-match');
       await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
+      assertStillJoined();
       await this.startTimer(command, competitionId);
       return;
     }
@@ -131,6 +135,7 @@ export class DirectorProgression {
       // AdvanceStage succeeded but StartNextSeries did not. Resume only the
       // missing half of the transition.
       await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
+      assertStillJoined();
       await this.startTimer(command, competitionId);
       return;
     }
@@ -146,8 +151,14 @@ export class DirectorProgression {
    * Advances from the completed series `stageIndex:fromSeriesIndex` and starts the next one, at the Director start
    * time when the command carries one. A Lane at or past the destination only completes a missing StartNextSeries.
    */
-  async advanceSeries(competitionId: string, command: AdvanceSeries, waitUntil: WaitForDirectorStart): Promise<void> {
+  async advanceSeries(
+    competitionId: string,
+    command: AdvanceSeries,
+    waitUntil: WaitForDirectorStart,
+    assertStillJoined?: () => void,
+  ): Promise<void> {
     const state = await requireCompetition(this.deps.competitionRepository, competitionId);
+    assertStillJoined?.();
     if (state.phase === 'FINISHED') return;
     const { stageIndex, fromSeriesIndex } = command;
     const resumeOnly = command.resumeOnly === true;
@@ -166,7 +177,7 @@ export class DirectorProgression {
       // Every Lane may already have persisted the destination, including the
       // final series where there is no further position. Resume the missing
       // StartNextSeries step at the current position.
-      await this.startNextSeries(command, competitionId, waitUntil);
+      await this.startNextSeries(command, competitionId, waitUntil, assertStillJoined);
       return;
     }
     if (resumeOnly) return;
@@ -183,7 +194,7 @@ export class DirectorProgression {
       ) {
         // AdvanceStage persisted, but StartNextSeries failed. Complete the
         // second half without advancing again.
-        await this.startNextSeries(command, competitionId, waitUntil);
+        await this.startNextSeries(command, competitionId, waitUntil, assertStillJoined);
       }
       // At the expected destination or later, the command is already done.
       return;
@@ -193,7 +204,7 @@ export class DirectorProgression {
     }
 
     await this.deps.commandBus.execute(AdvanceStageToken, { competitionId });
-    await this.startNextSeries(command, competitionId, waitUntil);
+    await this.startNextSeries(command, competitionId, waitUntil, assertStillJoined);
   }
 
   /** Finishes the competition; a retry after it finished has already applied the command. */
@@ -209,15 +220,18 @@ export class DirectorProgression {
   async timerStarted(
     competitionId: string,
     timer: { readonly timerStartAt: string; readonly timerDurationSeconds: number },
+    assertStillJoined?: () => void,
   ): Promise<void> {
     if ((await requireCompetition(this.deps.competitionRepository, competitionId)).phase === 'FINISHED') return;
+    assertStillJoined?.();
     assertSafetyStopCleared(this.deps.safetyStopControl, 'timer-started');
     await this.deps.timerService.startAt(competitionId, timer.timerStartAt, timer.timerDurationSeconds);
   }
 
   /** Expires the timer Director reports expired, unless the competition has finished. */
-  async timerExpired(competitionId: string): Promise<void> {
+  async timerExpired(competitionId: string, assertStillJoined?: () => void): Promise<void> {
     if ((await requireCompetition(this.deps.competitionRepository, competitionId)).phase === 'FINISHED') return;
+    assertStillJoined?.();
     await this.deps.timerService.expire(competitionId);
   }
 
@@ -256,13 +270,16 @@ export class DirectorProgression {
     command: Partial<DirectorTimer>,
     competitionId: string,
     waitUntil: WaitForDirectorStart,
+    assertStillJoined?: () => void,
   ): Promise<void> {
     const { timerStartAt } = command;
     if (timerStartAt) await waitUntil(timerStartAt);
+    assertStillJoined?.();
     assertSafetyStopCleared(this.deps.safetyStopControl, 'advance-series');
     await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
     const { timerDurationSeconds } = command;
     if (timerStartAt && timerDurationSeconds) {
+      assertStillJoined?.();
       await this.deps.timerService.startAt(competitionId, timerStartAt, timerDurationSeconds);
     }
   }

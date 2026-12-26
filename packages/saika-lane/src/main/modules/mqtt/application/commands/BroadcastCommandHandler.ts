@@ -168,7 +168,6 @@ export class BroadcastCommandHandler {
   /** Start times commands of the joined competition still wait for; leaving or disconnecting cancels them. */
   private readonly pendingWaits = new Set<{ timer: ReturnType<typeof setTimeout>; cancel: () => void }>();
   /** Changes whenever the competition subscription is closed or replaced. */
-  private subscriptionGeneration = 0;
 
   constructor(private readonly deps: BroadcastCommandHandlerDeps) {
     this.subscription = new TopicSubscription(deps.mqttClient, {
@@ -182,12 +181,14 @@ export class BroadcastCommandHandler {
    */
   async subscribeToCompetition(competitionId: string): Promise<void> {
     await this.unsubscribeFromCompetition();
+    const assertStillJoined = this.subscription.competitionGuard();
 
     await this.subscription.open(mqttTopicFilters.competitionCommands(competitionId), (msgTopic, payload) => {
       const parsed = parseMqttTopic(msgTopic);
       if (parsed?.kind !== 'competitionCommand') return;
 
-      void this.handleCommand(parsed, payload);
+      if (parsed.competitionId !== competitionId) return;
+      void this.handleCommand(parsed, payload, assertStillJoined);
     });
   }
 
@@ -200,7 +201,6 @@ export class BroadcastCommandHandler {
   }
 
   private cancelPendingWaits(): void {
-    this.subscriptionGeneration += 1;
     for (const wait of this.pendingWaits) {
       clearTimeout(wait.timer);
       wait.cancel();
@@ -211,12 +211,7 @@ export class BroadcastCommandHandler {
   /**
    * Processes a command
    */
-  private handleCommand(parsed: BroadcastTopic, payload: Buffer): Promise<void> {
-    // Sending the executing acknowledgement yields before the command handler runs.
-    const generation = this.subscriptionGeneration;
-    const assertStillJoined = () => {
-      if (generation !== this.subscriptionGeneration) throw ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION');
-    };
+  private handleCommand(parsed: BroadcastTopic, payload: Buffer, assertStillJoined: () => void): Promise<void> {
     return this.deps.processor.handle({
       logContext: 'BroadcastCommandHandler',
       action: parsed.action,
@@ -292,32 +287,33 @@ export class BroadcastCommandHandler {
         await progression.startSighting(competitionId, command, waitUntil);
         break;
       case 'end-sighting':
-        await progression.endSighting(competitionId);
+        await progression.endSighting(competitionId, assertStillJoined);
         break;
       case 'start-match':
         await progression.startMatch(competitionId, command, waitUntil);
         break;
       case 'advance-series':
-        await progression.advanceSeries(competitionId, command, waitUntil);
+        await progression.advanceSeries(competitionId, command, waitUntil, assertStillJoined);
         break;
       case 'finish-competition':
         await progression.finish(competitionId);
+        assertStillJoined();
         await publishFinalSnapshots(this.deps, competitionId, command.commandId);
         break;
       case 'timer-started':
-        await progression.timerStarted(competitionId, command);
+        await progression.timerStarted(competitionId, command, assertStillJoined);
         break;
       case 'timer-expired':
-        await progression.timerExpired(competitionId);
+        await progression.timerExpired(competitionId, assertStillJoined);
         break;
       case 'start-shoot-off':
-        await shootOff.start(competitionId, command, waitUntil);
+        await shootOff.start(competitionId, command, waitUntil, assertStillJoined);
         break;
       case 'stop-shoot-off':
         shootOff.stop(competitionId, command);
         break;
       case 'start-timed-target':
-        await timedTarget.start(competitionId, command);
+        await timedTarget.start(competitionId, command, assertStillJoined);
         break;
       case 'record-timed-target-unload':
         timedTarget.recordUnload(competitionId, command);

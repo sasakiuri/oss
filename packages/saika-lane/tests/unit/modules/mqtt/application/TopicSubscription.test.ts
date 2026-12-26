@@ -49,6 +49,15 @@ describe('TopicSubscription', () => {
     expect(calls).toEqual(['removeListener', 'unsubscribe a/b']);
   });
 
+  it('does not register a stale listener if the subscription closed before SUBSCRIBE returned', async () => {
+    const { client } = createClient();
+    const subscription = new TopicSubscription(client, subscribeFirst);
+    const opening = subscription.open('a/b', vi.fn());
+    await subscription.close();
+    await opening;
+    expect(client.onMessage).not.toHaveBeenCalled();
+  });
+
   it('keeps the topic after a failed SUBSCRIBE without a listener when subscribing first', async () => {
     const { calls, client } = createClient();
     client.subscribe.mockRejectedValueOnce(new Error('subscribe failed'));

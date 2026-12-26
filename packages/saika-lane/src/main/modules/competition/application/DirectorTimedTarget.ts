@@ -28,8 +28,9 @@ export class DirectorTimedTarget {
   constructor(private readonly deps: DirectorTimedTargetDeps) {}
 
   /** Arms the SIGHTING program of the active stage or the MATCH program of the active series. */
-  async start(competitionId: string, command: StartTimedTarget): Promise<void> {
+  async start(competitionId: string, command: StartTimedTarget, assertStillJoined?: () => void): Promise<void> {
     const competition = await requireCompetition(this.deps.competitionRepository, competitionId);
+    assertStillJoined?.();
     if (
       competition.phase !== 'ACTIVE' ||
       competition.currentStageIndex !== command.stageIndex ||

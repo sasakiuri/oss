@@ -172,6 +172,7 @@ export class PerLaneCommandHandler {
    */
   async subscribeToCompetition(competitionId: string): Promise<void> {
     await this.unsubscribeFromCompetition();
+    const assertStillJoined = this.subscription.competitionGuard();
 
     const topic = mqttTopicFilters.laneCompetitionCommands(competitionId, this.deps.laneIdentity.laneId());
     await this.subscription.open(topic, (msgTopic, payload) => {
@@ -179,7 +180,8 @@ export class PerLaneCommandHandler {
       if (parsed?.kind !== 'laneCompetitionCommand') return;
       if (parsed.laneId !== this.deps.laneIdentity.laneId()) return;
 
-      void this.handleCommand(parsed, payload);
+      if (parsed.competitionId !== competitionId) return;
+      void this.handleCommand(parsed, payload, assertStillJoined);
     });
   }
 
@@ -193,7 +195,7 @@ export class PerLaneCommandHandler {
   /**
    * Processes a command
    */
-  private handleCommand(parsed: PerLaneTopic, payload: Buffer): Promise<void> {
+  private handleCommand(parsed: PerLaneTopic, payload: Buffer, assertStillJoined: () => void): Promise<void> {
     return this.deps.processor.handle({
       logContext: 'PerLaneCommandHandler',
       action: parsed.action,
@@ -205,7 +207,7 @@ export class PerLaneCommandHandler {
         parsed.action,
       ),
       competitionId: parsed.competitionId,
-      execute: (...received) => this.executeAction(received, parsed.competitionId),
+      execute: (...received) => this.executeAction(received, parsed.competitionId, assertStillJoined),
     });
   }
 
@@ -215,7 +217,9 @@ export class PerLaneCommandHandler {
   private async executeAction(
     [action, command]: ReceivedPerLaneCommand,
     competitionId: string,
+    assertStillJoined: () => void,
   ): Promise<Record<string, unknown> | undefined> {
+    assertStillJoined();
     switch (action) {
       case 'reserve-lane-transfer': {
         const transfer = command.transfer;
@@ -228,7 +232,11 @@ export class PerLaneCommandHandler {
         if (transferCompetitionId !== competitionId) throw new Error('Transfer belongs to another competition');
         const bundle = await this.deps.reserveTransferControl.execute(competitionId, transfer);
         if (bundle.request.competitionId !== competitionId) throw new Error('Transfer belongs to another competition');
-        if (transfer.operation === 'ACTIVATE_TARGET') await this.deps.replayTransferredSession(competitionId);
+        if (transfer.operation === 'ACTIVATE_TARGET') {
+          assertStillJoined();
+          await this.deps.replayTransferredSession(competitionId);
+        }
+        assertStillJoined();
         await this.deps.competitionStatePublisher.publishCurrentState(competitionId);
         await this.deps.scorePublisher.publishCurrentScore(competitionId);
         return { bundle };
@@ -263,6 +271,7 @@ export class PerLaneCommandHandler {
       case 'reset-session': {
         // ResetSession requires a sessionId. Retrieve CompetitionState from competitionId to resolve sessionId.
         const competition = await requireCompetition(this.deps.competitionRepository, competitionId);
+        assertStillJoined();
         if (competition.phase !== 'IDLE') {
           throw ErrorCatalog.createError('INVALID_PHASE_TRANSITION', {
             detail: `reset-session is only allowed before competition start; current phase is ${competition.phase}`,
@@ -273,6 +282,7 @@ export class PerLaneCommandHandler {
         });
         // A successful reset acknowledgement guarantees that the broker no
         // longer retains the pre-reset score.
+        assertStillJoined();
         await this.deps.scorePublisher.publishCurrentScore();
         return undefined;
       }
@@ -415,6 +425,7 @@ export class PerLaneCommandHandler {
 
       case 'retire-finalist': {
         const competition = await requireCompetition(this.deps.competitionRepository, competitionId);
+        assertStillJoined();
         if (!competition.isFinal()) {
           throw ErrorCatalog.createError('INVALID_PHASE_TRANSITION', {
             detail: `retire-finalist requires a Final; current round is ${competition.config.name}`,
@@ -423,6 +434,7 @@ export class PerLaneCommandHandler {
         if (competition.phase !== 'FINISHED') {
           await this.deps.commandBus.execute(FinishCompetitionToken, { competitionId });
         }
+        assertStillJoined();
         await publishFinalSnapshots(this.deps, competitionId, command.commandId);
         return {
           checkpointId: command.checkpointId,
