@@ -115,17 +115,19 @@ const actions = {
   },
 };
 
+const actionHelp = 'Choose attach, file, show, collection or hall-return.';
+
 export async function scheduleDesk(action, options) {
+  if (!Object.hasOwn(actions, action)) throw new Error(actionHelp);
   const client = await openOfficeClient(options.enrollment);
   const caps = await checkEnrollment(client);
-  // The command line names one of the actions; called with another, the desk files the proposal.
-  return (Object.hasOwn(actions, action) ? actions[action] : actions.file).run({ client, caps }, options);
+  return actions[action].run({ client, caps }, options);
 }
 runCli(import.meta.main, async () => {
   const { action, values } = readAction(
     Object.fromEntries(Object.entries(actions).map(([name, { options }]) => [name, options])),
     'Use attach with --enrollment, --command and --file, file with --enrollment and --command, show with --enrollment and --proposal, collection with --enrollment and --run, or hall-return with --enrollment, --decision and --effect.',
-    'Choose attach, file, show, collection or hall-return.',
+    actionHelp,
   );
   console.log(JSON.stringify(await scheduleDesk(action, values), null, 2));
 });

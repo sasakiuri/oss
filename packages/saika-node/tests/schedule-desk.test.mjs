@@ -160,12 +160,17 @@ test('file sends the reviewed proposal and show reads it back, each only as this
   assert.deepEqual(await scheduleDesk('file', { enrollment: organizer.file, command: write(cmd) }), record);
   assert.deepEqual(office.sent(), ['GET capabilities', 'POST commands ProposeScheduleChange', 'GET ' + path]);
   assert.deepEqual(office.commands(), [cmd]);
-  // An action the command line does not offer files the proposal too (the command line refuses it first).
+  // Unknown actions must not submit the reviewed proposal, even to the correct enrolled meet.
   office.reset();
   office.accept('ProposeScheduleChange', 'schedule-proposals');
   office.reply(path, record);
-  assert.deepEqual(await scheduleDesk('unknown', { enrollment: organizer.file, command: write(cmd) }), record);
-  assert.deepEqual(office.sent(), ['GET capabilities', 'POST commands ProposeScheduleChange', 'GET ' + path]);
+  for (const action of ['unknown', 'constructor']) {
+    await assert.rejects(scheduleDesk(action, { enrollment: organizer.file, command: write(cmd) }), {
+      message: 'Choose attach, file, show, collection or hall-return.',
+    });
+  }
+  assert.deepEqual(office.sent(), []);
+  assert.deepEqual(office.commands(), []);
 
   // Showing reads in any mode, by the proposal ID alone, and only this organizer's filing.
   office.reset();
