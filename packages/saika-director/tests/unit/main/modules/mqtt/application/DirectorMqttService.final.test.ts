@@ -21,6 +21,7 @@ import {
   laneCompetitionCommandTopic,
   waitForPublication,
   acknowledgeLaneCompetitionCommand,
+  acknowledgeCompetitionCommand,
   competitionCommandTopic,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
@@ -167,6 +168,66 @@ describe('DirectorMqttService Final commands', () => {
     acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'retire-finalist', { commandId: command.commandId });
     await expect(retiring).resolves.toMatchObject({ action: 'retire-finalist', success: true });
     await service.disconnect();
+  });
+
+  it('keeps the original series deadline across a partial start and a Director restart', async () => {
+    vi.useFakeTimers();
+    const service = createService(transport);
+    await startMatchCompetition(service, transport, 'Final', {
+      competitionTypeId: 'AR60_FINAL',
+      competitionTypeName: '10m Air Rifle Final',
+      discipline: 'AIR_RIFLE_10M',
+      shotsPerSeries: 5,
+      totalSeries: 16,
+      totalShots: 24,
+    });
+    const topic = competitionCommandTopic('advance-series');
+    const first = service.advanceSeries({
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      fromSeriesIndex: 0,
+      nextSeriesTimer: { stageIndex: 1, seriesIndex: 1, durationSeconds: 250 },
+    });
+    const { command } = await waitForPublication(transport, topic);
+    acknowledgeCompetitionCommand(transport, 'advance-series', command.commandId);
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
+    await expect(first).resolves.toMatchObject({
+      success: false,
+      lanes: [
+        { laneId: LANE_ID, status: 'done' },
+        { laneId: SECOND_LANE_ID, status: 'timeout' },
+      ],
+    });
+    const retained = service.getSnapshot().competitions[0]!;
+    await service.disconnect();
+
+    // The second Lane persisted the destination but still needs StartNextSeries.
+    await vi.advanceTimersByTimeAsync(10_000);
+    transport = new FakeMqttTransport();
+    const restarted = createService(transport);
+    await restarted.connect('mqtt://localhost:1883');
+    transport.emitMessage(`saika/competition/${COMPETITION_ID}/state`, retained);
+    const retry = restarted.advanceSeries({
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      fromSeriesIndex: 1,
+      resumeOnly: true,
+      nextSeriesTimer: { stageIndex: 1, seriesIndex: 1, durationSeconds: 300 },
+    });
+    const { command: retried } = await waitForPublication(transport, topic);
+    for (const laneId of [LANE_ID, SECOND_LANE_ID])
+      acknowledgeCompetitionCommand(transport, 'advance-series', retried.commandId, laneId);
+    await expect(retry).resolves.toMatchObject({ success: true });
+    const confirmed = restarted.getSnapshot().competitions[0]!;
+    await restarted.disconnect();
+
+    const timing = { timerStartAt: command.timerStartAt, timerDurationSeconds: 250 };
+    expect(retried).toMatchObject({ ...timing, resumeOnly: true });
+    const timer = { ...timing, timerScope: 'SERIES', stageIndex: 1, seriesIndex: 1 };
+    expect(retained.pendingTimer).toEqual({ ...timer, action: 'timer-started' });
+    expect(retained.activeTimer).toBeUndefined();
+    expect(confirmed.activeTimer).toEqual(timer);
+    expect(confirmed.pendingTimer).toBeUndefined();
   });
 
   it('starts a generic shoot-off only for at least two Lanes at a completed Final series', async () => {
