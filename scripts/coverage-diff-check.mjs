@@ -129,6 +129,8 @@ export async function coverageScope(directory) {
 }
 
 export function hasChangedRuntime(source, file, lines, ts) {
+  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  if (parsed.isDeclarationFile) return false;
   // Type-only modules, re-export barrels and comments have no instrumentable statements.
   const emitted = ts.transpileModule(source, {
     fileName: file,
@@ -155,7 +157,6 @@ export function hasChangedRuntime(source, file, lines, ts) {
   ) {
     return false;
   }
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const scanner = ts.createScanner(
     ts.ScriptTarget.Latest,
     false,
