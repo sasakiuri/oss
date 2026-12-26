@@ -410,6 +410,24 @@ describe('RetainPublisher', () => {
     expect(shotPublishes).toHaveLength(0);
   });
 
+  it.each([
+    ['mqtt://original:1883', 1],
+    ['mqtt://another:1883', 0],
+  ] as const)('keeps a failed replay on its original broker after manual disconnect (%s)', async (brokerUrl, count) => {
+    const original = { brokerUrl: 'mqtt://original:1883', laneId: laneIdentity.laneId() };
+    retainPublisher.registerCallbacks(false, original);
+    await disconnectAt(new Date('2026-02-24T12:00:00Z'));
+    const shot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
+    vi.mocked(sessionRepository.findById).mockResolvedValue(createMockSession([shot]) as never);
+    mqttClient.publish.mockRejectedValueOnce(new Error('replay failed'));
+    await expect(retainPublisher.republish()).rejects.toThrow('replay failed');
+    await retainPublisher.recordManualDisconnect();
+    mqttClient.publish.mockClear();
+    retainPublisher.registerCallbacks(true, { ...original, brokerUrl });
+    await retainPublisher.republish();
+    expect(mqttClient.publish).toHaveBeenCalledTimes(count);
+  });
+
   it('retries a failed backlog from the original disconnect and clears it only on success', async () => {
     await disconnectAt(new Date('2026-02-24T12:00:00Z'));
     const shot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
