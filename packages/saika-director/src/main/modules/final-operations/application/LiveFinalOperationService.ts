@@ -15,7 +15,7 @@ import type { ExecutableFinalStep, FinalOperationService } from './FinalOperatio
 /** The Final run operations bound to the live MQTT competition. */
 export class LiveFinalOperationService {
   constructor(
-    private readonly runs: Pick<FinalOperationService, 'create' | 'requireExecutableStep' | 'recordExecution'>,
+    private readonly runs: Pick<FinalOperationService, 'create' | 'executeConfirmedStep' | 'recordExecution'>,
     private readonly mqtt: IFinalOperationMqttPorts,
   ) {}
 
@@ -31,7 +31,13 @@ export class LiveFinalOperationService {
    * step is identified is recorded as an ERROR attempt before it is reported.
    */
   async executeStep(input: ExecuteFinalOperationStepPayload): Promise<FinalOperationRunDto> {
-    const executable = this.runs.requireExecutableStep(input.runId, input.confirmationEntryId);
+    return this.runs.executeConfirmedStep(input.runId, input.confirmationEntryId, (step) => this.dispatch(input, step));
+  }
+
+  private async dispatch(
+    input: ExecuteFinalOperationStepPayload,
+    executable: ExecutableFinalStep,
+  ): Promise<FinalOperationRunDto> {
     const record = (status: LaneCommandRecordStatus, statement: string, commandId?: string) =>
       this.runs.recordExecution({
         runId: input.runId,

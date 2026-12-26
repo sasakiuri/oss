@@ -67,6 +67,8 @@ export interface ExecutableFinalStep {
 }
 
 export class FinalOperationService {
+  private readonly executingRuns = new Set<string>();
+
   constructor(
     private readonly repository: IFinalOperationRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
@@ -106,6 +108,25 @@ export class FinalOperationService {
     };
     this.repository.insertRun(run);
     return toDto(this.project(run));
+  }
+
+  async executeConfirmedStep(
+    runId: string,
+    confirmationEntryId: string,
+    execute: (step: ExecutableFinalStep) => Promise<FinalOperationRunDto>,
+  ): Promise<FinalOperationRunDto> {
+    this.assertIdle(runId);
+    const step = this.requireExecutableStep(runId, confirmationEntryId);
+    this.executingRuns.add(runId);
+    try {
+      return await execute(step);
+    } finally {
+      this.executingRuns.delete(runId);
+    }
+  }
+
+  private assertIdle(runId: string): void {
+    if (this.executingRuns.has(runId)) throw new Error('Final step execution is in progress');
   }
 
   /** The run's current step when it awaits execution under this confirmation. */
@@ -391,6 +412,7 @@ export class FinalOperationService {
   }
 
   abort(input: AbortFinalOperationRunPayload): FinalOperationRunDto {
+    this.assertIdle(input.runId);
     const projection = this.requireActive(input.runId);
     this.repository.appendEntry({
       id: crypto.randomUUID(),

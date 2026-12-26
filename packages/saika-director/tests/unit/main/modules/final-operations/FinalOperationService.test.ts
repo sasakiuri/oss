@@ -655,6 +655,23 @@ describe('LiveFinalOperationService', () => {
     };
   }
 
+  it('rejects duplicate dispatch and abort only while a confirmed step is in flight', async () => {
+    const { service, steps, execute, runId, confirmationEntryId } = awaitingExecution();
+    const input = { runId, confirmationEntryId, officialName: 'CRO A' };
+    execute.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue({ success: true, statement: 'Sent' });
+    const first = steps.executeStep(input);
+    const duplicate = steps.executeStep(input);
+    await expect(first).rejects.toThrow('Connection lost');
+    await expect(duplicate).rejects.toThrow('Final step execution is in progress');
+    expect(execute).toHaveBeenCalledOnce();
+    const retry = steps.executeStep(input);
+    const abort = () => service.abort({ runId, officialName: 'CRO A', reason: 'End the operation' });
+    expect(abort).toThrow('Final step execution is in progress');
+    await retry;
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(abort).not.toThrow();
+  });
+
   it('sends the confirmed step as the ledger recorded it and records the outcome', async () => {
     const { steps, execute, runId, confirmationEntryId, step } = awaitingExecution();
     execute.mockResolvedValue({
