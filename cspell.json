@@ -50,6 +50,7 @@
     "centralise",
     "changesets",
     "colour",
+    "colours",
     "commitlint",
     "comlink",
     "confirmer",
@@ -63,6 +64,7 @@
     "depcruise",
     "desumasu",
     "disag",
+    "editability",
     "electron",
     "eventbus",
     "fontfile",
@@ -74,6 +76,7 @@
     "graphviz",
     "hankaku",
     "hojodoushi",
+    "hrefs",
     "hypot",
     "idempotently",
     "insertable",
@@ -81,6 +84,7 @@
     "issf",
     "issfid",
     "joshi",
+    "journaled",
     "katex",
     "kohto",
     "lhci",
@@ -94,6 +98,8 @@
     "medallists",
     "meyton",
     "microcms",
+    "micrometre",
+    "micrometres",
     "millimetres",
     "minicom",
     "minisearch",
@@ -102,6 +108,7 @@
     "mqtt",
     "mqtts",
     "multirow",
+    "neighbouring",
     "networkidle",
     "newpage",
     "nict",
@@ -116,11 +123,14 @@
     "pdftotext",
     "postcss",
     "prefs",
+    "practise",
     "preload",
+    "projectable",
     "qrcode",
     "rankable",
     "rankdir",
     "reddot",
+    "redelegate",
     "rgba",
     "rimfire",
     "rtscts",
@@ -139,7 +149,11 @@
     "statechange",
     "stylelint",
     "subarray",
+    "subfolders",
+    "submillisecond",
+    "subpaths",
     "subsecond",
+    "subshell",
     "sudachi",
     "syncfromflags",
     "syncpack",
@@ -152,9 +166,14 @@
     "totalscore",
     "turborepo",
     "turbopack",
+    "unassigns",
     "unconfigured",
     "underloaded",
+    "ungated",
     "unmaximize",
+    "unpadded",
+    "unparseable",
+    "unranked",
     "unscored",
     "unspaced",
     "unstub",
@@ -421,6 +440,35 @@
     {
       "filename": "packages/repo-tooling/README.md",
       "words": ["lockfiles", "syncpackrc"]
+    },
+    {
+      "filename": "packages/saika-director/src/main/modules/est-backup-sources/domain/ArchivedSeriesJournal.ts",
+      "words": [
+        "Disziplin",
+        "mysqldump",
+        "opentag",
+        "Scheiben",
+        "Starterlisten",
+        "Stellung",
+        "Treffer",
+        "Trefferzahl"
+      ]
+    },
+    {
+      "filename": "packages/{saika-director/src/**,saika-docs/director/**}",
+      "words": ["SSMDB"]
+    },
+    {
+      "filename": "packages/saika-lane/src/main/shared-infra/errors/withRepositoryErrorHandling.ts",
+      "words": ["CANTOPEN", "IOERR"]
+    },
+    {
+      "filename": "packages/saika-node/README.md",
+      "words": ["dgst", "spki"]
+    },
+    {
+      "filename": "packages/saika-platform/README.md",
+      "words": ["EACCES", "EBUSY", "EPERM"]
     },
     {
       "filename": "packages/saika-lane/README.md",
