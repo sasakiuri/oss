@@ -176,6 +176,33 @@ describe('Final control ledger', () => {
     expect(retire).not.toHaveBeenCalled();
   });
 
+  it('keeps a retirement decision in force while the Lane response is pending', async () => {
+    const decision = decide();
+    const cancel = () =>
+      service.voidDecision({ decisionId: decision.id, reason: 'Wrong Lane', officialName: 'Jury A' });
+    retire.mockImplementationOnce(async () => {
+      expect(cancel).toThrow('Final retirement is in progress');
+      return { commandId: COMMAND_A, lanes: [{ laneId: lanes[0]!.laneId, status: 'done' }] };
+    });
+    await expect(service.retire({ decisionId: decision.id, officialName: 'CRO A' })).resolves.toMatchObject({
+      voided: false,
+      commandCompleted: true,
+      commandAttempts: [{ status: 'DONE' }],
+    });
+    expect(cancel).toThrow('completed cannot be voided');
+  });
+
+  it('allows a void immediately after a failed retirement', async () => {
+    const decision = decide();
+    retire.mockRejectedValueOnce(new Error('Offline'));
+    const result = service.retire({ decisionId: decision.id, officialName: 'CRO A' });
+    const cancelled = result.catch(() =>
+      service.voidDecision({ decisionId: decision.id, reason: 'Wrong Lane', officialName: 'Jury A' }),
+    );
+    await expect(cancelled).resolves.toMatchObject({ voided: true });
+    await expect(result).rejects.toThrow('Offline');
+  });
+
   it('retires a decision once when the retirement is requested twice at once', async () => {
     const decision = decide();
     retire.mockResolvedValue({ commandId: COMMAND_A, lanes: [{ laneId: lanes[0]!.laneId, status: 'done' }] });
