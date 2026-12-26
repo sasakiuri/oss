@@ -10,6 +10,7 @@ import test from 'node:test';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { replayRequest, readReplay } from '../src/records/replay/score-replay-store.mjs';
+import { createDesk } from '../src/score-replay-desk.mjs';
 
 import { externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
 import { testDirectory } from './support/work-dir.mjs';
@@ -125,6 +126,47 @@ test('the next score period needs the filed order and a closed predecessor', (t)
   const cell = view().cells[0];
   assert.equal(cell.stepId, steps[1].stepId);
   assert.deepEqual(cell.closed, [ended.saved]);
+});
+
+test('score-replay-desk continues an opened sheet after its stop has cleared', (t) => {
+  const { register, send, create, view, request, plan, session, sheet, cellId } = setup(t, true);
+  register();
+  send(create);
+  writeFileSync(join(session.dir, plan.paper.sheet.sourceId + '.json'), JSON.stringify(sheet));
+  const desk = createDesk([
+    {
+      read: () => {
+        const { venueId, workspaceId, cells } = view();
+        return { venueId, workspaceId, cell: cells[0] };
+      },
+      submit: send,
+    },
+  ]);
+  function confirm() {
+    desk.key('p');
+    desk.key('s');
+    return desk.key('y');
+  }
+  assert.match(confirm(), /OPENED_SCORE_REVIEW/);
+  const stop = request('RequestStop', {
+    scope: { kind: 'CELL', id: cellId },
+    stopId: randomUUID(),
+    reason: 'Check the scorecard',
+  });
+  assert.ok(send(stop).saved);
+  const clear = request(
+    'ClearStop',
+    {
+      stopId: stop.payload.stopId,
+      reason: 'Scorecard confirmed',
+      evidenceRefs: [{ kind: 'DOCUMENT', digest: digest(stop) }],
+    },
+    view().cells[0].revision,
+  );
+  assert.ok(send(clear).saved);
+  assert.equal(view().cells[0].state, 'PAUSED');
+  assert.match(confirm(), /CONTINUED_SCORE_REVIEW/);
+  assert.equal(view().cells[0].state, 'ACTIVE');
 });
 
 test('a signed external score sheet is required again before its first frame can be read', (t) => {
