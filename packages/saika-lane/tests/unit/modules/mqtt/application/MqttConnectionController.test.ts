@@ -75,7 +75,11 @@ function setup(ready = true) {
       { scope: 'ready', publish: recordAsync('ready 2') },
     ],
     tier1Handler: { subscribe: recordAsync('subscribe'), unsubscribe: recordAsync('unsubscribe') },
-    retainPublisher: { registerCallbacks: vi.fn(record('callbacks')), republish: recordAsync('republish') },
+    retainPublisher: {
+      registerCallbacks: vi.fn(record('callbacks')),
+      recordManualDisconnect: recordAsync('manual disconnect'),
+      republish: recordAsync('republish'),
+    },
   };
   return { controller: new MqttConnectionController(deps), deps, calls, eventBus, recordAsync };
 }
@@ -88,7 +92,7 @@ describe('MqttConnectionController', () => {
       'alias ["Lane 4"]',
       'setWill ["will","offline",1,true]',
       'connect',
-      'callbacks [true]',
+      `callbacks [true,{"brokerUrl":"mqtt://user:secret@broker:1883","laneId":"${LANE_ID}"}]`,
       'resume hardware',
       'hardware state',
       'safety',
@@ -140,7 +144,12 @@ describe('MqttConnectionController', () => {
 
     expect(deps.mqttClient.setWill).not.toHaveBeenCalled();
     // A will left from an earlier connection must not be reused either.
-    expect(calls.slice(0, 4)).toEqual(['alias ["Lane 4"]', 'clearWill', 'connect', 'callbacks [true]']);
+    expect(calls.slice(0, 4)).toEqual([
+      'alias ["Lane 4"]',
+      'clearWill',
+      'connect',
+      `callbacks [true,{"brokerUrl":"mqtt://broker:1883","laneId":"${LANE_ID}"}]`,
+    ]);
   });
 
   it('skips competition-owned states until READY and joins an identical in-flight connection', async () => {
