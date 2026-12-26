@@ -61,7 +61,8 @@ export function createDesk(tabs) {
       } else notice = receipt.code ?? receipt.saved.blockingConditions.map((b) => b.reason).join(', ');
     } else if (action === 's' && prepared) {
       const { selected: fixed, token } = prepared;
-      pending = request(fixed, 'AuthorizeStep', { ...fixed.payload, readinessToken: token });
+      const operation = current.cell.state === 'PAUSED' ? 'ResumeStep' : 'AuthorizeStep';
+      pending = request(fixed, operation, { ...fixed.payload, readinessToken: token });
     } else if (action === 'y' && pending) {
       const command = pending;
       clear();
