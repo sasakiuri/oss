@@ -268,6 +268,10 @@ processing the request. Reconnect and review the receipt at its intended desk.
 
 ### Sign the records office closeout
 
+Check the acknowledgement for each destination before signing. A recovered position
+can leave no pending events to send while the archived ledger still lacks an
+acknowledgement. In this case the closeout still requires review.
+
 After the final paper intake, create an archive and retain its SHA-256 separately.
 The records custodian signs the inventory for that particular archive using an
 Ed25519 private key. Keep the signed JSON alongside the archive. Give the verifier
@@ -1017,7 +1021,7 @@ To retain a source clock, include the corresponding optional `occurredSource`,
 `recordedSource` or `synchronizedSource` with its local wall time, time zone
 and numeric offset. For example, `2026-11-01T01:30` in `America/New_York`
 with offset `-04:00` corresponds to `05:30Z`. The same wall time with
-`-05:00` corresponds to `06:30Z`. Intake verifies the zone and instant.
+`-05:00` corresponds to `06:30Z`. Intake verifies the zone and instant, including on new external decision evidence and technical meeting minutes.
 Archived records retain the supplied offset when viewed in another locale.
 
 The clerk files the original protest or appeal and gives the party its receipt number
