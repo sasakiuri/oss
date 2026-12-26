@@ -170,6 +170,48 @@ describe('DirectorMqttService Final commands', () => {
     await service.disconnect();
   });
 
+  it('schedules a fresh start after a STOP that prevented the first series dispatch', async () => {
+    vi.useFakeTimers();
+    const service = createService(transport);
+    await startMatchCompetition(service, transport, 'Final', {
+      competitionTypeId: 'AR60_FINAL',
+      competitionTypeName: '10m Air Rifle Final',
+      discipline: 'AIR_RIFLE_10M',
+      shotsPerSeries: 5,
+      totalSeries: 16,
+      totalShots: 24,
+    });
+    const advance = () =>
+      service.advanceSeries({
+        competitionId: COMPETITION_ID,
+        stageIndex: 1,
+        fromSeriesIndex: 0,
+        nextSeriesTimer: { stageIndex: 1, seriesIndex: 1, durationSeconds: 250 },
+      });
+    const topic = competitionCommandTopic('advance-series');
+    transport.publishBarrierForTopic = (name) => {
+      if (name === `saika/competition/${COMPETITION_ID}/state`) {
+        transport.publishBarrierForTopic = null;
+        stopLane(transport, SECOND_LANE_ID);
+      }
+      return null;
+    };
+    await expect(advance()).rejects.toThrow(/safety STOP/i);
+    expect(transport.publications.some((publication) => publication.topic === topic)).toBe(false);
+    const cancelled = service.getSnapshot().competitions[0]!;
+    await vi.advanceTimersByTimeAsync(10_000);
+    clearLane(SECOND_LANE_ID);
+    const now = Date.now();
+    const retry = advance();
+    const { command } = await waitForPublication(transport, topic);
+    for (const laneId of [LANE_ID, SECOND_LANE_ID])
+      acknowledgeCompetitionCommand(transport, 'advance-series', command.commandId, laneId);
+    await expect(retry).resolves.toMatchObject({ success: true });
+    await service.disconnect();
+    expect(cancelled.pendingTimer).toBeUndefined();
+    expect(Date.parse(String(command.timerStartAt))).toBeGreaterThanOrEqual(now);
+  });
+
   it('keeps the original series deadline across a partial start and a Director restart', async () => {
     vi.useFakeTimers();
     const service = createService(transport);
