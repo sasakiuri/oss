@@ -6,6 +6,7 @@
 import { ApiError, requireValue } from '../../wire.mjs';
 import { checkSelectionWithdrawal, withdrawalBasisCurrent } from '../archive/archive-selection-withdrawal.mjs';
 import { readEntryCategoryCorrection } from '../cases/entry-category-correction.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 import { checkOfficeCopyDelivery, officeCopyInspectionTime } from './office-copy-delivery.mjs';
 import { checkOfficeHallBookings, checkOfficeHallRelease } from './office-hall-return.mjs';
@@ -211,7 +212,10 @@ const paperChecks = [
     noticePinned(store, proposal, noticePin) {
       const variation = proposal.effects[0].payload.officeCopyDelivery;
       if (!variation) return;
-      requireValue(store.clock() < Date.parse(variation.validUntil), 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
+      requireValue(
+        utcInstantKey(new Date(store.clock()).toISOString()) < utcInstantKey(variation.validUntil),
+        'OFFICE_COPY_DELIVERY_CHANGE_INVALID',
+      );
       if (variation.correction)
         requireValue(store.clock() <= Date.parse(variation.correction.dueAt), 'OFFICE_COPY_CORRECTION_OVERDUE');
       requireValue(
@@ -219,14 +223,15 @@ const paperChecks = [
         'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
       );
     },
-    applied(change, { cmd, db, decision, observed }) {
+    applied(change, { cmd, db, decision, observed, receipt }) {
       if (change.correction)
         requireValue(
           officeCopyInspectionTime(db, cmd.workspaceId, decision) <= observed,
           'OFFICE_COPY_CORRECTION_REQUIRED',
         );
+      const appliedAt = utcInstantKey(receipt.manualReconciliation.observedAt);
       requireValue(
-        Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
+        utcInstantKey(change.validFrom) <= appliedAt && appliedAt < utcInstantKey(change.validUntil),
         'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
       );
     },

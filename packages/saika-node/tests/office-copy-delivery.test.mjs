@@ -50,6 +50,8 @@ test('copy delivery needs the exact adopted grant, scoped digest and an unexpire
   const check = (p = proposed, authority = policy, adoption = manifest, now = start) =>
     checkOfficeCopyDelivery(p, authority, adoption, now, []);
   check();
+  const brief = seal({ ...change, validUntil: '2026-12-01T12:00:00.0001Z' });
+  check({ ...proposed, effects: [{ ...effect, payload: { ...effect.payload, officeCopyDelivery: brief } }] });
   assert.throws(() => check(proposed, { ...policy, officeCopyDeliveryRule: undefined }));
   assert.throws(() => check(proposed, policy, { documents: [] }));
   assert.throws(() => check({ ...proposed, ruleRefs: [{ ...rule, clause: 'Other provision' }] }));
@@ -73,6 +75,73 @@ test('copy delivery needs the exact adopted grant, scoped digest and an unexpire
   }
 });
 
+test('the office copy window rejects inspection evidence from after recording', async () => {
+  const { verifyOfficeCopyInspection } = await import('../src/records/procedures/office-copy-delivery.mjs');
+  const correction = {
+    findingDigest: digest('finding'),
+    dueAt: change.validUntil,
+    workOrderCaseId: 'order',
+    responsiblePersonId: 'clerk',
+  };
+  const decision = {
+    recordOrigin: 'NATIVE_ISSUANCE',
+    issuedAt: { recordedAt: change.validFrom },
+    proposal: { scope: proposal.scope, effects: [{ payload: { officeCopyDelivery: { correction } } }] },
+  };
+  const completionDigest = digest('done'),
+    verificationDigest = digest('verified');
+  const refs = (...digests) => digests.map((hash) => ({ kind: 'DOCUMENT', digest: hash }));
+  const order = {
+    enteredByPersonId: 'clerk',
+    scope: proposal.scope,
+    enteredAt: change.validFrom,
+    evidenceRefs: refs(correction.findingDigest, digest(decision), completionDigest),
+  };
+  const db = { prepare: () => ({ get: () => ({ owner: 'clerk', record: JSON.stringify(order) }) }) };
+  const inspect = (verifiedAt) =>
+    verifyOfficeCopyInspection(
+      db,
+      { content: () => null },
+      'workspace',
+      { personId: 'verifier' },
+      decision,
+      {
+        status: 'STORED',
+        evidenceRefs: refs(completionDigest, verificationDigest),
+        officeCopyInspection: { verifiedByPersonId: 'verifier', verifiedAt, completionDigest, verificationDigest },
+      },
+      change.validFrom,
+    );
+  inspect(change.validFrom);
+  assert.throws(() => inspect('2026-12-01T12:00:00.0001Z'), { code: 'OFFICE_COPY_CORRECTION_PROOF_REQUIRED' });
+});
+
+test('the office copy window includes its exact start and excludes its exact end', async () => {
+  const { checkPinnedPapers, checkAppliedPapers } = await import('../src/records/procedures/paper-extensions.mjs');
+  const brief = seal({ ...change, validFrom: '2026-12-01T12:00:00.0001Z', validUntil: '2026-12-01T12:00:00.0009Z' });
+  const paper = { ...effect, payload: { ...effect.payload, officeCopyDelivery: brief } };
+  const apply = (observedAt) =>
+    checkAppliedPapers(
+      {
+        effect: paper,
+        receipt: { manualReconciliation: { observedAt } },
+        observed: Date.parse(observedAt),
+      },
+      () => true,
+    );
+  checkPinnedPapers(
+    { clock: () => Date.parse(change.validFrom) },
+    { effects: [paper] },
+    {
+      recipientsKnown: true,
+      policy: { purpose: 'DECISION_SERVICE' },
+    },
+  );
+  assert.throws(() => apply(change.validFrom), { code: 'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD' });
+  apply(brief.validFrom);
+  assert.throws(() => apply(brief.validUntil), { code: 'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD' });
+});
+
 test('the desk evaluates the start, receipt, review and exact expiry independently', async () => {
   const { officeCopyDeliveryState } = await import('../src/records/procedures/office-copy-delivery.mjs');
   const status = {
@@ -84,6 +153,9 @@ test('the desk evaluates the start, receipt, review and exact expiry independent
   };
   const from = Date.parse(change.validFrom),
     until = Date.parse(change.validUntil);
+  const later = { ...change, validFrom: '2026-12-01T12:00:00.0001Z', validUntil: '2026-12-01T18:00:00.0001Z' };
+  assert.equal(officeCopyDeliveryState(later, status, from), 'SCHEDULED');
+  assert.equal(officeCopyDeliveryState(later, status, until), 'WITHIN_APPROVED_PERIOD');
   assert.equal(officeCopyDeliveryState(change, status, from - 1), 'SCHEDULED');
   assert.equal(
     officeCopyDeliveryState(change, { ...status, noticeState: 'PARTIALLY_RECEIVED' }, from),
