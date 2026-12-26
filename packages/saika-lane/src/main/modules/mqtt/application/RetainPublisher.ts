@@ -109,6 +109,7 @@ export class RetainPublisher {
    * On reconnect, re-publishes all Retain topics and replays shots recorded during disconnection.
    */
   async republish(): Promise<void> {
+    const destination = this.destination;
     const replay = this.replay;
     const logger = getLogger();
     logger.info('[RetainPublisher] Republishing retained topics on reconnect', 'mqtt');
@@ -133,7 +134,9 @@ export class RetainPublisher {
     for (const topic of this.competitionTopics('assignment')) await topic.publish(competition.id);
 
     // 4. Replay shot backlog recorded during disconnection (isReplay=true)
+    if (this.destination !== destination) return;
     if (replay) await this.replayBacklog(competition, replay);
+    if (this.destination !== destination) return;
 
     // 5. Re-publish LaneCompetitionState as replay completion notification
     // (MQTT_DESIGN.md 7.4: means for the director to detect replay completion)
@@ -201,7 +204,7 @@ export class RetainPublisher {
 
     const history = new CompetitionShotHistory(competition, session.allShots);
     for (const shot of backlogShots) {
-      if (manual && (this.destination !== destination || this.deps.laneIdentity.laneId() !== manual.laneId)) return;
+      if (this.destination !== destination || (manual && this.deps.laneIdentity.laneId() !== manual.laneId)) return;
       const placement = history.placement(shot);
       const payload = JSON.stringify(
         toCompetitionShotPayload({
