@@ -167,7 +167,7 @@ The 25m timed-target engine is independent of the device adapter and can be adju
 | `SAIKA_MQTT_LANE_PASSWORD`         | Non-empty string                   | —          | MQTT password; must be set together with the username                 |
 
 `SAIKA_COMMAND_PAUSE_ENFORCEMENT` independently selects `ADVISORY` (default), `REQUIRED`, or `DISABLED`.
-Use these uppercase values exactly, without leading or trailing spaces.
+Letter case and surrounding whitespace are ignored. Empty and unknown values prevent startup.
 P25/CFP and STDP Qualification programs carry an UNLOAD pause rule. Record the actual command and official in
 Director's timed-target panel. In required mode, a new LOAD needs that record and the program's minimum pause;
 Lane persists the evidence and restores the gate after restart. Advisory mode shows the pause without adding a
