@@ -40,12 +40,13 @@ export function useAppUpdate(source: AppUpdateSource): AppUpdate {
   const [state, setState] = useState<AppUpdateStateDto | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const mounted = useRef(false);
+  const subscription = useRef(0);
   /** A sent state or a change of subscription supersedes requests already in flight. */
   const revision = useRef(0);
 
   useEffect(() => {
-    mounted.current = true;
+    setBusy(false);
+    setFailure(null);
     let active = true;
     const unsubscribe = source.onChange((next) => {
       if (!active) return;
@@ -64,21 +65,22 @@ export function useAppUpdate(source: AppUpdateSource): AppUpdate {
     );
     return () => {
       active = false;
-      mounted.current = false;
+      subscription.current += 1;
       revision.current += 1;
       unsubscribe();
     };
   }, [source]);
 
   const run = useCallback(async (operation: () => Promise<void>) => {
+    const requested = subscription.current;
     setBusy(true);
     setFailure(null);
     try {
       await operation();
     } catch (caught) {
-      if (mounted.current) setFailure(messageOf(caught));
+      if (subscription.current === requested) setFailure(messageOf(caught));
     } finally {
-      if (mounted.current) setBusy(false);
+      if (subscription.current === requested) setBusy(false);
     }
   }, []);
 
@@ -87,7 +89,7 @@ export function useAppUpdate(source: AppUpdateSource): AppUpdate {
       run(async () => {
         const requested = revision.current;
         const next = await source.check();
-        if (mounted.current && revision.current === requested) setState(next);
+        if (revision.current === requested) setState(next);
       }),
     [run, source],
   );
