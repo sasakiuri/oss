@@ -269,8 +269,16 @@ export class CompetitionTimerCommands {
         })
       : undefined;
     if (prepared) {
-      this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
-      if (timerDeadlineMs(prepared.timer) <= Date.now()) throw new Error('The pending series timer has expired');
+      try {
+        this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
+        if (timerDeadlineMs(prepared.timer) <= Date.now()) throw new Error('The pending series timer has expired');
+      } catch (error) {
+        // Nothing was sent. A previous attempt, however, may already have started some Lanes.
+        if (prepared.state !== state) {
+          await this.competitions.retainCompetitionState(prepared.state, { pendingTimer: state.pendingTimer });
+        }
+        throw error;
+      }
     }
     const result = await this.publishBroadcast(competitionId, 'advance-series', {
       stageIndex,
