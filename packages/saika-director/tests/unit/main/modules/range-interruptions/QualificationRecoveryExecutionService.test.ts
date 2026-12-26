@@ -228,6 +228,30 @@ describe('QualificationRecoveryExecutionService', () => {
     ]);
   });
 
+  it('keeps a terminal transition published in the same millisecond and ignores both replays', async () => {
+    const interruption = await createDecidedInterruption(rangeService);
+    const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
+    const execution = await executionService.start({
+      caseId: interruption.id,
+      decisionId: decision.id,
+      competitionId: COMPETITION_ID,
+      phase: 'SERIES_RECOVERY',
+    });
+    const running = recoveryState(execution.runId, interruption.id, decision.id);
+    const cancelled = {
+      ...running,
+      status: 'CANCELLED' as const,
+      terminalReason: 'Stopped by Jury',
+      terminalAt: running.publishedAt,
+    };
+    for (const state of [running, cancelled, running, cancelled]) executionService.observeState(state);
+
+    const saved = executionRepository.findByRunId(execution.runId)!;
+    expect(saved.events.filter((event) => event.type === 'LANE_STATE')).toHaveLength(2);
+    expect(saved.latestLaneState).toEqual(cancelled);
+    expect(saved.status).toBe('CANCELLED');
+  });
+
   it('accepts a completed Lane window with unfired shots for later miss adjudication', async () => {
     const interruption = await createDecidedInterruption(rangeService);
     const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
