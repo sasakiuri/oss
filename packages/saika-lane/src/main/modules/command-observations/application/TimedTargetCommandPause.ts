@@ -72,7 +72,7 @@ export class TimedTargetCommandPause implements ITimedTargetCommandPause {
 export function commandPauseModeFromEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
 ): CommandPauseMode {
-  const mode = environment.SAIKA_COMMAND_PAUSE_ENFORCEMENT ?? 'ADVISORY';
+  const mode = environment.SAIKA_COMMAND_PAUSE_ENFORCEMENT?.trim().toUpperCase() ?? 'ADVISORY';
   if (mode !== 'DISABLED' && mode !== 'ADVISORY' && mode !== 'REQUIRED') {
     throw new Error('SAIKA_COMMAND_PAUSE_ENFORCEMENT must be DISABLED, ADVISORY or REQUIRED');
   }
