@@ -428,6 +428,34 @@ describe('RetainPublisher', () => {
     expect(mqttClient.publish).toHaveBeenCalledTimes(count);
   });
 
+  it.each(['score', 'session'])(
+    'does not finish an in-flight replay on a new broker after waiting for %s',
+    async (step) => {
+      const original = { brokerUrl: 'mqtt://original:1883', laneId: laneIdentity.laneId() };
+      retainPublisher.registerCallbacks(false, original);
+      await disconnectAt(new Date('2026-02-24T12:00:00Z'));
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const shot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
+      vi.mocked(sessionRepository.findById).mockImplementation(async () => {
+        if (step === 'session') await pending;
+        return createMockSession([shot]) as never;
+      });
+      if (step === 'score') vi.mocked(scorePublisher.publishCurrentScore).mockReturnValueOnce(pending);
+      const replaying = retainPublisher.republish();
+      const waiting = step === 'score' ? scorePublisher.publishCurrentScore : sessionRepository.findById;
+      await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
+      await retainPublisher.recordManualDisconnect();
+      retainPublisher.registerCallbacks(true, { ...original, brokerUrl: 'mqtt://another:1883' });
+      await retainPublisher.republish();
+      release();
+      await replaying;
+      expect(mqttClient.publish).not.toHaveBeenCalled();
+    },
+  );
+
   it('retries a failed backlog from the original disconnect and clears it only on success', async () => {
     await disconnectAt(new Date('2026-02-24T12:00:00Z'));
     const shot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
