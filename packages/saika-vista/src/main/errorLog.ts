@@ -13,9 +13,10 @@ const sizeOf = (file: string): number => {
 };
 
 /**
- * Vista's main-process error log, `logs/error.log` in the data directory as in Lane. Each failure is one line with
- * its time. A file over 5 MB moves to `error.1.log` first, replacing the previous one. Writing is synchronous so the
- * line is stored before a failing process ends; a failure to write it is ignored.
+ * Append a timestamped failure to `logs/error.log` in Vista's data directory.
+ * A stack trace may span several lines. Before each write, a log over 5 MiB
+ * replaces `error.1.log`. Writes are synchronous so they can finish before
+ * the process exits. Logging failures are ignored.
  */
 export function errorLog(dataDirectory: string): (message: string, error: unknown) => void {
   const directory = join(dataDirectory, 'logs');
