@@ -175,7 +175,7 @@ export function createCompetitionControlHandlers({
         const definition = preconditions.definitionOf(preconditions.requireCompetition(input.competitionId));
         return mqttService.advanceSeries({
           ...input,
-          nextSeriesTimer: getNextSeriesTimer(definition, input.stageIndex, input.fromSeriesIndex),
+          nextSeriesTimer: getNextSeriesTimer(definition, input.stageIndex, input.fromSeriesIndex, input.resumeOnly),
         });
       },
       finishCompetition: async (input) => {
