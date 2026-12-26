@@ -1007,8 +1007,8 @@ The following npm packages may be included in this product:
 
  - @napi-rs/canvas-linux-x64-gnu@1.0.9
  - @napi-rs/canvas-linux-x64-musl@1.0.9
- - @next/env@16.4.3
- - @next/swc-linux-x64-gnu@16.4.3
+ - @next/env@16.4.6
+ - @next/swc-linux-x64-gnu@16.4.6
  - @viz-js/viz@3.30.0
  - babel-plugin-react-compiler@1.0.0
  - client-only@0.0.1
@@ -6680,7 +6680,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The following npm package may be included in this product:
 
- - next@16.4.3
+ - next@16.4.6
 
 This package contains the following license:
 
