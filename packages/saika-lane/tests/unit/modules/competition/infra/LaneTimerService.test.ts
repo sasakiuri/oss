@@ -878,6 +878,25 @@ describe('LaneTimerService', () => {
         },
       );
 
+      it('leaves the replacement clock running when the final expiry save completes', async () => {
+        const pending = deferred<void>();
+        vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(buildCompetitionState().startStage());
+        vi.mocked(mockCompetitionRepo.save)
+          .mockResolvedValueOnce(undefined)
+          .mockImplementationOnce(() => pending.promise);
+        timerService.start('comp-1', 1, 600);
+
+        const tick = tickToDeadline();
+        await vi.waitFor(() => expect(mockCompetitionRepo.save).toHaveBeenCalledTimes(2));
+        timerService.start('comp-1', 300, 300);
+        vi.mocked(mockEventBus.emit).mockClear();
+        pending.resolve();
+        await tick;
+
+        expect(mockEventBus.emit).not.toHaveBeenCalled();
+        expect(timerService.sample('comp-1')).toMatchObject({ running: true, remainingMs: 300_000 });
+      });
+
       it('logs a failed expiry', async () => {
         vi.mocked(mockCompetitionRepo.findById).mockRejectedValue(new Error('DB error'));
         timerService.start('comp-1', 1, 600);
