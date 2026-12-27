@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import GithubSlugger from 'github-slugger';
 import matter from 'gray-matter';
-import type { Root } from 'mdast';
 import { toString } from 'mdast-util-to-string';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
@@ -12,6 +9,7 @@ import { z } from 'zod';
 
 import { codeMeta, diagramFormats } from './code-meta';
 import { documentHref, resolveDocLink } from './links';
+import { documentSyntax } from './markdown';
 import type { DocumentRecord } from './model';
 
 const date = z.preprocess((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value), z.iso.date());
@@ -32,7 +30,7 @@ const metadataSchema = z
     (value) => !value.published || !value.updated || value.updated >= value.published,
     'updated must not precede published',
   );
-export const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
+export const markdownParser = unified().use(remarkParse).use(documentSyntax);
 
 export interface ParsedDocument {
   record: DocumentRecord;
@@ -87,13 +85,4 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
     headings,
   };
   return { record, links };
-}
-
-export function remarkDocumentLinks(options: { sourcePath: string; sourceRef: string }) {
-  return (tree: Root) => {
-    visit(tree, (node) => {
-      if (node.type === 'link' || node.type === 'definition')
-        node.url = resolveDocLink(node.url, options.sourcePath, options.sourceRef);
-    });
-  };
 }

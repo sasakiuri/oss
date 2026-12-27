@@ -15,6 +15,13 @@ module.exports = {
       to: { path: '^src/(features|app)/' },
     },
     {
+      name: 'site-does-not-build-the-catalog',
+      comment: 'The site consumes generated records and shares Markdown syntax with the build-time parser.',
+      severity: 'error',
+      from: { path: '^src/(features|app)/' },
+      to: { path: '^src/entities/document/parse\\.ts$' },
+    },
+    {
       name: 'features-do-not-import-routes',
       severity: 'error',
       from: { path: '^src/features/' },

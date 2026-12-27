@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseDocument } from '@/entities/document/parse';
 import { DocumentMarkdown } from '@/features/reading/markdown';
 
 // Links to repository files and soft line breaks depend on the deployment environment.
-vi.hoisted(() => {
+beforeEach(() => {
   vi.stubEnv('DOCS_SOURCE_REF', '1.x');
   vi.stubEnv('DOCS_SOFT_BREAKS', '0');
 });
-afterAll(() => {
+afterEach(() => {
   vi.unstubAllEnvs();
 });
 
@@ -156,6 +156,21 @@ function unresolvedFragments(container: HTMLElement, selector = 'a[href^="#"]'):
 }
 
 describe('Document HTML golden files', () => {
+  it('applies the selected source revision to inline and reference links and honors soft breaks', () => {
+    vi.stubEnv('DOCS_SOURCE_REF', 'release/next');
+    vi.stubEnv('DOCS_SOFT_BREAKS', '1');
+    const container = rendered(
+      'lane/README.md',
+      '[実装](../../saika-lane/src/main/main.ts)\n[仕様][spec]\n\n[spec]: ../../saika-lane/src/',
+    );
+    const base = 'https://github.com/sasakiuri/oss';
+    expect([...container.querySelectorAll('a')].map((link) => link.href)).toEqual([
+      `${base}/blob/release%2Fnext/packages/saika-lane/src/main/main.ts`,
+      `${base}/tree/release%2Fnext/packages/saika-lane/src`,
+    ]);
+    expect(container.querySelectorAll('br')).toHaveLength(1);
+  });
+
   it.each(documents)('renders %s exactly as before', async (name, sourcePath, source) => {
     await expect(`${render(sourcePath, source)}\n`).toMatchFileSnapshot(`./__golden__/${name}.html`);
   });
