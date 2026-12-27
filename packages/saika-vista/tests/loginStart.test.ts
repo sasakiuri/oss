@@ -36,7 +36,27 @@ it('rejects login startup in a development build without changing the OS setting
   expect(unlink).not.toHaveBeenCalled();
 });
 
-describe.skipIf(process.platform === 'linux')('Native login startup setting', () => {
+describe('Native login startup setting', () => {
+  beforeEach(() => {
+    // Exercise the mocked Electron API on Linux without touching the host's login settings.
+    if (process.platform !== 'linux') return;
+    const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { ...original, value: 'win32' });
+    return () => {
+      Object.defineProperty(process, 'platform', original);
+    };
+  });
+
+  it('propagates a native registration failure without reading a previous setting as confirmation', async () => {
+    const failure = new Error('Registration failed');
+    app.setLoginItemSettings.mockImplementationOnce(() => {
+      throw failure;
+    });
+    await expect(setLoginStart(true)).rejects.toBe(failure);
+    expect(app.getLoginItemSettings).not.toHaveBeenCalled();
+    expect(replaceFile).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])('confirms that the OS applied openAtLogin=%s', async (enabled) => {
     app.getLoginItemSettings.mockReturnValue({ openAtLogin: enabled });
     await setLoginStart(enabled);
