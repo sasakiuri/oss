@@ -206,6 +206,52 @@ describe('RetainPublisher', () => {
     ]);
   });
 
+  it.each(['different competition', 'missing session', 'different session'] as const)(
+    'rejects a transfer with a %s',
+    async (problem) => {
+      vi.mocked(competitionRepository.findById).mockResolvedValue(
+        problem === 'different competition'
+          ? ({ ...mockCompetition, id: 'another' } as CompetitionState)
+          : mockCompetition,
+      );
+      const session = createMockSession([createTestShot(new Date(1000), 1)]);
+      vi.mocked(sessionRepository.findById).mockResolvedValue(
+        (problem === 'missing session'
+          ? null
+          : { ...session, id: problem === 'different session' ? 'another' : session.id }) as never,
+      );
+      await expect(retainPublisher.replayTransferredSession(mockCompetition.id)).rejects.toThrow('Transferred');
+      expect(mqttClient.publish).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['competition', 'session', 'first shot', 'last shot', 'Lane change'] as const)(
+    'does not send transferred shots or acknowledge delivery on a replacement connection during %s',
+    async (step) => {
+      const destination = { brokerUrl: 'mqtt://first:1883', laneId: laneIdentity.laneId() };
+      retainPublisher.registerCallbacks(true, destination);
+      const replace = async () => {
+        await retainPublisher.recordManualDisconnect();
+        retainPublisher.registerCallbacks(true, { ...destination, brokerUrl: 'mqtt://other:1883' });
+      };
+      vi.mocked(competitionRepository.findById).mockImplementation(async () => {
+        if (step === 'competition') await replace();
+        return mockCompetition;
+      });
+      vi.mocked(sessionRepository.findById).mockImplementation(async () => {
+        if (step === 'session') await replace();
+        if (step === 'Lane change') laneIdentity.laneId = () => 'other';
+        return createMockSession([createTestShot(new Date(1000), 1), createTestShot(new Date(2000), 2)]) as never;
+      });
+      const expected = step === 'first shot' ? 1 : step === 'last shot' ? 2 : 0;
+      mqttClient.publish.mockImplementation(async () => {
+        if (mqttClient.publish.mock.calls.length === expected) await replace();
+      });
+      await expect(retainPublisher.replayTransferredSession(mockCompetition.id)).rejects.toThrow('transferred session');
+      expect(mqttClient.publish).toHaveBeenCalledTimes(expected);
+    },
+  );
+
   it('does not acknowledge a transferred session when a manual disconnect interrupts delivery', async () => {
     retainPublisher.registerCallbacks(true, { brokerUrl: 'mqtt://original:1883', laneId: laneIdentity.laneId() });
     await retainPublisher.republish();
@@ -215,9 +261,9 @@ describe('RetainPublisher', () => {
     );
     mqttClient.publish.mockImplementationOnce(async () => {
       await retainPublisher.recordManualDisconnect();
-      mqttClient.publish.mockRejectedValue(new Error('connection closed'));
     });
     await expect(retainPublisher.replayTransferredSession(mockCompetition.id)).rejects.toThrow('connection closed');
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
   });
 
   it('should register onConnect and onDisconnect callbacks', () => {

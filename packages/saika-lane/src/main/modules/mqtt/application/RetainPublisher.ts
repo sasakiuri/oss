@@ -159,7 +159,7 @@ export class RetainPublisher {
     // 4. Replay shot backlog recorded during disconnection (isReplay=true)
     if (this.destination !== destination) return;
     signal.throwIfAborted();
-    if (replay) await this.replayBacklog(competition, signal, replay);
+    if (replay) await this.replayBacklog(competition, () => signal.throwIfAborted(), replay);
     signal.throwIfAborted();
     if (this.destination !== destination) return;
 
@@ -184,10 +184,24 @@ export class RetainPublisher {
 
   async replayTransferredSession(competitionId: string): Promise<void> {
     const { signal } = this.connection;
+    const destination = this.destination;
+    const laneId = this.deps.laneIdentity.laneId();
+    const assertCurrent = () => {
+      signal.throwIfAborted();
+      if (
+        this.destination !== destination ||
+        (destination && destination.laneId !== laneId) ||
+        this.deps.laneIdentity.laneId() !== laneId
+      ) {
+        throw new Error('MQTT connection closed or Lane changed during transferred session replay');
+      }
+    };
     const competition = await this.deps.competitionRepository.findById(competitionId);
-    if (!competition) throw new Error('Transferred competition not found');
+    assertCurrent();
+    if (competition?.id !== competitionId) throw new Error('Transferred competition not found');
     // Transfer activation awaits every publish and must propagate delivery failures to the command handler.
-    await this.replayBacklog(competition, signal);
+    await this.replayBacklog(competition, assertCurrent);
+    assertCurrent();
   }
 
   private competitionTopics(scope: CompetitionRetainedTopic['scope']): CompetitionRetainedTopic[] {
@@ -195,7 +209,11 @@ export class RetainPublisher {
   }
 
   /** Replays the competition's session shots since a time, placed in that competition. */
-  private async replayBacklog(competition: CompetitionState, signal: AbortSignal, replay?: ShotReplay): Promise<void> {
+  private async replayBacklog(
+    competition: CompetitionState,
+    assertCurrent: () => void,
+    replay?: ShotReplay,
+  ): Promise<void> {
     const { since, manual } = replay ?? { since: new Date(0) };
     const logger = getLogger();
     const { id: competitionId, sessionId } = competition;
@@ -209,7 +227,8 @@ export class RetainPublisher {
     )
       return;
     const session = await this.deps.sessionRepository.findById(sessionId);
-    signal.throwIfAborted();
+    assertCurrent();
+    if (!replay && session?.id !== sessionId) throw new Error('Transferred session not found');
     if (!session) return;
 
     // Compare times on Lane's clock, while preserving target timestamps for firing order.
@@ -249,7 +268,7 @@ export class RetainPublisher {
       );
 
       await this.deps.mqttClient.publish(topic, payload, { qos: 1, retain: false });
-      signal.throwIfAborted();
+      assertCurrent();
     }
   }
 }
