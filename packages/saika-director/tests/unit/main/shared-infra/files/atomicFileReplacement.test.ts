@@ -4,7 +4,7 @@
  * until the move succeeds, and differ only in how the temporary file is written.
  */
 import Database from 'better-sqlite3';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
     ...actual,
+    lstat: vi.fn(actual.lstat),
     rename: vi.fn(async (from: string, to: string) => {
       const failure = failures.rename?.(String(from), String(to));
       if (failure) throw failure;
@@ -126,6 +127,18 @@ describe.each(writers)('$name', ({ write, mode }) => {
     const destination = join(directory, 'output.json');
     await writeFile(destination, 'previous');
     const error = failFinalMove();
+
+    await expect(write(destination, 'next')).rejects.toBe(error);
+
+    expect(await readFile(destination, 'utf8')).toBe('previous');
+    expect(await entries()).toEqual(['output.json']);
+  });
+
+  it('propagates a destination inspection failure without treating it as a missing file', async () => {
+    const destination = join(directory, 'output.json');
+    await writeFile(destination, 'previous');
+    const error = errorWithCode('EACCES');
+    vi.mocked(lstat).mockRejectedValueOnce(error);
 
     await expect(write(destination, 'next')).rejects.toBe(error);
 
