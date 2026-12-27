@@ -171,17 +171,29 @@ describe('createConnectToTargetHandler', () => {
       await expect(handler({ portName, manufacturer, baudRate })).rejects.toThrow('USB connection failed');
     });
 
-    it('should throw an error when repository save fails', async () => {
-      // Arrange
-      const manufacturer = TargetManufacturer.sius();
-      const portName = 'COM3';
-      const baudRate = 9600;
-
+    it.each(['mode', 'storage'] as const)('closes an unregistered port on %s failure', async (step) => {
+      const failure = new Error('Connection setup failed');
       vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
-      vi.mocked(mockConnectionRepository.save).mockRejectedValue(new Error('Repository save failed'));
+      if (step === 'mode') vi.mocked(mockUSBManager.sendMode).mockRejectedValue(failure);
+      else vi.mocked(mockConnectionRepository.save).mockRejectedValue(failure);
 
-      // Act & Assert
-      await expect(handler({ portName, manufacturer, baudRate })).rejects.toThrow('Repository save failed');
+      await expect(handler({ portName: 'COM3', manufacturer: TargetManufacturer.sius() })).rejects.toBe(failure);
+      expect(mockUSBManager.disconnect).toHaveBeenCalledTimes(1);
+      expect(mockConnectionRepository.save).toHaveBeenCalledTimes(step === 'storage' ? 1 : 0);
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
+    });
+
+    it('preserves a replacement or automatic retry when an earlier save fails', async () => {
+      const failure = new Error('Repository save failed');
+      vi.mocked(mockUSBManager.connect).mockResolvedValue(testConnection);
+      vi.mocked(mockConnectionRepository.save).mockImplementation(async () => {
+        vi.mocked(mockUSBManager.isCurrentConnection).mockImplementation((_, options) => !options?.requireConnected);
+        throw failure;
+      });
+
+      await expect(handler({ portName: 'COM3', manufacturer: TargetManufacturer.sius() })).rejects.toBe(failure);
+      expect(mockUSBManager.disconnect).not.toHaveBeenCalled();
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
     });
 
     it('should throw an error when event bus emit fails', async () => {

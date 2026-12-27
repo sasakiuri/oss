@@ -22,18 +22,24 @@ export function createConnectToTargetHandler(
       deviceId: input.deviceId,
     });
 
+    const isCurrentPort = () => usbManager.isCurrentConnection(connection.id, { requireConnected: true });
     const requireCurrentPort = (): void => {
-      if (!usbManager.isCurrentConnection(connection.id, { requireConnected: true })) {
+      if (!isCurrentPort()) {
         throw ErrorCatalog.createError('CONNECTION_FAILED', { reason: 'Port closed or replaced during connection' });
       }
     };
 
     // A replacement or automatic retry can take over at any await, including the mode write.
     requireCurrentPort();
-    await usbManager.sendMode(getCurrentMode());
-
-    requireCurrentPort();
-    await connectionRepository.save(connection);
+    try {
+      await usbManager.sendMode(getCurrentMode());
+      requireCurrentPort();
+      await connectionRepository.save(connection);
+    } catch (error) {
+      // The renderer has no ID to stop a port whose setup failed. Do not leave it receiving shots.
+      if (isCurrentPort()) await usbManager.disconnect();
+      throw error;
+    }
 
     requireCurrentPort();
     eventBus.emit({
