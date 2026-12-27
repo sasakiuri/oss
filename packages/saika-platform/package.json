@@ -13,6 +13,7 @@
     "./publication-window": "./src/publicationWindow.ts",
     "./record-crashes": "./src/recordCrashes.ts",
     "./serial-queue": "./src/SerialQueue.ts",
+    "./sqlite-files": "./src/sqliteFiles.ts",
     "./window": "./src/protectWindow.ts"
   },
   "scripts": {

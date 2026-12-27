@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,8 +38,21 @@ describe('Lane SQLite initialization', () => {
     expect(db.pragma('user_version', { simple: true })).toBe(22);
     expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(db.pragma('trusted_schema', { simple: true })).toBe(0);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')('opens a private database and private WAL files after an upgrade', () => {
+    writeFileSync(file, '');
+    chmodSync(file, 0o644);
+    track(createSqliteDb(file));
+    for (const suffix of ['', '-wal', '-shm']) expect(statSync(file + suffix).mode & 0o777).toBe(0o600);
+  });
+
+  it('does not create a database over an orphaned journal', () => {
+    writeFileSync(file + '-journal', 'pending');
+    expect(() => track(createSqliteDb(file))).toThrow('sidecar');
   });
 
   it('upgrades legacy score units and columns exactly once while preserving observations', () => {
