@@ -240,6 +240,12 @@ Lane は試射・本射の開始前に、安全停止がかかっていないか
 
 各コマンドの入力と、通常操作・例外操作の区別は [コマンド契約](../../saika-protocol/src/commands.ts) を参照してください。役員の判断記録だけで Lane を動かすことはできません。実行操作だけで結果の公式公表にもなりません。
 
+#### 復旧射の準備中に安全状態が変わったとき
+
+`start-malfunction-firing` と `start-qualification-recovery` は、準備後にも開始条件を確認します。対象は Lane の起動完了と競技への参加、安全停止と予備射座への移動の有無です。準備中に安全 STOP や射座移動が始まった場合は、開始を拒否します。離脱して同じ競技に再参加した場合も、離脱前の指示では開始できません。
+
+予選復旧射の開始を保存した直後に安全停止した場合は、時限標的を起動せず `CANCELLED` を記録します。開始記録だけで射撃可能と判断せず、`qualification-recovery/state` と時限標的の信号、役員の指示を確認してください。
+
 #### 時限標的の状態と次の切替時刻
 
 [共通の状態定義](../../saika-protocol/src/TimedTargetState.ts)により IPC と MQTT の両方で、信号、記録の可否、標的の露出番号と次の切替時刻を照合します。MQTT の `timed-target/state` には `schemaVersion: 1`、`laneId`、`enforcementMode`、`publishedAt` も含まれます。
