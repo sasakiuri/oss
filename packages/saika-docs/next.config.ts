@@ -25,7 +25,8 @@ const nextConfig: NextConfig = {
   experimental: { cpus: 4 },
   images: {
     unoptimized: isExport,
-    remotePatterns: env.DOCS_IMAGE_HOSTS.map((hostname) => ({ protocol: 'https', hostname })),
+    remotePatterns: env.DOCS_IMAGE_HOSTS.map((hostname) => ({ protocol: 'https', hostname, port: '' })),
+    maximumRedirects: 0,
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [375, 640, 768, 1024, 1280, 1920],
     imageSizes: [32, 64, 128, 256, 384],

@@ -68,6 +68,67 @@ describe('configuration and shared policies', () => {
     expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_BASE_PATH: '//bad' }).success).toBe(false);
     expect(publicEnvSchema.parse({}).NEXT_PUBLIC_WEB_VITALS).toBe(false);
   });
+  it('accepts only unambiguous HTTPS destinations in browser reporting settings', () => {
+    const report = 'https://errors.example.test/api/1/security/?sentry_key=public&environment=test';
+    expect(serverEnvSchema.parse({ SENTRY_CSP_REPORT_URI: report }).SENTRY_CSP_REPORT_URI).toBe(report);
+    for (const value of [
+      'http://errors.example.test/csp',
+      'file:///tmp/report',
+      'https://private:secret@errors.example.test/1',
+      'https://errors.example.test/csp;more',
+      'https://errors.example.test/a,b',
+      'https://errors.example.test/a b',
+      'https://errors.example.test/a\nb',
+      'https://errors.example.test/csp#fragment',
+      'https://*.example.test/1',
+      'https://errors.example.test\\a',
+      'https://errors.example.test/%zz',
+    ]) {
+      expect(serverEnvSchema.safeParse({ SENTRY_CSP_REPORT_URI: value }).success).toBe(false);
+      expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_SENTRY_DSN: value }).success).toBe(false);
+    }
+    const dsn = 'https://public@errors.example.test/1';
+    expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_SENTRY_DSN: dsn }).success).toBe(true);
+    expect(serverEnvSchema.safeParse({ SENTRY_CSP_REPORT_URI: dsn }).success).toBe(false);
+    expect(() =>
+      parseEnvironment(serverEnvSchema, { SENTRY_CSP_REPORT_URI: 'https://private:secret@errors.example.test/1' }),
+    ).toThrow(/^Environment validation failed: SENTRY_CSP_REPORT_URI: (?!.*secret)/);
+  });
+
+  it('rejects ambiguous site locations, build identifiers and remote image hosts', () => {
+    for (const value of [
+      'invalid',
+      'https://example.test/?',
+      'https://example.test/#',
+      'https://example.test/../',
+      'https://example.test/\n',
+    ]) {
+      expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_SITE_URL: value }).success).toBe(false);
+    }
+    for (const value of ['..', '../other', 'a/b', 'test\n', 'other\\name']) {
+      expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_RELEASE: value }).success).toBe(false);
+    }
+    expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_RELEASE: 'docs@1.2.3+build-42' }).success).toBe(true);
+    for (const value of [
+      '*.example.test',
+      'bad..example.test',
+      '-example.test',
+      'example.test:80',
+      'a'.repeat(64) + '.example.test',
+    ]) {
+      expect(serverEnvSchema.safeParse({ DOCS_IMAGE_HOSTS: value }).success).toBe(false);
+    }
+  });
+
+  it('requires usable preview credentials with an unambiguous Basic username', () => {
+    const auth = { DOCS_PREVIEW_AUTH: '1', PREVIEW_AUTH_USER: 'operator', PREVIEW_AUTH_PASSWORD: 'a:b' };
+    expect(serverEnvSchema.safeParse(auth).success).toBe(true);
+    for (const value of ['a:b', '  ', 'a\rb'])
+      expect(serverEnvSchema.safeParse({ ...auth, PREVIEW_AUTH_USER: value }).success).toBe(false);
+    for (const value of ['  ', 'a\nb'])
+      expect(serverEnvSchema.safeParse({ ...auth, PREVIEW_AUTH_PASSWORD: value }).success).toBe(false);
+  });
+
   it('adds production CSP and HTTPS-only HSTS, with opt-in integration origins', () => {
     const server = serverEnvSchema.parse({});
     const headers = Object.fromEntries(
@@ -108,7 +169,7 @@ describe('security header contract', () => {
   it('publishes the complete default browser policy without integration origins', () => {
     expect(headers()).toEqual({
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; frame-ancestors 'none'",
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -128,7 +189,7 @@ describe('security header contract', () => {
         { scriptHashes: ["'sha256-one'", "'sha256-two'"] },
       ),
     ).toBe(
-      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-one' 'sha256-two'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; report-to csp-endpoint; script-src-attr 'none'",
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-one' 'sha256-two'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; report-to csp-endpoint",
     );
   });
 

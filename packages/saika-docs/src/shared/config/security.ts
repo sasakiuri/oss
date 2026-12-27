@@ -50,15 +50,15 @@ export function contentSecurityPolicy(
     "worker-src 'self' blob:",
     "frame-src 'self'",
     "object-src 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
     "form-action 'self'",
+    "script-src-attr 'none'",
   ];
   if (!meta) directives.push("frame-ancestors 'none'");
   if (serverConfig.SENTRY_CSP_REPORT_URI) {
     if (!meta) directives.push(`report-uri ${serverConfig.SENTRY_CSP_REPORT_URI}`);
     directives.push('report-to csp-endpoint');
   }
-  if (meta) directives.push("script-src-attr 'none'");
   return directives.join('; ');
 }
 
@@ -71,7 +71,7 @@ export function securityHeaders(publicConfig: PublicConfig, serverConfig: Server
     { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
     { key: 'X-DNS-Prefetch-Control', value: 'on' },
   ];
-  if (publicConfig.NEXT_PUBLIC_SITE_URL.startsWith('https:'))
+  if (new URL(publicConfig.NEXT_PUBLIC_SITE_URL).protocol === 'https:')
     headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' });
   if (serverConfig.SENTRY_CSP_REPORT_URI)
     headers.push({

@@ -29,6 +29,17 @@ try {
   assert.match(health.headers.get('cache-control'), /no-store/);
   const html = await fetch(server.url + '/', { headers: server.headers });
   assert.equal(html.status, 200);
+  assert.match(html.headers.get('cache-control') ?? '', /no-store/);
+  const policy = html.headers.get('content-security-policy') ?? '';
+  for (const directive of ["base-uri 'none'", "script-src-attr 'none'", "frame-ancestors 'none'"]) {
+    assert.ok(
+      policy
+        .split(';')
+        .map((item) => item.trim())
+        .includes(directive),
+      `Missing ${directive}`,
+    );
+  }
   const source = await html.text();
   const asset = source.match(/src="([^"]*\/_next\/static\/[^" ]+\.js)"/)?.[1];
   assert.ok(asset, 'The page references a generated JavaScript asset');
