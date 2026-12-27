@@ -401,16 +401,36 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ## 事故報告を記録する
 
-大会の種目で「Incidents」→「Range Incident Reports」を開きます。中断・故障・裁定の根拠を記録する台帳です。
+大会の種目で「Incidents」→「Range Incident Reports」を開きます。中断・故障・裁定の根拠を残します。報告を登録しても得点は変わりません。
 
-1. 「New incident report」を押す。「IR serial number」に種目内で重複しない報告番号を入力する。
-2. 発生日時、射群・射座、対象選手、事実、規則の参照、作成担当者と役割を入力し、「Create report」で保存する。
-3. 対象報告の「Append audit entry」で「Add official sign-off」を選び、役割と担当者を入力して「Append entry」で確認を記録する。「Sign-off coverage」で記録済みの役割を確認する。
-4. 「Print operational copy」で報告を開き、内容を確認して出力する。実際に写しを届けた後、「Record copy forwarding」で宛先と担当者を入力して「Append entry」を押す。「Forwarded」を確認する。
+### 事実を登録して確認と回付を記録する
 
-裁定と対応付けるには、[得点修正](#資料に基づいて得点を修正する) の「Incident report #」に同じ報告番号を指定します。「Decisions needing an active registered IR」が残る場合は、参照番号の未入力、未登録、報告の無効化を確認してください。報告の登録だけでは得点を変更しません。
+1. 「New incident report」を押し、「IR serial number」に種目内で重複しない番号を入力する。前後の空白と英字の大文字・小文字の違いは区別しない。
+2. 「Incident date and time」に発生日時、「Brief details of incident」に事実、「Applicable ISSF rules」に根拠条項を入力する。担当者の役割と氏名を指定し、必要に応じて射群・射座、選手、ステージ、処分や得点修正の参照を加えて「Create report」を押す。
+3. 「Append audit entry」で「Add official sign-off」を選ぶ。「Signing role」と「Official printed name」に確認者の役割と氏名を入力して「Append entry」を押す。
+4. 「Print operational copy」で報告を確認して出力する。写しを届けた後、「Record copy forwarding」で「Destination」に宛先を記入し、担当者名を入力して「Append entry」を押す。
 
-元の事実は保存後に編集できません。補足は「Add audit note」で追記します。元の事実が誤っている場合は、担当者と理由を入力して「Void report」→「Append void entry」で無効にし、別の報告番号で作成し直します。無効化は取り消せないため、実行前に対象を確認し、関連する裁定の参照も見直してください。
+「Sign-off coverage」は作成者と確認者の役割を集計します。射場役員、競技ジュリー、RTS 役員、RTS ジュリー、ランキング担当の技術役員のうち、未確認の役割には「Missing」が付きます。氏名は監査用の記録です。本人認証や電子署名の機能はありません。
+
+「Forwarding not recorded」は有効な報告のうち回付の記録がない件数です。記録後は一覧に「Sent」、詳細に「Forwarded」と表示されます。
+
+### 裁定に対応する報告を確認する
+
+「Scoring-decision coverage」は報告が必要な裁定のうち、有効な報告と対応付いた件数を示します。署名と回付は別に確認します。
+
+[公表条件](#種目ごとの公表条件を設定する) の「Complete incident reports」を有効にすると、公表する範囲で未対応の裁定がある間は公表できません。対象は備考と撤回を除く、適用中の採点の裁定です。
+
+「Decisions needing an active registered IR」が残る場合は、[得点修正](#資料に基づいて得点を修正する) の「Incident report #」を原資料と照合してください。
+
+| 表示                            | 確認すること                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------ |
+| IR number missing               | 裁定の報告番号が空欄。権限者と裁定の撤回・再登録を確認する                     |
+| Referenced IR is not registered | 同じ種目に該当する番号がない。入力した番号が正しければ、該当する報告を登録する |
+| Referenced IR is voided         | 参照先が無効。作り直した報告の番号と、裁定の撤回・再登録を確認する             |
+
+### 補足を追記する、報告を無効にする
+
+保存した事実は編集できません。補足は「Add audit note」で追記します。事実が誤っていた場合は「Void report」で担当者名と「Void reason」を入力して「Append void entry」を押します。無効化は取り消せません。別の番号で作成し直し、元の報告に関連する裁定を再確認してください。
 
 ## 競技後の用具検査を記録する
 
