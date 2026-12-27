@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { indexFirstById } from './VistaResultIndex';
 import type { SavedSource } from './VistaSourceModel';
 
 interface Slot {
@@ -7,8 +8,9 @@ interface Slot {
   readonly shots: number;
 }
 
-/** Index the scored series once, in result order. Stage and series numbers keep the original Lane indices. */
+/** Index each Lane and the scored series once per saved source. Stage and series numbers keep the original Lane indices. */
 export function vistaResultLayout(source: SavedSource) {
+  const lanes = indexFirstById(source.lanes, (lane) => lane.laneId);
   const positions: { stage: number; series: number }[] = [];
   const series: { stage: number; index: number }[] = [];
   const slots = source.definition!.stages.map((definition, stage) => {
@@ -20,5 +22,10 @@ export function vistaResultLayout(source: SavedSource) {
       return slot;
     });
   });
-  return { positions, series, slot: (stage: number, index: number) => slots[stage]?.[index] ?? null };
+  return {
+    positions,
+    series,
+    scoreForLane: (id: string) => lanes.get(id)?.score ?? null,
+    slot: (stage: number, index: number) => slots[stage]?.[index] ?? null,
+  };
 }

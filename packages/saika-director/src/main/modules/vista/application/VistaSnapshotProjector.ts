@@ -10,6 +10,7 @@ import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
 import { projectLaneClock, projectRangeClock } from './VistaClocks';
 import { createParticipantShotReader, indexShotDeliveries } from './VistaParticipantShots';
+import { indexPublishedRows } from './VistaResultIndex';
 import { vistaResultLayout } from './VistaResultLayout';
 import { reconcileResultShots } from './VistaResultShots';
 import { vistaDigest } from './directorVistaDefinition';
@@ -68,8 +69,7 @@ export class VistaSnapshotProjector {
     observations: Map<string, CompetitionShotObservation>,
     layout = vistaResultLayout(source),
   ): void {
-    const lane = source.lanes.find((candidate) => candidate.laneId === participant.laneId);
-    reconcileResultShots(participant, projection, lane?.score ?? null, observations, layout);
+    reconcileResultShots(participant, projection, layout.scoreForLane(participant.laneId), observations, layout);
   }
 
   readInputs(source: SavedSource): VistaInputs {
@@ -197,27 +197,23 @@ export class VistaSnapshotProjector {
   ): void {
     let layout: ReturnType<typeof vistaResultLayout> | undefined;
     const observations = new Map(shots.map((shot) => [shot.shotId, shot]));
+    const published = indexPublishedRows(board, linkedResults, resultProjections);
     for (const participant of participants) {
-      const link = linkedResults.find((result) => result.participantId === participant.id);
-      const row = board.results.find((result) => result.resultId === link?.id);
-      if (row) {
-        participant.total = row.totalScore;
-        if (row.classificationCode) participant.status = row.classificationCode;
-        else if (row.entryStatus && row.entryStatus !== 'COMPETING') participant.status = row.entryStatus;
-        const projection = resultProjections.find(
-          (result) => result.resultId === row.resultId && result.participantId === participant.id,
-        );
-        if (projection) {
-          if (!row.classificationCode && ['eliminated', 'finished'].includes(projection.status))
-            participant.status = projection.status;
-          layout ??= vistaResultLayout(source);
-          this.applyResultShots(participant, projection, source, observations, layout);
-          participant.series = layout.series.flatMap(({ stage, index }, seriesOffset) => {
-            const total = projection.seriesScores[seriesOffset];
-            return total === undefined ? [] : [{ stage, index, total }];
-          });
-        }
-      }
+      const match = published.get(participant.id);
+      if (!match) continue;
+      const { row, projection } = match;
+      participant.total = row.totalScore;
+      if (row.classificationCode) participant.status = row.classificationCode;
+      else if (row.entryStatus && row.entryStatus !== 'COMPETING') participant.status = row.entryStatus;
+      if (!projection) continue;
+      if (!row.classificationCode && ['eliminated', 'finished'].includes(projection.status))
+        participant.status = projection.status;
+      layout ??= vistaResultLayout(source);
+      this.applyResultShots(participant, projection, source, observations, layout);
+      participant.series = layout.series.flatMap(({ stage, index }, seriesOffset) => {
+        const total = projection.seriesScores[seriesOffset];
+        return total === undefined ? [] : [{ stage, index, total }];
+      });
     }
   }
 
@@ -227,9 +223,9 @@ export class VistaSnapshotProjector {
     board: ResultBoardSnapshotDto,
     linkedResults: readonly EventResultLink[],
   ): void {
+    const published = indexPublishedRows(board, linkedResults);
     for (const result of ranking.rows) {
-      const link = linkedResults.find((candidate) => candidate.participantId === result.id);
-      const declared = board.results.find((candidate) => candidate.resultId === link?.id);
+      const declared = published.get(result.id)?.row;
       if (declared) result.rank = declared.rank > 0 ? declared.rank : null;
     }
     ranking.rows.sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER));

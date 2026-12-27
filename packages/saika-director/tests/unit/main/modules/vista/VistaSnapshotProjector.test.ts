@@ -1281,6 +1281,48 @@ describe('VistaSnapshotProjector', () => {
       ]);
     });
 
+    it('uses the first link and board row and only the first projection matching both IDs', () => {
+      const { readers, projector, source, participants } = publishedSetup();
+      readers.link(1);
+      readers.link(2);
+      const first = readers.links[0]!;
+      const second = readers.links[1]!;
+      const links = [first, { ...first, id: second.id }, { ...second, id: 'missing' }, second];
+      const results = board('FINAL', [boardRow(1, 2, 25), boardRow(1, 1, 30), boardRow(2, 1, 40)]);
+      const before = structuredClone(participants[1]);
+      projector.applyPublishedResults(participants, projector.readInputs(source), results, links, [
+        resultProjection(2, [], [40], { participantId: first.participantId }),
+        resultProjection(1, [], [15], { participantId: second.participantId }),
+        resultProjection(1, [], [25]),
+        resultProjection(1, [], [30], { status: 'eliminated' }),
+      ]);
+      expect(participants[0]).toMatchObject({ total: 25, status: 'finished', series: [{ total: 25 }] });
+      expect(participants[1]).toEqual(before);
+
+      const ranking = projector.ranking(results, source, readers.links)!;
+      for (const row of ranking.rows) row.rank = null;
+      projector.applyDeclaredPlacings(ranking, results, links);
+      expect(ranking.rows.map(({ id, rank }) => [id, rank])).toEqual([
+        [athleteId(1), 2],
+        [athleteId(1), 2],
+        [athleteId(2), null],
+      ]);
+    });
+
+    it('uses the first Lane score even when only a later duplicate has the finish record', () => {
+      const { readers, projector, source, participants } = publishedSetup();
+      readers.link(1);
+      source.lanes.unshift({ ...source.lanes[0]!, score: null });
+      projector.applyPublishedResults(
+        participants,
+        projector.readInputs(source),
+        board('QUALIFICATION', [boardRow(1, 1, 10.4)]),
+        readers.links,
+        [resultProjection(1, [sourceShot(1, 1, 10.4)], [10.4])],
+      );
+      expect(participants[0]!.shotCount).toBeNull();
+    });
+
     it('keeps a classification over the status of the result projection', () => {
       const { readers, projector, source, participants } = publishedSetup();
       readers.link(1);
