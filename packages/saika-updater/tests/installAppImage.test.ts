@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -13,6 +14,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const directories: string[] = [];
+const expected = createHash('sha512').update('updated executable').digest('base64');
 
 async function files(currentName = 'Saika.AppImage', nextName = 'Saika-0.4.0.AppImage') {
   const directory = await mkdtemp(join(tmpdir(), 'saika-appimage-test-'));
@@ -32,13 +34,46 @@ afterEach(async () => {
 });
 
 describe('AppImage installation', () => {
+  it.each(['Saika.AppImage', 'Saika-0.3.0.AppImage'])(
+    'keeps %s and removes the staged copy if the cache changed after the download',
+    async (name) => {
+      const { current, downloaded, directory } = await files(name);
+      await writeFile(downloaded, 'different contents');
+      const launch = vi.fn();
+      await expect(installAppImage(current, downloaded, expected, launch)).rejects.toThrow('checksum');
+      expect(launch).not.toHaveBeenCalled();
+      expect(await readFile(current, 'utf8')).toBe('previous executable');
+      expect((await readdir(directory)).sort()).toEqual([name, 'cache'].sort());
+    },
+  );
+
+  it('accepts a matching hexadecimal SHA-512 digest and rejects malformed metadata', async () => {
+    const { current, downloaded } = await files();
+    const launch = vi.fn();
+    await expect(installAppImage(current, downloaded, 'invalid', launch)).rejects.toThrow('checksum');
+    expect(launch).not.toHaveBeenCalled();
+    await installAppImage(current, downloaded, Buffer.from(expected, 'base64').toString('hex'), launch);
+    expect(launch).toHaveBeenCalledOnce();
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses symbolic links for both input files', async () => {
+    const { directory, current, downloaded } = await files();
+    const link = join(directory, 'link.AppImage');
+    await symlink(downloaded, link);
+    const launch = vi.fn();
+    await expect(installAppImage(current, link, expected, launch)).rejects.toThrow('must be files');
+    await expect(installAppImage(link, downloaded, expected, launch)).rejects.toThrow('must be files');
+    expect(launch).not.toHaveBeenCalled();
+    expect(await readFile(current, 'utf8')).toBe('previous executable');
+  });
+
   it('preserves a custom filename and installs the verified contents', async () => {
     const { directory, current, downloaded } = await files();
     const launch = vi.fn(async (destination: string) => {
       expect(await readFile(destination, 'utf8')).toBe('updated executable');
     });
 
-    expect(await installAppImage(current, downloaded, launch)).toBe(current);
+    expect(await installAppImage(current, downloaded, expected, launch)).toBe(current);
 
     expect(launch).toHaveBeenCalledOnce();
     expect(await readFile(current, 'utf8')).toBe('updated executable');
@@ -54,7 +89,7 @@ describe('AppImage installation', () => {
       expect((await stat(destination)).mode & 0o111).toBe(0o111);
     });
 
-    await installAppImage(current, downloaded, launch);
+    await installAppImage(current, downloaded, expected, launch);
 
     expect(launch).toHaveBeenCalledOnce();
   });
@@ -68,7 +103,7 @@ describe('AppImage installation', () => {
           confirmSpawn = resolve;
         }),
     );
-    const installation = installAppImage(current, downloaded, launch);
+    const installation = installAppImage(current, downloaded, expected, launch);
     await vi.waitFor(() => expect(launch).toHaveBeenCalledOnce());
 
     expect(await readFile(current, 'utf8')).toBe('previous executable');
@@ -87,7 +122,7 @@ describe('AppImage installation', () => {
       const failure = new Error('could not spawn');
 
       await expect(
-        installAppImage(current, downloaded, async () => {
+        installAppImage(current, downloaded, expected, async () => {
           throw failure;
         }),
       ).rejects.toBe(failure);
@@ -103,7 +138,7 @@ describe('AppImage installation', () => {
     vi.mocked(rename).mockRejectedValueOnce(new Error('rename failed'));
     const launch = vi.fn();
 
-    await expect(installAppImage(current, downloaded, launch)).rejects.toThrow('rename failed');
+    await expect(installAppImage(current, downloaded, expected, launch)).rejects.toThrow('rename failed');
 
     expect(await readFile(current, 'utf8')).toBe('previous executable');
     expect(launch).not.toHaveBeenCalled();
@@ -115,7 +150,7 @@ describe('AppImage installation', () => {
     await writeFile(destination, 'user file');
     const launch = vi.fn();
 
-    await expect(installAppImage(current, downloaded, launch)).rejects.toMatchObject({ code: 'EEXIST' });
+    await expect(installAppImage(current, downloaded, expected, launch)).rejects.toMatchObject({ code: 'EEXIST' });
 
     expect(await readFile(current, 'utf8')).toBe('previous executable');
     expect(await readFile(destination, 'utf8')).toBe('user file');
@@ -128,7 +163,10 @@ describe('AppImage installation', () => {
       const { current, downloaded } = await files();
       await writeFile(downloaded, '#!/nonexistent-saika-interpreter\n');
 
-      await expect(installAppImage(current, downloaded)).rejects.toMatchObject({ code: 'ENOENT' });
+      const checksum = createHash('sha512')
+        .update(await readFile(downloaded))
+        .digest('base64');
+      await expect(installAppImage(current, downloaded, checksum)).rejects.toMatchObject({ code: 'ENOENT' });
 
       expect(await readFile(current, 'utf8')).toBe('previous executable');
     },
@@ -150,7 +188,7 @@ describe('AppImage installation', () => {
       .mockRejectedValueOnce(new Error('restoration failed'));
 
     await expect(
-      installAppImage(current, downloaded, async () => {
+      installAppImage(current, downloaded, expected, async () => {
         throw new Error('spawn failed');
       }),
     ).rejects.toThrow('The previous executable is at');

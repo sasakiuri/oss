@@ -15,10 +15,11 @@ export class SafeAppImageUpdater extends AppImageUpdater {
     try {
       const currentFile = process.env.APPIMAGE;
       const downloadedFile = this.installerPath;
-      if (!currentFile || !downloadedFile || !this.downloadedUpdateHelper?.downloadedFileInfo) {
+      const sha512 = this.downloadedUpdateHelper?.downloadedFileInfo?.sha512;
+      if (!currentFile || !downloadedFile || !sha512) {
         throw new Error('The current AppImage or downloaded update is unavailable.');
       }
-      const destination = await installAppImage(currentFile, downloadedFile, undefined, (error) => {
+      const destination = await installAppImage(currentFile, downloadedFile, sha512, undefined, (error) => {
         this._logger.warn(`Could not remove obsolete AppImage update files: ${String(error)}`);
       });
       if (destination !== currentFile) this.emit('appimage-filename-updated', destination);

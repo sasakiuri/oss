@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from 'node:child_process';
-import { constants } from 'node:fs';
-import { chmod, copyFile, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { constants, createReadStream } from 'node:fs';
+import { chmod, copyFile, lstat, mkdtemp, rename, rm, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
 export async function launchAppImage(file: string): Promise<void> {
@@ -19,16 +20,26 @@ export async function launchAppImage(file: string): Promise<void> {
   });
 }
 
+async function verifyStagedFile(file: string, expectedSha512: string): Promise<void> {
+  const hash = createHash('sha512');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  const digest = hash.digest();
+  if (digest.toString('base64') !== expectedSha512 && digest.toString('hex') !== expectedSha512) {
+    throw new Error('The staged AppImage does not match the downloaded update checksum.');
+  }
+}
+
 export async function installAppImage(
   currentFile: string,
   downloadedFile: string,
+  expectedSha512: string,
   launch: (file: string) => Promise<void> = launchAppImage,
   onCleanupError: (error: unknown) => void = () => undefined,
 ): Promise<string> {
   if (!isAbsolute(currentFile) || currentFile.includes('\0')) {
     throw new Error('APPIMAGE must identify an absolute executable path.');
   }
-  if (!(await stat(currentFile)).isFile() || !(await stat(downloadedFile)).isFile()) {
+  if (!(await lstat(currentFile)).isFile() || !(await lstat(downloadedFile)).isFile()) {
     throw new Error('The current AppImage and downloaded update must be files.');
   }
 
@@ -45,6 +56,9 @@ export async function installAppImage(
 
   try {
     await copyFile(downloadedFile, stagedFile, constants.COPYFILE_EXCL);
+    // The cache can change while the user is deciding when to restart. Verify the private
+    // copy against the metadata kept by electron-updater before touching the current file.
+    await verifyStagedFile(stagedFile, expectedSha512);
     await chmod(stagedFile, 0o755);
     if (replacesCurrent) {
       await copyFile(currentFile, backupFile, constants.COPYFILE_EXCL);

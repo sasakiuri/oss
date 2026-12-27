@@ -18,6 +18,9 @@ Electron update service for Lane, Director, and Vista.
 - Each application supplies its update metadata namespace and the checks required before installation.
   If the updater reports an error while confirmation or shutdown is pending, the service lets preparation
   settle, reports the failure and rejects all callers without starting the native installer.
+- On Linux, the installer copies the downloaded AppImage into a private directory and verifies that copy against
+  the SHA-512 checksum held by electron-updater. Missing or mismatched checksums and symbolic links stop installation
+  before the current executable is replaced. The release metadata and its distribution channel must be trusted.
 - Director and Vista pass `InstallLifecycle.prepare` from `@sasakiuri/saika-updater/main` as `beforeInstall` and
   report updater errors to `InstallLifecycle.recover`. Preparation stops the application and then releases the
   single-instance lock. The first error after that shows the failure and restarts the current version, because its
