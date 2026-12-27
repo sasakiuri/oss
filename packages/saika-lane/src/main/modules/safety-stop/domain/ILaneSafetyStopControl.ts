@@ -19,7 +19,11 @@ export interface ClearLaneSafetyStopInput {
 export interface ILaneSafetyStopControl {
   readonly unrecordedStop?: LaneSafetyStopState | undefined;
   activate(input: ActivateLaneSafetyStopInput): Promise<LaneSafetyStopState>;
-  clear(input: ClearLaneSafetyStopInput): Promise<LaneSafetyStopState>;
+  /** Run synchronous cleanup only for a validated transition, while the STOP is still latched. */
+  clear(
+    input: ClearLaneSafetyStopInput,
+    beforeClear?: (stop: LaneSafetyStopState) => void,
+  ): Promise<LaneSafetyStopState>;
   getState(): LaneSafetyStopState | null;
   isStopped(): boolean;
 }

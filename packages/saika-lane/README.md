@@ -181,6 +181,10 @@ After validating and authorizing a safety STOP, Lane starts the local stop while
 `executing` acknowledgement. Lane sends the final acknowledgement in order. Clearance and other commands
 still wait for the initial acknowledgement to settle before executing.
 
+Lane cancels the timed target and closes the shoot-off window even when the STOP could not be recorded
+or its timer could not be frozen. If either window remains open, a matching clearance retries the
+closures before releasing STOP. A failed closure keeps STOP in force. Clearance does not resume firing.
+
 `SAIKA_COMMAND_PAUSE_ENFORCEMENT` independently selects `ADVISORY` (default), `REQUIRED`, or `DISABLED`.
 Letter case and surrounding whitespace are ignored. Empty and unknown values prevent startup.
 P25/CFP and STDP Qualification programs carry an UNLOAD pause rule. Record the actual command and official in

@@ -99,6 +99,42 @@ describe('LaneSafetyStopService', () => {
     expect(service.unrecordedStop).toBeUndefined();
   });
 
+  it('keeps STOP latched until a matching clearance can close the firing windows', async () => {
+    const repo = repository();
+    const bus = eventBus();
+    const service = new LaneSafetyStopService(repo, { freeze: vi.fn().mockResolvedValue(null) }, bus);
+    const stopped = await service.activate({
+      safetyStopId: STOP_ID,
+      issuedAt: new Date(),
+      reason: 'Emergency',
+      issuedBy: 'Official',
+    });
+    const clearance = {
+      safetyStopId: STOP_ID,
+      clearedAt: new Date(),
+      clearanceReason: 'Inspected',
+      clearedBy: 'Official',
+      confirmedSafe: true as const,
+    };
+    const close = vi.fn().mockImplementationOnce(() => {
+      throw new Error('Cannot close window');
+    });
+    await expect(service.clear({ ...clearance, safetyStopId: 'another-stop' }, close)).rejects.toThrow(
+      'does not match',
+    );
+    expect(close).not.toHaveBeenCalled();
+    await expect(service.clear(clearance, close)).rejects.toThrow('Cannot close window');
+    expect(close).toHaveBeenCalledWith(stopped);
+    expect(service.isStopped()).toBe(true);
+    expect(repo.current).toBe(stopped);
+    expect(bus.emit).toHaveBeenCalledOnce();
+
+    await expect(service.clear(clearance, close)).resolves.toMatchObject({ status: 'CLEAR' });
+    await service.clear(clearance, close);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(bus.emit).toHaveBeenCalledTimes(2);
+  });
+
   it('requires matching explicit clearance and never resumes a timer', async () => {
     const repo = repository();
     const freeze = vi.fn().mockResolvedValue(null);

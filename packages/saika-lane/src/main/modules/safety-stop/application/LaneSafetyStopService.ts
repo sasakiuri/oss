@@ -39,8 +39,11 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
     return this.serialize(() => this.activateNow(input));
   }
 
-  clear(input: ClearLaneSafetyStopInput): Promise<LaneSafetyStopState> {
-    return this.serialize(() => this.clearNow(input));
+  clear(
+    input: ClearLaneSafetyStopInput,
+    beforeClear?: (stop: LaneSafetyStopState) => void,
+  ): Promise<LaneSafetyStopState> {
+    return this.serialize(() => this.clearNow(input, beforeClear));
   }
 
   getState(): LaneSafetyStopState | null {
@@ -104,7 +107,10 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
     return frozen;
   }
 
-  private async clearNow(input: ClearLaneSafetyStopInput): Promise<LaneSafetyStopState> {
+  private async clearNow(
+    input: ClearLaneSafetyStopInput,
+    beforeClear?: (stop: LaneSafetyStopState) => void,
+  ): Promise<LaneSafetyStopState> {
     if (this.pendingStop) throw this.unrecordedError();
     if (input.confirmedSafe !== true) throw new Error('Explicit range-safe confirmation is required');
     const current = this.state;
@@ -121,6 +127,8 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
       clearanceReason: input.clearanceReason,
       clearedAt: input.clearedAt,
     });
+    // A failed cancellation must leave the STOP in force, including after a restart.
+    beforeClear?.(current);
     this.repository.appendCleared(cleared);
     this.state = cleared;
     this.emit(cleared);

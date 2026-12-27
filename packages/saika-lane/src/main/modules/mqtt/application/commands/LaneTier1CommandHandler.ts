@@ -241,47 +241,60 @@ export class LaneTier1CommandHandler {
             issuedAt: new Date(command.issuedAt),
           });
         } catch (error) {
-          // The STOP latches before the timer freezes, so a failed freeze still ends the timed target.
-          // The ACK reports the freeze failure; a cancellation failure is only logged.
-          const cancellationError = this.cancelTimedTargetOfSafetyStop();
-          if (cancellationError !== undefined) logSafetyStopCancellationFailure(cancellationError);
+          // Either a storage or a timer failure can leave a latch in force. Preserve the
+          // original failure code so an unrecorded STOP can still be redelivered.
+          try {
+            const stop = this.deps.safetyStopControl.unrecordedStop ?? this.deps.safetyStopControl.getState();
+            if (stop?.status === 'STOPPED') this.closeFiringWindows(stop);
+          } catch (cleanupError) {
+            logSafetyStopCancellationFailure(cleanupError);
+          }
           throw error;
         }
-        const cancellationError = this.cancelTimedTargetOfSafetyStop();
-        const shootOff = this.deps.competitionShootOffControl.getState();
-        if (shootOff) {
-          this.deps.competitionShootOffControl.close(shootOff.competitionId, shootOff.runId, shootOff.iteration);
+        try {
+          this.closeFiringWindows(state);
+        } finally {
+          // Publish the latched STOP even when a window could not be closed.
+          await this.deps.safetyStatePublisher.publishCurrentState();
         }
-        // A completed ACK means the retained state has also reached the broker.
-        await this.deps.safetyStatePublisher.publishCurrentState();
-        if (cancellationError !== undefined) throw cancellationError;
         return toSafetyCommandData(state);
       }
 
       case 'clear-safety-stop': {
-        const state = await this.deps.safetyStopControl.clear({
-          safetyStopId: command.safetyStopId,
-          clearanceReason: command.clearanceReason,
-          confirmedSafe: command.confirmedSafe,
-          clearedBy: command.issuedBy,
-          clearedAt: new Date(command.issuedAt),
-        });
+        const state = await this.deps.safetyStopControl.clear(
+          {
+            safetyStopId: command.safetyStopId,
+            clearanceReason: command.clearanceReason,
+            confirmedSafe: command.confirmedSafe,
+            clearedBy: command.issuedBy,
+            clearedAt: new Date(command.issuedAt),
+          },
+          (stop) => this.closeFiringWindows(stop),
+        );
         await this.deps.safetyStatePublisher.publishCurrentState();
         return toSafetyCommandData(state);
       }
     }
   }
 
-  /** Cancels the timed target of a latched STOP and returns the failure instead of throwing it. */
-  private cancelTimedTargetOfSafetyStop(): unknown {
-    const stop = this.deps.safetyStopControl.getState();
-    if (stop?.status !== 'STOPPED') return undefined;
+  /** Attempt both closures even when one store is unavailable. Clearance retries any remaining work. */
+  private closeFiringWindows(stop: LaneSafetyStopState): void {
+    const failures: unknown[] = [];
     try {
       cancelActiveTimedTarget(this.deps.timedTargetControl, `Safety stop ${stop.safetyStopId}: ${stop.reason}`);
-      return undefined;
     } catch (error) {
-      return error;
+      failures.push(error);
     }
+    try {
+      const shootOff = this.deps.competitionShootOffControl.getState();
+      if (shootOff) {
+        this.deps.competitionShootOffControl.close(shootOff.competitionId, shootOff.runId, shootOff.iteration);
+      }
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length > 1) throw new AggregateError(failures, 'Failed to close both firing windows during STOP');
+    if (failures.length) throw failures[0];
   }
 
   private async activateCompetitionSubscriptions(competitionId: string, mode: 'join' | 'restore'): Promise<void> {
@@ -306,7 +319,7 @@ export class LaneTier1CommandHandler {
 }
 
 function logSafetyStopCancellationFailure(error: unknown): void {
-  getLogger().error('[LaneTier1CommandHandler] Failed to cancel the timed target of a safety stop', 'mqtt', {
+  getLogger().error('[LaneTier1CommandHandler] Failed to close firing windows during a safety stop', 'mqtt', {
     error: errorMessage(error),
   });
 }

@@ -355,7 +355,7 @@ describe('LaneTier1CommandHandler', () => {
       expect(safetyStopControl.clear).toHaveBeenCalledOnce();
     });
 
-    it('closes an active shoot-off window so clearing STOP cannot resume it', async () => {
+    function openShootOff() {
       vi.mocked(shootOffControl.getState).mockReturnValue({
         competitionId: COMPETITION_ID,
         runId: 'e5555555-5555-4555-a555-555555555555',
@@ -372,6 +372,10 @@ describe('LaneTier1CommandHandler', () => {
         purpose: 'SHOOT_OFF',
         phase: 'ARMED',
       } as ReturnType<ITimedTargetControl['getState']>);
+    }
+
+    it('closes an active shoot-off window so clearing STOP cannot resume it', async () => {
+      openShootOff();
 
       await sendMessage(
         'activate-safety-stop',
@@ -397,7 +401,65 @@ describe('LaneTier1CommandHandler', () => {
       });
     });
 
+    it('closes both windows when an unrecorded STOP follows a previous clearance', async () => {
+      openShootOff();
+      const pending = safetyStopControl.getState()!;
+      Object.assign(safetyStopControl, { unrecordedStop: pending });
+      vi.mocked(safetyStopControl.getState).mockReturnValue(
+        pending.clear({ clearanceReason: 'Earlier clearance', clearedBy: 'Official', clearedAt: new Date() }),
+      );
+      vi.mocked(safetyStopControl.activate).mockRejectedValueOnce(
+        Object.assign(new Error('Stop request unrecorded.'), { code: 'STOP_REQUEST_UNRECORDED' }),
+      );
+
+      await sendMessage(
+        'activate-safety-stop',
+        buildCommand({ safetyStopId: pending.safetyStopId, reason: pending.reason }),
+      );
+
+      expect(timedTargetControl.cancel).toHaveBeenCalledOnce();
+      expect(shootOffControl.close).toHaveBeenCalledOnce();
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]);
+      expect(ack).toMatchObject({ status: 'error', error: { code: 'STOP_REQUEST_UNRECORDED' } });
+    });
+
+    it('publishes the latched STOP even if closing the shoot-off fails', async () => {
+      openShootOff();
+      vi.mocked(shootOffControl.close).mockImplementationOnce(() => {
+        throw new Error('Shoot-off storage failed');
+      });
+      await sendMessage(
+        'activate-safety-stop',
+        buildCommand({ safetyStopId: 'd4444444-4444-4444-a444-444444444444', reason: 'Unsafe condition' }),
+      );
+      expect(timedTargetControl.cancel).toHaveBeenCalledOnce();
+      expect(safetyStatePublisher.publishCurrentState).toHaveBeenCalledOnce();
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]);
+      expect(ack).toMatchObject({ status: 'error', error: { message: 'Shoot-off storage failed' } });
+    });
+
+    it('retries closing both windows before allowing a matching clearance', async () => {
+      openShootOff();
+      const current = safetyStopControl.getState()!;
+      vi.mocked(safetyStopControl.clear).mockImplementation(async (_input, beforeClear) => {
+        beforeClear?.(current);
+        return current.clear({ clearanceReason: 'Inspected', clearedBy: 'Official', clearedAt: new Date() });
+      });
+      vi.mocked(timedTargetControl.cancel).mockImplementationOnce(() => {
+        throw new Error('Timed target journal write failed');
+      });
+      await sendMessage(
+        'clear-safety-stop',
+        buildCommand({ safetyStopId: current.safetyStopId, clearanceReason: 'Inspected', confirmedSafe: true }),
+      );
+      expect(shootOffControl.close).toHaveBeenCalledOnce();
+      expect(safetyStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]);
+      expect(ack).toMatchObject({ status: 'error', error: { message: 'Timed target journal write failed' } });
+    });
+
     it('cancels the timed target when the STOP latched but the timer freeze failed', async () => {
+      openShootOff();
       vi.mocked(safetyStopControl.activate).mockRejectedValue(new Error('Competition timer changed while pausing'));
       vi.mocked(timedTargetControl.getState).mockReturnValue({
         sequenceId: 'f6666666-6666-4666-a666-666666666666',
@@ -415,27 +477,13 @@ describe('LaneTier1CommandHandler', () => {
         sequenceId: 'f6666666-6666-4666-a666-666666666666',
         reason: 'Safety stop d4444444-4444-4444-a444-444444444444: Unsafe condition',
       });
+      expect(shootOffControl.close).toHaveBeenCalledOnce();
       const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]);
       expect(ack).toMatchObject({ status: 'error', error: { message: 'Competition timer changed while pausing' } });
     });
 
     it('still closes the shoot-off and publishes the STOP when the timed target cannot be cancelled', async () => {
-      vi.mocked(shootOffControl.getState).mockReturnValue({
-        competitionId: COMPETITION_ID,
-        runId: 'e5555555-5555-4555-a555-555555555555',
-        iteration: 3,
-        timerStartAt: '2026-09-02T00:00:00.000Z',
-        timerDurationSeconds: 50,
-        shotsPerLane: 1,
-        status: 'OPEN',
-        recordedShotIds: [],
-      });
-      vi.mocked(timedTargetControl.getState).mockReturnValue({
-        sequenceId: 'f6666666-6666-4666-a666-666666666666',
-        competitionId: COMPETITION_ID,
-        purpose: 'SHOOT_OFF',
-        phase: 'ARMED',
-      } as ReturnType<ITimedTargetControl['getState']>);
+      openShootOff();
       vi.mocked(timedTargetControl.cancel).mockImplementation(() => {
         throw new Error('Timed target journal write failed');
       });
@@ -452,6 +500,10 @@ describe('LaneTier1CommandHandler', () => {
     });
 
     it('reports the freeze failure when the timed target cannot be cancelled either', async () => {
+      openShootOff();
+      vi.mocked(shootOffControl.close).mockImplementationOnce(() => {
+        throw new Error('Shoot-off storage failed');
+      });
       vi.mocked(safetyStopControl.activate).mockRejectedValue(new Error('Competition timer changed while pausing'));
       vi.mocked(timedTargetControl.getState).mockReturnValue({
         sequenceId: 'f6666666-6666-4666-a666-666666666666',
@@ -468,6 +520,7 @@ describe('LaneTier1CommandHandler', () => {
         buildCommand({ safetyStopId: 'd4444444-4444-4444-a444-444444444444', reason: 'Unsafe condition' }),
       );
 
+      expect(shootOffControl.close).toHaveBeenCalledOnce();
       const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]);
       expect(ack).toMatchObject({ status: 'error', error: { message: 'Competition timer changed while pausing' } });
     });
