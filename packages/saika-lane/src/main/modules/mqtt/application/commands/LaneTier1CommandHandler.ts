@@ -85,6 +85,8 @@ export interface LaneTier1CommandHandlerDeps {
 export class LaneTier1CommandHandler {
   private readonly subscription: TopicSubscription;
   private readonly membershipChanges = new SerialQueue();
+  // A failed leave keeps the saved membership but has already detached the listeners.
+  private subscribedCompetitionId: string | null = null;
 
   constructor(private readonly deps: LaneTier1CommandHandlerDeps) {
     this.subscription = new TopicSubscription(deps.mqttClient, {
@@ -191,19 +193,20 @@ export class LaneTier1CommandHandler {
     switch (action) {
       case 'join-competition': {
         const competitionId = command.competitionId;
+        const joined = this.competitionId;
 
-        if (this.competitionId === competitionId) {
+        if (joined === competitionId && this.subscribedCompetitionId === competitionId) {
           getLogger().info(`[LaneTier1CommandHandler] Already joined competition: ${competitionId}`, 'mqtt');
           return undefined;
         }
-        if (this.competitionId) {
+        if (joined && joined !== competitionId) {
           throw ErrorCatalog.createError('MQTT_ALREADY_IN_COMPETITION', {
-            competitionId: this.competitionId,
+            competitionId: joined,
           });
         }
 
         try {
-          await this.activateCompetitionSubscriptions(competitionId, 'join');
+          await this.activateCompetitionSubscriptions(competitionId, joined ? 'restore' : 'join');
           this.deps.membership.setCompetitionId(competitionId);
         } catch (error) {
           await this.deactivateCompetitionSubscriptions();
@@ -233,7 +236,13 @@ export class LaneTier1CommandHandler {
         }
         // Cancel scheduled starts before a broker round trip can let a shoot-off reopen. Tier 1 stays active.
         const cleanup = this.deactivateCompetitionSubscriptions();
-        await this.deps.retainPublisher.clearCompetitionTopics(competitionId, this.deps.laneIdentity.laneId());
+        try {
+          await this.deps.retainPublisher.clearCompetitionTopics(competitionId, this.deps.laneIdentity.laneId());
+        } catch (error) {
+          // An outstanding UNSUBSCRIBE must not remove the next join's subscriptions.
+          await cleanup;
+          throw error;
+        }
         for (const result of await cleanup) {
           if (result.status === 'rejected') throw result.reason;
         }
@@ -328,9 +337,11 @@ export class LaneTier1CommandHandler {
     await this.deps.broadcastHandler.subscribeToCompetition(competitionId);
     await this.deps.perLaneHandler.subscribeToCompetition(competitionId);
     await this.deps.rpcHandler.subscribe(competitionId);
+    this.subscribedCompetitionId = competitionId;
   }
 
   private deactivateCompetitionSubscriptions() {
+    this.subscribedCompetitionId = null;
     return Promise.allSettled([
       this.deps.broadcastHandler.unsubscribeFromCompetition(),
       this.deps.perLaneHandler.unsubscribeFromCompetition(),

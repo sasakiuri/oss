@@ -919,29 +919,65 @@ describe('LaneTier1CommandHandler', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it.each(['retain', 'unsubscribe'])('keeps membership if leave %s cleanup fails', async (step) => {
-    await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
-    onChange.mockClear();
-    if (step === 'retain')
-      vi.mocked(retainPublisher.clearCompetitionTopics).mockRejectedValueOnce(new Error('cleanup failed'));
-    else vi.mocked(perLaneHandler.unsubscribeFromCompetition).mockRejectedValueOnce(new Error('cleanup failed'));
+  function emitMembership(action: 'leave-competition' | 'join-competition', commandId: string) {
     mqttClient.emitMessage(
-      `saika/lane/${LANE_ID}/command/leave-competition`,
-      Buffer.from(
-        JSON.stringify(
-          buildCommand({
-            competitionId: COMPETITION_ID,
-            commandId: 'd4444444-4444-4444-a444-444444444444',
-          }),
-        ),
-      ),
+      `saika/lane/${LANE_ID}/command/${action}`,
+      Buffer.from(JSON.stringify(buildCommand({ competitionId: COMPETITION_ID, commandId }))),
     );
+  }
+
+  it.each(['retain', 'unsubscribe'])(
+    'keeps membership if leave %s cleanup fails and restores it on rejoin',
+    async (step) => {
+      await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+      onChange.mockClear();
+      if (step === 'retain')
+        vi.mocked(retainPublisher.clearCompetitionTopics).mockRejectedValueOnce(new Error('cleanup failed'));
+      else vi.mocked(perLaneHandler.unsubscribeFromCompetition).mockRejectedValueOnce(new Error('cleanup failed'));
+      emitMembership('leave-competition', 'd4444444-4444-4444-a444-444444444444');
+      await flushPromises();
+      expect(membership.snapshot).toEqual({ competitionId: COMPETITION_ID, revision: 1 });
+      expect(onChange).not.toHaveBeenCalled();
+      expect(clearStoredAssignment).not.toHaveBeenCalled();
+      const acks = vi.mocked(mqttClient.publish).mock.calls.filter((call) => call[0].includes('/acknowledgement'));
+      expect(JSON.parse(acks.at(-1)![1]).status).toBe('error');
+
+      const retry = 'f6666666-6666-4666-a666-666666666666';
+      emitMembership('join-competition', retry);
+      await flushPromises();
+      expect(competitionStateSubscriber.subscribe).toHaveBeenLastCalledWith(COMPETITION_ID, 'restore');
+      expect(perLaneHandler.subscribeToCompetition).toHaveBeenCalledTimes(2);
+      expect(rpcHandler.subscribe).toHaveBeenCalledTimes(2);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1])).toMatchObject({
+        commandId: retry,
+        status: 'done',
+      });
+    },
+  );
+
+  it('waits for pending unsubscriptions even if retained cleanup fails immediately', async () => {
+    await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+    vi.mocked(retainPublisher.clearCompetitionTopics).mockRejectedValueOnce(new Error('cleanup failed'));
+    let finish!: () => void;
+    vi.mocked(rpcHandler.unsubscribe).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    vi.mocked(mqttClient.publish).mockClear();
+    emitMembership('leave-competition', 'd4444444-4444-4444-a444-444444444444');
+    emitMembership('join-competition', 'f6666666-6666-4666-a666-666666666666');
     await flushPromises();
-    expect(membership.snapshot).toEqual({ competitionId: COMPETITION_ID, revision: 1 });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(clearStoredAssignment).not.toHaveBeenCalled();
-    const acks = vi.mocked(mqttClient.publish).mock.calls.filter((call) => call[0].includes('/acknowledgement'));
-    expect(JSON.parse(acks.at(-1)![1]).status).toBe('error');
+    expect(rpcHandler.unsubscribe).toHaveBeenCalledOnce();
+    expect(mqttClient.publish).not.toHaveBeenCalledWith(
+      expect.stringContaining('/join-competition/'),
+      expect.anything(),
+      expect.anything(),
+    );
+    finish();
+    await flushPromises();
+    expect(rpcHandler.subscribe).toHaveBeenCalledTimes(2);
   });
 
   it('emits leave only after retained cleanup, unsubscription and durable removal', async () => {
