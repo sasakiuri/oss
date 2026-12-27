@@ -101,6 +101,12 @@ describe('Vista HTTP transport', () => {
     expect(handle).toHaveBeenCalledExactlyOnceWith('POST', path, body);
   });
 
+  it('round-trips a multi-buffer message with Unicode and escaped text in both directions', async () => {
+    const endpoint = await start((_method, _path, body) => body);
+    const body = { description: 'Lane "1"\n射座 🏆'.repeat(8192), count: 60 };
+    await expect(requestVista(endpoint, secret, 'POST', '/vista/v1/display/update', body)).resolves.toEqual(body);
+  });
+
   it('reuses a connection across polls while requesting a fresh identity each time', async () => {
     const endpoint = await start(() => 'ok');
     const port = Number(new URL(endpoint).port);

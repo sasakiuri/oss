@@ -10,11 +10,16 @@ export function keyFor(secret: string): Buffer {
   return createHash('sha256').update(AAD).update(secret).digest();
 }
 
+// Always finalize before using the output. GCM normally emits all bytes in update().
+function finalizedBytes(data: Buffer, final: Buffer): Buffer {
+  return final.length === 0 ? data : Buffer.concat([data, final]);
+}
+
 export function encrypt(key: Buffer, value: unknown): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(AAD);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+  const ciphertext = finalizedBytes(cipher.update(JSON.stringify(value), 'utf8'), cipher.final());
   return JSON.stringify({
     iv: iv.toString('base64'),
     tag: cipher.getAuthTag().toString('base64'),
@@ -33,7 +38,7 @@ export function decrypt(key: Buffer, input: string): Record<string, unknown> {
   decipher.setAAD(AAD);
   decipher.setAuthTag(tag);
   const value: unknown = JSON.parse(
-    Buffer.concat([decipher.update(Buffer.from(envelope.data, 'base64')), decipher.final()]).toString('utf8'),
+    finalizedBytes(decipher.update(Buffer.from(envelope.data, 'base64')), decipher.final()).toString('utf8'),
   );
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid envelope');
   return value as Record<string, unknown>;
