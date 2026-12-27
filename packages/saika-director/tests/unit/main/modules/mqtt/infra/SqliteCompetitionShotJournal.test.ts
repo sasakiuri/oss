@@ -17,37 +17,38 @@ describe('SqliteCompetitionShotJournal', () => {
 
   afterEach(() => database.close());
 
+  const base: CompetitionShotObservation = {
+    id: '11111111-1111-4111-8111-111111111111',
+    competitionId: 'competition-1',
+    laneId: 'lane-1',
+    sessionId: 'session-1',
+    shotId: 'shot-1',
+    sourceObservationId: 'observation-1',
+    x: 0.25,
+    y: -0.5,
+    legacyRawScoreX10: 101,
+    deviceScoreX10: 99,
+    calculatedScoreX10: 103,
+    calculatedScoreAvailable: true,
+    effectiveScoreX10: 101,
+    targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026',
+    scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026',
+    innerTen: false,
+    mode: 'MATCH',
+    firedAt: new Date('2026-08-28T00:00:00.000Z'),
+    receivedAt: new Date('2026-08-28T00:00:00.020Z'),
+    stageIndex: 1,
+    scored: true,
+    seriesIndex: 2,
+    shotNumberInSeries: 3,
+    isRecorded: true,
+    isReplay: false,
+    publishedAt: new Date('2026-08-28T00:00:00.030Z'),
+    observedAt: new Date('2026-08-28T00:00:00.040Z'),
+    payloadJson: '{"delivery":1}',
+  };
+
   it('preserves separate score evidence and repeated MQTT deliveries', () => {
-    const base: CompetitionShotObservation = {
-      id: '11111111-1111-4111-8111-111111111111',
-      competitionId: 'competition-1',
-      laneId: 'lane-1',
-      sessionId: 'session-1',
-      shotId: 'shot-1',
-      sourceObservationId: 'observation-1',
-      x: 0.25,
-      y: -0.5,
-      legacyRawScoreX10: 101,
-      deviceScoreX10: 99,
-      calculatedScoreX10: 103,
-      calculatedScoreAvailable: true,
-      effectiveScoreX10: 101,
-      targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026',
-      scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026',
-      innerTen: false,
-      mode: 'MATCH',
-      firedAt: new Date('2026-08-28T00:00:00.000Z'),
-      receivedAt: new Date('2026-08-28T00:00:00.020Z'),
-      stageIndex: 1,
-      scored: true,
-      seriesIndex: 2,
-      shotNumberInSeries: 3,
-      isRecorded: true,
-      isReplay: false,
-      publishedAt: new Date('2026-08-28T00:00:00.030Z'),
-      observedAt: new Date('2026-08-28T00:00:00.040Z'),
-      payloadJson: '{"delivery":1}',
-    };
     journal.append(base);
     journal.append({
       ...base,
@@ -61,5 +62,19 @@ describe('SqliteCompetitionShotJournal', () => {
     expect(restored).toHaveLength(2);
     expect(restored[0]).toEqual(base);
     expect(restored[1]).toMatchObject({ shotId: 'shot-1', isReplay: true, payloadJson: '{"delivery":2}' });
+  });
+
+  it('reads the current transaction on every lookup, including after rollback', () => {
+    expect(journal.findByCompetition(base.competitionId)).toEqual([]);
+    database.exec('BEGIN');
+    journal.append(base);
+    expect(journal.findByCompetition(base.competitionId)).toEqual([base]);
+    database.exec('ROLLBACK');
+    expect(journal.findByCompetition(base.competitionId)).toEqual([]);
+
+    const replacement = { ...base, competitionId: 'competition-2', payloadJson: '{"delivery":2}' };
+    journal.append(replacement);
+    expect(journal.findByCompetition(replacement.competitionId)).toEqual([replacement]);
+    expect(journal.findByCompetition(base.competitionId)).toEqual([]);
   });
 });
