@@ -1,4 +1,4 @@
-import { ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
+import { ISSF_2026_APMIX_FINAL, ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,6 +47,7 @@ describe('MixedTeamFinalControlService', () => {
     repository = new SqliteMixedTeamFinalControlRepository(database);
     const registry = new CompetitionTypeRegistry();
     registry.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL));
+    registry.register(competitionTypeFromRulePack(ISSF_2026_APMIX_FINAL));
     retire = vi.fn<IFinalistRetirementTransport['retire']>();
     service = new MixedTeamFinalControlService(repository, registry, { retire });
   });
@@ -77,6 +78,67 @@ describe('MixedTeamFinalControlService', () => {
       }),
     ).toThrow(/unique/i);
     expect(repository.findByCompetition(COMPETITION_ID)).toEqual([]);
+  });
+
+  function nextCheckpoint() {
+    const first = {
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'ARMIX_FINAL',
+      eventId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      teams: teams(18),
+      selectedTeamId: 'team-1',
+      resolution: 'CLEAR_LOWEST' as const,
+      officialName: 'Jury A',
+    };
+    const decision = service.recordDecision(first);
+    service.recordCommandBatch({
+      decisionId: decision.id,
+      laneResults: [
+        { laneId: FEMALE, commandId: COMMAND_A, status: 'DONE', error: null },
+        { laneId: MALE, commandId: COMMAND_B, status: 'DONE', error: null },
+      ],
+      statement: 'Both Lanes acknowledged',
+      officialName: 'CRO A',
+    });
+    const next = teams(21);
+    next[0] = first.teams[0]!;
+    for (const member of next[0].members) member.finished = true;
+    return { ...first, teams: next, selectedTeamId: 'team-2' };
+  }
+
+  it('matches a retired pair independently of team and member order', () => {
+    const next = nextCheckpoint();
+    next.teams[0]!.members.reverse();
+    next.teams.reverse();
+    expect(service.recordDecision(next)).toMatchObject({ rank: 3, selectedTeamId: 'team-2' });
+  });
+
+  it.each(['team', 'Lane', 'participant', 'status'] as const)(
+    'refuses a change to the retired %s even when three teams are active',
+    (part) => {
+      const next = nextCheckpoint();
+      const retired = next.teams[0]!;
+      if (part === 'team') retired.teamId = 'replacement';
+      if (part === 'Lane') retired.members[0]!.laneId = COMMAND_C;
+      if (part === 'participant') retired.members[0]!.participantId = 'replacement';
+      if (part === 'status') {
+        next.teams[0] = teams(21)[0]!;
+        for (const member of next.teams[1]!.members) member.finished = true;
+        next.selectedTeamId = 'team-1';
+      }
+      expect(service.assess(next)).toMatchObject({ status: 'INCONSISTENT', candidateTeamIds: [] });
+      expect(() => service.recordDecision(next)).toThrow('retired team');
+      expect(service.list(COMPETITION_ID)).toHaveLength(1);
+    },
+  );
+
+  it('refuses decisions for another event or competition type after retirement', () => {
+    const next = nextCheckpoint();
+    const other = { ...next, competitionTypeId: 'APMIX_FINAL' };
+    expect(service.assess(other).status).toBe('INCONSISTENT');
+    expect(() => service.recordDecision(other)).toThrow('competition type');
+    expect(() => service.recordDecision({ ...next, eventId: COMMAND_C })).toThrow('another event');
+    expect(service.list(COMPETITION_ID)).toHaveLength(1);
   });
 
   it('records the lowest team with both member Lanes and the current rule reference', () => {

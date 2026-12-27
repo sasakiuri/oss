@@ -36,24 +36,60 @@ export class MixedTeamFinalControlService {
     return this.repository.findByCompetition(competitionId);
   }
   assess(input: AssessMixedTeamFinalPayload): MixedTeamFinalAssessmentDto {
-    const completedRanks = new Set(
-      this.list(input.competitionId)
-        .filter(isEffectiveElimination)
-        .map((decision) => decision.rank),
+    return this.assessCurrent(
+      input,
+      this.list(input.competitionId).filter((decision) => !decision.voided),
     );
-    return this.policy.assess(this.competitionTypes.get(input.competitionTypeId), {
+  }
+
+  private assessCurrent(
+    input: AssessMixedTeamFinalPayload,
+    current: readonly MixedTeamFinalDecisionDto[],
+  ): MixedTeamFinalAssessmentDto {
+    const completed = current.filter(isEffectiveElimination);
+    const assessment = this.policy.assess(this.competitionTypes.get(input.competitionTypeId), {
       teams: input.teams,
-      completedRanks,
+      completedRanks: new Set(completed.map((decision) => decision.rank)),
     });
+    const refuse = (guidance: string): MixedTeamFinalAssessmentDto => ({
+      ...assessment,
+      status: 'INCONSISTENT',
+      candidateTeamIds: [],
+      guidance,
+    });
+    if (current.some((decision) => decision.competitionTypeId !== input.competitionTypeId)) {
+      return refuse('Mixed Team Final competition type cannot change after control decisions have been recorded');
+    }
+    if (assessment.status === 'INCONSISTENT') return assessment;
+    // The number of active teams alone cannot identify the pair that acknowledged retirement.
+    for (const decision of completed) {
+      const retired = input.teams.find((team) => team.teamId === decision.selectedTeamId);
+      const prior = decision.scoreSnapshot.find((team) => team.teamId === decision.selectedTeamId);
+      if (
+        !retired?.members.every(
+          ({ laneId, participantId, finished }) =>
+            finished &&
+            decision.memberLaneIds.includes(laneId) &&
+            prior?.members.some((member) => member.laneId === laneId && member.participantId === participantId),
+        )
+      ) {
+        return refuse(
+          `Rank ${decision.rank} requires both original members of retired team ${decision.selectedTeamId} to be finished`,
+        );
+      }
+    }
+    return assessment;
   }
   recordDecision(input: RecordMixedTeamFinalDecisionPayload): MixedTeamFinalDecisionDto {
-    const assessment = this.assess(input);
+    const current = this.list(input.competitionId).filter((decision) => !decision.voided);
+    if (input.eventId && current.some((decision) => decision.eventId && decision.eventId !== input.eventId)) {
+      throw new Error('Mixed Team Final checkpoint history is linked to another event');
+    }
+    const assessment = this.assessCurrent(input, current);
     if (assessment.status !== 'READY' && assessment.status !== 'TIE') throw new Error(assessment.guidance);
     if (assessment.afterShot === null || assessment.expectedRank === null)
       throw new Error('No team elimination is due');
-    if (
-      this.list(input.competitionId).some((decision) => !decision.voided && decision.rank === assessment.expectedRank)
-    ) {
+    if (current.some((decision) => decision.rank === assessment.expectedRank)) {
       throw new Error(`Rank ${assessment.expectedRank} already has a current Mixed Team decision`);
     }
     if (!assessment.candidateTeamIds.includes(input.selectedTeamId)) {
