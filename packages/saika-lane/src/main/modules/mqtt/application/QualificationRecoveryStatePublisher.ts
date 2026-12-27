@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { QualificationRecoveryStatePayloadSchema } from '@sasakiuri/saika-protocol/QualificationRecovery';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
@@ -14,8 +13,10 @@ import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
+import { RetainedPublicationQueue } from './RetainedPublicationQueue';
+
 export class QualificationRecoveryStatePublisher {
-  private readonly publications = new SerialQueue();
+  private readonly publications: RetainedPublicationQueue;
 
   constructor(
     private readonly mqttClient: IMqttClientService,
@@ -23,6 +24,7 @@ export class QualificationRecoveryStatePublisher {
     private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     private readonly control: IQualificationRecoveryControl,
   ) {
+    this.publications = new RetainedPublicationQueue(mqttClient);
     eventBus.on('QualificationRecoveryChanged', (event) => {
       void this.publish(event.state).catch((error: unknown) => this.logPublishError(error));
     });
@@ -35,11 +37,11 @@ export class QualificationRecoveryStatePublisher {
 
   /** Removes the retained state after any publication already queued. */
   clear(competitionId: string, laneId: string): Promise<void> {
-    return this.enqueue(() => this.mqttClient.publish(this.topic(competitionId, laneId), '', { qos: 1, retain: true }));
+    return this.publications.clear(this.topic(competitionId, laneId));
   }
 
   private publish(state: QualificationRecoveryRunRecord): Promise<void> {
-    return this.enqueue(async () => {
+    return this.publications.run(async (publish) => {
       if (!this.mqttClient.isConnected()) return;
       const laneId = this.laneIdentity.laneId();
       const payload = QualificationRecoveryStatePayloadSchema.parse({
@@ -74,15 +76,8 @@ export class QualificationRecoveryStatePublisher {
         })),
         publishedAt: new Date().toISOString(),
       });
-      await this.mqttClient.publish(this.topic(state.competitionId, laneId), JSON.stringify(payload), {
-        qos: 1,
-        retain: true,
-      });
+      await publish(this.topic(state.competitionId, laneId), JSON.stringify(payload));
     });
-  }
-
-  private enqueue(operation: () => Promise<void>): Promise<void> {
-    return this.publications.run(operation);
   }
 
   private topic(competitionId: string, laneId: string): string {

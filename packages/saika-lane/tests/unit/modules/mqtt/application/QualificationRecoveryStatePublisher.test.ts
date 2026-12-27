@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { QualificationRecoveryStatePublisher } from '@/main/modules/mqtt/application/QualificationRecoveryStatePublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type {
   IQualificationRecoveryControl,
   QualificationRecoveryRunRecord,
@@ -55,7 +54,7 @@ function run(): QualificationRecoveryRunRecord {
 }
 
 describe('QualificationRecoveryStatePublisher', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let eventBus: TypedEventBus;
   let control: IQualificationRecoveryControl;
   let publisher: QualificationRecoveryStatePublisher;
@@ -81,6 +80,17 @@ describe('QualificationRecoveryStatePublisher', () => {
       authorization: { phase: 'SERIES_RECOVERY' },
     });
     expect(options).toEqual({ qos: 1, retain: true });
+  });
+
+  it('does not forward a queued recovery run or clear to a replacement broker', async () => {
+    const report = publisher.publishCurrentState(COMPETITION_ID);
+    const clear = publisher.clear(COMPETITION_ID, LANE_ID);
+    mqttClient.connectionScope = Symbol();
+    await expect(report).rejects.toThrow('MQTT connection changed');
+    await expect(clear).rejects.toThrow('MQTT connection changed');
+    expect(mqttClient.publish).not.toHaveBeenCalled();
+    await publisher.publishCurrentState(COMPETITION_ID);
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
   });
 
   it('publishes state transitions without depending on timed-target subscribers', async () => {

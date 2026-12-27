@@ -74,6 +74,24 @@ describe('TimedTargetStatePublisher', () => {
     });
   });
 
+  it('keeps queued target signals and clears on the client that requested them', async () => {
+    const mqtt = createMockMqttClient();
+    const publisher = new TimedTargetStatePublisher(
+      mqtt,
+      { on: vi.fn() } as unknown as IEventBus,
+      { laneId: () => laneId },
+      { enforcementMode: 'REQUIRED', getState: () => state() } as ITimedTargetControl,
+    );
+    const signal = publisher.publishCurrentState(competitionId);
+    const clear = publisher.clear(competitionId, laneId);
+    mqtt.connectionScope = Symbol();
+    await expect(signal).rejects.toThrow('MQTT connection changed');
+    await expect(clear).rejects.toThrow('MQTT connection changed');
+    expect(mqtt.publish).not.toHaveBeenCalled();
+    await publisher.publishCurrentState(competitionId);
+    expect(mqtt.publish).toHaveBeenCalledOnce();
+  });
+
   it('does not publish while disconnected so reconnect can replay persisted state', async () => {
     const mqtt = createMockMqttClient();
     mqtt.isConnected.mockReturnValue(false);
