@@ -897,6 +897,36 @@ it('keeps newly advertised subjects selectable after a failed catalog refresh', 
   expect(app.view().local.screens[0]?.config.selections).toEqual(selections);
 });
 
+it('polls each selected subject once in screen order and rereads the selections after catalog I/O', async () => {
+  const received: string[] = [];
+  const server = await source(
+    async (subjectId) => {
+      received.push(subjectId);
+      return { ...snapshot(), subjectId };
+    },
+    'director',
+    ['session-one', 'session-two'],
+  );
+  const app = await start();
+  const scheduled = await pausePolling(app);
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  const config = screenConfig();
+  const first = config.selections[0]!;
+  const second = { ...first, subjectId: 'session-two' };
+  await app.command({
+    type: 'apply',
+    nodeId: app.identity.sourceId,
+    config: { ...config, selections: [second, first, second] },
+  });
+  await pollOnce(app);
+  expect(received).toEqual(['session-two', 'session-one']);
+
+  received.length = 0;
+  scheduled.sources.lastCatalog.clear();
+  await scheduled.sources.poll(app.state.document.sources[0]!, new Set(['session-one']));
+  expect(received).toEqual(['session-two', 'session-one']);
+});
+
 it('refreshes a source catalog after an active snapshot request spans its refresh deadline', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const now = Date.now();

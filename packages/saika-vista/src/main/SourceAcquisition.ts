@@ -76,8 +76,26 @@ export class SourceAcquisition {
     await this.fetchSubject(source, subjectId);
   }
 
+  /** Index the screens once per round, preserving the first selection order for each source. */
+  selectedSubjects(only?: string): Map<string, Set<string>> {
+    const bySource = new Map<string, Set<string>>();
+    if (!this.state.document.sources.length) return bySource;
+    for (const screen of this.screens()) {
+      for (const { sourceId, subjectId } of screen.selections) {
+        if (only !== undefined && sourceId !== only) continue;
+        let subjects = bySource.get(sourceId);
+        if (!subjects) {
+          subjects = new Set();
+          bySource.set(sourceId, subjects);
+        }
+        subjects.add(subjectId);
+      }
+    }
+    return bySource;
+  }
+
   /** One poll of a source: refresh its catalog every five seconds, then fetch each selected subject in turn. */
-  async poll(source: Source): Promise<void> {
+  async poll(source: Source, subjects: ReadonlySet<string> | undefined): Promise<void> {
     const isCurrent = () => this.isCurrent(source);
     if (!isCurrent()) return;
     try {
@@ -92,17 +110,11 @@ export class SourceAcquisition {
           throw new Error('The source identity changed');
         if (!isCurrent()) return;
         this.lastCatalog.set(source.id, Date.now());
+        // Local and remote selections may have changed while awaiting the catalog.
+        subjects = this.selectedSubjects(source.id).get(source.id);
       }
-      if (!isCurrent()) return;
       this.views.set(source.id, sourceView(source, catalog, 'connected'));
-      const subjects = new Set(
-        this.screens().flatMap((screen) =>
-          screen.selections
-            .filter((selection) => selection.sourceId === source.id)
-            .map((selection) => selection.subjectId),
-        ),
-      );
-      for (const subjectId of subjects) {
+      for (const subjectId of subjects ?? []) {
         try {
           await this.fetchSubject(source, subjectId);
         } catch (error) {

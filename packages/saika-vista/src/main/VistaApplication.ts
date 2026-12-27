@@ -292,10 +292,11 @@ export class VistaApplication {
   private async tick(): Promise<void> {
     if (this.stopped) return;
     try {
+      const selected = this.sources.selectedSubjects();
       this.polls.startRound([
         ...this.state.document.sources.map((source) => ({
           key: `source:${source.id}` as const,
-          run: () => this.sources.poll(source),
+          run: () => this.sources.poll(source, selected.get(source.id)),
         })),
         ...this.state.document.peers.map((peer) => ({
           key: `peer:${peer.id}` as const,
