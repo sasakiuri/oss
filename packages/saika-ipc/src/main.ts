@@ -20,17 +20,11 @@ export interface ToIpcErrorOptions {
   readonly metadata?: Record<string, unknown>;
 }
 
-/**
- * Detect production environment.
- *
- * Uses Electron's `app.isPackaged` with a try-catch fallback
- * for test environments where `app` may not be available.
- */
-function isProduction(): boolean {
+/** Only a confirmed unpackaged app can expose main-process paths to the renderer. */
+function canExposeStack(): boolean {
   try {
-    return app.isPackaged;
+    return app.isPackaged === false;
   } catch {
-    // app is not available (e.g. test environment) -- treat as dev
     return false;
   }
 }
@@ -39,15 +33,13 @@ function isProduction(): boolean {
 export function toIpcError(error: unknown, { isDomainError, metadata }: ToIpcErrorOptions): IpcErrorDto {
   const err = error instanceof Error ? error : new Error(String(error));
   const isDomain = isDomainError(err);
-  const isProd = isProduction();
 
   const ipcError: IpcErrorDto = {
     code: isDomain ? err.code : 'UNKNOWN_ERROR',
     message: err.message,
   };
 
-  // Include stack traces only in development
-  if (!isProd && err.stack) {
+  if (canExposeStack() && err.stack) {
     ipcError.stack = err.stack;
   }
 

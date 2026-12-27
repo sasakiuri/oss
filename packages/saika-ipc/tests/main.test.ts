@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { failedResponse, toIpcError } from '../src/main';
 
 // Development by default (stack traces included); 'unavailable' makes `app.isPackaged` throw.
-const electronApp = vi.hoisted(() => ({ packaged: false as boolean | 'unavailable' }));
+const electronApp = vi.hoisted(() => ({ packaged: false as boolean | 'unavailable' | undefined }));
 
 vi.mock('electron', () => ({
   app: {
@@ -156,10 +156,11 @@ describe('toIpcError', () => {
       });
     });
 
-    it('includes the stack trace when the Electron app is not available', () => {
-      electronApp.packaged = 'unavailable';
-
-      expect(toIpcError(new Error('test'), { isDomainError }).stack).toEqual(expect.any(String));
+    it.each(['unavailable', undefined] as const)('omits the stack when the Electron packaging state is %s', (state) => {
+      electronApp.packaged = state;
+      const error = new Error('test');
+      error.stack = 'internal stack and local path';
+      expect(toIpcError(error, { isDomainError })).toEqual({ code: 'UNKNOWN_ERROR', message: 'test' });
     });
   });
 
