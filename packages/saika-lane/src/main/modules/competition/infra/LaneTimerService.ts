@@ -28,6 +28,7 @@ export class LaneTimerService implements ICompetitionTimer {
   private remainingSeconds: number = 0;
   private totalSeconds: number = 0;
   private startGeneration: number = 0;
+  private expiringGeneration: number | null = null;
   private stoppedSample: (CompetitionClockSample & { competitionId: string }) | null = null;
 
   constructor(
@@ -80,12 +81,11 @@ export class LaneTimerService implements ICompetitionTimer {
     this.remainingSeconds = this.remainingAt(Date.now());
     this.totalSeconds = totalSeconds;
 
-    // Emit the initial tick immediately to eliminate UI delay
-    this.emitInitialTick();
-
     this.intervalId = setInterval(() => {
       void this.processTick();
     }, 1000);
+    // Synchronous listeners can sample, stop or replace this clock on the first tick.
+    this.emitTick();
   }
 
   /**
@@ -364,7 +364,7 @@ export class LaneTimerService implements ICompetitionTimer {
   ): Promise<void> {
     const state = await this.competitionRepository.findById(competitionId);
     if (!path.proceed()) return;
-    if (!state || !state.canUpdateTimer()) {
+    if (!state || !state.canUpdateTimer() || (state.phase === 'SERIES_COMPLETE' && state.timer.isExpired)) {
       if (path.stopClock) this.stop();
       return;
     }
@@ -378,6 +378,7 @@ export class LaneTimerService implements ICompetitionTimer {
     if (!path.proceed()) return;
     if (path.sampleGeneration !== undefined) this.sampleExpiry(competitionId, path.sampleGeneration);
 
+    const generation = this.startGeneration;
     this.eventBus.emit({
       type: 'TimerExpired',
       timestamp: Date.now(),
@@ -385,7 +386,7 @@ export class LaneTimerService implements ICompetitionTimer {
       stageIndex: expired.currentStageIndex,
     });
     emitPhaseChanged(this.eventBus, expired, state.phase);
-    if (path.stopClock) this.stop();
+    if (path.stopClock && generation === this.startGeneration) this.stop();
   }
 
   private sampleExpiry(competitionId: string, generation: number): void {
@@ -393,13 +394,8 @@ export class LaneTimerService implements ICompetitionTimer {
     this.stoppedSample = { competitionId, running: false, remainingMs: 0, sampledAt: Date.now(), generation };
   }
 
-  /**
-   * Emits the initial tick immediately when the timer starts
-   *
-   * Unlike processTick(), this does not calculate elapsed seconds or persist state;
-   * it simply notifies the Renderer with the current in-memory timer state.
-   */
-  private emitInitialTick(): void {
+  /** Notifies the renderer with the current in-memory timer state. */
+  private emitTick(): void {
     if (!this.competitionId) return;
     this.eventBus.emit({
       type: 'TimerTick',
@@ -426,6 +422,7 @@ export class LaneTimerService implements ICompetitionTimer {
     }
     const competitionId = this.competitionId;
     const generation = this.startGeneration;
+    if (this.expiringGeneration === generation) return;
 
     const remainingSeconds = this.remainingAt(Date.now());
     // Retain subsecond time across callbacks and do not increase the displayed
@@ -433,38 +430,36 @@ export class LaneTimerService implements ICompetitionTimer {
     if (remainingSeconds >= this.remainingSeconds && this.remainingSeconds > 0) return;
     this.remainingSeconds = Math.min(this.remainingSeconds, remainingSeconds);
 
-    // Emit TimerTick event (from in-memory state)
-    this.eventBus.emit({
-      type: 'TimerTick',
-      timestamp: Date.now(),
-      aggregateId: competitionId,
-      remainingSeconds: this.remainingSeconds,
-      totalSeconds: this.totalSeconds,
-      formattedRemaining: this.formatRemaining(this.remainingSeconds),
-    });
+    if (this.remainingSeconds > 0) {
+      this.emitTick();
+      return;
+    }
 
-    // Persist only on timer expiry
-    if (this.remainingSeconds <= 0) {
-      try {
-        if (generation !== this.startGeneration) return;
-        await this.persistExpiry(competitionId, {
-          proceed: () => {
-            if (generation !== this.startGeneration) return false;
-            if (!this.isRunPermitted()) {
-              this.stop();
-              return false;
-            }
-            return true;
-          },
-          stopClock: true,
-        });
-      } catch (error) {
-        getLogger().error(
-          'Timer expiry failed',
-          'domain',
-          error instanceof Error ? { error: error.stack } : { error: String(error) },
-        );
-      }
+    // Ticks can overlap while persistence is pending. Only this generation owns its expiry.
+    this.expiringGeneration = generation;
+    try {
+      this.emitTick();
+      if (generation !== this.startGeneration) return;
+      await this.persistExpiry(competitionId, {
+        proceed: () => {
+          if (generation !== this.startGeneration) return false;
+          if (!this.isRunPermitted()) {
+            this.stop();
+            return false;
+          }
+          return true;
+        },
+        stopClock: true,
+      });
+    } catch (error) {
+      getLogger().error(
+        'Timer expiry failed',
+        'domain',
+        error instanceof Error ? { error: error.stack } : { error: String(error) },
+      );
+    } finally {
+      // A failed save must allow another attempt on the next tick.
+      if (this.expiringGeneration === generation) this.expiringGeneration = null;
     }
   }
 

@@ -101,6 +101,29 @@ describe('LaneTimerService', () => {
       );
     });
 
+    it('lets a synchronous first-tick listener sample and stop the armed timer', () => {
+      vi.mocked(mockEventBus.emit).mockImplementationOnce(() => {
+        expect(timerService.sample('comp-1')).toMatchObject({ running: true, remainingMs: 60_000 });
+        timerService.stop();
+      });
+
+      timerService.start('comp-1', 60, 60);
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(timerService.sample('comp-1')).toMatchObject({ running: false, remainingMs: 60_000 });
+    });
+
+    it('keeps just one interval when the initial tick synchronously starts another clock', () => {
+      vi.mocked(mockEventBus.emit).mockImplementationOnce(() => timerService.start('next', 25, 25));
+
+      timerService.start('comp-1', 60, 60);
+
+      expect(timerService.sample('next')).toMatchObject({ running: true, remainingMs: 25_000 });
+      expect(vi.getTimerCount()).toBe(1);
+      timerService.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('no repository access on start', () => {
       timerService.start('comp-1', 600, 600);
 
@@ -858,6 +881,50 @@ describe('LaneTimerService', () => {
         expect(emittedTypes()).toEqual(['TimerTick', 'TimerExpired', 'PhaseChanged']);
         expect(vi.getTimerCount()).toBe(0);
         expect(timerService.sample('comp-1')).toMatchObject({ running: false, remainingMs: 0 });
+      });
+
+      it('persists the deadline once when a slow repository spans several ticks', async () => {
+        const pending = deferred<void>();
+        vi.mocked(mockCompetitionRepo.findById).mockImplementation(async () => {
+          await pending.promise;
+          return buildCompetitionState().startStage();
+        });
+        timerService.start('comp-1', 1, 600);
+        vi.mocked(mockEventBus.emit).mockClear();
+
+        await vi.advanceTimersByTimeAsync(3000);
+        pending.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(mockCompetitionRepo.findById).toHaveBeenCalledOnce();
+        expect(savedRemaining()).toEqual([0, 0]);
+        expect(emittedTypes()).toEqual(['TimerTick', 'TimerExpired', 'PhaseChanged']);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('retries a failed deadline on the next tick', async () => {
+        vi.mocked(mockCompetitionRepo.findById)
+          .mockRejectedValueOnce(new Error('Temporarily busy'))
+          .mockResolvedValue(buildCompetitionState().startStage());
+        timerService.start('comp-1', 1, 600);
+        vi.mocked(mockEventBus.emit).mockClear();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(savedRemaining()).toEqual([0, 0]);
+        expect(emittedTypes()).toEqual(['TimerTick', 'TimerTick', 'TimerExpired', 'PhaseChanged']);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('keeps a new timer started by an expiry listener', async () => {
+        vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(buildCompetitionState().startStage());
+        vi.mocked(mockEventBus.emit).mockImplementation((event) => {
+          if (event.type === 'TimerExpired') timerService.start('next', 120, 120);
+        });
+        timerService.start('comp-1', 1, 600);
+
+        await tickToDeadline();
+
+        expect(timerService.sample('next')).toMatchObject({ running: true, remainingMs: 120_000 });
+        expect(vi.getTimerCount()).toBe(1);
       });
 
       it('stops the clock for a competition whose timer cannot change', async () => {

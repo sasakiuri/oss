@@ -141,10 +141,15 @@ describe('stage timer across series commands', () => {
 
   it('applies an external expiry while waiting and cannot restart the expired stage', async () => {
     const rig = await setup();
+    const expired = vi.fn();
+    rig.events.on('TimerExpired', expired);
     await vi.advanceTimersByTimeAsync(600_000);
     for (let index = 0; index < 10; index++) await rig.shot();
     await rig.advance({ competitionId: rig.state.id });
     await rig.timer.expire(rig.state.id);
+    // The same Director expiry may be delivered again while the stage is still selected.
+    await rig.timer.expire(rig.state.id);
+    expect(expired).toHaveBeenCalledOnce();
     expect(await rig.repository.findById(rig.state.id)).toMatchObject({
       phase: 'SERIES_COMPLETE',
       timer: { remainingSeconds: 0 },
