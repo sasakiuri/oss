@@ -248,6 +248,90 @@ describe('LaneTier1CommandHandler', () => {
     expect(mqttClient.unsubscribe).toHaveBeenCalledOnce();
   });
 
+  describe('overlapping membership requests', () => {
+    async function startJoin() {
+      let complete!: () => void;
+      vi.mocked(rpcHandler.subscribe).mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            complete = resolve;
+          }),
+      );
+      await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+      expect(rpcHandler.subscribe).toHaveBeenCalledWith(COMPETITION_ID);
+      expect(handler.competitionId).toBeNull();
+      return complete;
+    }
+
+    it('admits only the first competition while its subscriptions are pending', async () => {
+      const complete = await startJoin();
+      mqttClient.emitMessage(
+        `saika/lane/${LANE_ID}/command/join-competition`,
+        Buffer.from(
+          JSON.stringify(
+            buildCommand({
+              competitionId: 'f6666666-6666-4666-a666-666666666666',
+              commandId: 'd4444444-4444-4444-a444-444444444444',
+            }),
+          ),
+        ),
+      );
+      await flushPromises();
+      complete();
+      await flushPromises();
+      expect(competitionStateSubscriber.subscribe).toHaveBeenCalledOnce();
+      expect(membership.snapshot).toEqual({ competitionId: COMPETITION_ID, revision: 1 });
+      expect(JSON.parse(mqttClient.publish.mock.calls.at(-1)![1])).toMatchObject({
+        status: 'error',
+        error: { code: 'MQTT_ALREADY_IN_COMPETITION' },
+      });
+    });
+
+    it('applies a leave received during a join after the membership has been recorded', async () => {
+      const complete = await startJoin();
+      mqttClient.emitMessage(
+        `saika/lane/${LANE_ID}/command/leave-competition`,
+        Buffer.from(
+          JSON.stringify(
+            buildCommand({
+              competitionId: COMPETITION_ID,
+              commandId: 'd4444444-4444-4444-a444-444444444444',
+            }),
+          ),
+        ),
+      );
+      await flushPromises();
+      complete();
+      await flushPromises();
+      expect(membership.snapshot).toEqual({ competitionId: null, revision: 2 });
+      expect(rpcHandler.unsubscribe).toHaveBeenCalledOnce();
+      expect(retainPublisher.clearCompetitionTopics).toHaveBeenCalledWith(COMPETITION_ID, LANE_ID);
+    });
+
+    it('closes all subscriptions on disconnect during a join and ignores later queued joins', async () => {
+      const complete = await startJoin();
+      const closing = handler.unsubscribe();
+      mqttClient.emitMessage(
+        `saika/lane/${LANE_ID}/command/join-competition`,
+        Buffer.from(
+          JSON.stringify(
+            buildCommand({
+              competitionId: COMPETITION_ID,
+              commandId: 'd4444444-4444-4444-a444-444444444444',
+            }),
+          ),
+        ),
+      );
+      complete();
+      await closing;
+      await flushPromises();
+      expect(handler.competitionId).toBe(COMPETITION_ID);
+      expect(broadcastHandler.unsubscribeFromCompetition).toHaveBeenCalledOnce();
+      expect(rpcHandler.unsubscribe).toHaveBeenCalledOnce();
+      expect(mqttClient.publish).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('join-competition', () => {
     it('subscribes to competition topics and child handlers', async () => {
       const cmd = buildCommand({ competitionId: COMPETITION_ID });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Handles competition membership and starts competition subscriptions after joining. */
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { ClockProbeAcknowledgementData } from '@sasakiuri/saika-protocol/Acknowledgement';
 import { commandSchemasForScope, type MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
@@ -83,6 +84,7 @@ export interface LaneTier1CommandHandlerDeps {
 
 export class LaneTier1CommandHandler {
   private readonly subscription: TopicSubscription;
+  private readonly membershipChanges = new SerialQueue();
 
   constructor(private readonly deps: LaneTier1CommandHandlerDeps) {
     this.subscription = new TopicSubscription(deps.mqttClient, {
@@ -94,7 +96,11 @@ export class LaneTier1CommandHandler {
   /**
    * Subscribes to Tier1 commands
    */
-  async subscribe(): Promise<void> {
+  subscribe(): Promise<void> {
+    return this.membershipChanges.run(() => this.subscribeNow());
+  }
+
+  private async subscribeNow(): Promise<void> {
     await this.unsubscribeTier1Topic();
 
     await this.subscription.open(
@@ -104,7 +110,23 @@ export class LaneTier1CommandHandler {
         if (parsed?.kind !== 'laneCommand') return;
         if (parsed.laneId !== this.deps.laneIdentity.laneId()) return;
 
-        void this.handleCommand(parsed, payload);
+        if (parsed.action === 'join-competition' || parsed.action === 'leave-competition') {
+          // Order membership changes by receipt, including commands received while restoring a saved membership.
+          const { isCurrent } = this.subscription.competitionGuard();
+          const scope = this.deps.mqttClient.connectionScope;
+          void this.membershipChanges.run(async () => {
+            if (
+              !isCurrent() ||
+              scope !== this.deps.mqttClient.connectionScope ||
+              parsed.laneId !== this.deps.laneIdentity.laneId()
+            )
+              return;
+            await this.handleCommand(parsed, payload);
+          });
+        } else {
+          // A pending membership transition must never delay a STOP or a clock probe.
+          void this.handleCommand(parsed, payload);
+        }
       },
     );
 
@@ -126,11 +148,13 @@ export class LaneTier1CommandHandler {
   /**
    * Unsubscribes
    */
-  async unsubscribe(): Promise<void> {
-    if (this.competitionId) {
-      await this.deactivateCompetitionSubscriptions();
-    }
-    await this.unsubscribeTier1Topic();
+  unsubscribe(): Promise<void> {
+    return this.membershipChanges.run(async () => {
+      if (this.competitionId) {
+        await this.deactivateCompetitionSubscriptions();
+      }
+      await this.unsubscribeTier1Topic();
+    });
   }
 
   private async unsubscribeTier1Topic(): Promise<void> {
