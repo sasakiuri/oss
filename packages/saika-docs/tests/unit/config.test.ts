@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -24,16 +25,22 @@ describe('configuration and shared policies', () => {
   it('creates Vista manuals without overwriting them or allowing nested paths', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'saika-manual-'));
     try {
-      const create = (slug: string) =>
-        spawnSync(process.execPath, [resolve('scripts/create-document.ts'), slug, 'Display settings'], {
+      // Use the content:new runner even when Stryker places this project under node_modules.
+      const cli = fileURLToPath(import.meta.resolve('tsx/cli'));
+      const create = (slug: string, title = 'Display settings') =>
+        spawnSync(process.execPath, [cli, resolve('scripts/create-document.ts'), slug, title], {
           cwd,
           encoding: 'utf8',
         });
       const first = create('vista/settings');
       expect(first.status).toBe(0);
-      expect(readFileSync(join(cwd, 'vista', 'settings.md'), 'utf8')).toContain('# Display settings');
-      expect(create('vista/settings').status).not.toBe(0);
+      const filename = join(cwd, 'vista', 'settings.md');
+      const original = readFileSync(filename, 'utf8');
+      expect(original).toContain('# Display settings');
+      expect(create('vista/settings', 'Replacement').status).not.toBe(0);
+      expect(readFileSync(filename, 'utf8')).toEqual(original);
       expect(create('vista/../settings').status).not.toBe(0);
+      expect(existsSync(join(cwd, 'settings.md'))).toBe(false);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
@@ -129,10 +136,10 @@ describe('configuration and shared policies', () => {
       expect(serverEnvSchema.safeParse({ ...auth, PREVIEW_AUTH_PASSWORD: value }).success).toBe(false);
   });
 
-  it('adds production CSP and HTTPS-only HSTS, with opt-in integration origins', () => {
+  it('defaults to production CSP and adds HTTPS-only HSTS, with opt-in integration origins', () => {
     const server = serverEnvSchema.parse({});
     const headers = Object.fromEntries(
-      securityHeaders(publicEnvSchema.parse({ NEXT_PUBLIC_SITE_URL: 'https://example.test' }), server, false).map(
+      securityHeaders(publicEnvSchema.parse({ NEXT_PUBLIC_SITE_URL: 'https://example.test' }), server).map(
         ({ key, value }) => [key, value],
       ),
     );
