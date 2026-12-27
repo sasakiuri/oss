@@ -622,6 +622,23 @@ describe('USBConnectionManager', () => {
       ]);
     });
 
+    function nextConnection(): Promise<void> {
+      return new Promise((resolve, reject) => {
+        const offConnected = manager.on('connected', () => {
+          unsubscribe();
+          resolve();
+        });
+        const offFailed = manager.on('reconnectFailed', ({ lastError }) => {
+          unsubscribe();
+          reject(lastError);
+        });
+        function unsubscribe() {
+          offConnected();
+          offFailed();
+        }
+      });
+    }
+
     it('should stop RedDot protocol work and reconnect when error is not followed by close', async () => {
       const disconnected = vi.fn();
       manager.on('disconnected', disconnected);
@@ -632,8 +649,9 @@ describe('USBConnectionManager', () => {
       });
       const firstPort = mockPortInstance;
 
+      const reconnected = nextConnection();
       firstPort._events.error(new Error('serial failure'));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await reconnected;
 
       expect(disconnected).toHaveBeenCalledTimes(1);
       expect(firstPort.close).toHaveBeenCalledTimes(1);
@@ -668,8 +686,9 @@ describe('USBConnectionManager', () => {
         callback?.(new Error('ACK failed')),
       );
 
+      const reconnected = nextConnection();
       firstPort._events.data(validRedDotFrame());
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await reconnected;
 
       expect(data).not.toHaveBeenCalled();
       expect(disconnected).toHaveBeenCalledTimes(1);
