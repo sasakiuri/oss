@@ -266,23 +266,44 @@ describe('Vista HTTP transport', () => {
     );
   });
 
-  it('checks identity size, challenge and the shared deadline before sending a body', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+  it('checks identity size and challenge before sending a body', async () => {
     const methods: (string | undefined)[] = [];
     const endpoint = await startPeer((req, res) => {
       methods.push(req.method);
       if (methods.length === 1) res.end('あ'.repeat(3000));
-      else if (methods.length === 2) res.end(JSON.stringify({ ...identity, serverSession: 'short' }));
-      else {
-        vi.setSystemTime(Date.now() + TIMEOUT_MS);
-        res.end(JSON.stringify({ ...identity, serverSession: randomUUID() }));
-      }
+      else res.end(JSON.stringify({ ...identity, serverSession: 'short' }));
     });
     const request = () => requestVista(endpoint, secret, 'POST', '/vista/v1/display');
     await expect(request()).rejects.toThrow('Vista message exceeds size limit');
     await expect(request()).rejects.toThrow('Invalid Vista listener challenge');
-    await expect(request()).rejects.toThrow('Vista request timed out');
-    expect(methods).toEqual(['GET', 'GET', 'GET']);
+    expect(methods).toEqual(['GET', 'GET']);
+  });
+
+  it.each([
+    { correction: -60_000, elapsed: TIMEOUT_MS, send: false },
+    { correction: 60_000, elapsed: 100, send: true },
+  ])('keeps the shared deadline across a $correction ms clock correction', async ({ correction, elapsed, send }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const methods: (string | undefined)[] = [];
+    try {
+      const endpoint = await startPeer((req, res) => {
+        methods.push(req.method);
+        if (req.method === 'POST') {
+          req.resume();
+          res.writeHead(503).end();
+          return;
+        }
+        vi.setSystemTime(Date.now() + correction);
+        timer.mockReturnValue(elapsed);
+        res.end(JSON.stringify({ ...identity, serverSession: randomUUID() }));
+      });
+      const request = requestVista(endpoint, secret, 'POST', '/vista/v1/display');
+      await expect(request).rejects.toThrow(send ? 'Vista transport failed (503)' : 'Vista request timed out');
+      expect(methods).toEqual(send ? ['GET', 'POST'] : ['GET']);
+    } finally {
+      timer.mockRestore();
+    }
   });
 
   it.each(['short', ' '.repeat(32), 'x'.padEnd(32), 'a'.repeat(257), 'a'.repeat(32) + '\u0000'])(

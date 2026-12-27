@@ -41,7 +41,8 @@ export async function requestVista<T = unknown>(
 ): Promise<T> {
   const url = new URL(endpoint);
   if (!isVistaEndpoint(url)) throw new Error('Use a Vista endpoint in the form http://host:port');
-  const deadlineAt = Date.now() + TIMEOUT_MS;
+  // Share one elapsed-time budget across the identity probe, its retry and the secure request.
+  const deadlineAt = performance.now() + TIMEOUT_MS;
   const key = keyFor(secret);
   // An unauthenticated challenge can only deny service: it is bound into the
   // authenticated request and response before any application operation runs.
@@ -87,7 +88,7 @@ async function exchange(
   deadlineAt: number,
   fresh = false,
 ): Promise<string> {
-  const remaining = deadlineAt - Date.now();
+  const remaining = deadlineAt - performance.now();
   if (remaining <= 0) throw new Error('Vista request timed out');
   return await new Promise<string>((resolve, reject) => {
     let responded = false;
