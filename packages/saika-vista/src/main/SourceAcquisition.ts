@@ -159,12 +159,17 @@ export class SourceAcquisition {
     pending: readonly PendingSubject[],
   ): Promise<void> {
     const isCurrent = () => this.isCurrent(source);
+    this.state.finishSourceBatch();
     for (const failure of await Promise.all(pending)) {
       if (!failure) continue;
       if (!isCurrent()) return;
       const { subjectId, error } = failure;
       const old = findEntry(this.state.getEntries(), { sourceId: source.id, subjectId });
-      if (old) await this.state.updateEntry({ ...old, state: 'stale', error: messageOf(error) }, isCurrent);
+      if (old) {
+        const write = this.state.updateEntry({ ...old, state: 'stale', error: messageOf(error) }, isCurrent);
+        this.state.finishSourceBatch();
+        await write;
+      }
       if (!isCurrent()) return;
       this.views.set(source.id, sourceView(source, catalog, 'offline', messageOf(error)));
     }

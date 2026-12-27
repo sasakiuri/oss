@@ -927,6 +927,52 @@ it('polls each selected subject once in screen order and rereads the selections 
   expect(received).toEqual(['session-two', 'session-one']);
 });
 
+it('finishes the only source batch without another arrival, including repeated errors and recovery', async () => {
+  const subjects = ['session-one', 'session-two'];
+  let unavailable = false;
+  let revision = 1;
+  const server = await source(
+    async (subjectId) => {
+      if (unavailable) throw new Error('Not available');
+      return { ...snapshot(revision), subjectId };
+    },
+    'director',
+    subjects,
+  );
+  const app = await start();
+  const scheduled = await pausePolling(app);
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  const poll = () => scheduled.sources.poll(app.state.document.sources[0]!, new Set(subjects));
+  const writes = vi.spyOn(AtomicStore.prototype, 'write');
+  // Network and disk I/O complete normally, but the arrival timer never fires.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await poll();
+  expect(writes).toHaveBeenCalledOnce();
+  const live = app.state.getEntries();
+  expect(live.map(({ state }) => state)).toEqual(['live', 'live']);
+
+  unavailable = true;
+  await poll();
+  const stale = app.state.getEntries();
+  expect(stale.map(({ state }) => state)).toEqual(['stale', 'stale']);
+  expect(stale.map(({ receivedAt }) => receivedAt)).toEqual(live.map(({ receivedAt }) => receivedAt));
+  expect(app.state.document.snapshots).toEqual(stale);
+  writes.mockClear();
+  await poll();
+  expect(writes).not.toHaveBeenCalled();
+  expect(app.view().sources[0]?.state).toBe('offline');
+
+  unavailable = false;
+  revision++;
+  await poll();
+  expect(writes).toHaveBeenCalledOnce();
+  expect(app.view().sources[0]?.state).toBe('connected');
+  expect(app.state.document.snapshots).toMatchObject([
+    { state: 'live', snapshot: { revision: 2 } },
+    { state: 'live', snapshot: { revision: 2 } },
+  ]);
+});
+
 it('continues reading during a pending save and isolates a rejected revision from the next subject', async () => {
   const subjects = ['session-one', 'session-two'];
   let revision = 1;

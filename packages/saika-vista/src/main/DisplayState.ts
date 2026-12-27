@@ -235,6 +235,11 @@ export class DisplayState {
     return this.writes.enqueue(entry, isCurrent);
   }
 
+  /** Once the only polling source is waiting for its writes, no other poll can fill this batch. */
+  finishSourceBatch(): void {
+    if (this.document.sources.length === 1) void this.writes.flush();
+  }
+
   /** Coalesce simultaneous lane arrivals into one durable write without coupling validation failures. */
   private async persistEntries(batch: readonly SnapshotWrite[]): Promise<void> {
     const accepted: SnapshotWrite[] = [];
