@@ -6,7 +6,7 @@ import { reportModule } from '@/main/modules/report/report.module';
 import { sessionModule } from '@/main/modules/session/session.module';
 import { settingsModule } from '@/main/modules/settings/settings.module';
 import { targetModule } from '@/main/modules/target/target.module';
-import { timedTargetModule } from '@/main/modules/timed-target';
+import { timedTargetModule } from '@/main/modules/timed-target/timedTarget.module';
 import { vistaModule } from '@/main/modules/vista/vista.module';
 import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 

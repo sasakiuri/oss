@@ -3,6 +3,13 @@ module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
   forbidden: [
     {
+      name: 'module-registration-in-composition',
+      comment: 'Only the composition catalog imports module registrations, keeping IPC wiring out of feature exports.',
+      severity: 'error',
+      from: { path: '^src/', pathNot: '^src/main/composition/modules\\.ts$' },
+      to: { path: '^src/main/modules/[^/]+/[^/]+\\.module\\.ts$' },
+    },
+    {
       name: 'no-settings-policy-to-runtime',
       comment: 'Settings normalization and its consumer port depend only on shared IPC contracts.',
       severity: 'error',

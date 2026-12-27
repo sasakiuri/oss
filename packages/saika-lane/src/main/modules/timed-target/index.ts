@@ -32,4 +32,3 @@ export type {
   TimedTargetSequencePhase,
   TimedTargetSignal,
 } from './domain/TimedTargetSchedule';
-export { timedTargetModule } from './timedTarget.module';
