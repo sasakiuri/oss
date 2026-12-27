@@ -446,6 +446,76 @@ describe('PerLaneCommandHandler', () => {
       });
     }
 
+    function cancelCommand() {
+      return buildCommand({ runId: RECOVERY_RUN_ID, reason: 'Jury cancelled the recovery' });
+    }
+
+    function applyCommand() {
+      return buildCommand({
+        runId: RECOVERY_RUN_ID,
+        appliedBy: 'Range Officer B',
+        statement: 'Recovery evidence checked.',
+        appliedAt: '2026-09-03T01:03:00.000Z',
+      });
+    }
+
+    function settleCommand() {
+      return buildCommand({
+        decisionId: RECOVERY_DECISION_ID,
+        interruptionId: INTERRUPTION_ID,
+        stageIndex: 1,
+        seriesIndex: 0,
+        expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
+        expectedSeriesShotLimit: 5,
+        expectedRecordedShots: 5,
+        treatment: 'KEEP_RECORDED_SERIES',
+        decisionOfficialName: 'Jury Member A',
+        decisionRuleReference: '8.8.1(c-d)',
+        decidedAt: '2026-09-03T01:02:00.000Z',
+        appliedBy: 'Jury Member B',
+        statement: 'The full recorded series was checked and retained.',
+        appliedAt: '2026-09-03T01:03:00.000Z',
+      });
+    }
+
+    function expectRejectedRecovery(message: string) {
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
+      expect(ack).toMatchObject({ status: 'error', error: { message } });
+      expect(qualificationRecoveryStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      expect(scorePublisher.publishCurrentScore).not.toHaveBeenCalled();
+    }
+
+    it.each([null, { runId: RECOVERY_RUN_ID, competitionId: 'another-competition' }])(
+      'requires a run from this competition to cancel recovery (found %j)',
+      async (run) => {
+        vi.mocked(qualificationRecoveryControl.get, { partial: true }).mockReturnValueOnce(run);
+        await sendMessage('cancel-qualification-recovery', cancelCommand());
+        expect(qualificationRecoveryControl.cancel).not.toHaveBeenCalled();
+        expectRejectedRecovery(`Qualification recovery run ${RECOVERY_RUN_ID} does not belong to this competition`);
+      },
+    );
+
+    it('rejects adjudication when this run already belongs to another competition', async () => {
+      vi.mocked(qualificationRecoveryAdjudicationControl.get, { partial: true }).mockReturnValueOnce({
+        competitionId: 'another-competition',
+      });
+      await sendMessage('apply-qualification-recovery', applyCommand());
+      expect(qualificationRecoveryAdjudicationControl.apply).not.toHaveBeenCalled();
+      expectRejectedRecovery(`Qualification recovery run ${RECOVERY_RUN_ID} does not belong to this competition`);
+    });
+
+    it('rejects settlement when this decision already belongs to another competition', async () => {
+      vi.mocked(qualificationRecoverySettlementControl.get, { partial: true }).mockReturnValueOnce({
+        competitionId: 'another-competition',
+      });
+      await sendMessage('settle-qualification-recovery', settleCommand());
+      expect(qualificationRecoverySettlementControl.apply).not.toHaveBeenCalled();
+      expectRejectedRecovery(
+        `Qualification recovery decision ${RECOVERY_DECISION_ID} does not belong to this competition`,
+      );
+    });
+
     it('does not reinstate a recovery grant if STOP has already cleared during validation', async () => {
       vi.mocked(qualificationRecoveryControl.start).mockImplementationOnce(async (_request, assertStillAllowed) => {
         lastStop = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as ReturnType<
@@ -522,10 +592,7 @@ describe('PerLaneCommandHandler', () => {
     });
 
     it('cancels by run ID without sharing the generic timer command', async () => {
-      await sendMessage(
-        'cancel-qualification-recovery',
-        buildCommand({ runId: RECOVERY_RUN_ID, reason: 'Jury cancelled the recovery' }),
-      );
+      await sendMessage('cancel-qualification-recovery', cancelCommand());
 
       expect(qualificationRecoveryControl.cancel).toHaveBeenCalledWith({
         runId: RECOVERY_RUN_ID,
@@ -535,15 +602,7 @@ describe('PerLaneCommandHandler', () => {
     });
 
     it('applies completed recovery evidence through a distinct adjudication command', async () => {
-      await sendMessage(
-        'apply-qualification-recovery',
-        buildCommand({
-          runId: RECOVERY_RUN_ID,
-          appliedBy: 'Range Officer B',
-          statement: 'Recovery evidence checked.',
-          appliedAt: '2026-09-03T01:03:00.000Z',
-        }),
-      );
+      await sendMessage('apply-qualification-recovery', applyCommand());
 
       expect(qualificationRecoveryAdjudicationControl.apply).toHaveBeenCalledWith({
         runId: RECOVERY_RUN_ID,
@@ -562,25 +621,7 @@ describe('PerLaneCommandHandler', () => {
     });
 
     it('settles a full recorded series without entering recovery firing or score adjudication', async () => {
-      await sendMessage(
-        'settle-qualification-recovery',
-        buildCommand({
-          decisionId: RECOVERY_DECISION_ID,
-          interruptionId: INTERRUPTION_ID,
-          stageIndex: 1,
-          seriesIndex: 0,
-          expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
-          expectedSeriesShotLimit: 5,
-          expectedRecordedShots: 5,
-          treatment: 'KEEP_RECORDED_SERIES',
-          decisionOfficialName: 'Jury Member A',
-          decisionRuleReference: '8.8.1(c-d)',
-          decidedAt: '2026-09-03T01:02:00.000Z',
-          appliedBy: 'Jury Member B',
-          statement: 'The full recorded series was checked and retained.',
-          appliedAt: '2026-09-03T01:03:00.000Z',
-        }),
-      );
+      await sendMessage('settle-qualification-recovery', settleCommand());
 
       expect(qualificationRecoverySettlementControl.apply).toHaveBeenCalledWith({
         decisionId: RECOVERY_DECISION_ID,

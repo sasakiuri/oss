@@ -35,6 +35,12 @@ import {
   type ReceivedLaneCommandArgs,
 } from './LaneCommandProcessor';
 import { publishFinalSnapshots } from './publishFinalSnapshots';
+import {
+  startRecoveryFiring,
+  cancelRecoveryFiring,
+  applyRecoveryEvidence,
+  settleRecoveryDecision,
+} from './qualificationRecoveryCommands';
 
 interface PerLaneCommandPolicy extends LaneCommandPolicy {
   readonly requiresReady: true;
@@ -337,24 +343,10 @@ export class PerLaneCommandHandler {
       }
 
       case 'start-qualification-recovery': {
-        const control = this.deps.qualificationRecoveryControl;
-        const record = await control.start(
-          {
-            runId: command.runId,
-            decisionId: command.decisionId,
-            interruptionId: command.interruptionId,
-            competitionId,
-            stageIndex: command.stageIndex,
-            seriesIndex: command.seriesIndex,
-            expectedMatchProgramId: command.expectedMatchProgramId,
-            expectedSeriesShotLimit: command.expectedSeriesShotLimit,
-            expectedRecordedShots: command.expectedRecordedShots,
-            authorization: command.authorization,
-            loadAt: new Date(command.loadAt),
-            officialName: command.officialName,
-            decisionRuleReference: command.decisionRuleReference,
-            decidedAt: new Date(command.decidedAt),
-          },
+        const record = await startRecoveryFiring(
+          this.deps.qualificationRecoveryControl,
+          competitionId,
+          command,
           assertFiringAllowed,
         );
         assertStillJoined();
@@ -368,33 +360,18 @@ export class PerLaneCommandHandler {
       }
 
       case 'cancel-qualification-recovery': {
-        const control = this.deps.qualificationRecoveryControl;
-        const current = control.get(command.runId);
-        if (!current || current.competitionId !== competitionId) {
-          throw new Error(`Qualification recovery run ${command.runId} does not belong to this competition`);
-        }
-        const record = control.cancel({ runId: current.runId, reason: command.reason });
+        const record = cancelRecoveryFiring(this.deps.qualificationRecoveryControl, competitionId, command);
         await this.deps.qualificationRecoveryStatePublisher.publishCurrentState(competitionId);
         return { runId: record.runId, sequenceId: record.sequenceId, status: record.status };
       }
 
       case 'apply-qualification-recovery': {
-        const control = this.deps.qualificationRecoveryAdjudicationControl;
-        const current = control.get(command.runId);
-        if (current && current.competitionId !== competitionId) {
-          throw new Error(`Qualification recovery run ${command.runId} does not belong to this competition`);
-        }
-        const record = await control.apply({
-          runId: command.runId,
+        const record = await applyRecoveryEvidence(
+          this.deps.qualificationRecoveryAdjudicationControl,
           competitionId,
-          appliedBy: command.appliedBy,
-          statement: command.statement,
-          appliedAt: new Date(command.appliedAt),
-        });
-        await Promise.all([
-          this.deps.competitionStatePublisher.publishCurrentState(competitionId),
-          this.deps.scorePublisher.publishCurrentScore(competitionId),
-        ]);
+          command,
+        );
+        await this.publishRecoveryResults(competitionId);
         return {
           adjudicationId: record.id,
           runId: record.runId,
@@ -405,32 +382,12 @@ export class PerLaneCommandHandler {
       }
 
       case 'settle-qualification-recovery': {
-        const control = this.deps.qualificationRecoverySettlementControl;
-        const current = control.get(command.decisionId);
-        if (current && current.competitionId !== competitionId) {
-          throw new Error(`Qualification recovery decision ${command.decisionId} does not belong to this competition`);
-        }
-        const record = await control.apply({
-          decisionId: command.decisionId,
+        const record = await settleRecoveryDecision(
+          this.deps.qualificationRecoverySettlementControl,
           competitionId,
-          interruptionId: command.interruptionId,
-          treatment: command.treatment,
-          stageIndex: command.stageIndex,
-          seriesIndex: command.seriesIndex,
-          expectedMatchProgramId: command.expectedMatchProgramId,
-          expectedSeriesShotLimit: command.expectedSeriesShotLimit,
-          expectedRecordedShots: command.expectedRecordedShots,
-          decisionOfficialName: command.decisionOfficialName,
-          decisionRuleReference: command.decisionRuleReference,
-          decidedAt: new Date(command.decidedAt),
-          appliedBy: command.appliedBy,
-          statement: command.statement,
-          appliedAt: new Date(command.appliedAt),
-        });
-        await Promise.all([
-          this.deps.competitionStatePublisher.publishCurrentState(competitionId),
-          this.deps.scorePublisher.publishCurrentScore(competitionId),
-        ]);
+          command,
+        );
+        await this.publishRecoveryResults(competitionId);
         return {
           settlementId: record.id,
           decisionId: record.decisionId,
@@ -459,5 +416,12 @@ export class PerLaneCommandHandler {
         };
       }
     }
+  }
+
+  private publishRecoveryResults(competitionId: string) {
+    return Promise.all([
+      this.deps.competitionStatePublisher.publishCurrentState(competitionId),
+      this.deps.scorePublisher.publishCurrentScore(competitionId),
+    ]);
   }
 }
