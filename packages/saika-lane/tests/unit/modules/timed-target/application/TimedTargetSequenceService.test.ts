@@ -483,6 +483,110 @@ describe('TimedTargetSequenceService', () => {
     restored.dispose();
   });
 
+  it('does not let a second competition take over the Lane timer while a sequence is active', async () => {
+    const service = createService();
+    const first = start(service);
+    const next = {
+      sequenceId: 'other-sequence',
+      competitionId: 'other-competition',
+      program,
+      stageIndex: 1,
+      seriesIndex: 0,
+      targetProfileId: first.targetProfileId,
+      loadAt: new Date(first.nextLoadAllowedAt),
+    };
+
+    expect(() => service.start(next)).toThrow('still active');
+    expect(service.getState(next.competitionId)).toBeNull();
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(states.at(-1)).toMatchObject({ sequenceId: first.sequenceId, phase: 'FIRING' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(states.at(-1)).toMatchObject({ sequenceId: first.sequenceId, phase: 'COMPLETE' });
+    expect(service.start(next)).toMatchObject({ sequenceId: next.sequenceId, phase: 'ARMED' });
+    service.dispose();
+  });
+
+  function restoreOverlappingSequences() {
+    const service = createService();
+    const first = start(service);
+    service.dispose();
+    // Simulate a database written before the Lane-wide start guard.
+    const repository = new SqliteTimedTargetSequenceRepository(db);
+    const previous = repository.findBySequenceId(first.sequenceId)!;
+    repository.appendStarted(
+      {
+        ...previous.schedule,
+        sequenceId: 'current',
+        competitionId: 'other-competition',
+      },
+      new Date(),
+    );
+    const restored = createService();
+    restored.restore();
+    const published = states.length;
+    const expectCurrentTimer = async () => {
+      expect(states).toHaveLength(published);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(states.at(-1)).toMatchObject({ sequenceId: 'current', phase: 'LOAD' });
+      restored.dispose();
+    };
+    return { restored, first, repository, expectCurrentTimer };
+  }
+
+  it('never reactivates a superseded open record on read', async () => {
+    const { restored, first, expectCurrentTimer } = restoreOverlappingSequences();
+    expect(restored.getState(first.competitionId)).toBeNull();
+    await expectCurrentTimer();
+  });
+
+  it('rejects a retry for a superseded open sequence', async () => {
+    const { restored, expectCurrentTimer } = restoreOverlappingSequences();
+    expect(() => start(restored)).toThrow('no longer current');
+    await expectCurrentTimer();
+  });
+
+  it('keeps a superseded open record from accepting new shots', async () => {
+    const { restored, first, repository, expectCurrentTimer } = restoreOverlappingSequences();
+    const decision = restored.tryAcceptShot({
+      competitionId: first.competitionId,
+      stageIndex: 1,
+      seriesIndex: 0,
+      targetProfileId: first.targetProfileId,
+      observationId: 'stale',
+      expectedMatchProgramId: program.id,
+      firedAt: new Date('2026-09-03T00:01:11.000Z'),
+    });
+    expect(decision.allowed).toBe(false);
+    expect(repository.findBySequenceId(first.sequenceId)?.acceptedShots).toEqual([]);
+    await expectCurrentTimer();
+  });
+
+  it('cancels a superseded open record without turning the current target red', async () => {
+    const { restored, first, expectCurrentTimer } = restoreOverlappingSequences();
+    expect(restored.cancel({ sequenceId: first.sequenceId, reason: 'Superseded' }).phase).toBe('CANCELLED');
+    await expectCurrentTimer();
+  });
+
+  it('records an elapsed sequence before handing the timer to another competition', () => {
+    const service = createService();
+    const first = start(service);
+    vi.setSystemTime(first.nextLoadAllowedAt);
+    service.start({
+      sequenceId: 'other-sequence',
+      competitionId: 'other-competition',
+      program,
+      stageIndex: 1,
+      seriesIndex: 0,
+      targetProfileId: first.targetProfileId,
+      loadAt: new Date(),
+    });
+    expect(states.at(-2)).toMatchObject({ sequenceId: first.sequenceId, phase: 'COMPLETE' });
+    expect(states.at(-1)).toMatchObject({ sequenceId: 'other-sequence', phase: 'LOAD' });
+    expect(service.getState(first.competitionId)?.phase).toBe('COMPLETE');
+    expect(states.at(-1)?.sequenceId).toBe('other-sequence');
+    service.dispose();
+  });
+
   it('keeps driving the newer sequence after a retry of the completed one', async () => {
     const service = createService();
     const first = start(service);

@@ -58,15 +58,17 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
         throw new Error(`Timed target sequence ID ${input.sequenceId} is already bound to a different schedule`);
       }
       // An identical retry reads the recorded result without firing another completion event.
-      if (existing.terminalStatus === null) return this.activate(existing);
-      return this.toState(existing, this.clock.now());
+      if (existing.terminalStatus !== null) return this.toState(existing, this.clock.now());
+      if (!this.ownsTarget(existing)) throw new Error('Timed target sequence is no longer current');
+      return this.activate(existing);
     }
 
-    this.refresh(input.competitionId);
-    const latest = this.repository.findLatest(input.competitionId);
-    if (latest?.terminalStatus === null) {
-      throw new Error(`Timed target sequence ${latest.schedule.sequenceId} is still active`);
+    // The Lane has one physical target and one transition timer, even across competition changes.
+    const current = this.currentSequence();
+    if (current?.terminalStatus === null) {
+      throw new Error(`Timed target sequence ${current.schedule.sequenceId} is still active`);
     }
+    const latest = this.sequenceFor(input.competitionId, current);
     if (latest) {
       const pause = this.commandPause?.assess(latest, input.loadAt);
       if (pause?.blocked) throw new Error('Record UNLOAD and wait for the required command pause before LOAD');
@@ -87,8 +89,7 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     if (!this.commandPause) throw new Error('Command observation journal is unavailable');
     const initial = this.repository.findBySequenceId(input.sequenceId);
     if (!initial) throw new Error('UNLOAD sequence does not exist');
-    this.refresh(initial.schedule.competitionId);
-    const record = this.repository.findLatest(initial.schedule.competitionId);
+    const record = this.currentSequence();
     if (!record || record.schedule.sequenceId !== input.sequenceId)
       throw new Error('UNLOAD sequence is no longer current');
     const now = this.clock.now();
@@ -103,7 +104,8 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     if (!record) throw new Error(`Timed target sequence ${input.sequenceId} does not exist`);
     if (record.terminalStatus === 'CANCELLED') return this.toState(record, this.clock.now());
     const cancelledAt = input.cancelledAt ?? this.clock.now();
-    if (record.terminalStatus === 'COMPLETED' || this.completeIfElapsed(record, cancelledAt)) {
+    const ownsTarget = this.ownsTarget(record);
+    if (record.terminalStatus === 'COMPLETED' || this.completeIfElapsed(record, cancelledAt, ownsTarget)) {
       throw new Error('A completed timed target sequence cannot be cancelled');
     }
     this.repository.appendTerminal({
@@ -113,19 +115,23 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       occurredAt: cancelledAt,
       recordedAt: this.clock.now(),
     });
-    this.clearTransitionTimer();
+    if (ownsTarget) this.clearTransitionTimer();
     const cancelled = this.repository.findBySequenceId(input.sequenceId)!;
     const state = this.toState(cancelled, cancelledAt);
-    this.publish(state);
+    if (ownsTarget) this.publish(state);
     return state;
   }
 
   getState(competitionId?: string): TimedTargetState | null {
-    return this.refresh(competitionId);
+    const latest = this.sequenceFor(competitionId);
+    if (!latest) return null;
+    const now = this.clock.now();
+    if (latest.terminalStatus !== null) return this.toState(latest, now);
+    return this.completeIfElapsed(latest, now) ?? this.activate(latest);
   }
 
   tryAcceptShot(input: Parameters<ITimedTargetControl['tryAcceptShot']>[0]): TimedTargetShotDecision {
-    const latest = this.repository.findLatest(input.competitionId);
+    const latest = this.sequenceFor(input.competitionId);
     const contextual =
       latest?.schedule.stageIndex === input.stageIndex && latest.schedule.seriesIndex === input.seriesIndex
         ? latest
@@ -184,16 +190,31 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     return state;
   }
 
-  private refresh(competitionId?: string): TimedTargetState | null {
-    const latest = this.repository.findLatest(competitionId);
-    if (!latest) return null;
-    const now = this.clock.now();
-    if (latest.terminalStatus !== null) return this.toState(latest, now);
-    return this.completeIfElapsed(latest, now) ?? this.activate(latest);
+  private ownsTarget(record: TimedTargetSequenceRecord): boolean {
+    return this.repository.findLatest()?.schedule.sequenceId === record.schedule.sequenceId;
+  }
+
+  private sequenceFor(
+    competitionId?: string,
+    current = this.repository.findLatest(),
+  ): TimedTargetSequenceRecord | null {
+    if (!competitionId || !current || current.schedule.competitionId === competitionId) return current;
+    const previous = this.repository.findLatest(competitionId);
+    // Older databases can have overlapping open sequences. Only closed history remains available for late evidence.
+    return previous?.terminalStatus === null ? null : previous;
+  }
+
+  private currentSequence(): TimedTargetSequenceRecord | null {
+    const current = this.repository.findLatest();
+    if (current?.terminalStatus === null && this.completeIfElapsed(current, this.clock.now())) {
+      // A synchronous completion listener may already have armed the next sequence.
+      return this.repository.findLatest();
+    }
+    return current;
   }
 
   /** Whichever operation observes the end first must also notify the competition and stop the pending callback. */
-  private completeIfElapsed(record: TimedTargetSequenceRecord, at: Date): TimedTargetState | null {
+  private completeIfElapsed(record: TimedTargetSequenceRecord, at: Date, ownsTarget = true): TimedTargetState | null {
     const elapsed = at.getTime() >= record.schedule.completesAt.getTime();
     if (record.terminalStatus !== null || !elapsed) return null;
     this.repository.appendTerminal({
@@ -203,10 +224,10 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       occurredAt: record.schedule.completesAt,
       recordedAt: this.clock.now(),
     });
-    this.clearTransitionTimer();
+    if (ownsTarget) this.clearTransitionTimer();
     const completed = this.repository.findBySequenceId(record.schedule.sequenceId)!;
     const state = this.toState(completed, at);
-    this.publish(state);
+    if (ownsTarget) this.publish(state);
     return state;
   }
 

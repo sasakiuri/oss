@@ -124,6 +124,26 @@ describe('UNLOAD command pause integration', () => {
     control.dispose();
   });
 
+  it('rejects a stale UNLOAD once another competition owns the target', () => {
+    const control = service('ADVISORY');
+    const first = control.start(input);
+    vi.setSystemTime(first.nextLoadAllowedAt);
+    control.getState();
+    control.start({ ...input, competitionId: 'other', sequenceId: 'second', loadAt: new Date() });
+
+    expect(() =>
+      control.recordUnload({
+        observationId: 'late-command',
+        sequenceId: 'first',
+        officialName: 'CRO',
+        occurredAt: first.completesAt,
+      }),
+    ).toThrow('no longer current');
+    expect(control.getState()?.sequenceId).toBe('second');
+    expect(control.getState(input.competitionId)?.commandPause?.unloadAt).toBeNull();
+    control.dispose();
+  });
+
   it('requires completion, rejects future timestamps, and supports cancelled sequences', () => {
     const control = service();
     control.start(input);
