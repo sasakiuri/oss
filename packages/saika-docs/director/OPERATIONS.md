@@ -100,7 +100,11 @@ description: Director の担当者登録、射座の抽選、スタートリス�
 | Printed      | 紙で配布し、配布経路に「Print」を含める                                                                                                                                          |
 | Paperless    | 「Acting role」を「Technical delegate」にして「TD approve paperless」で電子配布の承認を記録する。「Email」または「Venue wifi」に加え、「Public information station」でも提供する |
 
-「Download CSV snapshot」で一覧を保存し、実際に配布します。決勝では「Final release basis」で、進出に関係する抗議が解決済みか、未解決の抗議が進出に影響しないかを選びます。配布経路を選んで「Record publication & distribution」で記録します。この操作でメールの送信や掲示は行われません。
+「Download CSV snapshot」で一覧を保存し、実際に配布します。CSV は BOM 付きの UTF-8 です。国コードのない選手は「Nation」が空欄になり、所属は「Affiliation」で確認できます。
+
+表計算ソフトウェアが数式として扱わないように、`=`・`+`・`-`・`@` で始まる値の先頭には `'` が付きます。全角の記号や、空白・制御文字などの後に続く記号も対象です。
+
+決勝では「Final release basis」で、進出に関係する抗議が解決済みか、未解決の抗議が進出に影響しないかを選びます。配布経路を選んで「Record publication & distribution」で記録します。この操作でメールの送信や掲示は行われません。
 
 初回の配布記録が公開期限までなら `ON_TIME`、期限後なら `LATE`、未記録なら `PENDING` です。同じ区分で配布済みの最新の版には「CURRENT DISTRIBUTED VERSION」と表示されます。
 
