@@ -3,7 +3,6 @@ import type { CompetitionState } from '@/main/modules/competition/domain/Competi
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { CompetitionShootOffWindow, ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
-import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import { RecordShotToken } from '@/main/modules/session';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -18,7 +17,7 @@ import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { recordShotInput } from './recordShotInput';
-import { receivedObservation, ShotObservationJournal } from './ShotObservationJournal';
+import { ShotObservationJournal } from './ShotObservationJournal';
 import {
   CLOSED_SHOOT_OFF_WINDOW,
   decideShotAdmission,
@@ -48,10 +47,9 @@ export interface ShotRoutingDeps {
 export class ShotRoutingService {
   constructor(private readonly deps: ShotRoutingDeps) {}
 
-  async route(shotData: ShotData): Promise<void> {
+  async route(observation: ShotObservation): Promise<void> {
     const logger = getLogger();
     const { commandBus, sessionRepository, competitionRepository, shotObservationRepository } = this.deps;
-    const observation = receivedObservation(shotData);
     let journal: ShotObservationJournal | undefined;
     try {
       await shotObservationRepository.append(observation);
@@ -66,7 +64,6 @@ export class ShotRoutingService {
 
       const { admission, safetyStopId, window, timedTargetDecision } = this.assessAdmission(
         activeCompetition,
-        shotData,
         observation,
       );
       if (!admission.admitted) {
@@ -107,7 +104,7 @@ export class ShotRoutingService {
         interruption: activeCompetition ? this.deps.interruptionReader.get(activeCompetition.id) : null,
         acceptedByShootOff: admission.acceptedByShootOff,
         timedTarget: timedTargetDecision,
-        reportedMode: shotData.mode,
+        reportedMode: observation.reportedMode ?? undefined,
       });
       if (recording.nullify) {
         await journal.finalize({
@@ -119,7 +116,7 @@ export class ShotRoutingService {
         return;
       }
 
-      const input = recordShotInput(shotData, observation, {
+      const input = recordShotInput(observation, {
         sessionId: activeSession.id,
         competition: activeCompetition,
         recording,
@@ -138,8 +135,8 @@ export class ShotRoutingService {
 
       logger.debug('Shot recorded via USB', 'usb', {
         sessionId: activeSession.id,
-        x: shotData.x,
-        y: shotData.y,
+        x: observation.x,
+        y: observation.y,
       });
     } catch (error) {
       if (journal) await journal.recordFailure(error);
@@ -152,10 +149,10 @@ export class ShotRoutingService {
   }
 
   /** Read each gate once. A safety stop skips both shoot-off and timed-target checks. */
-  private assessAdmission(competition: CompetitionState | null, shot: ShotData, observation: ShotObservation) {
+  private assessAdmission(competition: CompetitionState | null, observation: ShotObservation) {
     const safetyStopId = this.readSafetyStopId();
     const window =
-      safetyStopId === null && competition ? this.readShootOffWindow(competition.id, shot.timestamp) : null;
+      safetyStopId === null && competition ? this.readShootOffWindow(competition.id, observation.firedAt) : null;
     const shootOff: ShootOffWindow = window
       ? { open: true, timedTargetProgramId: window.timedTargetProgramId }
       : CLOSED_SHOOT_OFF_WINDOW;
@@ -164,7 +161,7 @@ export class ShotRoutingService {
       safetyStopId === null
         ? timedTargetShotRequest(competition, shootOff, {
             observationId: observation.id,
-            firedAt: shot.timestamp,
+            firedAt: observation.firedAt,
             timestampSource: observation.timestampSource,
           })
         : null;

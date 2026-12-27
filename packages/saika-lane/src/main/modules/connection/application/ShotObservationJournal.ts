@@ -14,13 +14,14 @@ type Outcome = Omit<Parameters<typeof createShotObservationOutcome>[0], 'observa
 
 /** Capture the target frame before applying any session or competition guards. */
 export function receivedObservation(shot: ShotData): ShotObservation {
+  const timestampSource = shot.timestampSource ?? 'LANE_RECEIPT';
   return ShotObservation.create({
     x: shot.x,
     y: shot.y,
     deviceScoreX10: shot.score,
     firedAt: shot.timestamp,
-    timestampSource: shot.timestampSource ?? 'LANE_RECEIPT',
-    receivedAt: new Date(),
+    timestampSource,
+    receivedAt: timestampSource === 'LANE_RECEIPT' ? shot.timestamp : new Date(),
     reportedMode: shot.mode,
     rawFrameHex: shot.raw?.toString('hex'),
   });

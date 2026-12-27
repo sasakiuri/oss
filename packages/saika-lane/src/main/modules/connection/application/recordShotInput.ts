@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { CompetitionShootOffWindow } from '@/main/modules/competition-shoot-off';
-import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { RecordShotInput } from '@/main/modules/session';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ShotObservation } from '@/main/modules/shot-observation/domain/ShotObservation';
@@ -19,18 +18,18 @@ interface RecordingContext {
 
 /** Build the session command from the original admission window, before recording can advance the competition. */
 export function recordShotInput(
-  shot: ShotData,
   observation: ShotObservation,
   { sessionId, competition, recording, shootOff, timedTarget }: RecordingContext,
 ): RecordShotInput {
   const profiles = resolveShotProfiles(competition, timedTarget);
   return {
     sessionId,
-    impactPoint: shot.x !== null && shot.y !== null ? new ImpactPoint(shot.x, shot.y) : null,
-    timestamp: shot.timestamp,
+    impactPoint:
+      observation.x !== null && observation.y !== null ? new ImpactPoint(observation.x, observation.y) : null,
+    timestamp: observation.firedAt,
     receivedAt: observation.receivedAt,
-    deviceScore: shot.score,
-    reportedMode: shot.mode,
+    deviceScore: observation.deviceScoreX10 ?? undefined,
+    reportedMode: observation.reportedMode ?? undefined,
     sourceObservationId: observation.id,
     ...(competition
       ? {

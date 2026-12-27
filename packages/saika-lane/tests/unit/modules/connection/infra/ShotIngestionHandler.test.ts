@@ -550,6 +550,47 @@ describe('ShotIngestionHandler', () => {
     expect(input.impactPoint.y).toBe(-2.3);
   });
 
+  it.each([undefined, 'LANE_RECEIPT', 'DEVICE_REPORTED', 'UNKNOWN'] as const)(
+    'journals the receipt of a queued shot with source %s before its caller reuses the frame',
+    async (timestampSource) => {
+      sessionRepository.findActive = vi.fn().mockResolvedValue(buildSession());
+      competitionRepository.findActive = vi.fn().mockResolvedValue(null);
+      const handler = createShotIngestionHandler(deps);
+      const firedAt = new Date('2026-01-15T10:00:00Z');
+      const deliveredAt = new Date('2026-01-15T10:00:01Z');
+      const receivedAt = !timestampSource || timestampSource === 'LANE_RECEIPT' ? firedAt : deliveredAt;
+      const frame = {
+        ...shotData,
+        timestamp: new Date(firedAt),
+        ...(timestampSource ? { timestampSource } : {}),
+        raw: Buffer.from('AB'),
+      };
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(deliveredAt);
+        const first = handler(shotData);
+        const queued = handler(frame);
+        vi.setSystemTime(new Date('2026-01-15T10:00:05Z'));
+        frame.timestamp.setTime(0);
+        frame.raw.fill(0);
+        frame.x = 99;
+        await Promise.all([first, queued]);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(shotObservationRepository.append).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ firedAt, receivedAt, x: 1.5, rawFrameHex: '4142' }),
+      );
+      expect(commandBus.execute).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ name: 'RecordShot' }),
+        expect.objectContaining({ timestamp: firedAt, receivedAt, impactPoint: expect.objectContaining({ x: 1.5 }) }),
+      );
+    },
+  );
+
   it.each([undefined, 'DEVICE_REPORTED', 'UNKNOWN'] as const)(
     'preserves shot timestamps with source %s',
     async (timestampSource) => {
