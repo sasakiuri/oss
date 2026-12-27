@@ -4,7 +4,7 @@
  * until the move succeeds, and differ only in how the temporary file is written.
  */
 import Database from 'better-sqlite3';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,7 +90,7 @@ const writers = [
     name: 'ElectronArchiveFileGateway.writeUtf8Atomic',
     write: (destination: string, content: string) =>
       new ElectronArchiveFileGateway().writeUtf8Atomic(destination, content),
-    mode: 0o666 & ~process.umask(),
+    mode: 0o600,
   },
 ];
 
@@ -298,15 +298,70 @@ describe('SqliteDatabaseBackupGateway file replacement', () => {
     );
   });
 
-  it.skipIf(process.platform === 'win32')('creates the marker with default permissions', async () => {
+  it.skipIf(process.platform === 'win32')('keeps backups private even when replacing a public file', async () => {
+    const backups = gateway();
+    const path = join(directory, 'backup.db');
+    await writeFile(path, 'old');
+    await chmod(path, 0o644);
+    await backups.create(path);
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the pending database and marker private', async () => {
     const backups = gateway();
     const candidatePath = join(directory, 'candidate.db');
     await backups.create(candidatePath);
+    await chmod(candidatePath, 0o644);
     const inspected = await backups.inspect(candidatePath);
 
     await backups.stageRestore(candidatePath, inspected.sha256);
 
-    expect((await stat(join(directory, PENDING_RESTORE_MARKER))).mode & 0o777).toBe(0o666 & ~process.umask());
+    expect((await stat(join(directory, PENDING_RESTORE_MARKER))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(directory, PENDING_RESTORE_DATABASE))).mode & 0o777).toBe(0o600);
+    expect((await stat(candidatePath)).mode & 0o777).toBe(0o644);
+  });
+
+  it.each(['-wal', '-shm', '-journal'])('refuses to overwrite a destination with a %s sidecar', async (suffix) => {
+    const backups = gateway();
+    const destination = join(directory, 'backup.db');
+    await writeFile(destination, 'earlier file');
+    await writeFile(destination + suffix, 'existing sidecar');
+    await expect(backups.create(destination)).rejects.toThrow('sidecar');
+    expect(await readFile(destination, 'utf8')).toBe('earlier file');
+    expect(await readFile(destination + suffix, 'utf8')).toBe('existing sidecar');
+  });
+
+  it('does not inspect a live WAL or mix unverified changes into the staged copy', async () => {
+    const backups = gateway();
+    const candidate = await backups.create(join(directory, 'candidate.db'));
+    const writer = new Database(candidate.path);
+    databases.push(writer);
+    writer.pragma('journal_mode = WAL');
+    writer.pragma('wal_checkpoint(TRUNCATE)');
+    writer.exec("UPDATE championships SET name = 'Uncheckpointed'");
+    await expect(backups.inspect(candidate.path)).rejects.toThrow('sidecar');
+    await expect(backups.stageRestore(candidate.path, candidate.sha256)).rejects.toThrow('sidecar');
+    expect(await backups.getPendingRestore()).toBeNull();
+    expect(writer.prepare('SELECT name FROM championships').pluck().get()).toBe('Uncheckpointed');
+  });
+
+  it('captures committed WAL changes without leaving journals next to the backup', async () => {
+    const backups = gateway();
+    const active = join(directory, 'saika.db');
+    const writer = databases[0]!;
+    writer.pragma('journal_mode = WAL');
+    writer.exec("UPDATE championships SET name = 'At backup'");
+    const candidate = await backups.create(join(directory, 'copy.db'));
+    writer.exec("UPDATE championships SET name = 'After backup'");
+    expect((await backups.inspect(candidate.path)).sha256).toBe(candidate.sha256);
+    await backups.stageRestore(candidate.path, candidate.sha256);
+    expect((await entries()).filter((name) => name.startsWith('copy.db'))).toEqual(['copy.db']);
+    expect((await entries()).some((name) => name.includes('.partial-'))).toBe(false);
+    databases.pop()!.close();
+    const applied = applyPendingDatabaseRestoreSync(active, directory);
+    expect(applied.applied).toBe(true);
+    expect(championshipName(active)).toBe('At backup');
+    expect(championshipName(applied.recoveryPath!)).toBe('After backup');
   });
 
   it('keeps the earlier marker and removes an uncommitted copy when the marker move fails', async () => {

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { constants, createReadStream } from 'node:fs';
-import { copyFile, lstat, open, readFile, realpath, stat, unlink } from 'node:fs/promises';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
+import { chmod, lstat, mkdir, open, readFile, realpath, rm, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import Database from 'better-sqlite3';
@@ -39,32 +40,37 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
 
   async create(path: string): Promise<DatabaseBackupInspection> {
     const destination = await this.backupPath(path);
-    const temporary = `${destination}.partial-${crypto.randomUUID()}`;
-    // SQLite opens existing files for backup. Only write to and clean up a file we created.
-    const handle = await open(temporary, 'wx', 0o600);
-    try {
+    return withPrivateSnapshot(destination, async (temporary) => {
+      // Reserve the file before SQLite opens it, even inside the private directory.
+      const handle = await open(temporary, 'wx', 0o600);
       await handle.close();
       await this.database.backup(temporary);
-      const temporaryInspection = await this.inspect(temporary);
-      if (!temporaryInspection.integrityOk) throw new Error('The created database backup failed its integrity check');
+      if (process.platform !== 'win32') await chmod(temporary, 0o600);
+      const inspection = await this.inspectSnapshot(temporary, destination);
+      if (!inspection.integrityOk) throw new Error('The created database backup failed its integrity check');
       await this.backupPath(destination);
       await replaceFileAtomic(temporary, destination);
-      return this.inspect(destination);
-    } catch (error) {
-      await unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+      return inspection;
+    });
   }
 
   async inspect(source: string): Promise<DatabaseBackupInspection> {
     const sourcePath = await this.backupPath(source);
-    const sourceStat = await stat(sourcePath);
-    if (!sourceStat.isFile()) throw new Error('The selected backup is not a file');
-    const candidate = new Database(sourcePath, { readonly: true, fileMustExist: true });
+    return withPrivateSnapshot(this.pendingDatabasePath(), async (temporary) => {
+      await copySnapshot(sourcePath, temporary);
+      return this.inspectSnapshot(temporary, sourcePath);
+    });
+  }
+
+  /** SQLite, the digest and the restore all use the same bytes, isolated from external journals. */
+  private async inspectSnapshot(snapshot: string, sourcePath: string): Promise<DatabaseBackupInspection> {
+    const sourceStat = await stat(snapshot);
+    const candidate = new Database(snapshot, { readonly: true, fileMustExist: true });
     let integrityOk = false;
     let schemaVersion = 0;
     let championshipCount = 0;
     try {
+      candidate.pragma('trusted_schema = OFF');
       integrityOk = passesIntegrityCheck(candidate);
       const schemaValue = readSchemaVersionValue(candidate);
       if (schemaValue === undefined || !/^(0|[1-9]\d*)$/.test(schemaValue)) {
@@ -81,7 +87,7 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
       path: sourcePath,
       fileName: basename(sourcePath),
       sizeBytes: sourceStat.size,
-      sha256: await hashFile(sourcePath),
+      sha256: await hashFile(snapshot),
       schemaVersion,
       championshipCount,
       integrityOk,
@@ -106,17 +112,14 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
   }
 
   private async stageVerifiedRestore(source: string, expectedSha256: string): Promise<PendingDatabaseRestore> {
-    const inspection = await this.inspect(source);
-    if (inspection.sha256 !== expectedSha256) throw new Error('The restore candidate changed after inspection');
-    const issues = this.compatibilityIssues(inspection);
-    if (issues.length > 0) throw new Error(`The restore candidate is incompatible: ${issues.join('; ')}`);
-
+    const sourcePath = await this.backupPath(source);
     const pendingPath = this.pendingDatabasePath();
-    const temporary = `${pendingPath}.partial-${crypto.randomUUID()}`;
-    await copyFile(inspection.path, temporary, constants.COPYFILE_EXCL);
-    try {
-      if ((await hashFile(temporary)) !== inspection.sha256)
-        throw new Error('The staged restore copy failed verification');
+    return withPrivateSnapshot(pendingPath, async (temporary) => {
+      await copySnapshot(sourcePath, temporary);
+      const inspection = await this.inspectSnapshot(temporary, sourcePath);
+      if (inspection.sha256 !== expectedSha256) throw new Error('The restore candidate changed after inspection');
+      const issues = this.compatibilityIssues(inspection);
+      if (issues.length > 0) throw new Error(`The restore candidate is incompatible: ${issues.join('; ')}`);
       const marker: RestoreMarker = {
         sourceFileName: inspection.fileName,
         stagedSha256: inspection.sha256,
@@ -127,13 +130,10 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
       };
       // The startup coordinator only accepts the database named and verified by this marker.
       await replaceFileAtomic(temporary, pendingPath, () =>
-        writeFileAtomic(this.markerPath(), `${JSON.stringify(marker)}\n`, 0o666),
+        writeFileAtomic(this.markerPath(), `${JSON.stringify(marker)}\n`),
       );
       return marker;
-    } catch (error) {
-      await unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    });
   }
 
   getPendingRestore(): Promise<PendingDatabaseRestore | null> {
@@ -200,7 +200,38 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
         if (file && entry.dev === file.dev && entry.ino === file.ino) throw invalid();
       }
     }
+    for (const suffix of ['-wal', '-shm', '-journal']) {
+      if (await lstat(candidate + suffix).catch(ignoreMissing)) {
+        throw new Error('Choose a standalone database backup without SQLite sidecar files');
+      }
+    }
     return candidate;
+  }
+}
+
+/** Only clean up a directory we successfully created. Keeping it adjacent permits atomic renames. */
+async function withPrivateSnapshot<T>(destination: string, work: (snapshot: string) => Promise<T>): Promise<T> {
+  const directory = `${destination}.partial-${crypto.randomUUID()}`;
+  await mkdir(directory, { mode: 0o700 });
+  try {
+    return await work(join(directory, 'snapshot.db'));
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function copySnapshot(source: string, destination: string): Promise<void> {
+  const entry = await lstat(source, { bigint: true });
+  if (!entry.isFile()) throw new Error('The selected backup must be a regular file');
+  const handle = await open(source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = await handle.stat({ bigint: true });
+    if (!opened.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino) {
+      throw new Error('The selected backup changed while opening it');
+    }
+    await pipeline(handle.createReadStream(), createWriteStream(destination, { flags: 'wx', mode: 0o600 }));
+  } finally {
+    await handle.close();
   }
 }
 

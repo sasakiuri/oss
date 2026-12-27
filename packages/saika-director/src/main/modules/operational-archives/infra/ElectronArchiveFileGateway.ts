@@ -33,6 +33,6 @@ export class ElectronArchiveFileGateway implements ArchiveFileGateway {
   }
 
   writeUtf8Atomic(destination: string, content: string, commit?: FileCommitGuard): Promise<void> {
-    return writeFileAtomic(destination, content, 0o666, commit);
+    return writeFileAtomic(destination, content, 0o600, commit);
   }
 }
