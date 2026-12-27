@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { rename, unlink } from 'node:fs/promises';
+import { lstat, open, rename, unlink } from 'node:fs/promises';
 
 /**
  * Keeps the previous destination until the move and optional commit (e.g. publishing a restore marker)
@@ -11,13 +11,7 @@ export async function replaceFileAtomic(
   commit?: () => Promise<void>,
 ): Promise<void> {
   const displaced = `${destination}.previous-${crypto.randomUUID()}`;
-  let hadDestination = false;
-  try {
-    await rename(destination, displaced);
-    hadDestination = true;
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-  }
+  const hadDestination = await displaceFile(destination, displaced);
   let installed = false;
   try {
     await rename(source, destination);
@@ -36,6 +30,26 @@ export async function replaceFileAtomic(
   // The replacement is already committed. A failed cleanup must not report the write as failed or overwrite the
   // new file; the displaced copy stays behind as a recoverable artifact.
   if (hadDestination) await unlink(displaced).catch(() => undefined);
+}
+
+async function displaceFile(destination: string, displaced: string): Promise<boolean> {
+  const entry = await lstat(destination).catch((error: unknown) => {
+    if (isMissing(error)) return null;
+    throw error;
+  });
+  if (!entry) return false;
+  if (!entry.isFile()) throw new Error('The replacement destination must be a regular file');
+
+  // A rename alone can overwrite a recovery copy. Reserve our own rollback path first.
+  const handle = await open(displaced, 'wx', 0o600);
+  try {
+    await handle.close();
+    await rename(destination, displaced);
+    return true;
+  } catch (error) {
+    await unlink(displaced).catch(() => undefined);
+    throw error;
+  }
 }
 
 function isMissing(error: unknown): boolean {

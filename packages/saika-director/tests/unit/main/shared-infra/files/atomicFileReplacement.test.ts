@@ -4,7 +4,7 @@
  * until the move succeeds, and differ only in how the temporary file is written.
  */
 import Database from 'better-sqlite3';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,6 +159,33 @@ describe.each(writers)('$name', ({ write, mode }) => {
     expect(await readFile(join(directory, remaining[1]!), 'utf8')).toBe('previous');
   });
 
+  it('does not displace a directory and its contents when a file is expected', async () => {
+    const destination = join(directory, 'output.json');
+    await mkdir(destination);
+    await writeFile(join(destination, 'original.txt'), 'original');
+
+    await expect(write(destination, 'next')).rejects.toThrow();
+    expect(await readFile(join(destination, 'original.txt'), 'utf8')).toBe('original');
+    expect(await entries()).toEqual(['output.json']);
+  });
+
+  it('preserves an occupied rollback path as well as the destination', async () => {
+    const destination = join(directory, 'output.json');
+    const uuid = '00000000-0000-4000-8000-000000000000';
+    const occupied = `${destination}.previous-${uuid}`;
+    await writeFile(destination, 'previous');
+    await writeFile(occupied, 'earlier recovery copy');
+    const randomUUID = vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid);
+    try {
+      await expect(write(destination, 'next')).rejects.toMatchObject({ code: 'EEXIST' });
+      expect(await readFile(destination, 'utf8')).toBe('previous');
+      expect(await readFile(occupied, 'utf8')).toBe('earlier recovery copy');
+      expect(await entries()).toHaveLength(2);
+    } finally {
+      randomUUID.mockRestore();
+    }
+  });
+
   it('refuses to reuse an existing temporary path', async () => {
     const destination = join(directory, 'output.json');
     const uuid = '00000000-0000-4000-8000-000000000000';
@@ -214,6 +241,32 @@ describe('SqliteDatabaseBackupGateway file replacement', () => {
 
     expect(championshipName(backupPath)).toBe('Current championship');
     expect(await entries()).toEqual(['backup.db', 'saika.db']);
+  });
+
+  it('leaves an occupied backup temporary path intact and accepts a retry', async () => {
+    const backups = gateway();
+    const destination = join(directory, 'backup.db');
+    const uuid = '00000000-0000-4000-8000-000000000000';
+    const occupied = `${destination}.partial-${uuid}`;
+    await writeFile(destination, 'previous');
+    await writeFile(occupied, 'other work');
+    const randomUUID = vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce(uuid);
+    try {
+      await expect(backups.create(destination)).rejects.toMatchObject({ code: 'EEXIST' });
+    } finally {
+      randomUUID.mockRestore();
+    }
+    expect(await readFile(destination, 'utf8')).toBe('previous');
+    expect(await readFile(occupied, 'utf8')).toBe('other work');
+    await backups.create(destination);
+    expect(championshipName(destination)).toBe('Current championship');
+    expect(await readFile(occupied, 'utf8')).toBe('other work');
+  });
+
+  it.skipIf(process.platform === 'win32')('creates private database backups', async () => {
+    const destination = join(directory, 'backup.db');
+    await gateway().create(destination);
+    expect((await stat(destination)).mode & 0o077).toBe(0);
   });
 
   it('restores the previous backup file when the final move fails', async () => {

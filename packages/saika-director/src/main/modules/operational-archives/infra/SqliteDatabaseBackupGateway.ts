@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { copyFile, lstat, readFile, realpath, stat, unlink } from 'node:fs/promises';
+import { copyFile, lstat, open, readFile, realpath, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
@@ -40,7 +40,10 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
   async create(path: string): Promise<DatabaseBackupInspection> {
     const destination = await this.backupPath(path);
     const temporary = `${destination}.partial-${crypto.randomUUID()}`;
+    // SQLite opens existing files for backup. Only write to and clean up a file we created.
+    const handle = await open(temporary, 'wx', 0o600);
     try {
+      await handle.close();
       await this.database.backup(temporary);
       const temporaryInspection = await this.inspect(temporary);
       if (!temporaryInspection.integrityOk) throw new Error('The created database backup failed its integrity check');
