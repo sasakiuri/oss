@@ -4,6 +4,25 @@ import { utcInstantKey } from '../../procedure-validation.mjs';
 
 export { utcInstantKey };
 
+function submillisecondDigits(instant) {
+  return (utcInstantKey(instant).split('.')[1] ?? '').slice(3);
+}
+
+/** First whole millisecond at or after a validated UTC instant. */
+export function utcClockTick(instant) {
+  return Date.parse(instant) + (submillisecondDigits(instant) ? 1 : 0);
+}
+
+export function utcTermState({ validFrom, validUntil }, now) {
+  if (now < utcClockTick(validFrom)) return 'SCHEDULED';
+  return now < utcClockTick(validUntil) ? 'ACTIVE' : 'EXPIRED';
+}
+
+export function addUtcMilliseconds(instant, milliseconds) {
+  const shifted = new Date(Date.parse(instant) + milliseconds).toISOString();
+  return shifted.slice(0, -1) + submillisecondDigits(instant) + 'Z';
+}
+
 /** Compare a whole-millisecond margin without rounding either UTC instant. */
 export function elapsedAtLeast(earlier, later, milliseconds = 0n) {
   const start = Date.parse(earlier);
@@ -12,8 +31,7 @@ export function elapsedAtLeast(earlier, later, milliseconds = 0n) {
   const elapsed = BigInt(end) - BigInt(start);
   if (elapsed !== milliseconds) return elapsed > milliseconds;
   // Date.parse truncates after the third fractional digit. Only ties need the rest.
-  const remainder = (instant) => (utcInstantKey(instant).split('.')[1] ?? '').slice(3);
-  return remainder(earlier) <= remainder(later);
+  return submillisecondDigits(earlier) <= submillisecondDigits(later);
 }
 
 export function fixedFilingTime(enteredAt, deadline) {

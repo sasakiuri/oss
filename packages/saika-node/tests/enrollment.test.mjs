@@ -139,6 +139,9 @@ test('operator-verified enrollment and revocation', async (t) => {
     assert.equal(report.state, 'ACTIVE');
     assert.deepEqual(report.issues, []);
     assert.equal(report.coversWindow, true);
+    const extended = inspect(plannedEnd.replace('Z', '1Z'));
+    assert.equal(extended.requiredUntil, issue.validUntil.replace('Z', '1Z'));
+    assert.deepEqual(extended.issues, ['GRANT_ENDS_EARLY']);
     const clockSource = 'Reading from the registration office reference clock';
     const observed = (earliest, latest) =>
       json('window-request.json', {
@@ -205,6 +208,7 @@ test('operator-verified enrollment and revocation', async (t) => {
       },
       { meetId: randomUUID() },
       { validUntil: new Date(Date.now() + 8 * 86400_000).toISOString() },
+      { validUntil: new Date(Date.parse(request.validFrom) + 7 * 86400_000).toISOString().replace('Z', '1Z') },
       { validUntil: request.validFrom },
       { authorizationRef: ' ' },
     ]) {

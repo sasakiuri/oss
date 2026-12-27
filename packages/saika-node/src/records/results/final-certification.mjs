@@ -14,6 +14,7 @@ import {
 } from '../../procedure-validation.mjs';
 import { ApiError, requireValue as check, resourceRef, validateRecord } from '../../wire.mjs';
 import { currentAuthorityRecord } from '../authority/authority-records.mjs';
+import { utcTermState } from '../cases/utc-instant.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { parseReservedCut } from './candidate-input.mjs';
@@ -66,8 +67,7 @@ export class FinalCertification {
       g.personId === pin.personId &&
       g.principalId === pin.principalId &&
       g.scopeId === pin.scopeId &&
-      Date.parse(g.validFrom) <= now &&
-      now < Date.parse(g.validUntil) &&
+      utcTermState(g, now) === 'ACTIVE' &&
       this.#grantDigest(g) === pin.grantDigest
       ? g
       : null;

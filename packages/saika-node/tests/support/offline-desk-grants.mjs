@@ -26,7 +26,7 @@ export async function verifyOfflineDeskGrants(t, { dir, grant, call, filing, rec
   };
   const paper = Buffer.from(JSON.stringify(pending));
   writeFileSync(file('offline-filing.json'), paper);
-  function issueClerk(until) {
+  function issueClerk(until, interval = {}) {
     const approval = {
       grantId: randomUUID(),
       operatorId: randomUUID(),
@@ -38,6 +38,7 @@ export async function verifyOfflineDeskGrants(t, { dir, grant, call, filing, rec
       certificateFingerprint256: grant.certificateFingerprint256,
       validFrom: new Date().toISOString(),
       validUntil: new Date(until).toISOString(),
+      ...interval,
     };
     writeFileSync(options.request, JSON.stringify(approval));
     const tokenFile = file(approval.grantId + '.token');
@@ -48,6 +49,24 @@ export async function verifyOfflineDeskGrants(t, { dir, grant, call, filing, rec
   const revoke = (config) => enroll('revoke', { ...options, config });
   const get = (path, headers) => call('GET', path, null, headers);
   const submitPaper = (headers) => call('POST', '/commands', paper, { ...headers, 'content-type': 'application/json' });
+
+  const fractional = (time) => new Date(time).toISOString().replace('Z', '1Z');
+  const shortShift = issueClerk(start + 1, { validFrom: fractional(start), validUntil: fractional(start + 1) });
+  assert.equal(state(), 'SCHEDULED');
+  assert.equal((await get(receiptPath, shortShift)).status, 403);
+  t.mock.timers.setTime(start + 1);
+  assert.equal(state(), 'ACTIVE');
+  assert.deepEqual((await get(receiptPath, shortShift)).body, record);
+  t.mock.timers.setTime(start + 2);
+  assert.equal(state(), 'EXPIRED');
+  assert.equal((await get(receiptPath, shortShift)).status, 403);
+
+  const withinTick = issueClerk(start + 3, { validUntil: fractional(start + 2) });
+  assert.equal(state(), 'ACTIVE');
+  assert.deepEqual((await get(receiptPath, withinTick)).body, record);
+  t.mock.timers.setTime(start + 3);
+  assert.equal(state(), 'EXPIRED');
+  assert.equal((await get(receiptPath, withinTick)).status, 403);
 
   const original = issueClerk(shiftEnd);
   const central = file('central-node.json');

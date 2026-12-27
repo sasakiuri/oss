@@ -23,7 +23,12 @@ test('final approval counts current grant generations and different people and a
   const candidate = { candidateId: randomUUID(), candidateDigest: authorityPayloadDigest('sealed') };
   const now = Date.now(),
     grants = [];
-  const review = (personId, principalId) => {
+  const review = (
+    personId,
+    principalId,
+    validFrom = new Date(now - 1000).toISOString(),
+    validUntil = new Date(now + 1000).toISOString(),
+  ) => {
     const grant = {
       workspaceId,
       meetId,
@@ -34,8 +39,8 @@ test('final approval counts current grant generations and different people and a
       grantId: randomUUID(),
       permission: 'result-reviewer',
       certificateFingerprint256: 'test certificate',
-      validFrom: new Date(now - 1000).toISOString(),
-      validUntil: new Date(now + 1000).toISOString(),
+      validFrom,
+      validUntil,
     };
     const approval = {
       ...actor,
@@ -74,4 +79,11 @@ test('final approval counts current grant generations and different people and a
   grants.push({ ...second, grantId: randomUUID(), revokedAt: undefined });
   assert.throws(() => quorum('audited'), { code: 'CURRENT_APPROVAL_QUORUM_REQUIRED' });
   assert.throws(() => quorum('club', Date.parse(original.validUntil)), { code: 'CURRENT_APPROVAL_QUORUM_REQUIRED' });
+
+  const next = Date.parse(original.validUntil);
+  const fractional = (time) => new Date(time).toISOString().replace('Z', '1Z');
+  review(person, account, fractional(next), fractional(next + 1));
+  assert.throws(() => quorum('club', next), { code: 'CURRENT_APPROVAL_QUORUM_REQUIRED' });
+  assert.equal(quorum('club', next + 1).length, 1);
+  assert.throws(() => quorum('club', next + 2), { code: 'CURRENT_APPROVAL_QUORUM_REQUIRED' });
 });

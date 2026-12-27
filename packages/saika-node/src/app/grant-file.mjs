@@ -5,6 +5,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
+import { utcInstantKey } from '../records/cases/utc-instant.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { roleOf, roles } from './roles.mjs';
@@ -39,13 +40,15 @@ export function readGrants(path) {
       typeof item.certificateFingerprint256 !== 'string' ||
       !permissions.has(item.permission) ||
       !fingerprint.test(item.certificateFingerprint256) ||
-      !(Date.parse(item.validFrom) < Date.parse(item.validUntil))
+      !Number.isFinite(Date.parse(item.validFrom)) ||
+      !Number.isFinite(Date.parse(item.validUntil))
     ) {
       throw new Error('Invalid stored grant');
     }
     grantTerms(item);
     for (const key of ['workspaceId', 'meetId', 'principalId']) validateRecord('Id', item[key]);
     for (const key of ['validFrom', 'validUntil']) validateRecord('Timestamp', item[key]);
+    if (utcInstantKey(item.validFrom) >= utcInstantKey(item.validUntil)) throw new Error('Invalid stored grant');
     if ('grantId' in item) {
       validateRecord('Id', item.grantId);
       if (ids.has(item.grantId)) throw new Error('Duplicate grant ID');

@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { authorityPayloadDigest } from '../procedure-validation.mjs';
+import { utcTermState } from '../records/cases/utc-instant.mjs';
 import { ApiError, validateRecord } from '../wire.mjs';
 
 import { grantTerms, readGrants } from './grant-file.mjs';
@@ -64,8 +65,7 @@ export function identify(req, config) {
       item.meetId === config.meetId &&
       item.certificateFingerprint256 === peer &&
       timingSafeEqual(token, Buffer.from(item.tokenSha256, 'hex')) &&
-      Date.parse(item.validFrom) <= now &&
-      now < Date.parse(item.validUntil),
+      utcTermState(item, now) === 'ACTIVE',
   );
   if (!grant) throw new ApiError(403, 'ACCESS_DENIED');
   const terms = grantTerms(grant);

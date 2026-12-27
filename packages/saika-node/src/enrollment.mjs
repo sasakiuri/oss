@@ -24,7 +24,7 @@ import { runCli } from './app/cli.mjs';
 import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
 import { measureOriginal } from './client/office-upload.mjs';
 import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
-import { utcInstantKey } from './records/cases/utc-instant.mjs';
+import { addUtcMilliseconds, utcClockTick, utcInstantKey, utcTermState } from './records/cases/utc-instant.mjs';
 import { checkPostponedOfficeWindow } from './records/procedures/postponed-office-window.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -150,11 +150,13 @@ function checkCertificate(filename, ca, request) {
     throw new Error('Client certificate differs from the separately confirmed fingerprint');
   }
   const starts = Date.parse(request.validFrom);
-  const ends = Date.parse(request.validUntil);
+  const ends = utcClockTick(request.validUntil);
   if (
-    starts >= ends ||
+    !Number.isFinite(starts) ||
+    !Number.isFinite(ends) ||
+    utcInstantKey(request.validFrom) >= utcInstantKey(request.validUntil) ||
     ends <= Date.now() ||
-    ends - starts > maxGrantMs ||
+    utcInstantKey(request.validUntil) > utcInstantKey(addUtcMilliseconds(request.validFrom, maxGrantMs)) ||
     starts < Date.parse(certificate.validFrom) ||
     ends > Date.parse(certificate.validTo)
   ) {
@@ -182,10 +184,7 @@ function grantStatus(entry, request, now) {
   const identity = { grantId, workspaceId, meetId };
   if (!entry) return { ...identity, state: 'NOT_ISSUED' };
   const { principalId, permission, validFrom, validUntil } = entry;
-  let state = 'ACTIVE';
-  if (entry.revokedAt) state = 'REVOKED';
-  else if (now >= Date.parse(validUntil)) state = 'EXPIRED';
-  else if (now < Date.parse(validFrom)) state = 'SCHEDULED';
+  const state = entry.revokedAt ? 'REVOKED' : utcTermState(entry, now);
   return { ...identity, state, principalId, permission, validFrom, validUntil };
 }
 
@@ -204,9 +203,10 @@ function compareClock(now, reference) {
 
 function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, serverFile, clockReference }) {
   validateRecord('Timestamp', plannedEnd);
-  const end = Date.parse(plannedEnd);
+  const end = utcClockTick(plannedEnd);
   const clockComparison = clockReference === undefined ? undefined : compareClock(now, clockReference);
-  const until = end + 86400000;
+  const requiredUntil = addUtcMilliseconds(plannedEnd, 86400000);
+  const until = utcClockTick(requiredUntil);
   const issues = [];
   if (clockComparison?.state === 'OUTSIDE_REFERENCE_WINDOW') issues.push('LOCAL_CLOCK_OUTSIDE_REFERENCE_WINDOW');
   if (end <= now) {
@@ -214,7 +214,7 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
     issues.push('PLANNED_END_PASSED_ON_LOCAL_CLOCK');
   }
   if (status.state !== 'ACTIVE') issues.push('GRANT_' + status.state);
-  if (entry && Date.parse(entry.validUntil) < until) issues.push('GRANT_ENDS_EARLY');
+  if (entry && utcInstantKey(entry.validUntil) < utcInstantKey(requiredUntil)) issues.push('GRANT_ENDS_EARLY');
 
   const client = new X509Certificate(readFileSync(clientFile));
   if (entry && client.fingerprint256 !== entry.certificateFingerprint256) issues.push('CLIENT_CERTIFICATE_MISMATCH');
@@ -228,7 +228,7 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
   return {
     ...status,
     plannedEnd,
-    requiredUntil: new Date(until).toISOString(),
+    requiredUntil,
     ...(clockComparison && { clockComparison }),
     coversWindow: !issues.length,
     issues,
