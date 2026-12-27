@@ -348,6 +348,37 @@ describe('LaneTimerService', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it.each(['lookup', 'save', 'deadline', 'permission'])(
+      'propagates a failed %s to the caller before acknowledging a start',
+      async (step) => {
+        const failure = new Error('Start unavailable');
+        const storage = createMockStorage();
+        timerService = new LaneTimerService(mockCompetitionRepo, mockEventBus, storage);
+        const current = buildCompetitionState().startStage();
+        let loaded = false;
+        vi.mocked(mockCompetitionRepo.findById).mockImplementationOnce(async () => {
+          if (step === 'lookup') throw failure;
+          loaded = true;
+          return current;
+        });
+        vi.mocked(mockCompetitionRepo.save).mockImplementationOnce(async () => {
+          if (step === 'save') throw failure;
+        });
+        if (step === 'deadline')
+          vi.mocked(storage.set).mockImplementationOnce(() => {
+            throw failure;
+          });
+        const check = () => {
+          if (step === 'permission' && loaded) throw failure;
+        };
+        const startAt = new Date(Date.now() - 2_000).toISOString();
+        await expect(timerService.startAt('comp-1', startAt, 60, check)).rejects.toBe(failure);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(mockEventBus.emit).not.toHaveBeenCalled();
+        expect(storage.has('competitionClock')).toBe(false);
+      },
+    );
+
     it('does nothing for non-ACTIVE phase', async () => {
       const state = buildCompetitionState();
       // IDLE phase
@@ -745,6 +776,13 @@ describe('LaneTimerService', () => {
       },
     );
 
+    it('validates the resume time before overwriting the captured duration', async () => {
+      vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(buildCompetitionState().startStage());
+      await expect(timerService.resumeAt('comp-1', 'invalid', 540)).rejects.toThrow('Invalid timer deadline');
+      expect(mockCompetitionRepo.save).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('persists the authorized duration before starting the resumed timer', async () => {
       const original = buildCompetitionState().startStage();
       let current = original;
@@ -848,10 +886,10 @@ describe('LaneTimerService', () => {
         },
       );
 
-      it('logs other failures without rejecting', async () => {
+      it('reports an already elapsed start as failed when expiry cannot be stored', async () => {
         vi.mocked(mockCompetitionRepo.findById).mockRejectedValue(new Error('DB error'));
 
-        await expect(timerService.startAt('comp-1', pastStart(), 60)).resolves.toBeUndefined();
+        await expect(timerService.startAt('comp-1', pastStart(), 60)).rejects.toThrow('DB error');
         expect(logger.error).toHaveBeenCalledWith('Failed to expire timer in startAt', 'domain', {
           error: expect.stringContaining('DB error'),
         });

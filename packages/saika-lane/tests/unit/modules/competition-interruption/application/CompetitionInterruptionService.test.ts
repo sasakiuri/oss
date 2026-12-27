@@ -369,6 +369,41 @@ describe('CompetitionInterruptionService', () => {
     );
   });
 
+  it('keeps resume pending and retryable if the timer deadline cannot be saved', async () => {
+    const storage = createMockStorage();
+    const timer = new LaneTimerService(competitionRepository, eventBus, storage);
+    const control = new CompetitionInterruptionService(
+      repository,
+      competitionRepository,
+      timer,
+      commandBus,
+      eventBus,
+      sessions,
+    );
+    const identity = { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID };
+    await control.pause({ ...identity, pausedAt: new Date() });
+    vi.mocked(eventBus.emit).mockClear();
+    const grant = {
+      ...identity,
+      timerStartAt: new Date(),
+      authorizedRemainingSeconds: 240,
+      unlimitedSightingShots: false,
+    };
+    vi.mocked(storage.set).mockImplementationOnce(() => {
+      throw new Error('Clock storage unavailable');
+    });
+    try {
+      await expect(control.resume(grant)).rejects.toThrow('Clock storage unavailable');
+      expect(control.get(COMPETITION_ID)?.status).toBe('RESUME_PENDING');
+      expect(timer.sample(COMPETITION_ID)).toBeNull();
+      expect(eventBus.emit).not.toHaveBeenCalled();
+      await expect(control.resume(grant)).resolves.toMatchObject({ status: 'RUNNING_MATCH' });
+      expect(timer.sample(COMPETITION_ID)?.running).toBe(true);
+    } finally {
+      timer.dispose();
+    }
+  });
+
   it('publishes the expired phase without an obsolete pending resume', async () => {
     const bus = new TypedEventBus();
     const timer = new LaneTimerService(competitionRepository, bus, createMockStorage());
