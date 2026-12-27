@@ -18,6 +18,9 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 
+import { parseWireJson } from '../v3/json';
+import { VistaIdentitySchema, VistaPairingSecretSchema } from '../Vista';
+
 export interface VistaCredentials {
   sourceId: string;
   secret: string;
@@ -45,7 +48,8 @@ function readCredentials(filePath: string): VistaCredentials | undefined {
     if (!opened.isFile() || opened.nlink !== 1n || opened.dev !== entry.dev || opened.ino !== entry.ino) {
       throw new Error('Vista credentials changed while opening');
     }
-    const value = parseCredentials(readFileSync(file, 'utf8'));
+    if (opened.size > 256n * 1024n) throw invalid();
+    const value = decodeCredentials(readFileSync(file));
     fchmodSync(file, 0o600);
     return value;
   } finally {
@@ -53,24 +57,19 @@ function readCredentials(filePath: string): VistaCredentials | undefined {
   }
 }
 
-function parseCredentials(text: string): VistaCredentials {
-  let value: Partial<VistaCredentials> | null;
+const invalid = () => new Error('Invalid Vista credentials');
+
+function decodeCredentials(bytes: Buffer): VistaCredentials {
   try {
-    value = JSON.parse(text);
+    const value = parseWireJson(bytes);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
+    const sourceId = VistaIdentitySchema.shape.sourceId.parse(value.sourceId);
+    if (!sourceId.trim()) throw invalid();
+    return { sourceId, secret: VistaPairingSecretSchema.parse(value.secret) };
   } catch {
-    // JSON syntax errors can quote part of the secret in a connection status message.
-    throw new Error('Invalid Vista credentials');
+    // Parser and schema errors can contain excerpts of the secret.
+    throw invalid();
   }
-  if (
-    !value ||
-    typeof value.sourceId !== 'string' ||
-    !value.sourceId ||
-    typeof value.secret !== 'string' ||
-    value.secret.length < 32
-  ) {
-    throw new Error('Invalid Vista credentials');
-  }
-  return { sourceId: value.sourceId, secret: value.secret };
 }
 
 /** Revoke every previous pairing while preserving this device's stable identity. */

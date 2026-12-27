@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 
@@ -410,13 +410,14 @@ it('keeps saved remote screens visible when the first connection after restart f
 
 it('keeps invalid pairing authority fatal instead of treating it as an unavailable listener', async () => {
   const directory = await temporaryDirectory('vista-authority-');
-  await new AtomicStore(join(directory, 'vista.json'), DocumentSchema).write({
-    ...newDocument(),
-    secret: 'a'.repeat(257),
-    screens: [screenConfig()],
-  });
+  const invalid = { ...newDocument(), secret: 'a'.repeat(257), screens: [screenConfig()] };
+  const path = join(directory, 'vista.json');
+  expect(() => new AtomicStore(path, DocumentSchema).write(invalid)).toThrow();
+  // Older releases could persist an invalid authority. Refuse it without replacing the existing document.
+  await writeFile(path, JSON.stringify(invalid));
   const port = desktopPort();
-  await expect(VistaApplication.start(directory, port)).rejects.toThrow('Invalid Vista pairing secret');
+  await expect(VistaApplication.start(directory, port)).rejects.toThrow('Saved Vista data is invalid');
+  expect(await readFile(path, 'utf8')).toBe(JSON.stringify(invalid));
   expect(port.open).not.toHaveBeenCalled();
 });
 

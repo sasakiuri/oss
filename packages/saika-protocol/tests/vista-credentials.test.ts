@@ -58,6 +58,25 @@ describe('Vista pairing credentials on disk', () => {
     },
   );
 
+  it('refuses ambiguous or malformed credentials without logging or replacing them', () => {
+    const valid = existing;
+    const json = JSON.stringify(valid);
+    for (const input of [
+      JSON.stringify({ ...valid, extension: 'x'.repeat(256 * 1024) }),
+      JSON.stringify({ ...valid, sourceId: '   ' }),
+      JSON.stringify({ ...valid, secret: ' '.repeat(43) }),
+      JSON.stringify({ ...valid, secret: 'x'.repeat(257) }),
+      `{"secr\\u0065t":"${'a'.repeat(43)}",${json.slice(1)}`,
+      Buffer.concat([Buffer.from('{"sourceId":"'), Buffer.from([0xff]), Buffer.from(`","secret":"${valid.secret}"}`)]),
+    ]) {
+      writeFileSync(file, input);
+      expect(() => loadVistaCredentials(file)).toThrow(/^Invalid Vista credentials$/);
+      expect(() => rotateVistaCredentials(file)).toThrow(/^Invalid Vista credentials$/);
+      expect(readFileSync(file).equals(Buffer.from(input))).toBe(true);
+    }
+    expect(readdirSync(directory)).toEqual(['credentials.json']);
+  });
+
   it.skipIf(process.platform === 'win32').each(['symbolic', 'hard'])(
     'leaves the target and permissions of a %s link alone',
     (kind) => {

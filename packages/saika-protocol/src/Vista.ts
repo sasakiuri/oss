@@ -9,6 +9,13 @@ const Score = z.number().nonnegative().finite().nullable();
 /** Version of the Vista source API carried by every identity and snapshot. */
 export const VISTA_PROTOCOL_VERSION = 1 as const;
 
+/** The same bounds apply to stored pairings, user input and both ends of a connection. */
+export const VistaPairingSecretSchema = z
+  .string()
+  .min(32)
+  .max(256)
+  .refine((value) => value.trim().length >= 32 && !/[\p{Cc}\p{Cs}]/u.test(value), 'Invalid Vista pairing secret');
+
 export const VistaIdentitySchema = z.object({
   protocolVersion: z.literal(VISTA_PROTOCOL_VERSION),
   sourceId: Id,

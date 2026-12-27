@@ -2,6 +2,7 @@
 import {
   VistaCatalogSchema,
   VistaIdentitySchema,
+  VistaPairingSecretSchema,
   VistaSnapshotSchema,
   type VistaNode,
 } from '@sasakiuri/saika-protocol/Vista';
@@ -9,7 +10,7 @@ import { z } from 'zod';
 
 const Id = z.string().min(1).max(256);
 /** A pairing secret shown on a source or display PC. */
-export const PairingSecretSchema = z.string().min(32).max(256);
+export const PairingSecretSchema = VistaPairingSecretSchema;
 export const SelectionSchema = z.object({
   sourceId: Id,
   subjectId: Id,

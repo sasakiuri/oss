@@ -2,6 +2,8 @@
 import type { VistaNode } from '@sasakiuri/saika-protocol/Vista';
 import { useState } from 'react';
 
+import { PairingSecretSchema } from '../../shared/model';
+
 import type { Run } from './types';
 
 /** Discovery results shared by the source and display PC pairing forms. */
@@ -22,6 +24,7 @@ export function PairingForm({
 }: { kind: 'source' | 'peer'; run: Run; busy: boolean } & DiscoveryProps) {
   const [endpoint, setEndpoint] = useState('');
   const [secret, setSecret] = useState('');
+  const canPair = !busy && !!endpoint && PairingSecretSchema.safeParse(secret).success;
   const candidates = discovered.filter((d) =>
     kind === 'peer' ? d.identity.kind === 'display' : d.identity.kind !== 'display',
   );
@@ -30,6 +33,7 @@ export function PairingForm({
       className="pairing-form"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (!canPair) return;
         if (await run({ type: kind === 'peer' ? 'connectPeer' : 'connectSource', endpoint, secret })) {
           setSecret('');
           setEndpoint('');
@@ -92,7 +96,7 @@ export function PairingForm({
           onChange={(event) => setSecret(event.target.value)}
         />
       </label>
-      <button type="submit" className="primary" disabled={busy || !endpoint || secret.length < 32}>
+      <button type="submit" className="primary" disabled={!canPair}>
         {busy ? 'Connecting…' : kind === 'source' ? 'Connect source' : 'Connect display PC'}
       </button>
     </form>

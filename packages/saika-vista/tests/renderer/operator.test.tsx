@@ -367,6 +367,8 @@ describe('operator workflows', () => {
       target: { value: 'http://192.168.1.3:4180' },
     });
     expect(screen.getByLabelText('Endpoint')).toHaveValue('http://192.168.1.3:4180');
+    fireEvent.change(screen.getByLabelText('Pairing secret'), { target: { value: ' '.repeat(32) } });
+    expect(screen.getByRole('button', { name: 'Connect source' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Pairing secret'), { target: { value: 'p'.repeat(32) } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect source' }));
     await waitFor(() =>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -166,12 +166,15 @@ describe('Vista HTTP transport', () => {
     }
   });
 
-  it('rejects an invalid pairing before binding a listener or contacting a peer', async () => {
-    await expect(start(vi.fn(), 'short')).rejects.toThrow('Invalid Vista pairing secret');
-    await expect(requestVista('http://127.0.0.1:1', 'short', 'GET', '/vista/v1/catalog')).rejects.toThrow(
-      'Invalid Vista pairing secret',
-    );
-  });
+  it.each(['short', ' '.repeat(32), 'x'.padEnd(32), 'a'.repeat(257), 'a'.repeat(32) + '\u0000'])(
+    'rejects an invalid pairing before binding a listener or contacting a peer (#%#)',
+    async (invalid) => {
+      await expect(start(vi.fn(), invalid)).rejects.toThrow('Invalid Vista pairing secret');
+      await expect(requestVista('http://127.0.0.1:1', invalid, 'GET', '/vista/v1/catalog')).rejects.toThrow(
+        'Invalid Vista pairing secret',
+      );
+    },
+  );
 });
 
 describe('Vista LAN authorization', () => {
@@ -284,12 +287,16 @@ describe('Vista LAN authorization', () => {
       const file = join(directory, 'pairing.json');
       loadVistaCredentials(file);
       expect(statSync(file).mode & 0o777).toBe(0o600);
+      chmodSync(file, 0o644);
+      loadVistaCredentials(file);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
       rotateVistaCredentials(file);
       expect(statSync(file).mode & 0o777).toBe(0o600);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
   it('rejects captured mutation ciphertext after listener restart even with an unchanged bootId and secret', async () => {
     const originalHandle = vi.fn(() => 'removed');
     const endpoint = await start(originalHandle);

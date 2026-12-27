@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
+import { VistaPairingSecretSchema } from '../Vista';
+
 const AAD = Buffer.from('saika-vista/v1');
 
 export function keyFor(secret: string): Buffer {
-  if (typeof secret !== 'string' || secret.length < 32 || secret.length > 256)
-    throw new Error('Invalid Vista pairing secret');
+  if (!VistaPairingSecretSchema.safeParse(secret).success) throw new Error('Invalid Vista pairing secret');
   return createHash('sha256').update(AAD).update(secret).digest();
 }
 

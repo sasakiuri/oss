@@ -17,7 +17,7 @@ export const DocumentSchema = z.object({
   version: z.literal(1),
   id: z.string().min(1),
   name: z.string().min(1),
-  secret: z.string().min(32),
+  secret: PairingSecretSchema,
   port: z.number().int().nonnegative().max(65535),
   generation: z.number().int().nonnegative().safe(),
   controller: z.object({ id: z.string().min(1), generation: z.number().int().nonnegative().safe() }).nullable(),
