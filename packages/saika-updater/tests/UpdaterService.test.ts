@@ -183,6 +183,36 @@ describe('UpdaterService', () => {
     expect(autoUpdater.allowPrerelease).toBe(false);
   });
 
+  it.each([undefined, 'director', 'vista'] as const)(
+    'keeps a stable build on the stable channel with namespace %s even if its metadata contains a hyphen',
+    async (metadataNamespace) => {
+      const { service, autoUpdater } = setup({ currentVersion: '0.3.0+linux-x64', metadataNamespace });
+      await service.checkForUpdates();
+
+      expect(autoUpdater.allowPrerelease).toBe(false);
+      expect(autoUpdater.setFeedURL).toHaveBeenCalledTimes(metadataNamespace ? 1 : 0);
+    },
+  );
+
+  it.each([
+    ['0.3.0-rc', true],
+    ['0.3.0-rc+linux-x64', true],
+    ['v0.3.0-rc.1', true],
+    ['0.3.0-rc.2+linux-x64', true],
+    ['0.3.0-rc2', false],
+    ['0.3.0-beta.1+linux-rc', false],
+    ['0.3.0-dev.1.2.3-rc.1', false],
+  ] as const)(
+    'enables the RC fallback only for a first prerelease identifier of rc in %s',
+    async (currentVersion, rc) => {
+      const { service, autoUpdater } = setup({ currentVersion });
+      await service.checkForUpdates();
+
+      expect(autoUpdater.allowPrerelease).toBe(true);
+      expect(autoUpdater.setFeedURL).toHaveBeenCalledTimes(rc ? 1 : 0);
+    },
+  );
+
   it('enables RC-to-stable updates for Lane without a metadata namespace', async () => {
     const { service, autoUpdater } = setup({ currentVersion: '0.3.0-rc.1' });
 

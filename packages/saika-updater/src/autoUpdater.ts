@@ -46,8 +46,10 @@ export async function configureAutoUpdater(updater: AutoUpdaterLike, options: Fe
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = options.autoInstallOnAppQuit ?? true;
   updater.allowDowngrade = false;
-  updater.allowPrerelease = options.currentVersion.includes('-');
-  if (options.metadataNamespace || /^\d+\.\d+\.\d+-rc(?:\.|$)/.test(options.currentVersion)) {
+  // Match the first SemVer prerelease identifier. Build metadata after + can itself contain hyphens.
+  const channel = /^v?\d+\.\d+\.\d+-([^.+]+)/.exec(options.currentVersion)?.[1];
+  updater.allowPrerelease = channel !== undefined;
+  if (options.metadataNamespace || channel === 'rc') {
     if (!updater.setFeedURL) throw new Error('The updater does not support a custom update provider.');
     const { NamespacedGitHubProvider } = await import('./NamespacedGitHubProvider');
     updater.setFeedURL({
