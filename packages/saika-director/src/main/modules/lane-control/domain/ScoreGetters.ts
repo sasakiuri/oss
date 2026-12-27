@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { totalShotsBeforeStage } from '@/main/domain/roundConfig';
 import type { StageDefinition } from '@/shared/competitionTypes/CompetitionTypeDefinition';
-import type { LaneControlState } from './LaneControl';
+import type { LaneControlState } from './LaneControlState';
 import type { Shot } from './Shot';
 
 /** Round once after adding the actual shots, including a zero for each missed slot. */

@@ -1,4 +1,4 @@
-import type { LaneControlState, MutablePatch } from './LaneControl';
+import type { LaneControlState, MutablePatch } from './LaneControlState';
 import type { StageDefinition, SeriesDefinition } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import type { LanePhase } from '@/shared/constants/competition';
 import { Timer } from './Timer';

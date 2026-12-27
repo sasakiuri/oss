@@ -1,7 +1,8 @@
-import { Channel } from './Channel';
-import { Player } from './Player';
+// SPDX-License-Identifier: Apache-2.0
+import type { Channel } from './Channel';
+import type { Player } from './Player';
 import { Timer } from './Timer';
-import { Shot, type ShotDisposition } from './Shot';
+import { Shot } from './Shot';
 import { DomainError, ErrorCatalog } from '@/shared/errors';
 import type { LanePhase } from '@/shared/constants/competition';
 import type { RoundConfig } from '@/main/domain/roundConfig';
@@ -9,74 +10,11 @@ import type { StageDefinition, SeriesDefinition, TimerMode } from '@/shared/comp
 import * as ScoreGetters from './ScoreGetters';
 import * as TimerModeHandlers from './TimerModeHandlers';
 import { planRemainingSeriesSlots, planRemainingStageSlots } from './ShotSlotPlanner';
+import { restoreLane, serializeLane, type LaneControlSnapshot } from './LaneControlSnapshot';
+import type { LaneControlState, MutablePatch } from './LaneControlState';
 
-// ---------------------------------------------------------------------------
-// Snapshot types (for persistence serialization)
-// ---------------------------------------------------------------------------
-
-export interface ShotSnapshot {
-  readonly shotNumber: number;
-  readonly score: number;
-  readonly seriesNumber: number;
-  /** Missing in snapshots written before explicit shot-slot dispositions were introduced. */
-  readonly disposition?: ShotDisposition;
-}
-
-export interface TimerSnapshot {
-  readonly remainingSeconds: number;
-  readonly totalSeconds: number;
-}
-
-export interface PlayerSnapshot {
-  readonly name: string;
-  readonly affiliation: string;
-  readonly participantId?: string;
-  readonly logoPath?: string;
-}
-
-export interface LaneControlSnapshot {
-  readonly id: string;
-  readonly channel: number;
-  readonly player: PlayerSnapshot | null;
-  readonly config: RoundConfig;
-  readonly phase: LanePhase;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly shotSlotInSeries: number;
-  readonly timer: TimerSnapshot | null;
-  readonly preparationShots: ShotSnapshot[];
-  readonly matchShots: ShotSnapshot[];
-  readonly shootoffShots: ShotSnapshot[];
-  readonly eliminated: boolean;
-  readonly eliminationRank: number | null;
-  readonly lastShotTime: number | null;
-  readonly relayNumber: number;
-  readonly lastReceivedShotNumber: number | null;
-  readonly matchShotsAtSeriesStart: number;
-}
-
-export interface LaneControlState {
-  readonly id: string;
-  readonly channel: Channel;
-  readonly player: Player | null;
-  readonly config: RoundConfig;
-  readonly phase: LanePhase;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly shotSlotInSeries: number;
-  readonly timer: Timer | null;
-  readonly preparationShots: Shot[];
-  readonly matchShots: Shot[];
-  readonly shootoffShots: Shot[];
-  readonly eliminated: boolean;
-  readonly eliminationRank: number | null;
-  readonly lastShotTime: number | null;
-  readonly relayNumber: number;
-  readonly lastReceivedShotNumber: number | null;
-  readonly matchShotsAtSeriesStart: number;
-}
-
-export type MutablePatch = Partial<Omit<LaneControlState, 'id' | 'channel' | 'config'>>;
+export type { LaneControlSnapshot, PlayerSnapshot, ShotSnapshot, TimerSnapshot } from './LaneControlSnapshot';
+export type { LaneControlState, MutablePatch } from './LaneControlState';
 
 export class LaneControl {
   private constructor(private readonly state: LaneControlState) {}
@@ -210,84 +148,12 @@ export class LaneControl {
   // Snapshot serialization (for persistence)
   // ---------------------------------------------------------------------------
 
-  private static serializeShots(shots: Shot[]): ShotSnapshot[] {
-    return shots.map((s) => ({
-      shotNumber: s.shotNumber.value,
-      score: s.score.value,
-      seriesNumber: s.seriesNumber,
-      disposition: s.disposition,
-    }));
-  }
-
-  private static deserializeShots(snapshots: ShotSnapshot[]): Shot[] {
-    return snapshots.map((s) => Shot.create(s.shotNumber, s.score, s.seriesNumber, s.disposition ?? 'SCORED'));
-  }
-
   toSnapshot(): LaneControlSnapshot {
-    const player = this.state.player;
-    const timer = this.state.timer;
-    return {
-      id: this.state.id,
-      channel: this.state.channel.value,
-      player: player
-        ? {
-            name: player.name,
-            affiliation: player.affiliation,
-            participantId: player.participantId,
-            logoPath: player.logoPath,
-          }
-        : null,
-      config: this.state.config,
-      phase: this.state.phase,
-      stageIndex: this.state.stageIndex,
-      seriesIndex: this.state.seriesIndex,
-      shotSlotInSeries: this.state.shotSlotInSeries,
-      timer: timer
-        ? {
-            remainingSeconds: timer.remainingSeconds,
-            totalSeconds: timer.totalSeconds,
-          }
-        : null,
-      preparationShots: LaneControl.serializeShots(this.state.preparationShots),
-      matchShots: LaneControl.serializeShots(this.state.matchShots),
-      shootoffShots: LaneControl.serializeShots(this.state.shootoffShots),
-      eliminated: this.state.eliminated,
-      eliminationRank: this.state.eliminationRank,
-      lastShotTime: this.state.lastShotTime,
-      relayNumber: this.state.relayNumber,
-      lastReceivedShotNumber: this.state.lastReceivedShotNumber,
-      matchShotsAtSeriesStart: this.state.matchShotsAtSeriesStart,
-    };
+    return serializeLane(this.state);
   }
 
   static fromSnapshot(snapshot: LaneControlSnapshot): LaneControl {
-    return new LaneControl({
-      id: snapshot.id,
-      channel: Channel.create(snapshot.channel),
-      player: snapshot.player
-        ? Player.create(
-            snapshot.player.name,
-            snapshot.player.affiliation,
-            snapshot.player.participantId,
-            snapshot.player.logoPath,
-          )
-        : null,
-      config: snapshot.config,
-      phase: snapshot.phase,
-      stageIndex: snapshot.stageIndex,
-      seriesIndex: snapshot.seriesIndex,
-      shotSlotInSeries: snapshot.shotSlotInSeries,
-      timer: snapshot.timer ? Timer.restore(snapshot.timer.remainingSeconds, snapshot.timer.totalSeconds) : null,
-      preparationShots: LaneControl.deserializeShots(snapshot.preparationShots),
-      matchShots: LaneControl.deserializeShots(snapshot.matchShots),
-      shootoffShots: LaneControl.deserializeShots(snapshot.shootoffShots),
-      eliminated: snapshot.eliminated,
-      eliminationRank: snapshot.eliminationRank,
-      lastShotTime: snapshot.lastShotTime,
-      relayNumber: snapshot.relayNumber,
-      lastReceivedShotNumber: snapshot.lastReceivedShotNumber,
-      matchShotsAtSeriesStart: snapshot.matchShotsAtSeriesStart,
-    });
+    return new LaneControl(restoreLane(snapshot));
   }
 
   // ---------------------------------------------------------------------------
