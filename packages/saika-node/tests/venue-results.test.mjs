@@ -159,6 +159,19 @@ test('the meet reconciles expected entries with authenticated venue editions and
   const first = cmd(0, null, '1', [firstRow]);
   const otherRow = row(venues[1].entryIds[0], '617.0');
   const before = cmd(1, null, '1', [otherRow]);
+  const refuse = (changes, code) => {
+    const invalid = structuredClone(first);
+    invalid.commandId = id();
+    Object.assign(invalid.payload.manifest, changes);
+    assert.throws(() => issue(actors[0], invalid), { code });
+    assert.equal(overview().meetRevision, '0');
+  };
+  const [sheet] = first.payload.manifest.artifactRefs;
+  const otherSheet = cmd(0, null, '1', [row(venues[0].entryIds[1], '605.9')]).payload.manifest.artifactRefs[0];
+  refuse({ entryIds: [firstRow.entryId], artifactRefs: [sheet, sheet] }, 'VENUE_ENTRY_REGISTER_CHANGED');
+  refuse({ artifactRefs: [sheet, sheet] }, 'DUPLICATE_VENUE_ARTIFACT');
+  refuse({ artifactRefs: [sheet, otherSheet] }, 'VENUE_SHEET_IDENTITY_MISMATCH');
+  refuse({ resultRevisionIds: [id()] }, 'VENUE_RESULT_VERSIONS_UNVERIFIED');
   assert.equal(issue(actors[0], first).resultRef.id, first.targetId);
   assert.equal(issue(actors[0], first).replayed, true);
   assert.throws(() => issue(actors[1], before), { code: 'MEET_REVISION_CHANGED' });

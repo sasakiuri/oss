@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -8,18 +7,11 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable, readSnapshot, writeTransaction } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
-import { ApiError, requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
-import { maxOfficialResultBytes, readOfficialResult } from './official-result-xml.mjs';
 import { bindAttemptTimetables } from './venue-attempt-timetable.mjs';
-import { readVenueResultRegisters, ruleBasis } from './venue-result-registers.mjs';
-
-const sheetType = 'application/vnd.saika.venue-results+json';
-function sameIds(actual, expected) {
-  return (
-    actual.length === expected.size && new Set(actual).size === actual.length && actual.every((id) => expected.has(id))
-  );
-}
+import { readVenueResultRegisters } from './venue-result-registers.mjs';
+import { readVenueResultSheets } from './venue-result-sheets.mjs';
 
 export class VenueResults {
   /**
@@ -219,117 +211,6 @@ export class VenueResults {
       })
     );
   }
-  #readSheets(actor, plan, venue, submissionId, manifest) {
-    const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
-    const seenArtifacts = new Set(),
-      entries = new Map(),
-      versions = new Set();
-    const originals = new Map();
-    let origin;
-    for (const artifact of manifest.artifactRefs) {
-      requireValue(!seenArtifacts.has(artifact.digest), 'DUPLICATE_VENUE_ARTIFACT', 422);
-      seenArtifacts.add(artifact.digest);
-      const file = this.blobs.content(workspaceId, actor.principalId, artifact.digest, plan.scope, artifact.mediaType);
-      requireValue(String(file.size) === artifact.sizeBytes, 'VENUE_ARTIFACT_SIZE_MISMATCH');
-      if (artifact.mediaType !== sheetType) {
-        originals.set(artifact.digest, file);
-        continue;
-      }
-      requireValue(file.size <= 262144, 'VENUE_SHEET_TOO_LARGE', 413);
-      const bytes = Buffer.concat([...file.chunks]);
-      requireValue(
-        'sha256:' + createHash('sha256').update(bytes).digest('hex') === artifact.digest,
-        'STORAGE_FAULT',
-        503,
-      );
-      let parsed;
-      try {
-        parsed = parseWireJson(bytes);
-      } catch {
-        throw new ApiError(422, 'INVALID_VENUE_SHEET');
-      }
-      const { entries: rows, ...header } = validateRecord('VenueResultSheet', parsed);
-      requireValue(
-        header.workspaceId === workspaceId &&
-          header.meetId === meetId &&
-          header.scopeId === scopeId &&
-          header.venueId === venueId &&
-          header.sourceEpoch === sourceEpoch &&
-          header.submissionId === submissionId &&
-          header.registerDigest === plan.registerDigest,
-        'VENUE_SHEET_IDENTITY_MISMATCH',
-      );
-      requireValue(
-        !origin ||
-          (origin.sourceRevision === header.sourceRevision &&
-            origin.previousSubmissionId === header.previousSubmissionId),
-        'VENUE_SHEET_LINEAGE_CONFLICT',
-      );
-      origin = header;
-      for (const row of rows) {
-        requireValue(
-          venue.entries.has(row.entryId) &&
-            !entries.has(row.entryId) &&
-            !versions.has(row.resultRevisionId) &&
-            row.reportedResult.trim().length,
-          'INVALID_VENUE_RESULT_ENTRY',
-          422,
-        );
-        const assigned = plan.timetable?.attempts.get(row.attemptId);
-        requireValue(
-          plan.timetable ? assigned?.slot.entryId === row.entryId : row.attemptId === undefined,
-          'ATTEMPT_ASSIGNMENT_REQUIRED',
-          422,
-        );
-        entries.set(row.entryId, row);
-        versions.add(row.resultRevisionId);
-      }
-    }
-    requireValue(origin && sameIds(manifest.resultRevisionIds, versions), 'VENUE_RESULT_VERSIONS_UNVERIFIED');
-    let externalResult;
-    if (venue.external) {
-      const matches = manifest.artifactRefs.filter((a) => a.mediaType === 'application/xml');
-      requireValue(matches.length === 1, 'EXTERNAL_RESULT_ORIGINAL_REQUIRED', 422);
-      const file = originals.get(matches[0].digest);
-      requireValue(file.size <= maxOfficialResultBytes, 'EXTERNAL_RESULT_TOO_LARGE', 413);
-      const report = readOfficialResult(Buffer.concat([...file.chunks]), venue.external);
-      requireValue(report.documentDigest === matches[0].digest, 'STORAGE_FAULT', 503);
-      requireValue(report.rows.length === entries.size, 'EXTERNAL_RESULT_ROSTER_MISMATCH', 422);
-      for (const { entryId, reportedResult } of report.rows) {
-        const row = entries.get(entryId);
-        const q = row?.qualification;
-        requireValue(
-          row?.reportedResult === reportedResult &&
-            (!q ||
-              (q.status === 'RANKED' &&
-                q.sourceDigest === report.documentDigest &&
-                q.totalX10 === Math.round(Number(reportedResult) * 10) &&
-                q.innerTens === null &&
-                q.seriesTotalsX10 === null)),
-          'EXTERNAL_RESULT_VALUE_MISMATCH',
-          422,
-        );
-      }
-      externalResult = {
-        version: report.version,
-        documentDigest: report.documentDigest,
-        profileDigest: digest(venue.external),
-      };
-    }
-    const referenced = new Set();
-    for (const { qualification } of entries.values()) {
-      if (qualification) referenced.add(qualification.sourceDigest);
-    }
-    for (const hash of referenced) {
-      const file = originals.get(hash);
-      requireValue(file && file.size > 0, 'QUALIFICATION_ORIGINAL_REQUIRED', 422);
-      if (hash === externalResult?.documentDigest) continue;
-      const actual = createHash('sha256');
-      for (const chunk of file.chunks) actual.update(chunk);
-      requireValue('sha256:' + actual.digest('hex') === hash, 'STORAGE_FAULT', 503);
-    }
-    return { origin, entries, externalResult };
-  }
 
   record(actor, cmd, raw) {
     return writeTransaction(this.db, () => this.#record(actor, cmd, raw));
@@ -371,15 +252,13 @@ export class VenueResults {
       return ref;
     }
     requireValue(expectedMeetRevision === this.revision(), 'MEET_REVISION_CHANGED');
-    requireValue(sameIds(manifest.entryIds, venue.entries), 'VENUE_ENTRY_REGISTER_CHANGED');
-    const basis = ruleBasis(manifest.dependencies);
-    requireValue(
-      new Set(manifest.dependencies.map((d) => JSON.stringify([d.kind, d.id]))).size === manifest.dependencies.length &&
-        new Set(manifest.unresolvedCaseIds).size === manifest.unresolvedCaseIds.length,
-      'DUPLICATE_VENUE_INPUT',
-      422,
-    );
-    const { origin, entries, externalResult } = this.#readSheets(actor, plan, venue, submissionId, manifest);
+    const { basis, origin, entries, externalResult } = readVenueResultSheets(this.blobs, {
+      actor,
+      plan,
+      venue,
+      submissionId,
+      manifest,
+    });
     const headRow = this.head(actor, scopeId, venueId);
     const head = headRow && JSON.parse(headRow.record);
     requireValue(origin.previousSubmissionId === (head?.submissionId ?? null), 'VENUE_LINEAGE_CHANGED');

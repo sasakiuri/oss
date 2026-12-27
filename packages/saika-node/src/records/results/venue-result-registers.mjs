@@ -9,6 +9,8 @@ import { registeredExport } from './official-result-xml.mjs';
 import { readAttemptTimetable } from './venue-attempt-timetable.mjs';
 
 /** @typedef {import('@sasakiuri/saika-protocol/v3').VenueResultRegister} VenueResultRegister */
+/** @typedef {ReturnType<typeof prepareRegister>} VenueResultPlan */
+/** @typedef {ReturnType<typeof prepareVenue>} RegisteredVenue */
 
 /** @param {import('@sasakiuri/saika-protocol/v3').Dependency[]} dependencies */
 export function ruleBasis(dependencies) {
@@ -46,7 +48,7 @@ function prepareRegister(db, blobs, config, register) {
   const timetable = filing && readAttemptTimetable(db, blobs, config, register);
   const basis = ruleBasis(ruleDependencies);
   requireValue(basis.length === ruleDependencies.length, 'INVALID_RULE_BASIS');
-  /** @type {Map<string, ReturnType<typeof prepareVenue>>} */
+  /** @type {Map<string, RegisteredVenue>} */
   const byVenue = new Map();
   const assigned = new Set();
   const scopeDigest = receiptScopeKey(scope);
@@ -73,7 +75,7 @@ function prepareRegister(db, blobs, config, register) {
 
 /** Validate every scope before the caller binds any assignments to the ledger. */
 export function readVenueResultRegisters(db, blobs, config) {
-  /** @type {Map<string, ReturnType<typeof prepareRegister>>} */
+  /** @type {Map<string, VenueResultPlan>} */
   const plans = new Map();
   for (const value of config.venueResultRegisters ?? []) {
     const register = validateRecord('VenueResultRegister', value);
