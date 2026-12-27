@@ -123,13 +123,32 @@ node packages/saika-node/src/enrollment.mjs revoke --config node.json --request 
 
 ## 接続先と操作の可否を確認する
 
-HTTPS の `GET /api/v3/capabilities` で作業領域、大会、アカウント、接続先の `profileId` と `mode` を確認します。[OpenAPI 定義](../../saika-protocol/contracts/v3/openapi.yaml) には将来用の項目もあります。現在その担当者が実行できる操作は `supportedCommands` で確認してください。
+登録した端末証明書とトークンで HTTPS の `GET /api/v3/capabilities` を呼び出し、`wireMajor` が `3` であることを確認します。`workspaceId` と `meetId` は作業領域と大会、`principalId` はアカウントを示します。接続先の `profileId` と `mode` も照合してください。[OpenAPI 定義](../../saika-protocol/contracts/v3/openapi.yaml) には将来用の項目もあります。現在その担当者が実行できる操作は `supportedCommands` で確認してください。
 
 | 要求                           | 確認点                                                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /api/v3/commands`        | コマンドを送る。応答を失ったら元の ID で処理結果を照会し、必要なら同じ ID と内容で再送する                                     |
+| `POST /api/v3/commands`        | [送信形式と再送時の注意](#api-でコマンドを送るとき)を確認する                                                                  |
 | `GET /api/v3/commands/{id}`    | 記録済みの処理結果を確認する                                                                                                   |
 | `GET /api/v3/resources/{kind}` | 閲覧できる参照先の一覧。`limit` は 1〜128 件で既定は 64 件。`next` があれば `after` に渡し、同じ Node の `href` から詳細を開く |
+
+一覧で `400 INVALID_LIMIT` が出たら、`limit` に先頭が 0 でない範囲内の整数を指定します。案件での絞り込みに使う `caseId` は `ledger-outcomes`、`evidence-holds`、`fee-movements` の一覧で指定できます。ほかの一覧では `400 INVALID_CASE_FILTER` が返ります。
+
+### API でコマンドを送るとき
+
+`POST /api/v3/commands` の本文は UTF-8 で符号化した JSON です。空白や改行を含めて `256 KiB` 以下にします。`Content-Type: application/json` を指定し、`Content-Encoding` は付けません。`schemaVersion` は文字列の `"3.0"` です。資料本体は[別途アップロード](./EVIDENCE.md#アップロードの上限と応答)します。
+
+応答を受け取れなかったら、送信時のアカウントで `GET /api/v3/commands/{id}` を照会します。`{id}` は送信した `commandId` です。`phase` が `COMMITTED` なら `resultRef` で結果を確認します。拒否の記録がある場合は `REJECTED` の `problem` で原因を確認してください。
+
+再送には元の ID と内容を使います。保存済みの成功結果には `replayed: true` が付きます。拒否の記録がある場合は、元のエラーが再び返ります。
+
+| 応答                                          | 確認すること                                                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `400 INVALID_JSON`、`UNSUPPORTED_VERSION`     | 文字コード、JSON の構文と項目名の重複、`schemaVersion` を確認する                                  |
+| `409 COMMAND_ID_CONFLICT`                     | 同じ ID で内容が異なる。送信済みの原文と記録を照合する                                             |
+| `410 COMMAND_EXPIRED`                         | `expiresAt` と端末の時刻を照合し、対象の最新状態を確認する                                         |
+| `413 TOO_LARGE`、`415 UNSUPPORTED_MEDIA_TYPE` | 本文のバイト数と送信ヘッダーを確認する                                                             |
+| `422 UNKNOWN_OPERATION`、`INVALID_RECORD`     | `operation` と[契約上の必須項目・型](../../saika-protocol/contracts/v3/wire.schema.json)を確認する |
+| `503 CAPABILITY_UNAVAILABLE`                  | 接続先のモードと担当者の `supportedCommands` を再確認する                                          |
 
 ### 接続や登録に失敗したとき
 
@@ -137,6 +156,7 @@ HTTPS の `GET /api/v3/capabilities` で作業領域、大会、アカウント�
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `401 AUTHENTICATION_REQUIRED`                                | Bearer トークンの有無と形式を確認する。TLS の接続自体が失敗するときは CA、ホスト名、端末証明書を確認する                                           |
 | `403 ACCESS_DENIED`                                          | トークンと証明書の組み合わせ、登録先、期間、取り消し、登録簿全体の形式を確認する                                                                   |
+| `404 NOT_FOUND`                                              | URL、HTTP メソッド、対象 ID と担当者を確認する。権限やモードの制限でも返るため、未登録と判断して重複申請しない                                     |
 | `412 PROFILE_CHANGED`、`PRINCIPAL_CHANGED`、`PERSON_CHANGED` | 接続先、アカウント、本人のいずれかが要求時の指定と一致しない。接続し直し、意図した窓口で記録を確認する                                             |
 | `503 STORAGE_FAULT`                                          | 台帳のディスク容量や入出力、サービスの書き込み権限を確認する。復旧後はコマンド ID やアップロードの `acceptedOffset` を照合し、未処理分から再開する |
 
