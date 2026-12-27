@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
   ipcRenderer: { invoke: electron.invoke, on: electron.on, removeListener: electron.removeListener },
 }));
 
-import { buildPreloadAPI } from '@/preload/buildPreloadAPI';
+import { buildPreloadAPI, buildPrintPreloadAPI } from '@/preload/buildPreloadAPI';
 import '@/preload/preload';
 import { SHOT_INJECTION_ARGUMENT, eventsContract, shotInjectionContract } from '@/shared/ipc/contracts';
 import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
@@ -147,6 +147,20 @@ describe('exposed preload API', () => {
       vista: 'object',
       window: 'object',
     });
+  });
+
+  it('exposes only the score sheet and print acknowledgement in the print bridge', () => {
+    const print = buildPrintPreloadAPI();
+    expect(Object.keys(print)).toEqual(['report']);
+    expect(Object.keys(print.report).sort()).toEqual(['getScoreSheet', 'printReady']);
+    electron.invoke.mockClear();
+    void print.report.getScoreSheet({ sessionId: 'assigned' });
+    void print.report.printReady({});
+    expect(electron.invoke.mock.calls).toEqual([
+      [laneBridgeContracts.report.channels.getScoreSheet, { sessionId: 'assigned' }],
+      [laneBridgeContracts.report.channels.printReady, {}],
+    ]);
+    electron.invoke.mockClear();
   });
 
   it('exposes exactly these procedure methods', () => {

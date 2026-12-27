@@ -17,7 +17,7 @@ export interface LaneApplicationPaths {
 
 /** Constructs services; module registration and window behavior are owned by createLaneApp. */
 export function createLaneServices(mainWindow: BrowserWindow, paths: LaneApplicationPaths) {
-  const core = createCoreServices(paths);
+  const core = createCoreServices(mainWindow, paths);
   const procedures = createProcedureServices(core);
   const registry = {
     database: core.database,

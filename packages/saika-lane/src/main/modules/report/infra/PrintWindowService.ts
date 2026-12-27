@@ -2,13 +2,14 @@
 import { join } from 'path';
 
 import { protectWindow } from '@sasakiuri/saika-platform/window';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, type WebContents } from 'electron';
 
 import type { IPrintWindowOpener } from '@/main/modules/report/domain/IPrintWindowOpener';
 import { DomainError } from '@/main/shared-infra/errors/DomainError';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { PrintSettingsSchema, type PrinterDto, type PrintSettingsDto } from '@/shared/ipc/contracts';
+import { PRINT_WINDOW_ARGUMENT } from '@/shared/ipc/contracts/report.contract';
 
 interface PrintJob {
   window: BrowserWindow;
@@ -18,7 +19,7 @@ interface PrintJob {
 
 /** Owns preview windows and sends rendered score sheets to the saved printer. */
 export class PrintWindowService implements IPrintWindowOpener {
-  private printWindow: BrowserWindow | null = null;
+  private printWindow: { window: BrowserWindow; sessionId: string } | null = null;
   private job: PrintJob | null = null;
 
   constructor(
@@ -26,6 +27,12 @@ export class PrintWindowService implements IPrintWindowOpener {
     private readonly rendererDir: string,
     private readonly getPrintSettings: () => PrintSettingsDto = () => PrintSettingsSchema.parse({}),
   ) {}
+
+  contextFor(sender: WebContents): { sessionId: string; direct: boolean } | null {
+    const current = this.printWindow;
+    if (!current || current.window.isDestroyed() || current.window.webContents !== sender) return null;
+    return { sessionId: current.sessionId, direct: this.job?.window === current.window };
+  }
 
   async listPrinters(): Promise<PrinterDto[]> {
     const window = BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed());
@@ -48,11 +55,12 @@ export class PrintWindowService implements IPrintWindowOpener {
     const settings = PrintSettingsSchema.parse(this.getPrintSettings());
     const direct = settings.deviceName !== '';
 
-    if (this.printWindow && !this.printWindow.isDestroyed()) this.printWindow.close();
+    const previous = this.printWindow?.window;
+    if (previous && !previous.isDestroyed()) previous.close();
     const window = this.createWindow(direct);
-    this.printWindow = window;
+    this.printWindow = { window, sessionId };
     window.on('closed', () => {
-      if (this.printWindow === window) this.printWindow = null;
+      if (this.printWindow?.window === window) this.printWindow = null;
     });
 
     if (!direct) {
@@ -149,6 +157,7 @@ export class PrintWindowService implements IPrintWindowOpener {
       show: !direct,
       webPreferences: {
         preload: this.preloadPath,
+        additionalArguments: [PRINT_WINDOW_ARGUMENT],
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,

@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { DisciplineSchema } from '../schemas/common';
 
+export const PRINT_WINDOW_ARGUMENT = '--saika-lane-print';
+
 // ============================================================
 // Command input schemas
 // ============================================================

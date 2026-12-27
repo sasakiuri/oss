@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { join } from 'path';
 
+import type { BrowserWindow } from 'electron';
+
 import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competitionTypes';
 import { CompetitionRepositoryImpl } from '@/main/modules/competition/infra/CompetitionRepositoryImpl';
@@ -28,9 +30,13 @@ import { getLogger } from '@/main/shared-infra/logging';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
 import type { LaneApplicationPaths } from './createLaneServices';
+import { laneIpcAccess } from './laneIpcAccess';
 
 /** Constructs storage, buses, repositories, hardware managers and printing infrastructure. */
-export function createCoreServices({ userDataPath, preloadPath, rendererDirectory }: LaneApplicationPaths) {
+export function createCoreServices(
+  mainWindow: BrowserWindow,
+  { userDataPath, preloadPath, rendererDirectory }: LaneApplicationPaths,
+) {
   const logger = getLogger();
   const storage = new LocalStorageAdapter({ name: 'saika-lane' });
   const settingsStore = new AppSettingsStore({
@@ -84,7 +90,7 @@ export function createCoreServices({ userDataPath, preloadPath, rendererDirector
 
   const commandBus = new CommandBus();
   const queryBus = new QueryBus();
-  const ipcRouter = new IpcRouter();
+  const ipcRouter = new IpcRouter(laneIpcAccess(mainWindow, printWindowService));
   const reserveTransferJournal = new SqliteReserveLaneTransferJournal(database);
   commandBus.use(new ReserveTransferCommandGuard(() => reserveTransferJournal.pending()));
   commandBus.use(new CommandLoggingMiddleware());

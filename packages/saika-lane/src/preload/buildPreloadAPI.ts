@@ -2,9 +2,14 @@
 import { createEventBridge, createProcedureBridge, createProcedureBridges } from '@sasakiuri/saika-ipc/preload';
 import { ipcRenderer } from 'electron';
 
-import { SHOT_INJECTION_ARGUMENT, eventsContract, shotInjectionContract } from '@/shared/ipc/contracts';
+import { SHOT_INJECTION_ARGUMENT, eventsContract, reportContract, shotInjectionContract } from '@/shared/ipc/contracts';
 import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
+
+export function buildPrintPreloadAPI() {
+  const { getScoreSheet, printReady } = createProcedureBridge(ipcRenderer, reportContract);
+  return { report: { getScoreSheet, printReady } };
+}
 
 /**
  * Build the complete preload API from IPC contracts.

@@ -2,6 +2,7 @@
 import type { Contract, InferHandlers, IpcErrorDto, ProcedureDef, ProcedureMap } from '@sasakiuri/saika-ipc';
 import { validationIssues } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
+import type { IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
@@ -10,9 +11,12 @@ import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 export type LaneHandlers<C extends Contract<string, ProcedureMap>> = InferHandlers<C, 'received'>;
+export type LaneIpcAccess = (event: IpcMainInvokeEvent, channel: string, payload: unknown) => boolean;
 
 /** Registers IPC handlers with Zod validation, response wrapping, and duplicate-channel checks. */
 export class IpcRouter {
+  constructor(private readonly allows: LaneIpcAccess) {}
+
   private readonly registry = new IpcProcedureRegistry<'received'>({
     missingHandler: (namespace, key) =>
       ErrorCatalog.createError('IPC_HANDLER_MISSING', {
@@ -32,6 +36,12 @@ export class IpcRouter {
     this.registry.register(contract, handlers, ({ key, channel, proc, handler }) => {
       const isVoidInput = proc.input instanceof z.ZodVoid;
       return async (event, payload) => {
+        if (!this.allows(event, channel, payload)) {
+          return failedResponse(proc.kind, {
+            code: 'IPC_FORBIDDEN',
+            message: 'This window cannot perform this operation.',
+          });
+        }
         if (isVoidInput) return this.wrap(() => handler(event), key, proc);
 
         const parsed = proc.input.safeParse(payload);

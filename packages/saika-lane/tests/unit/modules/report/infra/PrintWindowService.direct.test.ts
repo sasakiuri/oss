@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EventEmitter } from 'node:events';
 
+import type { WebContents } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PrintWindowService } from '@/main/modules/report/infra/PrintWindowService';
 import { PrintSettingsSchema } from '@/shared/ipc/contracts';
+import { PRINT_WINDOW_ARGUMENT } from '@/shared/ipc/contracts/report.contract';
 
 const mock = vi.hoisted(() => ({ windows: [] as unknown[], create: vi.fn() }));
 vi.mock('electron', () => ({
@@ -57,12 +59,37 @@ describe('direct score sheet printing', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('binds access to the current print renderer and revokes it on replacement and close', async () => {
+    const preview = new PrintWindowService('/preload.js', '/renderer');
+    const first = window.webContents as unknown as WebContents;
+    expect(preview.contextFor(first)).toBeNull();
+    await preview.open('first');
+    expect(preview.contextFor(first)).toEqual({ sessionId: 'first', direct: false });
+    expect(mock.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        webPreferences: expect.objectContaining({ additionalArguments: [PRINT_WINDOW_ARGUMENT] }),
+      }),
+    );
+    const next = new TestWindow();
+    mock.create.mockReturnValue(next);
+    await preview.open('next');
+    const second = next.webContents as unknown as WebContents;
+    expect(preview.contextFor(first)).toBeNull();
+    expect(preview.contextFor(second)).toEqual({ sessionId: 'next', direct: false });
+    next.destroy();
+    expect(preview.contextFor(second)).toBeNull();
+  });
+
   it('waits for the owning renderer, passes saved options and closes only after submission', async () => {
     let submitted!: (success: boolean, reason: string) => void;
     window.webContents.print.mockImplementation((_options, callback) => {
       submitted = callback;
     });
     const result = service.open('session-1');
+    expect(service.contextFor(window.webContents as unknown as WebContents)).toEqual({
+      sessionId: 'session-1',
+      direct: true,
+    });
     service.markReady(999);
     await Promise.resolve();
     expect(window.webContents.print).not.toHaveBeenCalled();

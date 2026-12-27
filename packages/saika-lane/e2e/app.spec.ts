@@ -17,6 +17,37 @@ test.describe('Saika Lane App', () => {
     await expect(window.getByText('No session started', { exact: true })).toHaveCount(0);
   });
 
+  test('limits the print preview to its assigned score sheet', async () => {
+    running = await launchLane();
+    const page = await running.app.firstWindow();
+    const opened = running.app.waitForEvent('window');
+    const result = await page.evaluate(() => window.electronAPI.report.openPrintWindow({ sessionId: 'current' }));
+    expect(result.success).toBe(true);
+    const preview = await opened;
+    await preview.waitForURL(/print\.html\?/);
+    const access = await preview.evaluate(async () => {
+      const api = window.electronAPI;
+      const sessionId = new URLSearchParams(location.search).get('sessionId')!;
+      const assigned = await api.report.getScoreSheet({ sessionId });
+      const other = await api.report.getScoreSheet({ sessionId: sessionId + '-other' });
+      const ready = await api.report.printReady({});
+      return {
+        exposed: Object.keys(api),
+        methods: Object.keys(api.report).sort(),
+        assigned: assigned.success,
+        other: other.success ? null : other.error.code,
+        ready: ready.error?.code,
+      };
+    });
+    expect(access).toEqual({
+      exposed: ['report'],
+      methods: ['getScoreSheet', 'printReady'],
+      assigned: true,
+      other: 'IPC_FORBIDDEN',
+      ready: 'IPC_FORBIDDEN',
+    });
+  });
+
   test('persists settings through the bridge without replacing its Lane identity', async () => {
     running = await launchLane();
     const page = await running.app.firstWindow();

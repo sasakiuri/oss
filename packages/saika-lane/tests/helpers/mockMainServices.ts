@@ -45,7 +45,7 @@ export function mockMainServiceConstruction(): void {
             storage,
             commandBus: new CommandBus(),
             eventBus: new TypedEventBus(),
-            ipcRouter: new IpcRouter(),
+            ipcRouter: new IpcRouter(() => true),
             usbManager: new USBConnectionManager(),
             startup: new ActiveRunStartup(),
             timedTargetControl: { getState: vi.fn(), cancel: vi.fn(), dispose: vi.fn() },

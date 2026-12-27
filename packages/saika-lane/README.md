@@ -61,6 +61,11 @@ services and loads the module catalog. IPC contracts under `src/shared/ipc/`,
 defined with [`@sasakiuri/saika-ipc`](../saika-ipc/), connect the modules to the
 renderer. Lane forwards validated responses unchanged. A handler must supply all
 fields required by the renderer, including those with schema defaults.
+
+The main process checks the sending window and its current top-level frame before dispatch.
+Only the operator window can control the Lane. The print window can read its assigned score
+sheet and acknowledge a direct print job. It receives no settings, hardware or event bridge.
+
 Target device definitions live in `src/shared/target/targetDevices.ts`.
 For each connectable device, declare both its protocol and its adapter. The
 default protocol table checks implementation names against protocol IDs.

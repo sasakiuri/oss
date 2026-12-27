@@ -62,7 +62,23 @@ describe('IpcRouter', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    router = new IpcRouter();
+    router = new IpcRouter(() => true);
+  });
+
+  it('denies unauthorized callers before dispatch or payload validation, including void commands', async () => {
+    const authorize = vi.fn(() => false);
+    const restricted = new IpcRouter(authorize);
+    const handler = vi.fn();
+    restricted.register(testCommandContract, { doSomething: handler, doVoid: handler });
+    restricted.register(testQueryContract, { getData: handler, getAll: handler });
+    const sender = {};
+    for (const channel of ['test:doSomething', 'test:doVoid', 'testQuery:getData', 'testQuery:getAll']) {
+      const response = await getRegisteredHandler(channel)(sender, null);
+      expect(authorize).toHaveBeenCalledWith(sender, channel, null);
+      expect(response).toMatchObject({ success: false, error: { code: 'IPC_FORBIDDEN' } });
+    }
+    expect(handler).not.toHaveBeenCalled();
+    expect(mockLogger.warn).not.toHaveBeenCalled();
   });
 
   // ============================
