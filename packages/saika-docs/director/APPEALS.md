@@ -51,7 +51,7 @@ description: Ballot desk で上訴の根拠、送達、期限を照合します�
 
 事務用 Node では、上訴（`APPEAL`）を担当し、`SET_ADMISSIBILITY` が認められた審査担当者や合議体が資料を確定します。`admissionReview` に申立人、資格の区分、確認した書類を記載します。原裁定に期限や[手数料](../node/FEES.md)の定めがあれば、それぞれの規程 ID と照合資料も示します。
 
-受理理由と認定事実を記録し、発行後に台帳への反映と送達を確認します。本案の担当者は「Route admitted appeal for hearing」を選びます。「Admission decision」と「Merits authority policy」を照合し、付託理由を入力して確定してください。
+受理理由と認定事実を記録し、発行後に[台帳への反映と送達](./DECISIONS.md)を確認します。本案の担当者は「Route admitted appeal for hearing」を選びます。「Admission decision」と「Merits authority policy」を照合し、付託理由を入力して確定してください。
 
 ### 通常上訴を認めない条項がある
 
