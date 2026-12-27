@@ -13,13 +13,22 @@ const runtime = vi.hoisted(() => {
     checkForUpdates = vi.fn(async () => undefined);
     quitAndInstall = vi.fn();
   }
-  return { AppImageUpdater, updater: new AppImageUpdater(), safe: new AppImageUpdater() };
+  class NsisUpdater extends AppImageUpdater {}
+  return { AppImageUpdater, NsisUpdater, updater: new AppImageUpdater(), safe: new AppImageUpdater() };
 });
 vi.mock('electron-updater', () => ({
   get autoUpdater() {
     return runtime.updater;
   },
   AppImageUpdater: runtime.AppImageUpdater,
+  NsisUpdater: runtime.NsisUpdater,
+}));
+vi.mock('../src/SafeNsisUpdater', () => ({
+  SafeNsisUpdater: class {
+    constructor() {
+      return runtime.safe;
+    }
+  },
 }));
 vi.mock('../src/SafeAppImageUpdater', () => ({
   SafeAppImageUpdater: class {
@@ -35,6 +44,20 @@ afterEach(() => {
 });
 
 describe('default updater loading', () => {
+  it('stages NSIS installers before explicit Windows restarts', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    const original = runtime.updater;
+    runtime.updater = new runtime.NsisUpdater();
+    try {
+      const service = new UpdaterService({ isPackaged: true, currentVersion: '1.0.0', autoInstallOnAppQuit: false });
+      await service.checkForUpdates();
+      expect(runtime.safe.checkForUpdates).toHaveBeenCalledOnce();
+      expect(runtime.updater.checkForUpdates).not.toHaveBeenCalled();
+    } finally {
+      runtime.updater = original;
+    }
+  });
+
   it.each([
     ['linux', false, true],
     ['linux', true, false],

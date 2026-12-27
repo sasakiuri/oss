@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { chmod, copyFile, lstat, mkdtemp, open, rename, rm, unlink } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdtemp, rename, rm, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
+
+import { verifyStagedUpdate } from './verifyStagedUpdate';
 
 export async function launchAppImage(file: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
@@ -18,26 +19,6 @@ export async function launchAppImage(file: string): Promise<void> {
       resolve();
     });
   });
-}
-
-async function verifyStagedFile(file: string, expectedSha512: string): Promise<void> {
-  const hash = createHash('sha512');
-  // Reuse one block throughout verification, including a shorter final read.
-  const buffer = Buffer.alloc(512 * 1024);
-  const handle = await open(file, 'r');
-  try {
-    for (;;) {
-      const { bytesRead } = await handle.read(buffer);
-      if (bytesRead === 0) break;
-      hash.update(buffer.subarray(0, bytesRead));
-    }
-  } finally {
-    await handle.close();
-  }
-  const digest = hash.digest();
-  if (digest.toString('base64') !== expectedSha512 && digest.toString('hex') !== expectedSha512) {
-    throw new Error('The staged AppImage does not match the downloaded update checksum.');
-  }
 }
 
 export async function installAppImage(
@@ -69,7 +50,7 @@ export async function installAppImage(
     await copyFile(downloadedFile, stagedFile, constants.COPYFILE_EXCL);
     // The cache can change while the user is deciding when to restart. Verify the private
     // copy against the metadata kept by electron-updater before touching the current file.
-    await verifyStagedFile(stagedFile, expectedSha512);
+    await verifyStagedUpdate(stagedFile, expectedSha512);
     await chmod(stagedFile, 0o755);
     if (replacesCurrent) {
       await copyFile(currentFile, backupFile, constants.COPYFILE_EXCL);

@@ -33,6 +33,14 @@ export async function loadPlatformUpdater(autoInstallOnAppQuit?: boolean): Retur
   const loaded = await import('electron-updater');
   if (
     autoInstallOnAppQuit === false &&
+    process.platform === 'win32' &&
+    loaded.autoUpdater instanceof loaded.NsisUpdater
+  ) {
+    const { SafeNsisUpdater } = await import('./SafeNsisUpdater');
+    return { autoUpdater: new SafeNsisUpdater() };
+  }
+  if (
+    autoInstallOnAppQuit === false &&
     process.platform === 'linux' &&
     loaded.autoUpdater instanceof loaded.AppImageUpdater
   ) {
