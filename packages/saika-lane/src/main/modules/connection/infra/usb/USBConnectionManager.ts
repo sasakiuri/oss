@@ -76,8 +76,11 @@ export class USBConnectionManager implements IUSBConnectionManager {
     return this.lifecycle.disconnect();
   }
 
-  isCurrentConnection(connectionId: string): boolean {
-    return this.establishedId === connectionId;
+  isCurrentConnection(connectionId: string, options?: { requireConnected: boolean }): boolean {
+    if (this.establishedId !== connectionId) return false;
+    if (!options?.requireConnected) return true;
+    const { connection, port } = this.lifecycle;
+    return connection?.id === connectionId && connection.isConnected && port?.isOpen === true;
   }
 
   async reconnect(): Promise<void> {

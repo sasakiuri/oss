@@ -131,6 +131,34 @@ describe('createConnectToTargetHandler', () => {
   });
 
   describe('Error cases', () => {
+    it.each(['connect', 'sendMode', 'save'] as const)(
+      'does not announce a port replaced while awaiting %s',
+      async (step) => {
+        let current = true;
+        vi.mocked(mockUSBManager.isCurrentConnection).mockImplementation(
+          (id, options) => id === testConnection.id && (current || !options?.requireConnected),
+        );
+        vi.mocked(mockUSBManager.connect).mockImplementation(async () => {
+          if (step === 'connect') current = false;
+          return testConnection;
+        });
+        vi.mocked(mockUSBManager.sendMode).mockImplementation(async () => {
+          if (step === 'sendMode') current = false;
+        });
+        vi.mocked(mockConnectionRepository.save).mockImplementation(async () => {
+          if (step === 'save') current = false;
+        });
+
+        await expect(handler({ portName: 'COM3', manufacturer: TargetManufacturer.sius() })).rejects.toThrow(
+          'Failed to connect to target',
+        );
+        expect(mockUSBManager.sendMode).toHaveBeenCalledTimes(step === 'connect' ? 0 : 1);
+        expect(mockConnectionRepository.save).toHaveBeenCalledTimes(step === 'save' ? 1 : 0);
+        expect(mockEventBus.emit).not.toHaveBeenCalled();
+        expect(mockUSBManager.disconnect).not.toHaveBeenCalled();
+      },
+    );
+
     it('should throw an error when USB connection fails', async () => {
       // Arrange
       const manufacturer = TargetManufacturer.sius();

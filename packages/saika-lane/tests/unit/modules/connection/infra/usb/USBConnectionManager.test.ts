@@ -664,10 +664,12 @@ describe('USBConnectionManager', () => {
       const reconnected = nextConnection();
       mockPortInstance._events.error(new Error('serial failure'));
       expect(manager.isCurrentConnection(first.id)).toBe(true);
+      expect(manager.isCurrentConnection(first.id, { requireConnected: true })).toBe(false);
       await reconnected;
       const replacement = connected.mock.calls[0]![0];
       expect(manager.isCurrentConnection(first.id)).toBe(false);
       expect(manager.isCurrentConnection(replacement.id)).toBe(true);
+      expect(manager.isCurrentConnection(replacement.id, { requireConnected: true })).toBe(true);
     });
 
     it('should stop RedDot protocol work and reconnect when error is not followed by close', async () => {
