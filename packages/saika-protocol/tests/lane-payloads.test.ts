@@ -67,9 +67,33 @@ const BASE_SCORE = {
   publishedAt: '2026-08-28T00:00:00.000Z',
 };
 
+const HIT_MISS = {
+  type: 'HIT_MISS',
+  source: 'EFFECTIVE_SCORE_X10',
+  hitThresholdX10: 102,
+  hitValueX10: 10,
+  missValueX10: 0,
+  displayUnit: 'HITS',
+  preserveSourceScore: true,
+  ruleReference: '6.17.5(c)',
+} as const;
+
 describe('LaneScorePayloadSchema', () => {
   it('accepts a score whose shot count and aggregate totals agree', () => {
     expect(LaneScorePayloadSchema.safeParse(BASE_SCORE).success).toBe(true);
+  });
+
+  it('preserves the originating assignment and nonzero series index on a resumed session', () => {
+    const sourceAssignment = {
+      participantId: 'athlete-12',
+      assignedAt: '2026-08-27T23:00:00.000Z',
+      sessionStartedAt: '2026-08-27T23:30:00.000Z',
+      registeredSessionId: BASE_SCORE.sessionId,
+    };
+    const score = { ...structuredClone(BASE_SCORE), sourceAssignment };
+    score.stages[0]!.series[0]!.seriesIndex = 2;
+    expect(LaneScorePayloadSchema.parse(score)).toEqual(score);
+    expect(LaneScorePayloadSchema.parse({ ...score, sourceAssignment: null }).sourceAssignment).toBeNull();
   });
 
   it('rejects a total score that disagrees with its stages', () => {
@@ -120,16 +144,7 @@ describe('LaneScorePayloadSchema', () => {
     const projected = {
       ...BASE_SCORE,
       totalScoreX10: 10,
-      resultProjection: {
-        type: 'HIT_MISS' as const,
-        source: 'EFFECTIVE_SCORE_X10' as const,
-        hitThresholdX10: 102,
-        hitValueX10: 10 as const,
-        missValueX10: 0 as const,
-        displayUnit: 'HITS' as const,
-        preserveSourceScore: true as const,
-        ruleReference: '6.17.5(c)',
-      },
+      resultProjection: HIT_MISS,
       sourceTotalScoreX10: 205,
       stages: [
         {
@@ -150,8 +165,89 @@ describe('LaneScorePayloadSchema', () => {
     };
 
     expect(LaneScorePayloadSchema.safeParse(projected).success).toBe(true);
+    expect(
+      LaneScorePayloadSchema.safeParse({
+        ...projected,
+        resultProjection: { ...HIT_MISS, hitThresholdX10: 105 },
+      }).success,
+    ).toBe(true);
     projected.stages[0]!.series[0]!.shots = [0, 10];
     expect(LaneScorePayloadSchema.safeParse(projected).success).toBe(false);
+  });
+
+  it.each([{ sourceShotsX10: [105, 100] }, { sourceSeriesTotalX10: 205 }])(
+    'excludes partial evidence %j from both source totals and reports it at the series',
+    (evidence) => {
+      const stage = BASE_SCORE.stages[0]!;
+      const series = { ...stage.series[0], ...evidence, shots: [10, 0], seriesTotalX10: 10 };
+      const parsed = LaneScorePayloadSchema.safeParse({
+        ...BASE_SCORE,
+        resultProjection: HIT_MISS,
+        totalScoreX10: 10,
+        sourceTotalScoreX10: 0,
+        stages: [{ ...stage, stageTotalX10: 10, sourceStageTotalX10: 0, series: [series] }],
+      });
+      expect(parsed.error?.issues).toEqual([
+        {
+          code: 'custom',
+          path: ['stages', 0, 'series', 0],
+          message: 'Projected score series must preserve its source shots and total',
+        },
+      ]);
+    },
+  );
+
+  it('reports each score discrepancy in wire order and uses declared subtotals at the next level', () => {
+    const stage = BASE_SCORE.stages[0]!;
+    const series = stage.series[0]!;
+    const parsed = LaneScorePayloadSchema.safeParse({
+      ...BASE_SCORE,
+      acc: 'RING',
+      resultProjection: HIT_MISS,
+      stages: [
+        {
+          ...stage,
+          series: [
+            { ...series, seriesTotalX10: 7 },
+            { ...series, shots: [0, 10], seriesTotalX10: 10, sourceShotsX10: [102], sourceSeriesTotalX10: 101 },
+          ],
+        },
+        { ...stage, stageTotalX10: 10, sourceStageTotalX10: 0, series: [] },
+      ],
+    });
+    expect(parsed.error?.issues.map(({ path, message }) => [path.join('.'), message])).toEqual([
+      ['stages.0.series.0.seriesTotalX10', 'seriesTotalX10 must equal the shot total 205'],
+      ['stages.0.series.0.shots.0', 'RING shot scores must be whole points in x10 representation'],
+      ['stages.0.series.0', 'Projected score series must preserve its source shots and total'],
+      ['stages.0.series.1.seriesIndex', 'Duplicate seriesIndex 0'],
+      ['stages.0.series.1.sourceShotsX10', 'sourceShotsX10 must contain one value for every result shot'],
+      ['stages.0.series.1.sourceSeriesTotalX10', 'sourceSeriesTotalX10 must equal the source shot total 102'],
+      ['stages.0.series.1.shots.0', 'Projected shot must equal 10 for source score 102'],
+      ['stages.0.stageTotalX10', 'stageTotalX10 must equal the series total 17'],
+      ['stages.0.sourceStageTotalX10', 'sourceStageTotalX10 must equal the source series total 101'],
+      ['stages.1.stageIndex', 'Duplicate stageIndex 1'],
+      ['stages.1.stageTotalX10', 'stageTotalX10 must equal the series total 0'],
+      ['totalScoreX10', 'totalScoreX10 must equal the stage total 215'],
+      ['totalShotCount', 'totalShotCount must equal the recorded shot count 4'],
+      ['acc', 'HIT_MISS result projection requires DECIMAL source scoring'],
+      ['sourceTotalScoreX10', 'sourceTotalScoreX10 must equal the source stage total 101'],
+    ]);
+  });
+
+  it('keeps optional source values opaque without a projection', () => {
+    const stage = BASE_SCORE.stages[0]!;
+    const score = {
+      ...BASE_SCORE,
+      sourceTotalScoreX10: 7,
+      stages: [
+        {
+          ...stage,
+          sourceStageTotalX10: 8,
+          series: [{ ...stage.series[0], sourceShotsX10: [100], sourceSeriesTotalX10: 9 }],
+        },
+      ],
+    };
+    expect(LaneScorePayloadSchema.parse(score)).toEqual(score);
   });
 });
 
