@@ -34,13 +34,45 @@ const entries = await inventory(root);
 // Only public static documents/assets. No authenticated server routes or runtime responses are cached.
 const assets = entries.filter(
   ({ file, bytes }) =>
-    bytes < 2_000_000 && !/^(?:api|backend)\//.test(file) && /\.(?:html|js|css|woff2|png|svg|webp|ico)$/.test(file),
+    file !== 'sw.js' &&
+    bytes < 2_000_000 &&
+    !/^(?:api|backend)\//.test(file) &&
+    /\.(?:html|js|css|woff2|png|svg|webp|ico)$/.test(file),
 );
-const urls = assets.map(({ file }) => `${base}/${file.replace(/index\.html$/, '')}`);
-const version = sha256(JSON.stringify(assets));
+const integrity = Object.fromEntries(
+  assets.map(({ file, sha256 }) => [
+    `${base}/${file.replace(/(^|\/)index\.html$/, '$1')}`,
+    `sha256-${Buffer.from(sha256, 'hex').toString('base64')}`,
+  ]),
+);
+if (Object.keys(integrity).length !== assets.length) throw new Error('Duplicate offline asset path');
+const version = sha256(JSON.stringify(integrity));
 await writeFile(
   `${root}/sw.js`,
-  `// SPDX-License-Identifier: Apache-2.0\nconst CACHE='saika-docs-${version}',URLS=${JSON.stringify(urls)};\nself.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(URLS)).then(()=>self.skipWaiting())));\nself.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('saika-docs-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));\nself.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||u.search||!URLS.includes(u.pathname))return;e.respondWith(caches.open(CACHE).then(c=>c.match(u.pathname)).then(hit=>hit||fetch(e.request)));});\n`,
+  `// SPDX-License-Identifier: Apache-2.0
+const FILES = ${JSON.stringify(integrity)};
+const PREFIX = 'saika-docs-' + self.registration.scope + '#';
+const CACHE = PREFIX + '${version}';
+self.addEventListener('install', event => {
+  // Reject the entire update if any file redirects or differs from this export.
+  const requests = Object.entries(FILES).map(([path, integrity]) =>
+    new Request(path, { mode: 'same-origin', credentials: 'omit', redirect: 'error', integrity })
+  );
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(requests)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(key => key.startsWith(PREFIX) && key !== CACHE).map(key => caches.delete(key))
+  )).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.search ||
+      request.headers.has('authorization') || !Object.hasOwn(FILES, url.pathname)) return;
+  event.respondWith(caches.open(CACHE).then(cache => cache.match(url.pathname)).then(hit => hit || fetch(request)));
+});
+`,
 );
 await writeFile(
   `${root}/security-policy.json`,
