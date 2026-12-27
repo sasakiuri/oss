@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 'use client';
-import { GoogleTagManager } from '@next/third-parties/google';
-import Script from 'next/script';
+import { sendGTMEvent } from '@next/third-parties/google';
 import { useReportWebVitals } from 'next/web-vitals';
 import { useEffect } from 'react';
 
@@ -17,26 +16,42 @@ function WebVitals() {
   return null;
 }
 
+function loadScript(id: string, src: string) {
+  const script = document.createElement('script');
+  script.id = id;
+  script.src = src;
+  script.async = true;
+  document.head.append(script);
+}
+
+type Clarity = ((...args: unknown[]) => void) & { q?: unknown[][] };
+
+// Page hashes cover the generated HTML. Initialize queues in the bundled code,
+// so hydration never needs permission to execute additional inline scripts.
+function startAnalytics() {
+  const { NEXT_PUBLIC_GTM_ID: gtm, NEXT_PUBLIC_CLARITY_ID: clarity } = publicEnv;
+  if (gtm && !document.getElementById('_next-gtm')) {
+    sendGTMEvent({ 'gtm.start': Date.now(), event: 'gtm.js' });
+    loadScript('_next-gtm', `https://www.googletagmanager.com/gtm.js?id=${gtm}`);
+  }
+  if (clarity && !document.getElementById('clarity')) {
+    const host = window as Window & { clarity?: Clarity };
+    const queue: Clarity = (...args) => {
+      (queue.q ??= []).push(args);
+    };
+    host.clarity ??= queue;
+    loadScript('clarity', `https://www.clarity.ms/tag/${clarity}`);
+  }
+}
+
 export function Telemetry() {
   useEffect(() => {
+    if (process.env.NODE_ENV === 'production') startAnalytics();
     if (process.env.NODE_ENV === 'development' && publicEnv.NEXT_PUBLIC_DEV_AXE) {
       void Promise.all([import('@axe-core/react'), import('react'), import('react-dom')]).then(
         ([axe, React, ReactDOM]) => axe.default(React, ReactDOM, 1000),
       );
     }
   }, []);
-  return (
-    <>
-      <WebVitals />
-      {process.env.NODE_ENV === 'production' && publicEnv.NEXT_PUBLIC_GTM_ID && (
-        <GoogleTagManager gtmId={publicEnv.NEXT_PUBLIC_GTM_ID} />
-      )}
-      {process.env.NODE_ENV === 'production' && publicEnv.NEXT_PUBLIC_CLARITY_ID && (
-        <Script
-          id="clarity"
-          strategy="afterInteractive"
-        >{`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y)})(window,document,"clarity","script","${publicEnv.NEXT_PUBLIC_CLARITY_ID}");`}</Script>
-      )}
-    </>
-  );
+  return <WebVitals />;
 }
