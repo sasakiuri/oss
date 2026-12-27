@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { loadConfiguration, loadTestImage } from '../../scripts/k6.mjs';
+import { loadConfiguration, loadRunner, loadTestImage } from '../../scripts/k6.mjs';
 
 const targeted = {
   DOCS_LOAD_BASE_URL: 'https://preview.example.test/manuals/',
@@ -17,6 +17,52 @@ test('pins k6 by digest with the network and compression fixes from 1.8.3', () =
   assert.ok(release);
   const [, minor, patch] = release.map(Number);
   assert.ok(minor > 8 || (minor === 8 && patch >= 3));
+});
+
+test('the Docker and native runners accept only the script and the required load inputs', () => {
+  const env = {
+    ...targeted,
+    DOCS_PREVIEW_AUTH: '1',
+    PREVIEW_AUTH_USER: 'preview',
+    PREVIEW_AUTH_PASSWORD: 'test-only-password',
+    AXIOM_TOKEN: 'private',
+    SENTRY_AUTH_TOKEN: 'private',
+    K6_INSECURE_SKIP_TLS_VERIFY: 'true',
+    K6_HTTP_DEBUG: 'full',
+    K6_MAX_REDIRECTS: '3',
+    DOCKER_CONTEXT: 'local',
+    Path: 'runtime',
+  };
+  const local = 'http://127.0.0.1:5188/manuals';
+  const docker = loadRunner('smoke', loadConfiguration('smoke', env), env, local);
+  const native = loadRunner('load', loadConfiguration('load', env), { ...env, K6_BINARY: 'k6' });
+  assert.equal(docker.env.DOCS_LOAD_BASE_URL, local);
+  assert.equal(native.env.DOCS_LOAD_BASE_URL, 'https://preview.example.test/manuals');
+  assert.equal(docker.command, 'docker');
+  assert.equal(docker.env.DOCKER_CONTEXT, 'local');
+  assert.equal(native.command, 'k6');
+  assert.equal(native.env.DOCKER_CONTEXT, undefined);
+  assert.ok(docker.args.includes(loadTestImage));
+  assert.ok(docker.args.includes('--read-only'));
+  assert.ok(!docker.args.some((value) => /^(-v|--volume|--mount)/.test(value)));
+  const inputs = ['DOCS_LOAD_BASE_URL', 'DOCS_LOAD_AUTHORIZATION', 'DOCS_LOAD_OPTIONS', 'DOCS_LOAD_PROFILE'];
+  assert.deepEqual(
+    docker.args.filter((_, i, args) => args[i - 1] === '--env'),
+    inputs,
+  );
+  for (const runner of [native, docker]) {
+    assert.deepEqual(
+      Object.keys(runner.env).filter((name) => !['Path', 'DOCKER_CONTEXT'].includes(name)),
+      inputs,
+    );
+    assert.equal(runner.env.Path, 'runtime');
+    assert.match(runner.env.DOCS_LOAD_AUTHORIZATION, /^Basic /);
+    assert.ok(!runner.args.includes(runner.env.DOCS_LOAD_AUTHORIZATION));
+    assert.equal(runner.args.at(-1), '-');
+    assert.ok(runner.args.includes('--insecure-skip-tls-verify=false'));
+    assert.ok(runner.args.includes('--max-redirects=0'));
+    assert.ok(runner.args.includes('--no-usage-report'));
+  }
 });
 
 test('smoke uses a bounded local scenario even when a remote target is in the environment', () => {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from 'node:child_process';
+import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -57,38 +58,61 @@ export function loadConfiguration(mode, env) {
   };
 }
 
+// k6 exposes environment variables to the test script. Keep build secrets and
+// inherited debug, redirect and TLS settings out of both execution modes.
+export function loadRunner(mode, configuration, env, localUrl) {
+  const inputs = {
+    DOCS_LOAD_BASE_URL: mode === 'smoke' ? localUrl : configuration.baseUrl,
+    DOCS_LOAD_AUTHORIZATION: configuration.authorization,
+    DOCS_LOAD_OPTIONS: JSON.stringify(configuration.options),
+    DOCS_LOAD_PROFILE: mode,
+  };
+  const runtime = Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) =>
+        /^(PATH|HOME|LANG|TMPDIR|TEMP|TMP|SYSTEMROOT|USERPROFILE|APPDATA|LOCALAPPDATA|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(
+          key,
+        ) ||
+        (!env.K6_BINARY && /^(DOCKER_.+|XDG_RUNTIME_DIR|SSH_AUTH_SOCK)$/i.test(key)),
+    ),
+  );
+  const runArgs = [
+    'run',
+    '--address=',
+    '--no-usage-report',
+    '--insecure-skip-tls-verify=false',
+    '--max-redirects=0',
+    '-',
+  ];
+  return {
+    command: env.K6_BINARY || 'docker',
+    env: { ...runtime, ...inputs },
+    args: env.K6_BINARY
+      ? runArgs
+      : [
+          'run',
+          '--rm',
+          '--interactive',
+          '--read-only',
+          '--cap-drop=ALL',
+          '--security-opt=no-new-privileges',
+          '--network=host',
+          ...Object.keys(inputs).flatMap((key) => ['--env', key]),
+          loadTestImage,
+          ...runArgs,
+        ],
+  };
+}
+
 async function run(mode) {
   const configuration = loadConfiguration(mode, process.env);
+  // Feed the self-contained script on stdin instead of mounting the workspace and its .env files.
+  const script = await open(new URL('../tests/load/docs.js', import.meta.url), 'r');
   let server;
   try {
     if (mode === 'smoke') server = await startServer(5188);
-    const env = {
-      ...process.env,
-      DOCS_LOAD_BASE_URL: server?.url ?? configuration.baseUrl,
-      DOCS_LOAD_AUTHORIZATION: configuration.authorization,
-      DOCS_LOAD_OPTIONS: JSON.stringify(configuration.options),
-      DOCS_LOAD_PROFILE: mode,
-    };
-    const child = spawn(
-      process.env.K6_BINARY || 'docker',
-      process.env.K6_BINARY
-        ? ['run', 'tests/load/docs.js']
-        : [
-            'run',
-            '--rm',
-            '--network=host',
-            '--volume',
-            `${fileURLToPath(new URL('..', import.meta.url))}:/work:ro`,
-            '--workdir=/work',
-            ...['DOCS_LOAD_BASE_URL', 'DOCS_LOAD_AUTHORIZATION', 'DOCS_LOAD_OPTIONS', 'DOCS_LOAD_PROFILE'].flatMap(
-              (key) => ['--env', key],
-            ),
-            loadTestImage,
-            'run',
-            'tests/load/docs.js',
-          ],
-      { stdio: 'inherit', env },
-    );
+    const { command, args, env } = loadRunner(mode, configuration, process.env, server?.url);
+    const child = spawn(command, args, { stdio: [script.fd, 'inherit', 'inherit'], env });
     const stop = () => child.kill('SIGTERM');
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
@@ -104,6 +128,7 @@ async function run(mode) {
     }
   } finally {
     server?.close();
+    await script.close();
   }
 }
 
