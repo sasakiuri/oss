@@ -24,9 +24,12 @@ export interface IFinalRecoveryAuthorizationPolicy {
 
 const malfunctionFiring = new Set<FinalRecoveryRemedy>(['REPEAT_SINGLE_SHOT', 'REPEAT_SERIES', 'COMPLETE_SERIES']);
 
+type PreviousCase = FinalRecoveryAuthorizationContext['history'][number];
+
 /** Validates an official remedy; never classifies a malfunction or applies a score. */
 export class IssfFinalRecoveryAuthorizationPolicy implements IFinalRecoveryAuthorizationPolicy {
-  assertAuthorized({ recovery, entries, history, remedy, shotCount }: FinalRecoveryAuthorizationContext): void {
+  assertAuthorized(context: FinalRecoveryAuthorizationContext): void {
+    const { recovery, entries, remedy, shotCount } = context;
     if (recovery.procedureProfile === 'GENERAL') return;
     if (
       isP25FinalEstReplacement(recovery) &&
@@ -36,69 +39,70 @@ export class IssfFinalRecoveryAuthorizationPolicy implements IFinalRecoveryAutho
     )
       throw new Error('P25 Final EST replacement authorizes one missing shot under 6.17.1.8(b)');
     const ruling = finalRecoveryDecisions(entries).ruling?.classification;
-    if (recovery.incidentType === 'INCORRECT_COMMAND' && remedy !== 'OTHER' && remedy !== 'CONTINUE') {
-      if (ruling !== 'COMMAND_CONFIRMED')
-        throw new Error('Confirm the incorrect command before authorizing its correction');
+    if (recovery.incidentType === 'MALFUNCTION') {
+      assertMalfunctionRemedy(context, ruling);
+      return;
     }
-    if (recovery.incidentType === 'EST_FAILURE' && remedy !== 'OTHER' && remedy !== 'CONTINUE') {
-      if (ruling !== 'TARGET_MALFUNCTION' && !(recovery.phase === 'SIGHTING' && remedy === 'FIRE_TEST_SHOT')) {
-        throw new Error('Confirm a target malfunction before authorizing EST recovery');
-      }
-    }
-    if (recovery.incidentType !== 'MALFUNCTION') return;
-    if (remedy === 'APPLY_RULE_PENALTY' && ruling !== 'NON_ALLOWABLE_MALFUNCTION') {
-      throw new Error('The malfunction penalty requires a NON-ALLOWABLE ruling');
-    }
-    if (!malfunctionFiring.has(remedy)) return;
-    if (ruling !== 'ALLOWABLE_MALFUNCTION') {
-      throw new Error('Malfunction recovery firing requires an ALLOWABLE ruling');
-    }
-    if (
-      entries.some((entry) => entry.type === 'REMEDY_AUTHORIZED' && entry.remedy && malfunctionFiring.has(entry.remedy))
-    ) {
-      throw new Error('Recovery firing is already authorized for this malfunction; use the existing authorization');
-    }
-    const subject = recovery.allowanceSubject;
-    const expectedKind = allowanceSubjectKind(recovery.procedureProfile);
-    if (!subject || subject.kind !== expectedKind) {
-      throw new Error(
-        `A confirmed ${expectedKind.toLowerCase()} identity is required before authorizing malfunction recovery`,
-      );
-    }
-    const is25m = is25mFinalProfile(recovery.procedureProfile);
-    for (const candidate of history) {
-      if (
-        candidate.recovery.id === recovery.id ||
-        candidate.recovery.incidentType !== 'MALFUNCTION' ||
-        candidate.recovery.phase === 'SIGHTING' ||
-        finalRecoveryStatus(candidate.entries) === 'VOID'
-      )
-        continue;
-      if (recovery.finalRunId && candidate.recovery.finalRunId && recovery.finalRunId !== candidate.recovery.finalRunId)
-        continue;
-      const other = candidate.recovery.allowanceSubject;
-      // Unbound legacy records cannot prove an unused allowance, even after a Lane change.
-      if (
-        !other &&
-        candidate.entries.some(
-          (entry) =>
-            entry.type === 'JURY_RULING' &&
-            (entry.classification === 'ALLOWABLE_MALFUNCTION' || entry.classification === 'NON_ALLOWABLE_MALFUNCTION'),
-        )
-      ) {
-        throw new Error('Review unbound legacy malfunction records before authorizing recovery');
-      }
-      if (other?.kind !== subject.kind || other.key !== subject.key) continue;
-      if (
-        candidate.entries.some(
-          (entry) =>
-            entry.type === 'JURY_RULING' &&
-            (entry.classification === 'ALLOWABLE_MALFUNCTION' ||
-              (is25m && entry.classification === 'NON_ALLOWABLE_MALFUNCTION')),
-        )
-      ) {
-        throw new Error('The athlete or team has already used its malfunction allowance in this Final');
-      }
+    if (remedy === 'OTHER' || remedy === 'CONTINUE') return;
+    if (recovery.incidentType === 'INCORRECT_COMMAND' && ruling !== 'COMMAND_CONFIRMED')
+      throw new Error('Confirm the incorrect command before authorizing its correction');
+    if (recovery.incidentType === 'EST_FAILURE' && ruling !== 'TARGET_MALFUNCTION') {
+      if (recovery.phase === 'SIGHTING' && remedy === 'FIRE_TEST_SHOT') return;
+      throw new Error('Confirm a target malfunction before authorizing EST recovery');
     }
   }
+}
+
+function assertMalfunctionRemedy(
+  { recovery, entries, remedy, history }: FinalRecoveryAuthorizationContext,
+  ruling: FinalRecoveryEntry['classification'] | undefined,
+): void {
+  if (remedy === 'APPLY_RULE_PENALTY' && ruling !== 'NON_ALLOWABLE_MALFUNCTION') {
+    throw new Error('The malfunction penalty requires a NON-ALLOWABLE ruling');
+  }
+  if (!malfunctionFiring.has(remedy)) return;
+  if (ruling !== 'ALLOWABLE_MALFUNCTION') {
+    throw new Error('Malfunction recovery firing requires an ALLOWABLE ruling');
+  }
+  if (
+    entries.some((entry) => entry.type === 'REMEDY_AUTHORIZED' && entry.remedy && malfunctionFiring.has(entry.remedy))
+  ) {
+    throw new Error('Recovery firing is already authorized for this malfunction; use the existing authorization');
+  }
+  assertUnusedAllowance(recovery, history);
+}
+
+function assertUnusedAllowance(recovery: FinalRecoveryCase, history: readonly PreviousCase[]): void {
+  const subject = recovery.allowanceSubject;
+  const expectedKind = allowanceSubjectKind(recovery.procedureProfile);
+  if (!subject || subject.kind !== expectedKind) {
+    throw new Error(
+      `A confirmed ${expectedKind.toLowerCase()} identity is required before authorizing malfunction recovery`,
+    );
+  }
+  const is25m = is25mFinalProfile(recovery.procedureProfile);
+  for (const candidate of history) {
+    if (!countsForFinal(recovery, candidate)) continue;
+    const other = candidate.recovery.allowanceSubject;
+    if (other && (other.kind !== subject.kind || other.key !== subject.key)) continue;
+
+    // An unbound legacy ruling cannot prove an unused allowance, even after a Lane change.
+    const countNonAllowable = !other || is25m;
+    const counted = candidate.entries.some(
+      (entry) =>
+        entry.type === 'JURY_RULING' &&
+        (entry.classification === 'ALLOWABLE_MALFUNCTION' ||
+          (countNonAllowable && entry.classification === 'NON_ALLOWABLE_MALFUNCTION')),
+    );
+    if (!counted) continue;
+    if (!other) throw new Error('Review unbound legacy malfunction records before authorizing recovery');
+    throw new Error('The athlete or team has already used its malfunction allowance in this Final');
+  }
+}
+
+function countsForFinal(current: FinalRecoveryCase, { recovery, entries }: PreviousCase): boolean {
+  if (recovery.id === current.id || recovery.incidentType !== 'MALFUNCTION' || recovery.phase === 'SIGHTING')
+    return false;
+  if (finalRecoveryStatus(entries) === 'VOID') return false;
+  return !current.finalRunId || !recovery.finalRunId || current.finalRunId === recovery.finalRunId;
 }

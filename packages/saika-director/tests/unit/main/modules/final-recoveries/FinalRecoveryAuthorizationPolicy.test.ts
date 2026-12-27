@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { IssfFinalRecoveryAuthorizationPolicy } from '@/main/modules/final-recoveries/domain/FinalRecoveryAuthorizationPolicy';
-import { FinalRecoveryCase, FinalRecoveryEntry } from '@/main/modules/final-recoveries/domain/FinalRecoveryCase';
+import {
+  FinalRecoveryCase,
+  FinalRecoveryEntry,
+  type FinalRecoveryClassification,
+} from '@/main/modules/final-recoveries/domain/FinalRecoveryCase';
 import type { FinalRecoveryAuthorizationContext } from '@/main/modules/final-recoveries/domain/FinalRecoveryAuthorizationPolicy';
 
 const policy = new IssfFinalRecoveryAuthorizationPolicy();
@@ -17,7 +21,7 @@ const recovery = (props: Partial<Parameters<typeof FinalRecoveryCase.create>[0]>
     allowanceSubject: { kind: 'ATHLETE', key: 'athlete-1', description: 'Finalist' },
     ...props,
   });
-const ruling = (caseId: string, classification: 'ALLOWABLE_MALFUNCTION' | 'NON_ALLOWABLE_MALFUNCTION') =>
+const ruling = (caseId: string, classification: FinalRecoveryClassification) =>
   FinalRecoveryEntry.create({
     caseId,
     type: 'JURY_RULING',
@@ -26,7 +30,7 @@ const ruling = (caseId: string, classification: 'ALLOWABLE_MALFUNCTION' | 'NON_A
     officialName: 'RO',
   });
 function context(props: Partial<FinalRecoveryAuthorizationContext> = {}): FinalRecoveryAuthorizationContext {
-  const value = recovery();
+  const value = props.recovery ?? recovery();
   return {
     recovery: value,
     entries: [ruling(value.id, 'ALLOWABLE_MALFUNCTION')],
@@ -37,6 +41,47 @@ function context(props: Partial<FinalRecoveryAuthorizationContext> = {}): FinalR
 }
 
 describe('Final recovery authorization policy', () => {
+  it('checks the P25 replacement count before requiring the target malfunction ruling', () => {
+    const value = recovery({ incidentType: 'EST_FAILURE', procedureProfile: 'PISTOL_25M_WOMEN' });
+    const input = context({ recovery: value, entries: [], remedy: 'COMPLETE_SERIES', shotCount: 2 });
+    expect(() => policy.assertAuthorized(input)).toThrow('one missing shot');
+    expect(() => policy.assertAuthorized({ ...input, shotCount: 1 })).toThrow('Confirm a target malfunction');
+    const entries = [ruling(value.id, 'TARGET_MALFUNCTION')];
+    expect(() => policy.assertAuthorized({ ...input, entries, shotCount: 1 })).not.toThrow();
+    expect(() => policy.assertAuthorized({ ...input, remedy: 'CONTINUE' })).not.toThrow();
+    const sighting = recovery({ incidentType: 'EST_FAILURE', phase: 'SIGHTING' });
+    expect(() =>
+      policy.assertAuthorized(context({ recovery: sighting, entries: [], remedy: 'FIRE_TEST_SHOT' })),
+    ).not.toThrow();
+  });
+
+  it('requires confirmation to correct a command but allows continuation or a separate remedy', () => {
+    const value = recovery({ incidentType: 'INCORRECT_COMMAND' });
+    const input = context({ recovery: value, entries: [], remedy: 'RESET_TO_ORIGINAL_TIME' });
+    expect(() => policy.assertAuthorized(input)).toThrow('Confirm the incorrect command');
+    expect(() => policy.assertAuthorized({ ...input, remedy: 'OTHER' })).not.toThrow();
+    expect(() => policy.assertAuthorized({ ...input, remedy: 'CONTINUE' })).not.toThrow();
+    expect(() => policy.assertAuthorized({ ...input, entries: [ruling(value.id, 'COMMAND_CONFIRMED')] })).not.toThrow();
+  });
+
+  it('reports the first conflicting allowance in history order and skips sighting incidents', () => {
+    const input = context({ recovery: recovery({ procedureProfile: 'RIFLE_PISTOL_10M_50M' }) });
+    const bound = recovery();
+    const unbound = recovery({ allowanceSubject: null });
+    const sighting = recovery({ phase: 'SIGHTING' });
+    const used = { recovery: bound, entries: [ruling(bound.id, 'ALLOWABLE_MALFUNCTION')] };
+    const legacy = { recovery: unbound, entries: [ruling(unbound.id, 'NON_ALLOWABLE_MALFUNCTION')] };
+    expect(() => policy.assertAuthorized({ ...input, history: [legacy, used] })).toThrow('legacy');
+    expect(() => policy.assertAuthorized({ ...input, history: [used, legacy] })).toThrow('already used');
+    expect(() =>
+      policy.assertAuthorized({
+        ...input,
+        history: [{ recovery: sighting, entries: [ruling(sighting.id, 'ALLOWABLE_MALFUNCTION')] }],
+      }),
+    ).not.toThrow();
+    expect(() => policy.assertAuthorized({ ...input, remedy: 'APPLY_RULE_PENALTY' })).toThrow('NON-ALLOWABLE');
+  });
+
   it('rejects firing after a non-allowable ruling but permits the independent penalty record', () => {
     const value = recovery();
     const input = context({ recovery: value, entries: [ruling(value.id, 'NON_ALLOWABLE_MALFUNCTION')] });
