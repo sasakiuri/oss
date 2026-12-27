@@ -403,6 +403,22 @@ describe('mqtt.module', () => {
     }).not.toThrow();
   });
 
+  it.each([
+    ['', ''],
+    ['lane', '   '],
+    ['  ', undefined],
+    [undefined, ''],
+  ])('refuses blank configured credentials before registering IPC (%#)', (username, password) => {
+    vi.stubEnv('SAIKA_MQTT_LANE_USERNAME', username);
+    vi.stubEnv('SAIKA_MQTT_LANE_PASSWORD', password);
+    try {
+      expect(() => mqttModule.register(moduleDeps(createMockStartup()))).toThrow('MQTT credentials');
+      expect(ipcRouter.register).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('forwards its broker, cue, safety state and membership events to the renderer', () => {
     expect(mqttModule.register(moduleDeps(createMockStartup()))).toEqual({ eventForwarding: mqttEventForwarding });
   });

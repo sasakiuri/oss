@@ -19,15 +19,24 @@ export interface MqttPrincipal {
   readonly role: MqttPrincipalRole;
 }
 
+function validateAccounts(accounts: readonly EmbeddedMqttAccount[]): void {
+  if (accounts.length === 0) throw new Error('Required MQTT authentication needs at least one account');
+  if (accounts.some(({ username, password }) => !username.trim() || !password.trim())) {
+    throw new Error('MQTT accounts require nonblank usernames and passwords');
+  }
+  if (new Set(accounts.map((account) => account.username)).size !== accounts.length) {
+    throw new Error('MQTT account usernames must be unique');
+  }
+  const directorPasswords = new Set(accounts.filter(({ role }) => role === 'DIRECTOR').map(({ password }) => password));
+  if (accounts.some(({ role, password }) => role === 'LANE' && directorPasswords.has(password))) {
+    throw new Error('Director and Lane MQTT accounts require distinct passwords');
+  }
+}
+
 /** Pure authentication and topic-authorization policy for the embedded broker. */
 export class EmbeddedMqttAccessPolicy {
   constructor(private readonly config: EmbeddedMqttSecurityConfig) {
-    if (config.mode === 'REQUIRED') {
-      if (config.accounts.length === 0) throw new Error('Required MQTT authentication needs at least one account');
-      if (new Set(config.accounts.map((account) => account.username)).size !== config.accounts.length) {
-        throw new Error('MQTT account usernames must be unique');
-      }
-    }
+    if (config.mode === 'REQUIRED') validateAccounts(config.accounts);
   }
 
   get enabled(): boolean {
@@ -40,6 +49,14 @@ export class EmbeddedMqttAccessPolicy {
     const account = this.config.accounts.find((candidate) => candidate.username === username);
     if (!account || !safeEqual(password, Buffer.from(account.password, 'utf8'))) return null;
     return { username: account.username, role: account.role };
+  }
+
+  /** Check the role before the broker can replace a live client or resume earlier subscriptions. */
+  canConnect(principal: MqttPrincipal, clientId: string, clean: boolean): boolean {
+    if (!this.enabled) return true;
+    if (!clean) return false;
+    const lane = laneIdFromClientId(clientId);
+    return principal.role === 'LANE' ? lane !== null : lane === null;
   }
 
   canPublish(principal: MqttPrincipal, clientId: string, topic: string): boolean {
@@ -76,6 +93,7 @@ export function embeddedMqttSecurityFromEnvironment(
     account(environment, 'DIRECTOR', 'SAIKA_MQTT_DIRECTOR_USERNAME', 'SAIKA_MQTT_DIRECTOR_PASSWORD'),
     account(environment, 'LANE', 'SAIKA_MQTT_LANE_USERNAME', 'SAIKA_MQTT_LANE_PASSWORD'),
   ];
+  validateAccounts(accounts);
   return { mode: 'REQUIRED', accounts };
 }
 

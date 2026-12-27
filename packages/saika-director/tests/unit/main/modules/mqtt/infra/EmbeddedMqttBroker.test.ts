@@ -99,6 +99,18 @@ describe('EmbeddedMqttBroker', () => {
     });
     mqttClients.push(director);
     expect(director.connected).toBe(true);
+
+    const laneId = 'saika-lane-11111111-1111-4111-8111-111111111111';
+    const lane = { username: 'lane', password: 'lane-secret', reconnectPeriod: 0 };
+    const operator = { username: 'director', password: 'director-secret', reconnectPeriod: 0 };
+    await expect(connectAsync(brokerUrl, { ...lane, clientId: 'not-a-lane' })).rejects.toThrow();
+    await expect(connectAsync(brokerUrl, { ...operator, clientId: laneId })).rejects.toThrow();
+    await expect(connectAsync(brokerUrl, { ...lane, clientId: laneId, clean: false })).rejects.toThrow();
+    await expect(connectAsync(brokerUrl, { ...operator, clientId: 'operator', clean: false })).rejects.toThrow();
+    const connected = await connectAsync(brokerUrl, { ...lane, clientId: laneId, clean: true });
+    mqttClients.push(connected);
+    expect(connected.connected).toBe(true);
+    expect(director.connected).toBe(true);
   });
 
   it('cleans up a failed startup and can be started again', async () => {

@@ -17,8 +17,8 @@ function mqttCredentialsFromEnvironment(
 ): { username: string; password: string } | undefined {
   const username = environment.SAIKA_MQTT_LANE_USERNAME?.trim();
   const password = environment.SAIKA_MQTT_LANE_PASSWORD;
-  if (!username && !password) return undefined;
-  if (!username || !password) {
+  if (username === undefined && password === undefined) return undefined;
+  if (!username || !password?.trim()) {
     throw new Error('MQTT credentials require both SAIKA_MQTT_LANE_USERNAME and SAIKA_MQTT_LANE_PASSWORD');
   }
   return { username, password };

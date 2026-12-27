@@ -104,6 +104,7 @@ describe('MqttClientService', () => {
         hostname: 'localhost',
         port: 1883,
         clientId: 'test-client',
+        clean: true,
         keepalive: 60,
         reconnectPeriod: 5000,
         will: undefined,

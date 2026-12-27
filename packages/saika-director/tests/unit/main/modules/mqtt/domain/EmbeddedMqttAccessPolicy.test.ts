@@ -21,6 +21,44 @@ function requiredPolicy(): EmbeddedMqttAccessPolicy {
 }
 
 describe('EmbeddedMqttAccessPolicy', () => {
+  it('separates Lane IDs and Director IDs before granting a clean session', () => {
+    const policy = requiredPolicy();
+    const lane = { role: 'LANE', username: 'lane' } as const;
+    const director = { role: 'DIRECTOR', username: 'director' } as const;
+    const clientId = 'saika-lane-' + laneId;
+    expect(policy.canConnect(lane, clientId, true)).toBe(true);
+    expect(policy.canConnect(lane, 'director', true)).toBe(false);
+    expect(policy.canConnect(director, clientId, true)).toBe(false);
+    expect(policy.canConnect(director, 'director', true)).toBe(true);
+    expect(policy.canConnect(lane, clientId, false)).toBe(false);
+    expect(policy.canConnect(director, 'director', false)).toBe(false);
+    const local = new EmbeddedMqttAccessPolicy({ mode: 'DISABLED' });
+    expect(local.canConnect(lane, clientId, true)).toBe(true);
+  });
+
+  it('requires different secrets for the two roles and never includes the supplied password in the error', () => {
+    const configure = () =>
+      embeddedMqttSecurityFromEnvironment({
+        SAIKA_MQTT_BROKER_AUTH_MODE: 'REQUIRED',
+        SAIKA_MQTT_DIRECTOR_USERNAME: 'director',
+        SAIKA_MQTT_DIRECTOR_PASSWORD: 'same-secret',
+        SAIKA_MQTT_LANE_USERNAME: 'lane',
+        SAIKA_MQTT_LANE_PASSWORD: 'same-secret',
+      });
+    expect(configure).toThrow('distinct passwords');
+    expect(configure).not.toThrow('same-secret');
+  });
+
+  it('also validates accounts supplied directly to the broker', () => {
+    expect(
+      () =>
+        new EmbeddedMqttAccessPolicy({
+          mode: 'REQUIRED',
+          accounts: [{ username: 'lane', password: '   ', role: 'LANE' }],
+        }),
+    ).toThrow('nonblank');
+  });
+
   it('authenticates configured accounts without accepting missing or incorrect credentials', () => {
     const policy = requiredPolicy();
 

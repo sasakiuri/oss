@@ -40,8 +40,8 @@ export function mqttDirectorId(configuredDirectorId: string | undefined, persist
 function mqttCredentialsFromEnvironment(environment: Environment): MqttCredentials | undefined {
   const username = environment.SAIKA_MQTT_DIRECTOR_USERNAME?.trim();
   const password = environment.SAIKA_MQTT_DIRECTOR_PASSWORD;
-  if (!username && !password) return undefined;
-  if (!username || !password) {
+  if (username === undefined && password === undefined) return undefined;
+  if (!username || !password?.trim()) {
     throw new Error('MQTT credentials require both SAIKA_MQTT_DIRECTOR_USERNAME and SAIKA_MQTT_DIRECTOR_PASSWORD');
   }
   return { username, password };

@@ -37,6 +37,7 @@ export class MqttClientService implements IMqttClientService {
         this.client = mqtt.connect({
           ...endpoint,
           clientId: options.clientId,
+          clean: true,
           ...(options.credentials
             ? { username: options.credentials.username, password: options.credentials.password }
             : {}),

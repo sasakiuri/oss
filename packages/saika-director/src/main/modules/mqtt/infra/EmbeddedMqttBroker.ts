@@ -53,8 +53,12 @@ export class EmbeddedMqttBroker {
           ? {
               authenticate: (client, username, password, callback) => {
                 const principal = access.authenticate(username, password);
-                if (principal) this.principals.set(client, principal);
-                callback(principal ? null : authenticationError(), principal !== null);
+                if (!principal || !access.canConnect(principal, client.id, client.clean)) {
+                  callback(authenticationError(), false);
+                  return;
+                }
+                this.principals.set(client, principal);
+                callback(null, true);
               },
               authorizeSubscribe: (client, subscription, callback) => {
                 const principal = this.principals.get(client);

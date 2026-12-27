@@ -50,7 +50,7 @@ export function commandAuthorizationPolicyFromEnvironment(
 ): CommandAuthorizationPolicy {
   const configuredMode = environment.SAIKA_COMMAND_AUTHORIZATION_MODE?.trim().toUpperCase();
   if (
-    configuredMode &&
+    configuredMode !== undefined &&
     configuredMode !== 'REQUIRED' &&
     configuredMode !== 'ADVISORY' &&
     configuredMode !== 'DISABLED'

@@ -171,6 +171,12 @@ The 25m timed-target engine is independent of the device adapter and can be adju
 | `SAIKA_MQTT_LANE_USERNAME`         | Non-empty string                   | —          | MQTT username; must be set together with the password                 |
 | `SAIKA_MQTT_LANE_PASSWORD`         | Non-empty string                   | —          | MQTT password; must be set together with the username                 |
 
+Leave both MQTT credential variables unset for anonymous local use. If either variable is set,
+both must be nonblank. An explicitly empty command authorization mode also prevents startup.
+Lane starts a clean session on each connection and subscribes again with its current Lane ID.
+Use a separate password for the Lane role. Configure broker access controls so only a Director
+can publish commands. The issuer ID in a message alone does not authenticate its sender.
+
 `SAIKA_COMMAND_PAUSE_ENFORCEMENT` independently selects `ADVISORY` (default), `REQUIRED`, or `DISABLED`.
 Letter case and surrounding whitespace are ignored. Empty and unknown values prevent startup.
 P25/CFP and STDP Qualification programs carry an UNLOAD pause rule. Record the actual command and official in

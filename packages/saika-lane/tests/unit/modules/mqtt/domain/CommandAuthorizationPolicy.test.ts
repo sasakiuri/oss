@@ -46,8 +46,8 @@ describe('CommandAuthorizationPolicy', () => {
     );
   });
 
-  it('rejects an invalid authorization mode instead of silently weakening policy', () => {
-    expect(() => commandAuthorizationPolicyFromEnvironment({ SAIKA_COMMAND_AUTHORIZATION_MODE: 'REQUIERD' })).toThrow(
+  it.each(['REQUIERD', '', '   '])('rejects an invalid authorization mode (%j)', (mode) => {
+    expect(() => commandAuthorizationPolicyFromEnvironment({ SAIKA_COMMAND_AUTHORIZATION_MODE: mode })).toThrow(
       'SAIKA_COMMAND_AUTHORIZATION_MODE must be DISABLED, ADVISORY, or REQUIRED',
     );
   });

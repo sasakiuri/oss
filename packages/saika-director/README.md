@@ -140,7 +140,10 @@ channels of these windows.
 With authentication disabled (the default), the embedded broker listens only on `127.0.0.1`.
 Use `mqtt://127.0.0.1:1883` for a Lane on this PC. Other local processes can also access that port.
 For other PCs, set `SAIKA_MQTT_BROKER_AUTH_MODE=REQUIRED`, configure both accounts with distinct
-usernames and nonblank passwords, and restart Director. Give each Lane only the Lane credentials.
+usernames and different nonblank passwords, and restart Director. Give each Lane only the Lane credentials.
+For anonymous local use, leave the credential variables unset. An empty Director username or password
+prevents startup. The authenticated embedded broker requires clean sessions. Only the Lane account can
+use a `saika-lane-<UUID>` client ID, and every Lane connection must use this format.
 The embedded broker sends credentials and data in cleartext. Use an isolated venue network and
 restrict inbound access to Lane PCs. Use an external `mqtts://` broker for encrypted connections.
 

@@ -51,5 +51,17 @@ describe('readDirectorRuntimeOptions', () => {
     expect(() => readDirectorRuntimeOptions({ SAIKA_MQTT_DIRECTOR_USERNAME: 'director' }, [])).toThrow(
       new Error('MQTT credentials require both SAIKA_MQTT_DIRECTOR_USERNAME and SAIKA_MQTT_DIRECTOR_PASSWORD'),
     );
+    expect(() =>
+      readDirectorRuntimeOptions({ SAIKA_MQTT_DIRECTOR_USERNAME: '', SAIKA_MQTT_DIRECTOR_PASSWORD: '' }, []),
+    ).toThrow('MQTT credentials');
+    expect(() =>
+      readDirectorRuntimeOptions({ SAIKA_MQTT_DIRECTOR_USERNAME: 'director', SAIKA_MQTT_DIRECTOR_PASSWORD: '  ' }, []),
+    ).toThrow('MQTT credentials');
+    expect(
+      readDirectorRuntimeOptions(
+        { SAIKA_MQTT_DIRECTOR_USERNAME: 'director', SAIKA_MQTT_DIRECTOR_PASSWORD: ' keep spaces ' },
+        [],
+      ).mqtt.directorCredentials?.password,
+    ).toBe(' keep spaces ');
   });
 });
