@@ -26,6 +26,7 @@ afterEach(() => {
 it('keeps heading links and footnotes in their own chapter in HTML and PDF', async () => {
   document.body.innerHTML = `<main class="print-book">
     <section data-document-href="/lane/"><h2 id="start">Lane</h2>
+      <svg><path id="shape" /><use href="#shape" /></svg>
       <a href="#start">heading</a><a href="/manual/director/#start">other</a>
       <a href="https://external.test/manual/lane/#start">external</a>
       <a href="/manuals/lane/#start">outside</a></section>
@@ -44,6 +45,14 @@ it('keeps heading links and footnotes in their own chapter in HTML and PDF', asy
   };
   launch.mockResolvedValue({ newPage: () => page, close: vi.fn(), version: () => '' });
   await import('../../scripts/pdf');
+  expect(
+    [...book.querySelectorAll('ol > li > a')].map((link) => [link.textContent, link.getAttribute('href')]),
+  ).toEqual([
+    ['Lane', '#chapter-0'],
+    ['Director', '#chapter-1'],
+  ]);
+  expect(book.querySelector('svg path')?.id).toBe('shape');
+  expect(book.querySelector('svg use')?.getAttribute('href')).toBe('#shape');
   const links = [...book.querySelectorAll('section a')].map((a) => a.getAttribute('href'));
   expect(links).toEqual([
     '#chapter-0-start',
