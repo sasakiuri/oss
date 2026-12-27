@@ -21,7 +21,8 @@ vi.mock('@/main/shared-infra/errors/ErrorCatalog', () => ({
 }));
 
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
-import { DirectorMembership } from '@/main/modules/lane-assignment';
+import { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import type { BroadcastCommandHandler } from '@/main/modules/mqtt/application/commands/BroadcastCommandHandler';
 import { CommandIdempotencyGuard } from '@/main/modules/mqtt/application/commands/CommandIdempotencyGuard';
 import { LaneCommandProcessor } from '@/main/modules/mqtt/application/commands/LaneCommandProcessor';
@@ -87,7 +88,7 @@ describe('LaneTier1CommandHandler', () => {
   let rpcHandler: RpcRequestHandler;
   let competitionStateSubscriber: CompetitionStateSubscriber;
   let retainPublisher: RetainPublisher;
-  const clearStoredAssignment = vi.fn();
+  let assignments: LaneAssignments;
   let storage: ReturnType<typeof createMockStorage>;
   let shootOffControl: ICompetitionShootOffControl;
   let safetyStopControl: ILaneSafetyStopControl;
@@ -101,7 +102,6 @@ describe('LaneTier1CommandHandler', () => {
 
   beforeEach(() => {
     startupReady = true;
-    clearStoredAssignment.mockClear();
     mqttClient = createMockMqttClient();
     guard = new CommandIdempotencyGuard();
     broadcastHandler = createMockBroadcastHandler();
@@ -112,6 +112,7 @@ describe('LaneTier1CommandHandler', () => {
       clearCompetitionTopics: vi.fn().mockResolvedValue(undefined),
     } as unknown as RetainPublisher;
     storage = createMockStorage();
+    assignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => null);
     shootOffControl = {
       open: vi.fn(),
       close: vi.fn(),
@@ -171,7 +172,6 @@ describe('LaneTier1CommandHandler', () => {
         unsubscribe: vi.fn().mockResolvedValue(undefined),
       },
       retainPublisher,
-      laneAssignments: { clearStored: clearStoredAssignment },
       membership,
       laneIdentity: { laneId: () => LANE_ID },
       safetyStopControl,
@@ -926,10 +926,34 @@ describe('LaneTier1CommandHandler', () => {
     );
   }
 
+  it('keeps the assignment if storing the leave fails and removes both on retry', async () => {
+    await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+    const assigned = await assignments.assign(COMPETITION_ID, { id: 'athlete-4', startNumber: 4, name: 'Athlete' });
+    onChange.mockClear();
+    vi.mocked(storage.setMany).mockImplementationOnce(() => {
+      throw new Error('storage failed');
+    });
+    emitMembership('leave-competition', 'd4444444-4444-4444-a444-444444444444');
+    await flushPromises();
+    expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]).status).toBe('error');
+    expect(membership.snapshot).toEqual({ competitionId: COMPETITION_ID, revision: 1 });
+    expect(assignments.current()).toEqual(assigned);
+    expect(onChange).not.toHaveBeenCalled();
+
+    emitMembership('leave-competition', 'f6666666-6666-4666-a666-666666666666');
+    await flushPromises();
+    expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]).status).toBe('done');
+    expect(membership.snapshot).toEqual({ competitionId: null, revision: 2 });
+    expect(assignments.current()).toBeNull();
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
   it.each(['retain', 'unsubscribe'])(
     'keeps membership if leave %s cleanup fails and restores it on rejoin',
     async (step) => {
       await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+      const assigned = await assignments.assign(COMPETITION_ID, null);
       onChange.mockClear();
       if (step === 'retain')
         vi.mocked(retainPublisher.clearCompetitionTopics).mockRejectedValueOnce(new Error('cleanup failed'));
@@ -938,7 +962,7 @@ describe('LaneTier1CommandHandler', () => {
       await flushPromises();
       expect(membership.snapshot).toEqual({ competitionId: COMPETITION_ID, revision: 1 });
       expect(onChange).not.toHaveBeenCalled();
-      expect(clearStoredAssignment).not.toHaveBeenCalled();
+      expect(assignments.current()).toEqual(assigned);
       const acks = vi.mocked(mqttClient.publish).mock.calls.filter((call) => call[0].includes('/acknowledgement'));
       expect(JSON.parse(acks.at(-1)![1]).status).toBe('error');
 
@@ -982,6 +1006,7 @@ describe('LaneTier1CommandHandler', () => {
 
   it('emits leave only after retained cleanup, unsubscription and durable removal', async () => {
     await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+    const assigned = await assignments.assign(COMPETITION_ID, null);
     onChange.mockClear();
     let finishCleanup!: () => void;
     vi.mocked(retainPublisher.clearCompetitionTopics).mockImplementationOnce(
@@ -1015,16 +1040,15 @@ describe('LaneTier1CommandHandler', () => {
     await flushPromises();
     expect(membership.snapshot.competitionId).toBe(COMPETITION_ID);
     expect(onChange).not.toHaveBeenCalled();
-    let storedAtEvent: unknown = COMPETITION_ID;
-    expect(clearStoredAssignment).not.toHaveBeenCalled();
+    let storedAtEvent: unknown;
+    expect(assignments.current()).toEqual(assigned);
     onChange.mockImplementation(() => {
-      storedAtEvent = storage.get('mqtt.competitionId');
+      storedAtEvent = [membership.snapshot.competitionId, assignments.current()];
     });
     finishUnsubscribe();
     await flushPromises();
     expect(membership.snapshot).toEqual({ competitionId: null, revision: 2 });
-    expect(clearStoredAssignment).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
-    expect(storedAtEvent).toBeUndefined();
+    expect(storedAtEvent).toEqual([null, null]);
     expect(onChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ competitionId: null, revision: 2 }));
   });
 });

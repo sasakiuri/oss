@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { DirectorMembership } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
 import { createMockStorage } from '../../../helpers/mockDependencies';
@@ -14,6 +15,27 @@ it('reads persisted membership before transport startup', () => {
 });
 
 describe('durable membership changes', () => {
+  it.each(['competition-1', 'competition-2'])(
+    'leaves only the joined competition and keeps session registrations with an assignment for %s',
+    (competitionId) => {
+      const storage = createMockStorage();
+      const membership = new DirectorMembership(storage, new TypedEventBus());
+      membership.setCompetitionId('competition-1');
+      const store = new StoredLaneAssignment(storage);
+      const assignment = { competitionId, athlete: null, assignedAt: null };
+      store.write(assignment);
+      const registration = 'mqtt.sourceAssignment:competition-1:session-1';
+      storage.set(registration, { participantId: 'original' });
+
+      membership.leave();
+      membership.leave();
+      expect(membership.snapshot).toEqual({ competitionId: null, revision: 2 });
+      expect(new DirectorMembership(storage, new TypedEventBus()).snapshot.competitionId).toBeNull();
+      expect(store.read()).toEqual(competitionId === 'competition-1' ? undefined : assignment);
+      expect(storage.get(registration)).toEqual({ participantId: 'original' });
+    },
+  );
+
   it.each(['join', 'leave'])('does not emit or revise if %s persistence fails', (operation) => {
     const storage = createMockStorage();
     const eventBus = new TypedEventBus();

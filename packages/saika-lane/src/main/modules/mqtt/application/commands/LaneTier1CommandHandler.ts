@@ -7,7 +7,7 @@ import { commandSchemasForScope, type MqttCommandActionOf } from '@sasakiuri/sai
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
-import type { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
+import type { DirectorMembership } from '@/main/modules/lane-assignment';
 import type { CompetitionCueSubscriber } from '@/main/modules/mqtt/application/CompetitionCueSubscriber';
 import type { CompetitionStateSubscriber } from '@/main/modules/mqtt/application/CompetitionStateSubscriber';
 import type { LaneSafetyStatePublisher } from '@/main/modules/mqtt/application/LaneSafetyStatePublisher';
@@ -73,7 +73,6 @@ export interface LaneTier1CommandHandlerDeps {
   competitionStateSubscriber: Pick<CompetitionStateSubscriber, 'subscribe' | 'unsubscribe'>;
   competitionCueSubscriber: Pick<CompetitionCueSubscriber, 'subscribe' | 'unsubscribe'>;
   retainPublisher: Pick<RetainPublisher, 'clearCompetitionTopics'>;
-  laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   membership: DirectorMembership;
   laneIdentity: Pick<LaneIdentity, 'laneId'>;
   safetyStopControl: ILaneSafetyStopControl;
@@ -248,8 +247,7 @@ export class LaneTier1CommandHandler {
         }
 
         // A failed leave keeps both membership and the assignment needed on reconnect.
-        this.deps.laneAssignments.clearStored(competitionId);
-        this.deps.membership.setCompetitionId(null);
+        this.deps.membership.leave();
 
         getLogger().info(`[LaneTier1CommandHandler] Left competition: ${competitionId}`, 'mqtt');
         return undefined;

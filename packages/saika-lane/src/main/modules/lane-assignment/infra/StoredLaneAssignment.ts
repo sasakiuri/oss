@@ -3,8 +3,8 @@ import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import type { ILaneAssignmentStore, LaneAssignmentSnapshot } from '../domain/LaneAssignment';
 import type { SourceAssignmentRegistration } from '../domain/SourceAssignmentRegistration';
+import { ASSIGNMENT_KEY } from '../storedKeys';
 
-const ASSIGNMENT_KEY = 'mqtt.assignment';
 const registrationKey = (competitionId: string, sessionId: string) =>
   `mqtt.sourceAssignment:${competitionId}:${sessionId}`;
 
@@ -13,7 +13,7 @@ export class StoredLaneAssignment implements ILaneAssignmentStore {
   constructor(private readonly storage: Pick<ILocalStorage, 'get' | 'set' | 'setMany' | 'delete'>) {}
 
   read(): LaneAssignmentSnapshot | undefined {
-    return this.storage.get<LaneAssignmentSnapshot>(ASSIGNMENT_KEY);
+    return this.storage.get<LaneAssignmentSnapshot | null>(ASSIGNMENT_KEY) ?? undefined;
   }
 
   readRegistration(competitionId: string, sessionId: string): SourceAssignmentRegistration {

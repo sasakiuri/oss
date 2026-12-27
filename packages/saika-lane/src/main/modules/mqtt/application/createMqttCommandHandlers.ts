@@ -144,7 +144,6 @@ export function createMqttCommandHandlers(deps: MqttCommandHandlerDeps) {
     competitionStateSubscriber,
     competitionCueSubscriber,
     retainPublisher: publishers.retainPublisher,
-    laneAssignments,
     membership,
     laneIdentity,
     safetyStopControl,
