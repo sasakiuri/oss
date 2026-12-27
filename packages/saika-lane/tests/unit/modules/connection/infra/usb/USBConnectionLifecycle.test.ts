@@ -439,7 +439,7 @@ describe('USBConnectionLifecycle', () => {
       const MockedSerialPort = vi.mocked(SerialPort);
 
       // Make subsequent connects fail so reconnectAttempts accumulates
-      const makeFailingPort = (options: { path: string }) => {
+      function makeFailingPort(options: { path: string }) {
         mockPortInstance = {
           _events: {} as Record<string, Function>,
           _isOpen: false,
@@ -462,18 +462,22 @@ describe('USBConnectionLifecycle', () => {
         };
 
         return mockPortInstance as any;
-      };
+      }
 
-      // Each reconnect will fail, incrementing the counter
-      for (let i = 0; i < 3; i++) {
+      const failed = vi.fn();
+      emitter.on('reconnectFailed', failed);
+      MockedSerialPort.mockImplementationOnce(makeFailingPort);
+      await lifecycle.attemptReconnect();
+      expect(failed).toHaveBeenCalledExactlyOnceWith({ attempts: 1, lastError: new Error('Connection refused') });
+
+      for (let i = 1; i < 3; i++) {
         MockedSerialPort.mockImplementationOnce(makeFailingPort);
-        await lifecycle.reconnect().catch(() => {
-          /* expected failure */
-        });
+        await expect(lifecycle.reconnect()).rejects.toThrow('Connection refused');
       }
 
       // 4th attempt should throw MAX_RECONNECT_EXCEEDED without even trying to connect
-      await expect(lifecycle.reconnect()).rejects.toThrow();
+      await expect(lifecycle.reconnect()).rejects.toMatchObject({ code: 'MAX_RECONNECT_EXCEEDED' });
+      expect(MockedSerialPort).toHaveBeenCalledTimes(4);
     });
 
     it('should reset attempt count on successful reconnect', async () => {
@@ -524,6 +528,25 @@ describe('USBConnectionLifecycle', () => {
   });
 
   describe('attemptReconnect()', () => {
+    it.each(['disconnect', 'replacement'] as const)(
+      'does not report a failure after a manual %s supersedes the retry',
+      async (action) => {
+        const failed = vi.fn();
+        emitter.on('reconnectFailed', failed);
+        await lifecycle.connect(createConfig({ portName: 'COM1' }));
+
+        const retry = lifecycle.attemptReconnect();
+        const manual =
+          action === 'disconnect' ? lifecycle.disconnect() : lifecycle.connect(createConfig({ portName: 'COM2' }));
+        await Promise.all([retry, manual]);
+
+        expect(failed).not.toHaveBeenCalled();
+        expect(mockPortInstances.filter((port) => port.isOpen).map((port) => port.path)).toEqual(
+          action === 'disconnect' ? [] : ['COM2'],
+        );
+      },
+    );
+
     it('should emit reconnectFailed event on reconnect failure', async () => {
       const callback = vi.fn();
       emitter.on('reconnectFailed', callback);

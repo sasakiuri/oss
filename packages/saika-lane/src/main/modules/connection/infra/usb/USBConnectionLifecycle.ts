@@ -201,7 +201,10 @@ export class USBConnectionLifecycle {
    */
   async reconnect(): Promise<void> {
     const operationGeneration = ++this.connectionOperationGeneration;
+    await this.reconnectForOperation(operationGeneration);
+  }
 
+  private async reconnectForOperation(operationGeneration: number): Promise<void> {
     // Error if no connection settings are available
     if (!this.config) {
       throw ErrorCatalog.createError('CONNECTION_FAILED', {
@@ -253,9 +256,12 @@ export class USBConnectionLifecycle {
       maxAttempts: this.maxReconnectAttempts,
     });
 
+    const operationGeneration = ++this.connectionOperationGeneration;
     try {
-      await this.reconnect();
+      await this.reconnectForOperation(operationGeneration);
     } catch (error) {
+      // A manual switch or disconnect owns the outcome now. A stale failure would finalize its pending loss.
+      if (operationGeneration !== this.connectionOperationGeneration) return;
       logger.error('[USB] reconnect() failed', 'usb', {
         error: errorMessage(error),
       });
