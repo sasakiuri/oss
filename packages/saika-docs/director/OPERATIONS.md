@@ -502,7 +502,9 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 5. 「Apply Lane resume」または「Apply range resume」で記録した許可を適用する。無制限の追加試射を許可した場合は、試射後に「Resume MATCH fire」で本射に戻す。
 6. 各 Lane の応答と状態を確認する。「Record action」から「Close record and release hold」を選び、「Append action」で中断記録を閉じて保全を解除する。
 
-許可を記録しても時計は動きません。再開には最新の許可の「Authorized resume time (seconds)」を使います。追加秒数を変えた場合も、この欄の合計秒数を必ず確認してください。再開処理が終わるまでに持ち時間が尽きると Lane は再開を拒否します。エラーの場合は、[中断記録と再試行の条件](../lane/MQTT_DESIGN.md#中断からの再開が拒否されたとき)を確認します。
+許可を記録しても時計は動きません。再開には、後で備考を追記した場合も最新の許可の「Authorized resume time (seconds)」を使います。追加秒数を変えたときも、この欄の合計秒数を確認してください。合計が未設定または 0 秒なら再開できません。
+
+再開前の確認画面で担当者名と時間を照合します。射座ごとに再開する場合は試射・本射の区分も確認し、「Resume Lane timer」を押します。射場全体では「Resume range timers」を押します。再開処理の完了前に持ち時間が尽きると Lane は再開を拒否します。[中断記録と再試行の条件](../lane/MQTT_DESIGN.md#中断からの再開が拒否されたとき)を確認してください。
 
 #### 通常の中断で提案される時間
 
