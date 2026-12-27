@@ -164,3 +164,5 @@ node packages/saika-node/src/result-candidate-desk.mjs published-export --enroll
 | `REVIEW_REQUIRED`                | 配布済みの版を使用する前に審査状況を確認する。訂正が必要なら新しい版を公表する     |
 
 旧版も元の公表 ID で取得できます。[保管した順位表の再現と選考への影響](./SELECTION.md)も確認してください。
+
+配布後は [帳票の公開状態](./PUBLICATION.md) を確認します。

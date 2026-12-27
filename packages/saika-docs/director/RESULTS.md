@@ -532,13 +532,7 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 外部システムに送付した後は、[送付・受領・採用の記録](./RESULTS_BOOK.md#外部システムへの送付と受領を記録する) に進みます。
 
-事務局が照会を受け付けるには、Director と同じ端末の事務用 Node に公表履歴の読取元を登録します。更新した Director で大会を開き、Node の `meetId` が大会 ID と一致することを確認してください。配布物のルートで次のコマンドを実行します。
-
-```sh
-node packages/saika-node/src/publication-source.mjs --database /path/to/saika.db --meet CHAMPIONSHIP_UUID
-```
-
-出力された `directorPublicationSource` を Node の設定に追加して再起動します。受取人には `publication-reader` 権限を登録してください。データベースを復元してファイルが入れ替わると照会は止まります。事務局は認証・撤回の履歴を照合し、現行のファイルを再登録してください。
+事務局が照会窓口を設ける場合と、受取人が配布後の変更を確認する場合は [Node で公開状態を照会する](../node/PUBLICATION.md) を参照してください。
 
 認証済みの成績冊子の公開状態を複数の端末で確認する場合は、事務用 Node の配布物で `book-status-display.mjs` を起動します。設定ファイルには、登録済みの読取元、冊子 ID、表示用サーバーの証明書と鍵、閲覧端末の証明書一覧を指定してください。事務用 Node が発行した帳票では、読取元の `publicationReader` に閲覧専用の登録ファイルを指定します。設定例は事務用 Node の README にあります。
 
@@ -547,14 +541,6 @@ node packages/saika-node/src/publication-source.mjs --database /path/to/saika.db
 閲覧端末の証明書を選んで表示用の HTTPS アドレスを開くと、冊子の版、公開状態、現行の冊子 ID が表示されます。「Last known」と表示された値は、最後に照合した記録です。接続が戻ると表示は更新されます。閲覧端末の登録を変更した場合は、許可されている端末が新しい表示を取得します。
 
 Lane・Director・Vista と一緒に冊子を開く場合は、端末に閲覧用のクライアント証明書と秘密鍵を登録してください。表示先の HTTPS オリジンを `origin` に、閲覧用証明書の SHA-256 指紋（コロン区切り）を `viewerFingerprint` に指定した JSON ファイルを用意します。アプリの起動引数に `--results-book-display=設定ファイルのパス` を加えると、冊子の状態が閲覧専用のウィンドウに表示されます。
-
-v3 の公開状態を照会できる大会では、冊子の受取人も再確認できます。大会事務局から受け取った閲覧用の登録ファイルと冊子の ID を用意し、Saika Node 配布物のルートで次のコマンドを実行してください。
-
-```sh
-node packages/saika-node/src/publication-status.mjs --reader reader.json --publication BOOK_UUID --notice saved-status.json
-```
-
-`BOOK_UUID` を冊子の ID に置き換えます。保存した通知がない場合は `--notice saved-status.json` を省略します。`CONFIRMED` のときは `status.currentStatus` を確認してください。`WITHDRAWN` は撤回済みです。`UNCONFIRMED` のときは、最後の通知を `lastKnown` で確認できます。`lastCheckedAt` は最後に照会できた時刻です。一度も照会できていない場合は `null` です。`--watch` を付けると、切断後も照会を繰り返します。大会が公開状態の照会先を用意していない場合は、事務局に最新の通知を依頼してください。
 
 証拠資料は大会詳細の「Export evidence」で JSON ファイルへ保存します。出力完了の通知とファイルを確認し、対象大会・保存日が分かる形で保管してください。証拠資料の JSON は、[データベース復元](#director-のバックアップと復元) には使用できません。
 
