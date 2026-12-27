@@ -30,7 +30,7 @@ interface SerializedStart extends Omit<QualificationRecoveryRunStart, 'loadAt' |
   startedAt: string;
 }
 
-/** Append-only recovery firing audit with a projected current state. */
+/** Replay this append-only audit in insertion order. The Lane clock may move backwards between records. */
 export class SqliteQualificationRecoveryRepository implements IQualificationRecoveryRepository {
   constructor(private readonly db: Database.Database) {}
 
@@ -97,7 +97,7 @@ export class SqliteQualificationRecoveryRepository implements IQualificationReco
     const rows = this.db
       .prepare(
         `SELECT * FROM qualification_recovery_run_events
-         WHERE run_id = ? ORDER BY recorded_at, rowid`,
+         WHERE run_id = ? ORDER BY rowid`,
       )
       .all(runId) as EventRow[];
     return toRecord(rows);
@@ -110,14 +110,14 @@ export class SqliteQualificationRecoveryRepository implements IQualificationReco
             .prepare(
               `SELECT run_id FROM qualification_recovery_run_events
                WHERE competition_id = ? AND event_type = 'STARTED'
-               ORDER BY recorded_at DESC, rowid DESC LIMIT 1`,
+               ORDER BY rowid DESC LIMIT 1`,
             )
             .get(competitionId)
         : this.db
             .prepare(
               `SELECT run_id FROM qualification_recovery_run_events
                WHERE event_type = 'STARTED'
-               ORDER BY recorded_at DESC, rowid DESC LIMIT 1`,
+               ORDER BY rowid DESC LIMIT 1`,
             )
             .get()
     ) as { run_id: string } | undefined;

@@ -17,12 +17,12 @@ describe('SqliteQualificationRecoveryRepository', () => {
 
   afterEach(() => db.close());
 
-  function appendStart() {
+  function appendStart(run = 1, startedAt = new Date('2026-09-03T00:59:00.000Z')) {
     repository.appendStarted(
       createQualificationRecoveryRunStart({
-        runId: 'run-1',
-        sequenceId: 'sequence-1',
-        decisionId: 'decision-1',
+        runId: `run-${run}`,
+        sequenceId: `sequence-${run}`,
+        decisionId: `decision-${run}`,
         interruptionId: 'interruption-1',
         competitionId: 'competition-1',
         stageIndex: 1,
@@ -44,10 +44,41 @@ describe('SqliteQualificationRecoveryRepository', () => {
         officialName: 'Jury Member',
         decisionRuleReference: '8.8.1(c-d)',
         decidedAt: new Date('2026-09-03T00:58:00.000Z'),
-        startedAt: new Date('2026-09-03T00:59:00.000Z'),
+        startedAt,
       }),
     );
   }
+
+  it('restores the latest active run after the clock moves behind a previous start', () => {
+    appendStart();
+    const cancelledAt = new Date('2026-09-03T00:59:10.000Z');
+    repository.appendTerminal({
+      runId: 'run-1',
+      status: 'CANCELLED',
+      reason: 'Official cancellation',
+      occurredAt: cancelledAt,
+      recordedAt: cancelledAt,
+    });
+    appendStart(2, new Date('2026-09-03T00:58:50.000Z'));
+
+    const restored = new SqliteQualificationRecoveryRepository(db);
+    expect(restored.findLatest()).toMatchObject({ runId: 'run-2', status: 'RUNNING' });
+    expect(restored.findLatest('competition-1')).toMatchObject({ runId: 'run-2', status: 'RUNNING' });
+    expect(restored.findByRunId('run-1')?.status).toBe('CANCELLED');
+  });
+
+  it('keeps recovery shots in acquisition order after a clock correction', () => {
+    appendStart();
+    for (const [index, recordedAt] of ['01:01:11', '01:01:10'].entries()) {
+      repository.appendShot('run-1', {
+        shotId: `shot-${index}`,
+        observationId: `observation-${index}`,
+        firedAt: new Date(`2026-09-03T01:01:0${index}.000Z`),
+        recordedAt: new Date(`2026-09-03T${recordedAt}.000Z`),
+      });
+    }
+    expect(repository.findByRunId('run-1')?.shots.map((shot) => shot.shotId)).toEqual(['shot-0', 'shot-1']);
+  });
 
   it('projects start, shots and terminal state from an append-only event stream', () => {
     appendStart();

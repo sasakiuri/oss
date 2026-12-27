@@ -94,7 +94,7 @@ export class SqliteTimedTargetSequenceRepository implements ITimedTargetSequence
       .prepare(
         `SELECT * FROM timed_target_sequence_events
          WHERE sequence_id = ?
-         ORDER BY recorded_at, rowid`,
+         ORDER BY rowid`,
       )
       .all(sequenceId) as EventRow[];
     return this.toRecord(rows);

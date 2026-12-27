@@ -408,6 +408,27 @@ describe('TimedTargetSequenceService', () => {
     ).toThrow('Next LOAD is not permitted before 2026-09-03T00:01:20.000Z');
   });
 
+  it('keeps the order of accepted observations across a recording clock correction', () => {
+    const service = createService();
+    const { sequenceId } = start(service);
+    const repository = new SqliteTimedTargetSequenceRepository(db);
+    for (const [index, recordedAt] of ['00:01:13', '00:01:12'].entries()) {
+      repository.appendAcceptedShot({
+        id: `shot-${index}`,
+        sequenceId,
+        observationId: `observation-${index}`,
+        exposureIndex: 0,
+        firedAt: new Date(`2026-09-03T00:01:1${index}.000Z`),
+        recordedAt: new Date(`2026-09-03T${recordedAt}.000Z`),
+      });
+    }
+    service.dispose();
+    expect(repository.findBySequenceId(sequenceId)?.acceptedShots.map((shot) => shot.observationId)).toEqual([
+      'observation-0',
+      'observation-1',
+    ]);
+  });
+
   it.each(['COMPLETE', 'CANCELLED'] as const)(
     'keeps a %s sequence closed after clock correction, retry and restart',
     async (phase) => {
