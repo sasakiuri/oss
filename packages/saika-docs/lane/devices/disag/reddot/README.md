@@ -35,7 +35,7 @@ Lane で対応する競技種別を選び、「Settings」→「Connection」で
 | RTS/CTS・XON/XOFF フロー制御  | 無効                                           |
 | DTR / RTS                     | ポートを開いた後、設定可能な環境では無効にする |
 
-PC 直結の配線は、メーカーの [旧版技術説明書](https://www.disag.de/download/manuals/reddot_laserziel.pdf) 6 ページでは D-Sub の 2→2、3→3、5→5 と示されています。[取扱説明書](https://www.disag.de/wp-content/uploads/reddot_laserziel.pdf) 14 ページのクロス配線は、LAN 対応 OpticScore 測定枠への接続用です。接続相手と変換器を含めた配線を確認してください。
+[RedDot Laserziel 取扱説明書](https://www.disag.de/wp-content/uploads/reddot_laserziel-1.pdf) の 12 ページでは、標的の RS-232 端子（2）と表示機器をシリアルケーブルで接続します。14 ページのクロス配線は、LAN 対応の OpticScore 測定枠への接続例です。PC に直結する場合は、変換器を含めたピン配置をメーカーに確認してください。
 
 ## 3. 接続時の初期化
 
