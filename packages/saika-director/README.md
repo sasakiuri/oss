@@ -152,6 +152,11 @@ use a `saika-lane-<UUID>` client ID, and every Lane connection must use this for
 The embedded broker sends credentials and data in cleartext. Use an isolated venue network and
 restrict inbound access to Lane PCs. Use an external `mqtts://` broker for encrypted connections.
 
+The embedded broker checks each incoming MQTT Remaining Length before buffering the body.
+It closes the sending connection for an invalid length, a PUBLISH body above 4,259,843 bytes
+(4 MiB plus the maximum topic and MQTT 3.1.1 identifiers), or any other body above 64 KiB.
+Keep login fields, last wills and batches of subscriptions within that control packet limit.
+
 The embedded broker retains up to 65,536 topics and 64 MiB of UTF-8 topic names and payloads
 combined. A retained payload can be up to 4 MiB. New messages that exceed a limit are rejected.
 An empty retained publication still clears its topic. On startup Director checks the SQLite cache

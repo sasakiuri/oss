@@ -9,6 +9,7 @@ import {
   type MqttPrincipal,
 } from '../domain/EmbeddedMqttAccessPolicy';
 
+import { boundedMqttStream } from './boundedMqttStream';
 import { RetainedMessageBudget } from './RetainedMessageBudget';
 import type { MqttRetainedMessageStore } from './SqliteMqttRetainedMessageStore';
 
@@ -98,7 +99,10 @@ export class EmbeddedMqttBroker {
       });
       await this.restoreRetainedMessages(this.aedes, budget);
 
-      this.server = createServer(this.aedes.handle);
+      const broker = this.aedes;
+      this.server = createServer((socket) => {
+        broker.handle(boundedMqttStream(socket));
+      });
       this.server.maxConnections = this.config.maxConnections ?? 100;
 
       await new Promise<void>((resolve, reject) => {
