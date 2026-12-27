@@ -1,4 +1,4 @@
-import { ISSF_2026_AR60_FINAL } from '@sasakiuri/saika-rules';
+import { ISSF_2026_AR60_FINAL, JRSF_2026_BR60S_FINAL } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,6 +30,7 @@ describe('Final control ledger', () => {
     database = migratedDatabase();
     const registry = new CompetitionTypeRegistry();
     registry.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
+    registry.register(competitionTypeFromRulePack(JRSF_2026_BR60S_FINAL));
     retire = vi.fn<IFinalistRetirementTransport['retire']>();
     service = new FinalControlService(new SqliteFinalControlRepository(database), registry, { retire });
   });
@@ -53,6 +54,73 @@ describe('Final control ledger', () => {
          FROM final_control_entries WHERE decision_id = ? ORDER BY rowid`,
       )
       .all(decisionId);
+
+  function nextCheckpoint() {
+    const initial = {
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'AR60_FINAL',
+      eventId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      participantCount: lanes.length,
+      lanes,
+      selectedLaneId: lanes[0]!.laneId,
+      resolution: 'CLEAR_LOWEST' as const,
+      officialName: 'Jury A',
+    };
+    const first = service.recordDecision(initial);
+    service.recordCommandResult({
+      decisionId: first.id,
+      commandId: COMMAND_A,
+      status: 'DONE',
+      statement: 'Lane retired',
+      officialName: 'CRO A',
+    });
+    return {
+      ...initial,
+      lanes: lanes.map((lane, index) => (index === 0 ? { ...lane, finished: true } : { ...lane, totalShotCount: 14 })),
+      selectedLaneId: lanes[1]!.laneId,
+    };
+  }
+
+  it('accepts a shuffled field with the previously retired Lane still finished', () => {
+    const next = nextCheckpoint();
+    expect(service.recordDecision({ ...next, lanes: next.lanes.reverse() })).toMatchObject({
+      rank: 7,
+      selectedLaneId: lanes[1]!.laneId,
+    });
+  });
+
+  it.each(['swapped', 'missing'] as const)(
+    'refuses a %s retired Lane even when the active count is correct',
+    (condition) => {
+      const next = nextCheckpoint();
+      if (condition === 'swapped') {
+        next.lanes[0] = { ...lanes[0]!, totalShotCount: 14 };
+        next.lanes[1] = { ...lanes[1]!, finished: true };
+        next.selectedLaneId = lanes[0]!.laneId;
+      } else {
+        next.lanes[0] = { ...next.lanes[0]!, laneId: COMMAND_B };
+      }
+      expect(service.assess(next)).toMatchObject({
+        status: 'INCONSISTENT',
+        candidateLaneIds: [],
+        resolutionRequirement: null,
+      });
+      expect(() => service.recordDecision(next)).toThrow('retired Lane');
+      expect(service.list(COMPETITION_ID)).toHaveLength(1);
+    },
+  );
+
+  it('keeps a Final tied to its starting field, event and competition type', () => {
+    const next = nextCheckpoint();
+    const smaller = { ...next, lanes: next.lanes.slice(1), participantCount: 7 };
+    expect(service.assess(smaller).status).toBe('INCONSISTENT');
+    expect(() => service.recordDecision(smaller)).toThrow('participant count');
+    const other = { ...next, competitionTypeId: JRSF_2026_BR60S_FINAL.eventCode };
+    expect(service.assess(other).status).toBe('INCONSISTENT');
+    expect(() => service.recordDecision(other)).toThrow('competition type');
+    expect(() => service.recordDecision({ ...next, eventId: COMMAND_B })).toThrow('another event');
+    expect(service.list(COMPETITION_ID)).toHaveLength(1);
+  });
 
   it('keeps every command attempt and completes the decision with the first DONE result', () => {
     const decision = decide();

@@ -39,34 +39,55 @@ export class FinalControlService {
   }
 
   assess(input: AssessFinalCheckpointPayload): FinalCheckpointAssessmentDto {
-    const completedRanks = new Set(
-      this.list(input.competitionId)
-        .filter(isEffectiveElimination)
-        .map((decision) => decision.rank),
+    return this.assessCurrent(
+      input,
+      this.list(input.competitionId).filter((decision) => !decision.voided),
     );
-    return this.policy.assess(this.competitionTypes.get(input.competitionTypeId), {
+  }
+
+  private assessCurrent(
+    input: AssessFinalCheckpointPayload,
+    current: readonly FinalControlDecisionDto[],
+  ): FinalCheckpointAssessmentDto {
+    const completed = current.filter(isEffectiveElimination);
+    const assessment = this.policy.assess(this.competitionTypes.get(input.competitionTypeId), {
       participantCount: input.participantCount,
       lanes: input.lanes,
-      completedRanks,
+      completedRanks: new Set(completed.map((decision) => decision.rank)),
     });
+    const refuse = (guidance: string): FinalCheckpointAssessmentDto => ({
+      ...assessment,
+      status: 'INCONSISTENT',
+      candidateLaneIds: [],
+      resolutionRequirement: null,
+      guidance,
+    });
+    if (current.some((decision) => decision.participantCount !== input.participantCount)) {
+      return refuse('Final participant count cannot change after control decisions have been recorded');
+    }
+    if (current.some((decision) => decision.competitionTypeId !== input.competitionTypeId)) {
+      return refuse('Final competition type cannot change after control decisions have been recorded');
+    }
+    // A matching active count alone can hide a different Lane marked finished.
+    const finished = new Set(input.lanes.filter((lane) => lane.finished).map((lane) => lane.laneId));
+    const missing = completed.find((decision) => !finished.has(decision.selectedLaneId));
+    if (missing) return refuse(`Rank ${missing.rank} requires retired Lane ${missing.selectedLaneId} to be finished`);
+    return assessment;
   }
 
   recordDecision(input: RecordFinalControlDecisionPayload): FinalControlDecisionDto {
-    const existing = this.list(input.competitionId);
-    const participantCounts = new Set(
-      existing.filter((decision) => !decision.voided).map((decision) => decision.participantCount),
-    );
-    if (participantCounts.size > 0 && !participantCounts.has(input.participantCount)) {
-      throw new Error('Final participant count cannot change after control decisions have been recorded');
+    const current = this.list(input.competitionId).filter((decision) => !decision.voided);
+    if (input.eventId && current.some((decision) => decision.eventId && decision.eventId !== input.eventId)) {
+      throw new Error('Final checkpoint history is linked to another event');
     }
-    const assessment = this.assess(input);
+    const assessment = this.assessCurrent(input, current);
     if (assessment.status !== 'READY' && assessment.status !== 'TIE') {
       throw new Error(assessment.guidance);
     }
     if (assessment.afterShot === null || assessment.expectedRank === null) {
       throw new Error('The Final checkpoint has no elimination decision');
     }
-    const existingRank = existing.find((decision) => decision.rank === assessment.expectedRank && !decision.voided);
+    const existingRank = current.find((decision) => decision.rank === assessment.expectedRank);
     if (existingRank) throw new Error(`Rank ${assessment.expectedRank} already has a current decision`);
     if (!assessment.candidateLaneIds.includes(input.selectedLaneId)) {
       throw new Error('The selected Lane is not among the lowest-score checkpoint candidates');
