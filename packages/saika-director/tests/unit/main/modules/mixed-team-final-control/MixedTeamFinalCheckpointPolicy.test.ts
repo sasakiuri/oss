@@ -25,6 +25,28 @@ function teams(shotCount: number, totals = [1800, 1820, 1840, 1860]): MixedTeamF
 }
 
 describe('MixedTeamFinalCheckpointPolicy', () => {
+  it.each(['laneId', 'participantId'] as const)(
+    'rejects a %s shared by different teams, even after retirement',
+    (key) => {
+      const snapshots = teams(21);
+      for (const member of snapshots[0]!.members) member.finished = true;
+      snapshots[3]!.members[1]![key] = snapshots[0]!.members[1]![key];
+      expect(policy.assess(definition, { teams: snapshots, completedRanks: new Set([4]) })).toMatchObject({
+        status: 'INCONSISTENT',
+        candidateTeamIds: [],
+      });
+    },
+  );
+
+  it.each(['', '   ', 'participant-0-0'])('requires two distinct participant IDs in each team (%j)', (id) => {
+    const snapshots = teams(18);
+    snapshots[0]!.members[1]!.participantId = id;
+    expect(policy.assess(definition, { teams: snapshots, completedRanks: new Set() })).toMatchObject({
+      status: 'INCONSISTENT',
+      candidateTeamIds: [],
+    });
+  });
+
   it('uses combined team totals at shots 18, 21 and 24', () => {
     expect(policy.assess(definition, { teams: teams(17), completedRanks: new Set() })).toMatchObject({
       status: 'NOT_DUE',

@@ -17,11 +17,19 @@ export class MixedTeamFinalCheckpointPolicy {
     if (new Set(input.teams.map((team) => team.teamId)).size !== input.teams.length) {
       return inconsistent(input.teams, 'Mixed Team IDs must be unique');
     }
+    // All teams remain part of the field, including pairs already retired at a prior checkpoint.
+    const laneIds = new Set<string>();
+    const participantIds = new Set<string>();
     for (const team of input.teams) {
       if (team.members.length !== 2)
         return inconsistent(input.teams, `${team.teamName} does not have two Lane members`);
-      if (new Set(team.members.map((member) => member.laneId)).size !== 2) {
-        return inconsistent(input.teams, `${team.teamName} member Lane IDs are not unique`);
+      for (const { laneId, participantId } of team.members) {
+        if (laneIds.has(laneId)) return inconsistent(input.teams, 'Mixed Team Lane IDs must be unique');
+        if (!participantId.trim() || participantIds.has(participantId)) {
+          return inconsistent(input.teams, 'Mixed Team participant IDs must be present and unique');
+        }
+        laneIds.add(laneId);
+        participantIds.add(participantId);
       }
       const genders = team.members.map((member) => member.gender);
       if (!(genders.includes('F') && genders.includes('M'))) {

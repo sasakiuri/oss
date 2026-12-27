@@ -63,6 +63,22 @@ describe('MixedTeamFinalControlService', () => {
       officialName: 'Jury A',
     });
 
+  it.each(['laneId', 'participantId'] as const)('never records a retirement against a shared %s', (key) => {
+    const snapshots = teams(18);
+    snapshots[3]!.members[0]![key] = snapshots[0]!.members[0]![key];
+    expect(() =>
+      service.recordDecision({
+        competitionId: COMPETITION_ID,
+        competitionTypeId: 'ARMIX_FINAL',
+        teams: snapshots,
+        selectedTeamId: 'team-1',
+        resolution: 'CLEAR_LOWEST',
+        officialName: 'Jury A',
+      }),
+    ).toThrow(/unique/i);
+    expect(repository.findByCompetition(COMPETITION_ID)).toEqual([]);
+  });
+
   it('records the lowest team with both member Lanes and the current rule reference', () => {
     expect(decide()).toMatchObject({
       afterShot: 18,
