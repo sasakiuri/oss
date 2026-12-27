@@ -16,6 +16,10 @@ Electron update service for Lane, Director, and Vista.
   release metadata, progress and retry permissions in `src/updateTransitions.ts`. Each transition returns
   a fresh snapshot so an observer can retain an earlier one. Late progress reports cannot undo a completed
   check, download or error. A downloaded release never inherits notes or byte counts from another version.
+- The service reports fixed failure descriptions or an HTTP error status to the application logger, IPC,
+  and restart dialogs. The provider's console logger is disabled. Map new failure codes in
+  `src/updaterFailure.ts` and keep provider text, headers, signed URLs, local paths and exception causes
+  out of both state changes and rejected installation requests.
 - Each application supplies its update metadata namespace and the checks required before installation.
   If the updater reports an error while confirmation or shutdown is pending, the service lets preparation
   settle, reports the failure and rejects all callers without starting the native installer.

@@ -7,6 +7,7 @@ import { UpdaterService, type AutoUpdaterLike, type UpdaterServiceOptions } from
 import { AppUpdateStateSchema } from '../src/state';
 
 class FakeAutoUpdater extends EventEmitter {
+  logger: AutoUpdaterLike['logger'] = console;
   autoDownload = false;
   autoInstallOnAppQuit = true;
   allowPrerelease = false;
@@ -44,6 +45,109 @@ function pendingDownload() {
 }
 
 describe('UpdaterService', () => {
+  it('disables the native console logger before exposing the provider to the update feed', async () => {
+    const { autoUpdater, service } = setup({ metadataNamespace: 'vista' });
+    autoUpdater.setFeedURL.mockImplementationOnce(() => expect(autoUpdater.logger).toBeNull());
+    expect((await service.checkForUpdates()).status).toBe('checking');
+    expect(autoUpdater.setFeedURL).toHaveBeenCalledOnce();
+    expect(autoUpdater.logger).toBeNull();
+  });
+
+  it.each([
+    [
+      Object.assign(new Error('503\nHeaders: Set-Cookie: private'), { statusCode: 503 }),
+      'The update server returned HTTP 503.',
+    ],
+    [
+      Object.assign(new Error('Cannot parse feed: private'), { code: 'ERR_UPDATER_INVALID_RELEASE_FEED' }),
+      'Update information is unavailable. Try again later.',
+    ],
+    [
+      Object.assign(new Error('Cannot find private'), { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' }),
+      'Update information is unavailable. Try again later.',
+    ],
+    [
+      Object.assign(new Error('Failed to read private'), { code: 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND' }),
+      'Update information is unavailable. Try again later.',
+    ],
+    [
+      Object.assign(new Error('private'), { code: 'ERR_UPDATER_INVALID_SIGNATURE' }),
+      'The update could not be verified.',
+    ],
+    [Object.assign(new Error('private'), { code: 'ERR_CHECKSUM_MISMATCH' }), 'The update could not be verified.'],
+    [Object.assign(new Error('private'), { code: 'ENOSPC' }), 'There is not enough space for the update.'],
+    [Object.assign(new Error('getaddrinfo private'), { code: 'ENOTFOUND' }), 'The update server could not be reached.'],
+    [
+      Object.assign(new Error('private'), { statusCode: '503 private', code: 'private' }),
+      'The update could not be completed.',
+    ],
+    [Object.assign(new Error('private'), { statusCode: 399 }), 'The update could not be completed.'],
+    [Object.assign(new Error('private'), { statusCode: 600 }), 'The update could not be completed.'],
+    [Object.assign(new Error('private'), { statusCode: 500.5 }), 'The update could not be completed.'],
+    [Object.assign(new Error('private'), { statusCode: 400 }), 'The update server returned HTTP 400.'],
+    [Object.assign(new Error('private'), { statusCode: 599 }), 'The update server returned HTTP 599.'],
+    [
+      new Error('Cannot download "https://example.test/update?sig=private", status 403'),
+      'The update could not be completed.',
+    ],
+    ['private'.repeat(100000), 'The update could not be completed.'],
+  ] as const)(
+    'limits check failure %#: only a public explanation can reach logs or renderers',
+    async (failure, expected) => {
+      const log = vi.fn();
+      const { service, autoUpdater, onStateChange } = setup({ log });
+      autoUpdater.checkForUpdates.mockRejectedValueOnce(failure);
+      expect(await service.checkForUpdates()).toMatchObject({
+        status: 'error',
+        errorMessage: expected,
+        canCheckForUpdates: true,
+      });
+      expect(log).toHaveBeenLastCalledWith('warn', 'Updater: failed to complete update operation.', {
+        error: expected,
+      });
+      expect(JSON.stringify([onStateChange.mock.calls, log.mock.calls])).not.toContain('private');
+    },
+  );
+
+  it('keeps file paths, causes and fields out of install notifications, logs and IPC rejections', async () => {
+    const log = vi.fn();
+    const { service, autoUpdater, onStateChange } = setup({ log });
+    await downloadUpdate(service, autoUpdater);
+    const failure = Object.assign(new Error('open /home/private', { cause: new Error('private') }), {
+      code: 'EACCES',
+      path: '/home/private',
+    });
+    autoUpdater.quitAndInstall.mockImplementationOnce(() => {
+      autoUpdater.emit('error', failure);
+      throw failure;
+    });
+    const expected = 'The update files could not be accessed.';
+    const rejection = await service.quitAndInstall().catch((error: unknown) => error);
+    expect(rejection).toEqual(new Error(expected));
+    expect(rejection).not.toHaveProperty('cause');
+    expect(rejection).not.toHaveProperty('path');
+    expect(service.getState()).toMatchObject({ status: 'error', errorMessage: expected, canInstallUpdate: true });
+    expect(JSON.stringify([onStateChange.mock.calls, log.mock.calls])).not.toContain('private');
+    await expect(service.quitAndInstall()).resolves.toBeUndefined();
+  });
+
+  it('retains verification and rollback instructions without disclosing backup paths', async () => {
+    const { service, autoUpdater } = setup();
+    await downloadUpdate(service, autoUpdater);
+    const mismatch = 'The staged update does not match the downloaded update checksum.';
+    autoUpdater.quitAndInstall.mockRejectedValueOnce(new Error(mismatch));
+    await expect(service.quitAndInstall()).rejects.toThrow(mismatch);
+    const failure = new AggregateError(
+      [new Error('private')],
+      'AppImage installation and restoration failed. The previous executable is at /home/private/previous.AppImage.',
+    );
+    autoUpdater.quitAndInstall.mockRejectedValueOnce(failure);
+    await expect(service.quitAndInstall()).rejects.toThrow(
+      /AppImage installation and restoration failed.*\.saika-update-/,
+    );
+    expect(service.getState().errorMessage).not.toContain('private');
+  });
+
   it('does not load the updater or notify state during construction', async () => {
     const { service, loadAutoUpdater, onStateChange } = setup({ isPackaged: false });
 
@@ -106,12 +210,15 @@ describe('UpdaterService', () => {
     const log = vi.fn();
     const { service, autoUpdater, onStateChange } = setup({ log });
     autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
-      const error = new Error('feed unreachable');
+      const error = Object.assign(new Error('feed unreachable'), { code: 'ECONNREFUSED' });
       onStateChange.mockClear();
       autoUpdater.emit('error', error);
       throw error;
     });
-    expect(await service.checkForUpdates()).toMatchObject({ status: 'error', errorMessage: 'feed unreachable' });
+    expect(await service.checkForUpdates()).toMatchObject({
+      status: 'error',
+      errorMessage: 'The update server could not be reached.',
+    });
     expect(onStateChange).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledOnce();
   });
@@ -130,7 +237,7 @@ describe('UpdaterService', () => {
     expect(service.getState()).toMatchObject({
       status: 'error',
       canCheckForUpdates: true,
-      errorMessage: 'cancelled',
+      errorMessage: 'The update was cancelled.',
       downloadPercent: null,
     });
     expect(await service.checkForUpdates()).toMatchObject({
@@ -263,8 +370,10 @@ describe('UpdaterService', () => {
     // The operator may still be confirming installation. Recovery needs to see the completed stop.
     expect(onStateChange).not.toHaveBeenCalled();
     finish();
-    await expect(first).rejects.toBe(failure);
-    await expect(second).rejects.toBe(failure);
+    const rejection = await first.catch((error: unknown) => error);
+    expect(rejection).toEqual(new Error('The update could not be installed.'));
+    expect(rejection).not.toBe(failure);
+    await expect(second).rejects.toBe(rejection);
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
     expect(beforeInstall).toHaveBeenCalledOnce();
     expect(onStateChange).toHaveBeenCalledOnce();
@@ -278,13 +387,13 @@ describe('UpdaterService', () => {
     const { service, autoUpdater, onStateChange } = setup({ beforeInstall });
     await downloadUpdate(service, autoUpdater);
 
-    await expect(service.quitAndInstall()).rejects.toThrow('save failed');
+    await expect(service.quitAndInstall()).rejects.toThrow('The update could not be installed.');
 
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
     expect(onStateChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
         status: 'error',
-        errorMessage: 'save failed',
+        errorMessage: 'The update could not be installed.',
         canInstallUpdate: true,
         canCheckForUpdates: false,
       }),
@@ -301,7 +410,7 @@ describe('UpdaterService', () => {
       throw new Error('install failed');
     });
 
-    await expect(service.quitAndInstall()).rejects.toThrow('install failed');
+    await expect(service.quitAndInstall()).rejects.toThrow('The update could not be installed.');
 
     expect(service.getState()).toMatchObject({ status: 'error', canInstallUpdate: true });
     await expect(service.quitAndInstall()).resolves.toBeUndefined();
@@ -311,16 +420,20 @@ describe('UpdaterService', () => {
     const log = vi.fn();
     const { service, autoUpdater, onStateChange } = setup({ log });
     await downloadUpdate(service, autoUpdater);
-    const failure = new Error('Installer failed');
+    const failure = Object.assign(new Error('Installer failed'), { code: 'ENOSPC' });
     autoUpdater.quitAndInstall.mockRejectedValueOnce(failure);
     log.mockImplementationOnce(() => {
       throw new Error('Logger stopped');
     });
     onStateChange.mockClear();
 
-    await expect(service.quitAndInstall()).rejects.toBe(failure);
+    await expect(service.quitAndInstall()).rejects.toThrow('There is not enough space for the update.');
     expect(onStateChange).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ status: 'error', errorMessage: failure.message, canInstallUpdate: true }),
+      expect.objectContaining({
+        status: 'error',
+        errorMessage: 'There is not enough space for the update.',
+        canInstallUpdate: true,
+      }),
     );
   });
 
@@ -351,11 +464,11 @@ describe('UpdaterService', () => {
       autoUpdater.emit('error', failure);
     });
 
-    await expect(service.quitAndInstall()).rejects.toBe(failure);
+    await expect(service.quitAndInstall()).rejects.toThrow('The update could not be installed.');
 
     expect(service.getState()).toMatchObject({
       status: 'error',
-      errorMessage: 'installer could not start',
+      errorMessage: 'The update could not be installed.',
       canInstallUpdate: true,
       canCheckForUpdates: false,
     });
@@ -388,7 +501,7 @@ describe('UpdaterService', () => {
     expect(completed).toBe(false);
 
     finishLaunch();
-    await expect(installation).rejects.toBe(failure);
+    await expect(installation).rejects.toThrow('The update could not be installed.');
     await completion;
 
     expect(onStateChange).toHaveBeenCalledOnce();
@@ -708,12 +821,7 @@ describe('update state transitions and metadata', () => {
       const log = vi.fn();
       const { service, autoUpdater } = setup({ log });
       autoUpdater.checkForUpdates.mockRejectedValueOnce(failure);
-      const expected =
-        failure instanceof Error && failure.message.trim()
-          ? failure.message
-          : typeof failure === 'string' && failure.trim()
-            ? failure
-            : 'Unknown updater error';
+      const expected = 'The update could not be completed.';
       expect(await service.checkForUpdates()).toEqual({
         ...emptyMetadata,
         status: 'error',
@@ -765,7 +873,10 @@ describe('update state transitions and metadata', () => {
       errorMessage: 'The updater does not support a custom update provider.',
     });
     expect(brokenUpdater.checkForUpdates).not.toHaveBeenCalled();
-    expect(await service.checkForUpdates()).toMatchObject({ status: 'error', errorMessage: 'load failed' });
+    expect(await service.checkForUpdates()).toMatchObject({
+      status: 'error',
+      errorMessage: 'The update could not be completed.',
+    });
   });
 
   it('retries a loader that throws before returning a promise', async () => {
@@ -777,7 +888,10 @@ describe('update state transitions and metadata', () => {
       })
       .mockResolvedValueOnce({ autoUpdater });
     const { service } = setup({ loadAutoUpdater });
-    expect(await service.checkForUpdates()).toMatchObject({ status: 'error', errorMessage: 'load failed' });
+    expect(await service.checkForUpdates()).toMatchObject({
+      status: 'error',
+      errorMessage: 'The update could not be completed.',
+    });
     await service.checkForUpdates();
     expect(loadAutoUpdater).toHaveBeenCalledTimes(2);
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledOnce();
@@ -816,10 +930,13 @@ describe('update operation boundaries', () => {
     log.mockClear();
     autoUpdater.quitAndInstall.mockImplementationOnce(() => {
       autoUpdater.emit('error', new Error('native error'));
-      throw new Error('launcher error');
+      throw Object.assign(new Error('launcher error'), { code: 'EACCES' });
     });
-    await expect(service.quitAndInstall()).rejects.toThrow('launcher error');
+    await expect(service.quitAndInstall()).rejects.toThrow('The update files could not be accessed.');
     expect(log).toHaveBeenCalledTimes(2);
-    expect(service.getState()).toMatchObject({ errorMessage: 'launcher error', canInstallUpdate: true });
+    expect(service.getState()).toMatchObject({
+      errorMessage: 'The update files could not be accessed.',
+      canInstallUpdate: true,
+    });
   });
 });

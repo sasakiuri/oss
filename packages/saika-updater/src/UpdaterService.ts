@@ -7,6 +7,7 @@ import {
 } from './autoUpdater';
 import type { UpdateMetadataNamespace } from './NamespacedGitHubProvider';
 import type { AppUpdateStateDto } from './state';
+import { updaterFailureMessage } from './updaterFailure';
 import * as updates from './updateTransitions';
 
 export interface UpdaterServiceOptions {
@@ -18,18 +19,6 @@ export interface UpdaterServiceOptions {
   autoInstallOnAppQuit?: boolean;
   metadataNamespace?: UpdateMetadataNamespace;
   loadAutoUpdater?: AutoUpdaterModuleLoader;
-}
-
-function toErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.trim() !== '') {
-    return error.message;
-  }
-
-  if (typeof error === 'string' && error.trim() !== '') {
-    return error;
-  }
-
-  return 'Unknown updater error';
 }
 
 export class UpdaterService {
@@ -127,7 +116,8 @@ export class UpdaterService {
       }
     } catch (error) {
       // electron-updater emits the check error before rejecting with it.
-      if (this.state.status !== 'error' || this.state.errorMessage !== toErrorMessage(error)) this.handleError(error);
+      if (this.state.status !== 'error' || this.state.errorMessage !== updaterFailureMessage(error, false))
+        this.handleError(error);
     }
     return this.state;
   }
@@ -151,7 +141,8 @@ export class UpdaterService {
       if (preparing || !emittedError || error !== emittedError) {
         this.handleError(error);
       }
-      throw error;
+      // The rejection can also reach an IPC reply or a recovery dialog.
+      throw new Error(updaterFailureMessage(error, true));
     } finally {
       this.captureInstallError = null;
     }
@@ -212,8 +203,8 @@ export class UpdaterService {
   }
 
   private handleError(error: unknown): void {
-    const message = toErrorMessage(error);
     const canRetryInstall = this.state.canInstallUpdate;
+    const message = updaterFailureMessage(error, canRetryInstall);
     void this.log('warn', 'Updater: failed to complete update operation.', {
       error: message,
     });

@@ -238,7 +238,7 @@ describe('AppUpdater', () => {
     });
     await updater.checkForUpdates();
 
-    await expect(updater.quitAndInstall()).rejects.toThrow('The installer could not be started.');
+    await expect(updater.quitAndInstall()).rejects.toThrow('The update could not be installed.');
 
     expect(app.releaseSingleInstanceLock).toHaveBeenCalledOnce();
     expect(app.requestSingleInstanceLock).toHaveBeenCalledOnce();
@@ -369,7 +369,7 @@ describe('AppUpdater', () => {
     const state = await updater.checkForUpdates();
 
     expect(state.status).toBe('error');
-    expect(state.errorMessage).toBe('download failed');
+    expect(state.errorMessage).toBe('The update could not be completed.');
     expect(state.downloadPercent).toBeNull();
     expect(state.transferredBytes).toBeNull();
     expect(state.totalBytes).toBeNull();
@@ -404,7 +404,7 @@ describe('AppUpdater', () => {
     const failedState = await updater.checkForUpdates();
 
     expect(failedState.status).toBe('error');
-    expect(failedState.errorMessage).toBe('init failed');
+    expect(failedState.errorMessage).toBe('The update could not be completed.');
     expect(failedState.canCheckForUpdates).toBe(true);
 
     const recoveredState = await updater.checkForUpdates();
@@ -435,10 +435,10 @@ describe('AppUpdater', () => {
     });
 
     await updater.checkForUpdates();
-    await expect(updater.quitAndInstall()).rejects.toThrow('install failed');
+    await expect(updater.quitAndInstall()).rejects.toThrow('The update could not be installed.');
 
     expect(updater.getState().status).toBe('error');
-    expect(updater.getState().errorMessage).toBe('install failed');
+    expect(updater.getState().errorMessage).toBe('The update could not be installed.');
     expect(updater.getState().canInstallUpdate).toBe(true);
     expect(updater.getState().canCheckForUpdates).toBe(false);
 

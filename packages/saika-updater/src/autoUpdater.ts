@@ -6,6 +6,7 @@ import type { UpdateInfoLike } from './releaseInfo';
 import type { ProgressInfoLike } from './updateTransitions';
 
 export interface AutoUpdaterLike {
+  logger?: ElectronAppUpdater['logger'];
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
   allowPrerelease: boolean;
@@ -51,6 +52,9 @@ export async function loadPlatformUpdater(autoInstallOnAppQuit?: boolean): Retur
 }
 
 export async function configureAutoUpdater(updater: AutoUpdaterLike, options: FeedOptions): Promise<void> {
+  // The built-in logger writes raw URLs and error stacks to the console.
+  // UpdaterService reports a safe description through the application's logger.
+  if ('logger' in updater) updater.logger = null;
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = options.autoInstallOnAppQuit ?? true;
   updater.allowDowngrade = false;

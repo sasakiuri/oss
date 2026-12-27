@@ -75,9 +75,9 @@ describe('InstallLifecycle', () => {
     autoUpdater.emit('error', new Error('Update failed'));
     expect(lifecycle.preparing).toBe(false);
     confirm();
-    await expect(installing).rejects.toThrow('Update failed');
+    await expect(installing).rejects.toThrow('The update could not be installed.');
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(events).toEqual(['report:Update failed', 'relaunch', 'quit']));
+    await vi.waitFor(() => expect(events).toEqual(['report:The update could not be installed.', 'relaunch', 'quit']));
   });
 
   it('restarts the current version once, after the stop settled and the current task finished', async () => {
