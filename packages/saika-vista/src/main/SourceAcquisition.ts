@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import {
-  VistaCatalogSchema,
-  VistaSnapshotSchema,
-  VISTA_CATALOG_PATH,
-  vistaSnapshotPath,
-} from '@sasakiuri/saika-protocol/Vista';
+import { VistaCatalogSchema, VISTA_CATALOG_PATH, vistaSnapshotPath } from '@sasakiuri/saika-protocol/Vista';
 import { requestVista } from '@sasakiuri/saika-protocol/vista-node';
 
 import { findEntry, type ScreenConfig, type SourceView } from '../shared/model';
 
+import { AcquiredEntry } from './AcquiredEntry';
 import type { DisplayState } from './DisplayState';
 import { Endpoint, messageOf, type Document } from './document';
 
@@ -141,38 +137,14 @@ export class SourceAcquisition {
 
   private async fetchSubject(source: Source, subjectId: string): Promise<void> {
     if (!this.isCurrent(source)) return;
-    const snapshot = VistaSnapshotSchema.parse(
-      await requestVista(source.endpoint, source.secret, 'GET', vistaSnapshotPath(subjectId), undefined, source.id),
+    const raw = await requestVista(
+      source.endpoint,
+      source.secret,
+      'GET',
+      vistaSnapshotPath(subjectId),
+      undefined,
+      source.id,
     );
-    if (snapshot.sourceId !== source.id || snapshot.subjectId !== subjectId)
-      throw new Error('Snapshot subject does not match the selection');
-    if (source.catalog.identity.kind === 'lane' && snapshot.ranking)
-      throw new Error('A Lane source must not provide rankings');
-    const hasParticipants = snapshot.participants.length > 0;
-    // Published competition results are reconfirmed by Director independently
-    // of the completeness or availability of each Lane's target history.
-    const confirmedPublication =
-      source.catalog.identity.kind === 'director' && snapshot.ranking?.kind === 'competition';
-    const stale =
-      !confirmedPublication &&
-      hasParticipants &&
-      snapshot.participants.every((participant) => participant.dataState === 'stale');
-    const incomplete =
-      !confirmedPublication &&
-      hasParticipants &&
-      snapshot.participants.every((participant) => participant.dataState === 'stale' || !participant.historyComplete);
-    await this.state.updateEntry(
-      {
-        snapshot,
-        state: stale ? 'stale' : incomplete ? 'syncing' : 'live',
-        receivedAt: Date.now(),
-        error: stale
-          ? 'The source cannot confirm current Lane data'
-          : incomplete
-            ? 'The source has not confirmed complete shooting history'
-            : null,
-      },
-      () => this.isCurrent(source),
-    );
+    await this.state.updateEntry(new AcquiredEntry(raw, source, subjectId), () => this.isCurrent(source));
   }
 }

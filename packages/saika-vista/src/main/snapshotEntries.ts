@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { SelectionSchema, SnapshotEntrySchema, type ScreenConfig, type SnapshotEntry } from '../shared/model';
 
+import { AcquiredEntry } from './AcquiredEntry';
 import { snapshotKey } from './document';
 
 type EntryMap = Map<string, SnapshotEntry>;
@@ -108,7 +109,9 @@ type SourceOutcome = { accepted: true; key: string; changed: boolean } | { accep
  * heartbeat so the next arrival sees it, but only persist revision or state changes.
  */
 export function stageSourceEntry(entries: EntryMap, raw: unknown, index: number): SourceOutcome {
-  const decoded = decode(raw, index);
+  // Direct callers, saved values and remote frames must still pass the full entry schema.
+  const decoded =
+    raw instanceof AcquiredEntry ? { key: snapshotKey(raw.snapshot), entry: { ...raw } } : decode(raw, index);
   if ('failure' in decoded) return { accepted: false, error: new Error(decoded.failure.error) };
   const { key, entry } = decoded;
   const previous = entries.get(key);

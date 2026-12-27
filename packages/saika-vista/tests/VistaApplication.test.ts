@@ -333,6 +333,28 @@ it('connects without a broker, restores complete history and separates persisted
   ).rejects.toThrow('Director');
 });
 
+it('validates acquired history and rejects conflicting revisions before replacing the saved subject', async () => {
+  const current = snapshot();
+  const server = await source(async () => ({ ...current, extra: 'ignored' }));
+  const app = await start();
+  await pausePolling(app);
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  const inspect = () => app.command({ type: 'inspectSubject', sourceId: 'lane-one', subjectId: 'session-one' });
+  await inspect();
+  const saved = app.state.document.snapshots;
+  expect(app.view().snapshots[0]?.snapshot).toStrictEqual(current);
+  const shots = current.participants[0]!.shots;
+  shots.push({ ...shots[0]! });
+  await expect(inspect()).rejects.toThrow('Duplicate shot');
+  shots.pop();
+  shots[0]!.x = 4;
+  await expect(inspect()).rejects.toThrow('Conflicting data');
+  expect(app.state.document.snapshots).toBe(saved);
+  current.revision++;
+  await inspect();
+  expect(app.state.document.snapshots).toEqual([expect.objectContaining({ snapshot: current })]);
+});
+
 it('restores screens and continues source updates when its saved port is occupied, then recovers on that port', async () => {
   let revision = 1;
   const server = await source(async () => ({ ...snapshot(revision), finished: true }));
