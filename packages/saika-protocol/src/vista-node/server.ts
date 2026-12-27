@@ -11,6 +11,8 @@ import { IDENTITY_PATH, SECURE_PATH, MAX_BYTES, TIMEOUT_MS, readBounded } from '
 
 const CLOCK_WINDOW_MS = 30_000;
 const MAX_NONCES = 20_000;
+const MAX_CONNECTIONS = 256;
+const MAX_BUFFERED_REQUEST_BYTES = 4 * MAX_BYTES;
 
 interface VistaServerOptions {
   identity: VistaIdentity;
@@ -54,6 +56,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
   // A new listener always has a new challenge, even when callers reuse bootId.
   const serverSession = randomUUID();
   const nonces = new Map<string, number>();
+  const requestBudget = { remaining: MAX_BUFFERED_REQUEST_BYTES };
   let closed = false;
 
   // Check the pairing after each asynchronous boundary. A rotation invalidates in-flight work.
@@ -62,7 +65,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
     const authorizedSecret = readSecret();
     const key = keyFor(authorizedSecret);
     try {
-      const decoded = decrypt(key, await readBounded(req));
+      const decoded = decrypt(key, await readBounded(req, MAX_BYTES, requestBudget));
       const now = Date.now();
       if (!isRequestFor(decoded, serverSession, identity.sourceId) || closed || readSecret() !== authorizedSecret)
         throw new Error('Unauthorized');
@@ -111,7 +114,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
     res.end(payload);
   }
 
-  const server = createServer({ maxHeaderSize: 8192 }, (req, res) => {
+  const server = createServer({ maxHeaderSize: 8192, connectionsCheckingInterval: 1000 }, (req, res) => {
     const deadline = setTimeout(() => {
       req.destroy();
       res.destroy();
@@ -127,10 +130,15 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
       res.writeHead(404).end('{}');
       return;
     }
+    if (Number(req.headers['content-length']) > MAX_BYTES) {
+      res.writeHead(413, { Connection: 'close' }).end('{}');
+      return;
+    }
     void handleSecure(req, res).catch(() => {
       if (!res.destroyed) res.writeHead(500).end('{}');
     });
   });
+  server.maxConnections = MAX_CONNECTIONS;
   server.requestTimeout = TIMEOUT_MS;
   server.headersTimeout = TIMEOUT_MS;
   server.keepAliveTimeout = 1000;

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 
+import { parseWireJson } from '../v3/json';
 import { VistaIdentitySchema } from '../Vista';
 
 import { decrypt, encrypt, keyFor } from './envelope';
@@ -19,6 +20,17 @@ export function isVistaEndpoint(url: URL): boolean {
   );
 }
 
+function readIdentity(raw: string) {
+  try {
+    const hello = parseWireJson(Buffer.from(raw), MAX_IDENTITY_BYTES);
+    const peer = VistaIdentitySchema.parse(hello);
+    return { peer, serverSession: (hello as Record<string, unknown>).serverSession };
+  } catch {
+    // Do not include unauthenticated response text in application diagnostics.
+    throw new Error('Invalid Vista listener identity');
+  }
+}
+
 export async function requestVista<T = unknown>(
   endpoint: string,
   secret: string,
@@ -33,9 +45,9 @@ export async function requestVista<T = unknown>(
   const key = keyFor(secret);
   // An unauthenticated challenge can only deny service: it is bound into the
   // authenticated request and response before any application operation runs.
-  const hello: unknown = JSON.parse(await exchange(new URL(IDENTITY_PATH, url), 'GET', undefined, deadlineAt));
-  const peer = VistaIdentitySchema.parse(hello);
-  const serverSession = (hello as Record<string, unknown>).serverSession;
+  const { peer, serverSession } = readIdentity(
+    await exchange(new URL(IDENTITY_PATH, url), 'GET', undefined, deadlineAt),
+  );
   if (typeof serverSession !== 'string' || serverSession.length < 32 || serverSession.length > 128)
     throw new Error('Invalid Vista listener challenge');
   if (expectedSourceId !== undefined && peer.sourceId !== expectedSourceId)

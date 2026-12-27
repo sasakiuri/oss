@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { IncomingMessage } from 'node:http';
-
 import { VISTA_API_BASE_PATH } from '../Vista';
 
 export const IDENTITY_PATH = `${VISTA_API_BASE_PATH}/identity`;
@@ -9,14 +7,26 @@ export const MAX_BYTES = 16 * 1024 * 1024;
 export const TIMEOUT_MS = 3000;
 export const MAX_IDENTITY_BYTES = 8192;
 
-export async function readBounded(stream: IncomingMessage, limit = MAX_BYTES): Promise<string> {
+/** The listener shares a budget across simultaneous reads, in addition to the per-message limit. */
+export async function readBounded(
+  stream: AsyncIterable<string | Uint8Array>,
+  limit = MAX_BYTES,
+  budget?: { remaining: number },
+): Promise<string> {
   const chunks: Buffer[] = [];
   let length = 0;
-  for await (const chunk of stream) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string);
-    length += buffer.length;
-    if (length > limit) throw new Error('Vista message exceeds size limit');
-    chunks.push(buffer);
+  try {
+    for await (const chunk of stream) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (buffer.length > limit - length || (budget && buffer.length > budget.remaining)) {
+        throw new Error('Vista message exceeds size limit');
+      }
+      if (budget) budget.remaining -= buffer.length;
+      length += buffer.length;
+      chunks.push(buffer);
+    }
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks, length));
+  } finally {
+    if (budget) budget.remaining += length;
   }
-  return Buffer.concat(chunks).toString('utf8');
 }
