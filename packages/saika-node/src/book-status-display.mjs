@@ -11,6 +11,7 @@ import { readAccessJson } from './app/access-json.mjs';
 import { runCli } from './app/cli.mjs';
 import { BookStatusView } from './client/book-status-view.mjs';
 import { publicationChecks } from './client/publication-checks.mjs';
+import { readKeyMaterial } from './ledger/local-file.mjs';
 import { readBookStatusEdition, readCertifiedAttemptRegister } from './records/results/director-publication-source.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -155,9 +156,9 @@ export function startBookStatusDisplay(configFile) {
   refresh();
   const server = createServer(
     {
-      ca: readFileSync(local(conf.ca)),
-      cert: readFileSync(local(conf.cert)),
-      key: readFileSync(local(conf.key)),
+      ca: readKeyMaterial(local(conf.ca)),
+      cert: readKeyMaterial(local(conf.cert)),
+      key: readKeyMaterial(local(conf.key)),
       minVersion: 'TLSv1.2',
       requestCert: true,
       rejectUnauthorized: true,

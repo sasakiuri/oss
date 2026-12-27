@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
+import { readKeyMaterial } from '../ledger/local-file.mjs';
 import { readVenueRecordKeys } from '../records/results/venue-record-signatures.mjs';
 import { readVenueConfig } from '../venue-sync/wire.mjs';
 import { validateRecord } from '../wire.mjs';
@@ -116,7 +116,7 @@ export function readNodeConfig(filename) {
   ]) {
     const path = localFile(field);
     try {
-      tls[field] = readFileSync(path);
+      tls[field] = readKeyMaterial(path);
     } catch (error) {
       if (error.code !== 'ENOENT' && error.code !== 'EACCES') throw error;
       error.message =

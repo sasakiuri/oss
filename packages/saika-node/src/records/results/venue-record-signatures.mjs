@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createPrivateKey, createPublicKey } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
+import { readKeyMaterial } from '../../ledger/local-file.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
@@ -50,7 +50,7 @@ export function verifyVenueEdition(attestation, record, key) {
 export function readVenueRecordKeys(base, config) {
   const self = validateRecord('VenueResultOwner', { nodeId: config.nodeId, epoch: config.ownerEpoch });
   const { signingKeyFile, issuer, owners = [] } = config.venueRecordExchange;
-  const privateKey = createPrivateKey(readFileSync(resolve(base, signingKeyFile)));
+  const privateKey = createPrivateKey(readKeyMaterial(resolve(base, signingKeyFile)));
   const seenIds = new Set([self.nodeId]);
   const identities = new Map();
   function checkKey(identity, key) {
@@ -65,7 +65,7 @@ export function readVenueRecordKeys(base, config) {
     const identity = validateRecord('VenueResultOwner', { nodeId, epoch });
     if (seenIds.has(nodeId)) throw new Error('Duplicate venue record signing identity.');
     seenIds.add(nodeId);
-    return { identity, key: checkKey(identity, createPublicKey(readFileSync(resolve(base, publicKeyFile)))) };
+    return { identity, key: checkKey(identity, createPublicKey(readKeyMaterial(resolve(base, publicKeyFile)))) };
   }
   const authority = issuer && peer(issuer);
   const byOwner = new Map(owners.map((p) => [p.nodeId, peer(p)]));

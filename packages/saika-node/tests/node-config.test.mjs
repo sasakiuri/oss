@@ -2,7 +2,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -37,6 +37,14 @@ function office(t) {
   };
   return { dir, file, base, read };
 }
+
+test('the service refuses oversized TLS material before starting a listener', (t) => {
+  const { dir, read } = office(t);
+  const filename = join(dir, 'large.pem');
+  writeFileSync(filename, 'test-only');
+  truncateSync(filename, 1024 * 1024 + 1);
+  for (const field of ['cert', 'key', 'ca']) assert.throws(() => read({ [field]: 'large.pem' }), /size limit/);
+});
 
 test('a service configuration resolves its local files and reads the TLS material', (t) => {
   const { dir, read } = office(t);

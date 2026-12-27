@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -9,6 +9,7 @@ import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { localLedgerPath } from '../../ledger/ledger-location.mjs';
+import { readKeyMaterial } from '../../ledger/local-file.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { encodedKey, verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, readCommand, validateRecord } from '../../wire.mjs';
@@ -41,7 +42,7 @@ function verified(message, key, kind, enrollment) {
 }
 
 function signingKey(dir, expected) {
-  const key = createPrivateKey(readFileSync(join(dir, 'source-signing.pem')));
+  const key = createPrivateKey(readKeyMaterial(join(dir, 'source-signing.pem')));
   requireClaim(encodedKey(createPublicKey(key)) === expected, 'SIMULATOR_KEY_CHANGED');
   return key;
 }

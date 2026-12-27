@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
+import { readKeyMaterial } from '../../ledger/local-file.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
@@ -21,7 +21,7 @@ import {
 export const spectatorClockFormat = 'saika.spectator-clock.v1';
 
 function verificationKey(base, file) {
-  const key = createPublicKey(readFileSync(resolve(base, file)));
+  const key = createPublicKey(readKeyMaterial(resolve(base, file)));
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('The spectator clock requires Ed25519 public keys.');
   return key;
 }
