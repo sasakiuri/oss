@@ -66,6 +66,7 @@ it('keeps heading links and footnotes in their own chapter in HTML and PDF', asy
   for (const link of links.filter((value): value is string => value?.startsWith('#') === true))
     expect(document.getElementById(link.slice(1))).not.toBeNull();
   expect(write).toHaveBeenCalledWith('dist/docs/saika-manual.html', expect.stringContaining(book.outerHTML));
+  expect(write).toHaveBeenCalledWith('dist/docs/saika-manual.html', expect.stringContaining("default-src 'none'"));
   expect(pdf).toHaveBeenCalledOnce();
 });
 
