@@ -48,10 +48,45 @@ description: Director の Protests and Appeals での受付時刻、納付金、
 | `FEE_REFUNDED`、`FEE_RETAINED`                                | 返金または没収。裁定後に記録し、`DECIDED` を維持                     |
 | `CLOSED`、`VOID`                                              | 案件の終了、無効化。いずれも以後は追記できない                       |
 
-裁定が得点に関係する場合は、別途 [得点の修正](./RESULTS.md#資料に基づいて得点を修正する) を行います。署名や提出が必要な場合は [公式 PDF の準備](./RESULTS.md#抗議上訴の公式-pdf-を準備する) に進みます。
+裁定が得点に関係する場合は、別途 [得点の修正](./RESULTS.md#資料に基づいて得点を修正する) を行います。署名や提出が必要な場合は [公式 PDF の準備](#抗議上訴の公式-pdf-を準備する) に進みます。
 
 ## 裁定済みでも公表できないとき
 
 [種目ごとの公表条件](./RESULTS.md#種目ごとの公表条件を設定する) で「Complete protest cases」を必須にした場合、`OPEN` と `DECIDED` は公式公表を保留します。種目と関連する競技の記録を確認します。決勝の即時口頭抗議は決勝のみが対象です。
 
 裁定と納付金の処理を含む確認を済ませてから `CLOSED` で閉じます。公表画面を開き直し、残る未完了項目を確認してください。
+
+## 抗議・上訴の公式 PDF を準備する
+
+「Protests and Appeals」で記録を選び、「Print operational copy」を開きます。表示される運用記録は大会内の確認用です。公式様式への転記は、無効化していない書面抗議と上訴に対応します。
+
+### 原本と転記内容を確認する
+
+1. 「Transfer values to a protest or appeal form」を開く。「Time zone」は初期値の `UTC` から会場の時間帯に合わせる。日本では `Asia/Tokyo` を指定する。
+2. 書面抗議は種目名とジュリー名、上訴は国名を補う。どちらも受付担当者を確認する。上訴では同じ種目の元の書面抗議と受付番号を照合する。
+3. 転記する項目と実際の受付記録を確認する。各項目の「Copy」で値をコピーできる。「Complete manually」の項目は資料に基づいて補う。
+
+対応する原本は `Edition 2025 (Second Print 07/2026)` の **未変更の 2 ページの PDF** です。再保存で内容が変わったファイルは使えません。照合に使う [原本の SHA-256](../../saika-director/src/renderer/infrastructure/forms/ProtestPdfLayouts.ts) は次のとおりです。
+
+| 公式原本 | SHA-256                                                            |
+| -------- | ------------------------------------------------------------------ |
+| Form P   | `3bd6a350d6839c2fbfba66d928c18dd80e868df8624d5db677aa92d4b3f53d2c` |
+| Form AP  | `6b75869147b6b4c30e05bb2cfc30c41c13f22b27c5319e963a9a1f149b40ceb5` |
+
+### 下書きの出力と提出物の確認
+
+1. 「Complete official PDF and check submission materials」で不足欄を補う。会議・通知時刻は原資料と照合する。一部認容は「Upheld」「Denied」の二択に自動転記されないため、記載方法を役員に確認する。
+2. 「Additional supporting attachments」に添付資料の参照を 1 行に 1 件ずつ記入する。上訴には元の公式抗議様式 Form P も添える。添付資料は別途用意する。
+3. 「Original official Form P PDF」または「Original official Form AP PDF」で原本を選ぶ。上限は `5 MiB`。日本語などを含む場合は必要な文字を収録した TTF または OTF フォント（最大 `30 MiB`）も指定する。
+4. 「Export draft official PDF」で `Draft-P-案件ID.pdf` または `Draft-AP-案件ID.pdf` を保存する。文字が収まらない場合は短くし、添付資料を参照する。出力した両ページを点検し、必要な署名を受ける。
+5. 「Check completion through」で段階を選ぶ。署名と添付資料は現物を確認してチェックを入れる。
+
+| 確認する段階              | 確認する内容                           |
+| ------------------------- | -------------------------------------- |
+| Submission                | 提出までの入力欄と署名、添付資料       |
+| Receipt by an official    | 提出分に加えて役員による受領までの項目 |
+| Decision and notification | 裁定と通知を含む全段階の項目           |
+
+未完了でも下書きは出力できます。原本は変更されず、PDF の署名欄は空欄のままです。出力や確認のチェックだけで署名・提出・受領は行われません。
+
+補足入力は一時的で、台帳・裁定・成績の承認には反映されません。下書きの内容や添付資料の参照を変更したら、署名と添付資料を確認し直します。画面を再読み込みすると補足入力は消えます。
