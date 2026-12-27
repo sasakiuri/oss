@@ -160,7 +160,11 @@ node packages/saika-node/src/score-replay-desk.mjs venue-a venue-b
 
 ### コマンドで原票の確認と承認を続ける
 
-連続して要求を処理する場合は `node packages/saika-node/src/score-replay.mjs serve venue-a` を実行します。`bootId` が表示された後、標準入力から 1 行に 1 件の JSON を渡します。原票の準備と承認は同じセッションで行います。`submit` を別々に起動すると `bootId` が変わります。
+連続して要求を処理する場合は `node packages/saika-node/src/score-replay.mjs serve venue-a` を実行します。`bootId` が表示された後、標準入力から 1 行に 1 件の JSON を渡します。
+
+1 行の上限は改行を除いて `256 KiB` です。上限を超えた行や UTF-8 として読めない行には `INVALID_JSON` が返り、次の行から処理が続きます。このエラーで要求の ID は登録されません。入力を直して再送できます。
+
+原票の準備と承認は同じセッションで行います。`submit` を別々に起動すると `bootId` が変わります。
 
 `PrepareStep` の応答で `blockingConditions` が空であることを確認します。返された `readinessToken` を、初回は `AuthorizeStep`、停止後の再開時は `ResumeStep` に渡します。
 
