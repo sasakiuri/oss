@@ -127,6 +127,29 @@ describe('audience presentation integrity', () => {
     expect(container.querySelector('[data-latest-helper]')).toHaveAttribute('fill', 'none');
     expect(container.querySelector('[data-latest-helper]')).toHaveAttribute('stroke-dasharray');
   });
+  it('reflects older shot corrections and geometry changes when IPC replaces the target data', () => {
+    const { definition, participants } = snapshot();
+    const first = participants[0]!.shots[0]!;
+    const shots = [first, { ...first, id: 'latest', sequence: 2 }];
+    const { container, rerender } = render(<Target definition={definition} shots={shots} zoom={1} />);
+    const copy = structuredClone({ definition, shots });
+    rerender(<Target {...copy} zoom={1} />);
+
+    const corrected = [{ ...first, x: 5, corrected: true, recorded: false }, shots[1]!];
+    rerender(<Target definition={copy.definition} shots={corrected} zoom={1} />);
+    const older = container.querySelector('[data-shot-id="shot-one"]');
+    expect(older).toHaveAttribute('cx', '5');
+    expect(older).toHaveAttribute('stroke', '#ff795c');
+    expect(older).toHaveAttribute('fill-opacity', '0.4');
+
+    const revised = structuredClone(definition);
+    revised.target.rings[0]!.diameter = 2;
+    rerender(<Target definition={revised} shots={corrected} zoom={1} />);
+    expect(container.querySelector('[data-ring="10"]')).toHaveAttribute('r', '1');
+    rerender(<Target definition={{ ...revised, name: 'Updated' }} shots={corrected} zoom={1} />);
+    expect(screen.getByRole('img', { name: /Updated target/ })).toBeInTheDocument();
+  });
+
   it('keeps a missing fixed lane in its configured slot and follows athlete IDs through a lane change', () => {
     const config = screenConfig();
     config.selections[0]!.participantIds = ['lane-one', 'absent-lane'];

@@ -20,15 +20,33 @@ function shotColor(score: number | null, latest: boolean): string {
   return score >= 9 ? colors.nine : colors.lower;
 }
 
-export const Target = memo(function Target({
-  definition,
-  shots,
-  zoom,
-}: {
-  definition: VistaDefinition;
-  shots: VistaParticipant['shots'];
+const shotFields = ['id', 'sequence', 'x', 'y', 'score', 'recorded', 'corrected'] as const;
+type TargetShot = Pick<VistaParticipant['shots'][number], (typeof shotFields)[number]>;
+type TargetProps = {
+  definition: Pick<VistaDefinition, 'name' | 'target'>;
+  shots: readonly TargetShot[];
   zoom: number;
-}) {
+};
+
+// IPC replaces even unchanged objects. Check recent shots first, since a new
+// shot or a correction on the latest one is the usual change.
+function sameTarget(previous: TargetProps, next: TargetProps): boolean {
+  if (previous.zoom !== next.zoom || previous.shots.length !== next.shots.length) return false;
+  if (previous.shots !== next.shots) {
+    for (let i = next.shots.length - 1; i >= 0; i--) {
+      const a = previous.shots[i]!;
+      const b = next.shots[i]!;
+      for (const key of shotFields) if (a[key] !== b[key]) return false;
+    }
+  }
+  return (
+    previous.definition === next.definition ||
+    (previous.definition.name === next.definition.name &&
+      JSON.stringify(previous.definition.target) === JSON.stringify(next.definition.target))
+  );
+}
+
+function TargetGraphic({ definition, shots, zoom }: TargetProps) {
   const clip = `target-${useId().replace(/:/g, '')}`;
   const target = definition.target;
   const half = target.outerDiameter / 2 / zoom;
@@ -36,10 +54,7 @@ export const Target = memo(function Target({
   // Scale annotation sizes from a 400 px tile into the millimetre view box.
   const annotationScale = (half * 2) / 400;
   const rings = [...target.rings].sort((a, b) => b.diameter - a.diameter);
-  const latest = shots.reduce<VistaParticipant['shots'][number] | undefined>(
-    (a, b) => (!a || b.sequence > a.sequence ? b : a),
-    undefined,
-  );
+  const latest = shots.reduce<TargetShot | undefined>((a, b) => (!a || b.sequence > a.sequence ? b : a), undefined);
   const missing = shots.filter((s) => s.x === null || s.y === null).length;
   const outside = shots.filter(
     (s) => s.x !== null && s.y !== null && (Math.abs(s.x) > half || Math.abs(s.y) > half),
@@ -156,4 +171,6 @@ export const Target = memo(function Target({
       )}
     </div>
   );
-});
+}
+
+export const Target = memo(TargetGraphic, sameTarget);
