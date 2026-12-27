@@ -19,7 +19,10 @@ export function evaluateTimedTargetShot(
   policy?: IShotTimingPolicy,
 ): Evaluation {
   const disabled = mode === 'DISABLED';
-  const schedule = record?.schedule;
+  // The routing request also lists the enclosing series and sighting programs. Neither may
+  // provide a green exposure, scoring profile or acquisition owner for an independent shoot-off.
+  const shootOff = input.expectedShootOffProgramId !== undefined;
+  const schedule = shootOff && record?.schedule.purpose !== 'SHOOT_OFF' ? undefined : record?.schedule;
   const identity: Identity =
     schedule && (disabled || schedule.competitionId === input.competitionId)
       ? {
@@ -29,7 +32,7 @@ export function evaluateTimedTargetShot(
           ...(schedule.executionContext ? { executionContext: schedule.executionContext } : {}),
         }
       : {
-          purpose: !disabled && input.expectedShootOffProgramId ? 'SHOOT_OFF' : 'MATCH',
+          purpose: shootOff ? 'SHOOT_OFF' : 'MATCH',
           targetProfileId: input.targetProfileId,
           sequenceId: null,
         };

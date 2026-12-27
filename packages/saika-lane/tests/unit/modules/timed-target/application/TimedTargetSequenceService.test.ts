@@ -269,6 +269,49 @@ describe('TimedTargetSequenceService', () => {
     ).toMatchObject({ allowed: false, reason: expect.stringContaining('maximum of 5') });
   });
 
+  it.each([
+    ['MATCH', 'REQUIRED'],
+    ['SIGHTING', 'REQUIRED'],
+    ['MATCH', 'ADVISORY'],
+    ['MATCH', 'DISABLED'],
+  ] as const)('never uses a %s exposure to authorize or account for a shoot-off in %s mode', (purpose, mode) => {
+    const service = createService(mode);
+    const state = service.start({
+      sequenceId: '00000000-0000-4000-8000-000000000001',
+      competitionId: '00000000-0000-4000-8000-000000000002',
+      program: { ...program, id: `${purpose}_4`, purpose },
+      stageIndex: 1,
+      seriesIndex: 0,
+      targetProfileId: 'preceding-profile',
+      loadAt: new Date('2026-09-03T00:00:03.000Z'),
+    });
+    vi.setSystemTime(new Date('2026-09-03T00:01:10.100Z'));
+    const decision = service.tryAcceptShot({
+      competitionId: state.competitionId,
+      stageIndex: state.stageIndex,
+      seriesIndex: state.seriesIndex,
+      expectedMatchProgramId: 'MATCH_4',
+      expectedSightingProgramId: 'SIGHTING_4',
+      expectedShootOffProgramId: 'SHOOT_OFF_4',
+      targetProfileId: 'shoot-off-profile',
+      observationId: 'shoot-off-observation',
+      firedAt: new Date(),
+    });
+
+    expect(decision).toMatchObject({
+      allowed: mode !== 'REQUIRED',
+      purpose: 'SHOOT_OFF',
+      sequenceId: null,
+      exposureIndex: null,
+      targetProfileId: 'shoot-off-profile',
+      warning: mode === 'ADVISORY' ? decision.reason : null,
+    });
+    expect(decision.reason).toContain(mode === 'DISABLED' ? 'disabled' : 'SHOOT_OFF_4');
+    const record = new SqliteTimedTargetSequenceRepository(db).findBySequenceId(state.sequenceId);
+    expect(record?.acceptedShots).toHaveLength(0);
+    service.dispose();
+  });
+
   it('matches a shoot-off sequence only against its independently supplied program ID', () => {
     const service = createService();
     service.start({
