@@ -22,6 +22,7 @@ description: 操作ガイド、機器の受信互換仕様、競技・帳票の�
 - [Director 成績・データ保管ガイド](./director/RESULTS.md)：成績確認・印刷・修正・公表、事故報告、用具検査と失格判定、抗議台帳、原資料の自動取得、バックアップと復元
   - [300m の参考表示と公表の確認票](./director/PROFILE_REVIEW.md)
   - [決勝の順位審査と最終宣言](./director/PLACEMENTS.md)
+  - [誤射・過剰弾と決勝の違反を審査する](./director/IRREGULAR_SHOTS.md)
 - [用語集](./common/GLOSSARY.md)
 
 ## 大会事務局と Node

@@ -378,6 +378,8 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 
 ## 予選の銃器故障を記録する
 
+隣の標的への誤射や過剰弾は、同じ画面の [Irregular shot cases](./IRREGULAR_SHOTS.md) を使います。
+
 「Competition Control」で大会・種目・射群を関連付け、「Apply assignments」で選手を Lane に割り当てます。「Shot incidents & malfunctions」→「Qualification malfunction cases」は銃器故障の扱いを定義した種目で使えます。決勝は [決勝の復旧](#決勝の復旧) を参照してください。
 
 **「Finish competition」の前に記録と計算書の保存を済ませてください。** 現行画面には終了処理を完了した競技の案件を開き直す一覧がありません。計算書から [Director の成績に反映する](#計算書を-director-の成績に反映する) には、対応する成績がすでに取り込まれている必要があります。
