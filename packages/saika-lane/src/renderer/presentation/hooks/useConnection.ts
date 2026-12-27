@@ -15,7 +15,7 @@ import type { ConnectionStatus, TargetManufacturer } from '@/shared/ipc/contract
 export interface UseConnectionResult {
   /** Connection status */
   status: ConnectionStatus;
-  /** Connect action; resolves `false` when the connection failed (the error is in `error`). */
+  /** Resolves `false` if the connection failed or was already superseded when the reply arrived. */
   connect: (
     portName: string,
     manufacturer: TargetManufacturer,
@@ -47,13 +47,21 @@ export function useConnection(): UseConnectionResult {
 
   const connecting = useAsyncAction(
     async (port: string, mfr: TargetManufacturer, deviceId?: string, baudRate?: number) => {
+      const before = useConnectionStore.getState();
       const result = await connectionService.connect({
         portName: port,
         manufacturer: mfr,
         deviceId,
         baudRate,
       });
+      // Status events can arrive before the IPC reply, including a loss of this very connection.
+      const current = useConnectionStore.getState();
+      if (current !== before) {
+        if (current.connectionId !== result.connectionId) return false;
+        if (current.deviceId !== null) return true;
+      }
       setConnection(result.connectionId, deviceId);
+      return true;
     },
     { errorMessage: 'An error occurred while connecting' },
   );
@@ -62,7 +70,7 @@ export function useConnection(): UseConnectionResult {
     async () => {
       if (!connectionId) return;
       await connectionService.disconnect({ connectionId });
-      disconnectStore();
+      if (useConnectionStore.getState().connectionId === connectionId) disconnectStore();
     },
     { errorMessage: 'An error occurred while disconnecting' },
   );
@@ -72,8 +80,7 @@ export function useConnection(): UseConnectionResult {
     async (port: string, mfr: TargetManufacturer, deviceId?: string, baudRate?: number) => {
       disconnecting.clearError();
       try {
-        await connecting.execute(port, mfr, deviceId, baudRate);
-        return true;
+        return await connecting.execute(port, mfr, deviceId, baudRate);
       } catch {
         // Error is already stored in connecting.error
         return false;

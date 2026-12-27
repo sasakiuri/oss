@@ -49,6 +49,37 @@ describe('useConnection', () => {
   });
 
   describe('connect', () => {
+    it.each(['replaced', 'disconnected'])('does not save a late success after the target was %s', async (change) => {
+      mockConnect.mockImplementationOnce(async () => {
+        useConnectionStore.getState().setConnection('pending', 'MT201');
+        if (change === 'replaced') useConnectionStore.getState().setConnection('newer', 'BPT216');
+        else useConnectionStore.getState().disconnect();
+        return { connectionId: 'pending' };
+      });
+      const { result } = renderHook(() => useConnection());
+
+      await act(async () => {
+        await expect(result.current.connect('COM1', 'KOHTO', 'MT201')).resolves.toBe(false);
+      });
+      expect(useConnectionStore.getState()).toMatchObject(
+        change === 'replaced'
+          ? { connectionId: 'newer', status: 'connected', deviceId: 'BPT216' }
+          : { connectionId: null, status: 'disconnected', deviceId: null },
+      );
+    });
+
+    it('accepts a matching event before the reply without dropping the reported device', async () => {
+      mockConnect.mockImplementationOnce(async () => {
+        useConnectionStore.getState().setConnection('pending', 'MT201');
+        return { connectionId: 'pending' };
+      });
+      const { result } = renderHook(() => useConnection());
+      await act(async () => {
+        await expect(result.current.connect('COM1', 'KOHTO')).resolves.toBe(true);
+      });
+      expect(useConnectionStore.getState()).toMatchObject({ connectionId: 'pending', deviceId: 'MT201' });
+    });
+
     it('succeeds in connecting', async () => {
       // Service returns unwrapped data directly
       mockConnect.mockResolvedValue({ connectionId: 'conn-123' });
@@ -137,6 +168,24 @@ describe('useConnection', () => {
   describe('disconnect', () => {
     beforeEach(() => {
       useConnectionStore.getState().setConnection('conn-123');
+    });
+
+    it('keeps the replacement that connected while waiting for the previous disconnect reply', async () => {
+      mockDisconnect.mockImplementationOnce(async () => {
+        useConnectionStore.getState().setConnection('replacement', 'BPT216');
+      });
+      const { result } = renderHook(() => useConnection());
+
+      await act(async () => {
+        await result.current.disconnect();
+      });
+
+      expect(mockDisconnect).toHaveBeenCalledWith({ connectionId: 'conn-123' });
+      expect(useConnectionStore.getState()).toMatchObject({
+        connectionId: 'replacement',
+        status: 'connected',
+        deviceId: 'BPT216',
+      });
     });
 
     it('succeeds in disconnecting', async () => {
