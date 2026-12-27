@@ -34,13 +34,13 @@ Saika Director で大会・選手・射座割を登録し、複数の Lane を�
 
 「Settings」には次のタブがあります。設定内でタブを切り替えても入力中の値は残ります。種目と設定のタブは左右矢印キー、Home、End でも移動できます。
 
-| タブ        | 設定する内容                                                                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Network     | [内蔵・外部ブローカーと接続先](../GETTING_STARTED.md#1-director-で接続先を確認する)                                                                |
-| Competition | 号令の通知「Rule reminders」、時計の許容差「Clock quality」、[成績の公表条件](./RESULTS.md#種目ごとの公表条件を設定する)「Official result checks」 |
-| Vista       | [表示用 PC との接続](../vista/REQUIREMENTS.md#lanedirector-を登録する)                                                                             |
-| Backups     | [バックアップ作成と復元の予約](./RESULTS.md#director-のバックアップと復元)                                                                         |
-| Updates     | [アプリの更新](#アプリを更新する)                                                                                                                  |
+| タブ        | 設定する内容                                                                                                                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network     | [内蔵・外部ブローカーと接続先](../GETTING_STARTED.md#1-director-で接続先を確認する)                                                                                                                                                 |
+| Competition | [号令の通知](./OPERATIONS.md#cro-の号令を確認する)「Rule reminders」、[時計の許容差](./OPERATIONS.md#lane-の時計を測定する)「Clock quality」、[成績の公表条件](./RESULTS.md#種目ごとの公表条件を設定する)「Official result checks」 |
+| Vista       | [表示用 PC との接続](../vista/REQUIREMENTS.md#lanedirector-を登録する)                                                                                                                                                              |
+| Backups     | [バックアップ作成と復元の予約](./RESULTS.md#director-のバックアップと復元)                                                                                                                                                          |
+| Updates     | [アプリの更新](#アプリを更新する)                                                                                                                                                                                                   |
 
 画面右上が「Operator: Signed out · changes restricted」の場合は、変更操作の前に [担当者としてサインイン](./OPERATIONS.md#担当者の登録とサインイン) してください。
 
@@ -210,7 +210,7 @@ externalRowId,playerName,affiliation,startNumber
 
 参加が未確定の Lane は、対象を選んで「Join selected Lanes」を再実行します。試射の一部だけが未開始なら「Retry sighting for pending Lanes」を使います。
 
-準備確認と出欠記録は「Start checks & attendance」を開きます。着弾の裁定と故障申告は「Shot incidents & malfunctions」、中断と射座移動は「Interruptions & lane transfers」にあります。標的調査は「Target examinations」を開きます。項目を閉じても入力中の内容は保持します。「Run control」と射場の安全 STOP は折りたたみの外に表示されます。
+準備確認と[選手ごとの記録](./OPERATIONS.md#射群前後の選手確認)は「Start checks & attendance」を開きます。着弾の裁定と故障申告は「Shot incidents & malfunctions」、中断と射座移動は「Interruptions & lane transfers」にあります。標的調査は「Target examinations」を開きます。項目を閉じても入力中の内容は保持します。「Run control」と射場の安全 STOP は折りたたみの外に表示されます。
 
 開始ボタンが使えない場合は、参加確認、Lane の接続、現在のフェーズを確認します。「Pre-start checks」の未完了項目は [開始条件の確認](./OPERATIONS.md#開始条件の確認と再検査) に従って解消してください。
 
@@ -248,7 +248,7 @@ externalRowId,playerName,affiliation,startNumber
 | `Awaiting confirmation` | 残り時間がゼロになり、終了記録を待っている  |
 | `FINISHED`              | Director が終了を記録し、タイマーを消去した |
 
-再接続時には Lane から[着弾が再送](../lane/MQTT_DESIGN.md#再接続と通常着弾の再送)されます。Director は進行中の競技と Lane ごとに `shotId` で着弾を区別します。ほかの射座から多くの着弾が届いても、履歴にある射は重ねて追加しません。
+再接続時には条件に応じて Lane が[着弾を再送](../lane/MQTT_DESIGN.md#再接続と通常着弾の再送)します。Director は進行中の競技と Lane ごとに `shotId` で着弾を区別します。ほかの射座から多くの着弾が届いても、履歴にある射は重ねて追加しません。
 
 Lane が再起動した場合、参加中の通常時計はシリーズ間も停止します。Lane 一覧の「Interrupted — official resume required」は案件の作成前にも表示されます。[中断の記録と再開](./OPERATIONS.md#中断の記録と再開) で案件作成 → Apply Lane STOP → 許可・再開の順に進めます。すでに停止中の案件は同じ案件で続行します。
 
