@@ -105,6 +105,7 @@ export function stageFrame(
   }
   const next = new Map(current);
   const errors: InvalidSnapshot[] = [];
+  const conflicts = new Map<string, string>();
   for (const [index, raw] of incoming.entries()) {
     const decoded = decode(raw, index);
     if ('failure' in decoded) {
@@ -115,11 +116,12 @@ export function stageFrame(
     // A replacement controller can have an older cache for just one source.
     const { key, entry } = decoded;
     const conflict = revisionConflict(next.get(key), entry);
-    if (conflict) markStale(next, key, conflict);
+    if (conflict) conflicts.set(key, conflict);
     else next.set(key, { ...entry, receivedAt });
   }
 
   // Keep the latest valid revision, but a second entry in this frame cannot clear its subject's error.
+  for (const [key, error] of conflicts) markStale(next, key, error);
   for (const { key, error } of errors) markStale(next, key, error);
   return { entries: next, errors };
 }

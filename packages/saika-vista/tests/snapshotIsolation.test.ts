@@ -268,6 +268,33 @@ it.each(['omitted', 'duplicate'] as const)(
   },
 );
 
+it.each([
+  ['older revision', 'An older source snapshot was rejected'],
+  ['same revision', 'Conflicting data was received for the same snapshot revision'],
+  ['generation', 'The selected subject changed generation'],
+] as const)('keeps a rejected %s visible through later updates in the same frame', async (fault, message) => {
+  const { state } = await restore();
+  const owner = { controllerId: 'controller', controllerGeneration: 1 };
+  await state.register(owner);
+  await state.apply(config(), monitors, owner);
+  const frame = { ...owner, configs: [{ id: 'screen-one', revision: 1 }] };
+  await state.receiveFrame({ ...frame, sequence: 1, entries: [entry(3), healthy()] });
+  const rejected = entry(fault === 'older revision' ? 2 : 3);
+  if (fault === 'same revision') rejected.snapshot.participants[0]!.total = 99;
+  if (fault === 'generation') rejected.snapshot.generation = 'other-generation';
+
+  await state.receiveFrame({ ...frame, sequence: 2, entries: [rejected, healthy(2), entry(4)] });
+  expect(state.getEntries()).toMatchObject([
+    { state: 'stale', snapshot: { revision: 4 }, error: expect.stringContaining(message) },
+    { state: 'live', snapshot: { revision: 2 } },
+  ]);
+  expect(state.snapshotErrors()).toBeNull();
+  expect((await restore()).state.getEntries()[0]?.snapshot.revision).toBe(4);
+
+  await state.receiveFrame({ ...frame, sequence: 3, entries: [entry(4)] });
+  expect(state.getEntries()[0]).toMatchObject({ state: 'live', error: null });
+});
+
 it('rejects an unselected subject before committing any part of a frame or consuming its sequence', async () => {
   const { state, store } = await restore();
   const owner = { controllerId: 'controller', controllerGeneration: 1 };
