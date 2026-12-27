@@ -70,6 +70,44 @@ describe('SqliteShotObservationRepository', () => {
     },
   );
 
+  it('replays decisions and their evidence in append order across a clock rollback', async () => {
+    const observation = ShotObservation.create({
+      x: 0,
+      y: 0,
+      deviceScoreX10: 109,
+      firedAt: new Date('2026-08-28T00:00:00.000Z'),
+      receivedAt: new Date('2026-08-28T00:00:00.010Z'),
+      reportedMode: 'MATCH',
+      timestampSource: 'LANE_RECEIPT',
+    });
+    await repository.append(observation);
+    const outbox = new SqliteShotObservationEvidenceOutbox(database);
+    const decisions = [60_000, 100].map((delay) =>
+      createShotObservationOutcome({
+        observationId: observation.id,
+        type: 'REJECTED_COMPETITION_PHASE',
+        sessionId: 'session-1',
+        decidedAt: new Date(observation.receivedAt.getTime() + delay),
+      }),
+    );
+    const evidence = [];
+    for (const decision of decisions) {
+      const record = createShotObservationEvidence(observation, decision, {
+        competitionId: 'competition-1',
+        phase: 'SERIES_COMPLETE',
+        stageIndex: 1,
+        seriesIndex: 5,
+        stageScored: true,
+      });
+      await repository.appendOutcomeWithEvidence(decision, record);
+      evidence.push(record);
+    }
+
+    expect(await repository.findOutcomes(observation.id)).toEqual(decisions);
+    expect(await outbox.findPending(1)).toEqual(evidence.slice(0, 1));
+    expect(await repository.findBySessionAndOutcome('session-1', 'REJECTED_COMPETITION_PHASE')).toEqual(evidence);
+  });
+
   it('atomically queues an outcome for transport and retains it after acknowledgement', async () => {
     const observation = ShotObservation.create({
       x: 0,

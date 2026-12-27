@@ -51,7 +51,7 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
       .prepare<[string, ShotObservationOutcomeType], { payload_json: string }>(
         `SELECT evidence.payload_json FROM shot_observation_outcomes AS outcome
       JOIN shot_observation_evidence_outbox AS evidence ON evidence.outcome_id = outcome.id
-      WHERE outcome.session_id = ? AND outcome.outcome_type = ? ORDER BY evidence.created_at, evidence.rowid`,
+      WHERE outcome.session_id = ? AND outcome.outcome_type = ? ORDER BY evidence.rowid`,
       )
       .all(sessionId, outcome);
     return rows.map((row) => parseShotObservationEvidence(row.payload_json));
@@ -73,9 +73,7 @@ export class SqliteShotObservationRepository implements IShotObservationReposito
       )
     `);
     this.selectObservation = db.prepare('SELECT * FROM shot_observations WHERE id = ?');
-    this.selectOutcomes = db.prepare(
-      'SELECT * FROM shot_observation_outcomes WHERE observation_id = ? ORDER BY decided_at, id',
-    );
+    this.selectOutcomes = db.prepare('SELECT * FROM shot_observation_outcomes WHERE observation_id = ? ORDER BY rowid');
   }
 
   async append(observation: ShotObservation): Promise<void> {

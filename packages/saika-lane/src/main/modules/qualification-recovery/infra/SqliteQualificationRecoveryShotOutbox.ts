@@ -54,7 +54,7 @@ export class SqliteQualificationRecoveryShotOutbox
     const rows = this.db
       .prepare(
         `SELECT payload_json FROM qualification_recovery_shot_outbox
-         WHERE run_id = ? ORDER BY created_at, rowid`,
+         WHERE run_id = ? ORDER BY rowid`,
       )
       .all(runId) as OutboxRow[];
     return rows.map((row) => QualificationRecoveryShotPayloadSchema.parse(JSON.parse(row.payload_json)));

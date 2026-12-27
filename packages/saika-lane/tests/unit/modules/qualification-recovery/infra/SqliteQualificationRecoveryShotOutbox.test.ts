@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { QualificationRecoveryShotPayload } from '@sasakiuri/saika-protocol/QualificationRecovery';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SqliteQualificationRecoveryShotOutbox } from '@/main/modules/qualification-recovery/infra/SqliteQualificationRecoveryShotOutbox';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
@@ -36,6 +36,20 @@ describe('SqliteQualificationRecoveryShotOutbox', () => {
     expect(outbox.findByRunId(RUN_ID).map((entry) => entry.shotId)).toEqual([FIRST_SHOT]);
     expect(outbox.hasShot(SECOND_SHOT)).toBe(true);
     expect(outbox.hasShot(RUN_ID)).toBe(false);
+  });
+
+  it('keeps the oldest pending shot first when the clock moves back during a run', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      outbox.enqueue(shot(FIRST_SHOT, RUN_ID));
+      vi.setSystemTime(Date.now() - 60_000);
+      outbox.enqueue(shot(SECOND_SHOT, RUN_ID));
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(outbox.findPending(1).map((entry) => entry.shotId)).toEqual([FIRST_SHOT]);
+    expect(outbox.findByRunId(RUN_ID).map((entry) => entry.shotId)).toEqual([FIRST_SHOT, SECOND_SHOT]);
   });
 
   it('keeps the first publication time when a shot is marked twice', () => {

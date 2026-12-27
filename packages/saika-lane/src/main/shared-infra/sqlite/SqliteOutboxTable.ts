@@ -27,11 +27,11 @@ export class SqliteOutboxTable {
     return this.stmtHas.get(key) !== undefined;
   }
 
-  /** Unpublished payloads in the order they were enqueued. */
+  /** Append order is stable even if the system clock moves backwards between shots. */
   pendingPayloads(limit: number): string[] {
     this.stmtPending ??= this.db.prepare(
       `SELECT payload_json FROM ${this.table.name}
-       WHERE published_at IS NULL ORDER BY created_at, rowid LIMIT ?`,
+       WHERE published_at IS NULL ORDER BY rowid LIMIT ?`,
     );
     return this.stmtPending.all(limit).map((row) => row.payload_json);
   }

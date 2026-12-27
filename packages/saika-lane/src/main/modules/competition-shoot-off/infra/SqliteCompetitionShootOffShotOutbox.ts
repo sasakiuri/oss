@@ -53,7 +53,7 @@ WHERE competition_id=? AND shot_id IN (SELECT value FROM json_each(?))`,
       .prepare(
         `SELECT payload_json FROM competition_shoot_off_shot_outbox
          WHERE run_id = ? AND iteration = ? AND lane_id = ?
-         ORDER BY created_at, rowid`,
+         ORDER BY rowid`,
       )
       .all(runId, iteration, laneId) as OutboxRow[];
     return rows.map((row) => CompetitionShootOffShotPayloadSchema.parse(JSON.parse(row.payload_json)));
