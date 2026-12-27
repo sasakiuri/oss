@@ -187,8 +187,11 @@ Director は試射・本射や次のシリーズの開始時刻を保存した�
 
 - `Relay contains multiple snapshots for the same Lane` は、保存対象の射群に同じ Lane ID の記録が複数ある場合に出る。射群全体が保存されないため、各射座の割当と終了時の記録を照合する
 - `Source Lane does not match the return` は、保存対象の Lane ID と、選手割当または得点の Lane ID が一致しない場合に出る
+- `Unverified source assignment for archived session` は、元の選手を確認できない場合に出る。`sourceAssignment` は `null` になる。セッション ID を控え、元の射座割と選手の記録を照合する
 - `Original session` で始まるエラーでは、[元の選手割当](../lane/MQTT_DESIGN.md#着弾と得点)と今回の参加者 ID を照合する。割当時刻とセッション開始時刻は得点の発行時刻以前であることを確認する
 - 元の割当に `registeredSessionId` があれば、得点の `sessionId` と一致することを確認する。省略されている場合は割当時刻がセッション開始時刻より前であることを確認する
+
+旧版の得点で `sourceAssignment` 自体が省略されている場合は、この項目の欠落だけで保存を拒否しません。
 
 時刻は UTC で、ミリ秒未満の桁まで比較します。たとえば割当時刻の末尾が `12:00:00.1234Z`、同日のセッション開始が `12:00:00.1235Z` なら、割当が先です。ログの表示が同じミリ秒でも、`assignedAt`、`sessionStartedAt`、`publishedAt` の元の値を照合してください。
 
