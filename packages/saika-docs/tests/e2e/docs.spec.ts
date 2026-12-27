@@ -26,6 +26,9 @@ test('searches Japanese text and closes with Escape', async ({ page }) => {
   await expect(results.first()).toBeVisible();
   await page.getByRole('button', { name: '次の 20 件を表示' }).click();
   await expect(results.nth(20)).toBeFocused();
+  await page.getByLabel('検索キーワード').fill('Director バックアップ');
+  await expect(results.first()).toHaveAttribute('href', /\/director\/results\/#director-/);
+  await expect(results.first()).toContainText('Director のバックアップと復元');
   await page.getByLabel('検索キーワード').fill('resume-match');
   await expect(results.first()).toHaveAttribute('href', /\/lane\/mqtt-design\/#/);
   await expect(results.first()).toContainText('resume-match');

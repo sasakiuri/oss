@@ -277,8 +277,24 @@ describe('manual search relevance', () => {
     expect(ids('127.1.0.0')).toEqual([]);
   });
 
+  it('puts a guide and section matching every term ahead of an example in the body', () => {
+    const sample = createSearchIndex([
+      { id: '/', title: '検索方法', section: '', text: 'Director バックアップ' },
+      { id: '/manual/#copy', title: 'Director 操作ガイド', section: 'バックアップを作る', text: '作成手順' },
+      { id: '/manual/#restore', title: '操作ガイド', section: 'Director のバックアップと復元', text: '復元手順' },
+    ]);
+    for (const query of ['Director バックアップ', 'バックアップ　Ｄｉｒｅｃｔｏｒ']) {
+      expect(searchManuals(sample, query).map((result) => result.id)).toEqual([
+        '/manual/#restore',
+        '/manual/#copy',
+        '/',
+      ]);
+    }
+  });
+
   it('lists each title-only match once and ranks headings above body text', () => {
     expect(ids('射座の手順')).toEqual(['/guide/']);
+    expect(ids('射座 手順')).toEqual(['/guide/']);
     expect(ids('射座')).toEqual(['/guide/']);
     expect(ids('確認').slice(0, 2).sort()).toEqual(['/guide/#resume', '/guide/#verify']);
     expect(ids('再開')[0]).toBe('/guide/#resume');

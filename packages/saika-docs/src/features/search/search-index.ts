@@ -77,6 +77,7 @@ function normalize(text: string) {
 export function searchManuals(index: MiniSearch<SearchDocument>, query: string): SearchDocument[] {
   const phrase = normalize(query);
   if (!phrase) return [];
+  const terms = phrase.split(' ');
   // Keep command names, shortcuts and addresses intact when MiniSearch splits punctuation.
   const literals = phrase.match(/\[[a-f\d:]+\]|\w+(?:[-.+:]+\w+)+/gu) ?? [];
   const matches: { rank: number; match: SearchDocument }[] = [];
@@ -86,14 +87,22 @@ export function searchManuals(index: MiniSearch<SearchDocument>, query: string):
     const body = normalize(text);
     if (literals.some((term) => !title.includes(term) && !heading.includes(term) && !body.includes(term))) continue;
     // A title is attached to every section. A title-only match needs one page link.
-    if (heading && title.includes(phrase) && !heading.includes(phrase) && !body.includes(phrase)) continue;
+    if (
+      heading &&
+      terms.every((term) => title.includes(term)) &&
+      !terms.every((term) => heading.includes(term) || body.includes(term))
+    )
+      continue;
 
     const label = heading || title;
-    let rank = 4;
+    let rank = 6;
     if (label === phrase) rank = 0;
     else if (label.startsWith(phrase)) rank = 1;
     else if (label.includes(phrase)) rank = 2;
-    else if (body.includes(phrase)) rank = 3;
+    // A guide and its section can name the whole topic, even when the words are separated.
+    else if (terms.length > 1 && terms.every((term) => label.includes(term))) rank = 3;
+    else if (terms.length > 1 && terms.every((term) => title.includes(term) || heading.includes(term))) rank = 4;
+    else if (body.includes(phrase)) rank = 5;
     matches.push({ rank, match: { id, title: name, section, text } });
   }
   // Stable sort keeps the index relevance score within each group.
