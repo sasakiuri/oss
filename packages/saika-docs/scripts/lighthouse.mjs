@@ -10,10 +10,14 @@ import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 
 import config from '../lighthouse.config.mjs';
 
+import { browserEnvironment } from './lib/browser-env.mjs';
 import { startServer } from './server.mjs';
 
 const selectedProfile = process.argv.find((arg) => arg.startsWith('--profile='))?.slice('--profile='.length);
 if (selectedProfile && !Object.hasOwn(config.profiles, selectedProfile)) throw new Error('Unknown Lighthouse profile');
+// Lighthouse applies extra headers to the entire page, including third-party requests.
+if (process.env.DOCS_PREVIEW_AUTH === '1')
+  throw new Error('Lighthouse requires an unauthenticated local build. Use test:preview for authentication checks.');
 const summary = {};
 const server = await startServer(5180);
 let profile;
@@ -27,11 +31,11 @@ try {
       const name = `${profileName}-${pageName}`;
       await mkdir(join(profile, name), { recursive: true });
       chrome = await launch({
+        envVars: browserEnvironment(),
         userDataDir: join(profile, name),
         chromePath: process.env.CHROME_PATH || chromium.executablePath(),
         chromeFlags: [
           '--headless',
-          '--no-sandbox',
           ...(process.env.PLAYWRIGHT_DISABLE_SOFTWARE_RASTERIZER === '1' ? ['--disable-software-rasterizer'] : []),
           '--disable-dev-shm-usage',
           `--user-data-dir=${join(profile, name)}`,
@@ -46,7 +50,6 @@ try {
             port: chrome.port,
             output: ['html', 'json'],
             onlyCategories: Object.keys(config.minimum),
-            extraHeaders: server.headers,
             logLevel: 'error',
           },
           profileConfig.preset === 'desktop' ? desktopConfig : undefined,
