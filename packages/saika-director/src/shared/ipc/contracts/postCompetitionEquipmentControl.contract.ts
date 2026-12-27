@@ -1,17 +1,15 @@
-import { equipmentTestIssues } from '@/shared/equipmentControlStatus';
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import {
+  EQUIPMENT_CONTROL_OUTCOMES,
+  EQUIPMENT_CONTROL_SELECTION_BASES,
+  equipmentTestIssues,
+} from '@/shared/equipmentControlPolicy';
+
 import { uuidSchema as uuid } from './primitives.schema';
 
-export const EQUIPMENT_CONTROL_OUTCOMES = ['PASSED', 'FAILED', 'DID_NOT_REPORT'] as const;
-
-export const EQUIPMENT_CONTROL_SELECTION_BASES = [
-  'RANDOM_DRAW',
-  'TARGETED_CREDIBLE_EVIDENCE',
-  'QUALIFICATION_FINALIST_TOP_10',
-  'PISTOL_TRIGGER_RANDOM_DRAW',
-] as const;
+export { EQUIPMENT_CONTROL_OUTCOMES, EQUIPMENT_CONTROL_SELECTION_BASES } from '@/shared/equipmentControlPolicy';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const selectionBasis = z.enum(EQUIPMENT_CONTROL_SELECTION_BASES);

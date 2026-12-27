@@ -1,11 +1,13 @@
-import { equipmentTestIssues } from '@/shared/equipmentControlStatus';
 import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import {
-  type ConfirmEquipmentControlFailurePayload,
-  type PostCompetitionEquipmentCheckDto,
-  EQUIPMENT_CONTROL_SELECTION_BASES,
   EQUIPMENT_CONTROL_OUTCOMES,
+  EQUIPMENT_CONTROL_SELECTION_BASES,
+  equipmentTestIssues,
+} from '@/shared/equipmentControlPolicy';
+import type {
+  ConfirmEquipmentControlFailurePayload,
+  PostCompetitionEquipmentCheckDto,
 } from '@/shared/ipc/contracts/postCompetitionEquipmentControl.contract';
 
 export type EquipmentControlSelectionBasis = (typeof EQUIPMENT_CONTROL_SELECTION_BASES)[number];
