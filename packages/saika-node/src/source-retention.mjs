@@ -7,6 +7,7 @@ import { runCli } from './app/cli.mjs';
 import { inspectLedger, openLedgerReader } from './ledger/ledger-format.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
+import { utcClockTick } from './records/cases/utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function reviewSourceRetention(db, digest, retainUntil) {
@@ -49,7 +50,7 @@ export function reviewSourceRetention(db, digest, retainUntil) {
       : [];
     const reviewedAt = new Date();
     let state = 'RETAIN_VERIFIED_ORIGINAL';
-    if (reviewedAt.getTime() < Date.parse(retainUntil)) state = 'WITHIN_RETENTION_PERIOD';
+    if (reviewedAt.getTime() < utcClockTick(retainUntil)) state = 'WITHIN_RETENTION_PERIOD';
     else if (activeJobs.length) state = 'WAIT_FOR_JOBS';
     else if (activeHoldIds.length) state = 'EVIDENCE_HOLD';
     return {

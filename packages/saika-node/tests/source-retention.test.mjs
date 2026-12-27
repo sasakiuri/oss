@@ -86,6 +86,13 @@ test('a due original remains protected by every active job using its frozen edit
     b = job([other], 'QUEUED', { digest }, 2);
   job([other], 'RUNNING', null, 3);
   assert.equal(review(future).state, 'WITHIN_RETENTION_PERIOD');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(future) });
+  const justAfter = future.replace('Z', '1Z');
+  assert.equal(review(justAfter).state, 'WITHIN_RETENTION_PERIOD');
+  assert.equal(review(future.replace('Z', '0Z')).state, 'WAIT_FOR_JOBS');
+  t.mock.timers.tick(1);
+  assert.equal(review(justAfter).state, 'WAIT_FOR_JOBS');
+  t.mock.timers.reset();
   assert.deepEqual(
     review()
       .activeJobs.map((j) => j.jobId)

@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { ApiError, readCommand } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { elapsedAtLeast, utcClockTick } from '../cases/utc-instant.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
@@ -19,11 +20,12 @@ export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt)
   const filed = Date.parse(filedAt),
     held = Date.parse(heldAt.occurredAt),
     uncertainty = Number(heldAt.uncertaintyMs);
-  // Date.parse truncates fractions below milliseconds. Include that fraction in the upper bound.
-  const submillisecond = /\.\d{3}\d*[1-9]\d*Z$/i.test(heldAt.occurredAt) ? 1 : 0;
-  if (!Number.isSafeInteger(uncertainty) || Date.parse(meetingRecordedAt) < held - uncertainty) return 'UNRESOLVED';
+  if (!Number.isSafeInteger(uncertainty) || uncertainty < 0) return 'UNRESOLVED';
+  // The minutes cannot predate the earliest possible meeting, even within one clock tick.
+  if (!elapsedAtLeast(heldAt.occurredAt, meetingRecordedAt, -BigInt(uncertainty))) return 'UNRESOLVED';
+  // Keep filing classification conservative across the whole clock ticks at both ends.
   if (filed < held - uncertainty) return 'BEFORE';
-  if (filed > held + submillisecond + uncertainty) return 'AFTER';
+  if (filed > utcClockTick(heldAt.occurredAt) + uncertainty) return 'AFTER';
   return 'UNRESOLVED';
 }
 

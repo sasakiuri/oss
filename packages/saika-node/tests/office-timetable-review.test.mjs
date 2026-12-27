@@ -16,6 +16,7 @@ test('only independently attested, elapsed meeting times resolve the order of of
   for (const ms of [-20, 0, 20]) assert.equal(classify(ms), 'UNRESOLVED');
   for (const fact of [
     { ...held, uncertaintyMs: null },
+    { ...held, uncertaintyMs: '-1' },
     { ...held, occurredAt: null },
     { ...held, basis: 'UNKNOWN' },
     { ...held, evidenceRefs: [] },
@@ -24,4 +25,20 @@ test('only independently attested, elapsed meeting times resolve the order of of
     assert.equal(classify(21, fact), 'UNRESOLVED');
   assert.equal(classify(21, held, time - 21), 'UNRESOLVED');
   assert.equal(classify(0, { ...held, occurredAt: '2026-12-01T11:59:59.9999Z', uncertaintyMs: '0' }), 'UNRESOLVED');
+});
+
+test('minutes recorded before the earliest possible meeting instant cannot establish filing order', () => {
+  const held = {
+    occurredAt: '2026-12-01T12:00:00.0201Z',
+    uncertaintyMs: '20',
+    basis: 'OFFICIAL_ATTESTATION',
+    evidenceRefs: [{}],
+  };
+  for (const [filing, order] of [
+    ['2026-12-01T11:59:59Z', 'BEFORE'],
+    ['2026-12-01T12:00:01Z', 'AFTER'],
+  ]) {
+    assert.equal(classifyOrdinaryOfficeFiling(filing, held, '2026-12-01T12:00:00.000Z'), 'UNRESOLVED');
+    assert.equal(classifyOrdinaryOfficeFiling(filing, held, '2026-12-01T12:00:00.00010Z'), order);
+  }
 });
