@@ -14,6 +14,7 @@ import {
 
 export class MqttClientService implements IMqttClientService {
   private client: mqtt.MqttClient | null = null;
+  private readonly disposers = new Set<() => void>();
   private cancelPending: (() => Promise<void>) | null = null;
   private pendingWill: {
     topic: string;
@@ -21,6 +22,8 @@ export class MqttClientService implements IMqttClientService {
     qos: 0 | 1 | 2;
     retain: boolean;
   } | null = null;
+
+  constructor(private readonly operationTimeoutMs = 10_000) {}
 
   async connect(options: MqttConnectOptions): Promise<void> {
     const sanitizedUrl = options.brokerUrl;
@@ -43,6 +46,7 @@ export class MqttClientService implements IMqttClientService {
             : {}),
           keepalive: 60,
           reconnectPeriod: 5000,
+          connectTimeout: this.operationTimeoutMs,
           will: will
             ? {
                 topic: will.topic,
@@ -113,38 +117,36 @@ export class MqttClientService implements IMqttClientService {
     await attempt;
   }
 
-  disconnect(): Promise<void> {
+  async disconnect(force = false): Promise<void> {
     if (this.cancelPending) return this.cancelPending();
-    return new Promise((resolve, reject) => {
-      if (!this.client) {
-        resolve();
-        return;
-      }
-
-      const client = this.client;
-      client.removeAllListeners();
-      client.end(false, {}, (err) => {
+    const client = this.client;
+    if (!client) return;
+    this.client = null;
+    // MQTT.js needs its own close and error listeners during shutdown.
+    for (const dispose of this.disposers) dispose();
+    await new Promise<void>((resolve, reject) => {
+      // A graceful close waits indefinitely for outgoingEmpty after a lost acknowledgement.
+      client.end(force || Object.keys(client.outgoing).length > 0, {}, (err) => {
         if (err) {
           reject(err);
           return;
         }
-        this.client = null;
-        getLogger().info('[MQTT] Disconnected');
         resolve();
       });
     });
+    getLogger().info('[MQTT] Disconnected');
   }
 
   async publish(topic: string, payload: string, options?: MqttPublishOptions): Promise<void> {
-    if (!this.client) {
-      throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
-    }
-
+    const client = this.requireClient();
     try {
-      await this.client.publishAsync(topic, payload, {
-        qos: options?.qos ?? 1,
-        retain: options?.retain ?? false,
-      });
+      await this.withTimeout(
+        client.publishAsync(topic, payload, {
+          qos: options?.qos ?? 1,
+          retain: options?.retain ?? false,
+        }),
+        'publish',
+      );
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       throw ErrorCatalog.createError('MQTT_PUBLISH_FAILED', { topic }, error);
@@ -152,12 +154,9 @@ export class MqttClientService implements IMqttClientService {
   }
 
   async subscribe(topic: string, qos: 0 | 1 | 2 = 1): Promise<void> {
-    if (!this.client) {
-      throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
-    }
-
+    const client = this.requireClient();
     try {
-      await this.client.subscribeAsync(topic, { qos });
+      await this.withTimeout(client.subscribeAsync(topic, { qos }), 'subscribe');
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       throw ErrorCatalog.createError('MQTT_SUBSCRIBE_FAILED', { topic }, error);
@@ -165,11 +164,7 @@ export class MqttClientService implements IMqttClientService {
   }
 
   async unsubscribe(topic: string): Promise<void> {
-    if (!this.client) {
-      throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
-    }
-
-    await this.client.unsubscribeAsync(topic);
+    await this.withTimeout(this.requireClient().unsubscribeAsync(topic), 'unsubscribe');
   }
 
   clearWill(): void {
@@ -181,36 +176,54 @@ export class MqttClientService implements IMqttClientService {
   }
 
   onMessage(handler: (topic: string, payload: Buffer) => void): () => void {
-    if (!this.client) {
-      throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
-    }
-    this.client.on('message', handler);
-    return () => {
-      this.client?.removeListener('message', handler);
-    };
+    const client = this.requireClient();
+    client.on('message', handler);
+    return this.track(() => client.removeListener('message', handler));
   }
 
   onConnect(handler: () => void): () => void {
-    if (!this.client) {
-      throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
-    }
-    this.client.on('connect', handler);
-    return () => {
-      this.client?.removeListener('connect', handler);
-    };
+    const client = this.requireClient();
+    client.on('connect', handler);
+    return this.track(() => client.removeListener('connect', handler));
   }
 
   onDisconnect(handler: () => void): () => void {
-    if (!this.client) {
-      throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
-    }
-    this.client.on('close', handler);
-    return () => {
-      this.client?.removeListener('close', handler);
-    };
+    const client = this.requireClient();
+    client.on('close', handler);
+    return this.track(() => client.removeListener('close', handler));
   }
 
   isConnected(): boolean {
     return this.client?.connected ?? false;
+  }
+
+  private requireClient(): mqtt.MqttClient {
+    if (!this.client) throw ErrorCatalog.createError('MQTT_CLIENT_NOT_CONNECTED');
+    return this.client;
+  }
+
+  private track(remove: () => void): () => void {
+    const dispose = () => {
+      if (this.disposers.delete(dispose)) remove();
+    };
+    this.disposers.add(dispose);
+    return dispose;
+  }
+
+  private async withTimeout(operation: Promise<unknown>, name: string): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        operation,
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`MQTT ${name} timed out after ${this.operationTimeoutMs}ms`)),
+            this.operationTimeoutMs,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

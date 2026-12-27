@@ -9,6 +9,7 @@ import { MqttClientService } from '@/main/modules/mqtt/infra/MqttClientService';
 // ── mock mqtt ──────────────────────────────────────────────────
 const mockClient = {
   connected: false,
+  outgoing: {},
   on: vi.fn(),
   removeListener: vi.fn(),
   removeAllListeners: vi.fn(),
@@ -107,6 +108,7 @@ describe('MqttClientService', () => {
         clean: true,
         keepalive: 60,
         reconnectPeriod: 5000,
+        connectTimeout: 10_000,
         will: undefined,
       });
     });
@@ -233,6 +235,65 @@ describe('MqttClientService', () => {
   // disconnect
   // ─────────────────────────────────────────────────────────────
   describe('disconnect', () => {
+    async function connectedClient() {
+      const client = Object.assign(new EventEmitter(), { end: mockClient.end, connected: true, outgoing: {} });
+      vi.mocked(mqtt.connect).mockReturnValueOnce(client as unknown as mqtt.MqttClient);
+      const connecting = service.connect({ brokerUrl: 'mqtt://localhost', clientId: 'c' });
+      client.emit('connect');
+      await connecting;
+      return client;
+    }
+
+    it('does not wait for outgoingEmpty when an acknowledgement is missing', async () => {
+      const client = await connectedClient();
+      client.outgoing = { 1: {} };
+      await service.disconnect();
+      expect(client.end).toHaveBeenCalledExactlyOnceWith(true, {}, expect.any(Function));
+    });
+
+    it('can request the broker Will when the explicit offline publish failed', async () => {
+      const client = await connectedClient();
+      await service.disconnect(true);
+      expect(client.end).toHaveBeenCalledExactlyOnceWith(true, {}, expect.any(Function));
+    });
+
+    it('removes only its own listeners and keeps disposers bound to the original client', async () => {
+      const client = await connectedClient();
+      const internal = vi.fn();
+      const handler = vi.fn();
+      client.on('close', internal);
+      client.on('error', internal);
+      const dispose = [service.onDisconnect(handler), service.onMessage(handler), service.onConnect(handler)];
+      await service.disconnect();
+      expect(client.listeners('close')).toEqual([internal]);
+      expect(client.listeners('error')).toEqual([internal]);
+      expect(client.listenerCount('message')).toBe(0);
+      expect(client.listenerCount('connect')).toBe(0);
+
+      const next = await connectedClient();
+      const disposeNext = [service.onDisconnect(handler), service.onMessage(handler), service.onConnect(handler)];
+      dispose.forEach((remove) => remove());
+      for (const event of ['close', 'message', 'connect']) expect(next.listeners(event)).toEqual([handler]);
+      disposeNext.forEach((remove) => remove());
+      for (const event of ['close', 'message', 'connect']) expect(next.listeners(event)).toEqual([]);
+      await service.disconnect();
+    });
+
+    it('detaches a closing client before its callback can clear the replacement', async () => {
+      await connectedClient();
+      let finish!: () => void;
+      mockClient.end.mockImplementationOnce((_force, _opts, callback) => {
+        finish = callback;
+      });
+      const closing = service.disconnect();
+      expect(service.isConnected()).toBe(false);
+      await connectedClient();
+      finish();
+      await closing;
+      expect(service.isConnected()).toBe(true);
+      await service.disconnect();
+    });
+
     it('should resolve immediately if no client', async () => {
       await expect(service.disconnect()).resolves.toBeUndefined();
     });
@@ -263,8 +324,45 @@ describe('MqttClientService', () => {
       });
 
       await expect(service.disconnect()).rejects.toThrow('end failed');
+      await expect(service.publish('topic', 'payload')).rejects.toMatchObject({ code: 'MQTT_CLIENT_NOT_CONNECTED' });
     });
   });
+
+  it.each(['publish', 'subscribe', 'unsubscribe'] as const)(
+    'bounds a stalled %s and handles late failures',
+    async (name) => {
+      vi.useFakeTimers();
+      try {
+        service = new MqttClientService(50);
+        mockClient.on.mockImplementation((event: string, handler: () => void) => {
+          if (event === 'connect') queueMicrotask(handler);
+        });
+        await service.connect({ brokerUrl: 'mqtt://localhost', clientId: 'c' });
+        let fail!: (error: Error) => void;
+        mockClient[`${name}Async`].mockReturnValueOnce(
+          new Promise<void>((_resolve, reject) => {
+            fail = reject;
+          }),
+        );
+        const operation = () => (name === 'publish' ? service.publish('topic', 'payload') : service[name]('topic'));
+        const settled = vi.fn();
+        const pending = operation().then(() => settled('success'), settled);
+        await vi.advanceTimersByTimeAsync(49);
+        expect(settled).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        const timeout = expect.objectContaining({ message: expect.stringContaining('timed out after 50ms') });
+        const wrapped = expect.objectContaining({ code: `MQTT_${name.toUpperCase()}_FAILED`, cause: timeout });
+        expect(settled).toHaveBeenCalledExactlyOnceWith(name === 'unsubscribe' ? timeout : wrapped);
+        fail(new Error('late rejection'));
+        await pending;
+        mockClient[`${name}Async`].mockResolvedValueOnce(undefined);
+        await expect(operation()).resolves.toBeUndefined();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   // ─────────────────────────────────────────────────────────────
   // publish

@@ -80,6 +80,7 @@ import {
 const { mockMqttClient } = vi.hoisted(() => ({
   mockMqttClient: {
     connected: false,
+    outgoing: {},
     on: vi.fn(),
     removeListener: vi.fn(),
     removeAllListeners: vi.fn(),
