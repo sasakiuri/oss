@@ -68,6 +68,7 @@ export class PublishMqttMixedTeamFinalResultsHandler {
       expectedTeamCount,
       command,
       {
+        definition,
         label: 'Mixed Team Final',
         placedSubjects: 'placed team',
         subjectOf: (decision) => decision.selectedTeamId,

@@ -1,12 +1,17 @@
-/** A completed checkpoint of a Final placing ledger: the rank it decided, for which event and competition type. */
+import { eliminationCheckpoints } from '@/main/domain/roundConfig';
+import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
+
+/** A completed checkpoint of a Final placing ledger: the rank it decided and where in the course it was decided. */
 export interface FinalPlacingDecision {
   readonly rank: number;
+  readonly afterShot: number;
   readonly competitionId: string;
   readonly eventId: string | null;
   readonly competitionTypeId: string;
 }
 
 export interface FinalPlacingRules<Decision extends FinalPlacingDecision> {
+  readonly definition: CompetitionTypeDefinition;
   /** How refusals name the Final, such as `Final` or `Mixed Team Final`. */
   readonly label: string;
   /** How refusals name the placed subjects, such as `eliminated Lane`. */
@@ -24,6 +29,7 @@ export function finalPlacings<Decision extends FinalPlacingDecision>(
   source: { readonly competitionId: string; readonly competitionTypeId: string; readonly eventId: string },
   rules: FinalPlacingRules<Decision>,
 ): Map<string, Decision> | string {
+  const checkpoints = eliminationCheckpoints(rules.definition, field);
   const byRank = new Map(decisions.map((decision) => [decision.rank, decision]));
   for (let rank = field; rank >= 2; rank -= 1) {
     const decision = byRank.get(rank);
@@ -36,6 +42,10 @@ export function finalPlacings<Decision extends FinalPlacingDecision>(
     }
     if (decision.competitionTypeId !== source.competitionTypeId) {
       return `${rules.label} rank ${rank} checkpoint uses another competition type`;
+    }
+    const checkpoint = checkpoints?.find((item) => item.rank === rank);
+    if (!checkpoint || checkpoint.afterShot !== decision.afterShot) {
+      return `${rules.label} rank ${rank} checkpoint does not match the course of fire`;
     }
   }
   // Both maps collapse duplicate decisions for the same rank and subject. Count the original entries.

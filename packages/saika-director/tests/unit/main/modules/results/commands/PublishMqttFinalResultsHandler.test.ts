@@ -81,10 +81,14 @@ function decision(
   };
 }
 
-/** Eight Lanes: Lane 1 wins, Lane r is placed r-th after its elimination shot. */
-function field() {
-  const lanes = [1, 2, 3, 4, 5, 6, 7, 8].map((index) => lane(index, index === 1 ? TOTAL : afterShot(index)));
-  const decisions = [8, 7, 6, 5, 4, 3, 2].map((rank) => decision(rank, rank));
+/** Lane 1 wins, Lane r is placed r-th after its elimination shot. */
+function field(participantCount = 8) {
+  const ranks = Array.from({ length: participantCount }, (_, i) => i + 1);
+  const lanes = ranks.map((rank) => lane(rank, rank === 1 ? TOTAL : afterShot(rank)));
+  const decisions = ranks
+    .slice(1)
+    .reverse()
+    .map((rank) => decision(rank, rank, { participantCount }));
   return { lanes, decisions };
 }
 
@@ -208,6 +212,20 @@ describe('PublishMqttFinalResultsHandler', () => {
     ]);
   });
 
+  it.each([2, 3, 4, 5, 6, 7])('uses the remaining BR60S Final checkpoints for %i starters', async (count) => {
+    const setup = field(count);
+    const { response, saved } = await file(setup);
+    expect(response).toEqual({ savedCount: count, errors: [] });
+    expect(saved.map((result) => result.finalRank)).toEqual(setup.lanes.map((_, i) => i + 1));
+  });
+
+  it.each([1, 9])('refuses an invalid BR60S Final field of size %i', async (count) => {
+    const { response, saved, deleteByEventId } = await file(field(count));
+    expect(response).toEqual({ savedCount: 0, errors: [expect.stringContaining('Invalid participant count')] });
+    expect(deleteByEventId).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+  });
+
   it('ignores voided and unacknowledged decisions and accepts an unlinked checkpoint', async () => {
     const setup = field();
     setup.decisions[0] = decision(8, 8, { eventId: null });
@@ -308,6 +326,15 @@ describe('PublishMqttFinalResultsHandler', () => {
         })),
       {},
       `Lane ${laneId(1)} scoring mode does not match ${BR60S_FINAL.id}`,
+    ],
+    [
+      'a completed checkpoint and Lane return that agree on the wrong shot for the rank',
+      (setup) => {
+        setup.decisions[0] = decision(8, 8, { afterShot: 14 });
+        setup.lanes[7] = lane(8, 14);
+      },
+      {},
+      'Final rank 8 checkpoint does not match the course of fire',
     ],
     [
       'a Lane with too few shots for its rank',

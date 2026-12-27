@@ -1,3 +1,4 @@
+import { assertParticipantCount } from '@/main/domain/roundConfig';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import { isEffectiveElimination, type IFinalControlRepository } from '@/main/modules/final-control';
@@ -33,6 +34,11 @@ export class PublishMqttFinalResultsHandler {
     command: PublishMqttResultsCommand,
     definition: CompetitionTypeDefinition,
   ): Promise<PublishResultsResponse> {
+    try {
+      assertParticipantCount(definition, command.lanes.length);
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : String(error));
+    }
     const assignments = await relayAssignments(this.queryBus, command, 'FINAL');
     if ('refusal' in assignments) return assignments.refusal;
     const assignmentByParticipant = assignments.byParticipant;
@@ -42,6 +48,7 @@ export class PublishMqttFinalResultsHandler {
       return failure('Final checkpoint participant count does not match the starting field');
     }
     const laneDecision = finalPlacings(decisions, command.lanes.length, command, {
+      definition,
       label: 'Final',
       placedSubjects: 'eliminated Lane',
       subjectOf: (decision) => decision.selectedLaneId,

@@ -289,6 +289,14 @@ describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
       'Mixed Team Final checkpoint history contains duplicate or unexpected ranks',
     ],
     [
+      'a checkpoint and both members reporting the wrong shot for the rank',
+      () => [
+        [...teams().slice(0, 6), lane(4, 1, 21), lane(4, 2, 21)],
+        [decision(4, 4, 21), ...placings().slice(1)],
+      ],
+      'Mixed Team Final rank 4 checkpoint does not match the course of fire',
+    ],
+    [
       'a team placed twice',
       () => [teams(), [decision(4, 4, 18), decision(3, 4, 21), decision(2, 2, 24)]],
       'Mixed Team Final checkpoint history does not identify each placed team exactly once',
