@@ -103,7 +103,7 @@ export function sourceServer({
 /** Keep the receiver when calling or spying on private application methods. */
 interface ApplicationInternals {
   timer: VistaApplication['timer'];
-  activePolls: VistaApplication['activePolls'];
+  polls: Pick<VistaApplication['polls'], 'pending'>;
   tick: VistaApplication['tick'];
   peers: {
     sync: VistaApplication['peers']['sync'];
@@ -138,11 +138,11 @@ export async function tickOnce(app: VistaApplication) {
 /** Cancel the schedule and drain all outstanding requests. */
 export async function pausePolling(app: VistaApplication) {
   const scheduled = stopScheduling(app);
-  await Promise.allSettled(scheduled.activePolls.values());
+  await Promise.allSettled(scheduled.polls.pending());
   return scheduled;
 }
 
 export async function pollOnce(app: VistaApplication) {
   const scheduled = await tickOnce(app);
-  await Promise.all(scheduled.activePolls.values());
+  await Promise.all(scheduled.polls.pending());
 }

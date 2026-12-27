@@ -10,6 +10,7 @@ import { sameSubject, type AppState, type Command, type NodeState, type ScreenCo
 
 import { AtomicStore } from './AtomicStore';
 import type { DesktopPort } from './DesktopPort';
+import { DisplayPolls } from './DisplayPolls';
 import { DisplayServer } from './DisplayServer';
 import { DisplayState } from './DisplayState';
 import { DocumentSchema, messageOf, newDocument, withoutController } from './document';
@@ -28,11 +29,9 @@ export class VistaApplication {
   private readonly screens: LocalScreens;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
-  /** Why polls and the last poll round failed unexpectedly, by poll or `round`, until each succeeds or ends. */
-  private readonly pollErrors = new Map<string, string>();
+  private readonly polls = new DisplayPolls();
   private loginStartError: string | null = null;
   private readonly commands = new SerialQueue();
-  private readonly activePolls = new Map<string, Promise<void>>();
   /** The renderer-visible state that the operator and audience windows were last asked to refetch. */
   private notified: string | null = null;
 
@@ -86,7 +85,7 @@ export class VistaApplication {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     await this.display.stop();
-    await Promise.allSettled(this.activePolls.values());
+    await Promise.allSettled(this.polls.pending());
     await this.commands.settled();
     await this.state.flush();
   }
@@ -122,7 +121,7 @@ export class VistaApplication {
   }
 
   view(): AppState {
-    const failures = new Set([...this.screens.startupErrors(), ...this.pollErrors.values()]);
+    const failures = new Set([...this.screens.startupErrors(), ...this.polls.errors()]);
     return {
       local: this.node(),
       endpoints: this.display.endpoints,
@@ -285,7 +284,7 @@ export class VistaApplication {
       this.notified = signature;
     } catch (error) {
       // A renderer notification cannot undo a committed preference. Retry on the next poll.
-      this.pollErrors.set('round', messageOf(error));
+      this.polls.failRound(error);
     }
   }
 
@@ -293,37 +292,20 @@ export class VistaApplication {
   private async tick(): Promise<void> {
     if (this.stopped) return;
     try {
-      const tasks = [
+      this.polls.startRound([
         ...this.state.document.sources.map((source) => ({
-          key: `source:${source.id}`,
+          key: `source:${source.id}` as const,
           run: () => this.sources.poll(source),
         })),
-        ...this.state.document.peers.map((peer) => ({ key: `peer:${peer.id}`, run: () => this.peers.sync(peer.id) })),
-      ];
-      // Failures of the previous round and of removed sources and display PCs no longer apply.
-      for (const key of this.pollErrors.keys())
-        if (!tasks.some((task) => task.key === key)) this.pollErrors.delete(key);
-      for (const task of tasks) {
-        if (this.activePolls.has(task.key)) continue;
-        const pending = task
-          .run()
-          .then(
-            () => {
-              this.pollErrors.delete(task.key);
-            },
-            (error) => {
-              this.pollErrors.set(task.key, messageOf(error));
-            },
-          )
-          .finally(() => {
-            this.activePolls.delete(task.key);
-          });
-        this.activePolls.set(task.key, pending);
-      }
+        ...this.state.document.peers.map((peer) => ({
+          key: `peer:${peer.id}` as const,
+          run: () => this.peers.sync(peer.id),
+        })),
+      ]);
       this.notifyIfChanged();
     } catch (error) {
       // A failed round is reported to the operator and must not end polling.
-      this.pollErrors.set('round', messageOf(error));
+      this.polls.failRound(error);
     } finally {
       if (!this.stopped) this.timer = setTimeout(() => void this.tick(), 200);
     }

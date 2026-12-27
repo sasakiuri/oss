@@ -163,18 +163,39 @@ it('reports a remote release that could not finish until the listener restarts',
   expect(display.view().endpoints).toContain(endpoint);
 });
 
-it('reports an unexpected poll failure until that poll succeeds', async () => {
+it.each(['start', 'response'])('reports a poll %s failure until that poll succeeds', async (phase) => {
   const server = await source();
   const app = await start();
   const scheduled = await pausePolling(app);
   await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
-  vi.spyOn(scheduled.sources, 'poll').mockRejectedValueOnce(new Error('Unexpected poll failure'));
+  const poll = vi.spyOn(scheduled.sources, 'poll');
+  const error = new Error('Unexpected poll failure');
+  if (phase === 'start') {
+    poll.mockImplementationOnce(() => {
+      throw error;
+    });
+  } else poll.mockRejectedValueOnce(error);
   const round = () => pollOnce(app);
 
   await round();
   expect(app.view().error).toBe('Unexpected poll failure');
 
   await round();
+  expect(app.view().error).toBeNull();
+});
+
+it('retires a disconnected source failure on the next round without polling it again', async () => {
+  const server = await source();
+  const app = await start();
+  const scheduled = await pausePolling(app);
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  const poll = vi.spyOn(scheduled.sources, 'poll').mockRejectedValue(new Error('Source unavailable'));
+  await pollOnce(app);
+  expect(app.view().error).toBe('Source unavailable');
+
+  await app.command({ type: 'removeSource', id: 'lane-one' });
+  await pollOnce(app);
+  expect(poll).toHaveBeenCalledOnce();
   expect(app.view().error).toBeNull();
 });
 
@@ -898,7 +919,7 @@ it('ignores a snapshot response that arrives after its source was disconnected',
   await app.command({ type: 'apply', nodeId: app.identity.sourceId, config: screenConfig() });
   hold = true;
   const scheduled = await tickOnce(app);
-  const pending = [...scheduled.activePolls.values()];
+  const pending = [...scheduled.polls.pending()];
   try {
     await waiting;
     await app.command({ type: 'removeSource', id: 'lane-one' });
