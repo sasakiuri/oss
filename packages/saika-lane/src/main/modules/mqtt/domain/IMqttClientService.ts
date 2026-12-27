@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Cancellation retains the normal failure code but disconnect owns its cleanup and notification. */
-export class MqttConnectCancelled extends Error {}
+export class MqttConnectCancelled extends Error {
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'MqttConnectCancelled';
+  }
+}
 
 export interface MqttConnectOptions {
   brokerUrl: string;

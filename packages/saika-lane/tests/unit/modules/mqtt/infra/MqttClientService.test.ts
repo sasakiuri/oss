@@ -76,7 +76,11 @@ describe('MqttClientService', () => {
         (error) => settled(error),
       );
       await service.disconnect();
-      expect(settled).toHaveBeenCalledWith(expect.objectContaining({ code: 'MQTT_CONNECTION_FAILED' }));
+      expect(settled).toHaveBeenCalledOnce();
+      expect(JSON.parse(JSON.stringify(settled.mock.calls[0]![0]))).toMatchObject({
+        code: 'MQTT_CONNECTION_FAILED',
+        cause: { name: 'MqttConnectCancelled', message: 'Disconnected while connecting' },
+      });
       await pending;
       expect(mockClient.end).toHaveBeenCalledWith(true, {}, expect.any(Function));
       expect(mockClient.removeListener).toHaveBeenCalledWith('connect', expect.any(Function));
