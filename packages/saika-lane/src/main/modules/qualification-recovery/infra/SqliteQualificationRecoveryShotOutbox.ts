@@ -41,9 +41,7 @@ export class SqliteQualificationRecoveryShotOutbox
   }
 
   hasShot(shotId: string): boolean {
-    return (
-      this.db.prepare('SELECT 1 FROM qualification_recovery_shot_outbox WHERE shot_id = ?').get(shotId) !== undefined
-    );
+    return this.table.has(shotId);
   }
 
   findPending(limit = 100): QualificationRecoveryShotPayload[] {

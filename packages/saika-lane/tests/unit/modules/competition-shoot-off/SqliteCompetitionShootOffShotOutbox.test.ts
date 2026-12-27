@@ -76,7 +76,9 @@ describe('SqliteCompetitionShootOffShotOutbox', () => {
     const database = createSqliteDb(':memory:');
     const outbox = new SqliteCompetitionShootOffShotOutbox(database);
     const captured = shot('44444444-4444-4444-8444-444444444444', 101, '2026-09-03T01:00:00.000Z');
+    expect(outbox.hasShot(captured.shotId)).toBe(false);
     outbox.enqueue(captured);
+    expect(outbox.hasShot(captured.shotId)).toBe(true);
     outbox.markPublished(captured.shotId, new Date('2026-09-03T01:01:00.000Z'));
 
     expect(outbox.hasShot(captured.shotId)).toBe(true);

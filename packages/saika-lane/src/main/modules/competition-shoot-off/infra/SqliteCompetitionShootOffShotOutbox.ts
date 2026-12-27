@@ -35,9 +35,7 @@ export class SqliteCompetitionShootOffShotOutbox implements ICompetitionShootOff
   }
 
   hasShot(shotId: string): boolean {
-    return (
-      this.db.prepare('SELECT 1 FROM competition_shoot_off_shot_outbox WHERE shot_id = ?').get(shotId) !== undefined
-    );
+    return this.table.has(shotId);
   }
 
   iterationsByShot(competitionId: string, shotIds: readonly string[]): ReadonlyMap<string, number> {

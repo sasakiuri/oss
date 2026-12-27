@@ -22,6 +22,8 @@ describe('SqliteQualificationRecoveryShotOutbox', () => {
   afterEach(() => database.close());
 
   it('returns unpublished shots in enqueue order and ignores a replayed shot', () => {
+    expect(outbox.findPending()).toEqual([]);
+    expect(outbox.hasShot(SECOND_SHOT)).toBe(false);
     outbox.enqueue(shot(FIRST_SHOT, RUN_ID));
     outbox.enqueue(shot(SECOND_SHOT, OTHER_RUN_ID));
     outbox.enqueue({ ...shot(FIRST_SHOT, RUN_ID), rawScoreX10: 50, effectiveScoreX10: 50 });

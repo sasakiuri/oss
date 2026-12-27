@@ -10,31 +10,38 @@ interface PayloadRow {
   payload_json: string;
 }
 
-/** Pending reads and publication marks shared by the SQLite outbox tables; each table keeps its own columns. */
+/** The three outboxes share their key lookups, pending reads and publication marks. */
 export class SqliteOutboxTable {
+  private stmtHas?: Database.Statement<[string]>;
+  private stmtPending?: Database.Statement<[number], PayloadRow>;
+  private stmtPublish?: Database.Statement<[string, string]>;
+
   constructor(
     private readonly db: Database.Database,
     private readonly table: OutboxTable,
   ) {}
 
+  /** A shot still belongs to this outbox after publication. */
+  has(key: string): boolean {
+    this.stmtHas ??= this.db.prepare(`SELECT 1 FROM ${this.table.name} WHERE ${this.table.key} = ?`);
+    return this.stmtHas.get(key) !== undefined;
+  }
+
   /** Unpublished payloads in the order they were enqueued. */
   pendingPayloads(limit: number): string[] {
-    const rows = this.db
-      .prepare(
-        `SELECT payload_json FROM ${this.table.name}
-         WHERE published_at IS NULL ORDER BY created_at, rowid LIMIT ?`,
-      )
-      .all(limit) as PayloadRow[];
-    return rows.map((row) => row.payload_json);
+    this.stmtPending ??= this.db.prepare(
+      `SELECT payload_json FROM ${this.table.name}
+       WHERE published_at IS NULL ORDER BY created_at, rowid LIMIT ?`,
+    );
+    return this.stmtPending.all(limit).map((row) => row.payload_json);
   }
 
   /** Records the first publication time; later marks leave it unchanged. */
   markPublished(key: string, publishedAt: Date): void {
-    this.db
-      .prepare(
-        `UPDATE ${this.table.name}
-         SET published_at = COALESCE(published_at, ?) WHERE ${this.table.key} = ?`,
-      )
-      .run(publishedAt.toISOString(), key);
+    this.stmtPublish ??= this.db.prepare(
+      `UPDATE ${this.table.name}
+       SET published_at = COALESCE(published_at, ?) WHERE ${this.table.key} = ?`,
+    );
+    this.stmtPublish.run(publishedAt.toISOString(), key);
   }
 }
