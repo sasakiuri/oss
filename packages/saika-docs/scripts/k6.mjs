@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { previewAuthentication, startServer } from './server.mjs';
 
-const image = 'grafana/k6:1.4.1@sha256:200d24a0770ad12761569993c723fd7d48b29fc7983ff5f976bf8b8dba4c7d21';
+export const loadTestImage = 'grafana/k6:1.8.3@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08';
 
 export function loadConfiguration(mode, env) {
   if (!['smoke', 'load'].includes(mode)) throw new Error('Select smoke or load.');
@@ -83,7 +83,7 @@ async function run(mode) {
             ...['DOCS_LOAD_BASE_URL', 'DOCS_LOAD_AUTHORIZATION', 'DOCS_LOAD_OPTIONS', 'DOCS_LOAD_PROFILE'].flatMap(
               (key) => ['--env', key],
             ),
-            image,
+            loadTestImage,
             'run',
             'tests/load/docs.js',
           ],

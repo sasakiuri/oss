@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { loadConfiguration } from '../../scripts/k6.mjs';
+import { loadConfiguration, loadTestImage } from '../../scripts/k6.mjs';
 
 const targeted = {
   DOCS_LOAD_BASE_URL: 'https://preview.example.test/manuals/',
@@ -11,6 +11,13 @@ const targeted = {
   DOCS_LOAD_VUS: '3',
   DOCS_LOAD_P95_MS: '500',
 };
+
+test('pins k6 by digest with the network and compression fixes from 1.8.3', () => {
+  const release = /^grafana\/k6:1\.(\d+)\.(\d+)@sha256:[a-f0-9]{64}$/.exec(loadTestImage);
+  assert.ok(release);
+  const [, minor, patch] = release.map(Number);
+  assert.ok(minor > 8 || (minor === 8 && patch >= 3));
+});
 
 test('smoke uses a bounded local scenario even when a remote target is in the environment', () => {
   const configuration = loadConfiguration('smoke', targeted);
