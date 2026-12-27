@@ -362,6 +362,20 @@
   counter-increment: chapter;
 }
 
+/* Defer offscreen layout in the reader. Printing needs every chapter at its full height. */
+@media screen {
+  .print-chapter {
+    contain-intrinsic-block-size: auto 150rem;
+    content-visibility: auto;
+  }
+
+  /* Resolve the preceding chapter's height before following a fragment. */
+  .print-chapter:target,
+  .print-chapter:has(:target, + .print-chapter:target, + .print-chapter :target) {
+    content-visibility: visible;
+  }
+}
+
 .print-chapter :is(h5, h6) {
   margin-block: 1.5em 0.5em;
   font-weight: 600;

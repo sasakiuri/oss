@@ -46,7 +46,14 @@ const components: Components = {
       </div>
     );
   },
-  pre({ node, children }) {
+  pre: codeRenderer(false),
+};
+
+// All chapters may be printed before the reader scrolls to a single diagram.
+const bookComponents: Components = { ...components, pre: codeRenderer(true) };
+
+function codeRenderer(eager: boolean): NonNullable<Components['pre']> {
+  return function Pre({ node, children }) {
     const code = node?.children[0];
     const classes = code?.type === 'element' ? code.properties.className : [];
     const language = Array.isArray(classes)
@@ -55,9 +62,9 @@ const components: Components = {
     const source = node ? toString(node) : '';
     const diagram = diagramFormats.get(language);
     return diagram === 'dot' ? (
-      <DotChart source={source} />
+      <DotChart source={source} eager={eager} />
     ) : diagram === 'mermaid' ? (
-      <MermaidChart source={source} />
+      <MermaidChart source={source} eager={eager} />
     ) : (
       <CodeBlock
         source={source}
@@ -67,8 +74,8 @@ const components: Components = {
         {children}
       </CodeBlock>
     );
-  },
-};
+  };
+}
 
 export function DocumentMarkdown({
   document,
@@ -86,7 +93,7 @@ export function DocumentMarkdown({
   });
   return (
     <div className="prose max-w-none">
-      <Markdown {...plugins} components={components}>
+      <Markdown {...plugins} components={book ? bookComponents : components}>
         {document.markdown}
       </Markdown>
     </div>

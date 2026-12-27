@@ -210,6 +210,10 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   expect((await rss.text()).split('<item>')[0]).toContain('Saika Node');
   await expect(page).toHaveTitle('導入と接続 | Saika Docs');
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
+});
+
+test('keeps the printed chapters and their table of contents linked', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/print/');
   const book = page.locator('.print-book');
   await expect(book.locator('h1')).toHaveCount(1);
@@ -232,11 +236,41 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
       };
     }),
   ).toEqual({ duplicates: 0, missing: [] });
-  const toc = book.getByRole('list', { name: '目次', exact: true });
+  const toc = book.locator(':scope > ol');
+  await expect(toc).toHaveRole('list');
+  await expect(toc).toHaveAccessibleName('目次');
   await expect(toc.getByRole('listitem')).toHaveCount(await chapters.count());
   await expect(chapters.first().getByRole('link', { name: '目次へ戻る' })).toHaveAttribute('href', '#book-contents');
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
+  await toc.getByRole('link').last().click();
+  await expect(chapters.last().locator('h2')).toBeInViewport();
 });
+
+test('renders the diagrams in distant chapters before printing', async ({ page }) => {
+  await page.goto('/print/');
+  const diagrams = page.locator('.print-book [data-diagram-source]');
+  expect(await diagrams.count()).toBeGreaterThan(0);
+  await page.locator('.print-book [data-diagram-state="loading"]').first().waitFor({ state: 'detached' });
+  for (const diagram of await diagrams.all()) {
+    await expect(diagram).toHaveAttribute('data-diagram-state', 'ready');
+    await expect(diagram.locator('svg')).toBeVisible();
+  }
+});
+
+test('lays out every chapter when printing the manual', async ({ page }) => {
+  await page.goto('/print/');
+  const chapters = page.locator('.print-book [data-document-href]');
+  expect(await chapters.count()).toBeGreaterThan(2);
+  await page.emulateMedia({ media: 'print' });
+  expect(
+    await chapters.evaluateAll((sections) =>
+      sections.every(
+        (section) => getComputedStyle(section).contentVisibility === 'visible' && section.clientHeight > 0,
+      ),
+    ),
+  ).toBe(true);
+});
+
 test('keeps the documentation route within its JavaScript transfer budget', async ({ page }) => {
   let javascriptBytes = 0;
   page.on('response', async (response) => {

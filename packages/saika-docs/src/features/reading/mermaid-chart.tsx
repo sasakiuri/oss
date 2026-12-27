@@ -7,11 +7,16 @@ import { ErrorBoundary } from 'react-error-boundary';
 
 import { useFirstVisible } from './use-first-visible';
 
-function Diagram({ source }: { source: string }) {
+interface DiagramProps {
+  source: string;
+  eager?: boolean;
+}
+
+function Diagram({ source, eager }: DiagramProps) {
   const { resolvedTheme } = useTheme();
   const id = useId().replaceAll(':', '').replaceAll('«', '').replaceAll('»', '');
   const figure = useRef<HTMLElement>(null);
-  const visible = useFirstVisible(figure);
+  const visible = useFirstVisible(figure, eager);
   const [result, setResult] = useState({ svg: '', error: '' });
   useEffect(() => {
     if (!visible) return;
@@ -81,16 +86,16 @@ function Diagram({ source }: { source: string }) {
   );
 }
 
-export function MermaidChart({ source }: { source: string }) {
+export function MermaidChart(props: DiagramProps) {
   return (
     <ErrorBoundary
       fallback={
-        <pre data-diagram-source={source} data-diagram-state="error">
-          <code>{source}</code>
+        <pre data-diagram-source={props.source} data-diagram-state="error">
+          <code>{props.source}</code>
         </pre>
       }
     >
-      <Diagram source={source} />
+      <Diagram {...props} />
     </ErrorBoundary>
   );
 }

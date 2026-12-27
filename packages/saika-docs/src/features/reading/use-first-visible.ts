@@ -2,12 +2,12 @@
 'use client';
 import { useEffect, useState, type RefObject } from 'react';
 
-/** Becomes true once the element first enters the viewport, and stays true. */
-export function useFirstVisible(element: RefObject<Element | null>) {
+/** Print diagrams render eagerly. Articles wait for the first intersection. */
+export function useFirstVisible(element: RefObject<Element | null>, eager = false) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const node = element.current;
-    if (!node) return;
+    if (!node || eager) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
       setVisible(true);
@@ -15,6 +15,6 @@ export function useFirstVisible(element: RefObject<Element | null>) {
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [element]);
-  return visible;
+  }, [element, eager]);
+  return eager || visible;
 }

@@ -123,6 +123,17 @@ describe('Graphviz chart', () => {
   const source = 'digraph reference { Markdown -> NextJS; }';
   const figure = () => screen.getByRole('figure', { name: '文書内の図' });
 
+  it('starts a print diagram without scrolling and keeps ordinary diagrams lazy', () => {
+    render(
+      <>
+        <DotChart source={source} eager />
+        <DotChart source="digraph other { A -> B; }" />
+      </>,
+    );
+    expect(FakeWorker.instances.map((worker) => worker.messages)).toEqual([[source]]);
+    expect(FakeIntersectionObserver.instances).toHaveLength(1);
+  });
+
   it('starts the worker only once visible and shows the sanitized SVG', () => {
     render(<DotChart source={source} />);
     expect(screen.getByRole('status')).toHaveTextContent('図を読み込んでいます…');

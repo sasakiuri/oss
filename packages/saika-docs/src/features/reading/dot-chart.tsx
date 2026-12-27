@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useFirstVisible } from './use-first-visible';
 
-export function DotChart({ source }: { source: string }) {
+export function DotChart({ source, eager }: { source: string; eager?: boolean }) {
   const figure = useRef<HTMLElement>(null);
-  const visible = useFirstVisible(figure);
+  const visible = useFirstVisible(figure, eager);
   const tooLarge = source.length > 20_000;
   const [rendered, setRendered] = useState({ svg: '', error: '' });
   useEffect(() => {
