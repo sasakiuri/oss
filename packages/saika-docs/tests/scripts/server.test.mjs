@@ -1,13 +1,62 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
 import { inventory, sha256, verifyArtifact } from '../../scripts/lib/artifact.mjs';
-import { startServer } from '../../scripts/server.mjs';
+import { previewAuthentication, previewPort, startServer } from '../../scripts/server.mjs';
+
+test('preview binds only to a loopback port, and browser credentials have an exact origin', () => {
+  assert.equal(previewPort('4175'), 4175);
+  assert.equal(previewPort('tcp://127.0.0.1:4175'), 4175);
+  for (const value of ['0', '65536', 'tcp://0.0.0.0:4175', '4175@other.test']) {
+    assert.throws(() => previewPort(value), /loopback/);
+  }
+  const { httpCredentials } = previewAuthentication('http://127.0.0.1:4175/docs', {
+    DOCS_PREVIEW_AUTH: '1',
+    PREVIEW_AUTH_USER: 'preview',
+    PREVIEW_AUTH_PASSWORD: 'fixture',
+  });
+  assert.equal(httpCredentials.origin, 'http://127.0.0.1:4175');
+});
+
+test('the static preview does not send Basic credentials to an unauthenticated server', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'saika-local-preview-'));
+  const env = {
+    DOCS_PREVIEW_AUTH: '1',
+    PREVIEW_AUTH_USER: 'tester',
+    PREVIEW_AUTH_PASSWORD: 'test-only',
+    NEXT_PUBLIC_BASE_PATH: '',
+  };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  let running;
+  t.after(async () => {
+    running?.close();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+  Object.assign(process.env, env);
+  process.env.NEXT_PUBLIC_BASE_PATH = '@other.test';
+  await assert.rejects(startServer(4175), /preview base path/);
+  process.env.NEXT_PUBLIC_BASE_PATH = '';
+  const occupied = createServer();
+  await new Promise((resolve) => occupied.listen(0, '127.0.0.1', resolve));
+  try {
+    await assert.rejects(startServer(occupied.address().port), { code: 'EADDRINUSE' });
+  } finally {
+    await new Promise((resolve) => occupied.close(resolve));
+  }
+  await writeFile(path.join(root, 'index.html'), 'public static export');
+  running = await startServer(await freePort(), 'static', root);
+  assert.deepEqual(running.headers, {});
+  assert.equal(running.httpCredentials, undefined);
+});
 
 test('the static server launches its installed CLI and serves the selected directory', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'saika-static-server-'));
@@ -76,4 +125,9 @@ test('preview serves nested pages and assets at the exported base without changi
   }
   assert.equal((await fetch(running.url + base + '-other/')).status, 404);
   assert.deepEqual(await verifyArtifact(root), manifest);
+  const outside = await mkdtemp(path.join(tmpdir(), 'saika-unpublished-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'index.html'), 'not published');
+  await symlink(outside, path.join(root, 'external'), 'junction');
+  assert.equal((await fetch(running.url + base + '/external/')).status, 404);
 });

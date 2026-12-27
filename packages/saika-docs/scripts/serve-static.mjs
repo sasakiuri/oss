@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 
-import { verifyArtifact } from './lib/artifact.mjs';
+import { files, verifyArtifact } from './lib/artifact.mjs';
+import { previewPort } from './server.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -32,17 +33,18 @@ async function previewBase(directory) {
 }
 
 const preview = process.argv[2] === '--preview';
-const directory = preview ? process.argv[3] : 'out';
+const port = preview ? previewPort(process.argv[4]) : 5184;
+const directory = await realpath(preview ? process.argv[3] : 'out');
+if (preview) await files(directory); // Reject links and special files before starting either preview server.
 const base = preview ? await previewBase(directory) : (process.env.NEXT_PUBLIC_BASE_PATH ?? '');
 if (preview && base && !/^(?:\/[a-zA-Z0-9_-]+)+$/.test(base)) throw new Error('Invalid preview base path');
 if (preview && !base) {
   // Keep the installed CLI and any extra preview flags for ordinary root exports.
-  process.argv.splice(2, 3, directory, '--listen', process.argv[4]);
+  process.argv.splice(2, 3, directory, '--listen', `tcp://127.0.0.1:${port}`);
+  process.env.NO_UPDATE_CHECK = '1';
   await import('serve/build/main.js');
 } else {
   if (!preview) await verifyArtifact(directory);
-  const listener = preview ? process.argv[4] : 'tcp://127.0.0.1:5184';
-  const address = listener.startsWith('tcp://') ? new URL(listener) : null;
   http
     .createServer(async (request, response) => {
       try {
@@ -57,10 +59,12 @@ if (preview && !base) {
         if (relative.includes('..') || relative.includes('\\')) throw new Error('Invalid path');
         let file = path.join(directory, relative);
         if ((await stat(file)).isDirectory()) file = path.join(file, 'index.html');
+        if ((await realpath(file)) !== file || !(await stat(file)).isFile()) throw new Error('Invalid preview file');
         const data = await readFile(file);
         response.writeHead(200, {
           'Content-Type': types[path.extname(file)] ?? 'application/octet-stream',
           'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
         });
         response.end(data);
       } catch {
@@ -68,5 +72,5 @@ if (preview && !base) {
         response.end('Not found');
       }
     })
-    .listen(address ? { host: address.hostname, port: Number(address.port) } : { port: Number(listener) });
+    .listen(port, '127.0.0.1');
 }
