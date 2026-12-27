@@ -176,6 +176,49 @@ describe('DirectorMqttState', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('keeps the first delivery in active history after the broker deduplication window rolls over', async () => {
+    const changed = vi.fn();
+    const state = new DirectorMqttState(1000, changed);
+    state.setCompetition(competition());
+    const first = {
+      competitionId: 'competition-1',
+      laneId: 'lane-1',
+      sessionId: 'session-1',
+      shotId: 'first',
+      stageIndex: 1,
+      seriesIndex: 0,
+      shotNumberInSeries: 1,
+      mode: 'MATCH' as const,
+      scored: true,
+      isRecorded: true,
+      isReplay: false,
+      x: 1,
+      y: 1,
+      rawScoreX10: 101,
+      innerTen: false,
+      timestamp: publishedAt,
+      publishedAt,
+    };
+    const second = { ...first, shotId: 'second', shotNumberInSeries: 2 };
+    state.observeCompetitionShot(first);
+    for (let i = 0; i < 10_000; i++) state.rememberShot(`other-${i}`);
+    state.observeCompetitionShot(second);
+    changed.mockClear();
+    state.observeCompetitionShot({ ...first, isReplay: true, publishedAt: '2026-09-09T00:10:00Z' });
+    expect(state.getLane('lane-1')?.lastCompetitionShot).toEqual(second);
+    expect(changed).not.toHaveBeenCalled();
+
+    state.updateCompetitionLane('competition-1', 'lane-1', {
+      competitionState: laneState('current'),
+      score: laneScore('current'),
+    });
+    const result = () => state.waitForFreshFinalLaneSnapshots('competition-1', ['lane-1'], new Map(), 'current');
+    expect((await result()).lanes[0]!.shots).toEqual([first, second]);
+    state.clearCompetitionShotHistory('competition-1', 'lane-1');
+    expect((await result()).lanes[0]!.shots).toEqual([]);
+    expect(state.getLane('lane-1')?.lastCompetitionShot).toBeNull();
+  });
+
   it('bounds shot deduplication and resets broker-scoped projections before replay', () => {
     const state = new DirectorMqttState(1000, vi.fn());
     expect(state.rememberShot('first')).toBe(true);

@@ -13,13 +13,15 @@ function newestFirst(a: CompetitionStatePayload, b: CompetitionStatePayload): nu
   return Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.competitionId.localeCompare(b.competitionId);
 }
 
+type LaneShotHistory = Map<string, CompetitionShotPayload>;
+
 /** Broker-scoped read model. Retained delivery order does not determine Lane ownership. */
 export class DirectorMqttState {
   private readonly lanes = new Map<string, DirectorLaneSnapshot>();
   private readonly competitions = new Map<string, CompetitionStatePayload>();
   private readonly competitionLaneData = new Map<string, Map<string, CompetitionLaneData>>();
   private readonly competitionLaneSnapshotRevisions = new Map<string, Map<string, CompetitionLaneSnapshotRevision>>();
-  private readonly competitionShots = new Map<string, Map<string, CompetitionShotPayload[]>>();
+  private readonly competitionShots = new Map<string, Map<string, LaneShotHistory>>();
   private readonly seenShotIds = new Set<string>();
   private seenShotQueue: string[] = [];
   private nextCompetitionLaneSnapshotRevision = 0;
@@ -320,20 +322,21 @@ export class DirectorMqttState {
 
   /** Keeps the first delivery of a competition shot in the history and as the Lane's last shot. */
   observeCompetitionShot(shot: CompetitionShotPayload): void {
-    if (!this.rememberShot(shot.shotId)) return;
-    this.rememberCompetitionShot(shot);
-    this.updateCompetitionLane(shot.competitionId, shot.laneId, { lastCompetitionShot: shot }, shot.publishedAt);
-  }
-
-  private rememberCompetitionShot(shot: CompetitionShotPayload): void {
-    let shotsByLane = this.competitionShots.get(shot.competitionId);
+    const { competitionId, laneId, shotId } = shot;
+    let shotsByLane = this.competitionShots.get(competitionId);
+    let shots = shotsByLane?.get(laneId);
+    // Other Lanes can evict this ID from the bounded broker cache while its original is still in the result.
+    if (shots?.has(shotId) || !this.rememberShot(shotId)) return;
     if (!shotsByLane) {
       shotsByLane = new Map();
-      this.competitionShots.set(shot.competitionId, shotsByLane);
+      this.competitionShots.set(competitionId, shotsByLane);
     }
-    const shots = shotsByLane.get(shot.laneId) ?? [];
-    shots.push(shot);
-    shotsByLane.set(shot.laneId, shots);
+    if (!shots) {
+      shots = new Map();
+      shotsByLane.set(laneId, shots);
+    }
+    shots.set(shotId, shot);
+    this.updateCompetitionLane(competitionId, laneId, { lastCompetitionShot: shot }, shot.publishedAt);
   }
 
   clearCompetitionShotHistory(competitionId: string, laneId: string): void {
@@ -351,7 +354,7 @@ export class DirectorMqttState {
         laneId,
         assignment: dataByLane?.get(laneId)?.assignment ?? null,
         score: dataByLane?.get(laneId)?.score ?? null,
-        shots: [...(shotsByLane?.get(laneId) ?? [])]
+        shots: [...(shotsByLane?.get(laneId)?.values() ?? [])]
           .filter((shot) => shot.scored && shot.isRecorded)
           .sort(
             (a, b) =>
