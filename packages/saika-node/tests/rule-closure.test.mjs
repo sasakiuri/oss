@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { problem } from '../src/wire.mjs';
+import { checkRuleClosure } from '../src/records/authority/rule-closure.mjs';
+import { problem, validateRecord } from '../src/wire.mjs';
 
 import { procedureOffice } from './support/procedure-office.mjs';
 
@@ -160,6 +161,91 @@ function ruledPolicy(office, deadline, fields, { cited = [], ...changes } = {}) 
   }
   return office.policy({ ...policy, ...changes });
 }
+
+function adoptedEdition(office) {
+  const policies = [validateRecord('AuthorityPolicy', office.policy())];
+  const { manifest, bundle } = office.adopt(policies);
+  return {
+    policies,
+    manifest: validateRecord('EventRuleManifest', manifest),
+    bundle: validateRecord('ProcedureBundle', bundle),
+  };
+}
+
+test('clauses may share an adopted document only when its edition, bytes and applicability agree', (t) => {
+  const office = procedureOffice(t);
+  const { manifest, bundle, policies } = adoptedEdition(office);
+  const input = structuredClone({ manifest, bundle, policies });
+  const otherClause = validateRecord('RuleRef', office.clause('Another adopted clause'));
+  const incomplete = { status: 409, code: 'RULE_REFERENCES_INCOMPLETE' };
+
+  const edition = (ref) => ({ ...manifest, documents: [...manifest.documents, ref] });
+  checkRuleClosure(edition(otherClause), policies, bundle);
+  for (const change of [
+    { edition: 'different' },
+    { documentDigest: 'sha256:' + '1'.repeat(64) },
+    { applicabilityId: randomUUID() },
+  ]) {
+    const other = { ...otherClause, ...change };
+    assert.throws(() => checkRuleClosure(edition(other), policies, bundle), incomplete);
+    // A consistent replacement document still has to agree with the clauses cited by the policies.
+    assert.throws(() => checkRuleClosure({ ...manifest, documents: [other] }, policies, bundle), incomplete);
+  }
+  assert.deepEqual({ manifest, bundle, policies }, input);
+});
+
+test('adoption requires one item of evidence per document and one record per pinned policy', (t) => {
+  const { manifest, bundle, policies } = adoptedEdition(procedureOffice(t));
+  const incomplete = { status: 409, code: 'RULE_REFERENCES_INCOMPLETE' };
+  const [item] = manifest.adoptionEvidence;
+  for (const adoptionEvidence of [[], [item, item], [{ ...item, documentId: randomUUID() }]]) {
+    assert.throws(() => checkRuleClosure({ ...manifest, adoptionEvidence }, policies, bundle), incomplete);
+  }
+  assert.throws(() => checkRuleClosure(manifest, [], bundle), incomplete);
+  assert.throws(() => checkRuleClosure(manifest, [...policies, ...policies], bundle), incomplete);
+  checkRuleClosure(manifest, policies, bundle);
+});
+
+test('the adopted clauses cover fee waivers and report deadlines as well as the decision', (t) => {
+  const office = procedureOffice(t);
+  const { manifest, bundle, policies } = adoptedEdition(office);
+  const fee = validateRecord('FeePolicy', {
+    policyId: randomUUID(),
+    scope: manifest.scope,
+    caseKind: 'APPEAL',
+    currency: 'EUR',
+    liabilityMinorUnits: '6000',
+    ruleRefs: manifest.documents,
+    waiverRuleRefs: [office.clause('Waivers')],
+  });
+  const report = validateRecord('ReportRecipientPolicy', {
+    policyId: randomUUID(),
+    scope: manifest.scope,
+    reportKind: 'APPEAL_REGISTER',
+    authorRole: 'CLERK',
+    recipient: 'Technical office',
+    caseKinds: ['APPEAL'],
+    ruleRefs: [office.clause('Reporting')],
+    allowedChannels: ['PAPER'],
+    deadlinePolicyId: null,
+  });
+  const edition = {
+    ...bundle,
+    appealPolicies: bundle.appealPolicies.map((appeal) => ({ ...appeal, feePolicyRef: fee.policyId })),
+    feePolicies: [fee],
+    reportPolicies: [report],
+  };
+  checkRuleClosure(manifest, policies, edition);
+  const incomplete = { status: 409, code: 'RULE_REFERENCES_INCOMPLETE' };
+  assert.throws(() => checkRuleClosure(manifest, policies, { ...edition, feePolicies: [] }), incomplete);
+  const textOnly = validateRecord('RuleRef', { ...fee.waiverRuleRefs[0], verification: 'TEXT_VERIFIED' });
+  assert.throws(
+    () => checkRuleClosure(manifest, policies, { ...edition, feePolicies: [{ ...fee, waiverRuleRefs: [textOnly] }] }),
+    incomplete,
+  );
+  const missing = { ...report, deadlinePolicyId: randomUUID() };
+  assert.throws(() => checkRuleClosure(manifest, policies, { ...edition, reportPolicies: [missing] }), incomplete);
+});
 
 test('adoption requires the exact notice and appeal policies named by each authority', (t) => {
   const office = procedureOffice(t);
