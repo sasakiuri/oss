@@ -6,7 +6,7 @@ import type {
   RuleCommandSeriesTarget,
 } from '../RulePack';
 
-import { checkpoint, step, withEffect } from './commandScriptSteps';
+import { checkpoint, matchSeriesSteps, step, withEffect } from './commandScriptSteps';
 
 const PREFIX = 'issf.2026.r3p-final';
 
@@ -16,13 +16,29 @@ export function buildIssf50mThreePositionsFinalCommandScript(
   checkpoints: readonly FinalRankingCheckpoint[],
 ): FinalCommandScriptCapability {
   const [preparation, opening, standing, singles] = stages;
-  const scored = opening.series.filter((series) => series.shots > 0);
-  const firstBlock = target(opening.id, stages.indexOf(opening), 0, scored.length);
-  const matchDuration = opening.timer.durationSeconds;
+  const [eighth, seventh, ...singleCheckpoints] = checkpoints;
+  return {
+    version: 'ISSF-2026-02-50m-3p-conformance-2',
+    source: {
+      organization: 'ISSF',
+      title: 'Commands and Announcements for Finals 2026 — 50m Rifle 3 Positions',
+      version: 'February 2026',
+    },
+    main: [
+      ...preparationSteps(preparation),
+      ...kneelingAndProneSteps(opening, stages.indexOf(opening)),
+      ...standingSeriesSteps(standing, stages.indexOf(standing)),
+      ...doubleEliminationSteps(eighth!, seventh!),
+      ...singleShotSteps(singles, stages.indexOf(singles), singleCheckpoints),
+      ...completionSteps(),
+    ],
+    shootOff: shootOffSteps(),
+  };
+}
+
+function preparationSteps(preparation: RuleStage): RuleCommandScriptStep[] {
   const preparationStop = -65;
-  const eighth = checkpoints[0]!;
-  const seventh = checkpoints[1]!;
-  const main: RuleCommandScriptStep[] = [
+  return [
     step(PREFIX, 'reporting', 'OFFICIAL', 'CHECK', 'Finalists must report to the Preparation Area.', '6.17.1.3', {
       mode: 'SCHEDULED_START_OFFSET',
       offsetSeconds: -1800,
@@ -102,6 +118,14 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       '6.17.3(d)',
       { mode: 'MANUAL' },
     ),
+  ];
+}
+
+function kneelingAndProneSteps(opening: RuleStage, stageIndex: number): RuleCommandScriptStep[] {
+  const scored = opening.series.filter((series) => series.shots > 0);
+  const firstBlock = target(opening.id, stageIndex, 0, scored.length);
+  const matchDuration = opening.timer.durationSeconds;
+  return [
     step(
       PREFIX,
       'twenty-two-minute-command',
@@ -149,6 +173,11 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       }),
       { type: 'CLOSE_FIRING', purpose: 'MATCH', target: firstBlock },
     ),
+  ];
+}
+
+function standingSeriesSteps(standing: RuleStage, stageIndex: number): RuleCommandScriptStep[] {
+  const steps = [
     step(
       PREFIX,
       'standing-format-commentary',
@@ -161,41 +190,15 @@ export function buildIssf50mThreePositionsFinalCommandScript(
   ];
 
   for (const [seriesIndex, series] of standing.series.entries()) {
-    const seriesTarget = target(standing.id, stages.indexOf(standing), seriesIndex);
-    const firingWindow = { durationSeconds: standing.timer.durationSeconds, shotsPerParticipant: series.shots };
-    main.push(
-      withEffect(
-        step(
-          PREFIX,
-          `load-standing-series-${seriesIndex + 1}`,
-          'CRO',
-          'COMMAND',
-          'FOR THE NEXT COMPETITION SERIES ... LOAD',
-          '6.17.3(g)',
-          seriesIndex === 0 ? { mode: 'AFTER_PREVIOUS', delaySeconds: 30 } : { mode: 'MANUAL' },
-        ),
-        { type: 'LOAD', purpose: 'MATCH', participantSelection: 'ALL_ACTIVE', target: seriesTarget },
-      ),
-      withEffect(
-        step(PREFIX, `start-standing-series-${seriesIndex + 1}`, 'CRO', 'COMMAND', 'START', '6.17.3(g)', {
-          mode: 'AFTER_PREVIOUS',
-          delaySeconds: 5,
-        }),
-        {
-          type: 'OPEN_FIRING',
-          purpose: 'MATCH',
-          participantSelection: 'ALL_ACTIVE',
-          ...firingWindow,
-          target: seriesTarget,
-        },
-      ),
-      withEffect(
-        step(PREFIX, `stop-standing-series-${seriesIndex + 1}`, 'CRO', 'COMMAND', 'STOP', '6.17.3(g)', {
-          mode: 'TIME_OR_ALL_SHOTS',
-          ...firingWindow,
-        }),
-        { type: 'CLOSE_FIRING', purpose: 'MATCH', target: seriesTarget },
-      ),
+    steps.push(
+      ...matchSeriesSteps(PREFIX, `standing-series-${seriesIndex + 1}`, '6.17.3(g)', {
+        target: target(standing.id, stageIndex, seriesIndex),
+        durationSeconds: standing.timer.durationSeconds,
+        shotsPerParticipant: series.shots,
+        loadText: 'FOR THE NEXT COMPETITION SERIES ... LOAD',
+        loadTiming: seriesIndex === 0 ? { mode: 'AFTER_PREVIOUS', delaySeconds: 30 } : { mode: 'MANUAL' },
+        unload: false,
+      }),
       step(
         PREFIX,
         `commentary-standing-series-${seriesIndex + 1}`,
@@ -209,8 +212,14 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       ),
     );
   }
+  return steps;
+}
 
-  main.push(
+function doubleEliminationSteps(
+  eighth: FinalRankingCheckpoint,
+  seventh: FinalRankingCheckpoint,
+): RuleCommandScriptStep[] {
+  return [
     checkpoint(
       PREFIX,
       `checkpoint-${eighth.afterMatchShot}-rank-${eighth.rank}`,
@@ -234,48 +243,27 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       '6.17.3(h)',
       { mode: 'MANUAL' },
     ),
-  );
+  ];
+}
 
+function singleShotSteps(
+  singles: RuleStage,
+  stageIndex: number,
+  checkpoints: readonly FinalRankingCheckpoint[],
+): RuleCommandScriptStep[] {
+  const steps: RuleCommandScriptStep[] = [];
   for (const [seriesIndex, series] of singles.series.entries()) {
-    const { afterMatchShot: shotNumber, rank } = checkpoints[seriesIndex + 2]!;
-    const singleTarget = target(singles.id, stages.indexOf(singles), seriesIndex);
+    const { afterMatchShot: shotNumber, rank } = checkpoints[seriesIndex]!;
     const last = seriesIndex === singles.series.length - 1;
-    const firingWindow = { durationSeconds: singles.timer.durationSeconds, shotsPerParticipant: series.shots };
-    main.push(
-      withEffect(
-        step(
-          PREFIX,
-          `load-shot-${shotNumber}`,
-          'CRO',
-          'COMMAND',
-          'FOR THE NEXT COMPETITION SHOT ... LOAD',
-          '6.17.3(h)',
-          {
-            mode: 'MANUAL',
-          },
-        ),
-        { type: 'LOAD', purpose: 'MATCH', participantSelection: 'ALL_ACTIVE', target: singleTarget },
-      ),
-      withEffect(
-        step(PREFIX, `start-shot-${shotNumber}`, 'CRO', 'COMMAND', 'START', '6.17.3(h)', {
-          mode: 'AFTER_PREVIOUS',
-          delaySeconds: 5,
-        }),
-        {
-          type: 'OPEN_FIRING',
-          purpose: 'MATCH',
-          participantSelection: 'ALL_ACTIVE',
-          ...firingWindow,
-          target: singleTarget,
-        },
-      ),
-      withEffect(
-        step(PREFIX, `stop-shot-${shotNumber}`, 'CRO', 'COMMAND', last ? 'STOP ... UNLOAD' : 'STOP', '6.17.3(h)', {
-          mode: 'TIME_OR_ALL_SHOTS',
-          ...firingWindow,
-        }),
-        { type: 'CLOSE_FIRING', purpose: 'MATCH', target: singleTarget },
-      ),
+    steps.push(
+      ...matchSeriesSteps(PREFIX, `shot-${shotNumber}`, '6.17.3(h)', {
+        target: target(singles.id, stageIndex, seriesIndex),
+        durationSeconds: singles.timer.durationSeconds,
+        shotsPerParticipant: series.shots,
+        loadText: 'FOR THE NEXT COMPETITION SHOT ... LOAD',
+        loadTiming: { mode: 'MANUAL' },
+        unload: last,
+      }),
       checkpoint(
         PREFIX,
         `checkpoint-${shotNumber}`,
@@ -298,7 +286,7 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       ),
     );
     if (!last) {
-      main.push(
+      steps.push(
         step(
           PREFIX,
           `commentary-shot-${shotNumber}`,
@@ -311,8 +299,11 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       );
     }
   }
+  return steps;
+}
 
-  main.push(
+function completionSteps(): RuleCommandScriptStep[] {
+  return [
     step(
       PREFIX,
       'completion-clearance',
@@ -337,18 +328,7 @@ export function buildIssf50mThreePositionsFinalCommandScript(
       '6.17.1.14(q), 6.17.3(j)',
       { mode: 'MANUAL' },
     ),
-  );
-
-  return {
-    version: 'ISSF-2026-02-50m-3p-conformance-2',
-    source: {
-      organization: 'ISSF',
-      title: 'Commands and Announcements for Finals 2026 — 50m Rifle 3 Positions',
-      version: 'February 2026',
-    },
-    main,
-    shootOff: shootOffSteps(),
-  };
+  ];
 }
 
 function shootOffSteps(): RuleCommandScriptStep[] {

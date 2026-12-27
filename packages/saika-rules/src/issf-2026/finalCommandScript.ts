@@ -6,7 +6,7 @@ import type {
   RuleStage,
 } from '../RulePack';
 
-import { checkpoint, step, withEffect } from './commandScriptSteps';
+import { checkpoint, matchSeriesSteps, step, withEffect } from './commandScriptSteps';
 
 interface Issf10mFinalCommandScriptOptions {
   readonly idPrefix: string;
@@ -206,7 +206,6 @@ function firingSteps(
   { target, durationSeconds, shots, firstSeries, lastSeries }: FiringSeries,
 ): RuleCommandScriptStep[] {
   const suffix = `${target.stageId}-${target.seriesIndex + 1}`;
-  const limits = { durationSeconds, shotsPerParticipant: shots };
   const singleShot = shots === 1;
   const reference = singleShot ? ruleReferences.singleShot : ruleReferences.multiShot;
   const loadText = firstSeries
@@ -214,47 +213,15 @@ function firingSteps(
     : singleShot
       ? 'FOR THE NEXT COMPETITION SHOT ... LOAD'
       : 'FOR THE NEXT COMPETITION SERIES ... LOAD';
-  return [
-    withEffect(
-      step(
-        prefix,
-        `load-${suffix}`,
-        'CRO',
-        'COMMAND',
-        loadText,
-        reference,
-        firstSeries ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -5 } : { mode: 'MANUAL' },
-      ),
-      { type: 'LOAD', purpose: 'MATCH', participantSelection: 'ALL_ACTIVE', target },
-    ),
-    withEffect(
-      step(
-        prefix,
-        `start-${suffix}`,
-        'CRO',
-        'COMMAND',
-        'START',
-        reference,
-        firstSeries
-          ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: 0 }
-          : { mode: 'AFTER_PREVIOUS', delaySeconds: 5 },
-      ),
-      {
-        type: 'OPEN_FIRING',
-        purpose: 'MATCH',
-        participantSelection: 'ALL_ACTIVE',
-        ...limits,
-        target,
-      },
-    ),
-    withEffect(
-      step(prefix, `stop-${suffix}`, 'CRO', 'COMMAND', lastSeries ? 'STOP ... UNLOAD' : 'STOP', reference, {
-        mode: 'TIME_OR_ALL_SHOTS',
-        ...limits,
-      }),
-      { type: 'CLOSE_FIRING', purpose: 'MATCH', target },
-    ),
-  ];
+  return matchSeriesSteps(prefix, suffix, reference, {
+    target,
+    durationSeconds,
+    shotsPerParticipant: shots,
+    loadText,
+    loadTiming: firstSeries ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -5 } : { mode: 'MANUAL' },
+    ...(firstSeries ? { startTiming: { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: 0 } as const } : {}),
+    unload: lastSeries,
+  });
 }
 
 function checkpointSteps(
