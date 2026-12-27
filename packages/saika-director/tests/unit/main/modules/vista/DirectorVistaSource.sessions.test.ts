@@ -142,16 +142,38 @@ describe('Director Vista source', () => {
     },
   );
 
+  it('keeps each newer Lane stream even if its publication differs only below a millisecond', async () => {
+    const snapshot = control(vista.registry);
+    const lane = snapshot.lanes[0]!;
+    const newer = '2026-09-11T00:00:01.0000002Z';
+    const older = '2026-09-11T00:00:01.0000001Z';
+    lane.competitionState!.publishedAt = newer;
+    lane.assignment!.publishedAt = newer;
+    lane.score!.publishedAt = newer;
+    vista.source.observe(snapshot);
+    const store = new SqliteVistaSourceStore(vista.db);
+    const currentLane = store.sources()[0]!.source.lanes[0];
+
+    lane.competitionState!.publishedAt = older;
+    lane.assignment!.publishedAt = older;
+    lane.assignment!.athlete!.name = 'Older assignment';
+    lane.score!.publishedAt = older;
+    vista.source.observe(snapshot);
+
+    expect(store.sources()[0]!.source.lanes[0]).toEqual(currentLane);
+    const result = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(result.participants[0]!.name).toBe('Athlete');
+  });
+
   it('rejects an older competition snapshot before archiving a reset and preserves later shots', async () => {
     const snapshot = control(vista.registry);
-    snapshot.competitions[0]!.publishedAt = '2026-09-11T00:00:02.000Z';
+    snapshot.competitions[0]!.publishedAt = '2026-09-11T00:00:02.0000002Z';
     vista.source.observe(snapshot);
     const row = vista.db.prepare('SELECT * FROM vista_competition_sources WHERE id = ?');
     const before = row.get(competitionId);
     // Competition, Lane score and command outcomes are separate upstream streams.
     // A newer reset result must not partially mutate a rejected older competition snapshot.
     const resetAt = '2026-09-11T00:00:03.000Z';
-    snapshot.competitions[0]!.publishedAt = startedAt;
     snapshot.lanes[0]!.competitionState!.publishedAt = resetAt;
     snapshot.lanes[0]!.score!.publishedAt = resetAt;
     snapshot.lastCommand = {
@@ -161,8 +183,11 @@ describe('Director Vista source', () => {
       success: true,
       lanes: [{ laneId, status: 'done', acknowledgedAt: resetAt }],
     };
-    vista.source.observe(snapshot);
-    expect.soft(row.get(competitionId)).toEqual(before);
+    for (const older of [startedAt, '2026-09-11T00:00:02.0000001Z']) {
+      snapshot.competitions[0]!.publishedAt = older;
+      vista.source.observe(snapshot);
+      expect.soft(row.get(competitionId)).toEqual(before);
+    }
     expect(vista.source.catalog().subjects.map((subject) => subject.id)).toEqual([`${competitionId}:relay`]);
 
     fire(snapshot);

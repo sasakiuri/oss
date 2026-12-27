@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import { directorVistaDefinition } from './directorVistaDefinition';
@@ -78,7 +79,7 @@ export class VistaSourceRecorder {
       .reverse()
       .find((row) => row.source.competition.competitionId === competition.competitionId);
     const previous = previousRow?.source ?? null;
-    if (previous && Date.parse(previous.competition.publishedAt) > Date.parse(competition.publishedAt)) return;
+    if (previous && compareUtcInstants(previous.competition.publishedAt, competition.publishedAt) > 0) return;
     const resetCommand = previous ? this.acknowledgedReset(snapshot, competition, previous) : null;
     const reset = resetCommand?.commandId ?? null;
     const subjectId = reset
@@ -251,7 +252,7 @@ export class VistaSourceRecorder {
       for (const key of ['competitionState', 'score', 'assignment', 'safetyState'] as const) {
         const oldValue = prior?.[key];
         const newValue = next[key];
-        if (oldValue && (!newValue || Date.parse(oldValue.publishedAt) > Date.parse(newValue.publishedAt))) {
+        if (oldValue && (!newValue || compareUtcInstants(oldValue.publishedAt, newValue.publishedAt) > 0)) {
           // Each upstream retained stream has its own publication timestamp.
           Object.assign(next, { [key]: oldValue });
         }

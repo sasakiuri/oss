@@ -89,6 +89,17 @@ exports[`Director Vista source > isolates an acknowledged same-session reset, la
 ]
 `;
 
+exports[`Director Vista source > keeps each newer Lane stream even if its publication differs only below a millisecond 1`] = `
+[
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "rows": "8c23fc04954fc4d591126db92b12907b04718716eb9091333bef34cdbbb9af9b",
+  },
+]
+`;
+
 exports[`Director Vista source > keeps the competition generation when Lanes arrive after display selection 1`] = `
 [
   {
