@@ -92,7 +92,9 @@ export class VistaApplication {
 
   node(): NodeState {
     const monitors = this.desktop.monitors();
+    const monitorIds = new Set(monitors.map((monitor) => monitor.id));
     const entries = this.state.getEntries();
+    const failedEntries = entries.filter((entry) => entry.error);
     return {
       identity: this.identity,
       monitors,
@@ -101,7 +103,7 @@ export class VistaApplication {
       resumableSubjects: resumableSubjects(entries),
       screens: this.state.document.screens.map((config) => {
         const renderer = this.desktop.status(config.id);
-        const available = monitors.some((monitor) => monitor.id === config.monitorId);
+        const available = monitorIds.has(config.monitorId);
         return {
           config,
           appliedRevision: this.state.persistenceError ? null : config.revision,
@@ -109,8 +111,8 @@ export class VistaApplication {
           renderAlive: renderer.alive,
           monitorAvailable: available,
           error: available
-            ? (entries.find(
-                (entry) => entry.error && config.selections.some((selection) => sameSubject(selection, entry.snapshot)),
+            ? (failedEntries.find((entry) =>
+                config.selections.some((selection) => sameSubject(selection, entry.snapshot)),
               )?.error ??
               this.state.persistenceError ??
               this.state.snapshotErrors(config.selections))

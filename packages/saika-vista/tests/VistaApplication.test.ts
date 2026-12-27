@@ -845,6 +845,33 @@ it('retains the selected finished target when its source is removed', async () =
   expect(app.state.audience('screen-one').config.standby).toBe(false);
 });
 
+it('reports the first received error among selected subjects unless the monitor is disconnected', async () => {
+  const app = await start();
+  await pausePolling(app);
+  const screen = screenConfig();
+  const first = screen.selections[0]!;
+  const second = { ...first, subjectId: 'session-two' };
+  const config = { ...screen, selections: [second, first] };
+  await app.state.transact((document) => ({
+    ...document,
+    screens: [config, { ...config, id: 'other', monitorId: 'disconnected' }],
+  }));
+  await Promise.all(
+    ['unselected', first.subjectId, second.subjectId].map((subjectId) =>
+      app.state.updateEntry({
+        snapshot: { ...snapshot(), subjectId },
+        state: 'stale',
+        receivedAt: Date.now(),
+        error: `Unavailable: ${subjectId}`,
+      }),
+    ),
+  );
+  expect(app.node().screens).toMatchObject([
+    { monitorAvailable: true, error: `Unavailable: ${first.subjectId}` },
+    { monitorAvailable: false, error: 'The saved monitor is disconnected' },
+  ]);
+});
+
 it('saves the disconnected source and all its subjects together, leaving other sources live', async () => {
   const subjects = ['session-one', 'session-two'];
   const server = await source(async (subjectId) => ({ ...snapshot(), subjectId }), 'director', subjects);
