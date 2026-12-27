@@ -1,5 +1,7 @@
 /** Each module receives only the ServiceRegistry entries listed in its deps array. */
 
+import { moduleFactory, type ServiceModule } from '@sasakiuri/saika-platform/module-catalog';
+
 import type { EventForwardingRule, TransformerForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 
@@ -21,19 +23,10 @@ export interface ModuleOutput {
   eventForwarding?: (EventForwardingRule | TransformerForwardingRule)[];
 }
 
-// ---------------------------------------------------------------------------
-// ModuleDefinition — generic, deps-driven
-// ---------------------------------------------------------------------------
+export type ModuleDefinition<Dep extends keyof ServiceRegistry = keyof ServiceRegistry> = ServiceModule<
+  ServiceRegistry,
+  ModuleOutput,
+  Dep
+>;
 
-export interface ModuleDefinition<TDeps extends keyof ServiceRegistry = keyof ServiceRegistry> {
-  readonly name: string;
-  readonly deps: readonly TDeps[];
-  register(ctx: Pick<ServiceRegistry, TDeps>): ModuleOutput | void;
-}
-
-/** Declares a module; the services `register` receives are inferred from `deps`. */
-export function defineModule<const TDeps extends keyof ServiceRegistry>(
-  definition: ModuleDefinition<TDeps>,
-): ModuleDefinition<TDeps> {
-  return definition;
-}
+export const defineModule = moduleFactory<ServiceRegistry, ModuleOutput>();

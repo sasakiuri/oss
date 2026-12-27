@@ -7,10 +7,17 @@ must not import it.
 | Import                                         | Contents                                                          |
 | ---------------------------------------------- | ----------------------------------------------------------------- |
 | `@sasakiuri/saika-platform/files`              | `replaceFile`, `replaceFileSync`: durable replacement of one file |
+| `@sasakiuri/saika-platform/module-catalog`     | `moduleFactory`, `prepareModules`: checked service injection      |
 | `@sasakiuri/saika-platform/window`             | `protectWindow`: keeps a window on the page main loaded into it   |
 | `@sasakiuri/saika-platform/publication-window` | `openPublicationWindow`: the enrolled Results Book display viewer |
 | `@sasakiuri/saika-platform/record-crashes`     | `recordCrashes`: logs main-process crashes without handling them  |
 | `@sasakiuri/saika-platform/serial-queue`       | `SerialQueue`: runs operations one at a time in call order        |
+
+Lane and Director bind `moduleFactory` to their own service registry and module output. The resulting
+`defineModule` infers the registration context from each module's `deps`. The loader calls `prepareModules` once
+with the full catalog. Duplicate names and unavailable services fail before registration starts. Each prepared
+module reads only its declared services when the loader calls `register()`. The application collects its own
+event rules, lifecycle entries or disposers. A failure during registration leaves earlier registrations in place.
 
 `protectWindow` denies new windows, webviews and permission requests, and blocks navigation away from the loaded
 page; reloading that page stays allowed. Director keeps its own `hardenBrowserWindow`, which allows webviews and

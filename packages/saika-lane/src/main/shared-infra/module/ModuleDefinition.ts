@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Each module receives only the ServiceRegistry entries listed in its deps array. */
 
+import { moduleFactory, type ServiceModule } from '@sasakiuri/saika-platform/module-catalog';
+
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 
@@ -12,15 +14,10 @@ export interface ModuleOutput {
   readonly dispose?: () => void;
 }
 
-export interface ModuleDefinition<TDeps extends keyof ServiceRegistry = keyof ServiceRegistry> {
-  readonly name: string;
-  readonly deps: readonly TDeps[];
-  register(ctx: Pick<ServiceRegistry, TDeps>): ModuleOutput | void;
-}
+export type ModuleDefinition<Dep extends keyof ServiceRegistry = keyof ServiceRegistry> = ServiceModule<
+  ServiceRegistry,
+  ModuleOutput,
+  Dep
+>;
 
-/** Declares a module; the services `register` receives are inferred from `deps`. */
-export function defineModule<const TDeps extends keyof ServiceRegistry>(
-  definition: ModuleDefinition<TDeps>,
-): ModuleDefinition<TDeps> {
-  return definition;
-}
+export const defineModule = moduleFactory<ServiceRegistry, ModuleOutput>();
