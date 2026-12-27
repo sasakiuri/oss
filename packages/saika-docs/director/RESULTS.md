@@ -434,55 +434,11 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ## 競技後の用具検査を記録する
 
-大会の種目で「Equipment Control」を開きます。抽選、対象者への通知、用具の検査は現場で実施し、選定と結果を記録します。
-
-### 選定・通知・検査結果を残す
-
-1. 「Select athletes for testing」の「Selection basis」で選定根拠を指定する。一般抽選、具体的な根拠に基づく検査、予選上位・決勝進出の候補者、ピストルの引金検査の抽選から選ぶ。
-2. 担当者と選定内容を入力し、選手を手動で選んで「Record selection」を押す。1 回に 200 人まで。「already selected on this basis」が付いた選手は、同じ根拠では重ねて選べない。
-3. 書面で通知したら、通知方法と「Notice reference」、担当者、通知内容を記入し「Record written notice」を押す。通知は結果の登録前に 1 回だけ記録できる。
-4. 「Outcome」を選び、下表に従って入力する。実施者、監督する用具検査ジュリー、確認内容を記入し「Record test result」を押す。結果は 1 回だけ記録できる。
-
-| Outcome                        | 必要な記録                                                      | 記録後の手順     |
-| ------------------------------ | --------------------------------------------------------------- | ---------------- |
-| Passed                         | 「Tested items」に検査項目をカンマか改行で区切って 1〜50 件入力 | 合格の記録を確認 |
-| Failed — confirmation required | 合格時と同様に検査項目を入力                                    | 不合格の追認へ   |
-| Did not report                 | 書面による通知の記録が必須。検査項目は保存されない              | 不参集の追認へ   |
-
-衣服やテーピングを検査した場合は「Clothing or taping check」を選び、同性の審判員が対応できたことを確認します。ピストルの引金検査の試行回数は「Attempts」で 1〜3 回を選びます。
-
-### 不合格・不参集の追認と失格判定
-
-「Confirm failed test / non-report」で「Calibration reference」に校正資料の参照を入力します。確認者の氏名、役割、確認内容を入力してください。確認者は用具検査ジュリーの委員長・委員または競技ジュリーの委員です。手順が正しかったことを確認して「Confirm test and procedure」を押します。
-
-追認しても成績は変わりません。「Separate disqualification action required」の「Copy reference」で `EQUIPMENT-CONTROL:検査ID` を控えます。[失格判定](#失格判定と撤回を記録する) に進み、同じ選手・種目でこの参照を使います。
-
-この案内は追認済みの検査に表示され、失格を登録した後も残ります。二重登録を防ぐため「Active sanctions」と検査の「Audit history」を照合してください。
-
-[公表条件](#種目ごとの公表条件を設定する) の「Complete equipment checks and adjudications」は登録した検査が対象です。合格か無効の記録、または不合格・不参集の追認と対応する失格判定が必要です。その判定を正式に撤回した場合も処理済みになります。
-
-### 選定を取り消す
-
-「Voiding official」に担当者名、「Reason for voiding」に理由を入力し、「Void check」を押して確認します。取り消しても履歴は残ります。不合格・不参集を追認した後は取り消せません。
+「Equipment Control」での [選定・通知・検査結果の記録](./SANCTIONS.md#競技後の用具検査を記録する) を確認します。不合格・不参集を追認したら、失格判定に使う検査の参照を控えます。
 
 ## 失格判定と撤回を記録する
 
-権限者の判断に基づく失格は、大会詳細の「Championship records」→「Athlete sanctions」で記録します。先に参加者を登録し、対象者と影響する種目を確認してください。
-
-1. 「Recording official」と「Identity-link statement」に担当者と本人確認の根拠を入力する。「Reconcile ISSF IDs」で登録 ID を照合する。ID のない選手は「Manual identity」で氏名と該当する種目の登録を選び、「Create identity」で保存する。
-2. 対象者に関連付いた種目・参加者を確認し、「Record sanction」を開く。
-3. 「Classification」と「Source event」で区分と対象種目を選び、担当者、判断資料の参照、規則の参照、公開備考を入力する。用具検査に基づく DSQ は「Authority basis」で「Post-competition equipment check」を選ぶ。「Authority reference」に控えた参照を入力する。
-4. 対象範囲を再確認して「Record DSQ」などの区分に応じたボタンを押す。「Active sanctions」と各種目の成績を確認する。
-
-`DSQ` は指定種目の全ラウンド、`DQB`・`AD-DSQ` は大会内でその選手に関連付けた全種目へ反映します。氏名が同じという理由だけで別人の登録を関連付けないでください。
-
-手動で本人確認した後に出場登録の ISSF ID を変更すると、該当する種目に「Review the identity link for this entry.」と表示されます。「ISSF ID when linked」と「Current entry ISSF ID」を本人確認資料と照合してください。ISSF ID の一致を根拠に関連付けた登録では、担当者と理由を記録して関連付けを解除してから、出場登録の番号を訂正します。訂正した出場登録を、本人確認を終えた選手に関連付けてください。
-
-同じ選手を二重に登録した場合は、両方の申込書と種目を照合してください。「Recording official」に担当者を入力し、「Correct identity link」を開きます。「Event entry to correct」で訂正する種目の登録を選び、「Current identity」に表示される人物 ID を確認してください。「Correct identity」で確認済みの人物 ID を選びます。「Correction reason and source」に理由と資料を入力し、「Save correction」を押してください。「Identity link corrections」で訂正前後の人物 ID、担当者、理由を確認できます。元の種目登録と、そこに記録された成績は残ります。
-
-制裁の登録前に押した「Refresh」の応答が登録後に届いても、「Active sanctions」には新しい制裁が残ります。
-
-撤回は「Active sanctions」の対象で「Revoke」を押し、担当者、判断資料・規則の参照、公開する撤回理由を入力して「Confirm revocation」で記録します。元の得点と判断履歴は残ります。適用・撤回後は成績、公表状態、RTS 承認を再確認してください。
+大会詳細の「Championship records」→「Athlete sanctions」で [本人確認、失格判定と撤回](./SANCTIONS.md) を記録します。DSQ は選んだ種目の全ラウンド、DQB と AD-DSQ は大会内で本人に関連付けた全種目が対象です。
 
 ## 独立バックアップを保存・印刷・照合する
 
