@@ -11,6 +11,12 @@ process.env.PREVIEW_AUTH_USER = 'preview-test';
 process.env.PREVIEW_AUTH_PASSWORD = randomUUID();
 const server = await startServer(5186);
 try {
+  assert.ok(server.httpCredentials && server.httpCredentials.password !== process.env.PREVIEW_AUTH_PASSWORD);
+  const original = Buffer.from(`${process.env.PREVIEW_AUTH_USER}:${process.env.PREVIEW_AUTH_PASSWORD}`).toString(
+    'base64',
+  );
+  const inherited = await fetch(server.url + '/', { headers: { Authorization: `Basic ${original}` } });
+  assert.equal(inherited.status, 401, 'Local checks must use credentials unique to the server');
   for (const [method, pathname] of [
     ['GET', '/'],
     ['GET', '/api/health/'],

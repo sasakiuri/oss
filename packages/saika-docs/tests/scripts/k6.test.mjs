@@ -33,10 +33,14 @@ test('the Docker and native runners accept only the script and the required load
     DOCKER_CONTEXT: 'local',
     Path: 'runtime',
   };
-  const local = 'http://127.0.0.1:5188/manuals';
-  const docker = loadRunner('smoke', loadConfiguration('smoke', env), env, local);
+  const local = { url: 'http://127.0.0.1:5188/manuals', headers: { Authorization: 'Basic ephemeral' } };
+  const smoke = loadConfiguration('smoke', env);
+  const docker = loadRunner('smoke', smoke, env, local);
   const native = loadRunner('load', loadConfiguration('load', env), { ...env, K6_BINARY: 'k6' });
-  assert.equal(docker.env.DOCS_LOAD_BASE_URL, local);
+  assert.equal(docker.env.DOCS_LOAD_BASE_URL, local.url);
+  assert.equal(docker.env.DOCS_LOAD_AUTHORIZATION, local.headers.Authorization);
+  assert.equal(loadRunner('smoke', smoke, env, { ...local, headers: {} }).env.DOCS_LOAD_AUTHORIZATION, '');
+  assert.notEqual(native.env.DOCS_LOAD_AUTHORIZATION, local.headers.Authorization);
   assert.equal(native.env.DOCS_LOAD_BASE_URL, 'https://preview.example.test/manuals');
   assert.equal(docker.command, 'docker');
   assert.equal(docker.env.DOCKER_CONTEXT, 'local');
@@ -101,11 +105,14 @@ test('load rejects malformed targets and non-positive or fractional workloads', 
 
 test('preview Basic authentication uses the existing environment contract', () => {
   assert.throws(() => loadConfiguration('smoke', { DOCS_PREVIEW_AUTH: '1' }), /PREVIEW_AUTH_USER/);
-  const configuration = loadConfiguration('smoke', {
+  const env = {
+    ...targeted,
     DOCS_PREVIEW_AUTH: '1',
     PREVIEW_AUTH_USER: 'preview-test',
     PREVIEW_AUTH_PASSWORD: 'test-only-password',
-  });
+  };
+  assert.equal(loadConfiguration('smoke', env).authorization, '');
+  const configuration = loadConfiguration('load', env);
   assert.equal(
     configuration.authorization,
     `Basic ${Buffer.from('preview-test:test-only-password').toString('base64')}`,

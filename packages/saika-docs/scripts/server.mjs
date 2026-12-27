@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
@@ -33,7 +34,7 @@ export function previewAuthentication(base, env = process.env) {
   return { headers, httpCredentials: { origin: url.origin, username, password } };
 }
 
-/** Fail before sending credentials to a service already listening on the requested port.
+/** Fail before polling a service already listening on the requested port.
  * @param {number} port
  */
 async function checkPort(port) {
@@ -52,17 +53,27 @@ async function checkPort(port) {
 export async function startServer(port, kind = 'next', directory = 'out') {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
   if (basePath && !/^(?:\/[a-zA-Z0-9_-]+)+$/.test(basePath)) throw new Error('Invalid preview base path');
-  const url = `http://127.0.0.1:${previewPort(String(port))}${basePath}`;
-  const { httpCredentials, headers } = previewAuthentication(url, kind === 'next' ? process.env : {});
-  if (httpCredentials) await checkPort(port);
+  port = previewPort(String(port));
+  const url = `http://127.0.0.1:${port}${basePath}`;
+  // A port check cannot reserve the listener for the child. Never use deployment
+  // credentials on this loopback connection, even if another listener wins the race.
+  const protect = kind === 'next' && !!previewAuthentication(url).httpCredentials;
+  const env = {
+    ...process.env,
+    PREVIEW_AUTH_USER: protect ? 'local-preview' : '',
+    PREVIEW_AUTH_PASSWORD: protect ? randomUUID() : '',
+  };
+  const { httpCredentials, headers } = previewAuthentication(url, protect ? env : {});
+  await checkPort(port);
   const command =
     kind === 'next'
       ? [require.resolve('next/dist/bin/next'), 'start', '--hostname', '127.0.0.1', '--port', String(port)]
       : [require.resolve('./serve-static.mjs'), '--preview', directory, `tcp://127.0.0.1:${port}`];
-  const child = spawn(process.execPath, command, { stdio: 'inherit' });
+  const child = spawn(process.execPath, command, { stdio: 'inherit', env });
 
   for (let attempt = 0; attempt < 120; attempt++) {
-    if (child.exitCode !== null) throw new Error(`Server exited with ${child.exitCode}`);
+    if (child.exitCode !== null || child.signalCode)
+      throw new Error(`Server exited with ${child.exitCode ?? child.signalCode}`);
     try {
       const response = await fetch(url + '/', {
         headers,

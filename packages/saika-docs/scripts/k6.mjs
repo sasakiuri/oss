@@ -28,7 +28,7 @@ export function loadConfiguration(mode, env) {
     baseUrl = url.href.replace(/\/$/, '');
   }
   const { headers } = previewAuthentication(baseUrl ?? 'http://127.0.0.1', env);
-  const authorization = headers.Authorization ?? '';
+  const authorization = smoke ? '' : (headers.Authorization ?? '');
   const thresholds = { checks: ['rate==1'], http_req_failed: ['rate==0'] };
   if (smoke) thresholds.iterations = ['count==5'];
   else {
@@ -60,10 +60,10 @@ export function loadConfiguration(mode, env) {
 
 // k6 exposes environment variables to the test script. Keep build secrets and
 // inherited debug, redirect and TLS settings out of both execution modes.
-export function loadRunner(mode, configuration, env, localUrl) {
+export function loadRunner(mode, configuration, env, server) {
   const inputs = {
-    DOCS_LOAD_BASE_URL: mode === 'smoke' ? localUrl : configuration.baseUrl,
-    DOCS_LOAD_AUTHORIZATION: configuration.authorization,
+    DOCS_LOAD_BASE_URL: mode === 'smoke' ? server.url : configuration.baseUrl,
+    DOCS_LOAD_AUTHORIZATION: mode === 'smoke' ? (server.headers.Authorization ?? '') : configuration.authorization,
     DOCS_LOAD_OPTIONS: JSON.stringify(configuration.options),
     DOCS_LOAD_PROFILE: mode,
   };
@@ -111,7 +111,7 @@ async function run(mode) {
   let server;
   try {
     if (mode === 'smoke') server = await startServer(5188);
-    const { command, args, env } = loadRunner(mode, configuration, process.env, server?.url);
+    const { command, args, env } = loadRunner(mode, configuration, process.env, server);
     const child = spawn(command, args, { stdio: [script.fd, 'inherit', 'inherit'], env });
     const stop = () => child.kill('SIGTERM');
     process.once('SIGINT', stop);

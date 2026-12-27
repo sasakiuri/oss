@@ -45,10 +45,19 @@ test('the static preview does not send Basic credentials to an unauthenticated s
   process.env.NEXT_PUBLIC_BASE_PATH = '@other.test';
   await assert.rejects(startServer(4175), /preview base path/);
   process.env.NEXT_PUBLIC_BASE_PATH = '';
-  const occupied = createServer();
+  let connections = 0;
+  const occupied = createServer((socket) => {
+    connections++;
+    socket.destroy();
+  });
   await new Promise((resolve) => occupied.listen(0, '127.0.0.1', resolve));
   try {
     await assert.rejects(startServer(occupied.address().port), { code: 'EADDRINUSE' });
+    await assert.rejects(startServer(occupied.address().port, 'static', root), { code: 'EADDRINUSE' });
+    process.env.DOCS_PREVIEW_AUTH = '0';
+    await assert.rejects(startServer(occupied.address().port), { code: 'EADDRINUSE' });
+    assert.equal(connections, 0);
+    process.env.DOCS_PREVIEW_AUTH = '1';
   } finally {
     await new Promise((resolve) => occupied.close(resolve));
   }
