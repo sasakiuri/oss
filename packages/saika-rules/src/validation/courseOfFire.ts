@@ -3,8 +3,17 @@ import type { RulePack } from '../RulePackDefinition';
 import { validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 
 export function validateCourseOfFire(pack: RulePack): void {
-  const stages = pack.capabilities.courseOfFire.stages;
+  const { stages, minimumParticipants, maximumParticipants } = pack.capabilities.courseOfFire;
   if (stages.length === 0) throw new Error('courseOfFire.stages must not be empty');
+  if (minimumParticipants !== undefined) {
+    validateNonNegativeInteger(minimumParticipants, 'courseOfFire.minimumParticipants');
+  }
+  if (maximumParticipants !== undefined) {
+    validatePositiveInteger(maximumParticipants, 'courseOfFire.maximumParticipants');
+    if (minimumParticipants !== undefined && minimumParticipants > maximumParticipants) {
+      throw new Error('courseOfFire.minimumParticipants must not exceed maximumParticipants');
+    }
+  }
   const stageIds = new Set<string>();
   for (const stage of stages) {
     validateText(stage.id, 'stage.id');
@@ -47,6 +56,8 @@ export function validateCourseOfFire(pack: RulePack): void {
     .filter((stage) => stage.phase === 'MATCH')
     .flatMap((stage) => stage.series)
     .reduce((sum, series) => sum + series.shots, 0);
+  // Lane needs a scored series, and the published competition carries an exact positive shot count.
+  validatePositiveInteger(totalShots, 'courseOfFire total match shots');
   const totalSeries = stages
     .filter((stage) => stage.phase === 'MATCH')
     .flatMap((stage) => stage.series)
