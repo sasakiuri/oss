@@ -16,13 +16,13 @@ import { structuredData } from '@/shared/lib/structured-data';
 import { redact } from '@/shared/telemetry/redact';
 
 describe('configuration and shared policies', () => {
-  it('names all three desktop manuals in the site metadata', () => {
-    for (const product of ['Saika Lane', 'Saika Director', 'Saika Vista']) {
+  it('names the desktop and office manuals in the site metadata', () => {
+    for (const product of ['Saika Lane', 'Saika Director', 'Saika Vista', 'Saika Node']) {
       expect(site.description).toContain(product);
     }
   });
 
-  it('creates Vista manuals without overwriting them or allowing nested paths', () => {
+  it('creates Vista and Node manuals without overwriting files or allowing nested paths', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'saika-manual-'));
     try {
       // Use the content:new runner even when Stryker places this project under node_modules.
@@ -32,6 +32,8 @@ describe('configuration and shared policies', () => {
           cwd,
           encoding: 'utf8',
         });
+      expect(create('node/enrollment', '受付登録').status).toBe(0);
+      expect(readFileSync(join(cwd, 'node', 'enrollment.md'), 'utf8')).toContain('# 受付登録');
       const first = create('vista/settings');
       expect(first.status).toBe(0);
       const filename = join(cwd, 'vista', 'settings.md');

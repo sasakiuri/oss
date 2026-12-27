@@ -169,13 +169,17 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   expect(await page.locator('script[type="application/ld+json"]').count()).toBeGreaterThan(0);
   expect((await request.get('/api/health/')).status()).toBe(200);
   expect((await request.get('/search-index.json')).status()).toBe(200);
-  expect((await request.get('/manifest.webmanifest')).status()).toBe(200);
+  const manifest = await request.get('/manifest.webmanifest');
+  expect(manifest.status()).toBe(200);
+  expect(await manifest.json()).toMatchObject({ description: expect.stringContaining('Saika Node') });
   expect((await request.get('/opengraph-image.png')).status()).toBe(200);
   const sitemaps = [...(await (await request.get('/robots.txt')).text()).matchAll(/^Sitemap: (.+)$/gm)];
   expect(sitemaps).not.toHaveLength(0);
   for (const [, url] of sitemaps)
     expect((await request.get(new URL(url!).pathname, { maxRedirects: 0 })).status()).toBe(200);
-  expect((await request.get('/rss.xml', { maxRedirects: 0 })).status()).toBe(200);
+  const rss = await request.get('/rss.xml', { maxRedirects: 0 });
+  expect(rss.status()).toBe(200);
+  expect((await rss.text()).split('<item>')[0]).toContain('Saika Node');
   // Document pages set their own alternates; the print view keeps the site-wide feed link.
   await page.goto('/print/');
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
