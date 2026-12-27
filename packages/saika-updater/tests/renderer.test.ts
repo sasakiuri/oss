@@ -85,6 +85,66 @@ describe('useAppUpdate', () => {
     expect(result.current.state?.status).toBe('downloaded');
   });
 
+  it('clears the old install permission while the new source is loading', async () => {
+    const first = source({ getState: async () => state({ status: 'downloaded', canInstallUpdate: true }) });
+    const read = deferred<AppUpdateStateDto>();
+    const next = source({ getState: () => read.promise });
+    const { result, rerender } = renderHook((updates: AppUpdateSource) => useAppUpdate(updates), {
+      initialProps: first.updates,
+    });
+    await waitFor(() => expect(result.current.state?.canInstallUpdate).toBe(true));
+
+    rerender(next.updates);
+    expect(result.current.state).toBeNull();
+    await act(async () => read.reject(new Error('Unavailable')));
+    expect(result.current.error).toBe('Unavailable');
+    expect(result.current.state).toBeNull();
+  });
+
+  it.each(['resolve', 'reject'] as const)('keeps a completed check over a late initial read (%s)', async (outcome) => {
+    const read = deferred<AppUpdateStateDto>();
+    const { updates } = source({ getState: () => read.promise });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    await act(() => result.current.check());
+    await act(async () => {
+      if (outcome === 'resolve') read.resolve(state());
+      else read.reject(new Error('old read'));
+    });
+    expect(result.current.state?.status).toBe('no-update');
+    expect(result.current.error).toBeNull();
+  });
+
+  it.each(['resolve', 'reject'] as const)('waits for all checks but keeps the newest answer (%s)', async (outcome) => {
+    const earlier = deferred<AppUpdateStateDto>();
+    const check = vi
+      .fn<AppUpdateSource['check']>()
+      .mockReturnValueOnce(earlier.promise)
+      .mockResolvedValue(
+        state({
+          status: 'downloaded',
+          canInstallUpdate: true,
+        }),
+      );
+    const { updates } = source({ check });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    await waitFor(() => expect(result.current.state).not.toBeNull());
+
+    let first!: Promise<void>;
+    await act(async () => {
+      first = result.current.check();
+      await result.current.check();
+    });
+    expect.soft(result.current.busy).toBe(true);
+    await act(async () => {
+      if (outcome === 'resolve') earlier.resolve(state());
+      else earlier.reject(new Error('old check'));
+      await first;
+    });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.state?.canInstallUpdate).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
   it.each(['resolve', 'reject'] as const)('drops a late read from the previous subscription (%s)', async (outcome) => {
     const read = deferred<AppUpdateStateDto>();
     const first = source({ getState: () => read.promise });
@@ -219,6 +279,23 @@ describe('useAppUpdate', () => {
     });
 
     expect(result.current.state?.status).toBe('downloaded');
+  });
+
+  it('ignores a check failure after a newer notification', async () => {
+    const checked = deferred<AppUpdateStateDto>();
+    const { updates, send } = source({ check: () => checked.promise });
+    const { result } = renderHook(() => useAppUpdate(updates));
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.check();
+    });
+    send(state({ status: 'downloaded', canInstallUpdate: true }));
+    await act(async () => {
+      checked.reject(new Error('old check'));
+      await pending;
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.busy).toBe(false);
   });
 
   it('installs, clears the previous failure and shows a failed installation', async () => {

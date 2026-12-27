@@ -39,14 +39,15 @@ const messageOf = (caught: unknown): string => (caught instanceof Error ? caught
 export function useAppUpdate(source: AppUpdateSource): AppUpdate {
   const [state, setState] = useState<AppUpdateStateDto | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(0);
   const subscription = useRef(0);
-  /** A sent state or a change of subscription supersedes requests already in flight. */
+  /** A new request, a sent state or a subscription change supersedes older replies. */
   const revision = useRef(0);
 
   useEffect(() => {
-    setBusy(false);
+    setPending(0);
     setFailure(null);
+    setState(null);
     let active = true;
     const unsubscribe = source.onChange((next) => {
       if (!active) return;
@@ -71,35 +72,29 @@ export function useAppUpdate(source: AppUpdateSource): AppUpdate {
     };
   }, [source]);
 
-  const run = useCallback(async (operation: () => Promise<void>) => {
-    const requested = subscription.current;
-    setBusy(true);
+  const run = useCallback(async (operation: () => Promise<AppUpdateStateDto | void>) => {
+    const owner = subscription.current;
+    const requested = ++revision.current;
+    setPending((count) => count + 1);
     setFailure(null);
     try {
-      await operation();
+      const next = await operation();
+      if (next && revision.current === requested) setState(next);
     } catch (caught) {
-      if (subscription.current === requested) setFailure(messageOf(caught));
+      if (revision.current === requested) setFailure(messageOf(caught));
     } finally {
-      if (subscription.current === requested) setBusy(false);
+      if (subscription.current === owner) setPending((count) => count - 1);
     }
   }, []);
 
-  const check = useCallback(
-    () =>
-      run(async () => {
-        const requested = revision.current;
-        const next = await source.check();
-        if (revision.current === requested) setState(next);
-      }),
-    [run, source],
-  );
+  const check = useCallback(() => run(() => source.check()), [run, source]);
   const install = useCallback(() => run(() => source.install()), [run, source]);
   const clearError = useCallback(() => setFailure(null), []);
 
   return {
     state,
     error: failure ?? (state?.status === 'error' ? state.errorMessage : null),
-    busy,
+    busy: pending > 0,
     check,
     install,
     clearError,

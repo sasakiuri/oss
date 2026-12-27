@@ -7,10 +7,10 @@ Electron update service for Lane, Director, and Vista.
 - Lane, Director and Vista define their update IPC procedures with `createUpdaterContract` from
   `@sasakiuri/saika-updater/ipc`; Vista passes its existing channel names.
 - Their update panels use `useAppUpdate` from `@sasakiuri/saika-updater/renderer` with an `AppUpdateSource` (the
-  update event and the read, check and install calls). The hook subscribes before reading, drops a read or check
-  result older than a sent state, and ignores a pending read when its subscription ends. It returns the busy flag
-  and the failure to show: the last failed request, else
-  the error of an `error` state, until the next sent state or request. React is a peer dependency of this subpath only.
+  update event and the read, check and install calls). The hook subscribes before reading. A new request or state
+  notification supersedes older replies and failures. The busy flag stays set until every check and installation
+  for this source finishes. Switching sources clears the previous state, permissions and failure. The hook shows
+  the latest request failure or the error of an `error` state. React is a peer dependency of this subpath only.
 - Import `UpdaterService` and its configuration types from `@sasakiuri/saika-updater/main` in the main process.
 - Each application supplies its update metadata namespace and the checks required before installation.
 - Director and Vista pass `InstallLifecycle.prepare` from `@sasakiuri/saika-updater/main` as `beforeInstall` and
