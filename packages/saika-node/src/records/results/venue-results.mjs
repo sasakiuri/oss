@@ -10,6 +10,7 @@ import { authorityPayloadDigest as digest, containsScope } from '../../procedure
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { bindAttemptTimetables } from './venue-attempt-timetable.mjs';
+import { requireVenueLineage } from './venue-result-lineage.mjs';
 import { readVenueResultRegisters } from './venue-result-registers.mjs';
 import { readVenueResultSheets } from './venue-result-sheets.mjs';
 
@@ -261,36 +262,15 @@ export class VenueResults {
     });
     const headRow = this.head(actor, scopeId, venueId);
     const head = headRow && JSON.parse(headRow.record);
-    requireValue(origin.previousSubmissionId === (head?.submissionId ?? null), 'VENUE_LINEAGE_CHANGED');
-    const sameEpoch = head?.sourceEpoch === sourceEpoch;
-    if (sameEpoch) {
-      requireValue(
-        head.externalResult?.profileDigest === externalResult?.profileDigest,
-        'EXTERNAL_RESULT_SOURCE_EPOCH_REQUIRED',
-      );
-      if (externalResult)
-        requireValue(
-          BigInt(externalResult.version) > BigInt(head.externalResult.version),
-          'EXTERNAL_RESULT_VERSION_STALE',
-        );
-    }
-    requireValue(
-      !sameEpoch || !head.ownerAttestation || remoteOwner || keys?.isLocal(venue.resultOwner),
-      'VENUE_OWNER_ATTESTATION_REQUIRED',
-    );
-    requireValue(
-      BigInt(origin.sourceRevision) === (sameEpoch ? BigInt(head.sourceRevision) + 1n : 1n),
-      'VENUE_LINEAGE_CHANGED',
-    );
-    if (!sameEpoch)
-      requireValue(
-        !this.db
+    requireVenueLineage(head, origin, externalResult, {
+      canAttest: () => remoteOwner || keys?.isLocal(venue.resultOwner),
+      epochRecorded: () =>
+        !!this.db
           .prepare(
             'SELECT 1 FROM venue_result_submissions WHERE workspace=? AND meet=? AND scope=? AND venue=? AND epoch=?',
           )
           .get(workspaceId, meetId, scopeId, venueId, sourceEpoch),
-        'VENUE_EPOCH_RETIRED',
-      );
+    });
     const meetRevision = (BigInt(expectedMeetRevision) + 1n).toString();
     const record = validateRecord('VenueSubmissionRecord', {
       ...origin,
