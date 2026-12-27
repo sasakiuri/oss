@@ -29,6 +29,16 @@ describe('DeskConnection request options', () => {
     vi.restoreAllMocks();
   });
 
+  it('accepts only local resource paths before attaching authorization headers', async () => {
+    desk.node.serve(() => ({ json: {} }));
+    const connection = await DeskConnection.open(desk.enrollment(), principalId);
+    const host = new URL(desk.node.origin).host;
+    for (const path of [desk.node.origin + '/a', '//' + host + '/a', '/\\' + host + '/a', '/a#fragment', '/a\nb']) {
+      await expect(connection.exchange(path)).rejects.toThrow('Invalid records desk request path.');
+    }
+    expect(sent).toEqual([]);
+  });
+
   it('sends every request over pinned mutual TLS with the enrolled identity and a 10 second timeout', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     desk.node.serve(({ path }) => ({

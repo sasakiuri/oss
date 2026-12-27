@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import {
   nodeRequestOptions,
+  readLocalRecord,
   readNodeCredentials,
   type NodeCredentials,
 } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
@@ -130,7 +130,7 @@ export class DeskConnection {
   static async open(filename: string, actorId: string, expected?: DeskContext & { personId?: string }, ballot = false) {
     let config;
     try {
-      config = enrollment.parse(JSON.parse(await readFile(filename, 'utf8')));
+      config = enrollment.parse(parseWireJson(await readLocalRecord(filename)));
     } catch {
       throw new Error('The records desk enrollment is missing or invalid.');
     }
@@ -194,6 +194,11 @@ export class DeskConnection {
   }
 
   async exchange(path: string, command?: v3.Command, expectedDigest?: string): Promise<unknown> {
+    // Validate the destination before a capability check or any request carrying the desk's credentials.
+    if (!path.startsWith('/') || path.startsWith('//') || /[\\#\p{Cc}]/u.test(path))
+      throw new Error('Invalid records desk request path.');
+    const target = new URL(path, this.context.origin);
+    if (target.origin !== this.context.origin) throw new Error('Invalid records desk request path.');
     // Earlier Nodes can report their profile but do not evaluate the profile header on a write.
     if (command && this.context.profileId) await this.capabilities();
     const mediaType = expectedDigest ? 'application/octet-stream' : 'application/json';
@@ -201,7 +206,7 @@ export class DeskConnection {
     return new Promise((resolveResponse, reject) => {
       checkClientCertificateTime(this.credentials.certificate);
       const req = request(
-        new URL(path, this.context.origin),
+        target,
         {
           method: body ? 'POST' : 'GET',
           ...this.requestOptions,

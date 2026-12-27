@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -32,6 +32,20 @@ describe('DeskConnection enrollment', () => {
     await expect(open(enrollment({ keyFile: '' }))).rejects.toThrow(
       'The records desk enrollment is missing or invalid.',
     );
+  });
+
+  it('applies the Node record limits and rejects duplicate or malformed fields before loading credentials', async () => {
+    const file = enrollment();
+    const valid = readFileSync(file, 'utf8').trim();
+    for (const input of [
+      `{"principal\\u0049d":"${otherId}",${valid.slice(1)}`,
+      Buffer.from(`{"label":"\u00ff",${valid.slice(1)}`, 'latin1'),
+      valid.padEnd(256 * 1024 + 1),
+    ]) {
+      writeFileSync(file, input);
+      await expect(open(file)).rejects.toThrow('The records desk enrollment is missing or invalid.');
+    }
+    expect(desk.node.requests).toEqual([]);
   });
 
   it.each([
