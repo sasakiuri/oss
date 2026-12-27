@@ -273,6 +273,38 @@ describe('audience presentation integrity', () => {
     expect(screen.queryByText('Match total · 5 shots')).not.toBeInTheDocument();
     expect(screen.getByText('SIGHTING', { selector: '.mode-label' })).toBeInTheDocument();
   });
+  it('ticks the clock independently and redraws targets on filtering, zoom and corrections', () => {
+    const current = entry();
+    const now = current.receivedAt;
+    current.snapshot.capturedAt = now;
+    const participant = current.snapshot.participants[0]!;
+    participant.clock = {
+      generation: 'g',
+      revision: 1,
+      state: 'running',
+      remainingMs: 60_000,
+      sampledAt: now,
+      label: 'Match',
+    };
+    participant.shots.push({ ...participant.shots[0]!, id: 'shot-two', sequence: 2 });
+    const value = { config: screenConfig(), entries: [current], identifyUntil: 0 };
+    const { container, rerender } = render(<AudienceView state={value} now={now} />);
+    expect(screen.getByText('01:00')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /2 located shots/ })).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 1000} />);
+    expect(screen.getByText('00:59')).toBeInTheDocument();
+
+    const config = { ...value.config, shotFilter: 'recent' as const, recentShots: 1, zoom: 2 };
+    rerender(<AudienceView state={{ ...value, config }} now={now + 1000} />);
+    expect(screen.getByRole('img', { name: /2 times zoom, 1 located shots/ })).toBeInTheDocument();
+    expect(container.querySelector('[data-shot-id="shot-one"]')).toBeNull();
+    const corrected = structuredClone(current);
+    corrected.snapshot.revision++;
+    Object.assign(corrected.snapshot.participants[0]!.shots[1]!, { x: 3, corrected: true });
+    rerender(<AudienceView state={{ ...value, config, entries: [corrected] }} now={now + 2000} />);
+    expect(container.querySelector('[data-shot-id="shot-two"]')).toHaveAttribute('cx', '3');
+    expect(screen.getByText('Corrected')).toBeInTheDocument();
+  });
   it('counts down only a confirmed live clock with a sane source and receipt time', () => {
     const e = entry();
     e.receivedAt = 10000;

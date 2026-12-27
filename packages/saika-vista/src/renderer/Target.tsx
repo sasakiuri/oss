@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaDefinition, VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
-import { useId } from 'react';
+import { memo, useId } from 'react';
 
 const colors = {
   background: '#1E1E1E',
@@ -20,7 +20,7 @@ function shotColor(score: number | null, latest: boolean): string {
   return score >= 9 ? colors.nine : colors.lower;
 }
 
-export function Target({
+export const Target = memo(function Target({
   definition,
   shots,
   zoom,
@@ -156,4 +156,4 @@ export function Target({
       )}
     </div>
   );
-}
+});

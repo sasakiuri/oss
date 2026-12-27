@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import appIcon from '../../resources/appIcon.png';
 import { findEntry, sameSubject, type AudienceState, type ScreenConfig, type SnapshotEntry } from '../shared/model';
@@ -45,6 +45,8 @@ function TargetCard({
   final: boolean;
 }) {
   const { participant: p, entry, selection } = slot;
+  // Keep the target stable across clock ticks until the data or display settings change.
+  const shots = useMemo(() => (p ? filteredShots(p, config) : []), [p, config]);
   if (!p || !entry)
     return (
       <article className="athlete-card empty-athlete">
@@ -59,7 +61,6 @@ function TargetCard({
   const participantEntry: SnapshotEntry =
     entry.state === 'live' && p.dataState !== 'live' ? { ...entry, state: p.dataState } : entry;
   const definition = entry.snapshot.definition;
-  const shots = filteredShots(p, config);
   const latest = shots.at(-1);
   // Source series totals describe match fire. Shoot-off iterations and resumed
   // sighting may reuse the same positions without sharing those match totals.
