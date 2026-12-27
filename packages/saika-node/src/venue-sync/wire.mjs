@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { X509Certificate, createHash, createPrivateKey, createPublicKey } from 'node:crypto';
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { readBoundedFile, readKeyMaterial } from '../ledger/local-file.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from '../records/evidence/signed-statement.mjs';
 import { validateRecord } from '../wire.mjs';
 
@@ -62,32 +62,17 @@ export function streamId(workspaceId, meetId, senderId) {
 
 /**
  * Venue enrollment and witness files use the same restricted JSON profile as the exchange.
- * Check the open file, and take at most one extra byte to detect a concurrent append.
  * @returns {Record<string, any>}
  */
 export function readVenueDocument(filename, limit = 256 * 1024) {
-  const file = openSync(filename, constants.O_RDONLY | constants.O_NONBLOCK);
+  const bytes = readBoundedFile(filename, limit);
   try {
-    const stat = fstatSync(file);
-    if (!stat.isFile() || stat.size > limit) throw new SyntaxError('Expected a venue file within the size limit.');
-    const buffer = Buffer.alloc(stat.size + 1);
-    let length = 0;
-    while (length < buffer.length) {
-      const count = readSync(file, buffer, length, buffer.length - length, null);
-      if (!count) break;
-      length += count;
-    }
-    if (length !== stat.size) throw new SyntaxError('The venue file changed while reading.');
-    try {
-      const value = parseWireJson(buffer.subarray(0, length), limit);
-      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-    } catch {
-      // Do not echo any enrollment fields in a startup error or an operator's terminal.
-    }
-    throw new SyntaxError('Expected a UTF-8 venue JSON object with unique property names.');
-  } finally {
-    closeSync(file);
+    const value = parseWireJson(bytes, limit);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  } catch {
+    // Do not echo any enrollment fields in a startup error or an operator's terminal.
   }
+  throw new SyntaxError('Expected a UTF-8 venue JSON object with unique property names.');
 }
 
 export function readVenueConfig(filename, { workspaceId, meetId, nodeId }, simulator = false) {
@@ -112,7 +97,7 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }, simul
     (url.protocol === 'mqtts:' && url.pathname && url.pathname !== '/')
   )
     throw invalid();
-  const read = (p) => readFileSync(resolve(base, p));
+  const read = (p) => readKeyMaterial(resolve(base, p));
   const identity = (item, publicKey) => {
     validateRecord('Id', item.nodeId);
     validateRecord('Id', item.storeEpoch);
