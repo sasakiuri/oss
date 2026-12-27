@@ -164,6 +164,19 @@ describe('DirectorMqttService', () => {
     expect(onStateChanged).toHaveBeenCalled();
   });
 
+  it('orders Lane aliases numerically and preserves arrival order for equivalent aliases', async () => {
+    const service = createService(transport);
+    await service.connect('mqtt://localhost:1883');
+    for (const [laneId, laneAlias] of [
+      [LANE_ID, 'Lane 10'],
+      [SECOND_LANE_ID, 'Lane 2'],
+      [THIRD_LANE_ID, 'Lane 02'],
+    ] as const) {
+      transport.emitMessage(`saika/lane/${laneId}/hardware/state`, { ...hardwareState(), laneId, laneAlias });
+    }
+    expect(service.getSnapshot().lanes.map((lane) => lane.laneId)).toEqual([SECOND_LANE_ID, THIRD_LANE_ID, LANE_ID]);
+  });
+
   it('projects a retained Range Officer request without treating it as a safety STOP', async () => {
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');

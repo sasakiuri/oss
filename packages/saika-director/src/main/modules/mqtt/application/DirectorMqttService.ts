@@ -77,6 +77,7 @@ import {
 } from './TimedTargetCommands';
 
 const logger = Logger.create('DirectorMqttService');
+const laneOrder = new Intl.Collator('ja', { numeric: true });
 
 /** The operation also takes the membership queue, which orders every change of Lane membership. */
 const CHANGES_MEMBERSHIP = true;
@@ -389,9 +390,7 @@ export class DirectorMqttService {
       connected: this.connection.isConnected(),
       brokerUrl: this.connection.brokerUrl,
       activeCompetitionId: this.competitions.activeCompetitionId,
-      lanes: this.state
-        .getLanes()
-        .sort((a, b) => (a.laneAlias || a.laneId).localeCompare(b.laneAlias || b.laneId, 'ja', { numeric: true })),
+      lanes: this.state.getLanes().sort((a, b) => laneOrder.compare(a.laneAlias || a.laneId, b.laneAlias || b.laneId)),
       competitions: this.state.getCompetitions().sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)),
       lastCommand: this.lastCommand,
     };

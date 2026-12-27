@@ -80,6 +80,22 @@ describe('DirectorMqttState', () => {
     expect(state.getCompetitionIdForLane('lane-1')).toBe('competition-1');
   });
 
+  it('breaks publication ties by competition ID without reordering new Lanes or retaining old owners', () => {
+    const state = new DirectorMqttState(1000, vi.fn());
+    state.setCompetition({ ...competition('b'), laneIds: ['lane-1', 'lane-2', 'shared'] });
+    state.setCompetition({ ...competition('a'), laneIds: ['lane-1', 'lane-3', 'shared'] });
+    for (const id of ['b', 'a']) state.updateCompetitionLane(id, 'lane-1', { assignment: assignment(id) });
+    state.projectCompetitionLaneData();
+    expect(state.getLanes().map((lane) => lane.laneId)).toEqual(['lane-1', 'lane-2', 'lane-3', 'shared']);
+    expect(state.getLane('lane-1')?.assignment?.competitionId).toBe('a');
+    state.setCompetition({ ...competition('a'), laneIds: [] });
+    state.projectCompetitionLaneData();
+    expect(state.getLane('lane-1')?.assignment?.competitionId).toBe('b');
+    state.removeCompetition('b');
+    state.projectCompetitionLaneData();
+    expect(state.getLane('lane-1')?.assignment).toBeNull();
+  });
+
   it('requires new final state and score for the current command and matching session', async () => {
     vi.useFakeTimers();
     const state = new DirectorMqttState(1000, vi.fn());

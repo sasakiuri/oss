@@ -9,6 +9,10 @@ import {
   type DirectorLaneSnapshot,
 } from './DirectorMqttTypes';
 
+function newestFirst(a: CompetitionStatePayload, b: CompetitionStatePayload): number {
+  return Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.competitionId.localeCompare(b.competitionId);
+}
+
 /** Broker-scoped read model. Retained delivery order does not determine Lane ownership. */
 export class DirectorMqttState {
   private readonly lanes = new Map<string, DirectorLaneSnapshot>();
@@ -281,8 +285,16 @@ export class DirectorMqttState {
   }
 
   projectCompetitionLaneData(): void {
+    // Resolve ownership once, then keep the original insertion order when adding new Lanes.
+    const ownerByLane = new Map<string, string>();
+    for (const competition of this.getCompetitions().sort(newestFirst)) {
+      for (const laneId of competition.laneIds) {
+        if (!ownerByLane.has(laneId)) ownerByLane.set(laneId, competition.competitionId);
+      }
+    }
+
     for (const [laneId, lane] of this.lanes) {
-      const competitionId = this.getCompetitionIdForLane(laneId);
+      const competitionId = ownerByLane.get(laneId);
       const data = competitionId ? this.competitionLaneData.get(competitionId)?.get(laneId) : undefined;
       this.lanes.set(laneId, { ...lane, ...(data ?? EMPTY_COMPETITION_LANE_DATA) });
     }
@@ -290,7 +302,7 @@ export class DirectorMqttState {
     for (const state of this.competitions.values()) {
       const dataByLane = this.competitionLaneData.get(state.competitionId);
       for (const laneId of state.laneIds) {
-        if (this.lanes.has(laneId) || this.getCompetitionIdForLane(laneId) !== state.competitionId) continue;
+        if (this.lanes.has(laneId) || ownerByLane.get(laneId) !== state.competitionId) continue;
         const data = dataByLane?.get(laneId);
         this.lanes.set(laneId, { ...this.getOrCreateLane(laneId), ...(data ?? {}) });
       }
@@ -303,14 +315,7 @@ export class DirectorMqttState {
 
   /** Latest published matching competition; equal publication times are ordered by competition ID. */
   getMostRecentCompetitionId(predicate: (competition: CompetitionStatePayload) => boolean = () => true): string | null {
-    return (
-      [...this.competitions.values()]
-        .filter(predicate)
-        .sort(
-          (a, b) =>
-            Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.competitionId.localeCompare(b.competitionId),
-        )[0]?.competitionId ?? null
-    );
+    return this.getCompetitions().filter(predicate).sort(newestFirst)[0]?.competitionId ?? null;
   }
 
   /** Keeps the first delivery of a competition shot in the history and as the Lane's last shot. */
