@@ -401,7 +401,10 @@ describe('FinalOperationService', () => {
     });
     expect(run.currentBranch).toBe('MAIN');
     expect(run.currentStep?.step.effect.type).toBe('CHECKPOINT');
-    expect(run.entries.at(-1)?.metadata).toMatchObject({ eliminatedLaneId: laneB, remainingTiedLaneIds: [] });
+    expect(run.entries.find((entry) => entry.entryType === 'SHOOT_OFF_ROUND_CLOSED')?.metadata).toMatchObject({
+      eliminatedLaneId: laneB,
+      remainingTiedLaneIds: [],
+    });
 
     const replayed = service.observeShootOffShot({
       runId: run.id,
@@ -418,7 +421,17 @@ describe('FinalOperationService', () => {
     expect(replayed.shootOffShots).toHaveLength(2);
   });
 
-  it('scores a Mixed Team shoot-off by immutable two-Lane team units', () => {
+  it('scores a Mixed Team shoot-off by immutable two-Lane team units', ({ onTestFinished }) => {
+    // Entries recorded in the same millisecond are ordered by ID, independently of append order.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let sequence = 1000;
+    const ids = vi
+      .spyOn(crypto, 'randomUUID')
+      .mockImplementation(() => `00000000-0000-4000-8000-${String(sequence--).padStart(12, '0')}`);
+    onTestFinished(() => {
+      ids.mockRestore();
+      vi.useRealTimers();
+    });
     const { service } = createMixedTeamService();
     let run = service.create({
       competitionId,
@@ -466,13 +479,15 @@ describe('FinalOperationService', () => {
       { unitId: 'TEAM-A', label: 'Team Alpha', laneIds: [laneA, laneB] },
       { unitId: 'TEAM-B', label: 'Team Bravo', laneIds: [laneC, laneD] },
     ]);
-    const started = run.entries.at(-1)!;
-    if (started.entryType !== 'SHOOT_OFF_STARTED') throw new Error('Missing start entry');
+    const started = run.entries.find((entry) => entry.entryType === 'SHOOT_OFF_STARTED');
+    if (!started) throw new Error('Missing start entry');
     expect(started).not.toHaveProperty('stepSnapshot');
     expect(started).not.toHaveProperty('runId');
     started.metadata!.units![0]!.laneIds.pop();
     expect(run.shootOff!.units[0]!.laneIds).toEqual([laneA, laneB]);
-    expect(service.getByCompetition(competitionId)!.entries.at(-1)!.metadata).toMatchObject({
+    expect(
+      service.getByCompetition(competitionId)!.entries.find((entry) => entry.id === started.id)?.metadata,
+    ).toMatchObject({
       units: run.shootOff!.units,
     });
 
@@ -514,7 +529,9 @@ describe('FinalOperationService', () => {
       statement: 'Team Alpha has the unique lowest aggregate.',
       officialName: 'Jury A',
     });
-    expect(run.entries.at(-1)?.metadata).toMatchObject({
+    const closed = run.entries.find((entry) => entry.entryType === 'SHOOT_OFF_ROUND_CLOSED');
+    if (!closed) throw new Error('Missing closed round');
+    expect(closed.metadata).toMatchObject({
       minimumScoreX10: 205,
       eliminatedUnitId: 'TEAM-A',
       eliminatedLaneIds: [laneA, laneB],
@@ -526,8 +543,6 @@ describe('FinalOperationService', () => {
         { unitId: 'TEAM-B', scoreX10: 207 },
       ],
     });
-    const closed = run.entries.at(-1)!;
-    if (closed.entryType !== 'SHOOT_OFF_ROUND_CLOSED') throw new Error('Missing closed round');
     expect(run.shootOffShots[0]).not.toHaveProperty('runId');
     const expected = structuredClone(run);
     closed.metadata!.eliminatedLaneIds.pop();
@@ -615,7 +630,7 @@ describe('FinalOperationService', () => {
       statement: 'Lane B has three hits and is the unique lowest.',
       officialName: 'Jury A',
     });
-    expect(run.entries.at(-1)?.metadata).toMatchObject({
+    expect(run.entries.find((entry) => entry.entryType === 'SHOOT_OFF_ROUND_CLOSED')?.metadata).toMatchObject({
       minimumScoreX10: 30,
       eliminatedLaneId: laneB,
       shotsPerLane: 5,
