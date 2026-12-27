@@ -429,6 +429,35 @@ describe('connection.module', () => {
     });
 
     describe('unexpected USB disconnect handling', () => {
+      it('leaves the latest loss for the live port when a previous reconnect finishes startup late', async () => {
+        registerModule();
+        const config = {
+          manufacturer: TargetManufacturer.kohto(),
+          portPath: 'COM4',
+          baudRate: 9600,
+          deviceId: 'MT201',
+        };
+        const stale = Connection.create(config).connect();
+        const loss = stale.setError('port closed again').disconnect();
+        const current = Connection.create(config).connect();
+        usbManager.isCurrentConnection.mockImplementation(
+          (id, options) => id === current.id && !!options?.requireConnected,
+        );
+
+        void usbManager.emit('connected', stale);
+        await usbManager.emit('disconnected', loss);
+        await usbManager.emit('connected', current);
+
+        await vi.waitFor(() => expect(usbManager.sendMode).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([[loss], [current]]);
+        expect(eventBus.emit).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'ConnectionEstablished', aggregateId: current.id }),
+        );
+        expect(eventBus.emit).not.toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'ConnectionEstablished', aggregateId: stale.id }),
+        );
+      });
+
       it('recovers the exact port that closed before its first history save', async () => {
         registerModule();
         const config = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM4', baudRate: 9600 };

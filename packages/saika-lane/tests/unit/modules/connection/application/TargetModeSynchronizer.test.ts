@@ -296,6 +296,18 @@ describe('TargetModeSynchronizer', () => {
   });
 
   describe('restoreAfterReconnect()', () => {
+    it('skips the restore when another port took over while refreshes were pending', async () => {
+      const pending = deferred<Mode | null>();
+      bootstrap.mockReturnValueOnce(pending.promise);
+      emitStageAdvanced();
+      let current = true;
+      const restored = synchronizer.restoreAfterReconnect(() => current);
+      current = false;
+      pending.resolve(null);
+      await restored;
+      expect(sendMode).not.toHaveBeenCalled();
+    });
+
     it('waits for a pending refresh, then sends the cached mode', async () => {
       const pending = deferred<Mode | null>();
       bootstrap.mockImplementationOnce(async () => {
@@ -305,7 +317,7 @@ describe('TargetModeSynchronizer', () => {
       });
       emitStageAdvanced();
 
-      const restored = synchronizer.restoreAfterReconnect();
+      const restored = synchronizer.restoreAfterReconnect(() => true);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(sendMode).not.toHaveBeenCalled();
 
@@ -317,7 +329,7 @@ describe('TargetModeSynchronizer', () => {
     it('logs a failed write without rejecting', async () => {
       sendMode.mockRejectedValueOnce(new Error('USB write failed'));
 
-      await expect(synchronizer.restoreAfterReconnect()).resolves.toBeUndefined();
+      await expect(synchronizer.restoreAfterReconnect(() => true)).resolves.toBeUndefined();
       await vi.waitFor(() =>
         expect(warn).toHaveBeenCalledWith('Failed to restore device mode after automatic USB reconnect', 'main', {
           err: 'USB write failed',

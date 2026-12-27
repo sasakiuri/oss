@@ -52,9 +52,10 @@ export class TargetModeSynchronizer {
     return this.refreshes.run(() => undefined);
   }
 
-  /** Waits for queued refreshes, then sends the cached mode again without awaiting the device write. */
-  async restoreAfterReconnect(): Promise<void> {
+  /** After queued refreshes, restore the cached mode only to the port that reconnected. */
+  async restoreAfterReconnect(isCurrent: () => boolean): Promise<void> {
     await this.settled();
+    if (!isCurrent()) return;
     this.deps.target.sendMode(this.currentMode()).catch((err: unknown) => {
       getLogger().warn('Failed to restore device mode after automatic USB reconnect', 'main', {
         err: errorMessage(err),

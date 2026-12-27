@@ -147,11 +147,34 @@ describe('UnexpectedDisconnectRecorder', () => {
   });
 
   describe('completeReconnect()', () => {
+    it.each([1, 2])('stops when the port closes during save %i and keeps its new loss', async (index) => {
+      const recovered = connection('/dev/ttyUSB1');
+      const firstLoss = active.disconnect();
+      const nextLoss = recovered.disconnect();
+      recorder.record(firstLoss);
+      let current = true;
+      const save = vi.mocked(connectionRepository.save);
+      save.mockImplementation(async () => {
+        if (save.mock.calls.length === index) {
+          current = false;
+          recorder.record(nextLoss);
+        }
+      });
+
+      await expect(recorder.completeReconnect(recovered, () => current)).resolves.toBe(false);
+      expect(save.mock.calls).toEqual([[firstLoss], [recovered]].slice(0, index));
+      expect(eventBus.emit).not.toHaveBeenCalled();
+
+      await recorder.flushAfterReconnectFailure();
+      expect(save).toHaveBeenLastCalledWith(nextLoss);
+      expect(emittedTypes()).toEqual(['ConnectionLost']);
+    });
+
     it('persists the disconnected state, then the new connection, and re-announces ConnectionEstablished', async () => {
       const reconnected = connection('/dev/ttyUSB1');
       recorder.record(active.disconnect());
 
-      await expect(recorder.completeReconnect(reconnected)).resolves.toBe(true);
+      await expect(recorder.completeReconnect(reconnected, () => true)).resolves.toBe(true);
 
       expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([
         [expect.objectContaining({ id: active.id, status: DISCONNECTED })],
@@ -168,7 +191,7 @@ describe('UnexpectedDisconnectRecorder', () => {
     });
 
     it('returns false and persists nothing without an unexpected disconnect', async () => {
-      await expect(recorder.completeReconnect(connection('/dev/ttyUSB1'))).resolves.toBe(false);
+      await expect(recorder.completeReconnect(connection('/dev/ttyUSB1'), () => true)).resolves.toBe(false);
 
       expect(connectionRepository.save).not.toHaveBeenCalled();
       expect(eventBus.emit).not.toHaveBeenCalled();
@@ -176,7 +199,7 @@ describe('UnexpectedDisconnectRecorder', () => {
 
     it('consumes the captured state', async () => {
       recorder.record(active.disconnect());
-      await recorder.completeReconnect(connection('/dev/ttyUSB1'));
+      await recorder.completeReconnect(connection('/dev/ttyUSB1'), () => true);
       await recorder.flushAfterReconnectFailure();
 
       expect(emittedTypes()).toEqual(['ConnectionEstablished']);
@@ -186,7 +209,7 @@ describe('UnexpectedDisconnectRecorder', () => {
       vi.mocked(connectionRepository.save).mockRejectedValueOnce(new Error('disk full'));
       recorder.record(active.disconnect());
 
-      await expect(recorder.completeReconnect(connection('/dev/ttyUSB1'))).rejects.toThrow('disk full');
+      await expect(recorder.completeReconnect(connection('/dev/ttyUSB1'), () => true)).rejects.toThrow('disk full');
     });
   });
 });

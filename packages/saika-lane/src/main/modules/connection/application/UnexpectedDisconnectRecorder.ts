@@ -26,15 +26,19 @@ export class UnexpectedDisconnectRecorder {
     if (connection.isDisconnected) this.pending = connection;
   }
 
-  /** Persists the pending state and the automatic reconnection; false when nothing was pending. */
-  async completeReconnect(reconnectedConnection: Connection): Promise<boolean> {
+  /** Only the live port may consume a pending loss and announce its recovery. */
+  async completeReconnect(reconnectedConnection: Connection, isCurrent: () => boolean): Promise<boolean> {
+    // Another disconnection may have arrived while startup or a repository write was pending.
+    if (!isCurrent()) return false;
     const disconnectedConnection = this.take();
     if (!disconnectedConnection) {
       return false;
     }
 
     await this.connectionRepository.save(disconnectedConnection);
+    if (!isCurrent()) return false;
     await this.connectionRepository.save(reconnectedConnection);
+    if (!isCurrent()) return false;
 
     this.eventBus.emit({
       type: 'ConnectionEstablished',
