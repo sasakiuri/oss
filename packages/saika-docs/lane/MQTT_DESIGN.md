@@ -14,7 +14,7 @@ Lane と Director の間で扱うメッセージ、状態遷移、失敗・再�
 
 Director と各 Lane は同じブローカーへ接続します。内蔵ブローカーの既定ポートは TCP `1883` です。Lane ID と競技 ID は UUID で、射座番号や表示名とは別です。1つの Lane が同時に参加する競技は1つです。Director は、参加 Lane が重複しない複数の競技を並行して管理できます。
 
-メッセージは JSON で、通常は QoS 1を使います。再配信に備え、受信側は識別子で重複を確認します。最新状態は Retain 付き、コマンド・ACK・着弾イベントは Retain なしで配信します。保持データの削除は空のペイロードで通知します。
+メッセージは JSON で、通常は QoS 1 を使います。再配信に備え、受信側は識別子で重複を確認します。最新状態は Retain 付き、コマンド・ACK・着弾イベントは Retain なしで配信します。保持データの削除は空のペイロードで通知します。
 
 | 管理する側 | データ                                                  |
 | ---------- | ------------------------------------------------------- |
@@ -134,16 +134,41 @@ Director は空の `issuedBy` を送信しません。Lane の互換用スキー
 | ACK の `status` | 意味                                                         |
 | --------------- | ------------------------------------------------------------ |
 | `executing`     | 処理を開始した。完了応答を待つ                               |
-| `done`          | 操作が完了した                                               |
+| `done`          | Lane が処理を終えた。状態の変化は配信データで確認する        |
 | `error`         | 操作が拒否・失敗した。`error.code` と `error.message` を確認 |
 
-ACK は `commandId`、`laneId`、`acknowledgedAt` で操作と対象を特定します。警告は `warning`、追加結果は `data` に入ります。Director の待機時間は既定で10秒です。`timeout` は Director の表示状態です。Lane の ACK には含みません。応答の消失に備え、タイムアウト後は Lane の状態を確認します。
+ACK は `commandId`、`laneId`、`acknowledgedAt` で操作と対象を特定します。警告は `warning`、追加結果は `data` に入ります。Director の待機時間は既定で 10 秒です。`timeout` は Director の表示状態です。Lane の ACK には含みません。応答の消失に備え、タイムアウト後は Lane の状態を確認します。
+
+例えば安全 STOP 中や中断中の `timer-expired` は、時計を進めずに `done` を返します。ブローカーによる QoS 1 の受領確認と、Lane が操作に対して返す ACK も区別してください。
 
 競技からの離脱や切断で購読が終了すると、旧購読で受けた競技別コマンドのうち、実行待ちの操作は中止されます。同じ競技に再参加した場合も、完了した操作は元に戻りません。競技への参加に依存しない安全 STOP は引き続き使用できます。
 
 同じ Lane プロセスでは、受け付けたコマンドの `commandId` が 5 分間保持されます。重複したコマンドは実行されず、ACK も再送されません。ただし、`activate-safety-stop` が `STOP_REQUEST_UNRECORDED` で失敗した場合は、同じ ID で再試行できます。
 
 別の ID で再試行した場合も、Lane の現在の状態が検査されます。ブロードキャストは、対象の全 Lane から `done` が返された場合に成功します。一部が失敗した場合は、未完了の対象を確認して再試行します。
+
+### 送信先別のコマンド一覧
+
+[トピック](#トピック) の `command/{action}` に指定する名前です。同じ競技の指示でも、競技全体と個別の Lane で送信先が異なります。競技全体への送信でも、`targetLaneIds` を使う操作では対象の Lane を指定できます。
+
+| 送信先        | `action`                                                                           | 用途                                                                            |
+| ------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Lane          | `join-competition`、`leave-competition`                                            | 競技 ID を指定して参加・離脱                                                    |
+| Lane          | `probe-clock`                                                                      | 時計差の測定                                                                    |
+| Lane          | `activate-safety-stop`、`clear-safety-stop`                                        | 安全停止・解除。解除だけではタイマーは再開しない                                |
+| 競技全体      | `start-sighting`、`end-sighting`、`start-match`                                    | 試射の開始・終了と本射開始                                                      |
+| 競技全体      | `advance-series`、`finish-competition`                                             | シリーズ進行と競技終了                                                          |
+| 競技全体      | `timer-started`、`timer-expired`                                                   | ステージ・シリーズの計時開始と満了                                              |
+| 競技全体      | `start-timed-target`、`cancel-timed-target`                                        | 25m の標的時間制御を開始・中止。物理信号装置の動作確認は別途必要                |
+| 競技全体      | `record-timed-target-unload`                                                       | 役員が確認した UNLOAD の時刻と対象を記録                                        |
+| 競技全体      | `start-shoot-off`、`stop-shoot-off`                                                | 対象・反復を指定し、本射と別に同点決定戦を実施                                  |
+| 競技内の Lane | `assign-athlete`、`reset-session`                                                  | 選手の割当・解除と記録のリセット                                                |
+| 競技内の Lane | `pause-timer`、`resume-timer`、`resume-match`                                      | 中断 ID を指定して停止・計時再開・本射復帰                                      |
+| 競技内の Lane | `reserve-lane-transfer`                                                            | [予備射座への移動](../director/MQTT_CONTROL.md#予備射座への移動) の各工程を実行 |
+| 競技内の Lane | `start-malfunction-firing`、`read-malfunction-firing`、`cancel-malfunction-firing` | 銃器故障に伴う射撃の開始・照会・中止                                            |
+| 競技内の Lane | `start-qualification-recovery`、`cancel-qualification-recovery`                    | 許可された追加試射・再射・補射の開始・中止                                      |
+| 競技内の Lane | `apply-qualification-recovery`、`settle-qualification-recovery`                    | 復旧射の得点を反映、または全弾記録済みのシリーズの維持を確定                    |
+| 競技内の Lane | `retire-finalist`                                                                  | 順位判断を記録した選手の最終状態を確定                                          |
 
 ### 競技への参加から終了まで
 
@@ -191,16 +216,6 @@ Lane は試射・本射の開始前に、安全停止がかかっていないか
 
 時限標的の状態は `timed-target/state` に配信されます。状態の再取得中に計時が完了しても、完了通知が古い状態で上書きされることはありません。
 
-| 操作群                                                           | 条件と結果                                                                   |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `start-timed-target` / `cancel-timed-target`                     | 25m の共通開始時刻とプログラムを指定。物理信号装置の出力・動作確認は別途必要 |
-| `start-shoot-off` / `stop-shoot-off`                             | 対象・反復を指定し、同点決定戦を本射得点と分離                               |
-| `retire-finalist`                                                | 順位判断を記録した対象 Lane の最終状態を確定                                 |
-| `pause-timer` / `resume-timer` / `resume-match`                  | 中断 ID、停止時の残り時間、許可された再開を対応付ける                        |
-| `activate-safety-stop` / `clear-safety-stop`                     | 競技に依存せず停止。安全確認を記録して解除しても、タイマーは再開しない       |
-| `start-qualification-recovery` / `cancel-qualification-recovery` | 許可された追加試射・再射・補射を別の記録単位で実行                           |
-| `apply-qualification-recovery` / `settle-qualification-recovery` | 復旧射の得点を反映、または記録済みシリーズの維持を確定                       |
-
 役員が許可した試射からの復帰に失敗した場合は、中断 ID を変えずに `resume-match` を再試行できます。25m で完了済みの開始指示を再受信しても、現在のプログラムの進行は止まりません。
 
 各コマンドの入力と、通常操作・例外操作の区別は [コマンド契約](../../saika-protocol/src/commands.ts) を参照してください。役員の判断記録だけで Lane を動かすことはできません。実行操作だけで結果の公式公表にもなりません。
@@ -217,15 +232,15 @@ Lane の環境変数 `SAIKA_COMMAND_PAUSE_ENFORCEMENT` で確認方法を選べ�
 
 中断からの再開処理が完了するまでに許可された時間が尽きた場合は、Lane で再開が拒否されます。再開待ちの中断記録は削除され、エラーの ACK が返されます。
 
-開始指示を受けてから開始時刻を待つ間に競技の購読を解除すると、その指示は取り消されます。受領の応答を送信中に解除し、同じ競技に再参加した場合も同様です。 タイマーの開始・再開の予約は、指定時刻に購読の終了が確認されると拒否されます。中断からの再開を取り消した場合は、再開待ちの記録を確認してください。
+開始指示を受けてから開始時刻を待つ間に競技の購読を解除すると、その指示は取り消されます。受領の応答を送信中に解除し、同じ競技に再参加した場合も同様です。タイマーの開始・再開の予約は、指定時刻に購読の終了が確認されると拒否されます。中断からの再開を取り消した場合は、再開待ちの記録を確認してください。
 
 Director は `probe-clock` の往復から時計差と不確かさを検査します。既定の設定は次のとおりです。
 
 | 項目               | 既定値     |
 | ------------------ | ---------- |
 | 運用モード         | `ADVISORY` |
-| 時計差の絶対値上限 | 250ms      |
-| 不確かさの上限     | 100ms      |
+| 時計差の絶対値上限 | 250 ms     |
+| 不確かさの上限     | 100 ms     |
 | 測定値の有効期間   | 300秒      |
 
 `REQUIRED` では良好かつ有効な測定がない場合、時刻を使う操作を許可しません。これらは Saika の運用設定で、競技規則上の許容誤差を保証する値ではありません。Lane も対象となる開始コマンドの `issuedAt` を検査し、5秒を超える差には警告、30秒を超える差には `MQTT_CLOCK_OUT_OF_SYNC` を返します。
@@ -265,7 +280,11 @@ ERROR の手動接続ではハードウェア・安全状態を発行します�
 
 ## 記録の照会
 
-`query/{requestId}/request` に、UUID の `requestId`、`method`、`params` を送ります。同じ ID の `response` を照会元で購読します。
+競技内の Lane の `query/{requestId}/response` を先に購読します。次に `query/{requestId}/request` へ JSON を送ります。本文の `requestId` にはトピックと同じ UUID を使います。Lane はトピック側の ID で応答します。
+
+```json
+{ "requestId": "00000000-0000-4000-8000-000000000001", "method": "get-competition-state", "params": {} }
+```
 
 | `method`                | 主な `params`    | 結果                     |
 | ----------------------- | ---------------- | ------------------------ |
@@ -273,17 +292,34 @@ ERROR の手動接続ではハードウェア・安全状態を発行します�
 | `get-score`             | `sessionId`      | 指定セッションの得点     |
 | `get-competition-state` | 空のオブジェクト | 競技状態                 |
 
-`get-shot-list` では記録された着弾が `shots`、無効弾が `nullifiedExtras` に分けて返されます。入力形式にある絞り込み項目は適用されません。必要に応じて取得結果を絞り込んでください。
+`get-shot-list` では記録された着弾が `shots`、無効弾が `nullifiedExtras` に分けて返されます。`stageIndex`、`seriesIndex`、`matchOnly` は入力できますが、Lane は `sessionId` だけで照会します。必要に応じて取得結果を絞り込んでください。
 
 `get-competition-state` の `phase` には Lane 内部の進行状態が返されます。例えば開始前の待機は、配信される `state` では `READY`、照会結果では `IDLE` です。`effectiveMode` には、現在のシリーズで照会時点に有効なモードが返されます。試射は `SIGHTING`、本射は `MATCH` です。
 
-成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。取得結果の形式は [LaneQuery.ts](../../saika-protocol/src/LaneQuery.ts) を参照してください。
+成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。JSON を読めない場合は `INVALID_JSON`、要求形式が合わない場合は `INVALID_REQUEST` です。この場合の `method` は `unknown` です。取得結果の項目は [LaneQuery.ts](../../saika-protocol/src/LaneQuery.ts)、処理は [RpcRequestHandler.ts](../../saika-lane/src/main/modules/mqtt/application/RpcRequestHandler.ts) を参照してください。
 
 ## 接続の認証とアクセス範囲
 
-内蔵ブローカーの認証は既定で無効です。有効にすると Director・Lane の役割ごとにトピックへのアクセスを制限します。ブローカーへの接続認証と、Lane が発行主体を確認するコマンド認可は別の設定です。
+ブローカーへのログインと、Lane が行うコマンド発行元の確認は別々に設定します。環境変数は起動前に設定してください。
 
-内蔵ブローカーの Lane 用認証情報は共通です。端末ごとの認証情報・アクセス制御が必要な場合は外部ブローカーを使用します。TLS は外部ブローカーで構成し、OS が信頼するサーバー証明書を使用します。独自 CA ファイルとクライアント証明書の設定は未対応です。具体的な環境変数は [MQTT セキュリティ設定](../../saika-director/README.md#mqtt-security-configuration) を参照してください。
+| 設定先   | 環境変数                                                       | 使い方                                                                                  |
+| -------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Director | `SAIKA_MQTT_BROKER_AUTH_MODE`                                  | 内蔵ブローカーの認証。既定は `DISABLED`。両役割のアカウントを用意して `REQUIRED` にする |
+| Director | `SAIKA_MQTT_DIRECTOR_USERNAME`、`SAIKA_MQTT_DIRECTOR_PASSWORD` | Director の接続用。ユーザー名とパスワードを対で指定する                                 |
+| 各 Lane  | `SAIKA_MQTT_LANE_USERNAME`、`SAIKA_MQTT_LANE_PASSWORD`         | Lane の接続用。内蔵認証を使う場合は Director 側にも同じ対を設定する                     |
+| Director | `SAIKA_MQTT_DIRECTOR_ID`                                       | コマンドの `issuerId`。省略時は保存済みの ID を使う                                     |
+| 各 Lane  | `SAIKA_TRUSTED_DIRECTOR_IDS`                                   | 信頼する Director の ID をコンマ区切りで指定する                                        |
+| 各 Lane  | `SAIKA_COMMAND_AUTHORIZATION_MODE`                             | 発行元の確認。既定は `ADVISORY`。下記の動作を参照                                       |
+
+| Lane の認可モード | `issuerId` が未指定または一覧外の場合                                       |
+| ----------------- | --------------------------------------------------------------------------- |
+| `ADVISORY`        | 処理を続行。成功時の ACK の `warning` に `command_issuer_unverified` が入る |
+| `REQUIRED`        | `MQTT_COMMAND_UNAUTHORIZED` を返す。起動には信頼する ID が 1 件以上必要     |
+| `DISABLED`        | 発行元の ID を検査しない                                                    |
+
+内蔵認証では Director と Lane に異なるユーザー名を設定します。Lane のアカウントは全射座で共通です。トピックの制限にはクライアント ID（`saika-lane-{laneId}`）の Lane ID を使います。端末単位の認証や TLS が必要な場合は外部ブローカーを使い、接続先でアクセス権を設定してください。Lane と Director の `mqtts://` 接続には OS が信頼するサーバー証明書を使います。独自の CA ファイルやクライアント証明書は指定できません。
+
+参照先は [内蔵ブローカーのアクセス制御](../../saika-director/src/main/modules/mqtt/domain/EmbeddedMqttAccessPolicy.ts) と [Lane のコマンド認可](../../saika-lane/src/main/modules/mqtt/domain/CommandAuthorizationPolicy.ts) です。
 
 ## 詳細な入力契約
 
