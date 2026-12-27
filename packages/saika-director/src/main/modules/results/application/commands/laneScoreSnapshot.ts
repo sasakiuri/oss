@@ -23,7 +23,9 @@ export function laneSourceRefusal(
     return `Source Lane does not match the return for Lane ${lane.laneId}`;
   }
   const source = score.sourceAssignment;
-  if (!source) return null;
+  // Legacy returns omit this field. An explicit null means Lane could not verify the original athlete.
+  if (source === undefined) return null;
+  if (source === null) return `Unverified source assignment for archived session ${score.sessionId}`;
   const sessionMatches =
     source.registeredSessionId === undefined
       ? compareUtcInstants(source.assignedAt, source.sessionStartedAt) < 0

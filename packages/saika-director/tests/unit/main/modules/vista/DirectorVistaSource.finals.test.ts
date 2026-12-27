@@ -86,18 +86,29 @@ describe('Director Vista source', () => {
       'final',
       new PublishMqttFinalResultsHandler(queryBus, repository, controlRepository),
     );
-    const result = await handler.execute({
+    const command = {
       competitionId,
       competitionTypeId: 'BR60S_FINAL',
       eventId,
       relayNumber: 1,
       lanes: lanes.map((lane) => ({ laneId: lane.laneId, assignment: lane.assignment, score: lane.score, shots: [] })),
-    });
+    };
+    const result = await handler.execute(command);
     expect(result).toEqual({ savedCount: 2, errors: [] });
     const saved = vista.db
       .prepare('SELECT id, source_competition_id FROM final_results WHERE participant_id = ?')
       .get(participantId) as { id: string; source_competition_id: string };
     expect(saved.source_competition_id).toBe(competitionId);
+    // An older Lane may omit sourceAssignment. A replacement athlete explicitly reported as
+    // unverified by a current Lane must not displace the previously filed results.
+    const unverified = structuredClone(command);
+    const score = unverified.lanes[1]!.score!;
+    score.sourceAssignment = null;
+    await expect(handler.execute(unverified)).resolves.toEqual({
+      savedCount: 0,
+      errors: [`Unverified source assignment for archived session ${score.sessionId}`],
+    });
+    expect(repository.findById(saved.id)).not.toBeNull();
     repository.save(repository.findById(saved.id)!);
     expect(vista.db.prepare('SELECT source_competition_id FROM final_results WHERE id = ?').get(saved.id)).toEqual({
       source_competition_id: competitionId,

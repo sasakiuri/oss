@@ -227,6 +227,27 @@ describe('PublishMqttResultsHandler', () => {
     expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
   });
 
+  it('refuses an explicitly unverified original before handing a qualification return to storage', async () => {
+    const lane = createLaneResultData();
+    lane.score = LaneScorePayloadSchema.parse({
+      ...lane.score!,
+      finalSnapshotCommandId: EVENT_ID,
+      sourceAssignment: null,
+    });
+    const result = await handler.execute({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      eventId: EVENT_ID,
+      relayNumber: 2,
+      lanes: [lane],
+    });
+    expect(result).toEqual({
+      savedCount: 0,
+      errors: [`Unverified source assignment for archived session ${SESSION_ID}`],
+    });
+    expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
+  });
+
   it('refuses a completed original from a different entrant before the first result is filed', async () => {
     const lane = createLaneResultData();
     Object.assign(lane.score!, {
