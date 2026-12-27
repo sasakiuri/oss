@@ -125,6 +125,8 @@ node packages/saika-node/src/solo.mjs next-meet personal next-personal
 
 署名付きの計画と得点（`saika.score-replay.v1`）を使います。署名者の公開鍵は受け取った資料と別の経路で照合してください。会場には接続しません。`venue-a` はまだ存在しない専用の保存先です。
 
+`plan.json` は UTF-8 の通常ファイルにし、空白や改行を含めて `256 KiB` 以内に収めます。`import` は計画の形式や署名を確認してから保存先を作ります。この検査で失敗したら、原本と照合したファイルで同じ保存先に再試行できます。
+
 ```sh
 node packages/saika-node/src/score-replay.mjs import venue-a plan.json
 node packages/saika-node/src/score-replay.mjs submit venue-a request.json
@@ -132,6 +134,8 @@ node packages/saika-node/src/score-replay.mjs view venue-a
 ```
 
 `import` で計画を読み込んだら、`submit` で `CreateCell` の要求を送り、対象の区画を作ります。`view` は読み取り専用です。処理には [v3 のコマンド](../../saika-protocol/contracts/v3/openapi.yaml) と[再生専用の要求](../../saika-node/src/records/replay/score-replay-store.mjs)があります。
+
+`REPLAY_DATABASE_REQUIRED` と表示されたら、取り込み先に `score-replay.sqlite` があるか確認してください。`submit`・`view`・`serve` で空のデータベースが作られることはありません。
 
 | 操作                                         | 確認すること                                                                                                         |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
