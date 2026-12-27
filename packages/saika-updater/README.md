@@ -12,6 +12,9 @@ Electron update service for Lane, Director, and Vista.
   for this source finishes. Switching sources clears the previous state, permissions and failure. The hook shows
   the latest request failure or the error of an `error` state. React is a peer dependency of this subpath only.
 - Import `UpdaterService` and its configuration types from `@sasakiuri/saika-updater/main` in the main process.
+  The service owns provider events, pending requests, timestamps and notifications. Keep the rules for
+  release metadata, progress and retry permissions in `src/updateTransitions.ts`. Each transition returns
+  a fresh snapshot so an observer can retain an earlier one.
 - Each application supplies its update metadata namespace and the checks required before installation.
 - Director and Vista pass `InstallLifecycle.prepare` from `@sasakiuri/saika-updater/main` as `beforeInstall` and
   report updater errors to `InstallLifecycle.recover`. Preparation stops the application and then releases the

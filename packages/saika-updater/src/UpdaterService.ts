@@ -6,8 +6,8 @@ import {
   type AutoUpdaterModuleLoader,
 } from './autoUpdater';
 import type { UpdateMetadataNamespace } from './NamespacedGitHubProvider';
-import { releaseMetadata } from './releaseInfo';
 import type { AppUpdateStateDto } from './state';
+import * as updates from './updateTransitions';
 
 export interface UpdaterServiceOptions {
   isPackaged: boolean;
@@ -18,39 +18,6 @@ export interface UpdaterServiceOptions {
   autoInstallOnAppQuit?: boolean;
   metadataNamespace?: UpdateMetadataNamespace;
   loadAutoUpdater?: AutoUpdaterModuleLoader;
-}
-
-const DEFAULT_UNSUPPORTED_MESSAGE = 'Auto-update is available only in packaged releases.';
-
-const NO_RELEASE = {
-  targetVersion: null,
-  releaseName: null,
-  releaseDate: null,
-  releaseNotes: null,
-} as const;
-
-const NO_DOWNLOAD_PROGRESS = {
-  downloadPercent: null,
-  transferredBytes: null,
-  totalBytes: null,
-  bytesPerSecond: null,
-} as const;
-
-function nonNegativeMeasurement(value: number): number | null {
-  return Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-function createInitialState(currentVersion: string, isPackaged: boolean): AppUpdateStateDto {
-  return {
-    status: isPackaged ? 'idle' : 'unsupported',
-    currentVersion,
-    ...NO_RELEASE,
-    ...NO_DOWNLOAD_PROGRESS,
-    lastCheckedAt: null,
-    errorMessage: isPackaged ? null : DEFAULT_UNSUPPORTED_MESSAGE,
-    canCheckForUpdates: isPackaged,
-    canInstallUpdate: false,
-  };
 }
 
 function toErrorMessage(error: unknown): string {
@@ -83,7 +50,7 @@ export class UpdaterService {
     this.isPackaged = options.isPackaged;
     this.currentVersion = options.currentVersion;
     this.loadAutoUpdater = options.loadAutoUpdater ?? (() => loadPlatformUpdater(options.autoInstallOnAppQuit));
-    this.state = createInitialState(this.currentVersion, this.isPackaged);
+    this.state = updates.initial(this.currentVersion, this.isPackaged);
   }
 
   getState(): AppUpdateStateDto {
@@ -144,14 +111,11 @@ export class UpdaterService {
       return null;
     });
     if (!updater) return this.state;
-    this.setUpdatePhase('checking', { ...NO_RELEASE, ...NO_DOWNLOAD_PROGRESS });
+    this.setState(updates.checkRequested(this.state));
     try {
       const result = await updater.checkForUpdates();
       if (result === null) {
-        this.setState({
-          ...createInitialState(this.currentVersion, false),
-          errorMessage: 'Auto-update is not available for this installation.',
-        });
+        this.setState(updates.unavailable(this.currentVersion));
       } else {
         // A cancelled download can reject without an error event. A previous
         // attempt can also settle after an error event has allowed a retry.
@@ -213,44 +177,26 @@ export class UpdaterService {
   private attachEventHandlers(updater: AutoUpdaterLike): void {
     updater.on('checking-for-update', () => {
       this.options.log?.('info', 'Updater: checking for updates.');
-      this.setUpdatePhase('checking');
+      this.setState(updates.checking(this.state));
     });
 
     updater.on('update-available', (info) => {
       this.options.log?.('info', `Updater: update available (${info.version}).`);
-      this.setUpdatePhase('available', {
-        ...releaseMetadata(info),
-        ...NO_DOWNLOAD_PROGRESS,
-        lastCheckedAt: new Date().toISOString(),
-      });
+      this.setState(updates.available(this.state, info, new Date().toISOString()));
     });
 
     updater.on('update-not-available', () => {
       this.options.log?.('info', 'Updater: application is up to date.');
-      this.setState({
-        ...createInitialState(this.currentVersion, true),
-        status: 'no-update',
-        lastCheckedAt: new Date().toISOString(),
-      });
+      this.setState(updates.upToDate(this.currentVersion, new Date().toISOString()));
     });
 
     updater.on('download-progress', (progress) => {
-      this.setUpdatePhase('downloading', {
-        downloadPercent: Number.isFinite(progress.percent) ? Math.min(100, Math.max(0, progress.percent)) : null,
-        transferredBytes: nonNegativeMeasurement(progress.transferred),
-        totalBytes: nonNegativeMeasurement(progress.total),
-        bytesPerSecond: nonNegativeMeasurement(progress.bytesPerSecond),
-      });
+      this.setState(updates.downloading(this.state, progress));
     });
 
     updater.on('update-downloaded', (info) => {
       this.options.log?.('info', `Updater: update downloaded (${info.version}).`);
-      this.setUpdatePhase('downloaded', {
-        ...releaseMetadata(info, this.state),
-        downloadPercent: 100,
-        transferredBytes: this.state.totalBytes ?? this.state.transferredBytes,
-        lastCheckedAt: new Date().toISOString(),
-      });
+      this.setState(updates.downloaded(this.state, info, new Date().toISOString()));
     });
 
     updater.on('error', (error) => {
@@ -266,36 +212,19 @@ export class UpdaterService {
       error: message,
     });
 
-    this.setState({
-      ...this.state,
-      status: 'error',
-      ...NO_DOWNLOAD_PROGRESS,
-      lastCheckedAt: new Date().toISOString(),
-      errorMessage: message,
-      canCheckForUpdates: this.isPackaged && !canRetryInstall,
-      canInstallUpdate: canRetryInstall,
-    });
+    this.setState(
+      updates.failed(this.state, {
+        message,
+        lastCheckedAt: new Date().toISOString(),
+        canRetryInstall,
+        isPackaged: this.isPackaged,
+      }),
+    );
   }
 
   private setState(nextState: AppUpdateStateDto): void {
     this.state = nextState;
     this.emitState();
-  }
-
-  private setUpdatePhase(
-    status: 'checking' | 'available' | 'downloading' | 'downloaded',
-    details: Partial<
-      Omit<AppUpdateStateDto, 'status' | 'currentVersion' | 'errorMessage' | 'canCheckForUpdates' | 'canInstallUpdate'>
-    > = {},
-  ): void {
-    this.setState({
-      ...this.state,
-      ...details,
-      status,
-      errorMessage: null,
-      canCheckForUpdates: false,
-      canInstallUpdate: status === 'downloaded',
-    });
   }
 
   private emitState(): void {

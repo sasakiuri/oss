@@ -364,6 +364,49 @@ describe('update state transitions and metadata', () => {
     expect(onStateChange).toHaveBeenCalledExactlyOnceWith(state);
   });
 
+  it('keeps every published snapshot intact when a new release supersedes progress', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-02T03:04:05Z'));
+    const { service, autoUpdater } = setup({ onStateChange: Object.freeze });
+    await service.checkForUpdates();
+    autoUpdater.emit('update-available', { version: '0.4.0', releaseName: 'First' });
+    autoUpdater.emit('download-progress', { percent: 30, transferred: 3, total: 10, bytesPerSecond: 2 });
+    const progress = service.getState();
+    vi.setSystemTime(new Date('2026-01-02T03:06:00Z'));
+    autoUpdater.emit('update-available', { version: '0.5.0' });
+    expect(service.getState()).toEqual({
+      ...progress,
+      ...emptyMetadata,
+      status: 'available',
+      targetVersion: '0.5.0',
+      lastCheckedAt: '2026-01-02T03:06:00.000Z',
+    });
+    expect(progress).toMatchObject({
+      status: 'downloading',
+      targetVersion: '0.4.0',
+      releaseName: 'First',
+      downloadPercent: 30,
+      lastCheckedAt: '2026-01-02T03:04:05.000Z',
+    });
+  });
+
+  it('publishes both a requested check and the provider notification without advancing the check time', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-02T03:04:05Z'));
+    const { service, autoUpdater, onStateChange } = setup();
+    await service.checkForUpdates();
+    autoUpdater.emit('update-not-available');
+    const previous = service.getState();
+    onStateChange.mockClear();
+    vi.setSystemTime(new Date('2026-01-02T03:06:00Z'));
+    autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+      autoUpdater.emit('checking-for-update');
+    });
+    await service.checkForUpdates();
+    const checking = { ...previous, status: 'checking', canCheckForUpdates: false };
+    expect(onStateChange.mock.calls).toEqual([[checking], [checking]]);
+  });
+
   it('publishes progress, installation readiness and the no-update reset', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-02T03:04:05Z'));

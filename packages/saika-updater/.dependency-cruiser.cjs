@@ -3,6 +3,13 @@ module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
   forbidden: [
     {
+      name: 'update-transitions-are-portable',
+      comment: 'Update state transitions and release normalization are independent of the updater and its runtime.',
+      severity: 'error',
+      from: { path: '^src/(updateTransitions|releaseInfo)\\.ts$' },
+      to: { pathNot: '^src/(state|releaseInfo)\\.ts$' },
+    },
+    {
       name: 'renderer-safe-root',
       comment:
         'Renderers import the root export: update state and error summaries depend only on each other and Zod, ' +

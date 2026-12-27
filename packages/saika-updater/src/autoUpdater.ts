@@ -3,13 +3,7 @@ import type { AppUpdater as ElectronAppUpdater } from 'electron-updater';
 
 import type { UpdateMetadataNamespace } from './NamespacedGitHubProvider';
 import type { UpdateInfoLike } from './releaseInfo';
-
-interface ProgressInfoLike {
-  percent: number;
-  transferred: number;
-  total: number;
-  bytesPerSecond: number;
-}
+import type { ProgressInfoLike } from './updateTransitions';
 
 export interface AutoUpdaterLike {
   autoDownload: boolean;
