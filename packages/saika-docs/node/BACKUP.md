@@ -120,3 +120,5 @@ node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/mee
 受付用 Node の設定ファイルを失い、元の台帳が残っている場合は、事務用配布物の `archive.mjs create` で元の台帳からバックアップを作成します。`verify` に `--receipt` で別に保管した受付控えを指定してください。出力の `metadata.workspaceId` と `metadata.meetId` を設定ファイルの控えと照合し、元の台帳のパスを確認してから設定を戻し、受付用 Node を起動します。
 
 有効な接続資格を再設定できるまでは紙の受付簿を使い、原票の番号と中断時刻を保管担当者に伝えます。台帳を読み出せない場合は元の媒体を保全します。[会場間の同期を復旧する場合](./VENUES.md#受信側の台帳を復旧する)は、相手の受領位置も照合してください。
+
+受付を締めた時点のバックアップと集計表は、[事務局の引き継ぎと大会の終結](./CLOSEOUT.md)で使います。
