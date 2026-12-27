@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ErrorCatalogEntries } from '../ErrorCatalog';
+import type { ErrorCatalogEntries } from '../ErrorDefinition';
 
 export const COMPETITION_ERRORS = {
   ATHLETE_SIGHTING_REQUIRED: {

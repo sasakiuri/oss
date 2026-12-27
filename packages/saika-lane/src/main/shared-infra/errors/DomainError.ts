@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { ErrorSeverity } from './ErrorDefinition';
+
 /** Immutable error with a code, message, severity, metadata, and optional cause. */
 export abstract class DomainError extends Error {
   /**
@@ -6,7 +8,7 @@ export abstract class DomainError extends Error {
    */
   readonly code: string;
 
-  readonly severity: 'error' | 'warning' | 'info';
+  readonly severity: ErrorSeverity;
 
   readonly metadata?: Record<string, unknown>;
 
@@ -20,7 +22,7 @@ export abstract class DomainError extends Error {
   constructor(
     code: string,
     message: string,
-    severity: 'error' | 'warning' | 'info' = 'error',
+    severity: ErrorSeverity = 'error',
     metadata?: Record<string, unknown>,
     cause?: Error,
   ) {
@@ -107,7 +109,7 @@ class WrappedDomainError extends DomainError {
   constructor(
     code: string,
     message: string,
-    severity: 'error' | 'warning' | 'info' = 'error',
+    severity: ErrorSeverity = 'error',
     metadata?: Record<string, unknown>,
     cause?: Error,
   ) {

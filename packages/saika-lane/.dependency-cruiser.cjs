@@ -166,23 +166,12 @@ module.exports = {
       to: { path: '^src/main/modules/[^/]+/infra/' },
     },
 
-    // === Override recommended no-circular to allow type-only cycles ===
     {
       name: 'no-circular',
-      comment: 'Override recommended rule: allow type-only circular dependencies',
-      severity: 'ignore',
-      from: {},
-      to: { circular: true },
-    },
-    {
-      name: 'no-circular-runtime',
-      comment: 'No circular dependencies (type-only imports are allowed)',
+      comment: 'Keep dependencies acyclic, including type-only imports and re-exports.',
       severity: 'error',
       from: {},
-      to: {
-        circular: true,
-        viaOnly: { dependencyTypesNot: ['type-only'] },
-      },
+      to: { circular: true },
     },
 
     // === Dev dependency rule (severity: error) ===

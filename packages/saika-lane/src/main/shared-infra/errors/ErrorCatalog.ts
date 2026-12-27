@@ -8,18 +8,9 @@ import { SESSION_ERRORS } from './catalogs/SessionErrors';
 import { STORAGE_ERRORS } from './catalogs/StorageErrors';
 import { TARGET_ERRORS } from './catalogs/TargetErrors';
 import { DomainError } from './DomainError';
+import type { ErrorDefinition, ErrorSeverity } from './ErrorDefinition';
 
-/**
- * Error definition type
- */
-export interface ErrorDefinition {
-  code: string;
-  message: string;
-  severity: 'error' | 'warning' | 'info';
-}
-
-/** A domain catalog: each error code once, with its message and severity. */
-export type ErrorCatalogEntries = Readonly<Record<string, Omit<ErrorDefinition, 'code'>>>;
+export type { ErrorCatalogEntries, ErrorDefinition } from './ErrorDefinition';
 
 const CATALOG_ENTRIES = {
   ...SESSION_ERRORS,
@@ -44,7 +35,7 @@ class CatalogError extends DomainError {
   constructor(
     code: string,
     message: string,
-    severity: 'error' | 'warning' | 'info' = 'error',
+    severity: ErrorSeverity = 'error',
     metadata?: Record<string, unknown>,
     cause?: Error,
   ) {
