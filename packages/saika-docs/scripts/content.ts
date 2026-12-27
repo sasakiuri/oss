@@ -30,20 +30,32 @@ const excluded = new Set([
   'test-results',
 ]);
 
-async function readDocuments(directory: string): Promise<ParsedDocument[]> {
-  const records: ParsedDocument[] = [];
+type ParsedSource = { source: string; document: ParsedDocument };
+let previousSources = new Map<string, ParsedSource>();
+
+async function readDocuments(directory: string, files: Map<string, ParsedSource>): Promise<void> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || excluded.has(entry.name)) continue;
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) records.push(...(await readDocuments(path)));
-    if (entry.isFile() && entry.name.endsWith('.md'))
-      records.push(parseDocument(relative(root, path).replaceAll('\\', '/'), await readFile(path, 'utf8')));
+    if (entry.isDirectory()) await readDocuments(path, files);
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+    const source = await readFile(path, 'utf8');
+    const cached = previousSources.get(path);
+    files.set(
+      path,
+      cached?.source === source
+        ? cached
+        : { source, document: parseDocument(relative(root, path).replaceAll('\\', '/'), source) },
+    );
   }
-  return records;
 }
 
 async function generate() {
-  const documents = (await readDocuments(root)).sort((a, b) =>
+  // Keep only the latest scan. A change in one file can invalidate an unchanged file's links.
+  const files = new Map<string, ParsedSource>();
+  await readDocuments(root, files);
+  previousSources = files;
+  const documents = Array.from(files.values(), ({ document }) => document).sort((a, b) =>
     a.record.sourcePath.localeCompare(b.record.sourcePath, 'en'),
   );
   const routes = new Map<string, Set<string>>();
