@@ -381,6 +381,10 @@ describe('FinalOperationService', () => {
       y: 2,
       firedAt: '2026-09-02T03:10:00.000Z',
     });
+    expect(() =>
+      service.closeShootOffRound({ runId: run.id, statement: 'Premature close', officialName: 'Jury A' }),
+    ).toThrow(`Shoot-off requires 1 shot(s) per Lane; incomplete Lane(s): ${laneB}`);
+    expect(service.getByCompetition(competitionId)?.shootOff?.status).toBe('AWAITING_RESOLUTION');
     run = service.observeShootOffShot({
       runId: run.id,
       competitionId,

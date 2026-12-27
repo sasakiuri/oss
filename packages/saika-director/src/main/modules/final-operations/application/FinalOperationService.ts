@@ -3,7 +3,6 @@ import {
   finalStepSelectionIssue,
   finalStepSkippable,
   officialSelectionCount,
-  shootOffUnitTotalX10,
 } from '@/shared/finalOperationRules';
 import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import { projectShotResult, type RuleCommandScriptStep, type RulePackRegistry } from '@sasakiuri/saika-rules';
@@ -28,6 +27,7 @@ import type {
   FinalOperationRun,
   IFinalOperationRepository,
 } from '../domain/IFinalOperationRepository';
+import { resolveShootOffRound } from '../domain/resolveShootOffRound';
 import { toFinalOperationRunDto } from './toFinalOperationRunDto';
 
 export interface ObserveFinalShootOffShotInput {
@@ -354,30 +354,7 @@ export class FinalOperationService {
     if (!shootOff || shootOff.status !== 'AWAITING_RESOLUTION') {
       throw new Error('The active shoot-off round has not completed its command script');
     }
-    const shotsByLane = new Map(
-      shootOff.eligibleLaneIds.map((laneId) => [laneId, shootOff.shots.filter((shot) => shot.laneId === laneId)]),
-    );
-    const missingLaneIds = shootOff.eligibleLaneIds.filter(
-      (laneId) => (shotsByLane.get(laneId)?.length ?? 0) < shootOff.shotsPerLane,
-    );
-    if (missingLaneIds.length > 0) {
-      throw new Error(
-        `Shoot-off requires ${shootOff.shotsPerLane} shot(s) per Lane; incomplete Lane(s): ${missingLaneIds.join(', ')}`,
-      );
-    }
-    const unitScores = shootOff.units.map((unit) => ({
-      unitId: unit.unitId,
-      label: unit.label,
-      laneIds: [...unit.laneIds],
-      scoreX10: shootOffUnitTotalX10(unit, shootOff.shots),
-    }));
-    const minimumScore = Math.min(...unitScores.map((unit) => unit.scoreX10));
-    const lowestUnits = unitScores.filter((unit) => unit.scoreX10 === minimumScore);
-    const eliminatedUnit = lowestUnits.length === 1 ? lowestUnits[0]! : null;
-    const remainingTiedUnitIds = eliminatedUnit ? [] : lowestUnits.map((unit) => unit.unitId);
-    const remainingTiedLaneIds = eliminatedUnit ? [] : lowestUnits.flatMap((unit) => unit.laneIds);
-    const eliminatedLaneIds = eliminatedUnit ? [...eliminatedUnit.laneIds] : [];
-    const eliminatedLaneId = eliminatedLaneIds.length === 1 ? eliminatedLaneIds[0]! : null;
+    const metadata = resolveShootOffRound(shootOff);
     this.repository.appendEntry({
       ...stepEntry({
         runId: projection.run.id,
@@ -390,23 +367,7 @@ export class FinalOperationService {
         recordedAt: input.recordedAt ?? new Date().toISOString(),
       }),
       entryType: 'SHOOT_OFF_ROUND_CLOSED',
-      metadata: {
-        minimumScoreX10: minimumScore,
-        eliminatedUnitId: eliminatedUnit?.unitId ?? null,
-        eliminatedUnitLabel: eliminatedUnit?.label ?? null,
-        eliminatedLaneIds,
-        eliminatedLaneId,
-        remainingTiedUnitIds,
-        remainingTiedLaneIds: eliminatedLaneId ? [] : remainingTiedLaneIds,
-        unitScores,
-        shotsPerLane: shootOff.shotsPerLane,
-        shots: shootOff.shots.map((shot) => ({
-          laneId: shot.laneId,
-          shotId: shot.shotId,
-          scoreX10: shot.scoreX10,
-          sourceScoreX10: shot.sourceScoreX10,
-        })),
-      },
+      metadata,
     });
     return this.readRun(projection.run);
   }
