@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID as id } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,14 +14,14 @@ import { candidateSources } from '../src/records/results/candidate-sources.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';
 
-test('the meet reconciles expected entries with authenticated venue editions and retains missing and superseded results', (t) => {
+/** @param {import('node:test').TestContext} t */
+function venueMeet(t, sizes = [2, 1]) {
   const directory = workDirectory('venue-results');
-  const id = randomUUID,
-    workspaceId = id(),
+  const workspaceId = id(),
     meetId = id(),
     scopeId = id();
   const scope = { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
-  const venues = [2, 1].map((n) => ({
+  const venues = sizes.map((n) => ({
     venueId: id(),
     sourceEpoch: id(),
     entryIds: Array.from({ length: n }, () => id()),
@@ -74,8 +74,6 @@ test('the meet reconciles expected entries with authenticated venue editions and
   const future = new Date(Date.now() + 600000).toISOString();
   const issue = (actor, cmd) => store.submit(actor, Buffer.from(JSON.stringify(cmd)));
   const overview = (actor = reader) => store.venueResults.page(actor, scopeId, new URLSearchParams());
-  assert.equal(overview().rows.filter((row) => row.state === 'AWAITING_SUBMISSION').length, 3);
-  assert.equal(overview(actors[1]).rows.length, 1);
   for (const actor of actors) {
     const fixture = structuredClone(
       fixtures.find((f) => f.operation === 'RegisterOfficialAppointment').value.payload.appointment,
@@ -155,6 +153,34 @@ test('the meet reconciles expected entries with authenticated venue editions and
     };
   };
   const row = (entryId, reportedResult) => ({ entryId, resultRevisionId: id(), reportedResult });
+  return {
+    reader,
+    actors,
+    register,
+    issue,
+    overview,
+    cmd,
+    row,
+    get store() {
+      return store;
+    },
+    reopen(overrides = {}) {
+      store.close();
+      store = new NodeStore({ ...config, ...overrides });
+    },
+  };
+}
+
+test('the meet reconciles expected entries with authenticated venue editions and retains missing and superseded results', (t) => {
+  const meet = venueMeet(t);
+  const { reader, actors, register, issue, overview, cmd, row } = meet;
+  const {
+    scopeId,
+    venues,
+    ruleDependencies: [rule],
+  } = register;
+  assert.equal(overview().rows.filter((row) => row.state === 'AWAITING_SUBMISSION').length, 3);
+  assert.equal(overview(actors[1]).rows.length, 1);
   const firstRow = row(venues[0].entryIds[0], '621.4');
   const first = cmd(0, null, '1', [firstRow]);
   const otherRow = row(venues[1].entryIds[0], '617.0');
@@ -189,7 +215,7 @@ test('the meet reconciles expected entries with authenticated venue editions and
   const next = cmd(0, first.targetId, '2', [corrected, nextRow]);
   const fork = cmd(0, first.targetId, '2', [firstRow, nextRow]);
   issue(actors[0], next);
-  const readEntry = (actor, submission, entry) => store.venueResults.entry(actor, submission.targetId, entry);
+  const readEntry = (actor, submission, entry) => meet.store.venueResults.entry(actor, submission.targetId, entry);
   const initialFiling = readEntry(actors[0], first, firstRow.entryId);
   assert.equal(initialFiling.receipt.previousSubmissionId, null);
   assert.deepEqual(initialFiling.result, { resultRevisionId: firstRow.resultRevisionId, reportedResult: '621.4' });
@@ -211,15 +237,14 @@ test('the meet reconciles expected entries with authenticated venue editions and
   assert.throws(() => issue(actors[0], unproven), { code: 'QUALIFICATION_ORIGINAL_REQUIRED' });
   const reused = cmd(0, next.targetId, '3', [{ ...corrected, reportedResult: '599.0' }, nextRow]);
   assert.throws(() => issue(actors[0], reused), { code: 'RESULT_VERSION_CONFLICT' });
-  assert.throws(() => store.venueResults.get(actors[1], next.targetId), { code: 'NOT_FOUND' });
+  assert.throws(() => meet.store.venueResults.get(actors[1], next.targetId), { code: 'NOT_FOUND' });
   const all = overview();
   assert.deepEqual(all.rows.map((r) => r.reportedResult).sort(), ['617.0', '622.0', 'DNS']);
   assert.equal(all.meetRevision, '3');
   issue(actors[0], { ...first, commandId: id(), payload: { ...first.payload, expectedMeetRevision: '3' } });
   assert.deepEqual(overview(), all);
-  assert.equal(store.venueResults.get(reader, first.targetId).sourceRevision, '1');
-  store.close();
-  store = new NodeStore(config);
+  assert.equal(meet.store.venueResults.get(reader, first.targetId).sourceRevision, '1');
+  meet.reopen();
   assert.deepEqual(overview(), all);
   const mismatch = cmd(0, next.targetId, '3', [corrected, nextRow], { ...rule, digest: digest('another edition') });
   issue(actors[0], mismatch);
@@ -229,17 +254,16 @@ test('the meet reconciles expected entries with authenticated venue editions and
       .every((r) => r.ruleStatus === 'REVIEW_REQUIRED'),
   );
   assert.equal(overview().rows.find((r) => r.venueId === venues[1].venueId).ruleStatus, 'MATCHED');
-  const cut = candidateSources(store, reader, scopeId, 'FINAL_RESULTS', id());
+  const cut = candidateSources(meet.store, reader, scopeId, 'FINAL_RESULTS', id());
   assert.equal(cut.procedureProblem, 'PUBLICATION_RULE_NOT_CURRENT');
   assert.deepEqual(cut.receipt.blockers, ['NO_CONFIRMATION']);
   assert.deepEqual(cut.inputSubmissionIds, []);
   assert.deepEqual(cut.sources.find((v) => v.venueId === venues[0].venueId).issues, ['RULE_BASIS_DIFFERS']);
   assert.deepEqual(cut.sources.find((v) => v.venueId === venues[1].venueId).issues, []);
-  assert.throws(() => candidateSources(store, actors[0], scopeId, 'FINAL_RESULTS', id()), { code: 'NOT_FOUND' });
-  store.close();
+  assert.throws(() => candidateSources(meet.store, actors[0], scopeId, 'FINAL_RESULTS', id()), { code: 'NOT_FOUND' });
   const rotated = venues.map((venue, i) => (i === 0 ? { ...venue, sourceEpoch: id() } : venue));
-  store = new NodeStore({ ...config, venueResultRegisters: [{ ...register, venues: rotated }] });
-  assert.deepEqual(store.supportedCommands(actors[0]), []);
+  meet.reopen({ venueResultRegisters: [{ ...register, venues: rotated }] });
+  assert.deepEqual(meet.store.supportedCommands(actors[0]), []);
   assert.ok(
     overview()
       .rows.filter((r) => r.venueId === venues[0].venueId)
@@ -250,14 +274,99 @@ test('the meet reconciles expected entries with authenticated venue editions and
   actors[0].sourceEpoch = venues[0].sourceEpoch;
   const replacement = cmd(0, mismatch.targetId, '1', [corrected, nextRow]);
   issue(actors[0], replacement);
-  store.close();
   venues[0] = { ...venues[0], sourceEpoch: oldEpoch };
   actors[0].sourceEpoch = oldEpoch;
-  store = new NodeStore(config);
+  meet.reopen();
   const retired = cmd(0, replacement.targetId, '1', [firstRow, nextRow]);
   assert.throws(() => issue(actors[0], retired), { code: 'VENUE_EPOCH_RETIRED' });
-  store.db.exec('DROP TABLE venue_qualification_results');
-  store.close();
-  store = new NodeStore({ ...config, mode: 'RECOVERY' });
+  meet.store.db.exec('DROP TABLE venue_qualification_results');
+  meet.reopen({ mode: 'RECOVERY' });
   assert.deepEqual(readEntry(reader, first, firstRow.entryId), initialFiling);
+});
+
+test('a conflict on a later entry rolls back earlier versions and leaves the previous edition current', (t) => {
+  const meet = venueMeet(t);
+  const { actors, register, row, cmd, issue, overview } = meet;
+  const [first, second] = register.venues[0].entryIds;
+  const filed = row(second, '618.0');
+  const initial = cmd(0, null, '1', [filed]);
+  issue(actors[0], initial);
+  const previous = overview();
+  const pending = row(first, '610.0');
+  const conflict = cmd(0, initial.targetId, '2', [pending, { ...filed, reportedResult: '609.0' }]);
+  assert.throws(() => issue(actors[0], conflict), { code: 'RESULT_VERSION_CONFLICT' });
+  assert.deepEqual(overview(), previous);
+  assert.throws(() => meet.store.venueResults.get(actors[0], conflict.targetId), { code: 'NOT_FOUND' });
+
+  // The rejected entry's version must still be free for the corrected value.
+  const corrected = { ...pending, reportedResult: '611.0' };
+  const retry = cmd(0, initial.targetId, '2', [corrected, filed]);
+  issue(actors[0], retry);
+  const result = meet.store.venueResults.entry(actors[0], retry.targetId, first).result;
+  assert.equal(result.resultRevisionId, corrected.resultRevisionId);
+  assert.equal(result.reportedResult, corrected.reportedResult);
+});
+
+test('filing notifies dependent stores inside the transaction, after all entries, and skips replays', (t) => {
+  const meet = venueMeet(t);
+  const { actors, register, row, cmd, issue, overview } = meet;
+  const rows = register.venues[0].entryIds.map((entryId) => row(entryId, 'DNS'));
+  const submission = cmd(0, null, '1', rows);
+  const { venueResults } = meet.store;
+  const notify = venueResults.onSubmission;
+  const failure = new Error('dependent store unavailable');
+  const previous = overview();
+  let attempts = 0;
+  venueResults.onSubmission = (edition, entries, actor) => {
+    attempts++;
+    assert.equal(edition.submissionId, submission.targetId);
+    assert.deepEqual([...entries.values()], rows);
+    for (const { entryId, resultRevisionId } of rows) {
+      assert.equal(venueResults.entry(actor, edition.submissionId, entryId).result.resultRevisionId, resultRevisionId);
+    }
+    notify?.(edition, entries, actor);
+    if (attempts === 1) throw failure;
+  };
+  assert.throws(() => issue(actors[0], submission), failure);
+  assert.deepEqual(overview(), previous);
+  assert.equal(issue(actors[0], submission).resultRef.id, submission.targetId);
+  assert.equal(issue(actors[0], submission).replayed, true);
+  assert.equal(attempts, 2);
+});
+
+test('a venue page continues through a large roster and includes one row for an empty venue', (t) => {
+  const meet = venueMeet(t, [33, 0]);
+  const { register, actors, overview, reader, issue, cmd } = meet;
+  const { scopeId, venues } = register;
+  const page = (actor, query) => meet.store.venueResults.page(actor, scopeId, new URLSearchParams(query));
+  const first = overview();
+  assert.equal(first.rows.length, 32);
+  assert.equal(first.next, '32');
+  const cursor = { from: first.next, snapshot: first.snapshot };
+  const rest = page(reader, cursor);
+  assert.equal(rest.next, null);
+  assert.equal(rest.snapshot, first.snapshot);
+  const rows = [...first.rows, ...rest.rows];
+  const expected = [...venues]
+    .sort((a, b) => a.venueId.localeCompare(b.venueId))
+    .flatMap(({ venueId, entryIds }) =>
+      (entryIds.length ? [...entryIds].sort() : [null]).map((entryId) => [venueId, entryId]),
+    );
+  assert.deepEqual(
+    rows.map(({ venueId, entryId }) => [venueId, entryId]),
+    expected,
+  );
+  assert.ok(rows.every((row) => row.state === 'AWAITING_SUBMISSION'));
+  assert.throws(() => page(actors[0], cursor), { code: 'VENUE_RESULTS_CHANGED' });
+  assert.throws(() => page(reader, { ...cursor, from: '34' }), { code: 'INVALID_VENUE_PAGE', status: 400 });
+  assert.throws(() => page(reader, { from: '032' }), { code: 'INVALID_VENUE_PAGE', status: 400 });
+  assert.throws(() => page(reader, 'from=0&from=0'), { code: 'INVALID_VENUE_PAGE', status: 400 });
+
+  issue(actors[1], cmd(1, null, '1', []));
+  assert.throws(() => page(reader, cursor), { code: 'VENUE_RESULTS_CHANGED' });
+  const empty = overview(actors[1]);
+  assert.equal(empty.rows.length, 1);
+  assert.equal(empty.rows[0].state, 'NO_ENTRIES_EXPECTED');
+  assert.equal(empty.rows[0].entryId, null);
+  assert.equal(empty.rows[0].resultRevisionId, null);
 });
