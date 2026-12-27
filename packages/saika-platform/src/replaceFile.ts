@@ -45,10 +45,10 @@ function previousMode(mode: number | undefined): number | undefined {
 }
 
 /**
- * Replaces `path` with `content` in one rename: the content is written to a flushed temporary file next to it, which
- * is then renamed over the file. A failure before the rename leaves the previous file and no temporary file. On
- * Windows a rename refused by another process holding the new file is retried briefly. On POSIX the directory is
- * flushed afterwards; its failure is reported in the result, since the file was already replaced.
+ * Writes and flushes `content` next to `path`, then replaces the file in one rename. If replacement fails,
+ * the original stays in place. Cleanup of our temporary file is best effort and preserves the original error.
+ * On Windows, a rename refused by another process holding the file is retried briefly. On POSIX, the result
+ * reports any error flushing the directory after replacement.
  */
 export async function replaceFile(
   path: string,

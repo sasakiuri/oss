@@ -11,6 +11,7 @@ import { replaceFile, replaceFileSync } from '../src/replaceFile';
 const faults = vi.hoisted(() => ({
   renameErrors: [] as string[],
   renameCalls: 0,
+  beforeRemove: vi.fn<(path: unknown) => void>(),
   directorySync: false,
   observedWriteModes: [] as number[],
   recordWriteModes: false,
@@ -40,6 +41,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       takeRenameFault();
       return actual.rename(...args);
     },
+    unlink: async (...args: Parameters<typeof actual.unlink>) => {
+      faults.beforeRemove(args[0]);
+      return actual.unlink(...args);
+    },
     open: async (...args: Parameters<typeof actual.open>) => {
       directoryFault(args[1]);
       return actual.open(...args);
@@ -54,6 +59,11 @@ vi.mock('node:fs', async (importOriginal) => {
     renameSync: (...args: Parameters<typeof actual.renameSync>) => {
       takeRenameFault();
       return actual.renameSync(...args);
+    },
+    rmSync: (...args: Parameters<typeof actual.rmSync>) => {
+      // The test directory itself is removed recursively during teardown.
+      if (!args[1]?.recursive) faults.beforeRemove(args[0]);
+      return actual.rmSync(...args);
     },
     openSync: (...args: Parameters<typeof actual.openSync>) => {
       directoryFault(args[1]);
@@ -88,6 +98,7 @@ beforeEach(() => {
 afterEach(() => {
   faults.renameErrors = [];
   faults.renameCalls = 0;
+  faults.beforeRemove.mockReset();
   faults.directorySync = false;
   faults.observedWriteModes = [];
   faults.recordWriteModes = false;
@@ -138,6 +149,22 @@ describe.each(variants)('%s', (_name, replace) => {
     expect(faults.renameCalls).toBe(1);
     expect(readFileSync(file, 'utf8')).toBe('previous');
     expect(readdirSync(directory)).toEqual(['state.json']);
+  });
+
+  it('reports the original rename error even when cleanup cannot remove the temporary file', async () => {
+    const id = '00000000-0000-4000-8000-000000000002';
+    const temporary = file + '.' + id + '.tmp';
+    vi.mocked(randomUUID).mockReturnValueOnce(id);
+    writeFileSync(file, 'previous');
+    faults.renameErrors = ['ENOSPC'];
+    faults.beforeRemove.mockImplementationOnce(() => {
+      throw new Error('cleanup refused');
+    });
+
+    await expect(replace(file, 'next')).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(faults.beforeRemove).toHaveBeenCalledExactlyOnceWith(temporary);
+    expect(readFileSync(file, 'utf8')).toBe('previous');
+    expect(readFileSync(temporary, 'utf8')).toBe('next');
   });
 
   it.skipIf(originalPlatform.value === 'win32' || process.getuid?.() === 0)(
