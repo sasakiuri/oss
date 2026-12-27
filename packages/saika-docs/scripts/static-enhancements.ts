@@ -37,7 +37,7 @@ const assets = entries.filter(
     file !== 'sw.js' &&
     bytes < 2_000_000 &&
     !/^(?:api|backend)\//.test(file) &&
-    /\.(?:html|js|css|woff2|png|svg|webp|ico)$/.test(file),
+    (file === 'search-index.json' || /\.(?:html|js|css|woff2|png|svg|webp|ico)$/.test(file)),
 );
 const integrity = Object.fromEntries(
   assets.map(({ file, sha256 }) => [

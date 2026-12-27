@@ -88,6 +88,9 @@ test('offline install pins public content without credentials and only retires c
   await mkdir(path.join(out, 'api'), { recursive: true });
   await writeFile(path.join(out, 'index.html'), '<!doctype html><h1>Public</h1>');
   await writeFile(path.join(out, 'api/data.js'), '/* excluded */');
+  await writeFile(path.join(out, 'search-index.json'), '[{"title":"Public"}]');
+  await writeFile(path.join(out, 'settings.json'), '{}');
+  await writeFile(path.join(out, 'api/search-index.json'), '[]');
   buildWorker(root, '/manual');
   const scope = 'https://example.test/manual/';
   const events = {};
@@ -121,10 +124,10 @@ test('offline install pins public content without credentials and only retires c
   await dispatch('install');
   assert.deepEqual(
     requests.map((request) => request.url),
-    [scope, scope + 'sw-register.js'],
+    [scope, scope + 'search-index.json', scope + 'sw-register.js'],
   );
   for (const request of requests) {
-    const file = request.url === scope ? 'index.html' : 'sw-register.js';
+    const file = request.url.slice(scope.length) || 'index.html';
     const bytes = await readFile(path.join(out, file));
     assert.equal(request.integrity, `sha256-${createHash('sha256').update(bytes).digest('base64')}`);
     assert.equal(request.credentials, 'omit');
@@ -136,4 +139,7 @@ test('offline install pins public content without credentials and only retires c
   // Authenticated and unlisted requests must pass through without respondWith.
   events.fetch({ request: new Request(scope, { headers: { Authorization: 'Basic test' } }) });
   events.fetch({ request: new Request(scope + 'api/data.js') });
+  events.fetch({ request: new Request(scope + 'search-index.json', { headers: { Authorization: 'Basic test' } }) });
+  events.fetch({ request: new Request(scope + 'search-index.json?q=test') });
+  events.fetch({ request: new Request(scope + 'settings.json') });
 });

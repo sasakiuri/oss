@@ -24,5 +24,12 @@ test('sealed public documents work offline with the installed service worker', a
   await expect(page.locator('h1')).not.toBeEmpty();
   await page.reload();
   await expect(page.locator('h1')).not.toBeEmpty();
+  // Open search for the first time after disconnecting, without an in-memory index.
+  await page.getByRole('button', { name: '文書を検索', exact: true }).click();
+  await page.getByLabel('検索キーワード').fill('Director バックアップ');
+  const first = page.getByRole('list', { name: '検索結果' }).getByRole('link').first();
+  await expect(first).toContainText('Director のバックアップと復元');
+  await first.click();
+  await expect(page.locator('main h2:target')).toContainText('Director のバックアップと復元');
   expect(violations).toEqual([]);
 });
