@@ -15,12 +15,10 @@ import type {
   ConfirmFinalOperationStepPayload,
   CreateFinalOperationRunPayload,
   FinalOperationRunDto,
-  FinalOperationShootOffOutcomeDto,
   SkipFinalOperationStepPayload,
   StartFinalOperationShootOffPayload,
 } from '@/shared/ipc/contracts';
 
-import type { ShootOffRoundClosedMetadata, ShootOffStartedMetadata } from '../domain/FinalOperationEntryMetadata';
 import { projectFinalOperation, type FinalOperationProjection } from '../domain/FinalOperationProjector';
 import { normalizeShootOffUnits } from '../domain/FinalOperationShootOffUnit';
 import { inferShootOffShotsPerLane } from '../domain/FinalOperationShootOffFormat';
@@ -28,9 +26,9 @@ import type {
   FinalOperationEntry,
   FinalOperationStepFields,
   FinalOperationRun,
-  FinalOperationShootOffShot,
   IFinalOperationRepository,
 } from '../domain/IFinalOperationRepository';
+import { toFinalOperationRunDto } from './toFinalOperationRunDto';
 
 export interface ObserveFinalShootOffShotInput {
   readonly runId: string;
@@ -77,7 +75,7 @@ export class FinalOperationService {
 
   getByCompetition(competitionId: string): FinalOperationRunDto | null {
     const run = this.repository.findLatestRunByCompetition(competitionId);
-    return run ? toDto(this.project(run)) : null;
+    return run ? this.readRun(run) : null;
   }
 
   /** Creates a run with the Final script of the competition type, which the caller takes from the competition. */
@@ -107,7 +105,7 @@ export class FinalOperationService {
       createdAt: new Date().toISOString(),
     };
     this.repository.insertRun(run);
-    return toDto(this.project(run));
+    return this.readRun(run);
   }
 
   async executeConfirmedStep(
@@ -197,7 +195,7 @@ export class FinalOperationService {
       entryType: 'STEP_CONFIRMED',
       metadata: null,
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   recordExecution(input: FinalOperationExecutionInput): FinalOperationRunDto {
@@ -227,7 +225,7 @@ export class FinalOperationService {
       commandId: input.commandId ?? null,
       metadata: null,
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   skipStep(input: SkipFinalOperationStepPayload): FinalOperationRunDto {
@@ -253,7 +251,7 @@ export class FinalOperationService {
       entryType: 'STEP_SKIPPED',
       metadata: null,
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   startShootOff(input: StartFinalOperationShootOffPayload): FinalOperationRunDto {
@@ -294,7 +292,7 @@ export class FinalOperationService {
         units: units.map((unit) => ({ ...unit, laneIds: [...unit.laneIds] })),
       },
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   observeShootOffShot(input: ObserveFinalShootOffShotInput): FinalOperationRunDto {
@@ -309,7 +307,9 @@ export class FinalOperationService {
       if (replay.iteration !== input.iteration || replay.laneId !== input.laneId) {
         throw new Error(`Shoot-off shot ${input.shotId} was replayed with conflicting context`);
       }
-      return toDto(projectFinalOperation(run, this.repository.findEntriesByRun(run.id), persistedShots));
+      return toFinalOperationRunDto(
+        projectFinalOperation(run, this.repository.findEntriesByRun(run.id), persistedShots),
+      );
     }
     const projection = this.requireActive(input.runId);
     const shootOff = projection.shootOff;
@@ -324,7 +324,7 @@ export class FinalOperationService {
     );
     if (!firingOpened) throw new Error(`Shoot-off round ${input.iteration} has not opened its firing window`);
     const laneShots = shootOff.shots.filter((shot) => shot.laneId === input.laneId);
-    if (laneShots.some((shot) => shot.shotId === input.shotId)) return toDto(projection);
+    if (laneShots.some((shot) => shot.shotId === input.shotId)) return toFinalOperationRunDto(projection);
     if (laneShots.length >= shootOff.shotsPerLane) {
       throw new Error(
         `Lane ${input.laneId} already has ${shootOff.shotsPerLane} shot(s) in shoot-off round ${input.iteration}`,
@@ -345,7 +345,7 @@ export class FinalOperationService {
       firedAt: input.firedAt,
       observedAt: input.observedAt ?? new Date().toISOString(),
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   closeShootOffRound(input: CloseFinalOperationShootOffRoundPayload): FinalOperationRunDto {
@@ -408,7 +408,7 @@ export class FinalOperationService {
         })),
       },
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   abort(input: AbortFinalOperationRunPayload): FinalOperationRunDto {
@@ -431,7 +431,7 @@ export class FinalOperationService {
       recordedAt: input.recordedAt ?? new Date().toISOString(),
       metadata: null,
     });
-    return toDto(this.project(projection.run));
+    return this.readRun(projection.run);
   }
 
   private requireActive(runId: string): FinalOperationProjection {
@@ -440,6 +440,10 @@ export class FinalOperationService {
     const projection = this.project(run);
     if (projection.status !== 'ACTIVE') throw new Error(`Final run ${runId} is ${projection.status.toLowerCase()}`);
     return projection;
+  }
+
+  private readRun(run: FinalOperationRun): FinalOperationRunDto {
+    return toFinalOperationRunDto(this.project(run));
   }
 
   private project(run: FinalOperationRun): FinalOperationProjection {
@@ -478,116 +482,6 @@ function stepEntry(input: StepEntryInput): FinalOperationStepFields {
     statement: input.statement,
     officialName: input.officialName,
     recordedAt: input.recordedAt,
-  };
-}
-
-function toDto(projection: FinalOperationProjection): FinalOperationRunDto {
-  return {
-    id: projection.run.id,
-    competitionId: projection.run.competitionId,
-    eventId: projection.run.eventId,
-    competitionTypeId: projection.run.competitionTypeId,
-    rulePackId: projection.run.rulePackId,
-    scriptVersion: projection.run.scriptVersion,
-    scriptSource: projection.run.script.source ? { ...projection.run.script.source } : null,
-    scheduledStartAt: projection.run.scheduledStartAt,
-    createdBy: projection.run.createdBy,
-    createdAt: projection.run.createdAt,
-    status: projection.status,
-    currentBranch: projection.currentBranch,
-    currentStep: projection.currentStep ? toStepDto(projection.currentStep) : null,
-    steps: projection.steps.map(toStepDto),
-    shootOff: projection.shootOff
-      ? {
-          iteration: projection.shootOff.iteration,
-          checkpointStepId: projection.shootOff.checkpointStepId,
-          eligibleLaneIds: [...projection.shootOff.eligibleLaneIds],
-          units: projection.shootOff.units.map((unit) => ({ ...unit, laneIds: [...unit.laneIds] })),
-          shotsPerLane: projection.shootOff.shotsPerLane,
-          status: projection.shootOff.status,
-          steps: projection.shootOff.steps.map(toStepDto),
-          currentStep: projection.shootOff.currentStep ? toStepDto(projection.shootOff.currentStep) : null,
-          shots: projection.shootOff.shots.map(toShootOffShotDto),
-        }
-      : null,
-    shootOffShots: projection.shootOffShots.map(toShootOffShotDto),
-    entries: projection.entries.map(toEntryDto),
-  };
-}
-
-function toEntryDto(entry: FinalOperationEntry): FinalOperationRunDto['entries'][number] {
-  const fields = {
-    id: entry.id,
-    branch: entry.branch,
-    iteration: entry.iteration,
-    stepId: entry.stepId,
-    confirmationEntryId: entry.confirmationEntryId,
-    executionStatus: entry.executionStatus,
-    commandId: entry.commandId,
-    eligibleLaneIds: [...entry.eligibleLaneIds],
-    statement: entry.statement,
-    officialName: entry.officialName,
-    recordedAt: entry.recordedAt,
-  };
-  switch (entry.entryType) {
-    case 'SHOOT_OFF_STARTED':
-      return {
-        ...fields,
-        entryType: entry.entryType,
-        metadata: entry.metadata && toStartedMetadataDto(entry.metadata),
-      };
-    case 'SHOOT_OFF_ROUND_CLOSED':
-      return { ...fields, entryType: entry.entryType, metadata: entry.metadata && toOutcomeDto(entry.metadata) };
-    default:
-      return { ...fields, entryType: entry.entryType, metadata: null };
-  }
-}
-
-function toStartedMetadataDto({ units, ...metadata }: ShootOffStartedMetadata) {
-  return { ...metadata, ...(units ? { units: units.map((unit) => ({ ...unit, laneIds: [...unit.laneIds] })) } : {}) };
-}
-
-function toOutcomeDto({ shots, ...metadata }: ShootOffRoundClosedMetadata): FinalOperationShootOffOutcomeDto {
-  return {
-    ...metadata,
-    eliminatedLaneIds: [...metadata.eliminatedLaneIds],
-    remainingTiedUnitIds: [...metadata.remainingTiedUnitIds],
-    remainingTiedLaneIds: [...metadata.remainingTiedLaneIds],
-    unitScores: metadata.unitScores.map((score) => ({ ...score, laneIds: [...score.laneIds] })),
-    ...(shots ? { shots: shots.map((shot) => ({ ...shot })) } : {}),
-  };
-}
-
-function toStepDto(step: FinalOperationProjection['steps'][number]): FinalOperationRunDto['steps'][number] {
-  return {
-    step: step.step,
-    status: step.status,
-    confirmationEntryId: step.confirmationEntryId,
-    eligibleLaneIds: [...step.eligibleLaneIds],
-    executionAttempts: step.executionAttempts.map((entry) => ({
-      id: entry.id,
-      status: entry.executionStatus,
-      commandId: entry.commandId,
-      statement: entry.statement,
-      officialName: entry.officialName,
-      recordedAt: entry.recordedAt,
-    })),
-    scheduledFor: step.scheduledFor,
-  };
-}
-
-function toShootOffShotDto(shot: FinalOperationShootOffShot): FinalOperationRunDto['shootOffShots'][number] {
-  return {
-    id: shot.id,
-    iteration: shot.iteration,
-    laneId: shot.laneId,
-    shotId: shot.shotId,
-    scoreX10: shot.scoreX10,
-    sourceScoreX10: shot.sourceScoreX10,
-    x: shot.x,
-    y: shot.y,
-    firedAt: shot.firedAt,
-    observedAt: shot.observedAt,
   };
 }
 

@@ -466,6 +466,15 @@ describe('FinalOperationService', () => {
       { unitId: 'TEAM-A', label: 'Team Alpha', laneIds: [laneA, laneB] },
       { unitId: 'TEAM-B', label: 'Team Bravo', laneIds: [laneC, laneD] },
     ]);
+    const started = run.entries.at(-1)!;
+    if (started.entryType !== 'SHOOT_OFF_STARTED') throw new Error('Missing start entry');
+    expect(started).not.toHaveProperty('stepSnapshot');
+    expect(started).not.toHaveProperty('runId');
+    started.metadata!.units![0]!.laneIds.pop();
+    expect(run.shootOff!.units[0]!.laneIds).toEqual([laneA, laneB]);
+    expect(service.getByCompetition(competitionId)!.entries.at(-1)!.metadata).toMatchObject({
+      units: run.shootOff!.units,
+    });
 
     while (run.currentStep) {
       const confirmed = service.confirmStep({
@@ -517,6 +526,15 @@ describe('FinalOperationService', () => {
         { unitId: 'TEAM-B', scoreX10: 207 },
       ],
     });
+    const closed = run.entries.at(-1)!;
+    if (closed.entryType !== 'SHOOT_OFF_ROUND_CLOSED') throw new Error('Missing closed round');
+    expect(run.shootOffShots[0]).not.toHaveProperty('runId');
+    const expected = structuredClone(run);
+    closed.metadata!.eliminatedLaneIds.pop();
+    closed.metadata!.unitScores[0]!.laneIds.pop();
+    closed.metadata!.shots![0]!.scoreX10 = 0;
+    run.shootOffShots[0]!.scoreX10 = 0;
+    expect(service.getByCompetition(competitionId)).toEqual(expected);
   });
 
   it('projects a 25m five-shot shoot-off to hits while preserving every decimal source score', () => {
