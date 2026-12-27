@@ -70,6 +70,7 @@ describe('PeerController', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await state.flush().catch(() => undefined);
     await rm(directory, { recursive: true, force: true });
   });
@@ -79,6 +80,47 @@ describe('PeerController', () => {
     await peers.connect(ENDPOINT, SECRET);
     mockRequestVista.mockClear();
   }
+
+  function frames() {
+    return mockRequestVista.mock.calls.filter((call) => call[3] === VISTA_DISPLAY_PATH.frame).map((call) => call[4]);
+  }
+
+  it('refreshes an unchanged frame after one second, on clock rollback and on a display restart', async () => {
+    await pairPeer();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    mockRequestVista.mockResolvedValue(nodeState());
+    await peers.sync(PEER_ID);
+    vi.setSystemTime(start + 1000);
+    await peers.sync(PEER_ID);
+    expect(frames()).toHaveLength(1);
+
+    vi.setSystemTime(start + 1001);
+    await peers.sync(PEER_ID);
+    expect(frames()).toHaveLength(2);
+    vi.setSystemTime(start + 500);
+    await peers.sync(PEER_ID);
+    expect(frames()).toHaveLength(3);
+
+    mockRequestVista.mockResolvedValue(nodeState({ identity: { ...nodeState().identity, bootId: 'boot-2' } }));
+    await peers.sync(PEER_ID);
+    await peers.sync(PEER_ID);
+    expect(frames()).toHaveLength(4);
+  });
+
+  it('retries a rejected frame immediately and clears the error only after delivery', async () => {
+    await pairPeer();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    mockRequestVista.mockResolvedValueOnce(nodeState()).mockRejectedValueOnce(new Error('Frame rejected'));
+    await peers.sync(PEER_ID);
+    expect(peers.list()[0]).toMatchObject({ error: 'Frame rejected', node: { identity: { bootId: 'boot-1' } } });
+
+    mockRequestVista.mockResolvedValue(nodeState());
+    await peers.sync(PEER_ID);
+    expect(peers.list()[0]?.error).toBeNull();
+    await peers.sync(PEER_ID);
+    expect(frames()).toEqual([expect.objectContaining({ sequence: 0 }), expect.objectContaining({ sequence: 1 })]);
+  });
 
   it('serializes remove behind an in-flight sync so release does not interleave or leave stale caches', async () => {
     await pairPeer();
@@ -118,7 +160,7 @@ describe('PeerController', () => {
   it('clears cached signatures, frame timestamps, and screen errors on remove so a re-paired PC receives a fresh frame', async () => {
     await pairPeer();
 
-    // First sync fails apply for screen-one (recording screenErrors) and sends a frame (recording signatures/frameAt).
+    // The first sync reports a screen error but successfully delivers the previous selection.
     const appliedConfig = screenConfig(2);
     await state.transact((document) => ({
       ...document,

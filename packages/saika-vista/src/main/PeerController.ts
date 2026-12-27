@@ -6,7 +6,8 @@ import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } fro
 
 import { VISTA_DISPLAY_PATH, type DisplayOwner, type DisplayPostPath, type DisplayRequest } from './displayRequests';
 import type { DisplayState } from './DisplayState';
-import { Endpoint, messageOf, snapshotKey, type Document } from './document';
+import { Endpoint, messageOf, type Document } from './document';
+import { nextPeerFrame, type PeerDelivery } from './peerFrame';
 import { peerView, screenConflict } from './peerView';
 
 type Peer = Document['peers'][number];
@@ -17,10 +18,7 @@ type Peer = Document['peers'][number];
  */
 export class PeerController {
   private sequence = 0;
-  private views = new Map<string, PeerView>();
-  private screenErrors = new Map<string, Map<string, string>>();
-  private signatures = new Map<string, string>();
-  private frameAt = new Map<string, number>();
+  private readonly deliveries = new Map<string, PeerDelivery>();
   private readonly queues = new Map<string, SerialQueue>();
 
   constructor(
@@ -44,15 +42,16 @@ export class PeerController {
   screens(): ScreenConfig[] {
     return this.state.document.peers.flatMap((peer) => [
       ...peer.desired,
-      ...(this.views.get(peer.id)?.node?.screens.map(({ config }) => config) ?? []),
+      ...(this.deliveries.get(peer.id)?.view.node?.screens.map(({ config }) => config) ?? []),
     ]);
   }
 
   /** The operator's view of each display PC: requested settings merged with its last confirmed state. */
   list(): PeerView[] {
-    return this.state.document.peers.map((peer) =>
-      peerView(peer, this.views.get(peer.id), this.screenErrors.get(peer.id)),
-    );
+    return this.state.document.peers.map((peer) => {
+      const delivery = this.deliveries.get(peer.id);
+      return peerView(peer, delivery?.view, delivery?.screenErrors);
+    });
   }
 
   /** Pairs a display PC and returns its storage warning. */
@@ -97,11 +96,10 @@ export class PeerController {
           );
         throw error;
       }
-      this.views.set(node.identity.sourceId, {
-        id: node.identity.sourceId,
-        endpoint,
-        node: registered,
-        error: null,
+      const id = node.identity.sourceId;
+      this.deliveries.set(id, {
+        ...this.deliveries.get(id),
+        view: { id, endpoint, node: registered, error: null },
       });
       return registered.persistenceError;
     });
@@ -119,10 +117,7 @@ export class PeerController {
         ...document,
         peers: document.peers.filter((saved) => saved.id !== peer.id),
       }));
-      this.views.delete(peer.id);
-      this.screenErrors.delete(peer.id);
-      this.signatures.delete(peer.id);
-      this.frameAt.delete(peer.id);
+      this.deliveries.delete(peer.id);
       return released.persistenceError;
     });
     // Prune the idle queue after all work enqueued on it has settled, if this peer is still unpaired.
@@ -152,9 +147,10 @@ export class PeerController {
       ),
     }));
     await this.sync(peer.id);
-    const error = this.views.get(peer.id)?.error ?? this.screenErrors.get(peer.id)?.get(config.id);
+    const delivery = this.deliveries.get(peer.id);
+    const error = delivery?.view.error ?? delivery?.screenErrors?.get(config.id);
     if (error) throw new Error(error);
-    return this.views.get(peer.id)?.node?.persistenceError ?? null;
+    return delivery?.view.node?.persistenceError ?? null;
   }
 
   /** Shows the identification overlay on a display PC's screen and returns its storage warning. */
@@ -246,45 +242,34 @@ export class PeerController {
           }
         }
       }
-      // Failed configuration applies retain the display's previous selection.
-      // Continue delivering to the configurations that are actually persisted.
-      const selected = new Set(node.screens.flatMap(({ config }) => config.selections.map(snapshotKey)));
-      const entries = this.state.getEntries(selected);
-      const configs = node.screens.map(({ config }) => ({ id: config.id, revision: config.revision }));
-      const signature = JSON.stringify({
-        entries: entries.map((entry) => [
-          entry.snapshot.sourceId,
-          entry.snapshot.subjectId,
-          entry.snapshot.revision,
-          entry.state,
-        ]),
-        configs,
-      });
-      // Heartbeats still refresh source freshness. The receiver separately acknowledges actual rendering.
-      const elapsed = Date.now() - (this.frameAt.get(peer.id) ?? 0);
-      if (
-        this.signatures.get(peer.id) !== signature ||
-        elapsed < 0 ||
-        elapsed > 1000 ||
-        node.identity.bootId !== this.views.get(peer.id)?.node?.identity.bootId
-      ) {
+      const previous = this.deliveries.get(peer.id);
+      const frame = nextPeerFrame(this.state, node, previous);
+      let sent = previous?.sent;
+      if (frame) {
         node = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.frame, {
           ...this.owner(),
           sequence: this.sequence++,
-          configs,
-          entries,
+          configs: frame.configs,
+          entries: frame.entries,
         });
-        this.signatures.set(peer.id, signature);
-        this.frameAt.set(peer.id, Date.now());
+        sent = { signature: frame.signature, at: Date.now() };
       }
-      this.screenErrors.set(peer.id, screenErrors);
-      this.views.set(peer.id, { id: peer.id, endpoint: peer.endpoint, node, error: null });
+      this.deliveries.set(peer.id, {
+        view: { id: peer.id, endpoint: peer.endpoint, node, error: null },
+        screenErrors,
+        sent,
+      });
     } catch (error) {
-      this.views.set(peer.id, {
-        id: peer.id,
-        endpoint: peer.endpoint,
-        node: this.views.get(peer.id)?.node ?? null,
-        error: messageOf(error),
+      // A failed attempt leaves the last successful frame and per-screen diagnostics intact.
+      const previous = this.deliveries.get(peer.id);
+      this.deliveries.set(peer.id, {
+        ...previous,
+        view: {
+          id: peer.id,
+          endpoint: peer.endpoint,
+          node: previous?.view.node ?? null,
+          error: messageOf(error),
+        },
       });
     }
   }
