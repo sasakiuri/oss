@@ -10,7 +10,7 @@ import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
 import { type FormProps } from './interruptionPresentationTypes';
-import { interruptionEntryAllowed } from './interruptionRecoveryState';
+import { interruptionEntryPolicy } from './interruptionRecoveryState';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 
 export function EndInterruptionForm({ interruption, saving, onCancel, onSubmitCommand }: FormProps<'appendEntry'>) {
@@ -211,8 +211,9 @@ function entryOptions(
   interruption: RangeInterruptionCaseDto,
   allowFinalization: boolean,
 ): Array<{ value: GenericEntryType; label: string }> {
+  const { allows } = interruptionEntryPolicy(interruption);
   return (Object.keys(GENERIC_ENTRY_LABELS) as GenericEntryType[])
-    .filter((type) => interruptionEntryAllowed(interruption, type))
+    .filter(allows)
     .filter((type) => interruption.status === 'CLOSED' || type === 'NOTE' || allowFinalization)
     .map((value) => ({ value, label: GENERIC_ENTRY_LABELS[value] }));
 }

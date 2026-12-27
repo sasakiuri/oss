@@ -3,9 +3,6 @@ import { Fragment } from 'react';
 import { PauseCircle, Play } from 'lucide-react';
 
 import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
-import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
-import { qualificationDecisionSupersessionBlock } from '@/shared/rangeInterruptionLifecycle';
-
 import { Detail } from '../shared/cases/CaseFields';
 import { LinkCaseScopeForm } from '../shared/cases/LinkCaseScopeForm';
 import { unlinkedCaseScopes } from '../shared/cases/caseScopes';
@@ -20,12 +17,7 @@ import {
   type DetailAction,
 } from './interruptionPresentationTypes';
 import { EndInterruptionForm, LaneOperationForm, GenericEntryForm } from './InterruptionRecordForms';
-import {
-  interruptionEntryAllowed,
-  outstandingQualificationRecovery,
-  rangeTargetLaneIds,
-  rangeBatchRecoveryComplete,
-} from './interruptionRecoveryState';
+import { interruptionControls } from './interruptionControls';
 import {
   QualificationRecoveryDecisionHistory,
   QualificationRecoveryDecisionForm,
@@ -55,84 +47,13 @@ export function InterruptionDetail({
   onAction: (action: DetailAction) => void;
   commands: RangeInterruptionCommands;
 }) {
-  const lane = lanes.find((candidate) => candidate.laneId === interruption.laneId);
-  const pauseRecorded = interruption.entries.some((entry) => entry.type === 'PAUSE_APPLIED');
-  const matchResumeRecorded = interruption.entries.some((entry) => entry.type === 'MATCH_RESUMED');
-  const latestGrant = [...interruption.entries].reverse().find((entry) => entry.type === 'TIME_GRANTED') ?? null;
-  const authorizedRemainingSeconds = latestGrant?.authorizedRemainingSeconds ?? null;
-  const latestQualificationDecision = interruption.qualificationTimedTargetRecoveryDecisions.at(-1) ?? null;
-  const laneId = interruption.laneId;
-  const laneControlAvailable = Boolean(competitionId && laneId);
-  const rangeControlAvailable = Boolean(competitionId && !laneId && lanes.length > 0);
-  const targetRangeLaneIds = rangeTargetLaneIds(interruption, lanes);
-  const matchingLaneInterruption = lane?.interruption?.interruptionId === interruption.id ? lane.interruption : null;
-  const laneRecoveryComplete = matchingLaneInterruption === null || matchingLaneInterruption.status === 'RUNNING_MATCH';
-  const operationalRecoveryComplete = laneControlAvailable
-    ? laneRecoveryComplete
-    : rangeBatchRecoveryComplete(interruption);
-  const outstandingRecovery = outstandingQualificationRecovery(interruption);
-  const qualificationDecisionRecorded = outstandingRecovery !== 'DECISION';
-  const qualificationRecoveryComplete = outstandingRecovery === null;
-  const qualificationDecisionLocked = latestQualificationDecision
-    ? qualificationDecisionSupersessionBlock(
-        latestQualificationDecision,
-        interruption.qualificationRecoveryExecutions,
-        interruption.qualificationRecoverySettlements,
-      ) !== null
-    : false;
-  const allows = (type: Parameters<typeof interruptionEntryAllowed>[1]) => interruptionEntryAllowed(interruption, type);
+  const controls = interruptionControls(interruption, lanes, action, competitionId);
+  const { lane, laneControlAvailable, form, latestQualificationDecision, outstandingRecovery } = controls;
   const missingScopes = unlinkedCaseScopes(interruption.scopes, additionalScopes);
   /** Closes the operation form when its command succeeded. */
   const submitAndClose = async (command: Promise<boolean>) => {
     if (await command) onAction(null);
   };
-
-  const form = operationForm();
-
-  function operationForm() {
-    if (!competitionId || !(laneControlAvailable || rangeControlAvailable)) return null;
-    switch (action) {
-      case 'PAUSE':
-        return {
-          operation: action,
-          title: laneId ? 'Apply Lane STOP' : 'Apply range STOP',
-          description: laneId
-            ? 'The Lane pauses and saves its remaining time. Its response is recorded here.'
-            : `Send independent STOP commands to ${
-                pendingRangeCommandLaneIds(interruption.commandBatches, {
-                  operation: action,
-                  competitionId,
-                  targetLaneIds: targetRangeLaneIds,
-                }).length
-              } Lane(s). Every acknowledgement and failure is retained; retries target only incomplete Lanes.`,
-          submitLabel: laneId ? 'Send STOP' : 'Send range STOP',
-          defaultOfficial: interruption.openedBy,
-        } as const;
-      case 'RESUME':
-        if (!latestGrant || authorizedRemainingSeconds === null) return null;
-        return {
-          operation: action,
-          title: laneId ? 'Apply authorized Lane resume' : 'Apply authorized range resume',
-          description: laneId
-            ? `Resume with ${formatDuration(authorizedRemainingSeconds)}${latestGrant.unlimitedSightingShots ? ' in SIGHTING mode' : ' in MATCH mode'}. The recorded grant is not recalculated.`
-            : `Use one shared start timestamp for the incomplete Lanes, with ${formatDuration(authorizedRemainingSeconds)} authorized.`,
-          submitLabel: laneId ? 'Resume Lane timer' : 'Resume range timers',
-          defaultOfficial: latestGrant.officialName,
-        } as const;
-      case 'MATCH_RESUME':
-        return {
-          operation: action,
-          title: laneId ? 'Resume MATCH fire' : 'Resume range MATCH fire',
-          description: laneId
-            ? 'Use this only after the athlete has completed the authorized unlimited sighting shots.'
-            : 'Use after the authorized range sighting period. Partial outcomes remain retryable by Lane.',
-          submitLabel: laneId ? 'Resume MATCH' : 'Resume range MATCH',
-          defaultOfficial: latestGrant?.officialName ?? interruption.openedBy,
-        } as const;
-      default:
-        return null;
-    }
-  }
 
   return (
     <div className="space-y-3">
@@ -180,47 +101,47 @@ export function InterruptionDetail({
         </p>
         {interruption.status !== 'VOID' && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-vscode-border pt-3">
-            {allows('PAUSE_APPLIED') && (laneControlAvailable || rangeControlAvailable) && !pauseRecorded && (
+            {controls.showPause && (
               <Button size="sm" variant="secondary" disabled={saving} onClick={() => onAction('PAUSE')}>
                 <PauseCircle size={13} aria-hidden="true" />{' '}
                 {laneControlAvailable ? 'Apply Lane STOP' : 'Apply range STOP'}
               </Button>
             )}
-            {allows('ENDED') && (
+            {controls.showEnd && (
               <Button size="sm" disabled={saving} onClick={() => onAction('end')}>
                 End interruption
               </Button>
             )}
-            {allows('TIME_GRANTED') && (
+            {controls.showGrant && (
               <Button size="sm" disabled={saving} onClick={() => onAction('grant')}>
                 Record official grant
               </Button>
             )}
-            {interruption.status === 'ENDED' && interruption.recommendation?.type === 'QUALIFICATION_TIMED_TARGET' && (
+            {controls.showQualificationDecision && (
               <Button
                 size="sm"
-                disabled={saving || qualificationDecisionLocked}
+                disabled={saving || controls.qualificationDecisionLocked}
                 onClick={() => onAction('qualification-decision')}
               >
                 {latestQualificationDecision ? 'Supersede recovery decision' : 'Record official recovery decision'}
               </Button>
             )}
-            {interruption.cause === 'SINGLE_TARGET_FAILURE' && interruption.status === 'ENDED' && (
+            {controls.showTargetRecovery && (
               <Button size="sm" variant="secondary" disabled={saving} onClick={() => onAction('recovery')}>
                 Record target recovery
               </Button>
             )}
-            {allows('RESUME_APPLIED') && (laneControlAvailable || rangeControlAvailable) && latestGrant && (
+            {controls.resumeGrant && (
               <Button
                 size="sm"
-                disabled={saving || (latestGrant.authorizedRemainingSeconds ?? 0) <= 0}
+                disabled={saving || (controls.resumeGrant.authorizedRemainingSeconds ?? 0) <= 0}
                 onClick={() => onAction('RESUME')}
               >
                 <Play size={13} aria-hidden="true" />{' '}
                 {laneControlAvailable ? 'Apply Lane resume' : 'Apply range resume'}
               </Button>
             )}
-            {allows('MATCH_RESUMED') && !matchResumeRecorded && (laneControlAvailable || rangeControlAvailable) && (
+            {controls.showMatchResume && (
               <Button size="sm" disabled={saving} onClick={() => onAction('MATCH_RESUME')}>
                 Resume MATCH fire
               </Button>
@@ -230,22 +151,22 @@ export function InterruptionDetail({
             </Button>
           </div>
         )}
-        {!operationalRecoveryComplete && (
+        {!controls.operationalRecoveryComplete && (
           <p className="mt-3 text-xs leading-5 text-vscode-warning">
             Complete the Lane resume sequence before closing or voiding this record.
           </p>
         )}
-        {!qualificationDecisionRecorded && (
+        {outstandingRecovery === 'DECISION' && (
           <p className="mt-3 text-xs leading-5 text-vscode-warning">
             Record an official 25m recovery decision before closing this record.
           </p>
         )}
-        {qualificationDecisionRecorded && !qualificationRecoveryComplete && (
+        {outstandingRecovery !== null && outstandingRecovery !== 'DECISION' && (
           <p className="mt-3 text-xs leading-5 text-vscode-warning">
             Apply the authorized competition-series recovery or retain-series settlement before closing this record.
           </p>
         )}
-        {qualificationDecisionLocked && (
+        {controls.qualificationDecisionLocked && (
           <p className="mt-3 text-xs leading-5 text-vscode-dimmed">
             The latest recovery decision is locked after an operation is requested, while firing is active, or while
             adjudication is pending.
@@ -336,9 +257,9 @@ export function InterruptionDetail({
           onSubmitCommand={commands.recordTargetRecovery}
         />
       )}
-      {form && competitionId && (
+      {form && (
         <LaneOperationForm
-          key={`${form.operation}-${laneId ? 'lane' : 'range'}`}
+          key={`${form.operation}-${form.target.kind}`}
           title={form.title}
           description={form.description}
           submitLabel={form.submitLabel}
@@ -346,11 +267,12 @@ export function InterruptionDetail({
           saving={saving}
           onCancel={() => onAction(null)}
           onSubmit={(officialName) => {
-            const input = { caseId: interruption.id, competitionId, operation: form.operation, officialName };
+            const { operation, target } = form;
+            const input = { caseId: interruption.id, competitionId: target.competitionId, operation, officialName };
             return submitAndClose(
-              laneId
+              target.kind === 'lane'
                 ? commands.applyLaneCommand(input)
-                : commands.applyRangeCommand({ ...input, targetLaneIds: targetRangeLaneIds }),
+                : commands.applyRangeCommand({ ...input, targetLaneIds: target.targetLaneIds }),
             );
           }}
         />
@@ -358,9 +280,7 @@ export function InterruptionDetail({
       {interruption.status !== 'VOID' && action === 'entry' && (
         <GenericEntryForm
           interruption={interruption}
-          allowFinalization={
-            operationalRecoveryComplete && qualificationDecisionRecorded && qualificationRecoveryComplete
-          }
+          allowFinalization={controls.allowFinalization}
           saving={saving}
           onCancel={() => onAction(null)}
           onSubmitCommand={commands.appendEntry}

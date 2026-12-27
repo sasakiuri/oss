@@ -6,19 +6,25 @@ import { qualificationRecoveryOutstanding, rangeInterruptionEntryRefusal } from 
 
 import { type RangeInterruptionLaneOption } from './interruptionPresentationTypes';
 
-/** Whether the interruption accepts an entry of the type now, by the rules main records with. */
-export function interruptionEntryAllowed(
-  interruption: RangeInterruptionCaseDto,
-  type: RangeInterruptionCaseDto['entries'][number]['type'],
-): boolean {
-  const grantEntry = [...interruption.entries].reverse().find((entry) => entry.type === 'TIME_GRANTED') ?? null;
-  return (
-    rangeInterruptionEntryRefusal(
-      { status: interruption.status, grantEntry },
-      type,
-      interruption.qualificationTimedTargetContext !== null,
-    ) === null
-  );
+type InterruptionEntry = RangeInterruptionCaseDto['entries'][number];
+
+/** Buttons and audit options must use the same grant and entry rules as the recorded interruption. */
+export function interruptionEntryPolicy(interruption: RangeInterruptionCaseDto) {
+  const { entries, status, qualificationTimedTargetContext } = interruption;
+  let grantEntry: InterruptionEntry | null = null;
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const entry = entries[index]!;
+    if (entry.type === 'TIME_GRANTED') {
+      grantEntry = entry;
+      break;
+    }
+  }
+  const state = { status, grantEntry };
+  return {
+    latestGrant: grantEntry,
+    allows: (type: InterruptionEntry['type']) =>
+      rangeInterruptionEntryRefusal(state, type, qualificationTimedTargetContext !== null) === null,
+  };
 }
 
 /** What a Qualification timed-target interruption's recovery still needs before it closes; null otherwise. */

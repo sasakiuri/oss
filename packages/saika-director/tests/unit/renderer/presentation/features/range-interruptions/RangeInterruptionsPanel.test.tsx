@@ -470,6 +470,100 @@ describe('RangeInterruptionsPanel', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: submit })).toBeNull());
   });
 
+  it('previews the latest grant even when a later note follows it', async () => {
+    const replacement = {
+      ...entry('TIME_GRANTED', 2),
+      authorizedRemainingSeconds: 89,
+      unlimitedSightingShots: false,
+      officialName: 'Officer B',
+    };
+    listByScope.mockResolvedValue(
+      ok([
+        fixture({
+          status: 'GRANTED',
+          entries: [entry('ENDED', 0), entry('TIME_GRANTED', 1), replacement, entry('NOTE', 3)],
+        }),
+      ]),
+    );
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply Lane resume' }));
+    expect(screen.getByText(/Resume with 1:29 in MATCH mode/)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Official name' })).toHaveValue('Officer B');
+    expect(applyLaneCommand).not.toHaveBeenCalled();
+  });
+
+  it.each([0, null])('keeps Lane resume disabled for %s authorized seconds', async (authorizedRemainingSeconds) => {
+    const grant = { ...entry('TIME_GRANTED', 1), authorizedRemainingSeconds };
+    listByScope.mockResolvedValue(ok([fixture({ status: 'GRANTED', entries: [entry('ENDED', 0), grant] })]));
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+      />,
+    );
+    expect(await screen.findByRole('button', { name: 'Apply Lane resume' })).toBeDisabled();
+  });
+
+  it.each([
+    [INTERRUPTION_ID, 'PAUSED', false],
+    [INTERRUPTION_ID, 'RUNNING_MATCH', true],
+    ['another-case', 'PAUSED', true],
+  ] as const)(
+    'checks the matching Lane interruption before closing (%s, %s)',
+    async (interruptionId, status, ready) => {
+      listByScope.mockResolvedValue(ok([fixture({ status: 'ENDED', entries: [entry('ENDED', 0)] })]));
+      render(
+        <RangeInterruptionsPanel
+          primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+          competitionId={COMPETITION_ID}
+          lanes={[
+            { laneId: LANE_ID, label: 'Lane 12', firingPointNumber: 12, interruption: { interruptionId, status } },
+          ]}
+        />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+      expect(Boolean(screen.queryByRole('option', { name: 'Close record and release hold' }))).toBe(ready);
+      expect(Boolean(screen.queryByText(/Complete the Lane resume sequence/))).toBe(!ready);
+    },
+  );
+
+  it.each([
+    ['an empty range', () => fixture({ laneId: null })],
+    ['a stopped Lane', () => fixture({ entries: [entry('PAUSE_APPLIED', 0)] })],
+  ] as const)('keeps the record editable without offering STOP for %s', async (_label, makeCase) => {
+    listByScope.mockResolvedValue(ok([makeCase()]));
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+      />,
+    );
+    expect(await screen.findByRole('button', { name: 'End interruption' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Apply .* STOP/ })).toBeNull();
+  });
+
+  it('drops the resume preview when the refreshed record no longer has a grant', async () => {
+    listByScope.mockResolvedValue(ok([fixture({ status: 'GRANTED', entries: [entry('TIME_GRANTED', 0)] })]));
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply Lane resume' }));
+    expect(screen.getByRole('button', { name: 'Resume Lane timer' })).toBeVisible();
+    listByScope.mockResolvedValue(ok([fixture({ status: 'ENDED' })]));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByRole('button', { name: 'Record official grant' });
+    expect(screen.queryByRole('button', { name: 'Resume Lane timer' })).toBeNull();
+    expect(applyLaneCommand).not.toHaveBeenCalled();
+  });
+
   it('counts incomplete Lanes on a range STOP retry but sends the original set', async () => {
     const targetLaneIds = [LANE_ID, 'other'];
     const now = '2026-08-31T01:06:00.000Z';
