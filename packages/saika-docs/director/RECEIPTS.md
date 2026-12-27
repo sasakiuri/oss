@@ -8,7 +8,7 @@ description: Receipt desk と Ballot desk の接続、申告の分類と対象�
 
 [マニュアルの入口](../README.md) / [文書一覧](../INDEX.md)
 
-本部の受付台帳に申告を残すときは、Director の「Championships」→「Receipt desk」を使います。申告の受付と、役員による受理・裁定は別の手続です。競技中の対応は[運用ガイド](./OPERATIONS.md)、競技の成績に関する記録は[抗議・上訴の受付と裁定](./RESULTS.md#抗議上訴の受付と裁定を記録する)を参照してください。
+本部の受付台帳に申告を残すときは、Director の「Championships」→「Receipt desk」を使います。申告の受付と、役員による受理・裁定は別の手続です。競技中の対応は[運用ガイド](./OPERATIONS.md)、競技の成績に関する記録は[抗議・上訴の受付と裁定](./PROTESTS.md)を参照してください。
 
 ## 受付端末と審理端末を準備する
 

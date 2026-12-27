@@ -23,6 +23,7 @@ description: 操作ガイド、機器の受信互換仕様、競技・帳票の�
   - [300m の参考表示と公表の確認票](./director/PROFILE_REVIEW.md)
   - [決勝の順位審査と最終宣言](./director/PLACEMENTS.md)
   - [誤射・過剰弾と決勝の違反を審査する](./director/IRREGULAR_SHOTS.md)
+  - [種目別の抗議・上訴台帳と公式様式](./director/PROTESTS.md)
 - [用語集](./common/GLOSSARY.md)
 
 ## 大会事務局と Node
