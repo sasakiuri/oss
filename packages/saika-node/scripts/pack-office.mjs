@@ -7,6 +7,8 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { requireOfficeRuntime } from '../src/app/office-runtime.mjs';
+
 import { vendorOfficeProtocol } from './office-sdk.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -24,9 +26,8 @@ function npm(cwd, args) {
     maxBuffer: 8 * 1024 * 1024,
   });
 }
-if (process.versions.node !== repo.volta.node || npm(root, ['--version']).trim() !== repo.volta.npm) {
-  throw new Error(`Build with Node ${repo.volta.node} and npm ${repo.volta.npm}.`);
-}
+requireOfficeRuntime(process.versions.node);
+if (npm(root, ['--version']).trim() !== repo.volta.npm) throw new Error(`Build with npm ${repo.volta.npm}.`);
 const nodePath = 'packages/saika-node';
 const protocolPath = 'packages/saika-protocol';
 const app = await json(join(root, nodePath, 'package.json'));
@@ -96,7 +97,7 @@ try {
     private: true,
     license: app.license,
     type: 'module',
-    engines: { node: repo.volta.node },
+    engines: { node: process.versions.node },
     dependencies: app.dependencies,
     bundleDependencies: true,
     files: ['packages', 'distribution.json', 'LICENSE'],
@@ -104,7 +105,7 @@ try {
   const { officeProtocol } = await import(pathToFileURL(join(stage, nodePath, 'src/app/office-protocol.mjs')));
   await writeJson(join(stage, 'distribution.json'), {
     officeProtocolSha256: officeProtocol().sha256,
-    node: repo.volta.node,
+    node: process.versions.node,
     npm: repo.volta.npm,
     lockSha256: lockHash,
   });

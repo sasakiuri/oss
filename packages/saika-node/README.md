@@ -119,8 +119,12 @@ local database at each venue and configure venue synchronization to exchange rec
 The same location check applies to the live source of a backup and to the destination
 of a restore. [SQLite WAL storage requirements](https://sqlite.org/wal.html)
 
-Use the repository's Node.js 24.16.0 and install the workspace dependencies. Start the
-service under a dedicated operating-system account. Give only that account access to
+Install the workspace dependencies for a source checkout. For office use, select a
+stable Node.js 24 release at or above 24.24.0 with current security fixes. The
+workspace development runtime can still listen on the literal addresses `127.0.0.1`
+and `::1`. Other addresses and hostnames require the patched runtime before the
+service opens the ledger. Run the service under a dedicated operating-system account.
+Give only that account access to
 the data directory and TLS private key. The service creates a new database in a directory
 that already exists. Keep the database and its WAL on local storage. On POSIX systems
 use a private data directory (mode 0700).
@@ -169,7 +173,7 @@ review. Previously retained receipts remain available. Readable imports can stil
 
 For Linux service management, the [systemd unit](./deploy/saika-node.service) runs the
 checkout from `/opt/saika` as `saika-node`. With that unit, configure an absolute database
-path under `/var/lib/saika-node`, make Node.js 24.16.0 available on the service account’s PATH,
+path under `/var/lib/saika-node`, put the verified Node.js release on the service account’s PATH,
 and place the node configuration under `/etc/saika-node`. Stop the service with SIGTERM
 to drain requests and close the ledger.
 
@@ -365,8 +369,11 @@ confirm the set covers the papers assigned to the receiving office.
 
 ### Prepare an offline installation
 
-On the build machine use the Node and npm versions pinned in the root package manifest.
-Populate the npm cache with the repository's `npm ci`, then run the following from the checkout.
+Populate the npm cache with the repository's `npm ci`. For packaging and verification,
+use a stable Node.js 24 release at or above 24.24.0 and the npm version pinned in
+the root package manifest. Check both versions inside the checkout. If Volta selects
+the development runtime, prefix the npm commands with `volta run --node 24.24.0`
+or specify the newer release selected for the venue.
 Use a new output directory for each build.
 
 ```sh
@@ -377,9 +384,10 @@ The command installs production dependencies from the repository lock and npm's 
 cache in a temporary directory. It emits a gzip tar archive and prints its SHA-256.
 The archive includes the service, its administrative CLIs, venue synchronization,
 runtime libraries and licenses. It also records the build tool versions and source lock
-digest in `distribution.json`. The destination needs the matching Node.js 24.16.0 for
-its operating system and architecture. Provision that runtime in advance or bring it on
-the installation media. The enrollment CLI also uses OpenSSL.
+digest in `distribution.json`. Supply the exact Node.js release recorded there for
+the destination's operating system and architecture. When applying a security update,
+rebuild and verify the archive with the new release and recheck the SQLite build.
+The enrollment CLI also uses OpenSSL.
 
 The office service uses the input readers bundled in the distribution. A configuration
 that requests external packages in `plugins` is rejected before the ledger opens.
@@ -419,7 +427,7 @@ installation during distribution verification, add
 `--sqlite-manifest FILE --sqlite-sha256 EXPECTED_SHA256` to the command below.
 
 Verify the archive against the digest obtained from the build through a trusted channel.
-The following check requires Node.js 24.16.0, tar and OpenSSL. It unpacks a private
+The following check requires the build's Node.js release, tar and OpenSSL. It unpacks a private
 test installation, files a synthetic case over loopback mTLS, restarts the service, and
 checks the saved receipt. The checker removes its temporary credentials and database.
 

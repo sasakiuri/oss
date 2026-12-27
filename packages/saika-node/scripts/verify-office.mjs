@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { checkDocuments } from '../../repo-tooling/documents.mjs';
+import { requireOfficeRuntime } from '../src/app/office-runtime.mjs';
 import { certificates } from '../tests/support/certificates.mjs';
 
 const { values } = parseArgs({
@@ -28,6 +29,7 @@ if (!values.archive || !values.work || !/^[a-f0-9]{64}$/.test(values.sha256 ?? '
   throw new Error('Supply --archive FILE --sha256 DIGEST --work DIRECTORY.');
 if (Boolean(values['sqlite-manifest']) !== Boolean(values['sqlite-sha256']))
   throw new Error('Supply --sqlite-manifest and --sqlite-sha256 together.');
+requireOfficeRuntime(process.versions.node);
 const base = process.env.INIT_CWD ?? process.cwd();
 const archive = resolve(base, values.archive),
   parent = resolve(base, values.work);
@@ -83,7 +85,11 @@ try {
   assert.ok(manuals.includes('packages/saika-node/README.md'), 'Missing service manual');
   assert.deepEqual(checkDocuments(installed, manuals), [], 'Broken link in a packaged manual');
   const manifest = JSON.parse(await readFile(join(installed, 'distribution.json'), 'utf8'));
-  assert.equal(process.versions.node, manifest.node);
+  assert.equal(
+    process.versions.node,
+    manifest.node,
+    'Use the same patched Node.js release as the distribution builder',
+  );
   if (manifest.officeProtocolSha256 !== undefined) {
     const info = execFileSync(
       process.execPath,

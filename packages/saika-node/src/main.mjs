@@ -6,6 +6,7 @@ import { runCli } from './app/cli.mjs';
 import { readNodeConfig } from './app/node-config.mjs';
 import { NodeStore } from './app/node-store.mjs';
 import { requireOfficeProtocol } from './app/office-protocol.mjs';
+import { requireListenerRuntime } from './app/office-runtime.mjs';
 import { startSolo } from './app/solo.mjs';
 import { createNodeServer } from './http/server.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
@@ -15,6 +16,7 @@ export function startNode(filename) {
   const startup = readNodeConfig(filename);
   if (!('tls' in startup)) return startSolo(startup.config, filename);
   const { config, tls } = startup;
+  requireListenerRuntime(process.versions.node, config.host);
   const store = new NodeStore(config);
   let server, exchange;
   try {
