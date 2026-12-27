@@ -6,6 +6,8 @@ import { ConnectionRepositoryImpl } from '@/main/modules/connection/infra/Connec
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
+import { createMockStorage } from '../../../../helpers/mockDependencies';
+
 describe('ConnectionRepositoryImpl', () => {
   let repository: ConnectionRepositoryImpl;
   let mockStorage: ILocalStorage;
@@ -26,7 +28,7 @@ describe('ConnectionRepositoryImpl', () => {
   });
 
   describe('save()', () => {
-    it('should save a connection successfully', async () => {
+    it('commits the connected record and its active pointer in one write', async () => {
       const manufacturer = TargetManufacturer.sius();
       const connection = Connection.create({
         manufacturer,
@@ -36,17 +38,49 @@ describe('ConnectionRepositoryImpl', () => {
 
       await repository.save(connection);
 
-      expect(mockStorage.set).toHaveBeenCalledTimes(2); // connection data + active key
-      expect(mockStorage.set).toHaveBeenCalledWith(
-        `connection:${connection.id}`,
-        expect.objectContaining({
+      expect(mockStorage.set).not.toHaveBeenCalled();
+      expect(mockStorage.setMany).toHaveBeenCalledExactlyOnceWith({
+        'connection:active': connection.id,
+        [`connection:${connection.id}`]: expect.objectContaining({
           id: connection.id,
           manufacturer: 'SIUS',
           portPath: 'COM3',
           baudRate: 9600,
+          deviceId: null,
         }),
-      );
-      expect(mockStorage.set).toHaveBeenCalledWith('connection:active', connection.id);
+      });
+    });
+
+    it('keeps the selected adapter in the active connection and disconnected history', async () => {
+      const storage = createMockStorage();
+      const connected = Connection.create({
+        manufacturer: TargetManufacturer.kohto(),
+        portPath: 'COM3',
+        baudRate: 9600,
+        deviceId: 'MT201',
+      }).connect();
+      await new ConnectionRepositoryImpl(storage).save(connected);
+      const reopened = new ConnectionRepositoryImpl(storage);
+      expect((await reopened.findActive())?.deviceId).toBe('MT201');
+      await reopened.save(connected.disconnect());
+      expect((await reopened.findHistory(1))[0]?.deviceId).toBe('MT201');
+      expect(await reopened.findActive()).toBeNull();
+    });
+
+    it('leaves the previous active target and history intact when the replacement cannot be saved', async () => {
+      const storage = createMockStorage();
+      const repo = new ConnectionRepositoryImpl(storage);
+      const params = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM3', baudRate: 9600 };
+      const current = Connection.create(params).connect();
+      const replacement = Connection.create({ ...params, portPath: 'COM4' }).connect();
+      await repo.save(current);
+      vi.mocked(storage.setMany).mockImplementationOnce(() => {
+        throw new Error('Storage error');
+      });
+
+      await expect(repo.save(replacement)).rejects.toThrow('Repository operation failed');
+      expect((await repo.findActive())?.id).toBe(current.id);
+      expect(await repo.findById(replacement.id)).toBeNull();
     });
 
     it('should not update active key for disconnected connections', async () => {
@@ -98,6 +132,7 @@ describe('ConnectionRepositoryImpl', () => {
 
       expect(connection).not.toBeNull();
       expect(connection?.id).toBe(connectionId);
+      expect(connection?.deviceId).toBeNull();
       expect(mockStorage.get).toHaveBeenCalledWith(`connection:${connectionId}`);
     });
 
@@ -226,6 +261,23 @@ describe('ConnectionRepositoryImpl', () => {
       expect(connection?.id).toBe(connectionId);
     });
 
+    it('does not treat a disconnected or mismatched history entry as active', async () => {
+      const storage = createMockStorage();
+      const repo = new ConnectionRepositoryImpl(storage);
+      const connection = Connection.create({
+        manufacturer: TargetManufacturer.sius(),
+        portPath: 'COM3',
+        baudRate: 9600,
+      });
+      await repo.save(connection);
+      storage.set('connection:active', connection.id);
+      expect(await repo.findActive()).toBeNull();
+      await repo.save(connection.connect());
+      storage.set('connection:other', storage.get(`connection:${connection.id}`));
+      storage.set('connection:active', 'other');
+      expect(await repo.findActive()).toBeNull();
+    });
+
     it('should return null when no active connection exists', async () => {
       vi.mocked(mockStorage.get).mockReturnValue(undefined);
 
@@ -342,7 +394,7 @@ describe('ConnectionRepositoryImpl', () => {
       await repository.save(connection);
 
       // Get saved data
-      const savedData = vi.mocked(mockStorage.set).mock.calls[0]?.[1];
+      const savedData = vi.mocked(mockStorage.setMany).mock.calls[0]?.[0][`connection:${connection.id}`];
 
       // Verify data structure
       expect(savedData).toMatchObject({

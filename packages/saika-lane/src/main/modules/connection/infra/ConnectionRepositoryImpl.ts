@@ -10,6 +10,7 @@ interface ConnectionStorageData {
   status: string;
   portPath: string;
   baudRate: number;
+  deviceId?: string | null;
   connectedAt: string | null;
   disconnectedAt: string | null;
   lastError: string | null;
@@ -29,11 +30,10 @@ export class ConnectionRepositoryImpl implements IConnectionRepository {
       async () => {
         const key = this.getStorageKey(connection.id);
         const data = this.toStorageData(connection);
-        this.storage.set(key, data);
-
-        // If connected, also update the active key
         if (connection.isConnected) {
-          this.storage.set(ConnectionRepositoryImpl.ACTIVE_CONNECTION_KEY, connection.id);
+          this.storage.setMany({ [key]: data, [ConnectionRepositoryImpl.ACTIVE_CONNECTION_KEY]: connection.id });
+        } else {
+          this.storage.set(key, data);
         }
       },
       'REPOSITORY_ERROR',
@@ -106,7 +106,8 @@ export class ConnectionRepositoryImpl implements IConnectionRepository {
           return null;
         }
 
-        return await this.findById(activeId);
+        const connection = await this.findById(activeId);
+        return connection?.id === activeId && connection.isConnected ? connection : null;
       },
       'REPOSITORY_ERROR',
       { operation: 'findActive' },
@@ -145,6 +146,7 @@ export class ConnectionRepositoryImpl implements IConnectionRepository {
       status: connection.status.value,
       portPath: connection.portPath,
       baudRate: connection.baudRate,
+      deviceId: connection.deviceId,
       connectedAt: connection.connectedAt ? connection.connectedAt.toISOString() : null,
       disconnectedAt: connection.disconnectedAt ? connection.disconnectedAt.toISOString() : null,
       lastError: connection.lastError,
