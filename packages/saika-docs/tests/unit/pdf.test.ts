@@ -24,7 +24,8 @@ afterEach(() => {
 it('only shortens long destinations for PDF, leaving HTML and diagrams intact', async () => {
   const prefix = '大会の手順'.repeat(4);
   document.body.innerHTML = `<main class="print-book">
-<section id="chapter-0" data-document-href="/lane/"><h2 id="chapter-0-start">Lane</h2>
+    <button type="button">コピー</button><pre><code>sample</code></pre>
+    <section id="chapter-0" data-document-href="/lane/"><h2 id="chapter-0-start">Lane</h2>
       <h3 id="chapter-0-${prefix}前">${prefix}前</h3><h3 id="chapter-0-${prefix}後">${prefix}後</h3>
       <a href="#chapter-0-${prefix}前">first</a><a href="#chapter-0-${prefix}後">last</a><a href="#chapter-0-${prefix}前">again</a>
       <svg><path id="shape" /><use href="#shape" /></svg>
@@ -39,7 +40,7 @@ it('only shortens long destinations for PDF, leaving HTML and diagrams intact', 
     goto: vi.fn(),
     emulateMedia: vi.fn(),
     pdf,
-    locator: () => ({ all: () => [], evaluateAll: () => [], evaluate: () => book.outerHTML }),
+    locator: () => ({ all: () => [], evaluateAll: () => [], evaluate: (run: (node: Element) => unknown) => run(book) }),
     evaluate: (run: (data: unknown) => unknown, data?: unknown) => run(data),
   };
   launch.mockResolvedValue({ newPage: () => page, close: vi.fn(), version: () => '' });
@@ -58,6 +59,12 @@ it('only shortens long destinations for PDF, leaving HTML and diagrams intact', 
     expect.stringContaining(`id="chapter-0-${prefix}前"`),
   );
   expect(write).toHaveBeenCalledWith('dist/docs/saika-manual.html', expect.stringContaining("default-src 'none'"));
+  const html = write.mock.calls.find(([path]) => path === 'dist/docs/saika-manual.html')?.[1] as string;
+  const standalone = new DOMParser().parseFromString(html, 'text/html');
+  expect(standalone.querySelector('meta[name="viewport"]')?.getAttribute('content')).toContain('width=device-width');
+  expect(standalone.querySelector('pre code')?.textContent).toBe('sample');
+  expect(standalone.querySelector('button')).toBeNull();
+  expect(book.querySelector('button')).not.toBeNull();
   expect(pdf).toHaveBeenCalledOnce();
 });
 

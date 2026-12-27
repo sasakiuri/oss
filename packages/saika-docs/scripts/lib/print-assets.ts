@@ -119,7 +119,12 @@ export async function offlineBookHtml(
     css.push(await embedStylesheet(href, server));
   }
   await embedImages(page, server);
-  let book = await page.locator('.print-book').evaluate((node) => node.outerHTML);
+  let book = await page.locator('.print-book').evaluate((node) => {
+    // The standalone book has no JavaScript to run copy buttons.
+    const copy = node.cloneNode(true) as HTMLElement;
+    for (const button of copy.querySelectorAll('button')) button.remove();
+    return copy.outerHTML;
+  });
   // WeasyPrint does not render SVG foreignObject labels. Reuse browser-rendered
   // PNGs in the standalone HTML while retaining vector diagrams in Chromium PDF.
   for (const diagram of diagrams) {
@@ -128,5 +133,5 @@ export async function offlineBookHtml(
   }
   const policy =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
-  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Saika マニュアル</title><style>${css.join('\n')}</style></head><body>${book}</body></html>`;
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Saika マニュアル</title><style>${css.join('\n')}</style></head><body class="docs-content">${book}</body></html>`;
 }
