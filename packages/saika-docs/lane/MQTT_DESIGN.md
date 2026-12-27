@@ -149,7 +149,11 @@ Sighting へのリセット後に届く着弾は試射として配信されま�
 
 無効弾の資料は移動元 Lane の送信待ち記録に残り、予備射座への移動には含めません。移動元の再接続で配信しますが、再接続しなければ Director には届きません。移動先の Lane 履歴にも表示されません。
 
-競技終了時の `score` には、終了指示を特定する `finalSnapshotCommandId` と、元の選手割当を示す `sourceAssignment` が付きます。
+競技終了（`finish-competition`）と決勝の退場（`retire-finalist`）には次の発行手順が共通します。Lane は最終状態の `state` と得点の `score` を Retain 付きで発行します。どちらにも指示の ID（`finalSnapshotCommandId`）が付きます。両方の発行を完了してから `done` を返します。
+
+`Final competition state snapshot was not published` は最終状態を発行できなかったことを示します。`Final score snapshot was not published` は得点を発行できなかったことを示します。接続、対象の競技・セッションと Lane の復元状態を確認してください。完了応答後に組がそろわない場合は、[Director での照合と再試行](../director/MQTT_CONTROL.md#最終得点の照合と再試行)に従います。
+
+`score` には元の選手割当を示す `sourceAssignment` も付きます。
 
 - 空のセッションに初めて選手を登録した場合は、参加者 ID、割当時刻、開始時刻と `registeredSessionId` を記録する
 - 元の登録がなく、現在の選手の割当がセッション開始より前なら、`registeredSessionId` を省いて割当情報を送る
