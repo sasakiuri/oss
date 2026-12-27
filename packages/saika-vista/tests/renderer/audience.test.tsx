@@ -85,7 +85,7 @@ it('keeps publication confirmed when a new snapshot arrives between clock ticks'
   expect(screen.queryByText(/publication unconfirmed/)).not.toBeInTheDocument();
 });
 
-it('keeps a running clock confirmed when a new snapshot arrives between clock ticks', async () => {
+function loadRunningClock() {
   const current = snapshot();
   current.clock = {
     generation: 'clock-one',
@@ -96,6 +96,10 @@ it('keeps a running clock confirmed when a new snapshot arrives between clock ti
     label: 'Match time',
   };
   value = { ...value, entries: [{ ...value.entries[0]!, snapshot: current }] };
+}
+
+it('keeps a running clock confirmed when a new snapshot arrives between clock ticks', async () => {
+  loadRunningClock();
   const { container } = await act(async () => render(<Audience />));
   expect(container.querySelector('.audience-clock')).toHaveClass('confirmed');
   await act(async () => {
@@ -126,6 +130,47 @@ it.each([-2000, 2000])('requires fresh confirmation after a %d ms wall-clock jum
   });
   await act(async () => receive());
   expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
+});
+
+async function returnToReceiptTime() {
+  // An IPC refresh clones the cached snapshot. It is not a new source confirmation.
+  vi.mocked(window.vista.getAudience).mockImplementation(async () => structuredClone(value));
+  vi.setSystemTime(Date.now() - 2000);
+  for (let i = 0; i < 8; i++) {
+    await act(async () => {
+      monotonic += 250;
+      await vi.advanceTimersByTimeAsync(250);
+    });
+  }
+  expect(window.vista.getAudience).toHaveBeenCalledTimes(2);
+  expect(Date.now()).toBe(value.entries[0]!.receivedAt);
+}
+
+it('does not re-confirm a cached publication when the wall clock returns to its old time', async () => {
+  await act(async () => {
+    render(<Audience />);
+  });
+  await returnToReceiptTime();
+  expect(screen.getByText(/publication unconfirmed/)).toBeInTheDocument();
+
+  // A newer revision can legitimately arrive at the same wall time after the correction.
+  value = { ...value, entries: [{ ...value.entries[0]!, snapshot: publishedSnapshot(2) }] };
+  await act(async () => changed());
+  expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
+});
+
+it('keeps a pre-correction clock unconfirmed across refreshes until a new receipt', async () => {
+  loadRunningClock();
+  const { container } = await act(async () => render(<Audience />));
+  await returnToReceiptTime();
+  expect(screen.getByText('Clock unconfirmed')).toBeInTheDocument();
+  expect(container.querySelector('.audience-clock')).not.toHaveClass('confirmed');
+  await act(async () => {
+    monotonic += 1;
+    await vi.advanceTimersByTimeAsync(1);
+    receive();
+  });
+  expect(container.querySelector('.audience-clock')).toHaveClass('confirmed');
 });
 
 it('pauses live data when a scheduled refresh fails and shows it again once a refresh succeeds', async () => {

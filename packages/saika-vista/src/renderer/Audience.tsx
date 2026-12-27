@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import appIcon from '../../resources/appIcon.png';
 import { findEntry, sameSubject, type AudienceState, type ScreenConfig, type SnapshotEntry } from '../shared/model';
@@ -316,15 +316,24 @@ export function AudienceView({
     </main>
   );
 }
+// IPC may return a new object for a cached receipt. A wall time alone can also
+// repeat after a correction, including for a newer revision of this subject.
+function receiptKey({ snapshot, receivedAt }: SnapshotEntry): string {
+  const { sourceId, subjectId, generation, revision, capturedAt } = snapshot;
+  return JSON.stringify([sourceId, subjectId, generation, revision, capturedAt, receivedAt]);
+}
+
 export function Audience() {
   const [state, setState] = useState<AudienceState | null>(null);
   const [now, setNow] = useState(Date.now);
   const [epoch, setEpoch] = useState(Date.now);
-  const [clockFence, setClockFence] = useState(-Infinity);
+  const latestEntries = useRef<SnapshotEntry[]>([]);
+  const [clockFence, setClockFence] = useState<{ at: number; receipts: Set<string> } | null>(null);
   useBridgeRefresh(
     () => window.vista.getAudience(),
     2000,
     (next) => {
+      latestEntries.current = next.entries;
       setNow(Date.now());
       setState(next);
     },
@@ -343,7 +352,9 @@ export function Audience() {
     const tick = window.setInterval(() => {
       const wall = Date.now();
       const monotonic = performance.now();
-      if (Math.abs(wall - previousWall - (monotonic - previousMonotonic)) > 1000) setClockFence(wall);
+      if (Math.abs(wall - previousWall - (monotonic - previousMonotonic)) > 1000) {
+        setClockFence({ at: wall, receipts: new Set(latestEntries.current.map(receiptKey)) });
+      }
       previousWall = wall;
       previousMonotonic = monotonic;
       setNow(wall);
@@ -375,7 +386,11 @@ export function Audience() {
       state={{
         ...state,
         entries: state.entries.map((entry) =>
-          entry.state === 'live' && entry.receivedAt <= clockFence ? { ...entry, state: 'syncing' } : entry,
+          entry.state === 'live' &&
+          clockFence &&
+          (entry.receivedAt <= clockFence.at || clockFence.receipts.has(receiptKey(entry)))
+            ? { ...entry, state: 'syncing' }
+            : entry,
         ),
       }}
       now={now}
