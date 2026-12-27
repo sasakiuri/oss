@@ -116,7 +116,7 @@ node packages/saika-node/src/venue-results-desk.mjs candidate-sources --enrollme
 
 本部で候補を作成する担当者は、`candidate-sources` に`CreateResultCandidate`を渡します。大会が採用した公表手続と指定の受付確認が有効なら、`inputSubmissionIds` に照合を通った会場の提出 ID が入ります。規則版や計算根拠が異なる会場、結果の欠落や未決案件がある会場は、`sources` の理由と提出 ID を確認し、必要に応じて会場に原資料を照会してください。用途に合う手続を特定できない場合や受付確認が古い場合、入力一覧は空になります。照合結果の `cutDigest` を控えてください。
 
-未決の抗議を注記できる速報の場合のみ、条件を満たせば未決でも候補の入力に使えます。`ARCHIVED_RESULT_INPUT_PENDING` の場合は、取り込んだ原資料と会場の提出版を照合します。
+未決の抗議を注記できる速報の場合のみ、条件を満たせば未決でも候補の入力に使えます。`ARCHIVED_RESULT_INPUT_PENDING` の場合は、[取り込んだ原資料と会場の提出版を照合](./IMPORTS.md)します。
 
 ## 個人予選の転記と訂正
 
