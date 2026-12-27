@@ -183,7 +183,17 @@ Vista は短い間隔で届いた受信記録をまとめて保存します。�
 1. 提供元の「Settings」→「Vista」を開く。担当者の認証が有効な Director では、先に管理者としてサインインする。
 2. Lane では「Enable sharing」を押す。Director では「Enable Vista sharing」を選び、「Apply Vista settings」を押す。
 3. Vista の「Data sources」で「Discover devices」を押し、提供元を選ぶ。検出されない場合は、提供元に表示されたアドレスを入力する。
-4. 提供元に表示された秘密情報を「Pairing secret」に入力し、「Connect source」を押す。
+4. [提供元の秘密情報](#ペアリングに使う秘密情報を確認する)を「Pairing secret」に入力し、「Connect source」を押す。
+
+### ペアリングに使う秘密情報を確認する
+
+Vista の操作用 PC には、接続する相手ごとに別の情報を入力します。アドレスと秘密情報は同じ機器のものを使ってください。
+
+| 接続する相手 | 相手側で確認する場所                                                                                         | 操作用 PC での登録                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Lane         | 共有中に「Settings」→「Vista」で「Endpoint」と「Pairing secret」を確認する                                   | 「Data sources」→「Connect source」    |
+| Director     | 「Sharing enabled」を確認し、「Show pairing secret」で表示する。確認後は「Hide pairing secret」で隠す        | 「Data sources」→「Connect source」    |
+| 表示用 PC    | 「Control this PC from another Vista」を開く。「This PC’s pairing secret」の「Show」で表示し、「Hide」で隠す | 「Display PCs」→「Connect display PC」 |
 
 「Connect source」や「Connect display PC」が押せないときは、接続先と「Pairing secret」を確認します。提供元や表示用 PC に表示された値をそのまま入力してください。前後に空白を追加すると、同じ秘密情報として扱われません。
 
@@ -207,7 +217,7 @@ Lane の「Reset pairing」は提供元 ID を維持し、秘密情報を更新�
 
 ### 別の PC のモニターを使う
 
-自機のモニターだけを使う場合は、[観客画面を作成する](#観客画面を作成する)に進みます。別の PC を表示に使う場合は、その PC の「Display PCs」→「Control this PC from another Vista」で接続情報を確認します。操作用 PC の「Display PCs」で接続先を選ぶか、アドレスを入力します。秘密情報を入力し、「Connect display PC」を押してください。
+自機のモニターだけを使う場合は、[観客画面を作成する](#観客画面を作成する)に進みます。別の PC を表示に使う場合は、その PC の「Display PCs」→「Control this PC from another Vista」で接続情報を確認します。操作用 PC の「Display PCs」で接続先を選ぶか、アドレスを入力します。[表示用 PC の秘密情報](#ペアリングに使う秘密情報を確認する)を入力し、「Connect display PC」を押してください。
 
 1 台の表示用 PC を管理できる操作用 PC は 1 台です。管理下の表示用 PC から他の PC を管理できません。操作用 PC を別の PC の管理下に移す場合は、先に配下の表示用 PC をすべて切り離してください。管理を移すには、元の操作用 PC で「Disconnect display PC」を押します。送信中の画面設定や表示データがあれば、送信後に解除が要求されます。表示用 PC から解除の応答が届くまで登録は残ります。
 
