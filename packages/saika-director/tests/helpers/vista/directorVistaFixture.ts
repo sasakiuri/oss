@@ -315,6 +315,8 @@ export function useDirectorVistaFixture() {
   });
   // After hooks run in reverse order: the saved rows are recorded before the outputs are pinned.
   afterEach(() => {
+    // Restore the prototype before a failed comparison can leave the next test wrapping its own spy.
+    vi.restoreAllMocks();
     // The full JSON runs to megabytes, so each output is pinned by the SHA-256 of its canonical JSON.
     const outputs = canonicalVistaOutput(vistaOutputs) as Record<string, unknown>[];
     expect(
@@ -324,7 +326,6 @@ export function useDirectorVistaFixture() {
           : Object.fromEntries(Object.entries(output).map(([kind, value]) => [kind, sha256Json(value)])),
       ),
     ).toMatchSnapshot();
-    vi.restoreAllMocks();
   });
   afterEach(() => {
     // The saved sources and snapshots are read back by later Director versions.
