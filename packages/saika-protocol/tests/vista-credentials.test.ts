@@ -2,8 +2,10 @@
 import {
   chmodSync,
   existsSync,
+  fstatSync,
   linkSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -19,11 +21,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadVistaCredentials, rotateVistaCredentials } from '../src/vista-node/credentials';
 
+const afterStat = vi.hoisted(() => vi.fn<() => void>());
+
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>();
   return {
     ...fs,
+    fstatSync: (...args: Parameters<typeof fs.fstatSync>) => {
+      const stat = fs.fstatSync(...args);
+      afterStat();
+      return stat;
+    },
     linkSync: vi.fn(fs.linkSync),
+    openSync: vi.fn(fs.openSync),
     renameSync: vi.fn(fs.renameSync),
     writeFileSync: vi.fn(fs.writeFileSync),
   };
@@ -75,6 +85,51 @@ describe('Vista pairing credentials on disk', () => {
       expect(readFileSync(file).equals(Buffer.from(input))).toBe(true);
     }
     expect(readdirSync(directory)).toEqual(['credentials.json']);
+  });
+
+  it.each(['grows', 'shrinks'])('does not rotate a credential file that %s after the size check', (change) => {
+    const json = JSON.stringify(existing);
+    const before = change === 'grows' ? json : json + ' ';
+    const after = change === 'grows' ? json + ' ' : json;
+    writeFileSync(file, before);
+    afterStat.mockImplementationOnce(() => writeFileSync(file, after));
+    expect(() => rotateVistaCredentials(file)).toThrow(/^Invalid Vista credentials$/);
+    expect(readFileSync(file, 'utf8')).toBe(after);
+    expect(readdirSync(directory)).toEqual(['credentials.json']);
+  });
+
+  it('reads exactly the byte limit and rejects one extra byte', () => {
+    const json = JSON.stringify(existing).padEnd(256 * 1024, ' ');
+    writeFileSync(file, json);
+    expect(loadVistaCredentials(file)).toEqual(existing);
+    writeFileSync(file, json + ' ');
+    expect(() => loadVistaCredentials(file)).toThrow(/^Invalid Vista credentials$/);
+  });
+
+  it('closes the descriptor and leaves a replacement untouched if identity changes during open', async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    writeFileSync(file, JSON.stringify(existing));
+    const replacement = JSON.stringify({ ...existing, sourceId: 'replacement' });
+    let descriptor = -1;
+    vi.mocked(openSync).mockImplementationOnce((name, flags, mode) => {
+      renameSync(file, file + '.previous');
+      writeFileSync(file, replacement);
+      descriptor = fs.openSync(name, flags, mode);
+      return descriptor;
+    });
+    expect(() => rotateVistaCredentials(file)).toThrow('Vista credentials changed while opening');
+    expect(descriptor).toBeGreaterThanOrEqual(0);
+    expect(() => fstatSync(descriptor)).toThrow(expect.objectContaining({ code: 'EBADF' }));
+    expect(readFileSync(file, 'utf8')).toBe(replacement);
+  });
+
+  it('propagates a failed first installation and removes its staged file', () => {
+    const failure = Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+    vi.mocked(linkSync).mockImplementationOnce(() => {
+      throw failure;
+    });
+    expect(() => loadVistaCredentials(file)).toThrow(failure);
+    expect(readdirSync(directory)).toEqual([]);
   });
 
   it.skipIf(process.platform === 'win32').each(['symbolic', 'hard'])(

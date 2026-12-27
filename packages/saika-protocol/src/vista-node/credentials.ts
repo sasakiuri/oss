@@ -11,7 +11,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
+  readSync,
   renameSync,
   unlinkSync,
   writeFileSync,
@@ -49,7 +49,17 @@ function readCredentials(filePath: string): VistaCredentials | undefined {
       throw new Error('Vista credentials changed while opening');
     }
     if (opened.size > 256n * 1024n) throw invalid();
-    const value = decodeCredentials(readFileSync(file));
+    // Bound the read itself and detect a size change before rotating a pairing.
+    const size = Number(opened.size);
+    const bytes = Buffer.alloc(size + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(file, bytes, offset, bytes.length - offset, offset);
+      if (!count) break;
+      offset += count;
+    }
+    if (offset !== size) throw invalid();
+    const value = decodeCredentials(bytes.subarray(0, offset));
     fchmodSync(file, 0o600);
     return value;
   } finally {
