@@ -109,7 +109,9 @@ function retainedTopics(publishers: TopicPublishers): readonly RetainedTopic[] {
   });
 }
 
-type RetainPublisherOverrides = Partial<TopicPublishers & Pick<RetainPublisherDeps, 'shotOwnedElsewhere'>>;
+type RetainPublisherOverrides = Partial<
+  TopicPublishers & Pick<RetainPublisherDeps, 'shotOwnedElsewhere' | 'canPublishCompetition' | 'retainedTopics'>
+>;
 
 describe('RetainPublisher', () => {
   let mqttClient: ReturnType<typeof createMockMqttClient>;
@@ -139,10 +141,10 @@ describe('RetainPublisher', () => {
       competitionRepository,
       sessionRepository,
       hardwarePublisher,
-      retainedTopics: retainedTopics(deps),
+      retainedTopics: overrides.retainedTopics ?? retainedTopics(deps),
       competitionStatePublisher: deps.competitionStatePublisher,
       shotOwnedElsewhere: deps.shotOwnedElsewhere,
-      canPublishCompetition: () => true,
+      canPublishCompetition: overrides.canPublishCompetition ?? (() => true),
     });
   }
 
@@ -540,6 +542,57 @@ describe('RetainPublisher', () => {
     );
     expect(shotPublishes).toHaveLength(0);
   });
+
+  it.each(['mqtt://first', 'mqtt://other'])(
+    'discards the startup backlog when disconnecting before restoration and reconnecting to %s',
+    async (brokerUrl) => {
+      let ready = false;
+      const publisher = createRetainPublisher({ canPublishCompetition: () => ready });
+      const laneId = laneIdentity.laneId();
+      vi.mocked(sessionRepository.findById).mockResolvedValue(
+        createMockSession([createTestShot(new Date(1000), 1)]) as never,
+      );
+      publisher.registerCallbacks(true, { brokerUrl: 'mqtt://first', laneId });
+      await publisher.republish();
+      await publisher.recordManualDisconnect();
+      expect(competitionRepository.findActive).not.toHaveBeenCalled();
+
+      ready = true;
+      publisher.registerCallbacks(true, { brokerUrl, laneId });
+      await publisher.republish();
+      expect(mqttClient.publish).not.toHaveBeenCalled();
+      expect(scorePublisher.publishCurrentScore).toHaveBeenCalledOnce();
+      expect(assignmentPublisher.publishCurrentAssignment).toHaveBeenCalledWith(mockCompetition.id);
+    },
+  );
+
+  it.each(['lane', 'ready', 'lookup'] as const)(
+    'stops a retained publication after a broker switch during %s',
+    async (step) => {
+      const original = { brokerUrl: 'mqtt://original', laneId: laneIdentity.laneId() };
+      const replace = async () => {
+        await publisher.recordManualDisconnect();
+        publisher.registerCallbacks(true, { ...original, brokerUrl: 'mqtt://other' });
+      };
+      const publish = vi.fn(async () => {});
+      const publisher = createRetainPublisher({
+        retainedTopics: [
+          ...(step === 'lookup' ? [] : [{ scope: step, publish: replace }]),
+          { scope: 'competition', publish, clear: vi.fn() },
+        ],
+      });
+      publisher.registerCallbacks(true, original);
+      if (step === 'lookup') {
+        vi.mocked(competitionRepository.findActive).mockImplementationOnce(async () => {
+          await replace();
+          return mockCompetition;
+        });
+      }
+      await publisher.republish();
+      expect(publish).not.toHaveBeenCalled();
+      expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+    },
+  );
 
   it('disconnects without replaying an unverified backlog when the competition lookup fails', async () => {
     const destination = { brokerUrl: 'mqtt://original:1883', laneId: laneIdentity.laneId() };

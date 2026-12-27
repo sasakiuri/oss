@@ -90,7 +90,13 @@ export class RetainPublisher {
     const destination = this.destination;
     // Invalidate late callbacks before looking up the active competition.
     this.destination = undefined;
-    if (!destination || this.replay?.manual || !this.deps.canPublishCompetition()) return;
+    if (!destination) return;
+    if (!this.deps.canPublishCompetition()) {
+      // A connection opened during startup cannot attest to the session at disconnect.
+      this.replay = null;
+      return;
+    }
+    if (this.replay?.manual) return;
     // Keep an earlier failed replay's start, but do not carry it to another broker without a verified scope.
     const since = this.replay?.since ?? new Date();
     this.replay = null;
@@ -129,6 +135,10 @@ export class RetainPublisher {
 
   private async publishRetained(signal: AbortSignal): Promise<void> {
     const destination = this.destination;
+    const current = () => {
+      signal.throwIfAborted();
+      return this.destination === destination;
+    };
     const replay = this.replay;
     const logger = getLogger();
     logger.info('[RetainPublisher] Republishing retained topics on reconnect', 'mqtt');
@@ -137,14 +147,21 @@ export class RetainPublisher {
     this.deps.hardwarePublisher.publishState();
 
     // Lane-owned topics; those of the `lane` scope, such as the safety state, survive without competition membership.
-    for (const topic of this.deps.retainedTopics) if (topic.scope === 'lane') await topic.publish();
-    signal.throwIfAborted();
+    for (const topic of this.deps.retainedTopics) {
+      if (topic.scope !== 'lane') continue;
+      await topic.publish();
+      if (!current()) return;
+    }
     if (!this.deps.canPublishCompetition()) return;
-    for (const topic of this.deps.retainedTopics) if (topic.scope === 'ready') await topic.publish();
+    for (const topic of this.deps.retainedTopics) {
+      if (topic.scope !== 'ready') continue;
+      await topic.publish();
+      if (!current()) return;
+    }
 
     // 2. Re-publish competition-related Retain topics
     const competition = await this.deps.competitionRepository.findActive();
-    signal.throwIfAborted();
+    if (!current()) return;
     if (!competition) {
       if (this.replay === replay) this.replay = null;
       return;
@@ -152,21 +169,20 @@ export class RetainPublisher {
 
     // 3. Re-publish the competition topics together, then the assignment
     await Promise.all(this.competitionTopics('competition').map((topic) => topic.publish(competition.id)));
-    signal.throwIfAborted();
-    if (this.destination !== destination) return;
-    for (const topic of this.competitionTopics('assignment')) await topic.publish(competition.id);
+    if (!current()) return;
+    for (const topic of this.competitionTopics('assignment')) {
+      await topic.publish(competition.id);
+      if (!current()) return;
+    }
 
     // 4. Replay shot backlog recorded during disconnection (isReplay=true)
-    if (this.destination !== destination) return;
-    signal.throwIfAborted();
     if (replay) await this.replayBacklog(competition, () => signal.throwIfAborted(), replay);
-    signal.throwIfAborted();
-    if (this.destination !== destination) return;
+    if (!current()) return;
 
     // 5. Re-publish LaneCompetitionState as replay completion notification
     // (MQTT_DESIGN.md 7.4: means for the director to detect replay completion)
     await this.deps.competitionStatePublisher.publishCurrentState();
-    signal.throwIfAborted();
+    if (!current()) return;
 
     if (this.replay === replay) this.replay = null;
   }
