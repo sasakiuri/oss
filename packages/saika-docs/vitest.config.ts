@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 // Preserve the established boundary checks while measuring all runtime code.
 const verifiedBoundaries = [
   'src/entities/document/{links,code-meta,markdown,parse}.ts',
-  'src/features/search/search-index.@(ts)',
+  'src/features/search/search-{index,query}.ts',
   'src/shared/api/http.@(ts)',
   'src/shared/config/{env,security,query}.ts',
   'src/shared/lib/structured-data.@(ts)',
