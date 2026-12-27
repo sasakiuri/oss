@@ -239,6 +239,49 @@ describe('audience presentation integrity', () => {
     expect(p.shots).toHaveLength(3);
     expect(p.total).toBe(10.2);
   });
+  it.each(['all', 'series', 'recent'] as const)(
+    'numbers match shots across series before applying the %s filter, without counting sighting fire',
+    (shotFilter) => {
+      const e = entry();
+      const p = e.snapshot.participants[0]!;
+      const first = p.shots[0]!;
+      p.shots = [
+        { ...first, id: 'second', sequence: 4, series: 1, score: 9.7 },
+        { ...first, id: 'trial', sequence: 1, mode: 'sighting', recorded: false },
+        { ...first, sequence: 2 },
+        { ...first, id: 'additional-trial', sequence: 3, mode: 'sighting', recorded: false },
+      ];
+      p.shotCount = 2;
+      p.total = 19.9;
+      p.currentSeries = 1;
+      p.series.push({ stage: 0, index: 1, total: 9.7 });
+      const config = { ...screenConfig(), shotFilter, recentShots: 1 };
+      const { container } = render(<AudienceView state={{ config, entries: [e], identifyUntil: 0 }} />);
+
+      expect(screen.getByText('Match total · 2 shots')).toBeInTheDocument();
+      expect(screen.getByText('Shot 2')).toBeInTheDocument();
+      expect(container.querySelector('[data-shot-id="second"] + text')).toHaveTextContent('2');
+      expect([...container.querySelectorAll('.shot-strip small')].map((node) => node.textContent)).toEqual(
+        shotFilter === 'all' ? ['1', '2'] : ['2'],
+      );
+      expect(p.shots.map((shot) => shot.sequence)).toEqual([4, 1, 2, 3]);
+    },
+  );
+  it.each(['partial', 'unconfirmed count', 'missing shot', 'unrecorded'] as const)(
+    'preserves the source sequence when match numbering is uncertain (%s)',
+    (reason) => {
+      const p = snapshot().participants[0]!;
+      const first = p.shots[0]!;
+      p.shots = [
+        { ...first, id: 'trial', mode: 'sighting', recorded: false },
+        { ...first, sequence: 2, recorded: reason !== 'unrecorded' },
+      ];
+      p.historyComplete = reason !== 'partial';
+      if (reason === 'unconfirmed count') p.shotCount = null;
+      if (reason === 'missing shot') p.shotCount = 2;
+      expect(filteredShots(p, screenConfig())).toEqual([p.shots[1]]);
+    },
+  );
   it('does not present the last sighting shot as a match shot after a mode transition', () => {
     const e = entry();
     e.snapshot.participants[0]!.shots[0]!.mode = 'sighting';

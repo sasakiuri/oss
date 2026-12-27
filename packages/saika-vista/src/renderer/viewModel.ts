@@ -90,14 +90,22 @@ export function editorSummary(
   return { rankView, rankAllowed, valid, resultRows, count, pages };
 }
 export function filteredShots(participant: VistaParticipant, config: ScreenConfig): VistaParticipant['shots'] {
-  const currentSeriesOnly = config.shotFilter === 'series';
-  const shots = participant.shots
-    .filter(
-      (shot) =>
-        shot.mode === participant.mode &&
-        (!currentSeriesOnly || (shot.stage === participant.currentStage && shot.series === participant.currentSeries)),
-    )
+  const ordered = participant.shots
+    .filter((shot) => shot.mode === participant.mode)
     .sort((a, b) => a.sequence - b.sequence);
+  // Both sources sequence the entire history, including sightings. Match the
+  // Lane counter across series only when every counted shot can be identified.
+  const useMatchNumbers =
+    participant.mode === 'match' &&
+    participant.historyComplete &&
+    ordered.length < participant.shots.length &&
+    ordered.length === participant.shotCount &&
+    ordered.every((shot) => shot.recorded);
+  const shots = useMatchNumbers
+    ? ordered.map((shot, index) => (shot.sequence === index + 1 ? shot : { ...shot, sequence: index + 1 }))
+    : ordered;
+  if (config.shotFilter === 'series')
+    return shots.filter((shot) => shot.stage === participant.currentStage && shot.series === participant.currentSeries);
   if (config.shotFilter === 'recent') return shots.slice(-config.recentShots);
   return shots;
 }
