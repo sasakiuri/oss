@@ -927,6 +927,55 @@ it('polls each selected subject once in screen order and rereads the selections 
   expect(received).toEqual(['session-two', 'session-one']);
 });
 
+it('continues reading during a pending save and isolates a rejected revision from the next subject', async () => {
+  const subjects = ['session-one', 'session-two'];
+  let revision = 1;
+  const read = vi.fn(async (subjectId: string) => {
+    const conflict = revision === 2 && subjectId === 'session-one';
+    const current = snapshot(conflict ? 1 : revision);
+    if (conflict) current.participants[0]!.total = 99;
+    return { ...current, subjectId };
+  });
+  const server = await source(read, 'director', subjects);
+  const app = await start();
+  const scheduled = await pausePolling(app);
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  const poll = () => scheduled.sources.poll(app.state.document.sources[0]!, new Set(subjects));
+  const save = app.state.updateEntry.bind(app.state);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(app.state, 'updateEntry').mockImplementationOnce(async (...args) => {
+    const saved = await save(...args);
+    await gate;
+    return saved;
+  });
+  const first = poll();
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  } finally {
+    release();
+    await first;
+  }
+
+  revision = 2;
+  await poll();
+  expect(app.state.getEntries()).toMatchObject([
+    {
+      state: 'stale',
+      snapshot: { subjectId: 'session-one', revision: 1 },
+      error: expect.stringContaining('Conflicting'),
+    },
+    { state: 'live', snapshot: { subjectId: 'session-two', revision: 2 } },
+  ]);
+  expect(app.view().sources[0]?.state).toBe('offline');
+  revision = 3;
+  await poll();
+  expect(app.state.getEntries().map((entry) => entry.state)).toEqual(['live', 'live']);
+  expect(app.view().sources[0]?.state).toBe('connected');
+});
+
 it('refreshes a source catalog after an active snapshot request spans its refresh deadline', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const now = Date.now();

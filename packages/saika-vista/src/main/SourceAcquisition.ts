@@ -9,6 +9,10 @@ import type { DisplayState } from './DisplayState';
 import { Endpoint, messageOf, type Document } from './document';
 
 type Source = Document['sources'][number];
+type PendingSubject = Promise<{ subjectId: string; error: unknown } | null>;
+
+// Keep requests serial while allowing several histories to share the write queue's arrival window.
+const MAX_PENDING_SUBJECTS = 8;
 
 function sourceView(
   source: Pick<Source, 'id' | 'endpoint'>,
@@ -73,7 +77,9 @@ export class SourceAcquisition {
   async inspect(sourceId: string, subjectId: string): Promise<void> {
     const source = this.state.document.sources.find((candidate) => candidate.id === sourceId);
     if (!source) throw new Error('Source is not connected');
-    await this.fetchSubject(source, subjectId);
+    if (!this.isCurrent(source)) return;
+    const entry = await this.readSubject(source, subjectId);
+    await this.state.updateEntry(entry, () => this.isCurrent(source));
   }
 
   /** Index the screens once per round, preserving the first selection order for each source. */
@@ -114,17 +120,26 @@ export class SourceAcquisition {
         subjects = this.selectedSubjects(source.id).get(source.id);
       }
       this.views.set(source.id, sourceView(source, catalog, 'connected'));
+      const pending: PendingSubject[] = [];
       for (const subjectId of subjects ?? []) {
+        if (!isCurrent()) break;
         try {
-          await this.fetchSubject(source, subjectId);
+          const entry = await this.readSubject(source, subjectId);
+          const write = this.state.updateEntry(entry, isCurrent);
+          pending.push(
+            write.then(
+              () => null,
+              (error: unknown) => ({ subjectId, error }),
+            ),
+          );
+          if (pending.length < MAX_PENDING_SUBJECTS) continue;
         } catch (error) {
-          if (!isCurrent()) return;
-          const old = findEntry(this.state.getEntries(), { sourceId: source.id, subjectId });
-          if (old) await this.state.updateEntry({ ...old, state: 'stale', error: messageOf(error) }, isCurrent);
-          if (!isCurrent()) return;
-          this.views.set(source.id, sourceView(source, catalog, 'offline', messageOf(error)));
+          pending.push(Promise.resolve({ subjectId, error }));
         }
+        await this.finishSubjects(source, catalog, pending);
+        pending.length = 0;
       }
+      if (pending.length) await this.finishSubjects(source, catalog, pending);
     } catch (error) {
       if (!isCurrent()) return;
       this.views.set(source.id, sourceView(source, this.catalog(source), 'offline', messageOf(error)));
@@ -137,8 +152,25 @@ export class SourceAcquisition {
     );
   }
 
-  private async fetchSubject(source: Source, subjectId: string): Promise<void> {
-    if (!this.isCurrent(source)) return;
+  /** Settle all submitted writes, reporting failures in selection order, even on a partial batch. */
+  private async finishSubjects(
+    source: Source,
+    catalog: Source['catalog'],
+    pending: readonly PendingSubject[],
+  ): Promise<void> {
+    const isCurrent = () => this.isCurrent(source);
+    for (const failure of await Promise.all(pending)) {
+      if (!failure) continue;
+      if (!isCurrent()) return;
+      const { subjectId, error } = failure;
+      const old = findEntry(this.state.getEntries(), { sourceId: source.id, subjectId });
+      if (old) await this.state.updateEntry({ ...old, state: 'stale', error: messageOf(error) }, isCurrent);
+      if (!isCurrent()) return;
+      this.views.set(source.id, sourceView(source, catalog, 'offline', messageOf(error)));
+    }
+  }
+
+  private async readSubject(source: Source, subjectId: string): Promise<AcquiredEntry> {
     const raw = await requestVista(
       source.endpoint,
       source.secret,
@@ -147,6 +179,6 @@ export class SourceAcquisition {
       undefined,
       source.id,
     );
-    await this.state.updateEntry(new AcquiredEntry(raw, source, subjectId), () => this.isCurrent(source));
+    return new AcquiredEntry(raw, source, subjectId);
   }
 }
