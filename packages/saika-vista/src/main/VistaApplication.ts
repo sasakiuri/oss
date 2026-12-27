@@ -91,11 +91,16 @@ export class VistaApplication {
   }
 
   node(): NodeState {
+    return this.localState().local;
+  }
+
+  /** Use one freshness check for the screen reports and the operator's snapshot list. */
+  private localState(): Pick<AppState, 'local' | 'snapshots'> {
     const monitors = this.desktop.monitors();
     const monitorIds = new Set(monitors.map((monitor) => monitor.id));
     const entries = this.state.getEntries();
     const failedEntries = entries.filter((entry) => entry.error);
-    return {
+    const local: NodeState = {
       identity: this.identity,
       monitors,
       controllerId: this.state.document.controller?.id ?? null,
@@ -120,17 +125,19 @@ export class VistaApplication {
         };
       }),
     };
+    return { local, snapshots: entries };
   }
 
   view(): AppState {
     const failures = new Set([...this.screens.startupErrors(), ...this.polls.errors()]);
+    const { local, snapshots } = this.localState();
     return {
-      local: this.node(),
+      local,
       endpoints: this.display.endpoints,
       pairingSecret: this.state.document.secret,
       sources: this.sources.list(),
       peers: this.peers.list(),
-      snapshots: this.state.getEntries(),
+      snapshots,
       error:
         [
           this.display.error,

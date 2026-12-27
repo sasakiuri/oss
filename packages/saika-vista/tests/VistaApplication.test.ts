@@ -866,7 +866,12 @@ it('reports the first received error among selected subjects unless the monitor 
       }),
     ),
   );
-  expect(app.node().screens).toMatchObject([
+  const read = vi.spyOn(app.state, 'getEntries');
+  const view = app.view();
+  expect(read).toHaveBeenCalledOnce();
+  expect(view.snapshots).toHaveLength(3);
+  expect(view.local).toEqual(app.node());
+  expect(view.local.screens).toMatchObject([
     { monitorAvailable: true, error: `Unavailable: ${first.subjectId}` },
     { monitorAvailable: false, error: 'The saved monitor is disconnected' },
   ]);
