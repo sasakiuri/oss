@@ -25,6 +25,38 @@ test('manual drafts check the effect owner, decision basis and evidence in that 
   assert.equal(proposal.effects[0].payload.description, 'File the countersigned minutes');
 });
 
+test('entry inputs are filed only for permitted effects and commit together with the proposal', (t) => {
+  for (const permitted of [false, true]) {
+    const f = setup(t, { permittedEffectKinds: [permitted ? 'SET_ENTRY_STATUS' : 'REFERRAL_ONLY'] });
+    f.route();
+    const cut = f.freeze();
+    const entryId = id();
+    const inputs = [{ entryId, submissionId: id(), resultRevisionId: id() }];
+    f.store.venueResults = { decisionInputs: () => inputs };
+    const draft = (reasoning) =>
+      f.proposal(cut, (p) => {
+        p.reasoning = reasoning;
+        Object.assign(p.affectedTargets[0], { targetKind: 'ENTRY', targetId: entryId });
+        p.effects[0].kind = 'SET_ENTRY_STATUS';
+        p.effects[0].payload = { entryId, status: 'DSQ' };
+      });
+    if (!permitted) {
+      f.db.exec(`CREATE TEMP TRIGGER refuse_entry_inputs BEFORE INSERT ON procedure_records
+        WHEN NEW.kind='entry-decision-inputs' BEGIN SELECT RAISE(ABORT,'premature entry filing'); END`);
+      assert.throws(() => draft(' '), { code: 'EFFECT_UNAVAILABLE' });
+      continue;
+    }
+
+    const filings = f.db.prepare("SELECT id, record FROM procedure_records WHERE kind='entry-decision-inputs'");
+    assert.throws(() => draft(' '), { code: 'DECISION_BASIS_REQUIRED' });
+    assert.deepEqual(filings.all(), []);
+    const proposal = draft('Evidence reviewed by the jury');
+    const [filing] = filings.all();
+    assert.equal(filing.id, proposal.proposalId);
+    assert.deepEqual(JSON.parse(filing.record), inputs);
+  }
+});
+
 test('time relief needs papers for the named attempt and counts an interval once across effects', (t) => {
   const attemptId = id();
   const intervalId = id();

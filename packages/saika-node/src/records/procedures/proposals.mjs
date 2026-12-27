@@ -102,30 +102,35 @@ function checkProposalReferences(c, cut, { policy, bundle, manifest }) {
 }
 
 /**
- * Check effects in refusal order. The transaction stages their papers only after both policies admit the effects.
+ * Both policies must admit the entire proposal before any supporting papers are filed.
  * @param {DeliberationStore} store
  * @param {ProposalCommand} c
  * @param {EvidenceCut} cut
  * @param {ExternalDecision} external
  */
 function stageDraftEffects(store, c, cut, external) {
-  const { w, actor, ctx, x, save } = c;
+  const { save } = c;
+  const { proposal } = c.x;
+  const { clockPapers, entryInputs } = checkDraftEffects(store, c, cut, external);
+  if (clockPapers && !external && store.exhibitionClocks?.owns(proposal))
+    save('exhibition-clock-papers', proposal.proposalId, 1, clockPapers);
+  if (entryInputs) save('entry-decision-inputs', proposal.proposalId, 1, entryInputs);
+}
+
+/**
+ * Check effects in refusal order. An appeal or external ruling cannot use a local entry decision.
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ * @param {EvidenceCut} cut
+ * @param {ExternalDecision} external
+ */
+function checkDraftEffects(store, c, cut, external) {
+  const { w, actor, ctx, x } = c;
   const p = x.proposal;
-  const { current } = ctx;
-  const { policy, manifest } = external ?? ctx;
+  const { policy } = external ?? ctx;
   const clockPapers = filedReliefPapers(store, c, cut);
-  checkCaseWithdrawal(store.db, w, current, p, policy, cut, external?.audit.review.decisionFrom);
-  if (policy.partyHearingRule)
-    checkPartyHearing(
-      store.db,
-      w,
-      current,
-      p,
-      policy,
-      cut,
-      external?.audit.review.decisionFrom ?? new Date(store.clock()).toISOString(),
-    );
-  const stay = p.effects[0].kind === 'SET_STAY' && !external && paperStaySource(store, w, actor, current, p);
+  checkDraftHearing(store, c, cut, external);
+  const stay = p.effects[0].kind === 'SET_STAY' && !external && paperStaySource(store, w, actor, ctx.current, p);
   const permit = checkReconsideration(store, c, external);
   if (ctx.remand)
     requireValue(
@@ -134,31 +139,55 @@ function stageDraftEffects(store, c, cut, external) {
     );
   const entryInputs =
     p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && store.venueResults?.decisionInputs(p);
-  const runChanges = external ? null : scheduledChanges(p);
-  if (runChanges?.[0].payload.action === 'POSTPONE')
-    requireValue(!!ctx.policy.officePostponementRule, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
-  if (runChanges) store.scheduledRuns.checkOrder(p, current, manifest, runChanges);
-  const localCase = targetsCurrentCase(store, c);
+  const runChanges = external ? null : checkDraftSchedule(store, c);
+  const localCase = allowsCaseEffects(store, c);
   requireValue(
     store.ownerNodeId &&
       store.ownerEpoch &&
       p.effects.every(
         (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
       ) &&
-      (permit ||
-        clockPapers ||
-        stay ||
-        entryInputs ||
-        runChanges ||
-        (localCase &&
-          (ctx.appeal ||
-            (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
-            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')))),
+      (permit || clockPapers || stay || entryInputs || runChanges || localCase),
     'EFFECT_UNAVAILABLE',
   );
-  if (clockPapers && !external && store.exhibitionClocks?.owns(p))
-    save('exhibition-clock-papers', p.proposalId, 1, clockPapers);
-  if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
+  return { clockPapers, entryInputs };
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ * @param {EvidenceCut} cut
+ * @param {ExternalDecision} external
+ */
+function checkDraftHearing(store, c, cut, external) {
+  const { w, ctx, x } = c;
+  const { policy } = external ?? ctx;
+  const decisionFrom = external?.audit.review.decisionFrom;
+  checkCaseWithdrawal(store.db, w, ctx.current, x.proposal, policy, cut, decisionFrom);
+  if (policy.partyHearingRule)
+    checkPartyHearing(
+      store.db,
+      w,
+      ctx.current,
+      x.proposal,
+      policy,
+      cut,
+      decisionFrom ?? new Date(store.clock()).toISOString(),
+    );
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ */
+function checkDraftSchedule(store, c) {
+  const { ctx, x } = c;
+  const changes = scheduledChanges(x.proposal);
+  if (!changes) return null;
+  if (changes[0].payload.action === 'POSTPONE')
+    requireValue(!!ctx.policy.officePostponementRule, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
+  store.scheduledRuns.checkOrder(x.proposal, ctx.current, ctx.manifest, changes);
+  return changes;
 }
 
 /**
@@ -230,8 +259,8 @@ function checkReconsideration(store, c, external) {
  * @param {DeliberationStore} store
  * @param {ProposalCommand} c
  */
-function targetsCurrentCase(store, c) {
-  const { affectedTargets } = c.x.proposal;
+function allowsCaseEffects(store, c) {
+  const { affectedTargets, effects } = c.x.proposal;
   if (affectedTargets.length !== 1) return false;
   const [target] = affectedTargets;
   return (
@@ -239,7 +268,10 @@ function targetsCurrentCase(store, c) {
     target.targetKind === 'PROCEDURE' &&
     target.ownerNodeId === store.ownerNodeId &&
     target.ownerEpoch === store.ownerEpoch &&
-    target.expectedRevision === c.ctx.current.caseRevision
+    target.expectedRevision === c.ctx.current.caseRevision &&
+    (!!c.ctx.appeal ||
+      (effects.length === 1 && effects[0].kind === 'REFERRAL_ONLY') ||
+      effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY'))
   );
 }
 
