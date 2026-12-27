@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EventEmitter } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,6 +26,7 @@ vi.mock('node:crypto', async (importOriginal) => ({
   X509Certificate: class {
     readonly fingerprint256: string;
     constructor(data: string) {
+      if (data === 'invalid') throw new Error('Invalid certificate');
       this.fingerprint256 = data;
     }
   },
@@ -117,6 +118,14 @@ describe('openPublicationWindow', () => {
     ['an invalid fingerprint', { ...enrolled, viewerFingerprint: 'ab' }],
     ['a plain HTTP origin', { ...enrolled, origin: 'http://results.example.test' }],
     ['an origin with a path', { ...enrolled, origin: 'https://results.example.test/board' }],
+    ['a normalized path', { ...enrolled, origin: 'https://results.example.test/board/..' }],
+    ['a malformed origin', { ...enrolled, origin: 'https:results.example.test' }],
+    ['a hidden control character', { ...enrolled, origin: 'https://res\nults.example.test' }],
+    ['a trailing control character', { ...enrolled, origin: 'https://results.example.test\u0000' }],
+    ['an empty port', { ...enrolled, origin: 'https://results.example.test:/' }],
+    ['credentials', { ...enrolled, origin: 'https://guest@results.example.test' }],
+    ['an ambiguous origin', '{"orig\\u0069n":"https://other.example.test",' + JSON.stringify(enrolled).slice(1)],
+    ['an oversized enrollment', JSON.stringify(enrolled) + ' '.repeat(64 * 1024)],
   ])('reports %s to the role window without opening a viewer', async (_case, config) => {
     await configure(config);
     const parent = parentWindow();
@@ -126,6 +135,33 @@ describe('openPublicationWindow', () => {
       parent,
       expect.objectContaining({ type: 'error', title: 'Results Book', message: expect.any(String) }),
     );
+  });
+
+  it('does not include enrollment contents in error dialogs', async () => {
+    await configure('private-file-content');
+    await openPublicationWindow(parentWindow());
+    expect(dialog.showMessageBox).toHaveBeenCalledOnce();
+    expect(JSON.stringify(vi.mocked(dialog.showMessageBox).mock.calls)).not.toContain('private-file');
+  });
+
+  it('rejects malformed UTF-8 instead of changing the enrolled hostname', async () => {
+    await configure(enrolled);
+    const bytes = Buffer.from(JSON.stringify(enrolled));
+    bytes[bytes.indexOf('results')] = 0xff;
+    await writeFile(electron.state.switchValue, bytes);
+    await openPublicationWindow(parentWindow());
+    expect(electron.state.windows).toEqual([]);
+  });
+
+  it.for(['hard', 'symbolic'])('does not read a %s link as an enrollment', async (kind, context) => {
+    if (kind === 'symbolic' && process.platform === 'win32') context.skip();
+    await configure(enrolled);
+    const alias = join(directory, 'alias.json');
+    await (kind === 'hard' ? link : symlink)(electron.state.switchValue, alias);
+    electron.state.switchValue = alias;
+    await openPublicationWindow(parentWindow());
+    expect(electron.state.windows).toEqual([]);
+    expect(dialog.showMessageBox).toHaveBeenCalledOnce();
   });
 
   it('opens nothing when the role window closed while the enrollment was read', async () => {
@@ -172,14 +208,22 @@ describe('openPublicationWindow', () => {
     expect(cancelled('wss://results.example.test/subscriptions')).toBe(false);
     expect(cancelled('wss://results.example.test/other')).toBe(true);
     expect(cancelled('https://elsewhere.example.test/')).toBe(true);
+    expect(cancelled('blob:https://results.example.test/id')).toBe(true);
+    expect(cancelled('https://user:password@results.example.test/')).toBe(true);
+    expect(cancelled('wss://results.example.test/subscriptions', 'POST')).toBe(true);
+    expect(cancelled('wss://results.example.test/subscriptions?token=value')).toBe(true);
+    expect(cancelled('wss://user@results.example.test/subscriptions')).toBe(true);
+    expect(cancelled('wss://results.example.test:8443/subscriptions')).toBe(true);
+    expect(cancelled('invalid')).toBe(true);
 
     expect(window.webContents.setWindowOpenHandler.mock.calls[0]![0]()).toEqual({ action: 'deny' });
-    const blocked = ['will-navigate', 'will-redirect', 'will-attach-webview'].filter((name) => {
+    const navigation = ['will-navigate', 'will-frame-navigate', 'will-redirect', 'will-attach-webview'];
+    const blocked = navigation.filter((name) => {
       const event = { preventDefault: vi.fn() };
       window.webContents.emit(name, event);
       return event.preventDefault.mock.calls.length === 1;
     });
-    expect(blocked).toEqual(['will-navigate', 'will-redirect', 'will-attach-webview']);
+    expect(blocked).toEqual(navigation);
     const download = { preventDefault: vi.fn() };
     viewer.emit('will-download', download);
     expect(download.preventDefault).toHaveBeenCalledOnce();
@@ -198,7 +242,7 @@ describe('openPublicationWindow', () => {
     const window = electron.state.windows[0] as unknown as MockWindow;
     const select = vi.fn();
     const event = { preventDefault: vi.fn() };
-    const certificates = [{ data: 'OTHER' }, { data: FINGERPRINT.toUpperCase() }];
+    const certificates = [{ data: 'invalid' }, { data: 'OTHER' }, { data: FINGERPRINT.toUpperCase() }];
     window.webContents.emit('select-client-certificate', event, requested, certificates, select);
     expect(event.preventDefault).toHaveBeenCalledOnce();
     expect(select).toHaveBeenCalledWith(expected === undefined ? undefined : { data: expected });

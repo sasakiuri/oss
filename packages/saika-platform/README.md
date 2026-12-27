@@ -32,8 +32,9 @@ their session cannot use that permission. Before checking the window's role, eac
 IPC sender is still its live, attached main frame with `isCurrentMainFrame`.
 
 `openPublicationWindow` opens the Results Book display named by the `--results-book-display` switch as a read-only
-child of a role window. The display file is JSON with an HTTPS `origin` and the SHA-256 `viewerFingerprint` of the
-client certificate to present. The viewer uses its own session, accepts only `GET` requests to that origin and its
+child of a role window. Keep the enrollment in a regular UTF-8 JSON file of at most 64 KiB without links.
+Specify only the HTTPS `origin` and the SHA-256 `viewerFingerprint` of the client certificate to present, each
+exactly once. The viewer uses its own session, accepts only `GET` requests to that origin and its
 `wss://…/subscriptions` socket, and refuses navigation, redirects, webviews, permissions and downloads. A failure is
 shown in a dialog on the role window.
 
