@@ -124,8 +124,8 @@ export default [
           patterns: [
             rendererFromMain,
             {
-              regex: '^@/main/modules/[^/]+/(?![^/]+\\.module$)',
-              message: 'The module catalog imports only feature entry points and their registration files.',
+              regex: '^@/main/modules/(?![^/]+/[^/]+\\.module$)',
+              message: 'Import each module definition directly from its .module file.',
             },
           ],
         },

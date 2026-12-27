@@ -20,7 +20,7 @@ vi.mock('@/main/modules/vista/application/DirectorVistaSource', () => ({
     snapshot = sourceSnapshot;
   },
 }));
-import { vistaModule } from '@/main/modules/vista';
+import { vistaModule } from '@/main/modules/vista/vista.module';
 describe('Vista failure isolation', () => {
   beforeEach(() => {
     vi.resetAllMocks();

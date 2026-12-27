@@ -107,6 +107,13 @@ module.exports = {
       to: { path: '^src/main/modules/[^/]+/infra/', pathNot: '^src/main/modules/$1/' },
     },
     {
+      name: 'module-registration-in-composition',
+      comment: 'Only the startup catalog imports module definitions. Feature exports stay usable before startup.',
+      severity: 'error',
+      from: { path: '^src/', pathNot: '^src/main/composition/modules\\.ts$' },
+      to: { path: '^src/main/modules/[^/]+/[^/]+\\.module\\.ts$' },
+    },
+    {
       name: 'no-feature-to-bootstrap',
       comment: 'Feature modules must not depend on application construction or startup.',
       severity: 'error',

@@ -70,6 +70,11 @@ competitions.
 
 ## Development
 
+Add each feature's registration file (`*.module.ts`) directly to the ordered list in
+`src/main/composition/modules.ts`. A feature's `index.ts` exposes the types and
+services other features can use without loading startup code. When two features
+need the same type, define it with its owner and keep type imports acyclic.
+
 Services are constructed under `src/main/composition/`. Lane and Director share
 MQTT schemas and topics through [`@sasakiuri/saika-protocol`](../saika-protocol/)
 and IPC contract helpers through [`@sasakiuri/saika-ipc`](../saika-ipc/). The

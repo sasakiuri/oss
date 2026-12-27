@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
-import { receiptDeskModule } from '@/main/modules/receipt-desk';
+import { receiptDeskModule } from '@/main/modules/receipt-desk/receiptDesk.module';
 import { directorOperatorAccess, OperatorAccessService } from '@/main/modules/operator-access';
 import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';

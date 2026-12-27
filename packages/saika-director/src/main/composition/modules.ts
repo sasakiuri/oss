@@ -2,11 +2,11 @@
 import { adjudicationCasesModule } from '@/main/modules/adjudication-cases/adjudicationCases.module';
 import { athleteSanctionsModule } from '@/main/modules/athlete-sanctions/athleteSanctions.module';
 import { backupCaptureReadinessModule } from '@/main/modules/backup-capture-readiness/backupCaptureReadiness.module';
-import { boardModule } from '@/main/modules/board';
+import { boardModule } from '@/main/modules/board/board.module';
 import { championshipModule } from '@/main/modules/championship/championship.module';
 import { competitionAnnouncementsModule } from '@/main/modules/competition-announcements/competitionAnnouncements.module';
 import { eliminationPlanningModule } from '@/main/modules/elimination-planning/eliminationPlanning.module';
-import { equipmentRegistryModule } from '@/main/modules/equipment-registry';
+import { equipmentRegistryModule } from '@/main/modules/equipment-registry/equipmentRegistry.module';
 import { estBackupVerificationModule } from '@/main/modules/est-backup-verification/estBackupVerification.module';
 import { estChampionshipInspectionsModule } from '@/main/modules/est-championship-inspections/estChampionshipInspections.module';
 import { estComplaintsModule } from '@/main/modules/est-complaints/estComplaints.module';
@@ -25,11 +25,11 @@ import { mixedTeamTimeoutsModule } from '@/main/modules/mixed-team-timeouts/mixe
 import { mqttModule } from '@/main/modules/mqtt/mqtt.module';
 import { observationReviewsModule } from '@/main/modules/observation-reviews/observationReviews.module';
 import { operationalArchivesModule } from '@/main/modules/operational-archives/operationalArchives.module';
-import { operationalTemplatesModule } from '@/main/modules/operational-templates';
+import { operationalTemplatesModule } from '@/main/modules/operational-templates/operationalTemplates.module';
 import { operatorAccessModule } from '@/main/modules/operator-access/operatorAccess.module';
 import { postCompetitionEquipmentControlModule } from '@/main/modules/post-competition-equipment-control/postCompetitionEquipmentControl.module';
 import { productionOperationsModule } from '@/main/modules/production-operations/productionOperations.module';
-import { receiptDeskModule } from '@/main/modules/receipt-desk';
+import { receiptDeskModule } from '@/main/modules/receipt-desk/receiptDesk.module';
 import { protestsModule } from '@/main/modules/protests/protests.module';
 import { publicationReviewPoliciesModule } from '@/main/modules/publication-review-policies/publicationReviewPolicies.module';
 import { qualificationMalfunctionsModule } from '@/main/modules/qualification-malfunctions/qualificationMalfunctions.module';
@@ -47,7 +47,7 @@ import { squaddingModule } from '@/main/modules/squadding/squadding.module';
 import { startListsModule } from '@/main/modules/start-lists/startLists.module';
 import { targetExaminationsModule } from '@/main/modules/target-examinations/targetExaminations.module';
 import { teamResultsModule } from '@/main/modules/team-results/teamResults.module';
-import { vistaModule } from '@/main/modules/vista';
+import { vistaModule } from '@/main/modules/vista/vista.module';
 import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 
 // Static module list (Vite/Electron safe — no dynamic import)
