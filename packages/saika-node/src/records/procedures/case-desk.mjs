@@ -280,15 +280,72 @@ export function caseDesk(store, w, actor, id) {
 }
 
 /** @param {DeliberationStore} store */
+function canReadByNotice(store, w, actor, caseId, current, decisionId) {
+  const context = noticeContext(store, w, actor, caseId, decisionId);
+  return (
+    context.recorders.length > 0 ||
+    context.canReview ||
+    copyCorrectionAuthority(store, w, actor, current, context.decision).mandates.length > 0
+  );
+}
+
+/** @param {DeliberationStore} store */
+function readCase(store, w, actor, id) {
+  const { current: assigned } = assignedCase(store, w, actor, id);
+  const decisionId = assigned.decisionHeadId;
+  if (decisionId && canReadByNotice(store, w, actor, id, assigned, decisionId)) return assigned;
+
+  if (!procedureRecord(store.db, w, 'routing', id)) {
+    const { current } = assignedCase(store, w, actor, id);
+    requireValue(
+      officialAppointments(store, w, current.scope).some(
+        (a) =>
+          a.personId === actor.personId &&
+          activeAppointment(store, a, current.scope) &&
+          a.eligibleFunctions.includes('RouteCase'),
+      ),
+      'MANDATE_REQUIRED',
+      403,
+    );
+    return current;
+  }
+
+  let context;
+  try {
+    context = procedureContext(store, w, actor, id, 'ReadCase');
+  } catch (error) {
+    if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+    const { current } = assignedCase(store, w, actor, id);
+    if (error.status === 409 && current.referral && ['REFERRED', 'CLOSED'].includes(current.lifecycle)) {
+      // Read the filed disposition under its adopted edition and the reader's present assignment.
+      return procedureContext(store, w, actor, id, 'ReadCase', undefined, true).current;
+    }
+    if (
+      current.caseKind === 'APPEAL' &&
+      confirmedAdmission(store, w, current) &&
+      routeOptions(store, w, actor, current).routePolicyIds.length
+    )
+      return current;
+    if (!pendingHearing(current) || !routeOptions(store, w, actor, current).hearingPolicies?.length) throw error;
+    return current;
+  }
+  return context.current;
+}
+
+/** @param {DeliberationStore} store */
 export function readRecord(store, w, actor, kind, id, revision) {
   requireValue(store.available && Object.hasOwn(publicKinds, kind), 'NOT_FOUND', 404);
   requireValue(revision === undefined || publicKinds[kind].revisions === true, 'INVALID_REVISION', 422);
   if (kind === 'individual-reviews') return individualReview(store, w, actor, id);
-  /** @type {any} */
-  const item =
-    kind === 'cases'
-      ? { caseId: id }
-      : requireRecord(store, w, kind, id, revision === undefined ? null : BigInt(validateRecord('Counter', revision)));
+  if (kind === 'cases') return readCase(store, w, actor, id);
+
+  const item = requireRecord(
+    store,
+    w,
+    kind,
+    id,
+    revision === undefined ? null : BigInt(validateRecord('Counter', revision)),
+  );
   if (kind === 'advancements') {
     procedureContext(store, w, actor, item.caseId, 'ConfirmAdvancement', undefined, true);
     const status = requireRecord(store, w, 'decision-status', item.value.authorityDecisionId).value;
@@ -321,53 +378,15 @@ export function readRecord(store, w, actor, kind, id, revision) {
     );
     return item.value;
   }
-  if (['notices', 'decision-status', 'decisions', 'cases'].includes(kind)) {
+  if (['notices', 'decision-status', 'decisions'].includes(kind)) {
     const { current } = assignedCase(store, w, actor, item.caseId);
-    const decisionId = kind === 'cases' ? current.decisionHeadId : kind === 'notices' ? item.value.decisionId : id;
+    const decisionId = kind === 'notices' ? item.value.decisionId : id;
     if (decisionId) {
-      const context = noticeContext(store, w, actor, item.caseId, decisionId);
-      if (
-        context.recorders.length ||
-        context.canReview ||
-        copyCorrectionAuthority(store, w, actor, current, context.decision).mandates.length
-      )
-        return kind === 'cases' ? current : item.value;
+      if (canReadByNotice(store, w, actor, item.caseId, current, decisionId)) return item.value;
       requireValue(kind !== 'notices', 'MANDATE_REQUIRED', 403);
     }
   }
-  if (kind === 'cases' && !procedureRecord(store.db, w, 'routing', id)) {
-    const { current } = assignedCase(store, w, actor, id);
-    requireValue(
-      officialAppointments(store, w, current.scope).some(
-        (a) =>
-          a.personId === actor.personId &&
-          activeAppointment(store, a, current.scope) &&
-          a.eligibleFunctions.includes('RouteCase'),
-      ),
-      'MANDATE_REQUIRED',
-      403,
-    );
-    return current;
-  }
-  let context;
-  try {
-    context = procedureContext(store, w, actor, item.caseId, kind === 'cases' ? 'ReadCase' : null);
-  } catch (error) {
-    if (kind !== 'cases' || !(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
-    const { current } = assignedCase(store, w, actor, item.caseId);
-    if (error.status === 409 && current.referral && ['REFERRED', 'CLOSED'].includes(current.lifecycle)) {
-      // Read the filed disposition under its adopted edition and the reader's present assignment.
-      return procedureContext(store, w, actor, item.caseId, 'ReadCase', undefined, true).current;
-    }
-    if (
-      current.caseKind === 'APPEAL' &&
-      confirmedAdmission(store, w, current) &&
-      routeOptions(store, w, actor, current).routePolicyIds.length
-    )
-      return current;
-    if (!pendingHearing(current) || !routeOptions(store, w, actor, current).hearingPolicies?.length) throw error;
-    return current;
-  }
+  const context = procedureContext(store, w, actor, item.caseId, null);
   const { current, policy } = context;
   if (kind === 'deliberations') return deliberationViewer(store, w, actor, context, item.value);
   if (kind === 'application-receipts')
@@ -398,7 +417,7 @@ export function readRecord(store, w, actor, kind, id, revision) {
       return { ...summary, closedBallotIds: ballots.map((ballot) => ballot.ballotId).sort() };
     }
   }
-  return kind === 'cases' ? current : item.value;
+  return item.value;
 }
 
 /** @param {DeliberationStore} store */
