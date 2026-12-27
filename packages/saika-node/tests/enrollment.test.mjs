@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -107,6 +107,29 @@ test('operator-verified enrollment and revocation', async (t) => {
     certificate: file('client.pem'),
     tokenFile: file('clerk.token'),
   };
+  await t.test('does not verify a grant through an OpenSSL program relative to the working directory', (t) => {
+    const original = process.env.PATH;
+    const executable = process.platform === 'win32' ? 'openssl.exe' : 'openssl';
+    const directory = original?.split(delimiter).find((dir) => isAbsolute(dir) && existsSync(join(dir, executable)));
+    if (!directory || isAbsolute(relative(process.cwd(), directory))) return t.skip('No same-volume OpenSSL directory');
+    const local = {
+      config: file('relative-node.json'),
+      request: file('relative-request.json'),
+      certificate: opts.certificate,
+      tokenFile: file('relative.token'),
+    };
+    json('relative-node.json', { ...config, grants: 'relative-grants.json' });
+    json('relative-grants.json', []);
+    json('relative-request.json', request);
+    try {
+      process.env.PATH = relative(process.cwd(), directory) || '.';
+      assert.throws(() => enroll('issue', local), /OpenSSL is required/);
+    } finally {
+      process.env.PATH = original;
+    }
+    assert.equal(existsSync(local.tokenFile), false);
+    assert.deepEqual(JSON.parse(readFileSync(file('relative-grants.json'), 'utf8')), []);
+  });
   await t.test('refuses duplicate request fields before issuing a credential or changing the registry', () => {
     const ambiguous = '{"permission":"publication-reader",' + JSON.stringify(request).slice(1);
     writeFileSync(file('ambiguous.json'), ambiguous);

@@ -10,6 +10,8 @@ import { mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { systemPowerShell } from './system-tools.mjs';
+
 /**
  * The SHA-256 (hex) and size of a file, read as a stream.
  * @param {string} file
@@ -92,7 +94,7 @@ const privateWindowsDirectory = `
 async function windowsDirectory(stage, destination = '') {
   try {
     await promisify(execFile)(
-      join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      systemPowerShell(),
       [
         '-NoProfile',
         '-NonInteractive',

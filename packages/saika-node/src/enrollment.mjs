@@ -24,6 +24,7 @@ import { grantTerms, permissions } from './app/auth.mjs';
 import { runCli } from './app/cli.mjs';
 import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
 import { measureOriginal } from './client/office-upload.mjs';
+import { systemOpenSsl, systemPowerShell } from './ledger/system-tools.mjs';
 import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
 import { requiredOfficeEnd } from './records/authority/office-window.mjs';
 import { addUtcMilliseconds, utcClockTick, utcInstantKey, utcTermState } from './records/cases/utc-instant.mjs';
@@ -70,7 +71,7 @@ function writeBearer(filename, token) {
       try { [Console]::OpenStandardInput().CopyTo($stream); $stream.Flush($true) } finally { $stream.Dispose() }
     `;
     const child = spawnSync(
-      'powershell.exe',
+      systemPowerShell(),
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
       {
         input: token + '\n',
@@ -129,7 +130,7 @@ function storeGrants(path, grants) {
 function trustedAt(certificate, ca, purpose, instant, chainFile) {
   // -trusted limits verification to this installation's CA. Pass the selected leaf via stdin.
   const result = spawnSync(
-    'openssl',
+    systemOpenSsl(),
     [
       'verify',
       '-purpose',

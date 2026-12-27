@@ -190,7 +190,10 @@ the contents to keep credentials and decisions private.
 ### Enroll or revoke an operator
 
 After independently checking the client's certificate fingerprint, identity and authority,
-use the local enrollment command. It requires OpenSSL. Provision `grants.json` as a private
+use the local enrollment command. Install OpenSSL in a trusted directory and list that
+directory by its absolute path on `PATH`. Empty and relative entries are ignored. On Windows,
+use a drive-letter path for OpenSSL and keep `SystemRoot` set to the Windows system directory.
+Provision `grants.json` as a private
 JSON array (initially `[]`). Supply an issue request with `grantId`, `operatorId`,
 `authorizationRef`, `workspaceId`, `meetId`, `principalId`, `permission`,
 `certificateFingerprint256`, `validFrom` and `validUntil`. Use UUIDs for identities,

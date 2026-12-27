@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync, statfsSync } from 'node:fs';
 import { basename, dirname, join, resolve, win32 } from 'node:path';
 
+import { systemPowerShell } from './system-tools.mjs';
+
 const sharedLedger =
   'The live ledger requires a local disk. Use venue synchronization to exchange records between Nodes.';
 // Linux UAPI filesystem magic values for NFS, SMB, CIFS, SMB2, AFS, kAFS, NCP, Coda and Ceph.
@@ -61,7 +63,7 @@ function windowsVolume(path) {
 
 function checkDrive(volume) {
   const type = execFileSync(
-    join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    systemPowerShell(),
     [
       '-NoLogo',
       '-NoProfile',
