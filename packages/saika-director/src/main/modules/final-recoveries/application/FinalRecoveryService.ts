@@ -7,7 +7,6 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import {
-  type FinalRecoveryAllowanceSubject,
   type IFinalRecoveryAuthorizationPolicy,
   IssfFinalRecoveryAuthorizationPolicy,
 } from '../domain/FinalRecoveryAuthorizationPolicy';
@@ -15,6 +14,7 @@ import {
   FinalRecoveryCase,
   FinalRecoveryEntry,
   finalRecoveryStatus,
+  type FinalRecoveryAllowanceSubject,
   type FinalRecoveryStatus,
 } from '../domain/FinalRecoveryCase';
 import { requiresSingleRecoveryLane } from '@/shared/finalRecoveryProfiles';

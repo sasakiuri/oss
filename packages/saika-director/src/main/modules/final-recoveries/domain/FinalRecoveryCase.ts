@@ -1,5 +1,4 @@
 import { frozenRecord } from '@/main/domain/frozenRecord';
-import type { FinalRecoveryAllowanceSubject } from './FinalRecoveryAuthorizationPolicy';
 import { optionalNonNegativeInteger, optionalText, requiredText, validDate } from '@/main/domain/guards';
 import { FINAL_RECOVERY_LIFECYCLE } from '@/shared/finalRecoveryLifecycle';
 import { lifecycleStatus } from '@/shared/procedureLifecycle';
@@ -20,6 +19,12 @@ export type FinalRecoveryClassification = (typeof FINAL_RECOVERY_CLASSIFICATIONS
 export type FinalRecoveryRemedy = (typeof FINAL_RECOVERY_REMEDIES)[number];
 export type FinalRecoveryStatus =
   'OPEN' | 'STOPPED' | 'RULING_RECORDED' | 'RECOVERY_AUTHORIZED' | 'RESUMED' | 'COMPLETED' | 'VOID';
+
+export interface FinalRecoveryAllowanceSubject {
+  readonly kind: 'ATHLETE' | 'TEAM';
+  readonly key: string;
+  readonly description: string;
+}
 
 /** The recorded facts of a Final recovery case. */
 interface FinalRecoveryCaseFields {

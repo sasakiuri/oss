@@ -1,5 +1,4 @@
-import type { FinalRecoveryCase, FinalRecoveryEntry } from './FinalRecoveryCase';
-import type { FinalRecoveryAllowanceSubject } from './FinalRecoveryAuthorizationPolicy';
+import type { FinalRecoveryAllowanceSubject, FinalRecoveryCase, FinalRecoveryEntry } from './FinalRecoveryCase';
 
 export interface IFinalRecoveryRepository {
   transaction<T>(operation: () => T): T;

@@ -1,4 +1,4 @@
-import type { ErrorEntry } from './ErrorCodes';
+import type { ErrorEntry } from './ErrorCatalog';
 
 export class DomainError extends Error {
   public readonly code: string;

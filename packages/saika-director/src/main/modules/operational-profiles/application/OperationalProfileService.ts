@@ -1,18 +1,12 @@
 import { assessOperationalPresets, type OperationalProfilePreset } from './OperationalProfilePreset';
+import type { OperationalSettingTarget } from './OperationalSettingTarget';
 import { sha256Json } from '@/main/domain/sha256Json';
 import { OPERATIONAL_MODES, type OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
+export type { OperationalSettingTarget } from './OperationalSettingTarget';
+
 const allModes: readonly OperationalMode[] = OPERATIONAL_MODES;
-export interface OperationalSettingTarget {
-  readonly id: string;
-  readonly label: string;
-  readonly scope: 'COMPETITION' | 'DIRECTOR';
-  readonly supportedModes?: readonly OperationalMode[];
-  read(
-    competitionId: string,
-  ): { mode: OperationalMode; context: string } | Promise<{ mode: OperationalMode; context: string }>;
-  write(competitionId: string, mode: OperationalMode): void | Promise<void>;
-}
+
 export interface OperationalProfileSelection {
   readonly competitionId: string;
   readonly modes: Readonly<Record<string, OperationalMode>>;

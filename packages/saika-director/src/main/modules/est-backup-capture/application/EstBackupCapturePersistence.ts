@@ -1,12 +1,16 @@
-import type { EstBackupRecordParser } from '@/main/modules/est-backup-verification';
+import type { EstBackupRecordParser, SelectedEstBackupRecordFile } from '@/main/modules/est-backup-verification';
 
-import type { IEstBackupFeed } from './EstBackupCaptureService';
 import type { EstBackupSnapshotMode } from '../domain/EstBackupSnapshotPolicy';
 
 /** Only the adapter interprets its versioned reference; the runner stores it opaquely. */
 export interface EstBackupAdapterReference {
   readonly adapter: string;
   readonly options: Record<string, unknown>;
+}
+export interface IEstBackupFeed {
+  readonly label: string;
+  readonly reference?: EstBackupAdapterReference;
+  read(): Promise<SelectedEstBackupRecordFile>;
 }
 export interface EstBackupCapturePlan {
   readonly journalReferenceId?: string;

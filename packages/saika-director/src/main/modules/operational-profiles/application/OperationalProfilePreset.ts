@@ -1,5 +1,5 @@
 import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
-import type { OperationalSettingTarget } from './OperationalProfileService';
+import type { OperationalSettingTarget } from './OperationalSettingTarget';
 
 export interface OperationalProfilePreset {
   readonly id: string;

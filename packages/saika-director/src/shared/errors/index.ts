@@ -1,3 +1,3 @@
 export { DomainError } from './DomainError';
-export { ErrorCatalog } from './ErrorCatalog';
-export type { ErrorEntry, ErrorCode } from './ErrorCodes';
+export { ErrorCatalog, type ErrorEntry } from './ErrorCatalog';
+export type { ErrorCode } from './ErrorCodes';

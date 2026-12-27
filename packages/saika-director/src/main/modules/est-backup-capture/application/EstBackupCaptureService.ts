@@ -9,13 +9,10 @@ import {
   type IEstBackupSnapshotPolicy,
 } from '../domain/EstBackupSnapshotPolicy';
 
-import type { EstBackupAdapterReference, IEstBackupCapturePersistence } from './EstBackupCapturePersistence';
+import type { IEstBackupCapturePersistence, IEstBackupFeed } from './EstBackupCapturePersistence';
 
-export interface IEstBackupFeed {
-  readonly label: string;
-  readonly reference?: EstBackupAdapterReference;
-  read(): Promise<SelectedEstBackupRecordFile>;
-}
+export type { IEstBackupFeed } from './EstBackupCapturePersistence';
+
 export interface IEstBackupFeedSelector {
   choose(extensions: readonly string[]): Promise<IEstBackupFeed | null>;
 }

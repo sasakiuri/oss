@@ -7,11 +7,7 @@ import {
 import { allowanceSubjectKind, is25mFinalProfile } from '@/shared/finalRecoveryProfiles';
 import { finalRecoveryDecisions, isP25FinalEstReplacement } from './FinalRecoveryDecisions';
 
-export interface FinalRecoveryAllowanceSubject {
-  readonly kind: 'ATHLETE' | 'TEAM';
-  readonly key: string;
-  readonly description: string;
-}
+export type { FinalRecoveryAllowanceSubject } from './FinalRecoveryCase';
 
 export interface FinalRecoveryAuthorizationContext {
   readonly recovery: FinalRecoveryCase;

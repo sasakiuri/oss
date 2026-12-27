@@ -1,10 +1,10 @@
-import type { FinalRecoveryAllowanceSubject } from '../domain/FinalRecoveryAuthorizationPolicy';
 import type Database from 'better-sqlite3';
 
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import {
   FinalRecoveryCase,
   FinalRecoveryEntry,
+  type FinalRecoveryAllowanceSubject,
   type FinalRecoveryClassification,
   type FinalRecoveryEntryType,
   type FinalRecoveryIncidentType,

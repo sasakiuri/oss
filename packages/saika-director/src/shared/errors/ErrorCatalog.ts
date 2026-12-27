@@ -1,4 +1,8 @@
-import type { ErrorEntry } from './ErrorCodes';
+/** Shape of an error catalog entry */
+export interface ErrorEntry {
+  readonly code: string;
+  readonly message: string;
+}
 
 type ErrorCategory = Record<string, ErrorEntry>;
 type Catalog = Record<string, ErrorCategory>;

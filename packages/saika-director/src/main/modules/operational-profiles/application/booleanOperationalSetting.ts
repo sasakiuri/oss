@@ -1,4 +1,4 @@
-import type { OperationalSettingTarget } from './OperationalProfileService';
+import type { OperationalSettingTarget } from './OperationalSettingTarget';
 
 /** Adapts a binary policy without inventing an advisory mode that the policy cannot enforce. */
 export function booleanOperationalSetting(input: {

@@ -1,10 +1,6 @@
 import type { ErrorCatalog } from './ErrorCatalog';
 
-/** Shape of an error catalog entry */
-export interface ErrorEntry {
-  readonly code: string;
-  readonly message: string;
-}
+export type { ErrorEntry } from './ErrorCatalog';
 
 /** Helper type: extract all error codes from the catalog */
 type CatalogValues<T> = T[keyof T];
