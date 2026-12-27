@@ -81,6 +81,16 @@ describe('Lane Vista definition fingerprints', () => {
     expect(definitionFor(eventCode)?.target).toEqual(targetFaceGeometry(getDefaultTargetScoringProfile(discipline).id));
   });
 
+  it('accepts omitted optional fields but never a modified round with the same name', () => {
+    const standard = ALL_COMPETITION_TYPES.find((candidate) => candidate.id === 'BR60S')!;
+    const session = Session.create(Discipline.fromValue(standard.discipline));
+    const config = { ...structuredClone(standard.config), timedTarget: undefined };
+    const stored = CompetitionState.create('stored', session.id, config);
+    expect(laneVistaDefinition(stored, session)).toEqual(definitionFor(standard.id));
+    const custom = CompetitionState.create('custom', session.id, { ...config, shotsPerSeries: 7 });
+    expect(laneVistaDefinition(custom, session)).toBeNull();
+  });
+
   it('publishes no definition for a standard event outside the supported list', () => {
     const unsupported = ALL_COMPETITION_TYPES.find(
       (candidate) => !(VISTA_EVENT_CODES as readonly string[]).includes(candidate.id),

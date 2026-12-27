@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   VISTA_EVENT_CODES,
@@ -20,10 +21,13 @@ import { competitionSeriesTotals } from '@/shared/scoring/competitionSeriesTotal
 
 /** Exact standard configuration matching prevents custom rules from masquerading as a supported event. */
 export function laneVistaDefinition(competition: CompetitionState, session: Session): VistaDefinition | null {
+  const { config } = competition;
   const standard = ALL_COMPETITION_TYPES.find(
     (candidate) =>
       candidate.discipline === session.discipline.value &&
-      canonicalJson(candidate.config) === canonicalJson(competition.config),
+      candidate.config.name === config.name &&
+      // An absent optional field and an explicit undefined can still have identical canonical JSON.
+      (isDeepStrictEqual(candidate.config, config) || canonicalJson(candidate.config) === canonicalJson(config)),
   );
   if (!standard || !(VISTA_EVENT_CODES as readonly string[]).includes(standard.id)) return null;
   const target = targetFaceGeometry(getDefaultTargetScoringProfile(session.discipline.value).id);
