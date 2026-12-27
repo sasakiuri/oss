@@ -218,11 +218,50 @@ describe('startup restore checks', () => {
     expect(readFileSync(join(directory, 'saika.db')).equals(readFileSync(candidate))).toBe(true);
   });
 
-  it('rejects an oversized marker before attempting to parse its contents', () => {
+  it('rejects an oversized marker before attempting to parse its contents', async () => {
     const marker = join(directory, PENDING_RESTORE_MARKER);
     writeFileSync(marker, ' '.repeat(65537));
     expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('too large') });
+    await expect(gateway().getPendingRestore()).rejects.toThrow('too large');
     expect(existsSync(marker)).toBe(true);
+  });
+
+  it.each(['duplicate key', 'invalid text', 'coerced digest'])(
+    'rejects the same invalid marker during inspection and startup (%s)',
+    async (kind) => {
+      const candidate = join(directory, 'candidate.db');
+      const marker = join(directory, PENDING_RESTORE_MARKER);
+      writeDatabase(candidate, '41');
+      stage(candidate, 41);
+      const json = readFileSync(marker, 'utf8');
+      const invalid = {
+        'duplicate key': Buffer.from(`{"schem\\u0061Version":3,${json.slice(1)}`),
+        'invalid text': Buffer.from(json.replace('candidate.db', '\u00ff'), 'latin1'),
+        'coerced digest': Buffer.from(json.replace(/"stagedSha256":"(\w+)"/, '"stagedSha256":["$1"]')),
+      };
+      const contents = invalid[kind as keyof typeof invalid];
+      writeFileSync(marker, contents);
+      expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('marker is invalid') });
+      expect(existsSync(join(directory, 'saika.db'))).toBe(false);
+      const backups = gateway();
+      await expect(backups.getPendingRestore()).rejects.toThrow('marker is invalid');
+      await expect(backups.cancelPendingRestore()).rejects.toThrow('marker is invalid');
+      expect(readFileSync(marker)).toEqual(contents);
+      expect(readFileSync(join(directory, PENDING_RESTORE_DATABASE))).toEqual(readFileSync(candidate));
+    },
+  );
+
+  it('does not read or clear a linked marker through the backup gateway', async () => {
+    const candidate = join(directory, 'candidate.db');
+    writeDatabase(candidate, '41');
+    stage(candidate, 41);
+    const marker = join(directory, PENDING_RESTORE_MARKER);
+    linkSync(marker, join(directory, 'alias'));
+    const backups = gateway();
+    await expect(backups.getPendingRestore()).rejects.toThrow('regular file');
+    await expect(backups.cancelPendingRestore()).rejects.toThrow('regular file');
+    expect(existsSync(marker)).toBe(true);
+    expect(existsSync(join(directory, PENDING_RESTORE_DATABASE))).toBe(true);
   });
 
   it.each([2, 999999])('rejects unsupported schema %i even when the marker matches', (version) => {
@@ -234,13 +273,14 @@ describe('startup restore checks', () => {
     expect(existsSync(join(directory, PENDING_RESTORE_MARKER))).toBe(true);
   });
 
-  it('keeps file contents out of a malformed marker diagnostic', () => {
+  it('keeps file contents out of a malformed marker diagnostic', async () => {
     const marker = join(directory, PENDING_RESTORE_MARKER);
     writeFileSync(marker, 'private-marker-data');
     const result = apply();
     expect(result.applied).toBe(false);
     expect(result.error).toContain('marker is invalid');
     expect(result.error).not.toContain('private-marker-data');
+    await expect(gateway().getPendingRestore()).rejects.toThrow(/^The pending database restore marker is invalid$/);
     expect(readFileSync(marker, 'utf8')).toBe('private-marker-data');
   });
 

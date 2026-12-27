@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
-import { chmod, lstat, mkdir, open, readFile, realpath, rm, stat, unlink } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, realpath, rm, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -19,13 +19,14 @@ import type {
 } from '../application/OperationalArchivePorts';
 
 import { passesIntegrityCheck, readSchemaVersionValue } from './databaseFileFacts';
+import {
+  PENDING_RESTORE_DATABASE,
+  PENDING_RESTORE_MARKER,
+  readRestoreMarkerSync,
+  type RestoreMarker,
+} from './restoreFiles';
 
-export const PENDING_RESTORE_DATABASE = 'saika.restore-pending.db';
-export const PENDING_RESTORE_MARKER = 'saika.restore-pending.json';
-
-interface RestoreMarker extends PendingDatabaseRestore {
-  readonly pendingFileName: typeof PENDING_RESTORE_DATABASE;
-}
+export { PENDING_RESTORE_DATABASE, PENDING_RESTORE_MARKER } from './restoreFiles';
 
 export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
   private readonly restores = new SerialQueue();
@@ -137,23 +138,12 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
   }
 
   getPendingRestore(): Promise<PendingDatabaseRestore | null> {
-    return this.restores.run(() => this.readPendingRestore());
-  }
-
-  private async readPendingRestore(): Promise<PendingDatabaseRestore | null> {
-    let raw: string;
-    try {
-      raw = await readFile(this.markerPath(), 'utf8');
-    } catch (error) {
-      if (isMissing(error)) return null;
-      throw error;
-    }
-    return parseRestoreMarker(raw);
+    return this.restores.run(() => readRestoreMarkerSync(this.markerPath()));
   }
 
   cancelPendingRestore(): Promise<boolean> {
     return this.restores.run(async () => {
-      const pending = await this.readPendingRestore();
+      const pending = readRestoreMarkerSync(this.markerPath());
       // Until the marker is gone startup still needs the complete, verified copy.
       await unlink(this.markerPath()).catch(ignoreMissing);
       await unlink(this.pendingDatabasePath()).catch(ignoreMissing);
@@ -237,22 +227,6 @@ async function copySnapshot(source: string, destination: string): Promise<void> 
 
 function fileKey(path: string): string {
   return process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path;
-}
-
-export function parseRestoreMarker(raw: string): RestoreMarker {
-  const value = JSON.parse(raw) as Partial<RestoreMarker>;
-  if (
-    value.pendingFileName !== PENDING_RESTORE_DATABASE ||
-    typeof value.sourceFileName !== 'string' ||
-    !/^[a-f0-9]{64}$/.test(value.stagedSha256 ?? '') ||
-    !Number.isInteger(value.schemaVersion) ||
-    typeof value.stagedAt !== 'string' ||
-    !Number.isFinite(Date.parse(value.stagedAt)) ||
-    value.recoveryCopyWillBeCreated !== true
-  ) {
-    throw new Error('The pending database restore marker is invalid');
-  }
-  return value as RestoreMarker;
 }
 
 async function hashFile(path: string): Promise<string> {

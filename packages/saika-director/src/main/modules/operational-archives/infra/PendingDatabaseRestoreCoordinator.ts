@@ -1,18 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  constants,
-  fchmodSync,
-  fstatSync,
-  lstatSync,
-  mkdtempSync,
-  openSync,
-  readFileSync,
-  readSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { closeSync, fchmodSync, mkdtempSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import Database from 'better-sqlite3';
@@ -21,7 +8,13 @@ import { assertEvidenceFileContents } from '@/main/infrastructure/database/Evide
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 
 import { passesIntegrityCheck, readSchemaVersionValue } from './databaseFileFacts';
-import { parseRestoreMarker, PENDING_RESTORE_DATABASE, PENDING_RESTORE_MARKER } from './SqliteDatabaseBackupGateway';
+import {
+  PENDING_RESTORE_DATABASE,
+  PENDING_RESTORE_MARKER,
+  readRestoreMarkerSync,
+  regularFileExists,
+  withRegularFile,
+} from './restoreFiles';
 
 const SIDECARS = ['-wal', '-shm', '-journal'];
 
@@ -45,17 +38,8 @@ export function applyPendingDatabaseRestoreSync(
   let workspace: string | undefined;
   let recoveryPath: string | undefined;
   try {
-    if (!regularFileExists(markerPath)) return { applied: false };
-    const marker = withRegularFile(markerPath, (fd) => {
-      if (fstatSync(fd).size > 64 * 1024) throw new Error('The pending database restore marker is too large');
-      const bytes = readFileSync(fd);
-      try {
-        return parseRestoreMarker(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      } catch {
-        // The startup error is logged. JSON diagnostics can include the marker's contents.
-        throw new Error('The pending database restore marker is invalid');
-      }
-    });
+    const marker = readRestoreMarkerSync(markerPath);
+    if (!marker) return { applied: false };
     if (marker.schemaVersion < 3 || marker.schemaVersion > (allMigrations.at(-1)?.version ?? 0)) {
       throw new Error('The staged database schema is unsupported by this version of Director');
     }
@@ -121,27 +105,6 @@ export function applyPendingDatabaseRestoreSync(
         // A private leftover directory cannot trigger a restore.
       }
     }
-  }
-}
-
-function regularFileExists(path: string): boolean {
-  const stats = lstatSync(path, { throwIfNoEntry: false });
-  if (!stats) return false;
-  if (!stats.isFile() || stats.nlink !== 1) throw new Error('A restore path must be a single regular file');
-  return true;
-}
-
-function withRegularFile<T>(path: string, operation: (fd: number) => T): T {
-  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  try {
-    const stats = fstatSync(fd, { bigint: true });
-    const current = lstatSync(path, { bigint: true });
-    if (!stats.isFile() || stats.nlink !== 1n || current.dev !== stats.dev || current.ino !== stats.ino) {
-      throw new Error('A restore path must be a single regular file');
-    }
-    return operation(fd);
-  } finally {
-    closeSync(fd);
   }
 }
 
