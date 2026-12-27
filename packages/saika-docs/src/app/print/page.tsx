@@ -11,8 +11,8 @@ export default function Page() {
       <p>Version {site.version}</p>
       {getDocuments().map((document) => (
         <section key={document.href} className="print-chapter" data-document-href={document.href}>
-          <h2>{document.title}</h2>
-          <DocumentMarkdown document={document} />
+          {document.headings[0]?.depth !== 1 && <h2>{document.title}</h2>}
+          <DocumentMarkdown document={document} chapter />
         </section>
       ))}
     </main>

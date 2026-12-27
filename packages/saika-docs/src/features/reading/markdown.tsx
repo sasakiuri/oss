@@ -78,12 +78,13 @@ const components: Components = {
   },
 };
 
-export function DocumentMarkdown({ document }: { document: DocumentRecord }) {
+export function DocumentMarkdown({ document, chapter = false }: { document: DocumentRecord; chapter?: boolean }) {
   const { DOCS_SOURCE_REF, DOCS_SOFT_BREAKS } = readServerEnv();
   const plugins = markdownPlugins({
     sourcePath: document.sourcePath,
     sourceRef: DOCS_SOURCE_REF,
     softBreaks: DOCS_SOFT_BREAKS,
+    chapter,
   });
   return (
     <div className="prose max-w-none">

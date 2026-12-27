@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import chokidar from 'chokidar';
 
 import { siteLinkUrl } from '../src/entities/document/links';
+import { createNavigation } from '../src/entities/document/navigation';
 import { parseDocument, type ParsedDocument } from '../src/entities/document/parse';
 
 import { createCatalogRefresh, documentCatalogPath } from './lib/document-catalog';
@@ -76,7 +77,9 @@ async function generate() {
     }
   }
   const output = join(root, documentCatalogPath);
-  const serialized = `${JSON.stringify(documents.map(({ record }) => record))}\n`;
+  // The standalone HTML, PDF and Pandoc editions all read this catalog.
+  const { ordered } = createNavigation(documents.map(({ record }) => record));
+  const serialized = `${JSON.stringify(ordered)}\n`;
   const previous = await readFile(output, 'utf8').catch(() => '');
   if (previous !== serialized) {
     await mkdir(dirname(output), { recursive: true });

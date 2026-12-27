@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Root } from 'mdast';
 import type { Options } from 'react-markdown';
 import rehypeAutolinkHeadings from 'rehype-autolink-headings';
 import rehypeHighlight from 'rehype-highlight';
@@ -8,6 +9,7 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeSlug from 'rehype-slug';
 import remarkBreaks from 'remark-breaks';
 import remarkGithubBlockquoteAlert from 'remark-github-blockquote-alert';
+import { visit } from 'unist-util-visit';
 
 import { diagramFormats, remarkCodeMeta } from '@/entities/document/code-meta';
 import { documentSyntax, remarkDocumentLinks } from '@/entities/document/markdown';
@@ -15,7 +17,7 @@ import { documentSyntax, remarkDocumentLinks } from '@/entities/document/markdow
 const diagramLanguages = [...diagramFormats.keys()];
 
 // Parse embedded HTML before sanitizing it. Only trusted plugins add markup after sanitization.
-const rehypePlugins: Options['rehypePlugins'] = [
+const rehypePlugins: NonNullable<Options['rehypePlugins']> = [
   rehypeRaw,
   [
     rehypeSanitize,
@@ -33,6 +35,8 @@ const rehypePlugins: Options['rehypePlugins'] = [
     },
   ],
   rehypeSlug,
+];
+const headingLinks: NonNullable<Options['rehypePlugins']> = [
   [
     rehypeAutolinkHeadings,
     {
@@ -41,30 +45,45 @@ const rehypePlugins: Options['rehypePlugins'] = [
       content: { type: 'text', value: '#' },
     },
   ],
-  rehypeKatex,
-  [rehypeHighlight, { detect: false, ignoreMissing: true, plainText: diagramLanguages }],
 ];
+
+function remarkChapterHeadings() {
+  return (tree: Root) => {
+    visit(tree, 'heading', (node) => {
+      // Reserve h1 for the book title without changing slugs or inline links.
+      if (node.depth < 6) node.depth++;
+    });
+  };
+}
 
 interface DocumentOptions {
   sourcePath: string;
   sourceRef: string;
   softBreaks: boolean;
+  chapter?: boolean;
 }
 
 export function markdownPlugins({
   sourcePath,
   sourceRef,
   softBreaks,
+  chapter = false,
 }: DocumentOptions): Pick<Options, 'remarkPlugins' | 'rehypePlugins' | 'remarkRehypeOptions'> {
   return {
     remarkPlugins: [
       ...documentSyntax,
       remarkCodeMeta,
+      ...(chapter ? [remarkChapterHeadings] : []),
       ...(softBreaks ? [remarkBreaks] : []),
       remarkGithubBlockquoteAlert,
       [remarkDocumentLinks, { sourcePath, sourceRef }],
     ],
-    rehypePlugins,
+    rehypePlugins: [
+      ...rehypePlugins,
+      ...(chapter ? [] : headingLinks),
+      rehypeKatex,
+      [rehypeHighlight, { detect: false, ignoreMissing: true, plainText: diagramLanguages }],
+    ],
     // rehype-sanitize prefixes every id once, so footnote ids are created without a prefix.
     remarkRehypeOptions: { clobberPrefix: '', footnoteLabel: '脚注', footnoteBackLabel: '本文へ戻る' },
   };

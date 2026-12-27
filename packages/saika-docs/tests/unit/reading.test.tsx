@@ -11,6 +11,18 @@ import { Button } from '@/shared/ui/button';
 import { Dialog } from '@/shared/ui/dialog';
 
 describe('Markdown renderer', () => {
+  it('nests book headings below a single title while retaining chapter link targets', () => {
+    const { record } = parseDocument('lane/README.md', '# 射座\n\n## 接続\n\n[再確認](#接続)\n\n###### 項目');
+    const html = renderToStaticMarkup(<DocumentMarkdown document={record} chapter />);
+    expect(html).toContain('<h2 id="射座">射座</h2>');
+    expect(html).toContain('<h3 id="接続">接続</h3>');
+    expect(html).toContain('<h6 id="項目">項目</h6>');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const target = decodeURIComponent(page.querySelector('a')!.hash.slice(1));
+    expect(page.getElementById(target)).toBe(page.querySelector('h3'));
+    expect(html).not.toContain('heading-anchor');
+    expect(html).not.toContain('<h1');
+  });
   it('renders GFM tables, code, math, and links while removing executable HTML', () => {
     const { record: document } = parseDocument(
       'lane/README.md',

@@ -185,6 +185,15 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   expect((await rss.text()).split('<item>')[0]).toContain('Saika Node');
   // Document pages set their own alternates; the print view keeps the site-wide feed link.
   await page.goto('/print/');
+  const book = page.locator('.print-book');
+  await expect(book.locator('h1')).toHaveCount(1);
+  const chapters = book.locator('[data-document-href]');
+  await expect(chapters.first()).toHaveAttribute('data-document-href', '/');
+  await expect(chapters.nth(1)).toHaveAttribute('data-document-href', '/getting-started/');
+  expect(await chapters.count()).toBeGreaterThan(2);
+  expect(
+    await chapters.evaluateAll((sections) => sections.every((section) => section.querySelectorAll('h2').length === 1)),
+  ).toBe(true);
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
 });
 test('keeps the documentation route within its JavaScript transfer budget', async ({ page }) => {
