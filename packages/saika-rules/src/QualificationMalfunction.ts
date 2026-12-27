@@ -107,6 +107,7 @@ export interface QualificationMalfunctionClaimAssessment {
 
 export interface QualificationMalfunctionSeriesShot {
   readonly shotId: string;
+  /** RFPM and STDP use whole-ring Qualification scores expressed in tenths. */
   readonly scoreX10: number;
   /** Required for LOWEST_PER_TARGET and zero-based within the target group. */
   readonly targetIndex?: number;
@@ -187,17 +188,29 @@ export function assessQualificationMalfunctionClaim(
   });
 }
 
+type RepeatTreatment = Extract<QualificationMalfunctionAllowableTreatment, { type: 'REPEAT_FULL_SERIES' }>;
+
+function validateRepeatTreatment(treatment: RepeatTreatment): void {
+  if (!Number.isSafeInteger(treatment.shots) || treatment.shots <= 0 || treatment.scoreCount !== treatment.shots) {
+    throw new Error('A repeat must count one score for each shot of the full series');
+  }
+  const perTarget = treatment.incidentForm === 'RFPM' && treatment.scoreCombination === 'LOWEST_PER_TARGET';
+  const overall = treatment.incidentForm === 'STDP' && treatment.scoreCombination === 'LOWEST_OVERALL';
+  if (!perTarget && !overall) throw new Error('Repeat score combination must match the incident form');
+}
+
 /**
  * Applies the mechanical RFPM/STDP comparison after an official has already
  * classified an allowable malfunction and authorized the repeat series.
  */
 export function settleQualificationMalfunctionRepeat(
-  treatment: Extract<QualificationMalfunctionAllowableTreatment, { type: 'REPEAT_FULL_SERIES' }>,
+  treatment: RepeatTreatment,
   rows: readonly [QualificationMalfunctionSeriesRow, QualificationMalfunctionSeriesRow],
   secondMalfunctionZeroFillRow?: QualificationMalfunctionSeriesRow['row'],
 ): QualificationMalfunctionRepeatSettlement {
-  const byName = new Map(rows.map((row) => [row.row, row]));
-  if (byName.size !== 2 || !byName.has('ORIGINAL') || !byName.has('REPEAT')) {
+  validateRepeatTreatment(treatment);
+  const names = new Set(rows.map((row) => row.row));
+  if (rows.length !== 2 || !names.has('ORIGINAL') || !names.has('REPEAT')) {
     throw new Error('Repeat settlement requires one ORIGINAL row and one REPEAT row');
   }
   for (const row of rows) validateSeriesRow(row, treatment);
@@ -274,7 +287,7 @@ interface QualificationMalfunctionValidationContext {
   readonly stages: readonly {
     readonly id: string;
     readonly phase: 'PREPARATION' | 'MATCH';
-    readonly series: readonly { readonly timedTargetProgramId?: string }[];
+    readonly series: readonly { readonly timedTargetProgramId?: string; readonly shots?: number }[];
   }[];
 }
 
@@ -336,8 +349,14 @@ export function validateQualificationMalfunctionCapability(
         throw new Error(`Qualification malfunction stage ${stageRule.stageId} requires a timed-target series`);
       }
       if (treatment.type === 'REPEAT_FULL_SERIES') {
-        validatePositiveInteger(treatment.shots, `qualificationMalfunction stage ${stageRule.stageId} shots`);
-        validatePositiveInteger(treatment.scoreCount, `qualificationMalfunction stage ${stageRule.stageId} scoreCount`);
+        validateRepeatTreatment(treatment);
+        if (
+          stage.series.some(
+            (series) => series.timedTargetProgramId && series.shots !== undefined && series.shots !== treatment.shots,
+          )
+        ) {
+          throw new Error(`A malfunction repeat must fire the full series of stage ${stageRule.stageId}`);
+        }
       } else if (treatment.execution.mode === 'SECONDS_PER_SHOT') {
         validatePositiveInteger(
           treatment.execution.secondsPerShot,
@@ -364,10 +383,7 @@ function text(value: string, name: string): void {
   if (value.trim().length === 0) throw new Error(`${name} must not be empty`);
 }
 
-function validateSeriesRow(
-  row: QualificationMalfunctionSeriesRow,
-  treatment: Extract<QualificationMalfunctionAllowableTreatment, { type: 'REPEAT_FULL_SERIES' }>,
-): void {
+function validateSeriesRow(row: QualificationMalfunctionSeriesRow, treatment: RepeatTreatment): void {
   if (row.shots.length > treatment.shots) throw new Error(`${row.row} row exceeds the series shot limit`);
   const ids = new Set<string>();
   const targets = new Set<number>();
@@ -375,7 +391,9 @@ function validateSeriesRow(
     text(shot.shotId, `${row.row} shotId`);
     if (ids.has(shot.shotId)) throw new Error(`${row.row} shot IDs must be unique`);
     ids.add(shot.shotId);
-    validateNonNegativeInteger(shot.scoreX10, `${row.row} scoreX10`);
+    if (!Number.isInteger(shot.scoreX10) || shot.scoreX10 < 0 || shot.scoreX10 > 100 || shot.scoreX10 % 10 !== 0) {
+      throw new Error(`${row.row} scoreX10 must represent a whole-ring score from 0 to 10`);
+    }
     if (treatment.scoreCombination === 'LOWEST_PER_TARGET') {
       if (
         shot.targetIndex === undefined ||

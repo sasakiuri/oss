@@ -4,6 +4,7 @@ import {
   assessQualificationMalfunctionClaim,
   ISSF_2026_RFPM,
   ISSF_2026_STDP,
+  RulePackRegistry,
   settleQualificationMalfunctionRepeat,
 } from '../src';
 
@@ -109,6 +110,63 @@ describe('Qualification malfunction rules', () => {
         },
       ]),
     ).toThrow('unique across both rows');
+  });
+
+  it.each([110, 109, 95, -10, NaN, Infinity])('rejects a non-ring score of %s before sorting the evidence', (score) => {
+    const treatment = repeatTreatment(ISSF_2026_STDP, 'STAGE_1_150_SECONDS');
+    expect(() =>
+      settleQualificationMalfunctionRepeat(treatment, [
+        { row: 'ORIGINAL', shots: [shot('o1', score)] },
+        { row: 'REPEAT', shots: [1, 2, 3, 4, 5].map((n) => shot('r' + n, 90)) },
+      ]),
+    ).toThrow('whole-ring');
+  });
+
+  it('rejects a rapid-fire repeat score above ten even without an original score for that target', () => {
+    const treatment = repeatTreatment(ISSF_2026_RFPM, 'STAGE_1');
+    expect(() =>
+      settleQualificationMalfunctionRepeat(treatment, [
+        { row: 'ORIGINAL', shots: [] },
+        { row: 'REPEAT', shots: [110, 100, 100, 100, 100].map((score, i) => shot('r' + i, score, i)) },
+      ]),
+    ).toThrow('whole-ring');
+  });
+
+  it('requires one row of each kind even if all the shot IDs are distinct', () => {
+    const treatment = repeatTreatment(ISSF_2026_STDP, 'STAGE_1_150_SECONDS');
+    expect(() =>
+      // @ts-expect-error A runtime caller can supply a third row.
+      settleQualificationMalfunctionRepeat(treatment, [
+        { row: 'ORIGINAL', shots: [shot('o1', 80)] },
+        { row: 'REPEAT', shots: [1, 2, 3, 4, 5].map((n) => shot('r' + n, 90)) },
+        { row: 'ORIGINAL', shots: [shot('o2', 0)] },
+      ]),
+    ).toThrow('one ORIGINAL row and one REPEAT row');
+  });
+
+  it.each([
+    { shots: 4, scoreCount: 4 },
+    { shots: 5, scoreCount: 4 },
+    { shots: 5, scoreCount: 6 },
+    { scoreCombination: 'LOWEST_PER_TARGET' },
+  ])('refuses a repeat inconsistent with the course or incident form %o before registration', (change) => {
+    const pack = structuredClone(ISSF_2026_STDP);
+    const treatment = repeatTreatment(pack, 'STAGE_1_150_SECONDS');
+    Object.assign(treatment, change);
+    const registry = new RulePackRegistry();
+    expect(() => registry.register(pack)).toThrow(/repeat/i);
+    expect(registry.getAll()).toEqual([]);
+    expect(Object.isFrozen(treatment)).toBe(false);
+  });
+
+  it('checks the scoring procedure even when given a treatment outside the registry', () => {
+    const treatment = repeatTreatment(ISSF_2026_RFPM, 'STAGE_1');
+    expect(() =>
+      settleQualificationMalfunctionRepeat({ ...treatment, scoreCombination: 'LOWEST_OVERALL' }, [
+        { row: 'ORIGINAL', shots: [] },
+        { row: 'REPEAT', shots: [1, 2, 3, 4, 5].map((n) => shot('r' + n, 90)) },
+      ]),
+    ).toThrow(/repeat/i);
   });
 });
 

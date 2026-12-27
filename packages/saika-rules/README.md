@@ -40,6 +40,11 @@ Series indices include position changes and sighting periods, which have no
 countback score. The number of tied athletes cannot exceed the number still
 competing for that rank.
 
+An RFPM or STDP malfunction repeat must match the full series and count one
+score per shot. Both evidence rows use whole-ring scores from 0 to 10, stored
+in tenths. RFPM takes the lower score for each target. STDP takes the lowest
+scores across both rows.
+
 The ISSF 10m Air Rifle and Air Pistol Qualification and Final definitions use
 Edition 2025, Second Print 07/2026, effective 1 July 2026. Qualification includes
 the ten-minute score-protest window; Final uses its own score-protest rules.
