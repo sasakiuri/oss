@@ -1294,37 +1294,35 @@ describe('connection.module', () => {
         expect(vi.mocked(usbManager.sendMode).mock.calls.map(([mode]) => mode.value)).toEqual(['MATCH', 'MATCH']);
       });
 
-      it('leaves an unexpected disconnect pending when the target reconnects before the run is restored', async () => {
-        let status = 'RECOVERY_REQUIRED';
-        registerModule(true, () => status);
-        const activeConnection = Connection.create({
-          manufacturer: TargetManufacturer.kohto(),
-          portPath: '/dev/ttyUSB0',
-          baudRate: 9600,
-          deviceId: 'MT201',
-        }).connect();
+      it.each(['RECOVERY_REQUIRED', 'unreadable'])(
+        'closes a retry if the saved run cannot be restored (%s)',
+        async (result) => {
+          registerModule(false, () => {
+            if (result === 'unreadable') throw new Error('Saved run unavailable');
+            return result;
+          });
+          const config = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM4', baudRate: 9600 };
+          const loss = Connection.create(config).connect().disconnect();
+          const retry = Connection.create(config).connect();
 
-        await usbManager.emit('disconnected', activeConnection.disconnect());
-        void usbManager.emit('connected', activeConnection);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(connectionRepository.save).not.toHaveBeenCalled();
-        expect(eventBus.emit).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ConnectionEstablished' }));
+          await usbManager.emit('disconnected', loss);
+          // A successful serial handshake will not be followed by reconnectFailed.
+          await usbManager.emit('connected', retry);
 
-        status = 'READY';
-        void usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
-
-        await vi.waitFor(() =>
-          expect(eventBus.emit).toHaveBeenCalledWith(
-            expect.objectContaining({ type: 'ConnectionLost', reason: 'USB device disconnected unexpectedly' }),
-          ),
-        );
-        expect(connectionRepository.save).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({
-            id: activeConnection.id,
-            status: expect.objectContaining({ value: 'DISCONNECTED' }),
-          }),
-        );
-      });
+          await vi.waitFor(() =>
+            expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+              expect.objectContaining({
+                type: 'ConnectionLost',
+                aggregateId: loss.id,
+                reason: 'USB device disconnected unexpectedly',
+              }),
+            ),
+          );
+          expect(connectionRepository.save).toHaveBeenCalledExactlyOnceWith(loss);
+          expect(usbManager.disconnect).toHaveBeenCalledTimes(1);
+          expect(usbManager.sendMode).not.toHaveBeenCalled();
+        },
+      );
     });
   });
 });

@@ -27,6 +27,7 @@ export class UnexpectedDisconnectRecorder {
   constructor(
     private readonly connectionRepository: IConnectionRepository,
     private readonly eventBus: IEventBus,
+    private readonly requireRunReady: () => Promise<void>,
   ) {}
 
   /** The port can close during the initial mode write, before it appears in storage. */
@@ -43,10 +44,12 @@ export class UnexpectedDisconnectRecorder {
 
   /** Only the live port may consume a pending loss and announce its recovery. */
   async completeReconnect(reconnectedConnection: Connection, isCurrent: () => boolean): Promise<boolean> {
-    // Another disconnection may have arrived while startup or a repository write was pending.
+    // Manual connections already checked the run before opening their port.
     const pending = this.pending;
     if (!pending?.unsaved.length || !isCurrent()) return false;
 
+    await this.requireRunReady();
+    if (this.pending !== pending || !isCurrent()) return false;
     await this.saveLosses(pending);
     if (this.pending !== pending || !isCurrent()) return false;
     await this.connectionRepository.save(reconnectedConnection);

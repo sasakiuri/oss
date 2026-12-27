@@ -30,12 +30,14 @@ describe('UnexpectedDisconnectRecorder', () => {
   let eventBus: IEventBus;
   let recorder: UnexpectedDisconnectRecorder;
   let active: Connection;
+  const requireRunReady = vi.fn<() => Promise<void>>();
 
   beforeEach(() => {
     warn.mockClear();
     connectionRepository = createMockConnectionRepository();
     eventBus = createMockEventBus();
-    recorder = new UnexpectedDisconnectRecorder(connectionRepository, eventBus);
+    requireRunReady.mockReset().mockResolvedValue(undefined);
+    recorder = new UnexpectedDisconnectRecorder(connectionRepository, eventBus, requireRunReady);
     active = connection('/dev/ttyUSB0');
   });
 
@@ -171,6 +173,36 @@ describe('UnexpectedDisconnectRecorder', () => {
   });
 
   describe('completeReconnect()', () => {
+    it('keeps the original loss available to finalize when the saved run cannot be read', async () => {
+      const loss = active.disconnect();
+      recorder.record(loss);
+      requireRunReady.mockRejectedValueOnce(new Error('Saved run unavailable'));
+
+      await expect(recorder.completeReconnect(connection('/dev/ttyUSB1'), () => true)).rejects.toThrow(
+        'Saved run unavailable',
+      );
+      expect(connectionRepository.save).not.toHaveBeenCalled();
+      await recorder.flushAfterReconnectFailure();
+      expect(connectionRepository.save).toHaveBeenCalledExactlyOnceWith(loss);
+      expect(emittedTypes()).toEqual(['ConnectionLost']);
+    });
+
+    it('preserves both losses for the live retry if a port closes during the readiness check', async () => {
+      const first = active.disconnect();
+      const retry = connection('/dev/ttyUSB1');
+      const second = retry.disconnect();
+      const current = connection('/dev/ttyUSB2');
+      recorder.record(first);
+      requireRunReady.mockImplementationOnce(async () => recorder.record(second));
+      await expect(recorder.completeReconnect(retry, () => true)).resolves.toBe(false);
+      expect(connectionRepository.save).not.toHaveBeenCalled();
+      await expect(recorder.completeReconnect(current, () => true)).resolves.toBe(true);
+      expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([[first], [second], [current]]);
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: 'ConnectionEstablished', aggregateId: current.id }),
+      );
+    });
+
     it.each([1, 2])('does not announce a replacement cancelled during save %i', async (index) => {
       const recovered = connection('/dev/ttyUSB1');
       const loss = active.disconnect();
@@ -243,6 +275,7 @@ describe('UnexpectedDisconnectRecorder', () => {
     it('returns false and persists nothing without an unexpected disconnect', async () => {
       await expect(recorder.completeReconnect(connection('/dev/ttyUSB1'), () => true)).resolves.toBe(false);
 
+      expect(requireRunReady).not.toHaveBeenCalled();
       expect(connectionRepository.save).not.toHaveBeenCalled();
       expect(eventBus.emit).not.toHaveBeenCalled();
     });

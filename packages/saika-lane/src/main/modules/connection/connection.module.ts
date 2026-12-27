@@ -73,7 +73,11 @@ export const connectionModule = defineModule({
       competitionInterruptionControl,
       target: usbManager,
     });
-    const unexpectedDisconnects = new UnexpectedDisconnectRecorder(connectionRepository, eventBus);
+    const requireRunReady = async (): Promise<void> => {
+      if ((await startup.snapshot()).status !== 'READY')
+        throw new Error('Restore the saved run before connecting the target');
+    };
+    const unexpectedDisconnects = new UnexpectedDisconnectRecorder(connectionRepository, eventBus, requireRunReady);
 
     const connectToTarget = createConnectToTargetHandler(connectionRepository, usbManager, eventBus, () =>
       modeSync.currentMode(),
@@ -83,8 +87,7 @@ export const connectionModule = defineModule({
     commandBus.register(ConnectToTargetToken, async (input) => {
       // The first connection after an app restart must not send the Session
       // row's stale SIGHTING mode before competition recovery has completed.
-      if ((await startup.snapshot()).status !== 'READY')
-        throw new Error('Restore the saved run before connecting the target');
+      await requireRunReady();
       await modeSync.settled();
       await unexpectedDisconnects.flushBeforeConnect();
       return connectToTarget(input);
@@ -133,8 +136,6 @@ export const connectionModule = defineModule({
     usbManager.on('connected', (reconnectedConnection) => {
       void (async () => {
         try {
-          if ((await startup.snapshot()).status !== 'READY')
-            throw new Error('Restore the saved run before connecting the target');
           const isCurrent = () => usbManager.isCurrentConnection(reconnectedConnection.id, { requireConnected: true });
           const recovered = await unexpectedDisconnects
             .completeReconnect(reconnectedConnection, isCurrent)
