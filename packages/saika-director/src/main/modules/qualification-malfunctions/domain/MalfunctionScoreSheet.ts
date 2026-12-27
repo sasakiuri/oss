@@ -112,6 +112,8 @@ export function calculateMalfunctionScoreSheet(
     }
     if (input.recovery.length || input.secondMalfunction)
       throw new Error('A non-allowable malfunction permits no refire');
+    if (input.original.some((shot) => shot.targetIndex !== undefined))
+      throw new Error('A no-fire settlement does not use a target-group index');
     const countedShots = input.original.map((shot) => counted('ORIGINAL', shot));
     const addedZeros = Array.from({ length: 5 - countedShots.length }, () => zero('ORIGINAL'));
     return normalResult([...countedShots, ...addedZeros], addedZeros, {

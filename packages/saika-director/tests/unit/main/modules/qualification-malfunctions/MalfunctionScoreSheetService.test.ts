@@ -223,13 +223,19 @@ describe('MalfunctionScoreSheetService', () => {
     },
   );
 
-  it('retains fired scores and adds unfired zeros for a non-allowable malfunction without allowing recovery', () => {
-    const { service, input } = setup(ISSF_2026_P25, 2, true);
-    const noFire = { ...withoutTargets(input), recovery: [] };
-    expect(service.preview(noFire).calculation).toMatchObject({ totalX10: 190, form: 'IR' });
-    expect(service.preview(noFire).calculation.addedZeros).toHaveLength(3);
-    expect(() => service.preview(withoutTargets(input))).toThrow('no refire');
-  });
+  it.each([ISSF_2026_P25, ISSF_2026_CFP, ISSF_2026_RFPM, ISSF_2026_STDP])(
+    'uses only series positions and adds unfired zeros for a non-allowable malfunction',
+    (pack) => {
+      const { service, input } = setup(pack, 2, true);
+      const noFire = { ...withoutTargets(input), recovery: [] };
+      const calculation = service.preview(noFire).calculation;
+      expect(calculation).toMatchObject({ totalX10: 190, form: 'IR', combination: 'NORMAL_SERIES' });
+      expect(calculation.addedZeros).toHaveLength(3);
+      expect(calculation.countedShots.map((shot) => shot.targetIndex)).toEqual([null, null, null, null, null]);
+      expect(() => service.preview(withoutTargets(input))).toThrow('no refire');
+      expect(() => service.preview({ ...input, recovery: [] })).toThrow('target-group index');
+    },
+  );
 
   it('rejects missing or duplicated RFPM target identity and cannot count invalid ring scores', () => {
     const { service, input } = setup();
