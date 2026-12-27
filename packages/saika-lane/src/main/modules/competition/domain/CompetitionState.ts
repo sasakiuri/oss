@@ -2,12 +2,17 @@
 
 import type { CompetitionRound, TimedTargetProgram } from '@sasakiuri/saika-rules';
 
-import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
-import type { Shot } from '@/main/modules/session/domain/Shot';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
-import { isAthleteTargetSwitchSeries, type ReportedShotMode } from './CompetitionShotModePolicy';
-import { resolveCompetitionTargetMode } from './CompetitionTargetModePolicy';
+import type { ReportedShotMode } from './CompetitionShotModePolicy';
+import {
+  assertAthleteSelection,
+  assertSightingReset,
+  type AthleteTargetPosition,
+  type AthleteTargetSelection,
+  type TargetModeInterruption,
+  type TargetModeShot,
+} from './CompetitionTargetModePolicy';
 import type { RoundConfig, SeriesDefinition, StageDefinition } from './CompetitionTypeDefinition';
 import type { Phase } from './Phase';
 import { Timer } from './Timer';
@@ -561,55 +566,17 @@ export class CompetitionState {
 
   /** Selects a target mode without changing the session, progress or clock. */
   selectAthleteTargetMode(
-    input: {
-      competitionId: string;
-      stageIndex: number;
-      seriesIndex: number;
-      mode: ReportedShotMode;
-    },
-    interruption: LaneInterruptionRecord | null,
-    shots: readonly Shot[],
+    input: AthleteTargetSelection,
+    interruption: TargetModeInterruption | null,
+    shots: readonly TargetModeShot[],
   ): CompetitionState {
-    if (
-      input.competitionId !== this.id ||
-      input.stageIndex !== this.currentStageIndex ||
-      input.seriesIndex !== this.currentSeriesIndex
-    ) {
-      throw ErrorCatalog.createError('ATHLETE_TARGET_CONTEXT_CHANGED');
-    }
-    if (this.phase !== 'ACTIVE') throw ErrorCatalog.createError('ATHLETE_TARGET_NOT_ACTIVE');
-    if (this.currentSeriesConfig.targetModeControl !== 'ATHLETE') {
-      throw ErrorCatalog.createError('ATHLETE_TARGET_NOT_CONTROLLED');
-    }
-    const targetMode = resolveCompetitionTargetMode(this, shots, interruption);
-    if (targetMode.officialSighting) throw ErrorCatalog.createError('ATHLETE_TARGET_OFFICIAL_SIGHTING');
-    const control = targetMode.athleteTargetControl!;
-    if (input.mode === 'MATCH' && control.matchUnavailableReason === 'SIGHTING_REQUIRED') {
-      throw ErrorCatalog.createError('ATHLETE_SIGHTING_REQUIRED');
-    }
-    if (input.mode === 'SIGHTING' ? !control.sightingAllowed : !control.matchAllowed) {
-      throw ErrorCatalog.createError(
-        input.mode === 'SIGHTING' ? 'ATHLETE_SIGHTING_CLOSED' : 'ATHLETE_MATCH_UNAVAILABLE',
-      );
-    }
+    assertAthleteSelection(this, input, shots, interruption);
     return this.with({ athleteTargetMode: input.mode });
   }
 
   /** Applies a commanded Sighting reset without changing progress, shots or the clock. */
-  resetAthleteTargetToSighting(input: {
-    competitionId: string;
-    stageIndex: number;
-    seriesIndex: number;
-  }): CompetitionState {
-    if (
-      input.competitionId !== this.id ||
-      input.stageIndex !== this.currentStageIndex ||
-      input.seriesIndex !== this.currentSeriesIndex
-    )
-      throw ErrorCatalog.createError('ATHLETE_TARGET_CONTEXT_CHANGED');
-    if (this.phase !== 'ACTIVE') throw ErrorCatalog.createError('ATHLETE_TARGET_NOT_ACTIVE');
-    if (!isAthleteTargetSwitchSeries(this.currentStageConfig, this.currentSeriesConfig))
-      throw ErrorCatalog.createError('ATHLETE_TARGET_NOT_CONTROLLED');
+  resetAthleteTargetToSighting(input: AthleteTargetPosition): CompetitionState {
+    assertSightingReset(this, input);
     return this.with({ athleteTargetMode: 'SIGHTING' });
   }
 

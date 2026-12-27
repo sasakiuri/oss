@@ -5,6 +5,8 @@ import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionStateDto, CompetitionTypeDto } from '@/shared/ipc/contracts';
 
+import type { AthleteTargetSelection } from '../domain/CompetitionTargetModePolicy';
+
 /** Input for the start competition command */
 export interface StartCompetitionInput {
   competitionTypeId: string;
@@ -44,12 +46,7 @@ export interface FinishCompetitionInput {
 }
 
 /** Input for the athlete target mode command */
-export interface SetAthleteTargetModeInput {
-  competitionId: string;
-  stageIndex: number;
-  seriesIndex: number;
-  mode: 'SIGHTING' | 'MATCH';
-}
+export type SetAthleteTargetModeInput = AthleteTargetSelection;
 
 /** Input for the end stage command */
 export interface EndStageInput {

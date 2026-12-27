@@ -9,6 +9,8 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
+import { Shot } from '@/main/modules/session/domain/Shot';
+import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
 
 import { athleteCompetition } from '../../../../helpers/athleteCompetition';
 import {
@@ -94,6 +96,75 @@ const cases = [
 ] as const;
 
 describe('one target-mode policy across consumers', () => {
+  it('remembers a prior sighting but takes the last observed mode from this competition and series only', () => {
+    const state = athleteCompetition();
+    const position = {
+      competitionId: state.id,
+      stageIndex: state.currentStageIndex,
+      seriesIndex: state.currentSeriesIndex,
+    };
+    const current = { ...position, athleteModeObserved: true } as const;
+    const shot = (mode: Mode, competitionContext?: ShotCompetitionContext) =>
+      Shot.create({
+        shotNumber: 1,
+        seriesNumber: 1,
+        score: new Score(100),
+        mode,
+        timestamp: new Date(0),
+        impactPoint: null,
+        innerTen: false,
+        competitionContext,
+      });
+    const ignored = [
+      shot(Mode.sighting()),
+      shot(Mode.sighting(), position),
+      shot(Mode.sighting(), { ...current, competitionId: 'previous' }),
+      shot(Mode.sighting(), { ...current, stageIndex: current.stageIndex + 1 }),
+      shot(Mode.sighting(), { ...current, seriesIndex: current.seriesIndex + 1 }),
+    ];
+    const match = shot(Mode.match(), current);
+    const sighting = shot(Mode.sighting(), current);
+    const request = { ...position, mode: 'MATCH' } as const;
+    expect(() => state.selectAthleteTargetMode(request, null, [match, ...ignored])).toThrow(
+      expect.objectContaining({ code: 'ATHLETE_SIGHTING_REQUIRED' }),
+    );
+    const shots = [sighting, match, ...ignored];
+    expect(resolveCompetitionTargetMode(state, shots, null)).toMatchObject({
+      effective: 'MATCH',
+      sightingRequired: false,
+      athleteTargetControl: { matchAllowed: true },
+    });
+    expect(state.selectAthleteTargetMode(request, null, shots).athleteTargetMode).toBe('MATCH');
+    expect(resolveCompetitionTargetMode(state, [match, sighting, ...ignored], null).effective).toBe('SIGHTING');
+  });
+
+  it('refuses a commanded sighting reset in an active series outside athlete control', () => {
+    const state = athleteCompetition().rewindToStage(0);
+    const position = {
+      competitionId: state.id,
+      stageIndex: state.currentStageIndex,
+      seriesIndex: state.currentSeriesIndex,
+    };
+    expect(() => state.resetAthleteTargetToSighting(position)).toThrow(
+      expect.objectContaining({ code: 'ATHLETE_TARGET_NOT_CONTROLLED' }),
+    );
+  });
+
+  it('rejects a stale series before checking its phase for both manual selection and an official reset', () => {
+    const state = athleteCompetition().finish();
+    const position = {
+      competitionId: state.id,
+      stageIndex: state.currentStageIndex,
+      seriesIndex: state.currentSeriesIndex + 1,
+    };
+    const stale = expect.objectContaining({ code: 'ATHLETE_TARGET_CONTEXT_CHANGED' });
+    expect(() => state.selectAthleteTargetMode({ ...position, mode: 'MATCH' }, null, [])).toThrow(stale);
+    expect(() => state.resetAthleteTargetToSighting(position)).toThrow(stale);
+    expect(() => state.resetAthleteTargetToSighting({ ...position, seriesIndex: state.currentSeriesIndex })).toThrow(
+      expect.objectContaining({ code: 'ATHLETE_TARGET_NOT_ACTIVE' }),
+    );
+  });
+
   it.each(cases)('$label', async ({ selection, count, status, unlimited, mode, allowed }) => {
     let state = athleteCompetition();
     if (count) state = state.recordShotInSeries();
