@@ -69,11 +69,14 @@ export class CompetitionShootOffShotPublisher {
     // Routing stores independent shoot-off shots as Sighting. A firing timestamp alone cannot
     // distinguish them from practice, MATCH, or evidence recorded by another workflow.
     const shot = event.shot;
-    if (event.acquisitionContext || !shot.mode.isSighting() || !shot.competitionContext) return;
+    const context = shot.competitionContext;
+    if (event.acquisitionContext || !shot.mode.isSighting() || !context?.shootOff) return;
     const state = this.control.getState();
     if (
       !state ||
-      state.competitionId !== shot.competitionContext.competitionId ||
+      state.competitionId !== context.competitionId ||
+      state.runId !== context.shootOff.runId ||
+      state.iteration !== context.shootOff.iteration ||
       !this.control.canAcceptShot(state.competitionId, shot.timestamp)
     )
       return;

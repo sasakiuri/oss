@@ -32,6 +32,16 @@ import {
 } from '../../../../helpers/mockDependencies';
 
 describe('ShotIngestionHandler', () => {
+  const round = { runId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', iteration: 2 };
+  const windowFor = (competitionId: string) => ({
+    ...round,
+    competitionId,
+    timerStartAt: '2026-01-01T00:00:00Z',
+    timerDurationSeconds: 50,
+    status: 'OPEN' as const,
+    shotsPerLane: 1,
+    recordedShotIds: [],
+  });
   let commandBus: ReturnType<typeof createMockCommandBus>;
   let sessionRepository: ReturnType<typeof createMockSessionRepository>;
   let competitionRepository: ReturnType<typeof createMockCompetitionRepository>;
@@ -273,7 +283,7 @@ describe('ShotIngestionHandler', () => {
     const state = athleteCompetition();
     competitionRepository.findActive = vi.fn().mockResolvedValue(state);
     sessionRepository.findById = vi.fn().mockResolvedValue(buildSession());
-    deps.shootOffReader = { canAcceptShot: vi.fn().mockReturnValue(true), getState: vi.fn().mockReturnValue(null) };
+    deps.shootOffReader = { canAcceptShot: () => true, getState: () => windowFor(state.id) };
     await createShotIngestionHandler(deps)({ ...shotData, mode: 'MATCH' });
     expect(commandBus.execute).toHaveBeenCalledWith(
       expect.anything(),
@@ -283,6 +293,7 @@ describe('ShotIngestionHandler', () => {
           competitionId: state.id,
           stageIndex: state.currentStageIndex,
           seriesIndex: state.currentSeriesIndex,
+          shootOff: round,
         },
       }),
     );
@@ -370,7 +381,7 @@ describe('ShotIngestionHandler', () => {
     competitionRepository.findActive = vi.fn().mockResolvedValue(activeCompetition);
     deps.shootOffReader = {
       canAcceptShot: vi.fn().mockReturnValue(true),
-      getState: vi.fn().mockReturnValue(null),
+      getState: () => windowFor(activeCompetition.id),
     };
     deps.timedTargetReader = {
       tryAcceptShot: vi.fn().mockReturnValue({
@@ -405,9 +416,10 @@ describe('ShotIngestionHandler', () => {
     competitionRepository.findActive = vi.fn().mockResolvedValue(activeCompetition);
     deps.shootOffReader = {
       canAcceptShot: vi.fn().mockReturnValue(true),
-      getState: vi.fn().mockReturnValue({
+      getState: () => ({
+        ...windowFor(activeCompetition.id),
         timedTargetProgramId: 'P25_FINAL_SHOOT_OFF_RAPID_3_7',
-      } as ReturnType<NonNullable<ShotRoutingDeps['shootOffReader']>['getState']>),
+      }),
     };
     deps.timedTargetReader = {
       tryAcceptShot: vi.fn().mockReturnValue({
@@ -434,6 +446,7 @@ describe('ShotIngestionHandler', () => {
       expect.objectContaining({ name: 'RecordShot' }),
       expect.objectContaining({
         mode: expect.objectContaining({ value: 'SIGHTING' }),
+        competitionContext: expect.objectContaining({ shootOff: round }),
         targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
         scoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
       }),

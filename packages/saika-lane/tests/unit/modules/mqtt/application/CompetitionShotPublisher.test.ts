@@ -64,7 +64,7 @@ function createMatchShot(): Shot {
   });
 }
 
-function createSightingShot(): Shot {
+function createSightingShot(shootOff?: { runId: string; iteration: number }): Shot {
   return Shot.create({
     impactPoint: new ImpactPoint(0.5, 0.5),
     score: new Score(90),
@@ -72,7 +72,12 @@ function createSightingShot(): Shot {
     timestamp: new Date('2026-02-24T12:00:00Z'),
     shotNumber: 1,
     seriesNumber: 0,
-    competitionContext: { competitionId: 'comp-uuid', stageIndex: 0, seriesIndex: 0 },
+    competitionContext: {
+      competitionId: 'comp-uuid',
+      stageIndex: 0,
+      seriesIndex: 0,
+      ...(shootOff ? { shootOff } : {}),
+    },
     innerTen: false,
   });
 }
@@ -249,9 +254,11 @@ describe('CompetitionShotPublisher', () => {
     expect(payload.mode).toBe('SIGHTING');
   });
 
-  it('does not publish a shot that a dedicated workflow captured', async () => {
-    const shot = createSightingShot();
-    ownedElsewhere.add(shot.id);
+  it.each(['outbox', 'admission'])('leaves shots attributed by %s to the dedicated publisher', async (owner) => {
+    const shot = createSightingShot(
+      owner === 'admission' ? { runId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', iteration: 2 } : undefined,
+    );
+    if (owner === 'outbox') ownedElsewhere.add(shot.id);
 
     (eventBus as { emit: Function }).emit({
       type: 'ShotRecorded',
@@ -261,8 +268,9 @@ describe('CompetitionShotPublisher', () => {
       scoringMode: 'DECIMAL',
     } satisfies ShotRecordedEvent);
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(mqttClient.publish).not.toHaveBeenCalled();
+    expect(sessionRepository.findById).not.toHaveBeenCalled();
   });
 
   it('should set isRecorded=false for MATCH shots in preparation stage', async () => {

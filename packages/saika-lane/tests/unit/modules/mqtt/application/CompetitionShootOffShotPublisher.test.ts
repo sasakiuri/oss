@@ -52,7 +52,12 @@ describe('CompetitionShootOffShotPublisher', () => {
       markPublished: vi.fn(),
     };
     new CompetitionShootOffShotPublisher(createMockMqttClient(), eventBus, { laneId: () => laneId }, control, outbox);
-    const emit = (id: string | null, mode: Mode, isolated = false) => {
+    const emit = (
+      id: string | null,
+      mode: Mode,
+      isolated = false,
+      shootOff: { runId: string; iteration: number } | null = { runId, iteration: 1 },
+    ) => {
       const shot = Shot.create({
         impactPoint: new ImpactPoint(0, 0),
         score: new Score(109),
@@ -61,7 +66,16 @@ describe('CompetitionShootOffShotPublisher', () => {
         timestamp: new Date('2026-09-02T03:00:25.000Z'),
         shotNumber: 1,
         seriesNumber: 1,
-        ...(id ? { competitionContext: { competitionId: id, stageIndex: 1, seriesIndex: 0 } } : {}),
+        ...(id
+          ? {
+              competitionContext: {
+                competitionId: id,
+                stageIndex: 1,
+                seriesIndex: 0,
+                ...(shootOff ? { shootOff } : {}),
+              },
+            }
+          : {}),
       });
       eventBus.emit({
         type: 'ShotRecorded',
@@ -79,6 +93,9 @@ describe('CompetitionShootOffShotPublisher', () => {
     emit('other-competition', Mode.sighting());
     emit(competitionId, Mode.match());
     emit(competitionId, Mode.sighting(), true);
+    emit(competitionId, Mode.sighting(), false, null);
+    emit(competitionId, Mode.sighting(), false, { runId: laneId, iteration: 1 });
+    emit(competitionId, Mode.sighting(), false, { runId, iteration: 2 });
     expect(outbox.enqueue).not.toHaveBeenCalled();
     expect(control.recordShot).not.toHaveBeenCalled();
 

@@ -49,7 +49,7 @@ export class CompetitionShotPublisher {
 
     // An independent workflow owns this evidence and is responsible for its
     // dedicated transport. Raw hardware evidence remains available separately.
-    if (event.acquisitionContext?.shotDisposition === 'ISOLATED') return;
+    if (event.acquisitionContext?.shotDisposition === 'ISOLATED' || event.shot.competitionContext?.shootOff) return;
 
     const competition = await this.competitionRepository.findActive();
     if (!competition) return;

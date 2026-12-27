@@ -57,15 +57,20 @@ const mockCompetition = {
   },
 } as unknown as CompetitionState;
 
-function createTestShot(timestamp: Date, shotNumber: number): Shot {
+function createTestShot(timestamp: Date, shotNumber: number, shootOff?: { runId: string; iteration: number }): Shot {
   return Shot.create({
     impactPoint: new ImpactPoint(1.0, -1.0),
     score: new Score(102),
-    mode: Mode.match(),
+    mode: shootOff ? Mode.sighting() : Mode.match(),
     timestamp,
     shotNumber,
     seriesNumber: 1,
-    competitionContext: { competitionId: 'comp-uuid', stageIndex: 1, seriesIndex: 0 },
+    competitionContext: {
+      competitionId: 'comp-uuid',
+      stageIndex: 1,
+      seriesIndex: 0,
+      ...(shootOff ? { shootOff } : {}),
+    },
     innerTen: false,
   });
 }
@@ -405,8 +410,12 @@ describe('RetainPublisher', () => {
     const disconnectTime = new Date('2026-02-24T12:00:00Z');
     const recoveryShot = createTestShot(new Date('2026-02-24T12:01:00Z'), 1);
     const ordinaryShot = createTestShot(new Date('2026-02-24T12:02:00Z'), 2);
+    const awaitingCapture = createTestShot(new Date('2026-02-24T12:03:00Z'), 3, {
+      runId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      iteration: 2,
+    });
     vi.mocked(sessionRepository.findById).mockResolvedValue(
-      createMockSession([recoveryShot, ordinaryShot]) as unknown as NonNullable<
+      createMockSession([recoveryShot, ordinaryShot, awaitingCapture]) as unknown as NonNullable<
         Awaited<ReturnType<ISessionRepository['findById']>>
       >,
     );

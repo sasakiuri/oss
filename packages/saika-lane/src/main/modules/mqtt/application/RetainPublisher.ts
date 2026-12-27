@@ -214,7 +214,10 @@ export class RetainPublisher {
 
     // Compare times on Lane's clock, while preserving target timestamps for firing order.
     const backlogShots = session.allShots
-      .filter((shot: Shot) => shot.receivedAt >= since && !this.deps.shotOwnedElsewhere(shot.id))
+      .filter(
+        (shot: Shot) =>
+          shot.receivedAt >= since && !shot.competitionContext?.shootOff && !this.deps.shotOwnedElsewhere(shot.id),
+      )
       .sort((a: Shot, b: Shot) => a.timestamp.getTime() - b.timestamp.getTime());
 
     if (backlogShots.length === 0) return;

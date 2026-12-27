@@ -50,6 +50,17 @@ describe('SessionStorageSchema', () => {
     ).toBe(false);
   });
 
+  it('retains shoot-off attribution across session storage and reserve-lane transfer', () => {
+    const shootOff = { runId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', iteration: 3 };
+    const context = { competitionId: 'c', stageIndex: 1, seriesIndex: 2, shootOff };
+    const shot = { ...validSessionData.allShots[0]!, score: 98, mode: 'SIGHTING', competitionContext: context };
+    const stored = { ...validSessionData, allShots: [shot] };
+    const session = SessionFactory.fromStorageData(parseSessionStorageData(stored));
+    expect(SessionFactory.toStorageData(session).allShots[0]?.competitionContext).toEqual(context);
+    shootOff.iteration = 0;
+    expect(SessionStorageSchema.safeParse(stored).success).toBe(false);
+  });
+
   it('should accept all discipline types', () => {
     const disciplines = [
       'AIR_RIFLE_10M',

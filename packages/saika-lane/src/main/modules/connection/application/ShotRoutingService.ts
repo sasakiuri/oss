@@ -2,7 +2,7 @@
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
-import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import type { CompetitionShootOffWindow, ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import { RecordShotToken } from '@/main/modules/session';
@@ -103,10 +103,13 @@ export class ShotRoutingService {
 
       // A safety stop skips every other gate.
       const safetyStopId = this.readSafetyStopId();
-      const shootOff =
+      const window =
         safetyStopId === null && activeCompetition
           ? this.readShootOffWindow(activeCompetition.id, shotData.timestamp)
-          : CLOSED_SHOOT_OFF_WINDOW;
+          : null;
+      const shootOff: ShootOffWindow = window
+        ? { open: true, timedTargetProgramId: window.timedTargetProgramId }
+        : CLOSED_SHOOT_OFF_WINDOW;
       // A Final shoot-off remains an independent acquisition window. A RulePack
       // may add exact red/green target enforcement without putting these shots
       // into the current MATCH series.
@@ -194,6 +197,9 @@ export class ShotRoutingService {
                 competitionId: activeCompetition.id,
                 stageIndex: activeCompetition.currentStageIndex,
                 seriesIndex: activeCompetition.currentSeriesIndex,
+                ...(admission.acceptedByShootOff && window
+                  ? { shootOff: { runId: window.runId, iteration: window.iteration } }
+                  : {}),
                 ...(recording.athleteModeObserved ? { athleteModeObserved: true as const } : {}),
               },
             }
@@ -250,11 +256,11 @@ export class ShotRoutingService {
     return reader.getState()?.safetyStopId ?? 'unknown';
   }
 
-  private readShootOffWindow(competitionId: string, firedAt: Date): ShootOffWindow {
+  private readShootOffWindow(competitionId: string, firedAt: Date): CompetitionShootOffWindow | null {
     const reader = this.deps.shootOffReader;
-    if (!reader.canAcceptShot(competitionId, firedAt)) return CLOSED_SHOOT_OFF_WINDOW;
-    const timedTargetProgramId = reader.getState()?.timedTargetProgramId;
-    return timedTargetProgramId === undefined ? { open: true } : { open: true, timedTargetProgramId };
+    if (!reader.canAcceptShot(competitionId, firedAt)) return null;
+    const window = reader.getState();
+    return window?.competitionId === competitionId ? window : null;
   }
 
   private assessTimedTargetShot(request: ReturnType<typeof timedTargetShotRequest>): TimedTargetShotDecision | null {

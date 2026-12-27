@@ -10,6 +10,8 @@ import { z } from 'zod';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { DisciplineSchema } from '@/shared/ipc/schemas/common';
 
+import { ShotCompetitionContextSchema } from './ShotCompetitionContext';
+
 const ImpactPointSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -28,14 +30,7 @@ const ShotStorageSchema = z.object({
   calculatedScore: z.number().optional(),
   receivedAt: z.string().optional(),
   sourceObservationId: z.string().optional(),
-  competitionContext: z
-    .object({
-      competitionId: z.string().min(1),
-      stageIndex: z.number().int().nonnegative(),
-      seriesIndex: z.number().int().nonnegative(),
-      athleteModeObserved: z.literal(true).optional(),
-    })
-    .optional(),
+  competitionContext: ShotCompetitionContextSchema.optional(),
   targetProfileId: z.enum(TARGET_SCORING_PROFILE_IDS).optional(),
   scoringGaugeProfileId: z.enum(SCORING_GAUGE_PROFILE_IDS).optional(),
 });

@@ -144,6 +144,23 @@ describe('Shot entity', () => {
         'Shot competition context is invalid',
       );
     });
+    it('copies and validates the round that admitted a shoot-off shot', () => {
+      const runId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+      const round = { runId, iteration: 2 };
+      const context = { competitionId: 'c', stageIndex: 2, seriesIndex: 3, shootOff: round };
+      const shot = Shot[factory]({ ...input, competitionContext: context });
+      round.iteration = 3;
+      expect(shot.competitionContext?.shootOff).toEqual({ runId, iteration: 2 });
+      expect(Object.isFrozen(shot.competitionContext?.shootOff)).toBe(true);
+      for (const shootOff of [
+        { runId, iteration: 0 },
+        { runId: 'invalid', iteration: 1 },
+      ]) {
+        expect(() => Shot[factory]({ ...input, competitionContext: { ...context, shootOff } })).toThrow(
+          'Shot competition context is invalid',
+        );
+      }
+    });
     it.each([
       [{ shotNumber: 0, seriesNumber: -1 }, 'shotNumber must be an integer >= 1'],
       [{ shotNumber: 1.5, seriesNumber: -1 }, 'shotNumber must be an integer'],
