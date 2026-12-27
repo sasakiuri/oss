@@ -52,9 +52,10 @@ export class CompetitionEvidenceBundleBuilder {
   ): CompetitionEvidenceBundle {
     const sections = collected
       .map((section) => {
-        const records = [...section.records].sort((left, right) =>
-          localeOrderedJson(left).localeCompare(localeOrderedJson(right)),
-        );
+        const records = section.records
+          .map((record) => ({ record, key: localeOrderedJson(record) }))
+          .sort((left, right) => left.key.localeCompare(right.key))
+          .map(({ record }) => record);
         return {
           id: requiredText(section.id, 'section.id'),
           records,

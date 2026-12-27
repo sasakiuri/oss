@@ -174,6 +174,25 @@ describe('CompetitionEvidenceBundleBuilder', () => {
     expect(rows('participants')?.map((row) => row.team_id)).toEqual(['next', 'next']);
   });
 
+  it('keeps the established evidence order, including stable ties, without rearranging the source', () => {
+    const first = { value: 'Lane 2', recorded: true };
+    const equal = { recorded: true, value: 'Lane 2' };
+    const records = Object.freeze([
+      first,
+      { value: 'Lane 10', recorded: true },
+      equal,
+      { recorded: false, value: null },
+    ]);
+    const builder = new CompetitionEvidenceBundleBuilder('0.3.0', { now: () => new Date('2026-09-02T12:00:00Z') });
+    const championship = { id: 'meet', name: 'Meet', date: '2026-09-02', venue: 'Range' };
+    const section = builder.build(championship, [{ id: 'lanes', records }]).sections[0]!;
+    const expected = [...records].sort((a, b) => localeOrderedJson(a).localeCompare(localeOrderedJson(b)));
+    expect(section.records).toEqual(expected);
+    expect(section.records.indexOf(first)).toBeLessThan(section.records.indexOf(equal));
+    expect(section.sha256).toBe(createHash('sha256').update(localeOrderedJson(expected)).digest('hex'));
+    expect(records[0]).toBe(first);
+  });
+
   it('canonicalizes object keys recursively', () => {
     expect(localeOrderedJson({ z: 1, a: { y: 2, b: 3 } })).toBe('{"a":{"b":3,"y":2},"z":1}');
   });
