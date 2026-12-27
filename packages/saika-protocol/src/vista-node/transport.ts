@@ -7,6 +7,9 @@ export const MAX_BYTES = 16 * 1024 * 1024;
 export const TIMEOUT_MS = 3000;
 export const MAX_IDENTITY_BYTES = 8192;
 
+// Each decode is synchronous and non-streaming, including for a split HTTP body.
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
 /** The listener shares a budget across simultaneous reads, in addition to the per-message limit. */
 export async function readBounded(
   stream: AsyncIterable<string | Uint8Array>,
@@ -25,7 +28,7 @@ export async function readBounded(
       length += buffer.length;
       chunks.push(buffer);
     }
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks, length));
+    return utf8.decode(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, length));
   } finally {
     if (budget) budget.remaining += length;
   }

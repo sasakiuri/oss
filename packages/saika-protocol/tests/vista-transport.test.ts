@@ -84,6 +84,14 @@ describe('Vista message reads', () => {
     expect(budget.remaining).toBe(10);
   });
 
+  it('decodes exactly one body at a time, preserving a leading BOM and respecting buffer offsets', async () => {
+    const bytes = Buffer.from([0xff, 0xef, 0xbb, 0xbf, 0x41, 0xff]);
+    await expect(readBounded(Readable.from([bytes.subarray(1, 3)]))).rejects.toThrow();
+    await expect(readBounded(Readable.from([]))).resolves.toBe('');
+    await expect(readBounded(Readable.from([bytes.subarray(1, 5)]), 4)).resolves.toBe('\uFEFFA');
+    await expect(readBounded(Readable.from([bytes.subarray(1, 2), bytes.subarray(2, 5)]), 4)).resolves.toBe('\uFEFFA');
+  });
+
   it('releases capacity when a stream ends with an error', async () => {
     const budget = { remaining: 5 };
     async function* interrupted() {
