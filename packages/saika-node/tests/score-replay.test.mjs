@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { replayRequest, readReplay } from '../src/records/replay/score-replay-store.mjs';
+import { openReplay, replayRequest, readReplay } from '../src/records/replay/score-replay-store.mjs';
 import { createDesk } from '../src/score-replay-desk.mjs';
+import { wireRecordLimit } from '../src/wire.mjs';
 
 import { externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
 import { testDirectory } from './support/work-dir.mjs';
@@ -47,6 +50,52 @@ function setup(t, external = false) {
     venueId,
   };
 }
+
+test('serve rejects invalid bytes and oversized lines without reserving a request ID or losing the next line', (t) => {
+  const dir = join(testDirectory(t, 'replay-lines'), 'review');
+  const { paper, frames } = replayPlan([1], [0]);
+  const { db } = openReplay(dir, { create: true });
+  try {
+    signReplay(db, paper, frames).register();
+  } finally {
+    db.close();
+  }
+  const request = Buffer.from(
+    JSON.stringify({
+      schemaVersion: '3.0',
+      commandId: randomUUID(),
+      workspaceId: paper.workspaceId,
+      operation: 'RequestStop',
+      targetId: paper.venueId,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      payload: { scope: { kind: 'VENUE', id: paper.venueId }, stopId: randomUUID(), reason: '訂正待ち' },
+    }),
+  );
+  const malformed = Buffer.from(request);
+  malformed[malformed.indexOf('訂')] = 0xff;
+  const full = Buffer.concat([request, Buffer.alloc(wireRecordLimit - request.length, 32)]);
+  const input = Buffer.concat([
+    malformed,
+    Buffer.from('\r\n'),
+    full,
+    Buffer.from(' \n'),
+    full,
+    Buffer.from('\r'),
+    request,
+  ]);
+  const cli = fileURLToPath(new URL('../src/score-replay.mjs', import.meta.url));
+  const child = spawnSync(process.execPath, [cli, 'serve', dir], { input, encoding: 'utf8' });
+  assert.equal(child.status, 0, child.stderr);
+  const replies = child.stdout
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.equal(replies.length, 5);
+  assert.equal(replies[1].code, 'INVALID_JSON');
+  assert.equal(replies[2].code, 'INVALID_JSON');
+  assert.equal(replies[3].saved.reason, '訂正待ち');
+  assert.deepEqual(replies[4], { ...replies[3], replayed: true });
+});
 
 test('score review distinguishes the submitted observation from both display modes', (t) => {
   const { register, send, create, view } = setup(t);

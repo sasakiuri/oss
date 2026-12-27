@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { readFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
@@ -14,7 +13,29 @@ import {
   readReplayRequest,
   replayRequest,
 } from './records/replay/score-replay-store.mjs';
-import { problem } from './wire.mjs';
+import { problem, wireRecordLimit } from './wire.mjs';
+
+// Split before decoding so the wire reader sees malformed UTF-8. Keep one excess byte to reject
+// an oversized request, then discard through its delimiter without buffering the rest of the line.
+async function* requestLines() {
+  const line = Buffer.alloc(wireRecordLimit + 1);
+  let length = 0;
+  let afterCR = false;
+  for await (const chunk of process.stdin) {
+    for (const byte of chunk) {
+      const pairedLF = afterCR && byte === 10;
+      afterCR = byte === 13;
+      if (pairedLF) continue;
+      if (afterCR || byte === 10) {
+        yield line.subarray(0, length);
+        length = 0;
+      } else if (length < line.length) {
+        line[length++] = byte;
+      }
+    }
+  }
+  if (length) yield line.subarray(0, length);
+}
 
 runCli(import.meta.main, async () => {
   const [action, dir, file] = process.argv.slice(2);
@@ -25,8 +46,7 @@ runCli(import.meta.main, async () => {
     if (action === 'import') createReplay(db, parseWireJson(readFileSync(file)));
     if (action === 'serve') {
       console.log(JSON.stringify({ format, bootId: session.bootId }));
-      for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
-        const input = Buffer.from(line);
+      for await (const input of requestLines()) {
         try {
           console.log(JSON.stringify(replayRequest(db, input, session)));
         } catch (error) {
