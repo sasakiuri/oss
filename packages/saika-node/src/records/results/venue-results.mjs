@@ -7,79 +7,18 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable, readSnapshot, writeTransaction } from '../../ledger/ledger-transaction.mjs';
-import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { ApiError, requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
-import { maxOfficialResultBytes, readOfficialResult, registeredExport } from './official-result-xml.mjs';
-import { readAttemptTimetable } from './venue-attempt-timetable.mjs';
+import { maxOfficialResultBytes, readOfficialResult } from './official-result-xml.mjs';
+import { bindAttemptTimetables } from './venue-attempt-timetable.mjs';
+import { readVenueResultRegisters, ruleBasis } from './venue-result-registers.mjs';
 
 const sheetType = 'application/vnd.saika.venue-results+json';
 function sameIds(actual, expected) {
   return (
     actual.length === expected.size && new Set(actual).size === actual.length && actual.every((id) => expected.has(id))
   );
-}
-
-function ruleBasis(dependencies) {
-  const basis = dependencies.filter((dep) => dep.kind === 'RULE' || dep.kind === 'ENGINE');
-  requireValue(
-    basis.some((dep) => dep.kind === 'RULE'),
-    'VENUE_RULE_MANIFEST_REQUIRED',
-  );
-  const byKey = new Map(basis.map((dep) => [JSON.stringify([dep.kind, dep.id]), dep]));
-  requireValue(byKey.size === basis.length, 'DUPLICATE_RULE_BASIS');
-  return [...byKey.keys()].sort().map((key) => byKey.get(key));
-}
-
-function registers(db, blobs, config) {
-  const plans = new Map();
-  for (const value of config.venueResultRegisters ?? []) {
-    const { scopeId, scope, ruleDependencies, venues } = validateRecord('VenueResultRegister', value);
-    requireValue(scope.meetId === config.meetId && !plans.has(scopeId), 'INVALID_VENUE_RESULT_REGISTER');
-    const timetable = value.attemptTimetable && readAttemptTimetable(db, blobs, config, value);
-    const basis = ruleBasis(ruleDependencies);
-    requireValue(basis.length === ruleDependencies.length, 'INVALID_RULE_BASIS');
-    const byVenue = new Map(),
-      assigned = new Set();
-    const scopeDigest = receiptScopeKey(scope);
-    for (const { venueId, sourceEpoch, resultOwner, entryIds, externalResultSource } of venues) {
-      requireValue(!byVenue.has(venueId), 'DUPLICATE_RESULT_VENUE');
-      for (const entryId of entryIds) {
-        requireValue(!assigned.has(entryId), 'CONFLICTING_VENUE_ENTRY_ASSIGNMENT');
-        assigned.add(entryId);
-      }
-      const ordered = [...entryIds].sort();
-      const entries = new Set(ordered);
-      const external = externalResultSource && registeredExport(externalResultSource, entries);
-      const rosterDigest = external
-        ? digest([ordered, external])
-        : 'sha256:' + createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
-      const entryDigest = timetable ? digest([rosterDigest, value.attemptTimetable]) : rosterDigest;
-      byVenue.set(venueId, { venueId, sourceEpoch, resultOwner, entryDigest, ordered, entries, external });
-    }
-    const orderedVenues = [...byVenue.keys()].sort();
-    const registerDigest = digest({
-      scopeId,
-      scopeDigest,
-      basis,
-      venues: orderedVenues.map((id) => {
-        const { venueId, sourceEpoch, resultOwner, entryDigest } = byVenue.get(id);
-        return { venueId, sourceEpoch, entryDigest, ...(resultOwner && { resultOwner }) };
-      }),
-    });
-    plans.set(scopeId, {
-      scopeId,
-      scope,
-      scopeDigest,
-      basis,
-      byVenue,
-      orderedVenues,
-      registerDigest,
-      timetable,
-      filing: value.attemptTimetable,
-    });
-  }
-  return plans;
 }
 
 export class VenueResults {
@@ -94,45 +33,9 @@ export class VenueResults {
     this.db = db;
     this.blobs = blobs;
     this.config = config;
-    this.plans = registers(db, blobs, config);
+    this.plans = readVenueResultRegisters(db, blobs, config);
     this.hasAttempts = hasTable(db, 'venue_result_attempts');
-    if (this.hasAttempts) {
-      const latest = db.prepare(
-        'SELECT revision,digest FROM venue_attempt_timetables WHERE workspace=? AND scope=? ORDER BY seq DESC LIMIT 1',
-      );
-      for (const plan of this.plans.values()) {
-        const previous = latest.get(config.workspaceId, plan.scopeId);
-        if (
-          previous &&
-          (!plan.timetable ||
-            BigInt(plan.timetable.revision) < BigInt(previous.revision) ||
-            (plan.timetable.revision === previous.revision && plan.filing.documentDigest !== previous.digest))
-        )
-          throw new Error('The result register requires its current or a later filed attempt timetable.');
-        if (!plan.timetable) continue;
-        const known = db.prepare(
-          'SELECT entry,person,event FROM venue_attempt_identities WHERE workspace=? AND attempt=?',
-        );
-        const record = config.mode === 'ACTIVE' && db.prepare('INSERT INTO venue_attempt_identities VALUES(?,?,?,?,?)');
-        for (const { slot } of plan.timetable.attempts.values()) {
-          const identity = known.get(config.workspaceId, slot.attemptId);
-          if (
-            identity &&
-            (identity.entry !== slot.entryId || identity.person !== slot.personId || identity.event !== slot.eventId)
-          )
-            throw new Error('The timetable reassigns an existing attempt to another entry, person, or event.');
-          if (!identity && record)
-            record.run(config.workspaceId, slot.attemptId, slot.entryId, slot.personId, slot.eventId);
-        }
-        if (previous?.revision !== plan.timetable.revision && config.mode === 'ACTIVE')
-          db.prepare('INSERT INTO venue_attempt_timetables(workspace,scope,revision,digest) VALUES(?,?,?,?)').run(
-            config.workspaceId,
-            plan.scopeId,
-            plan.timetable.revision,
-            plan.filing.documentDigest,
-          );
-      }
-    }
+    if (this.hasAttempts) bindAttemptTimetables(db, config, this.plans.values());
     if (config.mode === 'ACTIVE' && config.venueRecordKeys)
       writeTransaction(this.db, () => config.venueRecordKeys.bind(db));
     this.available = hasTable(db, 'venue_result_submissions');

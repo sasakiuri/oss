@@ -50,3 +50,43 @@ export function readAttemptTimetable(db, blobs, config, register) {
     throw new Error('The timetable must identify the attempts of each registered entry.');
   return { revision: timetable.scheduleRevision, attempts };
 }
+
+/**
+ * Check the recorded revision and assignments even when opening a ledger for replay.
+ * Only the active writer may add identities or advance the revision.
+ */
+export function bindAttemptTimetables(db, config, plans) {
+  const latest = db.prepare(
+    'SELECT revision,digest FROM venue_attempt_timetables WHERE workspace=? AND scope=? ORDER BY seq DESC LIMIT 1',
+  );
+  for (const plan of plans) {
+    const previous = latest.get(config.workspaceId, plan.scopeId);
+    if (
+      previous &&
+      (!plan.timetable ||
+        BigInt(plan.timetable.revision) < BigInt(previous.revision) ||
+        (plan.timetable.revision === previous.revision && plan.filing.documentDigest !== previous.digest))
+    )
+      throw new Error('The result register requires its current or a later filed attempt timetable.');
+    if (!plan.timetable) continue;
+    const known = db.prepare('SELECT entry,person,event FROM venue_attempt_identities WHERE workspace=? AND attempt=?');
+    const record = config.mode === 'ACTIVE' && db.prepare('INSERT INTO venue_attempt_identities VALUES(?,?,?,?,?)');
+    for (const { slot } of plan.timetable.attempts.values()) {
+      const identity = known.get(config.workspaceId, slot.attemptId);
+      if (
+        identity &&
+        (identity.entry !== slot.entryId || identity.person !== slot.personId || identity.event !== slot.eventId)
+      )
+        throw new Error('The timetable reassigns an existing attempt to another entry, person, or event.');
+      if (!identity && record)
+        record.run(config.workspaceId, slot.attemptId, slot.entryId, slot.personId, slot.eventId);
+    }
+    if (previous?.revision !== plan.timetable.revision && config.mode === 'ACTIVE')
+      db.prepare('INSERT INTO venue_attempt_timetables(workspace,scope,revision,digest) VALUES(?,?,?,?)').run(
+        config.workspaceId,
+        plan.scopeId,
+        plan.timetable.revision,
+        plan.filing.documentDigest,
+      );
+  }
+}
