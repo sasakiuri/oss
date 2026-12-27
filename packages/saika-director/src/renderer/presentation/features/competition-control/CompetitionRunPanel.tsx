@@ -13,6 +13,7 @@ import { Card } from '../shared/common/Card';
 
 import { CompetitionEvidencePanel } from './CompetitionEvidencePanel';
 import { CompetitionStartReadinessPanel } from './CompetitionStartReadinessPanel';
+import { runControlState } from './runControlRules';
 import type { CompetitionCommands } from './useCompetitionCommands';
 import type { CompetitionSelection } from './useCompetitionSelection';
 import { stackedMediumLabelClass } from '../shared/common/formClasses';
@@ -84,23 +85,13 @@ export function CompetitionRunPanel({
     pendingJoinLaneIds,
     pendingSightingLaneIds,
     canPublishResults,
-    selectedJoinedLaneIds,
     selectedJoinLaneIds,
     selectedLeaveLaneIds,
-    advanceSeriesSource,
   } = selection;
   const { resultContext, changeMembership, startSighting, startMatch, finishCompetition, endSighting, advanceSeries } =
     commands;
   const { lanes } = snapshot;
-  const competitionLocked = activeCompetition?.phase === 'MATCH_COMPLETE';
-  const controlsDisabled = baseControlsDisabled || competitionLocked;
-  const finishDisabled = baseControlsDisabled;
-  const canStartOrRetrySighting =
-    (activeCompetition?.laneIds.length ?? 0) > 0 &&
-    !setupPending &&
-    pendingJoinLaneIds.length === 0 &&
-    (activeCompetition?.phase === 'NOT_STARTED' ||
-      (activeCompetition?.phase === 'SIGHTING' && pendingSightingLaneIds.length > 0));
+  const controls = runControlState(selection, { baseControlsDisabled, setupPending });
   const currentPhaseIndex = phaseStepIndex(activeCompetition?.phase);
   return (
     <Card className={`min-w-0 self-start lg:col-start-2 lg:row-start-1 ${singleOperator ? '' : 'lg:sticky lg:top-4'}`}>
@@ -171,9 +162,7 @@ export function CompetitionRunPanel({
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={
-                    controlsDisabled || activeCompetition?.phase !== 'NOT_STARTED' || selectedJoinLaneIds.length === 0
-                  }
+                  disabled={!controls.canJoin}
                   onClick={() => void changeMembership('join', selectedJoinLaneIds)}
                 >
                   Join selected Lanes
@@ -181,18 +170,14 @@ export function CompetitionRunPanel({
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={
-                    controlsDisabled ||
-                    selectedJoinedLaneIds.length === 0 ||
-                    selectedLeaveLaneIds.length !== selectedJoinedLaneIds.length
-                  }
+                  disabled={!controls.canLeave}
                   onClick={() => void changeMembership('leave', selectedLeaveLaneIds)}
                 >
                   Remove selected Lanes
                 </Button>
               </div>
             </details>
-            {activeCompetition && activeCompetition.phase !== 'MATCH_COMPLETE' && (
+            {!controls.retryCleanup && (
               <CompetitionStartReadinessPanel
                 compact={singleOperator}
                 key={`${activeCompetition.competitionId}:${activeCompetition.phase}`}
@@ -202,30 +187,20 @@ export function CompetitionRunPanel({
             )}
             <p className="mb-2 mt-4 text-[11px] font-semibold text-vscode-text-muted">Course of fire</p>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 [&>button]:w-full">
-              <Button
-                size="sm"
-                disabled={controlsDisabled || !canStartOrRetrySighting}
-                onClick={() => void startSighting()}
-              >
-                {activeCompetition?.phase === 'SIGHTING' && pendingSightingLaneIds.length > 0
+              <Button size="sm" disabled={!controls.canStartSighting} onClick={() => void startSighting()}>
+                {controls.retrySighting
                   ? `Retry sighting for pending Lanes (${pendingSightingLaneIds.length})`
                   : `Start sighting (${formatTimerDuration(displayedCompetitionTiming.preparationAndSightingSeconds)})`}
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={
-                  controlsDisabled || activeCompetition?.phase !== 'SIGHTING' || pendingSightingLaneIds.length > 0
-                }
+                disabled={!controls.canEndSighting}
                 onClick={() => void endSighting()}
               >
                 End sighting
               </Button>
-              <Button
-                size="sm"
-                disabled={controlsDisabled || activeCompetition?.phase !== 'SIGHTING_COMPLETE'}
-                onClick={() => void startMatch()}
-              >
+              <Button size="sm" disabled={!controls.canStartMatch} onClick={() => void startMatch()}>
                 {displayedCompetitionTiming.matchSeconds === null
                   ? 'Enter timed-target match'
                   : `Start match (${formatTimerDuration(displayedCompetitionTiming.matchSeconds)})`}
@@ -233,7 +208,7 @@ export function CompetitionRunPanel({
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={controlsDisabled || activeCompetition?.phase !== 'MATCH' || advanceSeriesSource === null}
+                disabled={!controls.canAdvanceSeries}
                 onClick={() => void advanceSeries()}
               >
                 Next series
@@ -246,10 +221,10 @@ export function CompetitionRunPanel({
               variant="danger"
               size="sm"
               className="w-full"
-              disabled={finishDisabled}
+              disabled={!controls.canFinish}
               onClick={() => void finishCompetition()}
             >
-              {activeCompetition?.phase === 'MATCH_COMPLETE' ? 'Retry cleanup' : 'Finish competition'}
+              {controls.retryCleanup ? 'Retry cleanup' : 'Finish competition'}
             </Button>
           </div>
         </>
