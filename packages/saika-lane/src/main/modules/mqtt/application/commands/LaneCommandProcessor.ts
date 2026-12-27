@@ -112,7 +112,7 @@ interface LaneCommandLatches {
 }
 
 export interface LaneCommandProcessorDeps {
-  mqttClient: Pick<IMqttClientService, 'publish'>;
+  mqttClient: Pick<IMqttClientService, 'publish' | 'connectionScope'>;
   idempotencyGuard: Pick<CommandIdempotencyGuard, 'check' | 'forget'>;
   commandAuthorization: ICommandAuthorizationPolicy;
   laneIdentity: Pick<LaneIdentity, 'laneId'>;
@@ -165,6 +165,10 @@ export class LaneCommandProcessor {
     }
     // The payload was parsed with this action's schema, so the pair matches one member of the typed union.
     const received = [action, command] as LaneCommandArgs<Table>;
+    const scope = this.deps.mqttClient.connectionScope;
+    const laneId = this.deps.laneIdentity.laneId();
+    const isCurrent = () =>
+      scope === this.deps.mqttClient.connectionScope && laneId === this.deps.laneIdentity.laneId();
     try {
       const preparation = request.prepare?.(...received);
       if (preparation?.skip) return;
@@ -176,12 +180,17 @@ export class LaneCommandProcessor {
       const warning = [authorization.warning, preparation?.warning].filter(Boolean).join('; ') || undefined;
       const checkStop = descriptor.whileSafetyStopped === 'block' ? this.stopGuard(action) : undefined;
       const executing = this.publishAck(logContext, topic, { commandId, status: 'executing' });
-      if (!descriptor.executeWhileAcknowledging) await executing;
+      if (!descriptor.executeWhileAcknowledging) {
+        await executing;
+        if (!isCurrent()) return;
+      }
       let data: Record<string, unknown> | void = undefined;
       try {
         const checkInterruption = await this.admit(descriptor, request, received);
         if (checkInterruption) {
           const assertAdmitted = () => {
+            // A received STOP must still take effect. Never forward its result to a replacement client.
+            if (!descriptor.executeWhileAcknowledging && !isCurrent()) throw new Error('MQTT command source changed');
             checkStop?.();
             checkInterruption();
           };
@@ -194,6 +203,7 @@ export class LaneCommandProcessor {
         // Keep the final acknowledgement behind the first one on both success and failure.
         if (descriptor.executeWhileAcknowledging) await executing;
       }
+      if (!isCurrent()) return;
       await this.publishAck(logContext, topic, {
         commandId,
         status: 'done',
@@ -205,6 +215,7 @@ export class LaneCommandProcessor {
       const code = stringProperty(error, 'code') ?? 'MQTT_COMMAND_EXECUTION_FAILED';
       if (descriptor.retryAfterErrorCodes?.includes(code)) this.deps.idempotencyGuard.forget(commandId);
       logger.error(`[${logContext}] Command failed: ${action}`, 'mqtt', { error: message, commandId });
+      if (!isCurrent()) return;
       await this.publishAck(logContext, topic, { commandId, status: 'error', error: { code, message } });
     }
   }

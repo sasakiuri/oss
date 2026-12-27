@@ -33,16 +33,18 @@ function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) 
   };
   const publications: CommandAcknowledgement[] = [];
   const mqtt = {
+    connectionScope: Symbol(),
     publish: vi.fn(async (_topic: string, payload: string) => {
       publications.push(JSON.parse(payload));
     }),
   };
   const guard = new CommandIdempotencyGuard();
+  const laneIdentity = { laneId: vi.fn(() => 'lane') };
   const processor = new LaneCommandProcessor({
     mqttClient: mqtt,
     idempotencyGuard: guard,
     commandAuthorization: policy,
-    laneIdentity: { laneId: () => 'lane' },
+    laneIdentity,
     isReady,
     latches: {
       safetyStop: {
@@ -68,7 +70,7 @@ function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) 
     } as LaneCommandTable,
     execute,
   };
-  return { processor, mqtt, guard, publications, execute, request, latches };
+  return { processor, mqtt, guard, publications, execute, request, latches, laneIdentity };
 }
 
 describe('LaneCommandProcessor', () => {
@@ -234,6 +236,31 @@ describe('LaneCommandProcessor', () => {
     expect(mqtt.publish).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['client', 'lane'])(
+    'drops a pending command when the receiving %s changes during the executing ACK',
+    async (changed) => {
+      const { processor, request, publications, execute, mqtt, laneIdentity } = setup();
+      const pending = processor.handle(request);
+      if (changed === 'client') mqtt.connectionScope = Symbol();
+      else laneIdentity.laneId.mockReturnValue('replacement');
+      await pending;
+      expect(execute).not.toHaveBeenCalled();
+      expect(publications).toMatchObject([{ laneId: 'lane', status: 'executing' }]);
+    },
+  );
+
+  it.each(['done', 'error'])('does not forward a %s ACK to a new broker', async (status) => {
+    const { processor, request, publications, execute, mqtt } = setup();
+    execute.mockImplementationOnce(async () => {
+      mqtt.connectionScope = Symbol();
+      if (status === 'error') throw new Error('Execution failed');
+      return { sample: 'private clock evidence' };
+    });
+    await processor.handle(request);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(publications).toMatchObject([{ status: 'executing' }]);
+  });
+
   describe('command policies', () => {
     function gated(policy: Partial<LaneCommandPolicy>) {
       const context = setup();
@@ -252,6 +279,29 @@ describe('LaneCommandProcessor', () => {
       return { ...context, request };
     }
     const paused = { interruptionId: 'interruption-1', status: 'PAUSED' } as LaneInterruptionRecord;
+
+    it('does not authorize an interrupted stage across a broker change', async () => {
+      const { processor, request, latches, execute, mqtt, publications } = gated({ whileInterrupted: 'block' });
+      latches.interruption = paused;
+      await processor.handle({
+        ...request,
+        continuesInterruption: async () => {
+          mqtt.connectionScope = Symbol();
+          return true;
+        },
+      });
+      expect(execute).not.toHaveBeenCalled();
+      expect(publications).toMatchObject([{ status: 'executing' }]);
+    });
+
+    it('still applies an immediate STOP when the receiving client is replaced', async () => {
+      const { processor, request, mqtt, execute, publications } = gated({ executeWhileAcknowledging: true });
+      const pending = processor.handle(request);
+      mqtt.connectionScope = Symbol();
+      await pending;
+      expect(execute).toHaveBeenCalledOnce();
+      expect(publications).toMatchObject([{ status: 'executing' }]);
+    });
 
     it.each([true, false])(
       'refuses a start after STOP clears during the executing ACK (stopped at receipt: %s)',
