@@ -204,12 +204,11 @@ export class LaneTier1CommandHandler {
 
         try {
           await this.activateCompetitionSubscriptions(competitionId, 'join');
+          this.deps.membership.setCompetitionId(competitionId);
         } catch (error) {
           await this.deactivateCompetitionSubscriptions();
           throw error;
         }
-
-        this.deps.membership.setCompetitionId(competitionId);
 
         getLogger().info(`[LaneTier1CommandHandler] Joined competition: ${competitionId}`, 'mqtt');
         return undefined;

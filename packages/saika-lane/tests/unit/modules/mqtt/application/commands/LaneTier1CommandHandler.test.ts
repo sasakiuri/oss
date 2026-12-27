@@ -790,6 +790,38 @@ describe('LaneTier1CommandHandler', () => {
   });
 
   describe('join rollback', () => {
+    it('closes the competition listeners when saving membership fails and allows a fresh join', async () => {
+      vi.mocked(storage.set).mockImplementationOnce(() => {
+        throw new Error('Cannot save membership');
+      });
+      await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
+      expect(membership.snapshot).toEqual({ competitionId: null, revision: 0 });
+      expect(onChange).not.toHaveBeenCalled();
+      expect(broadcastHandler.unsubscribeFromCompetition).toHaveBeenCalledOnce();
+      expect(perLaneHandler.unsubscribeFromCompetition).toHaveBeenCalledOnce();
+      expect(rpcHandler.unsubscribe).toHaveBeenCalledOnce();
+      expect(competitionStateSubscriber.unsubscribe).toHaveBeenCalledOnce();
+      expect(JSON.parse(mqttClient.publish.mock.calls.at(-1)![1])).toMatchObject({
+        status: 'error',
+        error: { message: 'Cannot save membership' },
+      });
+
+      mqttClient.emitMessage(
+        `saika/lane/${LANE_ID}/command/join-competition`,
+        Buffer.from(
+          JSON.stringify(
+            buildCommand({
+              competitionId: COMPETITION_ID,
+              commandId: 'd4444444-4444-4444-a444-444444444444',
+            }),
+          ),
+        ),
+      );
+      await flushPromises();
+      expect(membership.snapshot).toEqual({ competitionId: COMPETITION_ID, revision: 1 });
+      expect(onChange).toHaveBeenCalledOnce();
+    });
+
     it('does not enter the competition when a child subscription fails', async () => {
       vi.mocked(perLaneHandler.subscribeToCompetition).mockRejectedValue(new Error('subscribe failed'));
 
