@@ -3,28 +3,38 @@ import type { FinalRankingCheckpoint, RulePack } from '../RulePackDefinition';
 import { validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 
 export function validateFinalRankingCheckpoints(pack: RulePack): void {
-  const checkpoints = pack.capabilities.ranking.finalCheckpoints;
-  if (!checkpoints) return;
-  if (pack.round !== 'FINAL' || pack.capabilities.ranking.strategy !== 'FINAL_SCORE') {
+  const { ranking, courseOfFire, team } = pack.capabilities;
+  const { stage1Shots, finalCheckpoints: checkpoints } = ranking;
+  if (stage1Shots !== undefined) {
+    validateNonNegativeInteger(stage1Shots, 'ranking.stage1Shots');
+    if (stage1Shots > ranking.totalShots) throw new Error('ranking.stage1Shots cannot exceed the course of fire');
+  }
+  if (checkpoints === undefined) return;
+  if (pack.round !== 'FINAL' || ranking.strategy !== 'FINAL_SCORE') {
     throw new Error('ranking.finalCheckpoints is only valid for Finals');
   }
+  if (!Array.isArray(checkpoints) || checkpoints.length === 0) {
+    throw new Error('ranking.finalCheckpoints must contain a placing for second place');
+  }
+  // Each gate retires one athlete or team, leaving the winner without a gate.
+  const maximum = courseOfFire.maximumParticipants;
+  if (maximum !== undefined && checkpoints.length + 1 !== maximum / (team?.membersPerTeam ?? 1)) {
+    throw new Error('ranking.finalCheckpoints must cover the full starting field');
+  }
   const seriesEnds = matchSeriesEnds(pack);
-  const ranks = new Set<number>();
   let previousShot = 0;
-  for (const checkpoint of checkpoints) {
+  for (const [index, checkpoint] of checkpoints.entries()) {
     validatePositiveInteger(checkpoint.afterMatchShot, 'ranking.finalCheckpoints.afterMatchShot');
-    if (checkpoint.afterMatchShot > pack.capabilities.ranking.totalShots) {
+    if (checkpoint.afterMatchShot > ranking.totalShots) {
       throw new Error('ranking.finalCheckpoints cannot exceed the course of fire');
     }
     if (checkpoint.afterMatchShot < previousShot) {
       throw new Error('ranking.finalCheckpoints must be ordered by match shot');
     }
-    if (!Number.isInteger(checkpoint.rank) || checkpoint.rank < 2) {
-      throw new Error('ranking.finalCheckpoints.rank must be an integer of at least two');
+    if (checkpoint.rank !== checkpoints.length + 1 - index) {
+      throw new Error('ranking.finalCheckpoints ranks must descend one at a time to second place');
     }
-    if (ranks.has(checkpoint.rank)) throw new Error('ranking.finalCheckpoints ranks must be unique');
     validateFinalTieResolution(seriesEnds, checkpoint);
-    ranks.add(checkpoint.rank);
     previousShot = checkpoint.afterMatchShot;
   }
 }
