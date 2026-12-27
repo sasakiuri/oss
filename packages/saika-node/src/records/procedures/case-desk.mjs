@@ -5,16 +5,11 @@
 import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, requireValue, validateRecord } from '../../wire.mjs';
-import {
-  isApplied,
-  isUnstayed,
-  procedureRecord,
-  publicProcedureKinds as publicKinds,
-} from '../cases/procedure-records.mjs';
+import { procedureRecord, publicProcedureKinds as publicKinds } from '../cases/procedure-records.mjs';
 import { filedRemand } from '../cases/remand-orders.mjs';
 
 import { appealBasis, appealInformation, confirmedAdmission } from './appeal-jurisdiction.mjs';
-import { applicationConfirmed, canCloseDecidedCase, decisionClosure, hasPendingReview } from './case-disposition.mjs';
+import { routedCaseActions } from './case-desk-actions.mjs';
 import { routingPin } from './case-routing.mjs';
 import { decisionEffect } from './decision-effects.mjs';
 import { copyCorrectionAuthority, noticeContext } from './decision-notices.mjs';
@@ -35,6 +30,7 @@ import { consultations } from './proposals.mjs';
 import { deliberationViewer } from './voting.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+/** @typedef {import('@sasakiuri/saika-protocol/v3').CaseDeskActions} CaseDeskActions */
 
 function offerHearing(actions, manifest, policy) {
   actions.routePolicyIds.push(policy.policyId);
@@ -130,7 +126,7 @@ export function procedureResource(store, w, actor, kind, id, revision) {
 /** @param {DeliberationStore} store */
 export function routeOptions(store, w, actor, current) {
   const id = current.caseId;
-  /** @type {Record<string, any>} */
+  /** @type {Partial<CaseDeskActions> & Pick<CaseDeskActions, 'routePolicyIds'>} */
   const actions = { routePolicyIds: [] };
   let policies;
   if (current.caseKind === 'APPEAL') {
@@ -142,14 +138,16 @@ export function routeOptions(store, w, actor, current) {
       return actions;
     }
   } else {
-    policies = store.db
-      .prepare(
-        `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
+    policies = /** @type {{policyId: string}[]} */ (
+      store.db
+        .prepare(
+          `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
       FROM authority_registry a,json_each(a.record,'$.authorityPolicyPins') p WHERE a.workspace=? AND a.meet=?
       AND a.kind='rules' AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=a.workspace
         AND n.kind=a.kind AND n.id=a.id AND n.version>a.version) ORDER BY policyId`,
-      )
-      .all(w, actor.meetId);
+        )
+        .all(w, actor.meetId)
+    );
   }
   for (const { policyId } of policies) {
     try {
@@ -187,8 +185,7 @@ export function routeOptions(store, w, actor, current) {
 }
 
 /** @param {DeliberationStore} store */
-export function caseDesk(store, w, actor, id) {
-  const current = procedureResource(store, w, actor, 'cases', id);
+function deskSnapshot(store, w, id, current) {
   const decisionId = current.decisionHeadId;
   const decision = decisionId && requireRecord(store, w, 'decisions', decisionId).value;
   const status = decisionId && requireRecord(store, w, 'decision-status', decisionId).value;
@@ -196,17 +193,19 @@ export function caseDesk(store, w, actor, id) {
   const variation = decision?.proposal.effects[0].payload.officeCopyDelivery;
   const correction =
     store.entries.available &&
-    store.db
-      .prepare(
-        `SELECT entry_id FROM case_entries
+    /** @type {{entry_id: string} | undefined} */ (
+      store.db
+        .prepare(
+          `SELECT entry_id FROM case_entries
     WHERE workspace=? AND case_id=? AND revision>? AND operation='RecordPartySubmission'
     AND json_extract(CAST(record_bytes AS TEXT),'$.submissionKind')='TRANSLATION'
     AND json_extract(CAST(record_bytes AS TEXT),'$.translation.translationRevision')!='1'
     ORDER BY revision DESC LIMIT 1`,
-      )
-      .get(w, id, BigInt(reviewedRevision));
+        )
+        .get(w, id, BigInt(reviewedRevision))
+    );
   const rehearing = current.remandDecisionId && filedRemand(store.db, w, id);
-  /** @type {Record<string, any>} */
+  /** @type {CaseDeskActions} */
   const actions = {
     ...(rehearing && {
       rehearingOrder: {
@@ -236,6 +235,13 @@ export function caseDesk(store, w, actor, id) {
     noticeIds: [],
     applicationBarrierId: null,
   };
+  return { decision, status, actions };
+}
+
+/** @param {DeliberationStore} store */
+export function caseDesk(store, w, actor, id) {
+  const current = procedureResource(store, w, actor, 'cases', id);
+  const { decision, status, actions } = deskSnapshot(store, w, id, current);
   if (store.readOnly || current.lifecycle === 'CLOSED' || unresolvedConflict(store, w, id, actor.personId))
     return { ...current, deskActions: actions };
   if (
@@ -253,75 +259,22 @@ export function caseDesk(store, w, actor, id) {
       if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
       return { ...current, deskActions: actions };
     }
-    const can = (op) => mandated(store, w, actor.personId, current.scope, policy, op);
-    const applied = !!status && isApplied(status);
-    if (decisionId && (can('ConfirmDecisionApplication') || can('IssueDecision'))) {
-      const outbox = requireRecord(store, w, 'decision-outbox', decisionId).value;
-      if (outbox.entryInputs) {
-        const changedEntryIds = outbox.entryInputs
-          .filter((input) => {
-            const receipt = outbox.entryReceipts[input.effectId];
-            return (
-              receipt?.status === 'APPLIED' &&
-              !store.venueResults.matchesEntry(input, receipt.resultRevisionId, receipt.submissionId)
-            );
-          })
-          .map((input) => input.entryId);
-        actions.entryApplicationReview = { pendingEntryIds: status.pendingTargetIds, changedEntryIds };
-      }
-    }
-    actions.canLink = can('LinkCases') && (!decisionId || applied);
-    if (!appeal && can('ReferToExternalAuthority')) {
-      if (!decisionId && policy.method === 'EXTERNAL_RECORD_ONLY' && !policy.requiredConsultationRoles.length)
-        actions.referralAuthorities = policy.referralAuthorities ?? [];
-      // A referral follows its applied, unstayed decision while it is under no review.
-      else if (applied && status.reviewStatus === 'CURRENT' && isUnstayed(status)) {
-        const effects = requireRecord(store, w, 'decisions', decisionId).value.proposal.effects;
-        if (effects.length === 1 && effects[0].kind === 'REFERRAL_ONLY')
-          actions.referralAuthorities = [effects[0].payload.externalAuthorityName];
-      }
-    }
-    if (
-      can('CloseProcedureCase') &&
-      applied &&
-      current.lifecycle === 'DECIDED' &&
-      canCloseDecidedCase({
-        venueResults: store.venueResults,
+    Object.assign(
+      actions,
+      routedCaseActions({
         current,
+        decision,
         status,
-        decision: requireRecord(store, w, 'decisions', decisionId).value,
-        outbox: requireRecord(store, w, 'decision-outbox', decisionId).value,
+        policy,
         bundle,
-        hasOpenAppeal: (rid) => hasOpenAppeal(store, w, actor.meetId, rid),
-      })
-    ) {
-      const withdrawal = decision.proposal.effects[0].payload.acceptedWithdrawal;
-      if (withdrawal) actions.acceptedWithdrawal = withdrawal;
-      else if (decisionClosure(decision) === 'INADMISSIBLE') actions.canCloseInadmissible = true;
-      else actions.canCloseResolved = true;
-      actions.applicationBarrierId = decisionId;
-      actions.noticeIds = status.noticeIds;
-    }
-    if (
-      can('CloseProcedureCase') &&
-      current.lifecycle === 'REFERRED' &&
-      current.referral?.caseRevision === current.caseRevision
-    ) {
-      if (decisionId) {
-        const outbox = requireRecord(store, w, 'decision-outbox', decisionId).value;
-        if (applicationConfirmed(decisionId, status, outbox) && outbox.applicationReceiptIds?.length === 1) {
-          actions.canCloseHandover = true;
-          actions.canCloseAfterReferral = !hasPendingReview(decision, status, bundle, (id) =>
-            hasOpenAppeal(store, w, actor.meetId, id),
-          );
-          actions.noticeIds = status.noticeIds;
-          actions.applicationBarrierId = outbox.applicationReceiptIds[0];
-        }
-      } else if (policy.method === 'EXTERNAL_RECORD_ONLY' && current.admissibility === 'UNDECIDED') {
-        actions.canCloseHandover = true;
-        actions.canCloseAfterReferral = true;
-      }
-    }
+        appeal,
+        can: (operation) => mandated(store, w, actor.personId, current.scope, policy, operation),
+        readDecision: () => requireRecord(store, w, 'decisions', current.decisionHeadId).value,
+        readOutbox: () => requireRecord(store, w, 'decision-outbox', current.decisionHeadId).value,
+        hasOpenAppeal: (decisionId) => hasOpenAppeal(store, w, actor.meetId, decisionId),
+        venueResults: store.venueResults,
+      }),
+    );
   }
   return { ...current, deskActions: validateRecord('CaseDeskActions', actions) };
 }
