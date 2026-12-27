@@ -161,3 +161,5 @@ node packages/saika-node/src/score-replay-desk.mjs venue-a venue-b
 連続して要求を処理する場合は `node packages/saika-node/src/score-replay.mjs serve venue-a` を実行します。`bootId` が表示された後、標準入力から 1 行に 1 件の JSON を渡します。原票の準備と承認は同じセッションで行います。
 
 延期した模擬大会の翌日分を照合する場合は、署名付きの延期資料を保存先に `CELL_ID.day.json` として置きます。継続の場合は元の実施回が残ります。別の実施回を設ける場合は、元の記録を延期扱いで残し、新しい予定を `dayReview` に表示します。
+
+延期資料の `grant` には、[延期後の受付を再開する前の照合](./SCHEDULE.md#延期後の受付を再開する前に)で得た結果を使います。再開時点で担当者の権限が有効で、終了予定から少なくとも24時間後まで有効期間が続くことを確認してください。`coversWindow` が `false` の場合や `issues` に未解決の項目が残る場合は、一時停止を維持します。原因を解消して再確認し、署名し直した資料で再開してください。

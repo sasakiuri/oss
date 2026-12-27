@@ -8,12 +8,14 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { coversOfficeReserve } from '../authority/office-window.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 function requireDay(value) {
   if (!value) throw new ApiError(409, 'REPLAY_DAY_MISMATCH');
 }
-const time = (text) => Date.parse(validateRecord('Timestamp', text));
+const time = (text) => utcInstantKey(validateRecord('Timestamp', text));
 const id = (value) => validateRecord('Id', value);
 
 // Reconstruct the calendar as of the archived review, independent of today's date.
@@ -29,16 +31,22 @@ export function checkDayReview(paper, review) {
       review.planId === paper.planId &&
       digest(review.source) === digest(paper.sheet),
   );
+  // Older reviews record the dates without the desk's check summary.
+  requireDay(
+    (grant.coversWindow === undefined || grant.coversWindow === true) &&
+      (grant.issues === undefined || (Array.isArray(grant.issues) && grant.issues.length === 0)),
+  );
   const checked = time(order.appointmentCheckedAt);
   const prior = time(previous.interruptedAt);
+  const reopening = time(order.postponedUntil);
   requireDay(
-    checked >= time(order.postponedUntil) &&
-      time(order.postponedUntil) > prior &&
-      new Date(checked).toISOString().slice(0, 10) > new Date(prior).toISOString().slice(0, 10) &&
+    checked >= reopening &&
+      reopening > prior &&
+      checked.slice(0, 10) > prior.slice(0, 10) &&
       time(grant.validFrom) <= checked &&
       checked < time(grant.plannedEnd) &&
-      time(grant.plannedEnd) <= time(grant.requiredUntil) &&
-      time(grant.requiredUntil) <= time(grant.validUntil),
+      time(grant.requiredUntil) <= time(grant.validUntil) &&
+      coversOfficeReserve(grant.plannedEnd, grant.requiredUntil),
   );
   requireDay(
     grant.workspaceId === paper.workspaceId &&

@@ -14,7 +14,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { readReplay, readReplayRequest, replayRequest } from '../src/records/replay/score-replay-store.mjs';
 
-import { dayWindow, externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
+import { dayReview, dayWindow, externalSheet, replayPlan, signReplay } from './support/replay-plan.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const later = () => new Date(Date.now() + 60000).toISOString();
@@ -105,6 +105,9 @@ function replay(t, { sheet = false, window = false, cases = false } = {}) {
         ),
       ),
     writeSheet: () => writeFileSync(sheetFile, JSON.stringify(document)),
+    /** @param {unknown} review */
+    writeDay: (review) =>
+      writeFileSync(join(session.dir, cellId + '.day.json'), JSON.stringify({ review, signature: signed(review) })),
     removeSheet: () => rmSync(sheetFile),
     /** @param {number} position */
     next: (position) => ({ frameDigest: paper.frames[position] }),
@@ -330,6 +333,26 @@ test('a next-day review needs a windowed sheet, and resuming such a sheet needs 
   assert.equal(windowed.refusal(windowed.request('ContinueScoreReview', daily, '1')), 'REPLAY_SCORE_SHEET_MISSING');
   windowed.writeSheet();
   assert.equal(windowed.refusal(windowed.request('ContinueScoreReview', daily, '1')), 'REPLAY_DAY_MISMATCH');
+});
+
+test('a signed failed window check leaves a paused replay available for a corrected day review', (t) => {
+  const w = replay(t, { sheet: true, window: true });
+  w.create();
+  w.writeSheet();
+  const { readinessToken } = w.send(w.command('PrepareStep', w.open, w.revision())).saved;
+  assert.ok(w.send(w.command('AuthorizeStep', { ...w.open, readinessToken }, w.revision())).saved);
+  const stopId = randomUUID();
+  assert.ok(w.stop(stopId).saved);
+  const evidenceRefs = [{ kind: 'DOCUMENT', digest: digest(['postponement']) }];
+  assert.ok(w.send(w.command('ClearStop', { stopId, reason: 'Postponed', evidenceRefs }, w.revision())).saved);
+  const revision = w.revision();
+  const day = { decisionId: w.paper.window.decisionId, oldRunId: w.paper.runId };
+  const review = dayReview(w.paper);
+  w.writeDay({ ...review, grant: { ...review.grant, coversWindow: false, issues: ['GRANT_ENDS_EARLY'] } });
+  assert.equal(w.refusal(w.request('ContinueScoreReview', day, revision)), 'REPLAY_DAY_MISMATCH');
+  assert.equal(w.revision(), revision);
+  w.writeDay({ ...review, grant: { ...review.grant, coversWindow: true, issues: [] } });
+  assert.equal(w.send(w.request('ContinueScoreReview', day, revision)).saved.mode, 'CONTINUE');
 });
 
 test('opening a score sheet needs an external sheet and a review session', (t) => {

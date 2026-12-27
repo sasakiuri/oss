@@ -25,6 +25,7 @@ import { runCli } from './app/cli.mjs';
 import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
 import { measureOriginal } from './client/office-upload.mjs';
 import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
+import { requiredOfficeEnd } from './records/authority/office-window.mjs';
 import { addUtcMilliseconds, utcClockTick, utcInstantKey, utcTermState } from './records/cases/utc-instant.mjs';
 import { checkPostponedOfficeWindow } from './records/procedures/postponed-office-window.mjs';
 import { validateRecord } from './wire.mjs';
@@ -206,7 +207,7 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
   validateRecord('Timestamp', plannedEnd);
   const end = utcClockTick(plannedEnd);
   const clockComparison = clockReference === undefined ? undefined : compareClock(now, clockReference);
-  const requiredUntil = addUtcMilliseconds(plannedEnd, 86400000);
+  const requiredUntil = requiredOfficeEnd(plannedEnd);
   const until = utcClockTick(requiredUntil);
   const issues = [];
   if (clockComparison?.state === 'OUTSIDE_REFERENCE_WINDOW') issues.push('LOCAL_CLOCK_OUTSIDE_REFERENCE_WINDOW');
