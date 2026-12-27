@@ -7,6 +7,7 @@ import { VISTA_API_BASE_PATH, VistaIdentitySchema, type VistaIdentity } from '..
 import { createVistaDiscovery, localAddresses } from './discovery';
 import { decrypt, encrypt, keyFor } from './envelope';
 import type { VistaServer } from './listener';
+import { RequestHistory } from './requestHistory';
 import { IDENTITY_PATH, SECURE_PATH, MAX_BYTES, TIMEOUT_MS, readBounded } from './transport';
 
 const CLOCK_WINDOW_MS = 30_000;
@@ -55,7 +56,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
   keyFor(readSecret());
   // A new listener always has a new challenge, even when callers reuse bootId.
   const serverSession = randomUUID();
-  const nonces = new Map<string, number>();
+  const nonces = new RequestHistory(MAX_NONCES, CLOCK_WINDOW_MS * 2);
   const requestBudget = { remaining: MAX_BUFFERED_REQUEST_BYTES };
   let closed = false;
 
@@ -71,9 +72,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
         throw new Error('Unauthorized');
       message = decoded;
       // Consume the request ID before dispatch, even if the clock or application later rejects it.
-      for (const [nonce, expiry] of nonces) if (expiry < now) nonces.delete(nonce);
-      if (nonces.has(message.requestId) || nonces.size >= MAX_NONCES) throw new Error('Unauthorized');
-      nonces.set(message.requestId, now + CLOCK_WINDOW_MS * 2);
+      if (!nonces.consume(message.requestId, now)) throw new Error('Unauthorized');
     } catch {
       res.writeHead(401).end('{}');
       return;
