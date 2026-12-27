@@ -272,6 +272,59 @@ describe('Vista LAN authorization', () => {
     expect(handle).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps accepted requests consumed across wall clock corrections', async () => {
+    const handle = vi.fn(() => 'ok');
+    const endpoint = await start(handle);
+    const { serverSession } = (await (await fetch(`${endpoint}/vista/v1/identity`)).json()) as {
+      serverSession: string;
+    };
+    const payload = envelope({ serverSession, method: 'POST', path: '/vista/v1/display/update' });
+    const send = (body: string) => fetch(`${endpoint}/vista/v1/secure`, { method: 'POST', body });
+    expect((await send(payload)).status).toBe(200);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    try {
+      expect((await send(envelope({ serverSession }))).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+    expect((await send(payload)).status).toBe(401);
+    expect(handle).toHaveBeenCalledTimes(2);
+  });
+
+  it('overlaps listener challenges for in-flight requests but expires them before request history can be lost', async () => {
+    const handle = vi.fn(() => 'ok');
+    const elapsed = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      const endpoint = await start(handle);
+      const challenge = async () => {
+        const hello = await fetch(`${endpoint}/vista/v1/identity`);
+        return ((await hello.json()) as { serverSession: string }).serverSession;
+      };
+      const send = (serverSession: string) =>
+        fetch(`${endpoint}/vista/v1/secure`, { method: 'POST', body: envelope({ serverSession }) });
+      const first = await challenge();
+      elapsed.mockReturnValue(29_999);
+      expect(await challenge()).toBe(first);
+      elapsed.mockReturnValue(30_000);
+      const second = await challenge();
+      expect(second).not.toBe(first);
+      const overlap = await send(first);
+      expect(overlap.status).toBe(200);
+      expect(responseValue(await overlap.text()).serverSession).toBe(first);
+      elapsed.mockReturnValue(60_000);
+      expect((await send(first)).status).toBe(401);
+      expect((await send(second)).status).toBe(200);
+      const third = await challenge();
+      expect(third).not.toBe(second);
+      elapsed.mockReturnValue(120_001);
+      expect((await send(third)).status).toBe(401);
+      expect((await send(await challenge())).status).toBe(200);
+      expect(handle).toHaveBeenCalledTimes(3);
+    } finally {
+      elapsed.mockRestore();
+    }
+  });
+
   it.each([-60_000, 60_000])(
     'diagnoses authenticated clock skew of %i ms without executing the request',
     async (skew) => {

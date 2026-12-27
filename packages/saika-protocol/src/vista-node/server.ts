@@ -11,6 +11,7 @@ import { RequestHistory } from './requestHistory';
 import { IDENTITY_PATH, SECURE_PATH, MAX_BYTES, TIMEOUT_MS, readBounded } from './transport';
 
 const CLOCK_WINDOW_MS = 30_000;
+const HISTORY_MS = CLOCK_WINDOW_MS * 2;
 const MAX_NONCES = 20_000;
 const MAX_CONNECTIONS = 256;
 const MAX_BUFFERED_REQUEST_BYTES = 4 * MAX_BYTES;
@@ -23,6 +24,7 @@ interface VistaServerOptions {
 }
 
 type VistaRequest = {
+  serverSession: string;
   requestId: string;
   timestamp: number;
   method: 'GET' | 'POST';
@@ -30,14 +32,10 @@ type VistaRequest = {
   body?: unknown;
 };
 
-function isRequestFor(
-  message: Record<string, unknown>,
-  serverSession: string,
-  sourceId: string,
-): message is VistaRequest {
+function isRequestFor(message: Record<string, unknown>, sourceId: string): message is VistaRequest {
   return (
     message.direction === 'request' &&
-    message.serverSession === serverSession &&
+    typeof message.serverSession === 'string' &&
     typeof message.requestId === 'string' &&
     message.requestId.length <= 128 &&
     typeof message.timestamp === 'number' &&
@@ -54,11 +52,22 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
   const identity = VistaIdentitySchema.parse(options.identity);
   const readSecret = typeof options.secret === 'function' ? options.secret : () => options.secret as string;
   keyFor(readSecret());
-  // A new listener always has a new challenge, even when callers reuse bootId.
-  const serverSession = randomUUID();
-  const nonces = new RequestHistory(MAX_NONCES, CLOCK_WINDOW_MS * 2);
+  const nonces = new RequestHistory(MAX_NONCES, HISTORY_MS);
+  const sessions: { id: string; issued: number }[] = [];
   const requestBudget = { remaining: MAX_BUFFERED_REQUEST_BYTES };
   let closed = false;
+
+  // A listener challenge must expire before any ID consumed under it can be forgotten.
+  // Use elapsed time for both, and overlap challenges so an in-flight request survives rotation.
+  function currentSession(): string {
+    const now = performance.now();
+    const current = sessions[0];
+    if (current && now - current.issued < HISTORY_MS / 2) return current.id;
+    const id = randomUUID();
+    sessions.unshift({ id, issued: now });
+    if (sessions.length > 2) sessions.pop();
+    return id;
+  }
 
   // Check the pairing after each asynchronous boundary. A rotation invalidates in-flight work.
   async function handleSecure(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -67,8 +76,10 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
     const key = keyFor(authorizedSecret);
     try {
       const decoded = decrypt(key, await readBounded(req, MAX_BYTES, requestBudget));
-      const now = Date.now();
-      if (!isRequestFor(decoded, serverSession, identity.sourceId) || closed || readSecret() !== authorizedSecret)
+      const now = performance.now();
+      if (!isRequestFor(decoded, identity.sourceId) || closed || readSecret() !== authorizedSecret)
+        throw new Error('Unauthorized');
+      if (!sessions.some(({ id, issued }) => decoded.serverSession === id && now - issued < HISTORY_MS))
         throw new Error('Unauthorized');
       message = decoded;
       // Consume the request ID before dispatch, even if the clock or application later rejects it.
@@ -101,7 +112,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
     }
     const payload = encrypt(key, {
       direction: 'response',
-      serverSession,
+      serverSession: message.serverSession,
       requestId: message.requestId,
       sourceId: identity.sourceId,
       response,
@@ -122,7 +133,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json');
     if (req.method === 'GET' && req.url === IDENTITY_PATH) {
-      res.end(JSON.stringify({ ...identity, serverSession }));
+      res.end(JSON.stringify({ ...identity, serverSession: currentSession() }));
       return;
     }
     if (req.method !== 'POST' || req.url !== SECURE_PATH || closed) {
