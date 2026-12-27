@@ -174,6 +174,7 @@ function startReader() {
         };
         ws.onmessage = ({ data }) => {
           if (attempt !== connection) return;
+          const receivedAt = performance.now();
           try {
             if (typeof data !== 'string') throw new Error();
             const frame = JSON.parse(data);
@@ -187,20 +188,21 @@ function startReader() {
               retry(100, true, 'Refreshing the publication register…');
               return;
             }
-            pending.push(frame);
+            pending.push({ frame, receivedAt });
             if (drawPending) return;
             drawPending = true;
             requestAnimationFrame(() => {
               if (attempt !== connection) return;
               try {
                 for (const item of pending) {
-                  current = readUpdate(target, current, item);
-                  if (item.type === 'HEARTBEAT') {
+                  current = readUpdate(target, current, item.frame);
+                  if (item.frame.type === 'HEARTBEAT') {
                     caughtUp = true;
-                    lastHeartbeat = performance.now();
+                    lastHeartbeat = item.receivedAt;
                   }
                 }
-                draw();
+                // A background tab may resume drawing before its overdue timer runs.
+                if (!expireConnection()) draw();
               } catch {
                 retry(100, false, 'Revision missing · rechecking the publication register');
               }
@@ -225,10 +227,12 @@ function startReader() {
     }, delay);
   }
 
-  setInterval(() => {
-    if (socket && performance.now() - lastHeartbeat >= 15000)
-      retry(1000, false, 'No recent confirmation · last known status');
-  }, 500);
+  function expireConnection() {
+    if (!socket || performance.now() - lastHeartbeat < 15000) return false;
+    retry(1000, false, 'No recent confirmation · last known status');
+    return true;
+  }
+  setInterval(expireConnection, 500);
   retry(0, true, 'Checking the publication register…');
 }
 

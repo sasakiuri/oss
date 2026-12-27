@@ -53,55 +53,72 @@ test('a book reader refuses individual result data and unknown control frames in
   assert.throws(() => readUpdate(target, current, delta));
 });
 
+async function openReader(t, individual) {
+  const { bookId, view, viewId } = publication(individual);
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {});
+    return elements.get(id);
+  }
+  const main = { dataset: { book: bookId, view: viewId } };
+  let connect, subscription, draw, checkTimeout;
+  const clock = { now: 0 };
+  const sockets = [];
+  const browser = {
+    document: {
+      querySelector: (selector) => (selector === 'main' ? main : element(selector)),
+      getElementById: element,
+    },
+    setTimeout(callback) {
+      connect = callback;
+    },
+    performance: { now: () => clock.now },
+    setInterval(callback) {
+      checkTimeout = callback;
+    },
+    requestAnimationFrame(callback) {
+      draw = callback;
+    },
+    fetch: async () => ({ ok: true, json: async () => view.snapshot() }),
+    location: { host: 'example.test' },
+    WebSocket: class {
+      constructor() {
+        sockets.push(this);
+      }
+      close() {}
+      send(message) {
+        subscription = JSON.parse(message);
+      }
+    },
+  };
+  for (const [key, value] of Object.entries(browser)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else delete globalThis[key];
+    });
+  }
+  await import(`../src/book-status-reader.mjs?view=${viewId}`);
+  await connect();
+  sockets.at(-1).onopen();
+  assert.deepEqual(subscription, { type: 'SUBSCRIBE', viewId, generation: view.generation, afterCursor: '0' });
+  const paint = () => {
+    const callback = draw;
+    draw = undefined;
+    callback?.();
+  };
+  const frame = (message, defer = false) => {
+    sockets.at(-1).onmessage({ data: JSON.stringify(message) });
+    if (!defer) paint();
+  };
+  const text = (id) => element(id).textContent;
+  return { view, sockets, connect: () => connect(), frame, text, clock, checkTimeout, paint };
+}
+
 for (const individual of [false, true])
   test(`publication reader waits for confirmation on reconnect and renders withdrawal (individual=${individual})`, async (t) => {
-    const { bookId, view, viewId } = publication(individual);
-    const elements = new Map();
-    function element(id) {
-      if (!elements.has(id)) elements.set(id, {});
-      return elements.get(id);
-    }
-    const main = { dataset: { book: bookId, view: viewId } };
-    let connect, subscription;
-    const sockets = [];
-    const browser = {
-      document: {
-        querySelector: (selector) => (selector === 'main' ? main : element(selector)),
-        getElementById: element,
-      },
-      setTimeout(callback) {
-        connect = callback;
-      },
-      setInterval() {},
-      requestAnimationFrame(callback) {
-        callback();
-      },
-      fetch: async () => ({ ok: true, json: async () => view.snapshot() }),
-      location: { host: 'example.test' },
-      WebSocket: class {
-        constructor() {
-          sockets.push(this);
-        }
-        close() {}
-        send(message) {
-          subscription = JSON.parse(message);
-        }
-      },
-    };
-    for (const [key, value] of Object.entries(browser)) {
-      const original = Object.getOwnPropertyDescriptor(globalThis, key);
-      Object.defineProperty(globalThis, key, { configurable: true, value });
-      t.after(() => {
-        if (original) Object.defineProperty(globalThis, key, original);
-        else delete globalThis[key];
-      });
-    }
-    await import(`../src/book-status-reader.mjs?individual=${individual}`);
-    await connect();
-    sockets.at(-1).onopen();
-    assert.deepEqual(subscription, { type: 'SUBSCRIBE', viewId, generation: view.generation, afterCursor: '0' });
-    const frame = (message) => sockets.at(-1).onmessage({ data: JSON.stringify(message) });
-    const text = (id) => element(id).textContent;
+    const { view, sockets, connect, frame, text } = await openReader(t, individual);
     assert.equal(text('publication'), 'CURRENT (last known)');
     frame(view.heartbeat());
     assert.equal(text('publication'), 'CURRENT');
@@ -119,6 +136,32 @@ for (const individual of [false, true])
     frame({ ...view.heartbeat(), highWatermark: '0' });
     assert.equal(text('connection'), 'Revision missing · rechecking the publication register');
   });
+
+test('a queued heartbeat cannot confirm the display after fifteen seconds without a new message', async (t) => {
+  const { view, sockets, connect, frame, text, clock, paint } = await openReader(t, true);
+  frame(view.heartbeat(), true);
+  clock.now = 15_000;
+  paint();
+  assert.equal(text('publication'), 'CURRENT (last known)');
+  assert.equal(text('connection'), 'No recent confirmation · last known status');
+  await connect();
+  sockets.at(-1).onopen();
+  frame(view.heartbeat());
+  assert.equal(text('publication'), 'CURRENT');
+});
+
+test('the heartbeat deadline follows the most recently received valid confirmation in a render batch', async (t) => {
+  const { view, frame, text, clock, checkTimeout, paint } = await openReader(t, false);
+  frame(view.heartbeat(), true);
+  clock.now = 5000;
+  frame(view.heartbeat(), true);
+  clock.now = 19_999;
+  paint();
+  assert.equal(text('publication'), 'CURRENT');
+  clock.now++;
+  checkTimeout();
+  assert.equal(text('publication'), 'CURRENT (last known)');
+});
 
 for (const individual of [false, true])
   test(`publication reader rejects inconsistent revisions and accepts changing freshness (individual=${individual})`, () => {
