@@ -3,12 +3,12 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID }
 import { channel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   createVistaServer,
@@ -18,6 +18,7 @@ import {
   requestVista,
   type VistaServer,
 } from '../src/vista-node';
+import { MAX_BYTES, TIMEOUT_MS } from '../src/vista-node/transport';
 
 const identity = {
   protocolVersion: 1 as const,
@@ -29,6 +30,7 @@ const identity = {
 const secret = randomBytes(32).toString('base64url');
 const servers: VistaServer[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(servers.splice(0).map((server) => server.close()));
 });
 const start = async (
@@ -39,6 +41,20 @@ const start = async (
   servers.push(server);
   return `http://127.0.0.1:${server.port}`;
 };
+
+/** A local peer for responses that a Vista server would never send. */
+async function startPeer(listener: RequestListener) {
+  const server = createServer(listener);
+  onTestFinished(async () => {
+    server.closeAllConnections();
+    await server[Symbol.asyncDispose]();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing port');
+  return `http://127.0.0.1:${address.port}`;
+}
 
 function envelope(overrides: Record<string, unknown> = {}): string {
   const iv = randomBytes(12);
@@ -130,28 +146,41 @@ describe('Vista HTTP transport', () => {
 
   it('recovers a reset on a reused identity connection without replaying a secure request', async () => {
     const methods: string[] = [];
-    const server = createServer((req, res) => {
+    const endpoint = await startPeer((req, res) => {
       methods.push(req.method!);
       if (methods.length === 2 || req.method === 'POST') req.destroy();
       else res.end(JSON.stringify({ ...identity, serverSession: randomUUID() }));
     });
-    try {
-      server.listen(0, '127.0.0.1');
-      await once(server, 'listening');
-      const address = server.address();
-      if (!address || typeof address === 'string') throw new Error('Missing port');
-      const endpoint = `http://127.0.0.1:${address.port}`;
-      const send = (sourceId: string) =>
-        requestVista(endpoint, secret, 'POST', '/vista/v1/display/register', {}, sourceId);
-      await expect(send('other-device')).rejects.toThrow('identity rejected');
-      await expect(send(identity.sourceId)).rejects.toMatchObject({ code: 'ECONNRESET' });
-      expect(methods).toEqual(['GET', 'GET', 'GET', 'POST']);
-      await expect(send(identity.sourceId)).rejects.toMatchObject({ code: 'ECONNRESET' });
-      expect(methods.slice(4)).toEqual(['GET', 'POST']);
-    } finally {
-      server.closeAllConnections();
-      server.close();
-    }
+    const send = (sourceId: string) =>
+      requestVista(endpoint, secret, 'POST', '/vista/v1/display/register', {}, sourceId);
+    await expect(send('other-device')).rejects.toThrow('identity rejected');
+    await expect(send(identity.sourceId)).rejects.toMatchObject({ code: 'ECONNRESET' });
+    expect(methods).toEqual(['GET', 'GET', 'GET', 'POST']);
+    await expect(send(identity.sourceId)).rejects.toMatchObject({ code: 'ECONNRESET' });
+    expect(methods.slice(4)).toEqual(['GET', 'POST']);
+  });
+
+  it('rejects a response to another request from the same peer and session', async () => {
+    const serverSession = randomUUID();
+    const endpoint = await startPeer((req, res) => {
+      if (req.method === 'GET') {
+        res.end(JSON.stringify({ ...identity, serverSession }));
+        return;
+      }
+      req.resume();
+      res.end(
+        envelope({
+          direction: 'response',
+          serverSession,
+          sourceId: identity.sourceId,
+          requestId: 'another-request',
+          response: { ok: true, value: 'unrelated' },
+        }),
+      );
+    });
+    await expect(requestVista(endpoint, secret, 'GET', '/vista/v1/catalog')).rejects.toThrow(
+      'Vista response identity mismatch',
+    );
   });
 
   it.each([
@@ -178,6 +207,51 @@ describe('Vista HTTP transport', () => {
     await expect(request()).rejects.toThrow('Vista transport failed (500)');
   });
 
+  it('rejects a response that exceeds the wire limit after encoding and keeps serving', async () => {
+    // The value fits as text, but base64 and the rest of the envelope put the response over the limit.
+    const handle = vi
+      .fn()
+      .mockReturnValueOnce('x'.repeat((MAX_BYTES * 3) / 4))
+      .mockReturnValue('ok');
+    const endpoint = await start(handle);
+    const request = () => requestVista(endpoint, secret, 'GET', '/vista/v1/catalog');
+    await expect(request()).rejects.toThrow('Vista transport failed (413)');
+    await expect(request()).resolves.toBe('ok');
+  });
+
+  it('closes a late response without closing the listener', async () => {
+    const handle = vi
+      .fn(() => 'ok')
+      .mockImplementationOnce(() => {
+        vi.advanceTimersByTime(TIMEOUT_MS);
+        return 'late';
+      });
+    const endpoint = await start(handle);
+    const hello = (await (await fetch(`${endpoint}/vista/v1/identity`)).json()) as { serverSession: string };
+    // Use a separate HTTP client so the server deadline is the only Vista timeout in play.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const body = envelope({ serverSession: hello.serverSession });
+    await expect(fetch(`${endpoint}/vista/v1/secure`, { method: 'POST', body })).rejects.toThrow();
+    expect(handle).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+    await expect(requestVista(endpoint, secret, 'GET', '/vista/v1/catalog')).resolves.toBe('ok');
+  });
+
+  it('does not dispatch if the pairing changes between validation and the application call', async () => {
+    const current = vi.fn(() => secret);
+    const handle = vi.fn(() => 'ok');
+    const endpoint = await start(handle, current);
+    const replacement = randomBytes(32).toString('base64url');
+    // Keep the original pairing while reading and validating the message, then rotate it.
+    current.mockReturnValueOnce(secret).mockReturnValueOnce(secret).mockReturnValue(replacement);
+    await expect(requestVista(endpoint, secret, 'GET', '/vista/v1/catalog')).rejects.toThrow(
+      'Vista pairing or identity rejected',
+    );
+    expect(handle).not.toHaveBeenCalled();
+    await expect(requestVista(endpoint, replacement, 'GET', '/vista/v1/catalog')).resolves.toBe('ok');
+    expect(handle).toHaveBeenCalledOnce();
+  });
+
   it('discards an in-flight response when the pairing changes during dispatch', async () => {
     let current = secret;
     const endpoint = await start(
@@ -195,30 +269,20 @@ describe('Vista HTTP transport', () => {
   it('checks identity size, challenge and the shared deadline before sending a body', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const methods: (string | undefined)[] = [];
-    const server = createServer((req, res) => {
+    const endpoint = await startPeer((req, res) => {
       methods.push(req.method);
       if (methods.length === 1) res.end('あ'.repeat(3000));
       else if (methods.length === 2) res.end(JSON.stringify({ ...identity, serverSession: 'short' }));
       else {
-        vi.setSystemTime(Date.now() + 3000);
+        vi.setSystemTime(Date.now() + TIMEOUT_MS);
         res.end(JSON.stringify({ ...identity, serverSession: randomUUID() }));
       }
     });
-    try {
-      server.listen(0, '127.0.0.1');
-      await once(server, 'listening');
-      const address = server.address();
-      if (!address || typeof address === 'string') throw new Error('Missing port');
-      const request = () => requestVista(`http://127.0.0.1:${address.port}`, secret, 'POST', '/vista/v1/display');
-      await expect(request()).rejects.toThrow('Vista message exceeds size limit');
-      await expect(request()).rejects.toThrow('Invalid Vista listener challenge');
-      await expect(request()).rejects.toThrow('Vista request timed out');
-      expect(methods).toEqual(['GET', 'GET', 'GET']);
-    } finally {
-      vi.useRealTimers();
-      server.closeAllConnections();
-      await server[Symbol.asyncDispose]();
-    }
+    const request = () => requestVista(endpoint, secret, 'POST', '/vista/v1/display');
+    await expect(request()).rejects.toThrow('Vista message exceeds size limit');
+    await expect(request()).rejects.toThrow('Invalid Vista listener challenge');
+    await expect(request()).rejects.toThrow('Vista request timed out');
+    expect(methods).toEqual(['GET', 'GET', 'GET']);
   });
 
   it.each(['short', ' '.repeat(32), 'x'.padEnd(32), 'a'.repeat(257), 'a'.repeat(32) + '\u0000'])(
@@ -233,6 +297,16 @@ describe('Vista HTTP transport', () => {
 });
 
 describe('Vista LAN authorization', () => {
+  it('rejects an incomplete envelope before dispatch and accepts the next complete request', async () => {
+    const handle = vi.fn(() => 'ok');
+    const endpoint = await start(handle);
+    const response = await fetch(`${endpoint}/vista/v1/secure`, { method: 'POST', body: '{}' });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({});
+    expect(handle).not.toHaveBeenCalled();
+    await expect(requestVista(endpoint, secret, 'GET', '/vista/v1/catalog')).resolves.toBe('ok');
+  });
+
   it('publishes only public identity and encrypts authenticated response data', async () => {
     const endpoint = await start(() => ({ privateName: 'Private athlete', shots: [10.9] }));
     const hello = (await (await fetch(`${endpoint}/vista/v1/identity`)).json()) as { serverSession: string };
