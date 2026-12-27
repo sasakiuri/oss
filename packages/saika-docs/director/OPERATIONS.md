@@ -723,33 +723,7 @@ Director の「Championships」から「Receipt desk」を開きます。「Rece
 
 裁定後に決定者の資格を疑う資料が届いたら、元の裁定 ID、決定者の任命 ID、発行時の任命世代を確認します。大会の手続に従い、再審査の申出を別の案件に登録して根拠資料を添付してください。任命主体が任期の終了を決めた場合は、登録担当者が終了の理由と効力の発生日時を記録します。再審査の担当役員は両方の案件を関連付け、元の裁定の対象範囲や通知記録を確認できます。
 
-他会場から記録媒体で届いた成績ファイルは、中央の受付担当者が案件の参考資料として保管します。提出者、会場、申告された版、受領日時、出所と署名の確認状況を申述に記入し、受け取ったファイルをそのまま添付してください。版の異なるファイルは同じ案件に別々に添付します。再提出された写しは元の追記 ID で照合できます。添付した成績は中央の公式集計には入りません。
-
-登録済みの会場から本部へ成績を提出するときは、事務用 Node の配布物で次のコマンドを使います。管理者は、大会で使う規則と集計プログラムの版、会場ごとの予定エントリーを本部に登録します。会場の提出担当者には、対象範囲で有効な任命と提出権限が必要です。
-
-各会場が独立して提出した成績を本部で集約できます。複数会場の決勝を一発ごとに同期する機能は、この版では利用できません。依頼を受けた担当者は、申出と添付資料を案件に保存し、対応できない理由と大会が指定した照会先を記録してください。
-
-```sh
-node packages/saika-node/src/venue-results-desk.mjs status --enrollment venue.json --scope-id RESULT_SCOPE_UUID
-node packages/saika-node/src/venue-results-desk.mjs attach --enrollment evidence.json --scope scope.json --command submission.json --file results.json
-node packages/saika-node/src/venue-results-desk.mjs submit --enrollment venue.json --command submission.json
-node packages/saika-node/src/venue-results-desk.mjs status --enrollment meet.json --scope-id RESULT_SCOPE_UUID
-node packages/saika-node/src/venue-results-desk.mjs candidate-sources --enrollment meet.json --command create-candidate.json
-```
-
-会場の担当者は、自会場の予定エントリーと直前の提出 ID を確認します。成績原本を添付し、提出後に受付控えを保管してください。本部の担当者が最後のコマンドを実行すると、各会場の提出 ID、成績の版と申告値を確認できます。未提出の会場には `AWAITING_SUBMISSION`、提出分に成績がないエントリーには `MISSING_ENTRY` と表示され、成績欄は空になります。会場が欠場を申告した場合は、その申告値が残ります。
-
-同じ選手が複数種目に出場する場合は、日程表の各枠に選手 ID、種目 ID、出場 ID（`entryId`）、試行 ID（`attemptId`）と開始・終了の UTC 時刻を記録します。本部は日程表の届出に使った案件 ID と原本のダイジェストを、成績台帳の `attemptTimetable` に登録します。会場担当者は成績を提出するときに、出場 ID と対応する試行 ID を指定してください。`compare-entry` で提出時の日程と成績版を確認できます。
-
-会場が大会終了後に ODF 2024 形式の個人確定成績を受け取る場合は、事務用 Node の会場設定に発行元、大会、種目資料、選手 ID の対応を登録します。同じ設定で次のコマンドを実行すると、成績ファイルの差替えを監視できます。
-
-```bash
-node packages/saika-node/src/official-result-export.mjs --profile source.json --file result.xml --watch
-```
-
-`WAITING` の行で待機理由を確認してください。登録した全員の合計点がそろうと、`READY` に版番号と原本のダイジェストが表示されます。会場担当者が XML 原本と提出票を添付して提出すると、本部の台帳に反映されます。交換中の空ファイルや書きかけの版を提出しても、台帳には前回受理した成績が残ります。
-
-本部で候補を作成する担当者は、`candidate-sources` に作成予定の候補のコマンドを渡します。大会が採用した公表手続と指定の受付確認が有効なら、`inputSubmissionIds` に照合を通った会場の提出 ID が入ります。規則版や計算根拠が異なる会場、結果の欠落や未決案件がある会場は、`sources` の理由と提出 ID を確認し、必要に応じて会場に原資料を照会してください。用途に合う手続を特定できない場合や受付確認が古い場合、入力一覧は空になります。照合結果の `cutDigest` を控えてください。
+会場別の成績を本部に提出する場合は、[会場成績の提出と訂正](../node/SUBMISSIONS.md)で、提出の版と原本を照合します。
 
 競技後の会場報告を参考帳票にまとめるときは、公表目的に `LIVE_INFORMATION` を指定します。本部の管理者は担当者の登録に対象範囲と `prepareCandidates: true` を指定します。
 
@@ -769,16 +743,6 @@ node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.
 帳票の生成が止まり、失敗を台帳に保存できないときは、Node のログに `STORAGE_FAULT`、ジョブ ID、SQLite のエラーが出ます。管理者が保存先を復旧したら、その ID を指定して `queue` で最後に保存された状態と版を確認してください。
 
 生成を中止するときは、`review` で確認した `jobRevision` を `expectedJobRevision` に指定します。同じツールで `cancel --enrollment meet.json --command cancel.json` を実行してください。中止の要求が届く前に生成が完了した場合は、控えのジョブ ID で帳票を取得できます。中止すると、`review` に `CANCELLED` と表示され、予定版は欠番になります。作成開始直後に中止しても、本部での案件の受付は続きます。
-
-競技後に役員が確認した個人予選の成績から最終結果の候補を作るには、`FINAL_RESULTS` を指定します。各会場の担当者は確認に使った原資料を提出票に添付します。各エントリーの `qualification` に原資料のダイジェスト、成績区分、確定した数値を記入してください。合計点とシリーズ得点は 0.1 点単位の整数で記録します。
-
-紙の集計表から転記するときは、紙面の写しを添付し、候補の「原資料の SHA-256」と写しのダイジェストを照合します。エントリー ID を手掛かりに、合計とシリーズ得点を紙面と見比べてください。転記を訂正する場合は、同じ原票を参照した新しい成績版を作り、直前の提出 ID を指定して提出します。訂正後の会場提出 ID とエントリー ID を指定して、次のコマンドで直前の提出と比較できます。
-
-```sh
-node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment venue.json --submission SUBMISSION_UUID --entry ENTRY_UUID
-```
-
-`differences` に変わった項目と訂正前後の値が表示されます。`before` と `after` の受付控えで提出担当者と任命 ID を確認してください。別の訂正文書を根拠にした場合は、各成績版の `sourceDigest` を対応する原資料と照合します。
 
 保存済みの予選原資料を再取得したときは、会場担当者が `ImportManualEvidence` で照合できます。原資料と、対象のエントリー・成績版・原資料の SHA-256 を記した会場成績表（`VenueResultSheet`）を用意します。原資料の SHA-256 は `sourceArtifactDigest`、会場成績表の SHA-256 は `recordManifestDigest` に指定します。電子媒体から復元した原資料は `originKind` に `OFFLINE_MEDIA`、紙面の写しは `PAPER` を指定します。
 
@@ -832,8 +796,6 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 正式掲示を担当する人は、速報 ID、配布した文書のダイジェスト、掲示経路、期限規則の ID を `RecordOfficialPosting` に指定します。同じアカウントの資料提出資格で `attach-posting` を使って根拠資料を添付し、掲示の任命を受けた公表担当者の資格で `post` を実行してください。控えには掲示の確認者、任命、適用した規則と期限が残ります。同じ掲示を再送しても最初の期限を保持します。
 
 速報掲示を起点とする期限を採用した大会では、正式掲示を確認します。締切時刻を異議申立期間に含める規則（`INCLUSIVE`）では、その時刻を過ぎてから最終成績を確定できます。含めない規則（`EXCLUSIVE`）では、締切時刻から確定できます。実掲示時刻の不確かさが残る場合や、規則が役員の判断を求める場合は確定を保留します。
-
-訂正時は直前の提出 ID を指定し、新しい版を提出してください。`REVIEW_REQUIRED` が表示された会場は、本部が登録した規則または集計プログラムの版と異なります。公式順位を作成する前に根拠を確認してください。
 
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId` に作業領域の ID、`meetId` に大会 ID を指定します。`principalId` には担当者が Director でサインインするアカウントの ID を指定します。`caFile` には認証局証明書、`certificateFile` にはクライアント証明書のパスを指定します。`keyFile` には秘密鍵、`bearerTokenFile` にはトークンを保存したファイルのパスを指定します。相対パスは設定ファイルの場所を基準にします。
 
@@ -896,12 +858,6 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 裁定の送達や手作業での適用確認を記録するときは、原資料の UTC 時刻を小数秒まで照合してください。事務用 Node では、同じミリ秒内でも時刻の前後が区別されます。受領や訂正版の発送を元の通知に関連付ける場合、元の通知の発送時刻より早い時刻は指定できません。適用を確認した時刻には、裁定の発行時刻以降の値を指定してください。
 
 発行済みの裁定を再審査するときは、元の裁定に適用された規則で再審査を許可できる役員を確認し、「Reconsideration」を選んで案件を登録します。担当役員は「Ballot desk」で対象案件、元の裁定、許可の範囲を確認して許可を発行します。許可の適用を確認した後、元の案件で追加資料を含む証拠を確認し、新しい裁定を発行してください。旧裁定と公表済みの成績は引き続き閲覧できます。
-
-同じ裁定で複数の選手の事後成績を訂正するときは、裁定案に各選手の出場 ID、担当会場の Node ID と世代、訂正前の会場成績の版を記録します。各会場の担当者は、指示された欠場（DNS）、棄権（DNF）、失格（DSQ）の区分と根拠資料を訂正版に添え、該当する出場 ID の行に「APPLIED」を記録して提出してください。会場が裁定を保存した時点では「STORED」を記録できます。一部の選手だけ訂正が済むと「Decision effects」に「partially applied」と表示されます。役員が全員分の適用記録を確認し、送達と案件の終結を済ませるまで、正式成績の発行は保留されます。
-
-中央と会場が別々の台帳を使う場合は、会場の担当者が出場 ID ごとに中央の署名付き裁定を取得し、会場の台帳に訂正版を保存します。次に、原資料と会場の署名が付いた同じ版を中央へ提出します。未提出の会場がある間は、Director の「Decision effects」で対象の出場 ID を確認できます。再接続後に訂正版を提出し、全員分の適用記録を確認してください。
-
-会場で訂正版を保存した後に古い署名付き裁定が届くと、再提出時に `ENTRY_ORDER_SUPERSEDED` と表示されます。元の裁定は中央の記録で閲覧できます。現行の裁定 ID と対象の出場 ID を確認し、会場の台帳で適用済みの版を照合してください。
 
 書類の写しを一時的に別の窓口で渡す場合、担当役員は、大会が採用した条項と自身の任命を確認します。裁定案には、元の窓口、変更先、適用期間、受取人への影響、再確認が必要になる条件を記録します。窓口の変更には、大会の適用範囲と根拠条項を含む変更内容を照合するためのダイジェストを使います。
 
