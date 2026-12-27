@@ -466,6 +466,23 @@ describe('VistaSnapshotProjector', () => {
           delete source.lanes[0]!.score!.finalSnapshotCommandId;
         },
       ],
+      [
+        'stale',
+        'a Lane still in the match even when the finish command IDs agree',
+        (source) => {
+          finish(source, at(1801));
+          source.lanes[0]!.competitionState!.phase = 'MATCH';
+        },
+      ],
+      [
+        'stale',
+        'a finished Lane with neither finish command ID',
+        (source) => {
+          finish(source, at(1801));
+          delete source.lanes[0]!.competitionState!.finalSnapshotCommandId;
+          delete source.lanes[0]!.score!.finalSnapshotCommandId;
+        },
+      ],
     ])('shows %s data for %s', (dataState, _, change) => {
       const { definition, projector } = setup();
       const source = savedSource(registry, 'BR60S', [vistaLane(definition, 1, [104])]);
@@ -762,6 +779,21 @@ describe('VistaSnapshotProjector', () => {
         'DNF',
         'MATCH',
       ]);
+    });
+
+    it('keeps entry and elimination status ahead of a shoot-off without changing its series or clock', () => {
+      const { definition, readers, projector } = setup('BR60S_FINAL');
+      const lanes = [1, 2].map((i) => vistaLane(definition, i, Array<number>(14).fill(100)));
+      readers.register(1, { entryStatus: 'DNF' });
+      readers.currentOperations = {
+        ...noOperations(),
+        decisions: [finalDecision(1, 4, 12, true), finalDecision(2, 3, 14, false)],
+        shootOff: shootOff(3, [1, 2], 'AWAITING_RESOLUTION'),
+      };
+      const participants = project(projector, savedSource(registry, 'BR60S_FINAL', lanes));
+      expect(participants.map((p) => p.status)).toEqual(['DNF', 'Elimination pending · rank 3 · after shot 14']);
+      for (const participant of participants)
+        expect(participant).toMatchObject({ mode: 'shoot-off', currentSeries: 2, clock: null });
     });
 
     it.each([

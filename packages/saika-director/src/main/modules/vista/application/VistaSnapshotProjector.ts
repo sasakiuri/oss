@@ -2,14 +2,13 @@
 import { classificationSuppressesScore, RESULT_LIST_CLASSIFICATION_CODES } from '@/shared/utils/resultClassification';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
-import type { ParticipantRecord } from '@/main/modules/championship';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
 import { rankWithTies, type EventResultLink } from '@/main/modules/results';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
-import { projectLaneClock, projectRangeClock } from './VistaClocks';
-import { createParticipantShotReader } from './VistaParticipantShots';
+import { projectRangeClock } from './VistaClocks';
+import { eliminationStatus, projectVistaParticipants, type ParticipantReaders } from './VistaParticipants';
 import { createRankingInputReader } from './VistaRankingInput';
 import { indexLatestDecisions, indexPublishedRows } from './VistaResultIndex';
 import { vistaResultLayout } from './VistaResultLayout';
@@ -24,12 +23,10 @@ import {
 } from './VistaSourceModel';
 
 /** The data a projection reads; the source history answers from the shot journal and other modules' records. */
-export interface VistaProjectionReaders {
+export interface VistaProjectionReaders extends ParticipantReaders {
   readonly registry: CompetitionTypeRegistry;
-  readonly now: () => number;
   observations(source: SavedSource): CompetitionShotObservation[];
   operations(competitionId: string): VistaOperations;
-  participant(id: string): ParticipantRecord | null;
 }
 interface VistaInputs {
   source: SavedSource;
@@ -81,91 +78,10 @@ export class VistaSnapshotProjector {
     participants: VistaParticipant[];
     shootOffActive: boolean;
   } {
-    const { completedTransfers: completed, decisions, shootOff } = operations;
-    const retired = new Set(completed.map((request) => request.sourceLaneId));
-    const joined = new Set(source.competition.laneIds);
-    const confirmed = new Set(source.confirmedLaneIds);
-    const latest = indexLatestDecisions(decisions);
-    const shootOffLanes = new Set(shootOff?.eligibleLaneIds);
-    const readShots = createParticipantShotReader(source, observations, operations);
-    const participants: VistaParticipant[] = source.lanes
-      .filter((lane) => joined.has(lane.laneId) && !retired.has(lane.laneId))
-      .map((lane) => {
-        const state = lane.competitionState!;
-        const score =
-          lane.score?.sessionId === state.sessionId && lane.score.acc === source.definition!.scoring
-            ? lane.score
-            : null;
-        const athlete = lane.assignment?.athlete;
-        const participant = athlete ? this.readers.participant(athlete.id) : null;
-        const { shots, historyComplete, transferIds } = readShots(lane.laneId, state, score);
-        const decision = latest.get(lane.laneId);
-        const inShootOff = shootOffLanes.has(lane.laneId);
-        const finalBoundary =
-          state.phase === 'FINISHED' &&
-          Boolean(state.finalSnapshotCommandId) &&
-          state.finalSnapshotCommandId === score?.finalSnapshotCommandId;
-        const dataState: VistaParticipant['dataState'] = source.competition.finishedAt
-          ? finalBoundary
-            ? 'saved'
-            : 'stale'
-          : !source.upstreamConnected ||
-              !confirmed.has(lane.laneId) ||
-              (lane.hardware && lane.hardware.connection.status !== 'connected')
-            ? 'stale'
-            : 'live';
-        return {
-          id: athlete?.id || `${lane.laneId}:${state.sessionId}`,
-          laneId: lane.laneId,
-          laneName: lane.laneAlias || (lane.firingPointNumber ? `Lane ${lane.firingPointNumber}` : lane.laneId),
-          name: participant?.playerName ?? athlete?.name ?? null,
-          affiliation: participant?.affiliation ?? athlete?.teamName ?? null,
-          assignmentRevision: vistaDigest({
-            laneId: lane.laneId,
-            sessionId: state.sessionId,
-            assignment: lane.assignment,
-            transfers: transferIds,
-          }),
-          dataState,
-          status:
-            participant?.entryStatus && participant.entryStatus !== 'COMPETING'
-              ? participant.entryStatus
-              : decision
-                ? eliminationStatus(decision)
-                : inShootOff
-                  ? shootOff?.status === 'AWAITING_RESOLUTION'
-                    ? 'Shoot-off · awaiting resolution'
-                    : 'Shoot-off'
-                  : state.phase,
-          total: state.currentStage.scored && score ? score.totalScoreX10 / 10 : null,
-          shotCount: state.currentStage.scored ? (score?.totalShotCount ?? null) : state.currentSeries.shotsRecorded,
-          currentStage: state.currentStage.index,
-          currentSeries: inShootOff ? shootOff!.iteration - 1 : state.currentSeries.index,
-          mode: inShootOff
-            ? 'shoot-off'
-            : state.interruption?.status === 'SIGHTING'
-              ? 'sighting'
-              : state.currentStage.scored
-                ? 'match'
-                : 'sighting',
-          series:
-            score?.stages.flatMap((stage) =>
-              stage.series.map((series) => ({
-                stage: stage.stageIndex,
-                index: series.seriesIndex,
-                total: series.seriesTotalX10 / 10,
-              })),
-            ) ?? [],
-          shots,
-          historyComplete,
-          // The Final ledger does not preserve the acknowledged shoot-off timer origin.
-          clock:
-            dataState === 'stale' || inShootOff
-              ? null
-              : projectLaneClock(source, state, lane.safetyState, this.readers),
-        };
-      });
-    return { participants, shootOffActive: shootOff !== null };
+    return {
+      participants: projectVistaParticipants(source, observations, operations, this.readers),
+      shootOffActive: operations.shootOff !== null,
+    };
   }
 
   ranking(
@@ -306,9 +222,4 @@ export class VistaSnapshotProjector {
   label(source: SavedSource): string {
     return `${source.eventName ?? source.competition.competitionTypeName} · ${source.competition.roundName}${source.relay ? ` · Relay ${source.relay}` : ''} · ${source.competition.competitionId.slice(0, 8)}${source.resetCommandId ? ` · Reset ${source.resetCommandId.slice(0, 8)}` : ''}`;
   }
-}
-
-/** The participant status a Final checkpoint decision shows. */
-function eliminationStatus(decision: VistaOperations['decisions'][number]): string {
-  return `${decision.commandCompleted ? 'Eliminated' : 'Elimination pending'} · rank ${decision.rank} · after shot ${decision.afterShot}`;
 }
