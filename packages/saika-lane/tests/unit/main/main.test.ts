@@ -22,7 +22,7 @@ interface SavedConnection {
 
 interface MainHarnessOptions {
   /** Ports reported by the startup USB scan. */
-  ports?: Array<{ path: string; vendorId?: string; serialNumber?: string }>;
+  ports?: Array<{ path: string; vendorId?: string; serialNumber?: string }> | Error;
   /** Legacy electron-store values read by the real settings store. */
   legacyStorage?: Record<string, unknown>;
   /** Replaces the settings store with one that returns this connection; omit to keep the real store. */
@@ -35,6 +35,7 @@ const crashes = vi.hoisted(() => ({ recordCrashes: vi.fn() }));
 vi.mock('@sasakiuri/saika-platform/record-crashes', () => crashes);
 
 const commandExecute = vi.fn();
+const saveConnectionSettings = vi.fn();
 const disposeModules = vi.fn();
 const fileLog = { error: vi.fn() };
 const logger = {
@@ -90,7 +91,10 @@ function setupMainHarness({
   vi.doMock('@/main/modules/connection/infra/usb/USBConnectionManager', () => ({
     USBConnectionManager: class {
       on = vi.fn();
-      listPorts = vi.fn(async () => ports);
+      listPorts = vi.fn(async () => {
+        if (ports instanceof Error) throw ports;
+        return ports;
+      });
     },
   }));
   vi.doMock('@/main/modules/settings/infra/LocalStorageAdapter', () => ({
@@ -125,7 +129,7 @@ function setupMainHarness({
           return savedConnection;
         }
 
-        saveConnectionSettings = vi.fn();
+        saveConnectionSettings = saveConnectionSettings;
       },
     }));
   }
@@ -212,6 +216,7 @@ beforeEach(() => {
   releaseStartup = null;
   loadedRegistry = undefined;
   commandExecute.mockReset();
+  saveConnectionSettings.mockReset();
   disposeModules.mockReset();
   commandExecute.mockResolvedValue({ connectionId: 'startup-connection' });
   Object.values(logger).forEach((mockFn) => mockFn.mockReset());
@@ -306,6 +311,32 @@ describe('main.ts auto-connect with missing legacy manufacturer', () => {
     await finishRendererLoad();
 
     expect(commandExecute).not.toHaveBeenCalled();
+  });
+});
+
+describe('main.ts auto-connect discovery failures', () => {
+  it.each([
+    { ports: new Error('USB unavailable'), manufacturer: 'KOHTO', reason: 'failed to inspect current ports' },
+    {
+      ports: [{ path: 'COM8', serialNumber: 'KNOWN' }],
+      manufacturer: 'RETIRED',
+      reason: 'invalid manufacturer',
+    },
+  ])('skips the saved target when discovery reports $reason', async ({ ports, manufacturer, reason }) => {
+    setupMainHarness({
+      ports,
+      savedConnection: { portName: 'COM9', manufacturer, deviceId: 'MT201', serialNumber: 'KNOWN' },
+    });
+    await startMain();
+    await finishRendererLoad();
+
+    await vi.waitFor(() =>
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(reason), 'main', {
+        error: expect.any(String),
+      }),
+    );
+    expect(commandExecute).not.toHaveBeenCalled();
+    expect(saveConnectionSettings).not.toHaveBeenCalled();
   });
 });
 
