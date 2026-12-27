@@ -45,7 +45,8 @@ export class HardwareStatePublisher {
       this.publishState();
     });
 
-    eventBus.on('ConnectionLost', (_event: ConnectionLostEvent) => {
+    eventBus.on('ConnectionLost', (event: ConnectionLostEvent) => {
+      if (this.currentState.status === 'connected' && this.currentState.connectionId !== event.aggregateId) return;
       this.currentState = { status: 'disconnected' };
       this.publishState();
     });

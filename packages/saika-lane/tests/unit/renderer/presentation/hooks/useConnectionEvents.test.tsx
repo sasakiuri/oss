@@ -72,6 +72,24 @@ describe('useConnectionEvents', () => {
       expect(useConnectionStore.getState()).toMatchObject({ connectionId: 'conn-2', deviceId: 'BPT216' });
     });
 
+    it.each([undefined, null])(
+      'does not copy the previous device to another connection with deviceId %s',
+      (deviceId) => {
+        useConnectionStore.getState().setConnection('previous', 'MT201');
+        renderHook(() => useConnectionEvents());
+
+        emit('connectionStatusChanged', {
+          connectionId: 'replacement',
+          status: 'connected',
+          manufacturer: 'SIUS',
+          portPath: '/dev/ttyUSB0',
+          deviceId,
+        });
+
+        expect(useConnectionStore.getState()).toMatchObject({ connectionId: 'replacement', deviceId: null });
+      },
+    );
+
     it('ignores connected events without manufacturer', () => {
       renderHook(() => useConnectionEvents());
 
@@ -85,6 +103,24 @@ describe('useConnectionEvents', () => {
   });
 
   describe('disconnected event', () => {
+    it('does not clear a replacement or show a warning for the previous port', () => {
+      useConnectionStore.getState().setConnection('replacement', 'BPT216');
+      renderHook(() => useConnectionEvents());
+
+      emit('connectionStatusChanged', {
+        connectionId: 'previous',
+        status: 'disconnected',
+        reason: 'Device removed',
+      });
+
+      expect(useConnectionStore.getState()).toMatchObject({
+        status: 'connected',
+        connectionId: 'replacement',
+        deviceId: 'BPT216',
+      });
+      expect(useConnectionNotificationStore.getState().notification).toBeNull();
+    });
+
     it('resets the store', () => {
       useConnectionStore.getState().setConnection('conn-1', 'MT201');
       useConnectionStore.setState({ deviceId: 'MT201' });

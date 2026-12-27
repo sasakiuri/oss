@@ -125,6 +125,36 @@ describe('HardwareStatePublisher', () => {
     );
   });
 
+  it('keeps the replacement in retained state and heartbeats after a delayed loss of its predecessor', () => {
+    eventBus.emit({
+      type: 'ConnectionEstablished',
+      timestamp: Date.now(),
+      aggregateId: 'replacement',
+      manufacturer: TargetManufacturer.kohto(),
+      portPath: 'COM3',
+      deviceId: 'BPT216',
+    });
+    publisher.startHeartbeat();
+    vi.mocked(mqttClient.publish).mockClear();
+    const lost: ConnectionLostEvent = {
+      type: 'ConnectionLost',
+      timestamp: Date.now(),
+      aggregateId: 'previous',
+      reason: 'Device removed',
+    };
+    eventBus.emit(lost);
+    expect(mqttClient.publish).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60_000);
+    expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]).connection).toMatchObject({
+      status: 'connected',
+      connectionId: 'replacement',
+      deviceId: 'BPT216',
+    });
+    eventBus.emit({ ...lost, aggregateId: 'replacement' });
+    expect(JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1]).connection.status).toBe('disconnected');
+  });
+
   it('should not publish when mqtt client is not connected', () => {
     (mqttClient.isConnected as ReturnType<typeof vi.fn>).mockReturnValue(false);
 

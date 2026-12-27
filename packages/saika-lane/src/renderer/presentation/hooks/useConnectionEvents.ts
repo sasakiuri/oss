@@ -18,14 +18,18 @@ export function useConnectionEvents(): void {
 
   useEffect(() => {
     const unsubscribe = window.electronAPI.on.connectionStatusChanged((event) => {
+      const current = useConnectionStore.getState();
+      const replaced = current.connectionId !== null && current.connectionId !== event.connectionId;
       if (event.status === 'connected') {
         if (!event.manufacturer) {
           return;
         }
         dismissUnexpectedDisconnect();
-        // Main's auto-connect reports the device; a connection made here already stored it.
-        setConnection(event.connectionId, event.deviceId ?? useConnectionStore.getState().deviceId ?? undefined);
+        // An older event format may omit the device. Never inherit it from another connection.
+        const deviceId = event.deviceId === undefined && !replaced ? current.deviceId : event.deviceId;
+        setConnection(event.connectionId, deviceId ?? undefined);
       } else {
+        if (replaced) return;
         disconnectStore();
         if (event.reason !== USER_DISCONNECT_REASON) {
           showUnexpectedDisconnect(event.reason);
