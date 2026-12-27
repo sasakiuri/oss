@@ -218,7 +218,12 @@ describe('Vista main process', () => {
     expect(windows()).toHaveLength(1);
     expect(operatorWindow().options).toMatchObject({
       title: 'Saika Vista',
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        additionalArguments: ['--saika-vista-operator'],
+      },
     });
   });
 
@@ -286,6 +291,7 @@ describe('Vista main process', () => {
         backgroundThrottling: false,
       },
     });
+    expect(output.options).not.toHaveProperty('webPreferences.additionalArguments');
     const openHandler = output.webContents.setWindowOpenHandler.mock.calls[0]![0] as () => unknown;
     expect(openHandler()).toEqual({ action: 'deny' });
     for (const name of ['will-navigate', 'will-frame-navigate', 'will-redirect', 'will-attach-webview']) {

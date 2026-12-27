@@ -14,6 +14,9 @@ import { z } from 'zod';
 
 import { AppStateSchema, AudienceStateSchema, CommandSchema, VistaNodeSchema } from './model';
 
+/** Main opts only the local operator window into the controls in the sandboxed preload. */
+export const OPERATOR_ARGUMENT = '--saika-vista-operator';
+
 /**
  * Requests of the operator and audience windows. Each channel carries the value itself, without a response
  * envelope: a failure rejects the request. The preload checks every response against its output schema.
@@ -41,7 +44,7 @@ export const vistaEvents = defineEventContract('vista', {
   updateStateChanged: defineEvent(AppUpdateStateSchema, { channel: 'vista:updates-changed' }),
 });
 
-/** The operator and audience bridge, `window.vista`. */
+/** Procedures across both roles. The preload exposes only the current window's subset. */
 export type VistaBridge = InferBridge<typeof vistaContract> & {
   /** Calls `callback` on every change notification until the returned function is called. */
   onChange(callback: () => void): () => void;

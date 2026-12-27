@@ -4,7 +4,7 @@ import { createEventBridge, createProcedureBridge, type IpcInvoker } from '@sasa
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { updaterContract, vistaContract, vistaEvents, type VistaBridge } from '../shared/ipc';
+import { OPERATOR_ARGUMENT, updaterContract, vistaContract, vistaEvents, type VistaBridge } from '../shared/ipc';
 
 /** Invokes a procedure of `contracts` and resolves with its response once that matches the procedure's output schema. */
 function validatingInvoker(contracts: Contract<string, ProcedureMap>[]): IpcInvoker {
@@ -37,15 +37,24 @@ const bridge: VistaBridge = {
   ...createProcedureBridge(invoker, vistaContract),
   onChange: (callback) => events.changed(() => callback()),
 };
-contextBridge.exposeInMainWorld('vista', bridge);
 
-const updater = createProcedureBridge(invoker, updaterContract);
-const updates: AppUpdateSource = {
-  getState: async () => unwrap(await updater.getUpdateState()),
-  check: async () => unwrap(await updater.checkForUpdates()),
-  install: async () => {
-    unwrap(await updater.quitAndInstall());
-  },
-  onChange: events.updateStateChanged,
-};
-contextBridge.exposeInMainWorld('vistaUpdates', updates);
+// Keep both lists explicit so new procedures never reach a renderer by default.
+// Main independently checks the current frame and its window for every invocation.
+if (process.argv.includes(OPERATOR_ARGUMENT)) {
+  const { getState, command, discover, onChange } = bridge;
+  contextBridge.exposeInMainWorld('vista', { getState, command, discover, onChange });
+
+  const updater = createProcedureBridge(invoker, updaterContract);
+  const updates: AppUpdateSource = {
+    getState: async () => unwrap(await updater.getUpdateState()),
+    check: async () => unwrap(await updater.checkForUpdates()),
+    install: async () => {
+      unwrap(await updater.quitAndInstall());
+    },
+    onChange: events.updateStateChanged,
+  };
+  contextBridge.exposeInMainWorld('vistaUpdates', updates);
+} else {
+  const { getAudience, rendered, onChange } = bridge;
+  contextBridge.exposeInMainWorld('vista', { getAudience, rendered, onChange });
+}

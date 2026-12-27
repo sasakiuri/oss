@@ -66,9 +66,22 @@ const discovered = {
 } as const;
 
 let vista: VistaBridge;
+let audience: VistaBridge;
+let audienceGlobals: string[];
 let updates: AppUpdateSource;
 beforeAll(async () => {
   await import('../src/preload/preload');
+  audience = electron.exposed.get('vista') as VistaBridge;
+  audienceGlobals = [...electron.exposed.keys()];
+  electron.exposed.clear();
+  vi.resetModules();
+  const args = process.argv;
+  try {
+    process.argv = [...args, '--saika-vista-operator'];
+    await import('../src/preload/preload');
+  } finally {
+    process.argv = args;
+  }
   vista = electron.exposed.get('vista') as VistaBridge;
   updates = electron.exposed.get('vistaUpdates') as AppUpdateSource;
 });
@@ -77,8 +90,11 @@ beforeEach(() => {
 });
 
 describe('Vista preload bridge', () => {
-  it('exposes only the Vista and update bridges', () => {
+  it('exposes only audience operations unless main designates an operator', () => {
+    expect(audienceGlobals).toEqual(['vista']);
+    expect(Object.keys(audience).sort()).toEqual(['getAudience', 'onChange', 'rendered']);
     expect([...electron.exposed.keys()]).toEqual(['vista', 'vistaUpdates']);
+    expect(Object.keys(vista).sort()).toEqual(['command', 'discover', 'getState', 'onChange']);
   });
 
   it('forwards each operator and audience request to its main-process channel', async () => {
@@ -91,8 +107,8 @@ describe('Vista preload bridge', () => {
     await expect(vista.getState()).resolves.toEqual(appState);
     await expect(vista.command({ type: 'closeScreen', screenId: 'screen-one' })).resolves.toBeUndefined();
     await expect(vista.discover()).resolves.toEqual([discovered]);
-    await expect(vista.getAudience()).resolves.toEqual(audienceState);
-    await expect(vista.rendered(4)).resolves.toBeUndefined();
+    await expect(audience.getAudience()).resolves.toEqual(audienceState);
+    await expect(audience.rendered(4)).resolves.toBeUndefined();
 
     expect(electron.invoke.mock.calls).toEqual([
       ['vista:state'],
@@ -111,9 +127,9 @@ describe('Vista preload bridge', () => {
       .mockResolvedValueOnce({ unexpected: true });
 
     await expect(vista.getState()).rejects.toThrow();
-    await expect(vista.getAudience()).rejects.toThrow();
+    await expect(audience.getAudience()).rejects.toThrow();
     await expect(vista.discover()).rejects.toThrow();
-    await expect(vista.rendered(4)).rejects.toThrow();
+    await expect(audience.rendered(4)).rejects.toThrow();
   });
 
   it('passes a failed request on as its rejection', async () => {

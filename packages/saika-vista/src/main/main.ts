@@ -7,7 +7,7 @@ import { recordCrashes } from '@sasakiuri/saika-platform/record-crashes';
 import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, screen } from 'electron';
 
-import { vistaEvents } from '../shared/ipc';
+import { OPERATOR_ARGUMENT, vistaEvents } from '../shared/ipc';
 
 import { errorLog } from './errorLog';
 import { registerIpcHandlers } from './ipcHandlers';
@@ -60,6 +60,7 @@ function createOperator(): void {
     backgroundColor: '#14191d',
     webPreferences: {
       preload,
+      additionalArguments: [OPERATOR_ARGUMENT],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

@@ -87,17 +87,19 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
       .toBe('live');
     await expect.poll(() => application!.windows().length).toBe(2);
     const audience = application.windows().find((window) => window !== operator)!;
-    expect(
-      await audience.evaluate(async () => {
-        try {
-          await window.vistaUpdates.check();
-          return 'allowed';
-        } catch (error) {
-          return String(error);
-        }
-      }),
-    ).toContain('requires the local operator window');
     await expect(audience.getByText('\u5c04\u6483 \u592a\u90ce', { exact: true })).toBeVisible();
+    expect(
+      await audience.evaluate(() => ({
+        methods: Object.keys(window.vista).sort(),
+        updates: 'vistaUpdates' in window,
+      })),
+    ).toEqual({ methods: ['getAudience', 'onChange', 'rendered'], updates: false });
+    expect(await operator.evaluate(() => Object.keys(window.vista).sort())).toEqual([
+      'command',
+      'discover',
+      'getState',
+      'onChange',
+    ]);
     await expect
       .poll(() => operator.evaluate(async () => (await window.vista.getState()).local.screens[0]?.renderAlive))
       .toBe(true);
@@ -153,7 +155,7 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     expect(
       await operator.evaluate(async () => (await window.vista.getState()).local.screens[0]!.config.recentShots),
     ).toBe(7);
-    await expect(audience.evaluate(() => window.vista.getState())).rejects.toThrow('local operator');
+    expect(await audience.evaluate(() => 'getState' in window.vista)).toBe(false);
     await operator.evaluate(async () => {
       const state = await window.vista.getState();
       await window.vista.command({
