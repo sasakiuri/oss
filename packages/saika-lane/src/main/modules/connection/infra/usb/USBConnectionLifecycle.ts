@@ -380,7 +380,7 @@ export class USBConnectionLifecycle {
     if (error) {
       this.emitter.emit('error', { error, recoverable: false });
     }
-    this.emitter.emit('disconnected');
+    this.emitter.emit('disconnected', terminalConnection);
 
     await this.releasePort(port);
 

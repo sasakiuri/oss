@@ -14,35 +14,21 @@ import { errorMessage } from '@/shared/errors/errorMessage';
  * disconnect discards it.
  */
 export class UnexpectedDisconnectRecorder {
-  private pending: Promise<Connection | null> | null = null;
+  private pending: Connection | null = null;
 
   constructor(
     private readonly connectionRepository: IConnectionRepository,
     private readonly eventBus: IEventBus,
   ) {}
 
-  /** Captures the active connection as disconnected when the port closes unexpectedly. */
-  record(): void {
-    this.pending = (async () => {
-      try {
-        const activeConnection = await this.connectionRepository.findActive();
-        if (!activeConnection || activeConnection.isDisconnected) {
-          return null;
-        }
-
-        return activeConnection.disconnect();
-      } catch (err: unknown) {
-        getLogger().warn('Failed to propagate unexpected USB disconnect', 'main', {
-          err: errorMessage(err),
-        });
-        return null;
-      }
-    })();
+  /** The port can close during the initial mode write, before it appears in storage. */
+  record(connection: Connection): void {
+    if (connection.isDisconnected) this.pending = connection;
   }
 
   /** Persists the pending state and the automatic reconnection; false when nothing was pending. */
   async completeReconnect(reconnectedConnection: Connection): Promise<boolean> {
-    const disconnectedConnection = await this.take();
+    const disconnectedConnection = this.take();
     if (!disconnectedConnection) {
       return false;
     }
@@ -83,25 +69,19 @@ export class UnexpectedDisconnectRecorder {
     }
   }
 
-  /** Drops the pending state before a manual disconnect; failures are logged. */
-  async discard(): Promise<void> {
-    try {
-      await this.take();
-    } catch (err: unknown) {
-      getLogger().warn('Failed to discard pending unexpected USB disconnect before manual disconnect', 'main', {
-        err: errorMessage(err),
-      });
-    }
+  /** A manual disconnect cancels only its own pending loss. */
+  discard(connectionId: string): void {
+    if (this.pending?.id === connectionId) this.pending = null;
   }
 
-  private async take(): Promise<Connection | null> {
+  private take(): Connection | null {
     const pending = this.pending;
     this.pending = null;
-    return pending ? await pending : null;
+    return pending;
   }
 
   private async finalize(): Promise<void> {
-    const disconnectedConnection = await this.take();
+    const disconnectedConnection = this.take();
     if (!disconnectedConnection) {
       return;
     }

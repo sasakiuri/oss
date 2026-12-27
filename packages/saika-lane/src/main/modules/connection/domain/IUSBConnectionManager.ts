@@ -11,8 +11,8 @@ export type SessionContextProvider = () => Pick<AdapterContext, 'discipline' | '
 
 export interface USBConnectionEvents {
   connected: Connection;
-  /** Fired when the underlying port closes unexpectedly. */
-  disconnected: void;
+  /** The terminal state of the port that closed unexpectedly, including its ID and last error. */
+  disconnected: Connection;
   data: ShotData;
   error: { error: Error; recoverable: boolean };
   reconnectFailed: { attempts: number; lastError: Error };

@@ -675,7 +675,7 @@ describe('USBConnectionManager', () => {
     it('should stop RedDot protocol work and reconnect when error is not followed by close', async () => {
       const disconnected = vi.fn();
       manager.on('disconnected', disconnected);
-      await manager.connect({
+      const first = await manager.connect({
         portName: 'COM3',
         manufacturer: TargetManufacturer.disag(),
         deviceId: 'DISAG_KT_RDT_ZIE_1_RIFLE',
@@ -686,7 +686,15 @@ describe('USBConnectionManager', () => {
       firstPort._events.error(new Error('serial failure'));
       await reconnected;
 
-      expect(disconnected).toHaveBeenCalledTimes(1);
+      expect(disconnected).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          id: first.id,
+          deviceId: first.deviceId,
+          isDisconnected: true,
+          lastError: 'serial failure',
+          disconnectedAt: expect.any(Date),
+        }),
+      );
       expect(firstPort.close).toHaveBeenCalledTimes(1);
       expect(mockPortInstances).toHaveLength(2);
       expect(mockPortInstance).not.toBe(firstPort);

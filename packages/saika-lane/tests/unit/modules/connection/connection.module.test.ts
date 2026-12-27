@@ -429,6 +429,29 @@ describe('connection.module', () => {
     });
 
     describe('unexpected USB disconnect handling', () => {
+      it('recovers the exact port that closed before its first history save', async () => {
+        registerModule();
+        const config = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM4', baudRate: 9600 };
+        const previous = Connection.create({ ...config, deviceId: 'MT201' }).connect();
+        vi.mocked(connectionRepository.findActive).mockResolvedValue(previous);
+        const lost = Connection.create({ ...config, deviceId: 'BPT216' })
+          .connect()
+          .setError('serial failure')
+          .disconnect();
+        const replacement = Connection.create({ ...config, deviceId: 'BPT216' }).connect();
+
+        await usbManager.emit('disconnected', lost);
+        await usbManager.emit('connected', replacement);
+
+        await vi.waitFor(() => {
+          expect(eventBus.emit).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'ConnectionEstablished', aggregateId: replacement.id }),
+          );
+        });
+        expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([[lost], [replacement]]);
+        expect(connectionRepository.findActive).not.toHaveBeenCalled();
+      });
+
       it('finalizes pending unexpected disconnect state before a manual reconnect command', async () => {
         registerModule();
 
@@ -444,7 +467,6 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
         const connectHandler = vi
           .mocked(commandBus.register)
@@ -466,7 +488,7 @@ describe('connection.module', () => {
           return manuallyReconnectedConnection;
         });
 
-        void usbManager.emit('disconnected', undefined);
+        await usbManager.emit('disconnected', activeConnection.disconnect());
 
         await connectHandler?.({
           portName: '/dev/ttyUSB1',
@@ -503,15 +525,10 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
         expect(usbManager.hasListener('disconnected')).toBe(true);
         expect(usbManager.hasListener('reconnectFailed')).toBe(true);
-        void usbManager.emit('disconnected', undefined);
-
-        await vi.waitFor(() => {
-          expect(connectionRepository.findActive).toHaveBeenCalledTimes(1);
-        });
+        await usbManager.emit('disconnected', activeConnection.disconnect());
 
         expect(connectionRepository.save).not.toHaveBeenCalled();
 
@@ -550,11 +567,10 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
         expect(usbManager.hasListener('disconnected')).toBe(true);
         expect(usbManager.hasListener('connected')).toBe(true);
-        void usbManager.emit('disconnected', undefined);
+        await usbManager.emit('disconnected', activeConnection.disconnect());
         void usbManager.emit('connected', reconnectedConnection);
 
         await vi.waitFor(() => {
@@ -609,9 +625,8 @@ describe('connection.module', () => {
             baudRate: 9600,
             deviceId: 'MT201',
           }).connect();
-          vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-          void usbManager.emit('disconnected', undefined);
+          await usbManager.emit('disconnected', activeConnection.disconnect());
           void usbManager.emit('connected', reconnectedConnection);
 
           await vi.waitFor(() => {
@@ -625,7 +640,6 @@ describe('connection.module', () => {
         const params = { manufacturer: TargetManufacturer.kohto(), portPath: '/dev/ttyUSB0', baudRate: 9600 };
         const active = Connection.create(params).connect();
         const previous = Connection.create(params).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(active);
         vi.mocked(connectionRepository.findById).mockResolvedValue(previous);
         usbManager.isCurrentConnection.mockImplementation((id) => id === active.id);
         const disconnect = vi
@@ -634,7 +648,7 @@ describe('connection.module', () => {
           connectionId: string;
         }) => Promise<void>;
 
-        await usbManager.emit('disconnected', undefined);
+        await usbManager.emit('disconnected', active.disconnect());
         await expect(disconnect({ connectionId: previous.id })).rejects.toThrow('Connection not found');
         expect(usbManager.disconnect).not.toHaveBeenCalled();
         await usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
@@ -658,7 +672,6 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
         vi.mocked(connectionRepository.findById).mockResolvedValue(activeConnection);
 
         const disconnectHandler = vi
@@ -670,11 +683,7 @@ describe('connection.module', () => {
         expect(usbManager.hasListener('reconnectFailed')).toBe(true);
         expect(disconnectHandler).toBeDefined();
 
-        void usbManager.emit('disconnected', undefined);
-
-        await vi.waitFor(() => {
-          expect(connectionRepository.findActive).toHaveBeenCalledTimes(1);
-        });
+        await usbManager.emit('disconnected', activeConnection.disconnect());
 
         await disconnectHandler?.({ connectionId: activeConnection.id });
         void usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
@@ -701,7 +710,6 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
         vi.mocked(usbManager.connect).mockRejectedValue(new Error('Manual reconnect failed'));
 
         const connectHandler = vi
@@ -718,11 +726,7 @@ describe('connection.module', () => {
         expect(usbManager.hasListener('disconnected')).toBe(true);
         expect(connectHandler).toBeDefined();
 
-        void usbManager.emit('disconnected', undefined);
-
-        await vi.waitFor(() => {
-          expect(connectionRepository.findActive).toHaveBeenCalledTimes(1);
-        });
+        await usbManager.emit('disconnected', activeConnection.disconnect());
 
         await expect(
           connectHandler?.({
@@ -1155,10 +1159,9 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
         emitStageAdvanced();
-        void usbManager.emit('disconnected', undefined);
+        await usbManager.emit('disconnected', activeConnection.disconnect());
         void usbManager.emit('connected', activeConnection);
         await vi.waitFor(() =>
           expect(eventBus.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'ConnectionEstablished' })),
@@ -1181,9 +1184,8 @@ describe('connection.module', () => {
           baudRate: 9600,
           deviceId: 'MT201',
         }).connect();
-        vi.mocked(connectionRepository.findActive).mockResolvedValue(activeConnection);
 
-        void usbManager.emit('disconnected', undefined);
+        await usbManager.emit('disconnected', activeConnection.disconnect());
         void usbManager.emit('connected', activeConnection);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(connectionRepository.save).not.toHaveBeenCalled();

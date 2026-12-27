@@ -91,7 +91,7 @@ export const connectionModule = defineModule({
     });
     const disconnectFromTarget = createDisconnectFromTargetHandler(connectionRepository, usbManager, eventBus);
     commandBus.register(DisconnectFromTargetToken, async (input) => {
-      if (usbManager.isCurrentConnection(input.connectionId)) await unexpectedDisconnects.discard();
+      if (usbManager.isCurrentConnection(input.connectionId)) unexpectedDisconnects.discard(input.connectionId);
       await disconnectFromTarget(input);
     });
 
@@ -127,7 +127,7 @@ export const connectionModule = defineModule({
       if (startup.isReady()) await handleShotIngestion(data);
     });
 
-    usbManager.on('disconnected', () => unexpectedDisconnects.record());
+    usbManager.on('disconnected', (connection) => unexpectedDisconnects.record(connection));
 
     usbManager.on('connected', (reconnectedConnection) => {
       void (async () => {

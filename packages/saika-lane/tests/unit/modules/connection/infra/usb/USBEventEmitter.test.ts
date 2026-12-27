@@ -72,14 +72,17 @@ describe('USBEventEmitter', () => {
   });
 
   describe('emit()', () => {
-    it('should emit void events without arguments', () => {
+    it('passes the port that closed to disconnected listeners', () => {
       const emitter = new USBEventEmitter();
       const callback = vi.fn();
+      const lost = Connection.create({ manufacturer: TargetManufacturer.custom(), portPath: 'COM3', baudRate: 9600 })
+        .connect()
+        .disconnect();
 
       emitter.on('disconnected', callback);
-      emitter.emit('disconnected');
+      emitter.emit('disconnected', lost);
 
-      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledExactlyOnceWith(lost);
     });
 
     it('should pass a Connection entity with connected event', () => {
