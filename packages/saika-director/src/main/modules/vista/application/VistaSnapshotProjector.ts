@@ -394,23 +394,25 @@ export class VistaSnapshotProjector {
       const decision = laneDecision(decisions, participant.laneId);
       return decision?.commandCompleted && participant.status === eliminationStatus(decision) ? decision.rank : null;
     };
-    const inputs = new Map(
-      participants.map((participant) => {
-        const projection = projections.find((result) => result.participantId === participant.id);
-        const totalScore = participant.total ?? 0;
-        const familyName = projection?.familyName ?? participant.name ?? participant.laneName;
-        if (projection) {
-          return [
-            participant.id,
-            {
-              totalScore,
-              familyName,
-              seriesScores: projection.seriesScores,
-              shots: projection.shots.map((shot) => shot.score),
-              rankingShots: projection.rankingShots,
-            } satisfies QualificationRankingInput,
-          ] as const;
-        }
+    // Only a tie needs per-shot evidence. Share each input across comparisons within this ranking.
+    const inputs = new Map<string, QualificationRankingInput>();
+    let byShotId: Map<string, CompetitionShotObservation[]> | undefined;
+    const input = (participant: VistaParticipant): QualificationRankingInput => {
+      const previous = inputs.get(participant.id);
+      if (previous) return previous;
+      const projection = projections.find((result) => result.participantId === participant.id);
+      const totalScore = participant.total ?? 0;
+      const familyName = projection?.familyName ?? participant.name ?? participant.laneName;
+      let value: QualificationRankingInput;
+      if (projection) {
+        value = {
+          totalScore,
+          familyName,
+          seriesScores: projection.seriesScores,
+          shots: projection.shots.map((shot) => shot.score),
+          rankingShots: projection.rankingShots,
+        };
+      } else {
         const lane = source.lanes.find((candidate) => candidate.laneId === participant.laneId);
         const series =
           lane?.score?.stages
@@ -422,25 +424,25 @@ export class VistaSnapshotProjector {
               })),
             )
             .sort((a, b) => a.stageIndex - b.stageIndex || a.seriesIndex - b.seriesIndex) ?? [];
-        const shotIds = new Set(
-          participant.shots.filter((shot) => shot.mode === 'match' && shot.recorded).map((shot) => shot.id),
-        );
-        return [
-          participant.id,
-          {
-            totalScore,
-            familyName,
-            seriesScores: participant.series.map((series) => series.total ?? 0),
-            shots: series.flatMap((entry) => entry.scoresX10.map((score) => score / 10)),
-            rankingShots: assembleRankingEvidence(
-              series,
-              observations.filter((shot) => shotIds.has(shot.shotId)),
-            ),
-          } satisfies QualificationRankingInput,
-        ] as const;
-      }),
-    );
-    const input = (participant: VistaParticipant): QualificationRankingInput => inputs.get(participant.id)!;
+        // Keep every delivery of a selected shot in journal order, including replays on another Lane.
+        byShotId ??= groupBy(observations, (shot) => shot.shotId);
+        const deliveries: CompetitionShotObservation[] = [];
+        for (const shot of participant.shots) {
+          if (shot.mode === 'match' && shot.recorded) {
+            for (const delivery of byShotId.get(shot.id) ?? []) deliveries.push(delivery);
+          }
+        }
+        value = {
+          totalScore,
+          familyName,
+          seriesScores: participant.series.map((series) => series.total ?? 0),
+          shots: series.flatMap((entry) => entry.scoresX10.map((score) => score / 10)),
+          rankingShots: assembleRankingEvidence(series, deliveries),
+        };
+      }
+      inputs.set(participant.id, value);
+      return value;
+    };
     const classified = (participant: VistaParticipant) =>
       (RESULT_LIST_CLASSIFICATION_CODES as readonly string[]).includes(participant.status);
     const rankable = (participant: VistaParticipant) => participant.total !== null && !classified(participant);

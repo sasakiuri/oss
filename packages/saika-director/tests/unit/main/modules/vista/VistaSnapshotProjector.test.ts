@@ -1462,6 +1462,35 @@ describe('VistaSnapshotProjector', () => {
       ]);
     });
 
+    it('retains all deliveries in order for a tie and rechecks the evidence on the next ranking', () => {
+      const { definition, readers, projector } = setup('BP60');
+      const scores = Array<number>(60).fill(100);
+      const source = savedSource(registry, 'BP60', [
+        vistaLane(definition, 1, scores),
+        vistaLane(definition, 2, scores),
+      ]);
+      const original = laneShots(definition, 2, scores);
+      const first = original[0]!;
+      readers.journal.push(
+        ...laneShots(definition, 1, scores),
+        { ...first, calculatedScoreAvailable: false },
+        ...original.slice(1),
+      );
+      const participants = project(projector, source);
+      const rank = () => rows(projector.liveRanking(participants, projector.readInputs(source)));
+      expect(rank()).toEqual([
+        [athleteId(1), 1, 600],
+        [athleteId(2), 1, 600],
+      ]);
+
+      // The first delivery with a calculated score supplies the inner ten, even after another replay.
+      readers.journal.push({ ...first, isReplay: true, innerTen: true }, { ...first, isReplay: true });
+      expect(rank()).toEqual([
+        [athleteId(2), 1, 600],
+        [athleteId(1), 2, 600],
+      ]);
+    });
+
     it('compares and orders participants by the official result projections', () => {
       const { definition, projector } = setup();
       const lanes = [vistaLane(definition, 1, [104, 98, 101]), vistaLane(definition, 2, [101, 101, 101])];
