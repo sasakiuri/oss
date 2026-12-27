@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { useLayoutEffect, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
 import { useEntryTypeSelection } from '@/renderer/presentation/features/shared/cases/useEntryTypeSelection';
@@ -41,5 +42,25 @@ describe('useEntryTypeSelection', () => {
     act(() => result.current[1]('REFERRED'));
     rerender({ options: [] });
     expect(result.current[0]).toBe('NOTE');
+  });
+
+  it('never commits a new list of actions with the obsolete type or its authorization', () => {
+    const displayed: [EntryType, string][] = [];
+    const { rerender } = renderHook(
+      ({ options }: { options: EntryType[] }) => {
+        const [statement, setStatement] = useState('Authorized closure');
+        const [type] = useEntryTypeSelection(options, 'NOTE', () => setStatement(''));
+        useLayoutEffect(() => {
+          displayed.push([type, statement]);
+        });
+      },
+      { initialProps: { options: ['CLOSED', 'NOTE'] as EntryType[] } },
+    );
+    expect(displayed.at(-1)).toEqual(['CLOSED', 'Authorized closure']);
+    displayed.length = 0;
+
+    rerender({ options: ['NOTE'] });
+
+    expect(displayed).toEqual([['NOTE', '']]);
   });
 });
