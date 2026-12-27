@@ -1,11 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { RangeOfficerRequestService } from '@/main/modules/range-officer-request';
 import { SqliteRangeOfficerRequestRepository } from '@/main/modules/range-officer-request/infra/SqliteRangeOfficerRequestRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
 describe('RangeOfficerRequestService', () => {
+  it('restores the latest declaration after the clock moves behind an earlier clearance', () => {
+    const database = createSqliteDb(':memory:');
+    const repository = new SqliteRangeOfficerRequestRepository(database);
+    const service = new RangeOfficerRequestService(repository);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const first = service.declare({ category: 'TARGET' });
+      service.clear({ requestId: first.requestId, clearedBy: 'Lane user' });
+      vi.setSystemTime(Date.now() - 60_000);
+      const latest = service.declare({ category: 'SAFETY' });
+
+      expect(new RangeOfficerRequestService(repository).getState()).toEqual(latest);
+    } finally {
+      vi.useRealTimers();
+      database.close();
+    }
+  });
+
   it('persists an append-only request and clearance across service reconstruction', () => {
     const database = createSqliteDb(':memory:');
     const repository = new SqliteRangeOfficerRequestRepository(database);

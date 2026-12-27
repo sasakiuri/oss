@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
 import { SqliteEstComplaintSignalRepository } from '@/main/modules/est-complaint-signal/infra/SqliteEstComplaintSignalRepository';
@@ -28,6 +28,24 @@ const context = {
 };
 
 describe('EstComplaintSignalService', () => {
+  it('restores the latest declaration after the clock moves behind an earlier clearance', () => {
+    const database = createSqliteDb(':memory:');
+    const repository = new SqliteEstComplaintSignalRepository(database);
+    const service = new EstComplaintSignalService(repository);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const first = service.declare({ issue: 'SHOT_VALUE', context });
+      service.clear({ signalId: first.signalId, clearedBy: 'Lane user' });
+      vi.setSystemTime(Date.now() - 60_000);
+      const latest = service.declare({ issue: 'OTHER', context });
+
+      expect(new EstComplaintSignalService(repository).getState()).toEqual(latest);
+    } finally {
+      vi.useRealTimers();
+      database.close();
+    }
+  });
+
   it('persists an immutable complaint snapshot and its clearance', () => {
     const database = createSqliteDb(':memory:');
     const repository = new SqliteEstComplaintSignalRepository(database);

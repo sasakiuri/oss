@@ -20,9 +20,8 @@ export class SqliteLaneSafetyStopRepository implements ILaneSafetyStopRepository
   constructor(private readonly db: Database.Database) {}
 
   getCurrent(): LaneSafetyStopState | null {
-    const rows = this.db
-      .prepare('SELECT * FROM lane_safety_stop_events ORDER BY recorded_at, rowid')
-      .all() as SafetyEventRow[];
+    // Replay in append order. A clock correction must never move an old clearance past a new STOP.
+    const rows = this.db.prepare('SELECT * FROM lane_safety_stop_events ORDER BY rowid').all() as SafetyEventRow[];
     let current: LaneSafetyStopState | null = null;
     for (const row of rows) {
       if (row.event_type === 'STOPPED') {

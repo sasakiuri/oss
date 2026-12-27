@@ -25,7 +25,7 @@ export class SqliteQualificationMalfunctionSignalRepository implements ILaneSign
 
   getCurrent(): QualificationMalfunctionSignalState | null {
     const row = this.database
-      .prepare('SELECT * FROM qualification_malfunction_signal_events ORDER BY recorded_at DESC, rowid DESC LIMIT 1')
+      .prepare('SELECT * FROM qualification_malfunction_signal_events ORDER BY rowid DESC LIMIT 1')
       .get() as Row | undefined;
     if (!row) return null;
 

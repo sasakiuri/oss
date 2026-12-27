@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
 import { SqliteQualificationMalfunctionSignalRepository } from '@/main/modules/qualification-malfunction-signal/infra/SqliteQualificationMalfunctionSignalRepository';
@@ -22,6 +22,24 @@ const context = {
 };
 
 describe('QualificationMalfunctionSignalService', () => {
+  it('restores the latest declaration after the clock moves behind an earlier clearance', () => {
+    const database = createSqliteDb(':memory:');
+    const repository = new SqliteQualificationMalfunctionSignalRepository(database);
+    const service = new QualificationMalfunctionSignalService(repository);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const first = service.declare({ context });
+      service.clear({ signalId: first.signalId, clearedBy: 'Lane user' });
+      vi.setSystemTime(Date.now() - 60_000);
+      const latest = service.declare({ context, message: 'Second declaration' });
+
+      expect(new QualificationMalfunctionSignalService(repository).getState()).toEqual(latest);
+    } finally {
+      vi.useRealTimers();
+      database.close();
+    }
+  });
+
   it('persists an immutable declaration snapshot and its clearance', () => {
     const database = createSqliteDb(':memory:');
     const repository = new SqliteQualificationMalfunctionSignalRepository(database);

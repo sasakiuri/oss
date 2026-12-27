@@ -20,7 +20,7 @@ export class SqliteRangeOfficerRequestRepository implements ILaneSignalRepositor
 
   getCurrent(): RangeOfficerRequestState | null {
     const row = this.database
-      .prepare('SELECT * FROM range_officer_request_events ORDER BY recorded_at DESC, rowid DESC LIMIT 1')
+      .prepare('SELECT * FROM range_officer_request_events ORDER BY rowid DESC LIMIT 1')
       .get() as Row | undefined;
     if (!row) return null;
     return RangeOfficerRequestState.create({

@@ -29,9 +29,8 @@ export class SqliteEstComplaintSignalRepository implements ILaneSignalRepository
   constructor(private readonly database: Database.Database) {}
 
   getCurrent(): EstComplaintSignalState | null {
-    const row = this.database
-      .prepare('SELECT * FROM est_complaint_signal_events ORDER BY recorded_at DESC, rowid DESC LIMIT 1')
-      .get() as Row | undefined;
+    const row = this.database.prepare('SELECT * FROM est_complaint_signal_events ORDER BY rowid DESC LIMIT 1').get() as
+      Row | undefined;
     if (!row) return null;
 
     return EstComplaintSignalState.create({
