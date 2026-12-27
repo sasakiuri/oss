@@ -72,6 +72,8 @@ export class BPT216ProtocolSession {
       return;
     }
 
+    // The chunk completing a line fixes its arrival time, even if an earlier callback blocks.
+    const receivedAt = this.clock.now().getTime();
     let remainingChunk = chunk;
     if (this.discardingOversizedLine) {
       const newlineIndex = remainingChunk.indexOf(0x0a);
@@ -94,7 +96,7 @@ export class BPT216ProtocolSession {
       if (rawLine.length > this.maxFrameBytes) {
         this.options.onWarning?.('FRAME_TOO_LONG');
       } else {
-        this.processLine(this.trimLine(rawLine));
+        this.processLine(this.trimLine(rawLine), receivedAt);
       }
       newlineIndex = this.buffer.indexOf(0x0a);
     }
@@ -106,7 +108,7 @@ export class BPT216ProtocolSession {
     }
   }
 
-  private processLine(line: Buffer): void {
+  private processLine(line: Buffer, receivedAt: number): void {
     if (line.length === 0 || line.length > this.maxFrameBytes) {
       if (line.length > this.maxFrameBytes) {
         this.options.onWarning?.('FRAME_TOO_LONG');
@@ -116,13 +118,13 @@ export class BPT216ProtocolSession {
 
     const frame = line.toString('latin1');
     if (/^P(?: [0-9]\.[0-9]|10\.[0-9]) [0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{2}$/i.test(frame)) {
-      this.options.onFrame(Buffer.from(line), this.clock.now());
+      this.options.onFrame(Buffer.from(line), new Date(receivedAt));
       return;
     }
 
     const fields = frame.split(',');
     if (fields.length >= 6 && fields[5]?.trim() === 'T') {
-      this.options.onFrame(Buffer.from(line), this.clock.now());
+      this.options.onFrame(Buffer.from(line), new Date(receivedAt));
     }
   }
 

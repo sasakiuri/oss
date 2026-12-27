@@ -23,6 +23,36 @@ class FakePort implements BPT216SerialPort {
 }
 
 describe('BPT216ProtocolSession', () => {
+  it('timestamps T and P frames when their delimiter arrives, before any callbacks run', () => {
+    const port = new FakePort();
+    let now = 1000;
+    const receipts: number[] = [];
+    const session = new BPT216ProtocolSession(port, {
+      clock: { now: () => new Date(now) },
+      maxFrameBytes: 24,
+      onWarning: () => {
+        now += 10;
+      },
+      onFrame: (_frame, receivedAt) => {
+        receipts.push(receivedAt.getTime());
+        // Conversion takes time. Each consumer also owns its Date.
+        now += 50;
+        receivedAt.setTime(0);
+      },
+    });
+    session.start();
+
+    port.emit('9.7,1,2,0,0,T\r');
+    now = 2000;
+    port.emit('\nP 6.9 FAC3 F474 4F\n9.8,1,2,');
+    now = 3000;
+    port.emit('0,0,T\n');
+    now = 4000;
+    port.emit('x'.repeat(25) + '\nP 8.4 FF1F 07F6 50\n');
+
+    expect(receipts).toEqual([2000, 2000, 3000, 4000]);
+  });
+
   it('buffers split input and forwards only complete T frames', () => {
     const port = new FakePort();
     const onFrame = vi.fn();
