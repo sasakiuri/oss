@@ -50,6 +50,21 @@ describe('IpcProcedureRegistry', () => {
     expect(ipcMain.handle).toHaveBeenCalledTimes(2);
   });
 
+  it('requires a callable handler on the handler map itself', () => {
+    const contract = defineContract('example', {
+      save: command(CommandResponseSchema),
+      toString: command(CommandResponseSchema),
+    });
+    for (const invalid of [{ save: vi.fn() }, { save: vi.fn(), toString: true }]) {
+      // @ts-expect-error A runtime handler table can be incomplete or have a non-callable value.
+      expect(() => registry.register(contract, invalid, createListener)).toThrow('Missing example.toString');
+      expect(ipcMain.handle).not.toHaveBeenCalled();
+    }
+    const own = vi.fn();
+    registry.register(contract, { save: vi.fn(), toString: own }, createListener);
+    expect(ipcMain.handle).toHaveBeenCalledWith('example:toString', own);
+  });
+
   it('rejects colliding channels within the same contract before installing listeners', () => {
     const aliases = defineContract('settings', {
       save: command(CommandResponseSchema),

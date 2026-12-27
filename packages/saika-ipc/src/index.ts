@@ -142,11 +142,9 @@ function channelsFor<D extends Record<string, { readonly channelOverride?: strin
   namespace: string,
   definitions: D,
 ): ChannelMap<D> {
-  const channels = {} as Record<string, string>;
-  for (const key of Object.keys(definitions)) {
-    channels[key] = definitions[key]!.channelOverride ?? `${namespace}:${key}`;
-  }
-  return channels as ChannelMap<D>;
+  return Object.fromEntries(
+    Object.entries(definitions).map(([key, definition]) => [key, definition.channelOverride ?? `${namespace}:${key}`]),
+  ) as ChannelMap<D>;
 }
 
 // ---------------------------------------------------------------------------

@@ -43,6 +43,26 @@ describe('createEventBridge', () => {
     expect(mockOn).toHaveBeenCalledWith('evt:update', expect.any(Function));
   });
 
+  it('subscribes to a declared Object key using its own channel and listener', () => {
+    const contract = defineEventContract('desk', {
+      ['__proto__']: defineEvent(z.string(), { channel: 'desk:changed' }),
+    });
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
+    expect(Object.keys(contract.channels)).toEqual(['__proto__']);
+    expect(Object.keys(bridge)).toEqual(['__proto__']);
+    const off = bridge.__proto__(vi.fn());
+    expect(mockOn).toHaveBeenCalledWith('desk:changed', expect.any(Function));
+    off();
+    expect(mockRemoveListener).toHaveBeenCalledWith('desk:changed', mockOn.mock.calls[0]![1]);
+  });
+
+  it('does not return the native event source from the unsubscribe callback', () => {
+    const contract = defineEventContract('desk', { changed: defineEvent(z.string()) });
+    mockRemoveListener.mockReturnValueOnce(ipcRenderer);
+    const off = createEventBridge(ipcRenderer, contract, 'parsed').changed(vi.fn());
+    expect(off()).toBeUndefined();
+  });
+
   it('should use channel override when specified', () => {
     const contract = defineEventContract('evt', {
       custom: defineEvent(z.object({ data: z.string() }), { channel: 'custom:event' }),

@@ -38,8 +38,8 @@ export class IpcProcedureRegistry<Payload extends 'received' | 'parsed' = 'parse
     const pending = new Map<string, Listener>();
     for (const [key, proc] of Object.entries(contract.procedures)) {
       const channel = contract.channels[key]!;
-      const handler = handlers[key] as ProcedureBinding['handler'];
-      if (!handler) throw this.errors.missingHandler(contract.namespace, key);
+      const handler = Object.hasOwn(handlers, key) ? (handlers[key] as ProcedureBinding['handler']) : undefined;
+      if (typeof handler !== 'function') throw this.errors.missingHandler(contract.namespace, key);
       if (this.channels.has(channel) || pending.has(channel)) throw this.errors.duplicateChannel(channel);
       pending.set(channel, createListener({ key, channel, proc, handler }));
     }

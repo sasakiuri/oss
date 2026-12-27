@@ -27,20 +27,15 @@ export function createProcedureBridge<C extends Contract<string, ProcedureMap>>(
   ipcRenderer: IpcInvoker,
   contract: C,
 ): InferBridge<C> {
-  const bridge: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
-
-  for (const key of Object.keys(contract.procedures)) {
-    const channel = (contract.channels as Record<string, string>)[key]!;
-    const proc = contract.procedures[key]!;
-
-    if (hasVoidInput(proc)) {
-      bridge[key] = () => ipcRenderer.invoke(channel);
-    } else {
-      bridge[key] = (payload: unknown) => ipcRenderer.invoke(channel, payload);
-    }
-  }
-
-  return bridge as InferBridge<C>;
+  return Object.fromEntries(
+    Object.entries(contract.procedures).map(([key, proc]) => {
+      const channel = contract.channels[key]!;
+      const invoke = hasVoidInput(proc)
+        ? () => ipcRenderer.invoke(channel)
+        : (payload: unknown) => ipcRenderer.invoke(channel, payload);
+      return [key, invoke];
+    }),
+  ) as InferBridge<C>;
 }
 
 /** Build each namespace with its contract's channels, including namespace aliases. */
@@ -66,23 +61,26 @@ export function createEventBridge<C extends EventContract<string, EventMap>, Pay
   contract: C,
   payload: Payload,
 ): InferEventBridge<C, Payload> {
-  const bridge: Record<string, (callback: (data: unknown) => void) => () => void> = {};
-  for (const [key, { schema }] of Object.entries(contract.events)) {
-    const channel = contract.channels[key]!;
-    bridge[key] = (callback) => {
-      const listener: EventListener = (_event, data) => {
-        const result = schema.safeParse(data);
-        if (result.success) {
-          callback(payload === 'parsed' ? result.data : data);
-        } else {
-          console.error(`[IPC] Ignored invalid event payload for "${channel}"`, {
-            issueCount: result.error.issues.length,
-          });
-        }
+  return Object.fromEntries(
+    Object.entries(contract.events).map(([key, { schema }]) => {
+      const channel = contract.channels[key]!;
+      const subscribe = (callback: (data: unknown) => void) => {
+        const listener: EventListener = (_event, data) => {
+          const result = schema.safeParse(data);
+          if (result.success) {
+            callback(payload === 'parsed' ? result.data : data);
+          } else {
+            console.error(`[IPC] Ignored invalid event payload for "${channel}"`, {
+              issueCount: result.error.issues.length,
+            });
+          }
+        };
+        ipcRenderer.on(channel, listener);
+        return () => {
+          ipcRenderer.removeListener(channel, listener);
+        };
       };
-      ipcRenderer.on(channel, listener);
-      return () => ipcRenderer.removeListener(channel, listener);
-    };
-  }
-  return bridge as InferEventBridge<C, Payload>;
+      return [key, subscribe];
+    }),
+  ) as InferEventBridge<C, Payload>;
 }

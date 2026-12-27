@@ -32,10 +32,12 @@ input accepted by the Zod schema. Its main-process handler receives the parsed v
 transformations. For response data, `InferHandlers<C>` accepts the input to the
 response schema when the router returns its parsed value. `InferHandlers<C, 'received'>`
 requires data assignable to both sides of the schema when the router forwards the original response.
-Event subscriptions
-validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
-Director selects the parsed value, including schema transformations. The main-process registry checks each contract before installing its channels and removes any
-channels installed by that attempt if Electron rejects a registration.
+Event subscriptions validate payloads and remove their own listener on unsubscribe. Lane selects the received object
+after validation. Director selects the parsed value, including schema transformations.
+
+Each declared name maps to its own channel and bridge method, including names shared with `Object.prototype`.
+The main-process registry requires a callable own property for every procedure on the handler map before installing
+any channels. It removes channels installed by that attempt if Electron rejects a registration.
 
 Lane and Director call `registerResponses` with a `ProcedureResponsePolicy`. Both check the calling window
 and raw payload first. A denied request returns `IPC_FORBIDDEN` immediately, even on a void command.

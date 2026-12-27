@@ -34,6 +34,19 @@ describe('createProcedureBridge', () => {
     expect(typeof bridge.getItems).toBe('function');
   });
 
+  it('exposes every declared procedure as an own method, even when a name also exists on Object', async () => {
+    const contract = defineContract('desk', {
+      ['__proto__']: command(z.string(), CommandResponseSchema),
+      constructor: command(CommandResponseSchema, { channel: 'desk:build' }),
+    });
+    const bridge = createProcedureBridge(ipcRenderer, contract);
+    expect(Object.keys(contract.channels)).toEqual(['__proto__', 'constructor']);
+    expect(Object.keys(bridge)).toEqual(Object.keys(contract.channels));
+    await bridge.__proto__('input');
+    await bridge.constructor();
+    expect(mockInvoke.mock.calls).toEqual([['desk:__proto__', 'input'], ['desk:build']]);
+  });
+
   it('should call invoke with channel and payload for input procedures', async () => {
     const contract = defineContract('ns', {
       save: command(z.object({ name: z.string() }), CommandResponseSchema),
