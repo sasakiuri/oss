@@ -86,6 +86,11 @@ a relative path; `tests/v3-runtime-modules.test.ts` checks this. Add a new modul
 `./v3-node/*` export. `contracts/v3/wire.ts` is imported for types only.
 Use the enrolled Node's capabilities to discover implemented commands.
 
+Director and the Node office client read desk enrollments as v3 records. Use UTF-8 JSON with unique property
+names and at most 256 KiB per record. Each local CA bundle, client certificate and private key file can contain
+up to 1 MiB. The bearer file may contain up to 4 KiB including whitespace. The token itself must be 32 to 512
+URL-safe characters. Use regular files so opening a desk never waits for a pipe.
+
 Run `npm run api:generate -w @sasakiuri/saika-protocol` after editing the schema and
 `npm run api:check -w @sasakiuri/saika-protocol` to verify the generated types and
 operation registry. Each registry entry's `status` is `IMPLEMENTED` or `NOT_IMPLEMENTED`; an optional

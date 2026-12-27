@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
 import { request } from 'node:https';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { nodeRequestOptions, readNodeCredentials } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
+import {
+  nodeRequestOptions,
+  readLocalRecord,
+  readNodeCredentials,
+} from '@sasakiuri/saika-protocol/v3-node/node-credentials';
 import {
   checkClientCertificateTime,
   peerCertificateTimeProblem,
@@ -17,22 +19,7 @@ import { readCommand, validateRecord, wireRecordLimit } from '../wire.mjs';
 
 export const officeBlobLimit = 512 * 1024 * 1024;
 
-export async function readLocalRecord(filename) {
-  const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
-  try {
-    if (!(await file.stat()).isFile()) throw new Error('Expected a local JSON file.');
-    const bytes = Buffer.alloc(wireRecordLimit + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
-      if (bytesRead === 0) return bytes.subarray(0, offset);
-      offset += bytesRead;
-    }
-    throw new Error('The local JSON file exceeds the wire size limit.');
-  } finally {
-    await file.close();
-  }
-}
+export { readLocalRecord };
 
 function heldUploadReport(headers, receivedSize, receivedDigest) {
   const uploadState = headers['saika-upload-state'];

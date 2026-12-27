@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { nodeRequestOptions, readNodeCredentials } from '../src/v3-node/node-credentials';
+import { nodeRequestOptions, readLocalRecord, readNodeCredentials } from '../src/v3-node/node-credentials';
 import { serverIdentityOptions } from '../src/v3-node/tls-identity';
 
 // A public test certificate (no key), valid until 2126.
@@ -44,6 +44,18 @@ const files = (bearerTokenFile = 'keys/token') => ({
   bearerTokenFile,
 });
 
+describe('readLocalRecord', () => {
+  it('accepts exactly one full record and rejects excess bytes and non-files', async () => {
+    const file = join(dir, 'record.json');
+    const full = Buffer.alloc(256 * 1024, 0x20);
+    writeFileSync(file, full);
+    expect((await readLocalRecord(file)).equals(full)).toBe(true);
+    writeFileSync(file, Buffer.concat([full, Buffer.from('0')]));
+    await expect(readLocalRecord(file)).rejects.toThrow('The local JSON file exceeds the wire size limit.');
+    await expect(readLocalRecord(dir)).rejects.toThrow();
+  });
+});
+
 describe('readNodeCredentials', () => {
   it('reads the files relative to the enrollment, parses the certificate and trims the bearer token', async () => {
     const credentials = await readNodeCredentials(join(dir, 'desk.json'), files());
@@ -68,6 +80,18 @@ describe('readNodeCredentials', () => {
       readNodeCredentials(join(dir, 'desk.json'), { ...files('keys/short'), certificateFile: 'keys/broken.pem' }),
     ).rejects.not.toThrow('Invalid local bearer credential.');
   });
+
+  it.each(['caFile', 'certificateFile', 'keyFile', 'bearerTokenFile'] as const)(
+    'bounds %s before parsing or trimming its contents',
+    async (field) => {
+      const path = `keys/oversized-${field}`;
+      const content = field === 'bearerTokenFile' ? 'a'.repeat(32) + ' '.repeat(4096) : 'x'.repeat(1024 * 1024 + 1);
+      writeFileSync(join(dir, path), content);
+      await expect(
+        readNodeCredentials(join(dir, 'desk.json'), { ...files(), [field]: path }).then(() => undefined),
+      ).rejects.toThrow('The local credential file exceeds the size limit.');
+    },
+  );
 });
 
 describe('nodeRequestOptions', () => {
