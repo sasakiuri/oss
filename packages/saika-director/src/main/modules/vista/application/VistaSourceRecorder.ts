@@ -85,16 +85,7 @@ export class VistaSourceRecorder {
     const subjectId = reset
       ? `${competition.competitionId}:reset:${reset}`
       : (previousRow?.id ?? competition.competitionId);
-    const resetLanes = resetCommand
-      ? snapshot.lanes.filter(
-          (lane) =>
-            lane.competitionState?.competitionId === competition.competitionId &&
-            resetCommand.lanes.some(
-              (commandLane) => commandLane.laneId === lane.laneId && commandLane.status === 'done',
-            ) &&
-            lane.score?.totalShotCount === 0,
-        )
-      : [];
+    const resetLanes = resetCommand?.lanes ?? [];
     const shotWindows =
       resetCommand && previousRow
         ? this.archiveBeforeReset(previousRow, resetLanes, saved)
@@ -111,7 +102,7 @@ export class VistaSourceRecorder {
       snapshot,
       competition,
       previous,
-      reset !== null,
+      resetLanes,
       sessionHistory,
       observedSeriesCounts,
     );
@@ -163,26 +154,38 @@ export class VistaSourceRecorder {
     snapshot: MqttControlSnapshotDto,
     competition: Competition,
     previous: SavedSource,
-  ): NonNullable<MqttControlSnapshotDto['lastCommand']> | null {
+  ): { commandId: string; lanes: Lane[] } | null {
     const command = snapshot.lastCommand;
-    return command?.action === 'reset-session' &&
-      command.competitionId === competition.competitionId &&
-      command.success &&
-      competition.phase === 'NOT_STARTED' &&
-      competition.finishedAt === null &&
-      command.commandId !== previous.resetCommandId &&
-      command.lanes.some((commandLane) => {
-        const lane = snapshot.lanes.find((candidate) => candidate.laneId === commandLane.laneId);
-        return (
-          commandLane.status === 'done' &&
-          lane?.competitionState?.competitionId === competition.competitionId &&
-          lane.score?.competitionId === competition.competitionId &&
-          lane.score.sessionId === lane.competitionState.sessionId &&
-          lane.score.totalShotCount === 0
-        );
-      })
-      ? command
-      : null;
+    if (
+      command?.action !== 'reset-session' ||
+      command.competitionId !== competition.competitionId ||
+      !command.success ||
+      competition.phase !== 'NOT_STARTED' ||
+      competition.finishedAt !== null ||
+      command.commandId === previous.resetCommandId
+    )
+      return null;
+
+    // Both retained streams must survive the same ordering checks as mergeLanes before freezing a run.
+    const lanes: Lane[] = [];
+    for (const { laneId, status } of command.lanes) {
+      if (status !== 'done' || !competition.laneIds.includes(laneId)) return null;
+      const lane = snapshot.lanes.find((candidate) => candidate.laneId === laneId);
+      const prior = previous.lanes.find((candidate) => candidate.laneId === laneId);
+      if (
+        lane?.competitionState?.competitionId !== competition.competitionId ||
+        lane.score?.competitionId !== competition.competitionId ||
+        lane.score.sessionId !== lane.competitionState.sessionId ||
+        lane.score.acc !== competition.acc ||
+        lane.score.totalShotCount !== 0 ||
+        (prior?.competitionState &&
+          compareUtcInstants(prior.competitionState.publishedAt, lane.competitionState.publishedAt) > 0) ||
+        (prior?.score && compareUtcInstants(prior.score.publishedAt, lane.score.publishedAt) > 0)
+      )
+        return null;
+      lanes.push(lane);
+    }
+    return lanes.length ? { commandId: command.commandId, lanes } : null;
   }
 
   /**
@@ -226,7 +229,7 @@ export class VistaSourceRecorder {
     snapshot: MqttControlSnapshotDto,
     competition: Competition,
     previous: SavedSource | null,
-    reset: boolean,
+    resetLanes: readonly Lane[],
     sessionHistory: SavedSource['sessionHistory'],
     observedSeriesCounts: SavedSource['observedSeriesCounts'],
   ): Pick<SavedSource, 'lanes' | 'observedFromStart' | 'confirmedLaneIds'> & { unconfirmedReplacement: boolean } {
@@ -243,6 +246,7 @@ export class VistaSourceRecorder {
       if (!competition.laneIds.includes(lane.laneId)) continue;
       if (lane.competitionState?.competitionId !== competition.competitionId) continue;
       const prior = lanes.get(lane.laneId);
+      const reset = resetLanes.includes(lane);
       const next = {
         ...lane,
         score: lane.score?.competitionId === competition.competitionId ? lane.score : null,

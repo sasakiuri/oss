@@ -203,6 +203,76 @@ describe('Director Vista source', () => {
     expect(result.participants[0]!.shots.map((value) => value.id)).toEqual([observation.shotId]);
   });
 
+  it.each(['score', 'competitionState'] as const)('waits for fresh %s before accepting a reset', (stream) => {
+    const snapshot = control(vista.registry);
+    const lane = snapshot.lanes[0]!;
+    lane[stream]!.publishedAt = '2026-09-11T00:00:01.0000002Z';
+    vista.source.observe(snapshot);
+    const store = new SqliteVistaSourceStore(vista.db);
+    const initial = store.sources();
+    const commandId = randomUUID();
+    snapshot.lastCommand = {
+      commandId,
+      competitionId,
+      action: 'reset-session',
+      success: true,
+      lanes: [{ laneId, status: 'done' }],
+    };
+    lane[stream]!.publishedAt = '2026-09-11T00:00:01.0000001Z';
+    vista.source.observe(snapshot);
+    expect(store.sources()).toEqual(initial);
+
+    lane.competitionState!.publishedAt = lane.score!.publishedAt = '2026-09-11T00:00:02.000Z';
+    vista.source.observe(snapshot);
+    expect(store.sources().map(({ id }) => id)).toEqual([competitionId, `${competitionId}:reset:${commandId}`]);
+    expect(store.sources()[0]!.source.shotWindows[laneId]!.before).toBe(lane.score!.publishedAt);
+  });
+
+  it('ignores a delayed reset acknowledgement for a departed Lane', () => {
+    const snapshot = control(vista.registry);
+    vista.source.observe(snapshot);
+    snapshot.competitions[0]!.laneIds = [];
+    snapshot.lastCommand = {
+      commandId: randomUUID(),
+      competitionId,
+      action: 'reset-session',
+      success: true,
+      lanes: [{ laneId, status: 'done' }],
+    };
+    vista.source.observe(snapshot);
+    const saved = new SqliteVistaSourceStore(vista.db).sources();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.source.lanes).toEqual([]);
+    expect(saved[0]!.source.frozenShotIds).toBeNull();
+  });
+
+  it('only accepts a changed session for the Lane that acknowledged the reset', () => {
+    const snapshot = control(vista.registry);
+    const other = structuredClone(snapshot.lanes[0]!);
+    other.laneId = randomUUID();
+    other.score!.laneId = other.competitionState!.laneId = other.laneId;
+    other.assignment = null;
+    const previousSession = randomUUID();
+    other.score!.sessionId = other.competitionState!.sessionId = previousSession;
+    snapshot.lanes.push(other);
+    snapshot.competitions[0]!.laneIds.push(other.laneId);
+    vista.source.observe(snapshot);
+    snapshot.lastCommand = {
+      commandId: randomUUID(),
+      competitionId,
+      action: 'reset-session',
+      success: true,
+      lanes: [{ laneId, status: 'done' }],
+    };
+    other.score!.sessionId = other.competitionState!.sessionId = randomUUID();
+    vista.source.observe(snapshot);
+    const saved = new SqliteVistaSourceStore(vista.db).sources();
+    expect(saved).toHaveLength(2);
+    const latest = saved[1]!.source;
+    expect(latest.lanes[1]!.competitionState!.sessionId).toBe(previousSession);
+    expect(latest.reason).toContain('unconfirmed Lane session replacement');
+  });
+
   it('offers an acknowledged reset as a new selectable incarnation without overwriting the prior subject', async () => {
     const snapshot = control(vista.registry);
     vista.source.observe(snapshot);

@@ -57,6 +57,14 @@ exports[`Director Vista source > freezes previous reserve continuity at reset (s
 ]
 `;
 
+exports[`Director Vista source > ignores a delayed reset acknowledgement for a departed Lane 1`] = `
+[
+  {
+    "rows": "8b006336c0434e9aa2e4c15b9ce5ad013c606aa9e48858951d2861467b509e10",
+  },
+]
+`;
+
 exports[`Director Vista source > isolates an acknowledged same-session reset, later shots and delayed pre-reset replays 1`] = `
 [
   {
@@ -130,6 +138,14 @@ exports[`Director Vista source > offers an acknowledged reset as a new selectabl
   },
   {
     "rows": "c7cb9499266ad2dd8601b51bb1b5cec9a8f8432aa9820431009a84595e52995c",
+  },
+]
+`;
+
+exports[`Director Vista source > only accepts a changed session for the Lane that acknowledged the reset 1`] = `
+[
+  {
+    "rows": "ffe4594521ea82e6b1007209274441200112b2fd1f247b0aff6d3ea9e87a7314",
   },
 ]
 `;
@@ -251,6 +267,22 @@ exports[`Director Vista source > reports legacy reset archives without operation
   },
   {
     "rows": "4267115c80b669a3f3742d5f50a81bb62b6d2909e4cfd862b222432f1bc761f8",
+  },
+]
+`;
+
+exports[`Director Vista source > waits for fresh competitionState before accepting a reset 1`] = `
+[
+  {
+    "rows": "fca61eafcb5c90dbeedc775b5e698a16fefb69cd0495f2eeed266ff6d7eefa58",
+  },
+]
+`;
+
+exports[`Director Vista source > waits for fresh score before accepting a reset 1`] = `
+[
+  {
+    "rows": "e77952b4bba6af4a03860249725171551b8b33894c3e000fd6c57b86ae2ca864",
   },
 ]
 `;
