@@ -44,6 +44,8 @@ export interface MqttConnectionControllerDeps {
 /** Owns the broker connection: connect, READY reconciliation, disconnect and the last connection error. */
 export class MqttConnectionController {
   private lastConnectError: string | null = null;
+  // An established client still owns its replay window while MQTT.js reconnects the socket.
+  private clientState: 'idle' | 'connecting' | 'registered' = 'idle';
   private inFlightDisconnect: Promise<void> | null = null;
   private inFlightConnect: { key: string; promise: Promise<void> } | null = null;
 
@@ -89,11 +91,12 @@ export class MqttConnectionController {
 
   disconnect(): Promise<void> {
     if (this.inFlightDisconnect) return this.inFlightDisconnect;
-    // A pending handshake can be cancelled by disconnect. Once the socket is
-    // open, finish subscriptions and replay before the graceful shutdown.
+    // Only a pending handshake can be cancelled directly. A broker switch
+    // must finish closing the previous session before another teardown runs.
     const connecting = this.inFlightConnect?.promise;
+    const awaitingBroker = this.clientState === 'connecting' && !this.deps.mqttClient.isConnected();
     const result =
-      connecting && this.deps.mqttClient.isConnected()
+      connecting && !awaitingBroker
         ? connecting.then(
             () => this.disconnectNow(),
             // A failed setup already closed the socket and announced its error.
@@ -121,6 +124,7 @@ export class MqttConnectionController {
 
   /** Complete every teardown step and report the first error to the operator. */
   private async closeConnection(): Promise<void> {
+    this.clientState = 'idle';
     const { hardwarePublisher, tier1Handler, mqttClient, retainPublisher } = this.deps;
     const failures: unknown[] = [];
     const attempt = async (step: () => void | Promise<void>) => {
@@ -178,7 +182,7 @@ export class MqttConnectionController {
     const savedSettings = settingsStore.getMqttSettings();
     const laneAlias = input.laneAlias ?? savedSettings?.laneAlias ?? '';
 
-    if (mqttClient.isConnected()) await this.disconnectNow(false);
+    if (this.clientState === 'registered' || mqttClient.isConnected()) await this.disconnectNow(false);
 
     try {
       // Set Will message on MqttClientService before connecting; without a Lane ID there is no topic to leave it on.
@@ -187,6 +191,7 @@ export class MqttConnectionController {
       if (willTopic !== null) mqttClient.setWill(willTopic, hardwarePublisher.getWillPayload(), 1, true);
       else mqttClient.clearWill();
 
+      this.clientState = 'connecting';
       await mqttClient.connect({
         brokerUrl: input.brokerUrl,
         clientId: `saika-lane-${currentLaneId}`,
@@ -194,6 +199,7 @@ export class MqttConnectionController {
       });
 
       // Register reconnect callbacks (must be after connect so onConnect/onDisconnect work)
+      this.clientState = 'registered';
       retainPublisher.registerCallbacks(true, { brokerUrl: input.brokerUrl, laneId: currentLaneId });
 
       // Publish initial state; the retained republish below publishes it again.

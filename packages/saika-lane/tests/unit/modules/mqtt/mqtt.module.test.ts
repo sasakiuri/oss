@@ -503,7 +503,7 @@ describe('mqtt.module', () => {
       timeline.push(`event ${event.type}${event.error ? ' with error' : ''}`);
     });
     mockMqttClient.on.mockImplementation((event: string, callback: () => void) => {
-      if (event === 'connect')
+      if (event === 'connect' && !mockMqttClient.connected)
         setTimeout(() => {
           mockMqttClient.connected = true;
           timeline.push('connected');
@@ -561,7 +561,16 @@ describe('mqtt.module', () => {
     ]);
   });
 
-  it.each(['same', 'broker', 'lane', 'competition', 'session', 'broker after socket close'] as const)(
+  it.each([
+    'same',
+    'broker',
+    'lane',
+    'competition',
+    'session',
+    'broker after socket close',
+    'broker while reconnecting',
+    'same while reconnecting',
+  ] as const)(
     'limits manual reconnect replay to the disconnected broker, Lane and competition (changed: %s)',
     async (changed) => {
       const brokerUrl = 'mqtt://actual:1883';
@@ -596,7 +605,12 @@ describe('mqtt.module', () => {
           }
         });
       }
-      await handlers.disconnectMqtt();
+      if (changed.endsWith('while reconnecting')) {
+        mockMqttClient.connected = false;
+        for (const [event, callback] of mockMqttClient.on.mock.calls) {
+          if (event === 'close') callback();
+        }
+      } else await handlers.disconnectMqtt();
       mockMqttClient.publishAsync.mockClear();
 
       if (changed === 'lane') vi.mocked(laneIdentity.laneId).mockReturnValue(anotherId);
@@ -625,7 +639,7 @@ describe('mqtt.module', () => {
         timestamp: when.toISOString(),
         isReplay: true,
       });
-      expect(replayed).toEqual(changed === 'same' ? [expected] : []);
+      expect(replayed).toEqual(changed.startsWith('same') ? [expected] : []);
     },
   );
 

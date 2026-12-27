@@ -224,6 +224,26 @@ describe('MqttConnectionController', () => {
     expect(controller.status().status).toBe('connected');
   });
 
+  it('closes the reconnecting session before a switch and honors a disconnect during that switch', async () => {
+    const { controller, deps, calls } = setup();
+    await controller.connect({ brokerUrl: 'mqtt://first' });
+    calls.length = 0;
+    const status = vi.spyOn(deps.mqttClient, 'isConnected').mockReturnValue(false);
+    const switching = controller.connect({ brokerUrl: 'mqtt://next' });
+    const closing = controller.disconnect();
+    status.mockRestore();
+    await Promise.all([switching, closing]);
+    expect(calls.filter((call) => ['manual disconnect', 'disconnect', 'connect'].includes(call))).toEqual([
+      'manual disconnect',
+      'disconnect',
+      'connect',
+      'manual disconnect',
+      'disconnect',
+    ]);
+    expect(calls.at(-1)).toBe('event MqttDisconnected');
+    expect(controller.status().status).toBe('disconnected');
+  });
+
   it.each(['offline', 'unsubscribe', 'record', 'close'] as const)(
     'finishes disconnect after a failed %s step',
     async (step) => {
