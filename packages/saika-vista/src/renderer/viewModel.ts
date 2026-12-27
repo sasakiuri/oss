@@ -2,16 +2,18 @@
 import type { VistaDefinition, VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
 import {
-  findEntry,
   sameSubject,
   SCREEN_VIEWS,
   SHOWN_LIVE_DATA_MAX_AGE_MS,
   type AppState,
   type ScreenConfig,
   type ScreenStatus,
-  type Selection,
   type SnapshotEntry,
 } from '../shared/model';
+
+import { positionCount, selectedSubjects } from './selectionSlots';
+
+export { participantKey, selectedSlots, type DisplaySlot } from './selectionSlots';
 
 export const stateLabel: Record<SnapshotEntry['state'], string> = {
   live: 'Live',
@@ -31,21 +33,10 @@ export function displayedEntry(entry: SnapshotEntry, now: number): SnapshotEntry
     ? { ...entry, state: 'stale' }
     : entry;
 }
-/** The ID by which a selection follows a participant: its lane, or the athlete across lane changes. */
-export function participantKey(follow: Selection['follow'], participant: VistaParticipant): string {
-  return follow === 'lane' ? participant.laneId : participant.id;
-}
 export function scoreText(score: number | null | undefined, definition?: VistaDefinition): string {
   if (score === null || score === undefined) return '—';
   return definition?.scoring === 'DECIMAL' ? score.toFixed(1) : String(score);
 }
-export type DisplaySlot = {
-  key: string;
-  selection: Selection;
-  entry?: SnapshotEntry;
-  participant?: VistaParticipant;
-  requestedId?: string;
-};
 export function usesRankingRows(config: ScreenConfig, entries: SnapshotEntry[]): boolean {
   if (config.view === 'ranking') return true;
   const selected = config.selections[0];
@@ -54,33 +45,6 @@ export function usesRankingRows(config: ScreenConfig, entries: SnapshotEntry[]):
     !!selected &&
     entries.some(({ snapshot }) => sameSubject(snapshot, selected) && snapshot.ranking?.kind === 'competition')
   );
-}
-export function selectedSlots(config: ScreenConfig, entries: SnapshotEntry[]): DisplaySlot[] {
-  return config.selections.flatMap((selection, index) => {
-    const entry = findEntry(entries, selection);
-    const participants = entry?.snapshot.participants ?? [];
-    const { follow, participantIds } = selection;
-    const slot = (id: string, participant: VistaParticipant | undefined): DisplaySlot => ({
-      key: `${index}:${id}`,
-      selection,
-      entry,
-      requestedId: id,
-      participant,
-    });
-    // Both lane and athlete IDs are unique in a validated snapshot.
-    if (!participantIds.length) {
-      if (!participants.length) return [{ key: `${index}:waiting`, selection, entry }];
-      return participants.map((p) => slot(participantKey(follow, p), p));
-    }
-    if (participantIds.length === 1) {
-      const id = participantIds[0]!;
-      const participant = participants.find((p) => participantKey(follow, p) === id);
-      return [slot(id, participant)];
-    }
-    const byId = new Map<string, VistaParticipant>();
-    for (const p of participants) byId.set(participantKey(follow, p), p);
-    return participantIds.map((id) => slot(id, byId.get(id)));
-  });
 }
 /** What the screen editor can tell about a draft from the sources and snapshots on this PC. */
 export function editorSummary(
@@ -113,16 +77,14 @@ export function editorSummary(
     draft.monitorId.length > 0 &&
     draft.selections.every((s) => s.sourceId && s.subjectId) &&
     (!rankView || rankAllowed);
-  const first = draft.selections[0];
-  const selectedEntry = first && findEntry(state.snapshots, first);
+  const subjects = selectedSubjects(draft.selections, state.snapshots);
+  const selectedEntry = subjects[0]?.entry;
   const resultRows = usesRankingRows(draft, state.snapshots);
   const count = resultRows
     ? (selectedEntry?.snapshot.ranking?.rows.length ?? null)
     : draft.view === 'final' && !selectedEntry
       ? null
-      : draft.selections.some((selection) => !selection.participantIds.length && !findEntry(state.snapshots, selection))
-        ? null
-        : selectedSlots(draft, state.snapshots).length;
+      : positionCount(subjects);
   const pages =
     count === null ? null : Math.max(1, Math.ceil(count / (SCREEN_VIEWS[draft.view].singleSlot ? 1 : draft.slots)));
   return { rankView, rankAllowed, valid, resultRows, count, pages };

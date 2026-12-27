@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { findEntry, type AppState, type ScreenConfig } from '../../shared/model';
-import { displayedEntry, selectedSlots, stateLabel, usesRankingRows } from '../viewModel';
+import type { AppState, ScreenConfig } from '../../shared/model';
+import { selectedSubjects, slotsForSelection } from '../selectionSlots';
+import { displayedEntry, stateLabel, usesRankingRows } from '../viewModel';
 
 import { StatusPill } from './StatusPill';
 
@@ -11,20 +12,13 @@ export function SourceDataStatus({ config, state }: { config: ScreenConfig; stat
       <h3>Data reception</h3>
       <p className="field-help">Last data received by this operator PC.</p>
       {!config.selections.length && <p className="muted">No content selected.</p>}
-      {config.selections.map((selection, index) => {
+      {selectedSubjects(config.selections, state.snapshots).map(({ selection, entry }, index) => {
         const source = state.sources.find((candidate) => candidate.id === selection.sourceId);
-        const entry = findEntry(state.snapshots, selection);
-        const slots = selectedSlots(
-          {
-            ...config,
-            selections: [resultRows ? { ...selection, participantIds: [] } : selection],
-          },
-          state.snapshots,
-        );
+        const targets = resultRows ? { ...selection, participantIds: [] } : selection;
         const issues =
           resultRows && entry?.snapshot.ranking?.kind === 'competition'
             ? []
-            : slots.filter(({ participant }) =>
+            : slotsForSelection(targets, entry).filter(({ participant }) =>
                 participant ? participant.dataState !== 'live' || !participant.historyComplete : !resultRows,
               );
         const receipt = entry ? new Date(entry.receivedAt) : null;

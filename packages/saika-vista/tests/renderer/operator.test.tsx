@@ -636,6 +636,20 @@ describe('operator workflows', () => {
     fireEvent.change(screen.getByLabelText('Starting page'), { target: { value: '4' } });
     expect(screen.getByLabelText('Starting page')).toHaveValue(3);
   });
+  it('counts a waiting position for an empty receipt alongside repeated and unavailable targets', async () => {
+    state.snapshots[0]!.snapshot.participants = [];
+    const config = state.local.screens[0]!.config;
+    config.slots = 2;
+    config.selections.push({
+      ...config.selections[0]!,
+      subjectId: 'remote-only',
+      participantIds: ['one', 'one', 'two', 'three'],
+    });
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    expect(screen.getByText(/5 selected positions · 3 pages/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Starting page')).toHaveAttribute('max', '3');
+  });
   it.each(['resolves', 'rejects'])(
     'keeps the state loaded after a command when an older refresh %s later',
     async (outcome) => {

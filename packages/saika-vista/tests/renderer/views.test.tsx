@@ -181,6 +181,32 @@ describe('audience presentation integrity', () => {
     expect(slots.map((s) => s.requestedId)).toEqual(selection.participantIds);
     expect(slots.map((s) => s.participant)).toEqual([second, undefined, first, second]);
   });
+  it('resolves both IDs, retaining the first receipt and the order of repeated selections', () => {
+    const config = screenConfig();
+    const selection = config.selections[0]!;
+    const first = { ...selection, sourceId: 'one:two', subjectId: 'three' };
+    const second = { ...selection, sourceId: 'one', subjectId: 'two:three' };
+    const third = { ...selection, sourceId: 'one', subjectId: 'three' };
+    const receipts = [third, first, second, first].map(({ sourceId, subjectId }) => {
+      const receipt = entry();
+      receipt.snapshot.sourceId = sourceId;
+      receipt.snapshot.subjectId = subjectId;
+      return receipt;
+    });
+    config.selections = [second, first, third, { ...first, subjectId: 'missing' }, second];
+    const slots = selectedSlots(config, receipts);
+    expect(slots.map((slot) => slot.key)).toEqual([
+      '0:lane-one',
+      '1:lane-one',
+      '2:lane-one',
+      '3:waiting',
+      '4:lane-one',
+    ]);
+    for (const [index, expected] of [receipts[2], receipts[1], receipts[0], undefined, receipts[2]].entries()) {
+      expect(slots[index]!.selection).toBe(config.selections[index]);
+      expect(slots[index]!.entry).toBe(expected);
+    }
+  });
   it('selects current stage, series and mode without changing authoritative totals', () => {
     const p = snapshot().participants[0]!;
     const shot = p.shots[0]!;
