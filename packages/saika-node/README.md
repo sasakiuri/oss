@@ -2329,9 +2329,10 @@ Run the package scripts from the repository root, for example
   a file once it passes.
 - `depcruise` checks the import directions between the source layers (see
   "Source layout").
-- `src/app/roles.mjs` declares each permission's grant terms, commands and readable
-  resources, `src/http/routes.mjs` the HTTP routes in matching order, and
-  `src/app/composition.mjs` builds the stores with their collaborators.
+- `src/app/roles.mjs` associates each permission with its assignment, commands and readable
+  resources. `src/app/grant-terms.mjs` validates the assignment at enrollment and on each request.
+  `src/http/routes.mjs` lists the HTTP routes in matching order, and `src/app/composition.mjs`
+  builds the stores with their collaborators.
   `tests/roles.test.mjs` and `tests/routes.test.mjs` check them against the
   protocol registries and the OpenAPI contract.
 - HTTP tests start their own Node with `startTestNode` from

@@ -14,7 +14,20 @@ import { effectOwnerBindings } from '../records/authority/effect-owners.mjs';
 import { publicProcedureKinds } from '../records/cases/procedure-records.mjs';
 import { appliesEffect } from '../records/procedures/decision-effects.mjs';
 import { procedureOperations } from '../records/procedures/procedure-operations.mjs';
-import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
+import { ApiError, resourceRef } from '../wire.mjs';
+
+import {
+  appointedCaseTerms,
+  appointedTerms,
+  candidatePreparerTerms,
+  clerkTerms,
+  noTerms,
+  officialGrantTerms,
+  resultOfficialTerms,
+  venueSubmitterTerms,
+} from './grant-terms.mjs';
+
+export { officialGrantTerms } from './grant-terms.mjs';
 
 /**
  * @typedef {import('./auth.mjs').Principal} Principal
@@ -78,90 +91,6 @@ import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
  * @typedef {'cases' | 'rules' | 'coverage'} PublicationDependency What a current result publication depends on:
  *   the cases of its scope, an adopted rule edition or the receipt coverage of its scope.
  */
-
-function assignedCases(caseIds) {
-  if (!Array.isArray(caseIds) || !caseIds.length || caseIds.length > 256 || new Set(caseIds).size !== caseIds.length)
-    throw new ApiError(403, 'INVALID_CASE_ASSIGNMENT');
-  for (const id of caseIds) validateRecord('Id', id);
-  return [...caseIds].sort();
-}
-
-const noTerms = () => ({});
-
-function resultOfficialTerms(grant) {
-  const terms = {
-    scopeId: validateRecord('Id', grant.scopeId),
-    scopeDigest: validateRecord('Digest', grant.scopeDigest),
-    personId: validateRecord('Id', grant.personId),
-  };
-  if (
-    grant.permission === 'result-publisher' ||
-    grant.appointmentId !== undefined ||
-    grant.appointmentGeneration !== undefined
-  )
-    Object.assign(terms, {
-      appointmentId: validateRecord('Id', grant.appointmentId),
-      appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
-    });
-  return terms;
-}
-
-function venueSubmitterTerms(grant) {
-  return {
-    scopeId: validateRecord('Id', grant.scopeId),
-    scopeDigest: validateRecord('Digest', grant.scopeDigest),
-    venueId: validateRecord('Id', grant.venueId),
-    sourceEpoch: validateRecord('Id', grant.sourceEpoch),
-    ...(grant.resultOwner !== undefined && { resultOwner: validateRecord('VenueResultOwner', grant.resultOwner) }),
-    personId: validateRecord('Id', grant.personId),
-    appointmentId: validateRecord('Id', grant.appointmentId),
-    appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
-  };
-}
-
-function candidatePreparerTerms(grant) {
-  const terms = {
-    scopeId: validateRecord('Id', grant.scopeId),
-    scopeDigest: validateRecord('Digest', grant.scopeDigest),
-  };
-  if (grant.prepareCandidates !== undefined && typeof grant.prepareCandidates !== 'boolean')
-    throw new ApiError(403, 'INVALID_CANDIDATE_GRANT');
-  if (grant.prepareCandidates)
-    Object.assign(terms, {
-      prepareCandidates: true,
-      personId: grant.personId == null ? null : validateRecord('Id', grant.personId),
-    });
-  return terms;
-}
-
-function clerkTerms(grant) {
-  return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
-}
-
-function appointedTerms(grant) {
-  return {
-    personId: validateRecord('Id', grant.personId),
-    appointmentId: validateRecord('Id', grant.appointmentId),
-    appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
-  };
-}
-
-function appointedCaseTerms(grant) {
-  return { ...appointedTerms(grant), caseIds: assignedCases(grant.caseIds) };
-}
-
-/** A procedure official is assigned cases and may carry one owner binding per owned decision effect. */
-export function officialGrantTerms(grant) {
-  const { caseIds, personId } = grant;
-  const terms = { personId: validateRecord('Id', personId), caseIds: assignedCases(caseIds) };
-  for (const { field, invalidCode } of Object.values(effectOwnerBindings)) {
-    const binding = grant[field];
-    if (binding === undefined) continue;
-    if (!binding || Object.keys(binding).length !== 2) throw new ApiError(403, invalidCode);
-    terms[field] = { nodeId: validateRecord('Id', binding.nodeId), epoch: validateRecord('Id', binding.epoch) };
-  }
-  return terms;
-}
 
 /** @returns {ResourceSpec} */
 const certificationResource = (kind) => ({
