@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
-import { z } from 'zod';
 
 import {
   LIVE_DATA_MAX_AGE_MS,
-  SelectionSchema,
-  SnapshotEntrySchema,
   type AudienceState,
   type Monitor,
   type ScreenConfig,
@@ -16,19 +13,13 @@ import {
 import { AtomicStore, type StoreWriteResult } from './AtomicStore';
 import { DISPLAY_REQUEST, OwnerSchema, VISTA_DISPLAY_PATH, type DisplayOwner } from './displayRequests';
 import { type Document, messageOf, snapshotKey } from './document';
-
-const EntryIdentitySchema = z.object({ snapshot: SelectionSchema.pick({ sourceId: true, subjectId: true }) });
-type InvalidSnapshot = { raw: unknown; key: string | null; error: string };
-function invalidSnapshot(raw: unknown, index: number, error: z.ZodError): InvalidSnapshot {
-  const identity = EntryIdentitySchema.safeParse(raw);
-  const subject = identity.success ? identity.data.snapshot : null;
-  const issue = error.issues[0];
-  return {
-    raw,
-    key: subject ? snapshotKey(subject) : null,
-    error: `Snapshot ${subject ? `${subject.sourceId} / ${subject.subjectId}` : `entry ${index + 1} (identity unavailable)`} is invalid: ${issue?.path.join('.') || 'entry'}: ${issue?.message || 'Validation failed'}`,
-  };
-}
+import {
+  restoreSnapshots,
+  stageFrame,
+  stageSourceEntry,
+  type InvalidSnapshot,
+  type StagedEntries,
+} from './snapshotEntries';
 
 /** Memory follows the current file. Storage confirmation and audience rendering remain separate. */
 export class DisplayState {
@@ -37,9 +28,9 @@ export class DisplayState {
   private storageError: string | null = null;
   private frameSequence = -1;
   private identify = new Map<string, number>();
-  private entries = new Map<string, SnapshotEntry>();
+  private entries: Map<string, SnapshotEntry>;
   private readonly expired = new WeakSet<SnapshotEntry>();
-  private invalidSnapshots: InvalidSnapshot[] = [];
+  private readonly invalidSnapshots: InvalidSnapshot[];
   private frameErrors: InvalidSnapshot[] = [];
   private updates: Array<{
     entry: SnapshotEntry;
@@ -55,16 +46,9 @@ export class DisplayState {
     private readonly store: AtomicStore<Document>,
     private readonly changed: () => void,
   ) {
-    for (const [index, raw] of document.snapshots.entries()) {
-      const parsed = SnapshotEntrySchema.safeParse(raw);
-      if (!parsed.success) {
-        this.invalidSnapshots.push(invalidSnapshot(raw, index, parsed.error));
-        continue;
-      }
-      const entry = parsed.data;
-      const saved = { ...entry, state: 'saved' as const };
-      this.entries.set(snapshotKey(entry.snapshot), saved);
-    }
+    const restored = restoreSnapshots(document.snapshots);
+    this.entries = restored.entries;
+    this.invalidSnapshots = restored.errors;
   }
 
   get persistenceError(): string | null {
@@ -201,8 +185,7 @@ export class DisplayState {
     // Peer wall clocks need not agree. Preserve source timestamps for clock
     // synchronization checks, but measure delivery freshness on this PC.
     const receivedAt = Date.now();
-    let next: Map<string, SnapshotEntry>;
-    const errors: InvalidSnapshot[] = [];
+    let staged: StagedEntries;
     return this.transact(
       (document) => {
         this.assertSecret(secret);
@@ -212,60 +195,16 @@ export class DisplayState {
           if (!document.screens.some((screen) => screen.id === config.id && screen.revision === config.revision))
             throw new Error('The display frame does not match the applied configuration');
         }
-        const expected = new Set(document.screens.flatMap((screen) => screen.selections.map(snapshotKey)));
-        for (const raw of frame.entries) {
-          const identity = EntryIdentitySchema.safeParse(raw);
-          if (identity.success && !expected.has(snapshotKey(identity.data.snapshot)))
-            throw new Error('The frame contains an unselected subject');
-        }
-        next = new Map(this.entries);
-        for (const [index, raw] of frame.entries.entries()) {
-          const parsed = SnapshotEntrySchema.safeParse(raw);
-          if (!parsed.success) {
-            const failure = invalidSnapshot(raw, index, parsed.error);
-            errors.push(failure);
-            const previous = failure.key ? next.get(failure.key) : undefined;
-            if (previous) next.set(failure.key!, { ...previous, state: 'stale', error: failure.error });
-            continue;
-          }
-          const entry = { ...parsed.data, receivedAt };
-          const key = snapshotKey(entry.snapshot);
-          const previous = next.get(key);
-          try {
-            this.checkRevision(previous, entry);
-            next.set(key, entry);
-          } catch (error) {
-            // A replacement controller can have an older cache for just one source.
-            // Retain that subject's coherent version while accepting unrelated updates.
-            if (previous) next.set(key, { ...previous, state: 'stale', error: messageOf(error) });
-          }
-        }
-        return this.withEntries(document, next);
+        staged = stageFrame(this.entries, document.screens, frame.entries, receivedAt);
+        return this.withEntries(document, staged.entries);
       },
       () => {
         // Keep the cache and frame sequence consistent with the replaced file, even if its sync failed.
         this.frameSequence = frame.sequence;
-        this.entries = next;
-        this.frameErrors = errors;
+        this.entries = staged.entries;
+        this.frameErrors = staged.errors;
       },
     );
-  }
-
-  private checkRevision(previous: SnapshotEntry | undefined, next: SnapshotEntry): void {
-    if (!previous) return;
-    if (previous.snapshot.generation !== next.snapshot.generation)
-      throw new Error('The selected subject changed generation; select the new subject explicitly');
-    if (previous.snapshot.revision > next.snapshot.revision) throw new Error('An older source snapshot was rejected');
-    if (previous.snapshot.definition.fingerprint !== next.snapshot.definition.fingerprint)
-      throw new Error('The selected subject changed its display definition');
-    if (JSON.stringify(previous.snapshot.definition) !== JSON.stringify(next.snapshot.definition))
-      throw new Error('The source changed the contents of a pinned definition');
-    if (previous.snapshot.revision === next.snapshot.revision) {
-      const before = { ...previous.snapshot, capturedAt: 0 };
-      const after = { ...next.snapshot, capturedAt: 0 };
-      if (JSON.stringify(before) !== JSON.stringify(after))
-        throw new Error('Conflicting data was received for the same snapshot revision');
-    }
   }
 
   updateEntry(entry: SnapshotEntry, isCurrent: () => boolean = () => true): Promise<StoreWriteResult> {
@@ -305,29 +244,18 @@ export class DisplayState {
         (document) => {
           next = new Map(this.entries);
           let dirty = false;
-          for (const update of batch) {
+          for (const [index, update] of batch.entries()) {
             if (!update.isCurrent()) {
               update.resolve({ durable: true });
               continue;
             }
-            const parsed = SnapshotEntrySchema.safeParse(update.entry);
-            if (!parsed.success) {
-              update.reject(new Error(invalidSnapshot(update.entry, batch.indexOf(update), parsed.error).error));
+            const outcome = stageSourceEntry(next, update.entry, index);
+            if (!outcome.accepted) {
+              update.reject(outcome.error);
               continue;
             }
-            const entry = parsed.data;
-            const key = snapshotKey(entry.snapshot);
-            const previous = next.get(key);
-            try {
-              this.checkRevision(previous, entry);
-            } catch (error) {
-              update.reject(error);
-              continue;
-            }
-            dirty ||=
-              !previous || previous.snapshot.revision !== entry.snapshot.revision || previous.state !== entry.state;
-            next.set(key, entry);
-            acceptedKeys.add(key);
+            dirty ||= outcome.changed;
+            acceptedKeys.add(outcome.key);
             accepted.push(update);
           }
           return dirty ? this.withEntries(document, next) : document;

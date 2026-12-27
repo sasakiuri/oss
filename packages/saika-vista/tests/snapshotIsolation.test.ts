@@ -176,6 +176,63 @@ it.each(receivedFaults)(
   },
 );
 
+it('compares each arrival with the latest staged revision even before a batch is saved', async () => {
+  const { state, store } = await restore();
+  const writes = vi.spyOn(store, 'write');
+  const results = await Promise.allSettled([
+    state.updateEntry(entry(3)),
+    state.updateEntry(entry(2)),
+    state.updateEntry(invalidEntry('identity') as SnapshotEntry),
+    state.updateEntry(healthy(2)),
+  ]);
+  expect(results).toEqual([
+    { status: 'fulfilled', value: { durable: true } },
+    { status: 'rejected', reason: new Error('An older source snapshot was rejected') },
+    {
+      status: 'rejected',
+      reason: expect.objectContaining({ message: expect.stringContaining('entry 3 (identity unavailable)') }),
+    },
+    { status: 'fulfilled', value: { durable: true } },
+  ]);
+  expect(writes).toHaveBeenCalledOnce();
+  expect((await restore()).state.getEntries().map((value) => value.snapshot.revision)).toEqual([3, 2]);
+});
+
+it('keeps the pinned definition when only the fingerprint changes on a newer revision', async () => {
+  const { state, store } = await restore();
+  const original = entry();
+  await state.updateEntry(original);
+  const replacement = entry(2);
+  replacement.snapshot.definition.fingerprint = 'b'.repeat(64);
+  const writes = vi.spyOn(store, 'write');
+  await expect(state.updateEntry(replacement)).rejects.toThrow('The selected subject changed its display definition');
+  expect(writes).not.toHaveBeenCalled();
+  expect(state.getEntries()[0]?.snapshot).toEqual(original.snapshot);
+});
+
+it('rejects an unselected subject before committing any part of a frame or consuming its sequence', async () => {
+  const { state, store } = await restore();
+  const owner = { controllerId: 'controller', controllerGeneration: 1 };
+  await state.register(owner);
+  await state.apply(config(), monitors, owner);
+  const frame = { ...owner, sequence: 1, configs: [{ id: 'screen-one', revision: 1 }] };
+  const writes = vi.spyOn(store, 'write');
+  await expect(
+    state.receiveFrame({
+      ...frame,
+      entries: [entry(3), invalidEntry('identity'), { snapshot: { ...snapshot(), subjectId: 'other' } }],
+    }),
+  ).rejects.toThrow('unselected subject');
+  expect(writes).not.toHaveBeenCalled();
+  expect(state.snapshotErrors()).toBeNull();
+  await state.receiveFrame({ ...frame, entries: [entry(3), entry(2), healthy()] });
+  expect(state.getEntries()).toMatchObject([
+    { state: 'stale', snapshot: { revision: 3 }, error: 'An older source snapshot was rejected' },
+    { state: 'live', snapshot: { revision: 1 } },
+  ]);
+  expect(state.snapshotErrors()).toBeNull();
+});
+
 it('clears a received subject error when a valid direct update recovers that subject', async () => {
   const { state } = await restore();
   await state.apply(config(), monitors);
