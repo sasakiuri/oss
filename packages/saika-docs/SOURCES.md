@@ -26,17 +26,17 @@ description: 競技規則、機器メーカーの資料、Saika 各アプリと�
 
 この表のリンクから、各パッケージのソースコードとテストを確認できます。運用の手順は[文書一覧](./INDEX.md)を参照してください。
 
-| パッケージ                             | 確認できる内容                                                                                                                                                                                                             |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`saika-lane`](../saika-lane/)         | 標的の接続、着弾の処理、競技の進行、射座ごとの記録                                                                                                                                                                         |
-| [`saika-director`](../saika-director/) | 大会の設定、射座の制御、裁定、成績と帳票                                                                                                                                                                                   |
-| [`saika-vista`](../saika-vista/)       | 観客画面の設定、競技データの受信と表示                                                                                                                                                                                     |
-| [`saika-node`](../saika-node/)         | [実行手順と提出データの形式](../saika-node/README.md)、台帳の管理、証拠資料の保管、公表                                                                                                                                    |
-| [`saika-rules`](../saika-rules/)       | [競技規則の定義](../saika-rules/src/RulePackDefinition.ts)、[ISSF 種別一覧](../saika-rules/src/issf-2026/catalog.ts)、[JRSF ビーム個人決勝](../saika-rules/src/jrsf-2026/beam10m.ts)                                       |
-| [`saika-protocol`](../saika-protocol/) | [MQTT トピック](../saika-protocol/src/topics.ts)、[コマンド](../saika-protocol/src/commands.ts)、[Vista の通信形式](../saika-protocol/src/Vista.ts)、[API v3 の OpenAPI 定義](../saika-protocol/contracts/v3/openapi.yaml) |
-| [`saika-ipc`](../saika-ipc/)           | Electron の[プロセス間通信](../saika-ipc/src/index.ts)、[応答とエラーの形式](../saika-ipc/src/procedureResponses.ts)                                                                                                       |
-| [`saika-platform`](../saika-platform/) | [ファイルの置換](../saika-platform/src/replaceFile.ts)、[SQLite の関連ファイル](../saika-platform/src/sqliteFiles.ts)、[公表資料の表示](../saika-platform/src/publicationWindow.ts)                                        |
-| [`saika-updater`](../saika-updater/)   | デスクトップアプリの[更新処理](../saika-updater/src/UpdaterService.ts)、[配信設定](../saika-updater/src/autoUpdater.ts)、[AppImage の置換](../saika-updater/src/installAppImage.ts)                                        |
+| パッケージ                             | 確認できる内容                                                                                                                                                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`saika-lane`](../saika-lane/)         | 標的の接続、着弾の処理、競技の進行、射座ごとの記録                                                                                                                                                                                     |
+| [`saika-director`](../saika-director/) | 大会の設定、射座の制御、裁定、成績と帳票                                                                                                                                                                                               |
+| [`saika-vista`](../saika-vista/)       | 観客画面の設定、競技データの受信と表示                                                                                                                                                                                                 |
+| [`saika-node`](../saika-node/)         | [実行手順と提出データの形式](../saika-node/README.md)、台帳の管理、証拠資料の保管、公表                                                                                                                                                |
+| [`saika-rules`](../saika-rules/)       | [競技規則の定義](../saika-rules/src/RulePackDefinition.ts)、[ISSF 種別一覧](../saika-rules/src/issf-2026/catalog.ts)、[JRSF ビーム個人決勝](../saika-rules/src/jrsf-2026/beam10m.ts)                                                   |
+| [`saika-protocol`](../saika-protocol/) | [MQTT トピック](../saika-protocol/src/topics.ts)、[コマンド](../saika-protocol/src/commands.ts)、[Vista の通信形式](../saika-protocol/src/Vista.ts)、[API v3 の OpenAPI 定義](../saika-protocol/contracts/v3/openapi.yaml)             |
+| [`saika-ipc`](../saika-ipc/)           | Electron の[プロセス間通信](../saika-ipc/src/index.ts)、[応答とエラーの形式](../saika-ipc/src/procedureResponses.ts)                                                                                                                   |
+| [`saika-platform`](../saika-platform/) | [ファイルの置換](../saika-platform/src/replaceFile.ts)、[SQLite の関連ファイル](../saika-platform/src/sqliteFiles.ts)、[ログの保護](../saika-platform/src/privateLog.ts)、[公表資料の表示](../saika-platform/src/publicationWindow.ts) |
+| [`saika-updater`](../saika-updater/)   | デスクトップアプリの[更新処理](../saika-updater/src/UpdaterService.ts)、[配信設定](../saika-updater/src/autoUpdater.ts)、[AppImage の置換](../saika-updater/src/installAppImage.ts)                                                    |
 
 ### 大会の制御と表示
 
