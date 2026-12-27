@@ -528,10 +528,10 @@ it('does not forward a future receipt as confirmed publication after a controlle
   expect(display.view().snapshots[0]).toMatchObject({ state: 'live', receivedAt: Date.now() });
 });
 
-it('does not confirm different settings with the same revision after restoring a controller backup', async () => {
+it.each([2, 7])('keeps conflicting display settings at v%i after restoring a controller backup', async (revision) => {
   const controller = await start();
   await pausePolling(controller);
-  const display = await start(desktopPort({ status: () => ({ revision: 2, alive: true }) }));
+  const display = await start(desktopPort({ status: () => ({ revision, alive: true }) }));
   const nodeId = display.identity.sourceId;
   const config = { ...screenConfig(), selections: [], standby: true };
   await display.command({ type: 'apply', nodeId, config });
@@ -540,8 +540,8 @@ it('does not confirm different settings with the same revision after restoring a
     endpoint: `http://127.0.0.1:${display.state.document.port}`,
     secret: display.view().pairingSecret,
   });
-  // Version two reached the display but is absent from the controller backup.
-  await display.state.apply({ ...config, revision: 2, standby: false }, display.node().monitors, {
+  // The display kept settings absent from the controller backup.
+  await display.state.apply({ ...config, revision, standby: false }, display.node().monitors, {
     controllerId: controller.identity.sourceId,
     controllerGeneration: controller.state.document.generation,
   });
@@ -550,13 +550,16 @@ it('does not confirm different settings with the same revision after restoring a
   expect(controller.view().peers[0]!.node!.screens[0]).toMatchObject({
     config: desired,
     appliedRevision: null,
+    conflictingRevision: revision,
     renderAlive: false,
     error: expect.stringMatching(/conflict/i),
   });
   expect(display.state.audience(config.id).config.standby).toBe(false);
-  await controller.command({ type: 'apply', nodeId, config: { ...desired, revision: 3 } });
+  await controller.command({ type: 'apply', nodeId, config: { ...desired, revision: revision + 1 } });
   expect(display.state.audience(config.id).config.standby).toBe(true);
-  expect(controller.view().peers[0]!.node!.screens[0]).toMatchObject({ appliedRevision: 3, error: null });
+  const updated = controller.view().peers[0]!.node!.screens[0];
+  expect(updated).toMatchObject({ appliedRevision: revision + 1, error: null });
+  expect(updated).not.toHaveProperty('conflictingRevision');
 });
 
 it('isolates a replacement controller cache conflict and restores healthy remote updates after restart', async () => {

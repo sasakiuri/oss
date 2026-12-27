@@ -77,6 +77,8 @@ const MonitorSchema = z.object({
 export type Monitor = z.infer<typeof MonitorSchema>;
 const ScreenStatusSchema = z.object({
   config: ScreenConfigSchema,
+  /** A different configuration at this revision is already on the display PC. */
+  conflictingRevision: z.number().int().positive().safe().optional(),
   appliedRevision: z.number().int().nullable(),
   renderedRevision: z.number().int().nullable(),
   renderAlive: z.boolean(),

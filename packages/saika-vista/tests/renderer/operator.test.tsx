@@ -517,6 +517,34 @@ describe('operator workflows', () => {
     expect(within(status).getByText('Live')).toBeInTheDocument();
     expect(within(status).queryByText('Updates paused')).not.toBeInTheDocument();
   });
+  it('requires an explicit apply and advances beyond the conflicting display revision in one step', async () => {
+    const remote = structuredClone(state.local);
+    remote.identity.sourceId = 'remote-pc';
+    remote.screens[0] = {
+      ...remote.screens[0]!,
+      appliedRevision: null,
+      conflictingRevision: 7,
+      renderAlive: false,
+      error: 'Conflicting screen settings on the display PC.',
+    };
+    state.local.screens = [];
+    state.peers = [{ id: 'remote-pc', endpoint: 'http://192.168.1.3:4180', node: remote, error: null }];
+    vi.mocked(bridge.command).mockResolvedValue(undefined);
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    expect(screen.getByRole('button', { name: 'Standby' })).toBeDisabled();
+    expect(bridge.command).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Screen name'), { target: { value: 'East stand' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await waitFor(() =>
+      expect(bridge.command).toHaveBeenCalledWith({
+        type: 'apply',
+        nodeId: 'remote-pc',
+        config: { ...screenConfig(8), name: 'East stand' },
+      }),
+    );
+  });
+
   it('shows missing receipts without presenting a pending remote request as an applied screen', async () => {
     state.snapshots = [];
     state.peers.push({

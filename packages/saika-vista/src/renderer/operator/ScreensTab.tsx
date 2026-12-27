@@ -153,7 +153,14 @@ export function ScreensTab({
                       </button>
                       <button
                         className="text-button"
-                        disabled={busy || (node === state.local && localControlled)}
+                        disabled={
+                          busy || (node === state.local && localControlled) || screen.conflictingRevision !== undefined
+                        }
+                        title={
+                          screen.conflictingRevision !== undefined
+                            ? 'Review and apply the conflicting settings first.'
+                            : undefined
+                        }
                         onClick={() => {
                           void run({
                             type: 'apply',

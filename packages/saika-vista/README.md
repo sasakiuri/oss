@@ -70,7 +70,7 @@ After restart, saved data stays unconfirmed until its source responds for that c
 
 A rejected screen setting retains its preceding applied selection and reports the error on that screen. Other screens on the same PC continue receiving updates and accepting settings.
 
-After restoring a backup, the controller and display PC may have different settings with the same revision. Vista reports the conflict and leaves the audience screen unchanged. Review the requested settings, then choose **Apply to screen** to send a new revision.
+After restoring a backup, the display PC may have a newer revision or different settings at the same revision. Vista reports the conflict and leaves the audience screen unchanged. Review the requested settings, including standby, then choose **Apply to screen** to send a revision newer than both copies. The screen list's standby control is unavailable until the conflict is resolved.
 
 Use **Revoke remote controller** on the display PC, then pair the replacement operator with the new secret. Requests from the old controller are rejected, including delayed settings changes.
 

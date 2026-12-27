@@ -7,8 +7,10 @@ import type { PeerView, ScreenConfig } from '../shared/model';
 
 import type { Document } from './document';
 
-/** Restoring one PC from a backup can leave the same revision on two different configurations. */
+/** A restored controller may have missed one or more settings changes on the display. */
 export function screenConflict(requested: ScreenConfig, actual?: ScreenConfig): string | null {
+  if (actual && actual.revision > requested.revision)
+    return `Conflicting screen settings on the display PC are newer (v${actual.revision}). Review the settings and apply again.`;
   return actual?.revision === requested.revision && !isDeepStrictEqual(actual, requested)
     ? 'Conflicting screen settings use the same revision on the display PC. Apply the settings again.'
     : null;
@@ -27,6 +29,7 @@ export function peerView(
     const conflict = screenConflict(config, actual?.config);
     return {
       config,
+      ...(conflict && actual ? { conflictingRevision: actual.config.revision } : {}),
       appliedRevision: conflict ? null : (actual?.appliedRevision ?? null),
       renderedRevision: actual?.renderedRevision ?? null,
       renderAlive: !error && !conflict && (actual?.renderAlive ?? false),

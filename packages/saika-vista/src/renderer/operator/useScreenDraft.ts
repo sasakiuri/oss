@@ -48,7 +48,8 @@ export function useScreenDraft({
   };
   /** Sends the draft as the screen's next revision. */
   const apply = async () => {
-    const config = { ...draft, name: draft.name.trim(), revision: (status?.config.revision ?? 0) + 1 };
+    const revision = Math.max(status?.config.revision ?? 0, status?.conflictingRevision ?? 0) + 1;
+    const config = { ...draft, name: draft.name.trim(), revision };
     setRequested(config.revision);
     setApplying(true);
     if (await run({ type: 'apply', nodeId, config })) {
