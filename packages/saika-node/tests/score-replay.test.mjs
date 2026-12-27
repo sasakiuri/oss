@@ -93,6 +93,40 @@ test('opening an uninitialized review does not create a blank database', (t) => 
   assert.equal(existsSync(join(dir, 'score-replay.sqlite')), false);
 });
 
+test('submit bounds files and multiline stdin by bytes before reserving a request ID', (t) => {
+  const { register, archive, create } = setup(t);
+  register();
+  const root = testDirectory(t, 'replay-submit');
+  const dir = join(root, 'review');
+  const file = join(root, 'record.json');
+  writeFileSync(file, archive());
+  const imported = spawnSync(process.execPath, [cli, 'import', dir, file], { encoding: 'utf8' });
+  assert.equal(imported.status, 0, imported.stderr);
+
+  const args = [cli, 'submit', dir];
+  const request = Buffer.from(JSON.stringify(create, null, 2));
+  const full = Buffer.concat([request, Buffer.alloc(wireRecordLimit - request.length, 32)]);
+  const large = Buffer.concat([full, Buffer.from(' ')]);
+  writeFileSync(file, large);
+  for (const child of [
+    spawnSync(process.execPath, [...args, file], { encoding: 'utf8' }),
+    spawnSync(process.execPath, args, { input: large, encoding: 'utf8' }),
+  ]) {
+    assert.equal(child.status, 1);
+    assert.match(child.stderr, /wire size limit/);
+  }
+
+  const accepted = spawnSync(process.execPath, args, { input: full, encoding: 'utf8' });
+  assert.equal(accepted.status, 0, accepted.stderr);
+  const result = JSON.parse(accepted.stdout);
+  assert.equal(result.commandId, create.commandId);
+  assert.equal(result.replayed, undefined);
+  writeFileSync(file, full);
+  const retry = spawnSync(process.execPath, [...args, file], { encoding: 'utf8' });
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.deepEqual(JSON.parse(retry.stdout), { ...result, replayed: true });
+});
+
 test('serve rejects invalid bytes and oversized lines without reserving a request ID or losing the next line', (t) => {
   const dir = join(testDirectory(t, 'replay-lines'), 'review');
   const { paper, frames } = replayPlan([1], [0]);

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { readFileSync } from 'node:fs';
-
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readLocalRecord } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
 
@@ -15,6 +13,19 @@ import {
   replayRequest,
 } from './records/replay/score-replay-store.mjs';
 import { problem, wireRecordLimit } from './wire.mjs';
+
+// A single submit may span multiple lines. Bound the raw record before decoding it.
+async function readSubmission(file) {
+  if (file !== undefined) return readLocalRecord(file);
+  const bytes = Buffer.alloc(wireRecordLimit);
+  let length = 0;
+  for await (const chunk of process.stdin) {
+    if (length + chunk.length > bytes.length) throw new Error('The submitted JSON exceeds the wire size limit.');
+    bytes.set(chunk, length);
+    length += chunk.length;
+  }
+  return bytes.subarray(0, length);
+}
 
 // Split before decoding so the wire reader sees malformed UTF-8. Keep one excess byte to reject
 // an oversized request, then discard through its delimiter without buffering the rest of the line.
@@ -65,7 +76,7 @@ runCli(import.meta.main, async () => {
           );
         }
       }
-    } else if (action === 'submit') console.log(JSON.stringify(replayRequest(db, readFileSync(file ?? 0), session)));
+    } else if (action === 'submit') console.log(JSON.stringify(replayRequest(db, await readSubmission(file), session)));
     else {
       db.exec('BEGIN');
       console.log(JSON.stringify(readReplay(db, session)));
