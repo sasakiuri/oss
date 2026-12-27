@@ -125,7 +125,27 @@ describe('durable display state', () => {
     const definition = snapshot(4);
     definition.definition.target.shotDiameter = 6;
     await expect(state.updateEntry({ ...entry, snapshot: definition })).rejects.toThrow('pinned definition');
+    definition.revision = 3;
+    await expect(state.updateEntry({ ...entry, snapshot: definition })).rejects.toThrow('pinned definition');
     expect(state.getEntries()[0]?.snapshot.revision).toBe(3);
+  });
+
+  it('refreshes an unchanged revision without saving, treating signed zero as the same coordinate', async () => {
+    const { state, store } = await create();
+    const before = snapshot();
+    before.participants[0]!.shots[0]!.x = -0;
+    const entry = { snapshot: before, state: 'live' as const, receivedAt: Date.now(), error: null };
+    await state.updateEntry(entry);
+    const write = vi.spyOn(store, 'write');
+    const after = structuredClone(before);
+    after.capturedAt++;
+    after.participants[0]!.shots[0]!.x = 0;
+    await state.updateEntry({ ...entry, snapshot: after, receivedAt: entry.receivedAt + 1 });
+    expect(state.getEntries()[0]).toMatchObject({ snapshot: after, receivedAt: entry.receivedAt + 1 });
+
+    after.participants[0]!.shots[0]!.corrected = true;
+    await expect(state.updateEntry({ ...entry, snapshot: after })).rejects.toThrow('Conflicting');
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('replaces corrections and withdrawals atomically without replay or duplication', async () => {

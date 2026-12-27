@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { JsonValue } from '@sasakiuri/saika-protocol/v3/json';
 import { z } from 'zod';
 
 import { SelectionSchema, SnapshotEntrySchema, type ScreenConfig, type SnapshotEntry } from '../shared/model';
@@ -41,6 +42,27 @@ export function restoreSnapshots(snapshots: readonly unknown[]): StagedEntries {
   return { entries, errors };
 }
 
+/** Snapshot schemas ensure plain JSON with finite numbers. Compare in serialization order
+ * without allocating two strings for the full shot history on every heartbeat. */
+function sameValue(left: JsonValue, right: JsonValue): boolean {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) if (!sameValue(left[i]!, right[i]!)) return false;
+    return true;
+  }
+  if (Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  const otherKeys = Object.keys(right);
+  if (keys.length !== otherKeys.length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!;
+    if (key !== otherKeys[i] || !sameValue(left[key]!, right[key]!)) return false;
+  }
+  return true;
+}
+
 function revisionConflict(previous: SnapshotEntry | undefined, next: SnapshotEntry): string | null {
   if (!previous) return null;
   if (previous.snapshot.generation !== next.snapshot.generation)
@@ -48,15 +70,15 @@ function revisionConflict(previous: SnapshotEntry | undefined, next: SnapshotEnt
   if (previous.snapshot.revision > next.snapshot.revision) return 'An older source snapshot was rejected';
   if (previous.snapshot.definition.fingerprint !== next.snapshot.definition.fingerprint)
     return 'The selected subject changed its display definition';
-  if (JSON.stringify(previous.snapshot.definition) !== JSON.stringify(next.snapshot.definition))
-    return 'The source changed the contents of a pinned definition';
-  if (previous.snapshot.revision === next.snapshot.revision) {
+  const sameRevision = previous.snapshot.revision === next.snapshot.revision;
+  if (sameRevision) {
     const before = { ...previous.snapshot, capturedAt: 0 };
     const after = { ...next.snapshot, capturedAt: 0 };
-    if (JSON.stringify(before) !== JSON.stringify(after))
-      return 'Conflicting data was received for the same snapshot revision';
+    if (sameValue(before, after)) return null;
   }
-  return null;
+  if (!sameValue(previous.snapshot.definition, next.snapshot.definition))
+    return 'The source changed the contents of a pinned definition';
+  return sameRevision ? 'Conflicting data was received for the same snapshot revision' : null;
 }
 
 function markStale(entries: EntryMap, key: string | null, error: string): void {
