@@ -38,7 +38,8 @@ export interface ParsedDocument {
 }
 
 export function parseDocument(sourcePath: string, source: string): ParsedDocument {
-  const { content, data } = matter(source);
+  // Passing options disables gray-matter's process-wide cache of every edit, including failed parses.
+  const { content, data } = matter(source, {});
   const metadata = metadataSchema.parse(data);
   const tree = markdownParser.parse(content);
   const slugger = new GithubSlugger();

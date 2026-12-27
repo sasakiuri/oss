@@ -70,6 +70,12 @@ describe('Markdown catalog', () => {
     expect(doc.markdown).not.toContain('description:');
     expect(() => parseDocument('TEST.md', '---\ntitle: 42\n---\n本文')).toThrow();
   });
+  it('rejects malformed YAML again when the same file is read on a later scan', () => {
+    const invalid = '---\ntitle: [invalid\n---\n\nParagraph';
+    const read = () => parseDocument('INVALID.md', invalid);
+    expect(read).toThrow();
+    expect(read).toThrow();
+  });
   it('links body matches to the exact section, without duplicating titles or indexing diagram source', () => {
     const { record } = parseDocument(
       'director/OPERATIONS.md',
