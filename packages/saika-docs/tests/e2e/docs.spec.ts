@@ -101,6 +101,25 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('uses the document index to group office procedures in the menu', async ({ page, isMobile }) => {
+  await page.goto('/documents/');
+  if (isMobile) await page.getByRole('button', { name: '文書メニューを開く' }).click();
+  else
+    await expect(
+      page.getByRole('navigation', { name: '主なガイド' }).getByRole('link', { name: 'Node' }),
+    ).toHaveAttribute('href', '/node/');
+  const menu = page.getByRole('navigation', { name: '文書メニュー' });
+  await expect(menu.getByRole('heading', { name: 'Node の導入と担当者登録' })).toBeVisible();
+  const item = menu.getByRole('link', { name: 'Node の担当者登録と接続確認' });
+  await expect(item).toHaveCount(1);
+  await item.click();
+  await expect(page).toHaveURL(/\/node\/enrollment\/$/);
+  await expect(page.getByRole('navigation', { name: '前後の文書' }).getByRole('link').last()).toHaveAttribute(
+    'href',
+    '/node/authority/',
+  );
+});
+
 test('provides a mobile menu and useful 404', async ({ page, isMobile }) => {
   await page.goto('/');
   if (isMobile) {

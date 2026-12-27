@@ -10,40 +10,46 @@ const featured = [
   ['/director/operations/', 'Director 運用ガイド'],
   ['/director/results/', 'Director 成績・データ保管ガイド'],
   ['/vista/requirements/', 'Vista の設定と表示'],
+  ['/node/', 'Saika Node の導入と起動'],
   ['/common/glossary/', '用語集'],
 ] as const;
 
 export function createNavigation(documents: readonly DocumentRecord[]) {
-  const guideUrls = new Set<string>(featured.map(([href]) => href));
-  const technical: NavigationGroup = { title: '管理・技術資料', items: [] };
-  const devices: NavigationGroup = { title: '機器の受信互換仕様', items: [] };
-  const about: NavigationGroup = { title: 'この文書について', items: [] };
-
-  for (const doc of documents) {
-    if (guideUrls.has(doc.href)) continue;
-    const group = doc.sourcePath.includes('/devices/') ? devices : doc.sourcePath.includes('/') ? technical : about;
-    group.items.push({ href: doc.href, title: doc.title });
-  }
-  const groups: NavigationGroup[] = [
-    { title: '操作マニュアル', items: featured.map(([href, title]) => ({ href, title })) },
-    technical,
-    devices,
-    about,
-  ];
-
   const byHref = new Map(documents.map((doc) => [doc.href, doc]));
-  const positions = new Map<string, number>();
-  const ordered = groups
-    .flatMap((group) => group.items)
-    .map(({ href }, index) => {
-      positions.set(href, index);
-      return byHref.get(href);
-    });
+  const menu = new Map<string, NavigationGroup>();
+  const listed = new Set<string>();
+
+  function add(groupTitle: string, href: string, label: string) {
+    if (listed.has(href) || !byHref.has(href)) return;
+    listed.add(href);
+    const group: NavigationGroup = menu.get(groupTitle) ?? { title: groupTitle, items: [] };
+    group.items.push({ href, title: label });
+    menu.set(groupTitle, group);
+  }
+
+  for (const [href, title] of featured) add('操作マニュアル', href, title);
+  for (const group of byHref.get('/documents/')?.contents ?? []) {
+    for (const item of group.items) {
+      add(item.href.includes('/devices/') ? '機器の受信互換仕様' : group.title, item.href, item.title);
+    }
+  }
+  // Keep newly created guides reachable before their first link is added to INDEX.md.
+  for (const doc of documents) {
+    const group = doc.sourcePath.includes('/devices/')
+      ? '機器の受信互換仕様'
+      : doc.sourcePath.includes('/')
+        ? '管理・技術資料'
+        : 'この文書について';
+    add(group, doc.href, doc.title);
+  }
+  const groups = [...menu.values()];
+  const ordered = groups.flatMap((group) => group.items.map(({ href }) => byHref.get(href)!));
+  const positions = new Map(ordered.map((doc, index) => [doc.href, index]));
 
   function adjacentDocuments(href: string) {
     const index = positions.get(href);
     if (index === undefined) return { previous: undefined, next: undefined };
     return { previous: ordered[index - 1], next: ordered[index + 1] };
   }
-  return { groups, adjacentDocuments };
+  return { groups, ordered, adjacentDocuments };
 }

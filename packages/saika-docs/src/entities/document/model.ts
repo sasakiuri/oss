@@ -18,6 +18,7 @@ export interface DocumentRecord {
   markdown: string;
   searchSections: SearchDocument[];
   headings: Heading[];
+  contents?: NavigationGroup[];
 }
 
 export interface SearchDocument {

@@ -56,6 +56,7 @@ export function SiteHeader({ groups }: { groups: NavigationGroup[] }) {
     { href: '/lane/', title: 'Lane' },
     { href: '/director/', title: 'Director' },
     { href: '/vista/requirements/', title: 'Vista' },
+    { href: '/node/', title: 'Node' },
     { href: '/documents/', title: '文書一覧' },
   ];
   return (

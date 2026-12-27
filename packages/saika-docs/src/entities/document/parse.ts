@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { codeMeta, diagramFormats } from './code-meta';
 import { documentHref, resolveDocLink } from './links';
 import { documentSyntax } from './markdown';
-import type { DocumentRecord } from './model';
+import type { DocumentRecord, NavigationGroup } from './model';
 
 const date = z.preprocess((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value), z.iso.date());
 const metadataSchema = z
@@ -46,14 +46,23 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
   const headings: DocumentRecord['headings'] = [];
   let title = metadata.title;
   const links: string[] = [];
+  // INDEX.md defines the reading order for guides beyond the main entry points.
+  const contents: NavigationGroup[] | undefined = sourcePath === 'INDEX.md' ? [] : undefined;
   const href = documentHref(sourcePath);
   let section = { id: href, section: '', text: '' };
   const sections = [section];
   visit(tree, (node) => {
-    if (node.type === 'link' || node.type === 'definition') links.push(resolveDocLink(node.url, sourcePath));
+    if (node.type === 'link' || node.type === 'definition') {
+      const target = resolveDocLink(node.url, sourcePath);
+      links.push(target);
+      if (node.type === 'link' && target.startsWith('/') && !/[?#]/.test(target)) {
+        contents?.at(-1)?.items.push({ href: target, title: toString(node) });
+      }
+    }
     if (node.type === 'heading') {
       const text = toString(node);
       const id = slugger.slug(text);
+      if (node.depth === 2 || node.depth === 3) contents?.push({ title: text, items: [] });
       if (node.depth === 1) title ??= text;
       headings.push({ id, text, depth: node.depth });
       // The document entry already covers its title and opening paragraphs.
@@ -76,6 +85,7 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
     toString(tree.children.find((node) => node.type === 'paragraph') ?? { type: 'text', value: '' });
   const record = {
     ...metadata,
+    ...(contents && { contents }),
     sourcePath,
     slug: href.split('/').filter(Boolean),
     href,

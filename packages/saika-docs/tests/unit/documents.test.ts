@@ -129,11 +129,42 @@ describe('Markdown catalog', () => {
       return [previous?.title, next?.title];
     };
     expect(adjacent('/')).toEqual([undefined, 'GETTING_STARTED.md']);
-    expect(adjacent('/getting-started/')).toEqual(['README.md', undefined]);
-    expect(adjacent('/admin/backup/')).toEqual([undefined, 'NOTICE.md']);
+    expect(adjacent('/getting-started/')).toEqual(['README.md', 'admin/BACKUP.md']);
+    expect(adjacent('/admin/backup/')).toEqual(['GETTING_STARTED.md', 'NOTICE.md']);
     expect(adjacent('/notice/')).toEqual(['admin/BACKUP.md', undefined]);
     expect(adjacent('/unknown/')).toEqual([undefined, undefined]);
   });
+  it('uses the manual index order, ignores repeated and off-site links and keeps unlisted guides reachable', () => {
+    const catalog = parseDocument(
+      'INDEX.md',
+      [
+        '# 文書一覧',
+        '## 受付',
+        '- [登録](./node/ENROLLMENT.md)',
+        '- [担当者](./node/ENROLLMENT.md#概要)',
+        '- [新規](./node/README.md)',
+        '- [仕様](../saika-protocol/README.md)',
+        '### 成績',
+        '- [手順](./node/RESULTS.md)',
+        '- [同じ登録](./node/ENROLLMENT.md)',
+      ].join('\n'),
+    ).record;
+    const records = ['node/RESULTS.md', 'node/ENROLLMENT.md', 'node/README.md', 'admin/LOG.md'].map(
+      (file) => parseDocument(file, '# 概要').record,
+    );
+    const { groups, ordered, adjacentDocuments } = createNavigation([...records, catalog]);
+    expect(groups.map(({ title }) => title)).toEqual(['操作マニュアル', '受付', '成績', '管理・技術資料']);
+    expect(groups[1]?.items).toEqual([{ href: '/node/enrollment/', title: '登録' }]);
+    expect(ordered.map(({ href }) => href)).toEqual([
+      '/documents/',
+      '/node/',
+      '/node/enrollment/',
+      '/node/results/',
+      '/admin/log/',
+    ]);
+    expect(adjacentDocuments('/node/enrollment/')).toEqual({ previous: records[2], next: records[0] });
+  });
+
   it('lists the Vista guide once alongside the other applications', () => {
     const vista = parseDocument('vista/REQUIREMENTS.md', '# Saika Vista').record;
     const { groups } = createNavigation([vista]);
