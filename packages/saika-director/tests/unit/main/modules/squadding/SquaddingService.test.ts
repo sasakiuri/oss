@@ -1,12 +1,9 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ISquaddingRepository, SquaddingDrawEntryRecord } from '@/main/modules/squadding';
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
 import { IssfSquaddingPolicy } from '@/main/modules/squadding/domain/SquaddingPolicy';
-import type {
-  ISquaddingRepository,
-  SquaddingDrawEntryRecord,
-} from '@/main/modules/squadding/domain/ISquaddingRepository';
 import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/SqliteSquaddingRepository';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';

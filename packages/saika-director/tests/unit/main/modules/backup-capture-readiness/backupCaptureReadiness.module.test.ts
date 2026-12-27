@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from 'vitest';
 
-import { backupCaptureReadinessModule } from '@/main/modules/backup-capture-readiness';
+import { backupCaptureReadinessModule } from '@/main/modules/backup-capture-readiness/backupCaptureReadiness.module';
 import { backupCaptureReadinessContract } from '@/shared/ipc/contracts';
 
 type Handlers = {

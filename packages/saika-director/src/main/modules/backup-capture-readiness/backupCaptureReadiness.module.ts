@@ -2,11 +2,7 @@
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { backupCaptureReadinessContract } from '@/shared/ipc/contracts';
 
-/** The capture plans and their events, from which the selectable backup sources are listed. */
-export interface BackupCaptureSourceReaders {
-  readonly plans: { list(): readonly { readonly eventId: string; readonly sourceLabel: string }[] };
-  readonly events: { findById(eventId: string): { readonly name: string } | null };
-}
+export type { BackupCaptureSourceReaders } from './application/BackupCaptureSourceReaders';
 
 export const backupCaptureReadinessModule = defineModule({
   name: 'backupCaptureReadiness',

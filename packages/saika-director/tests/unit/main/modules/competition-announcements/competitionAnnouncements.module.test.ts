@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { competitionAnnouncementsModule } from '@/main/modules/competition-announcements';
+import { competitionAnnouncementsModule } from '@/main/modules/competition-announcements/competitionAnnouncements.module';
 import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
 import { competitionTypeFromRulePack, CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import { ISSF_2026_AR60 } from '@sasakiuri/saika-rules';

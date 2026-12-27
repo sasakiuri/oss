@@ -10,4 +10,3 @@ export type {
   ScheduledAnnouncementTask,
 } from './application/CompetitionAnnouncementPorts';
 export type { CompetitionAnnouncementDue } from './domain/events';
-export { competitionAnnouncementsModule } from './competitionAnnouncements.module';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ProductionOperationEntry } from '@/main/modules/production-operations';
 import { IssfProductionOperationPolicy } from '@/main/modules/production-operations/domain/ProductionOperationPolicy';
-import type { ProductionOperationEntry } from '@/main/modules/production-operations/domain/IProductionOperationRepository';
 
 function entry(action: ProductionOperationEntry['action']): ProductionOperationEntry {
   return {

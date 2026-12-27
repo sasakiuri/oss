@@ -54,7 +54,7 @@ module.exports = {
     {
       name: 'no-feature-part-to-state-hook',
       comment:
-        'Forms and sub-views receive state and commands from their container instead of running its state hook; only a component runs a hook of its own name (X.tsx, useX.ts). A part that reaches back into its container is a cycle (no-circular-runtime).',
+        'Forms and sub-views receive state and commands from their container instead of running its state hook; only a component runs a hook of its own name (X.tsx, useX.ts). A part that reaches back into its container is a cycle (no-circular).',
       severity: 'error',
       from: { path: '^src/renderer/presentation/features/([^/]+)/(.*/|)([A-Z][^/]*)\\.tsx$', pathNot: container },
       to: {
@@ -174,15 +174,10 @@ module.exports = {
     },
     {
       name: 'no-circular',
-      severity: 'ignore',
-      from: {},
-      to: { circular: true },
-    },
-    {
-      name: 'no-circular-runtime',
+      comment: 'Keep dependencies acyclic, including type-only imports and re-exports.',
       severity: 'error',
       from: {},
-      to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
+      to: { circular: true },
     },
     {
       name: 'no-dev-deps-in-src',
