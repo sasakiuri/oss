@@ -504,5 +504,5 @@ export class LaneTimerService implements ICompetitionTimer {
 
 function isTimerRunBlockedError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
-  return code === 'LANE_TIMER_RUN_BLOCKED' || code === 'MQTT_NOT_IN_COMPETITION';
+  return code === 'LANE_TIMER_RUN_BLOCKED' || code === 'MQTT_NOT_IN_COMPETITION' || code === 'MQTT_LANE_INTERRUPTED';
 }

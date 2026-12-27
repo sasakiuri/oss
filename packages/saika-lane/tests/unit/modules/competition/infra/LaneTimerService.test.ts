@@ -331,6 +331,23 @@ describe('LaneTimerService', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it.each([0, 65_000])('reports interruption during timer lookup even for a start %i ms ago', async (elapsed) => {
+      let interrupted = false;
+      vi.mocked(mockCompetitionRepo.findById).mockImplementationOnce(async () => {
+        interrupted = true;
+        return buildCompetitionState();
+      });
+      const guard = () => {
+        if (interrupted) throw Object.assign(new Error('Interrupted'), { code: 'MQTT_LANE_INTERRUPTED' });
+      };
+      const start = new Date(Date.now() - elapsed).toISOString();
+      await expect(timerService.startAt('comp-1', start, 60, guard)).rejects.toMatchObject({
+        code: 'MQTT_LANE_INTERRUPTED',
+      });
+      expect(mockCompetitionRepo.save).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('does nothing for non-ACTIVE phase', async () => {
       const state = buildCompetitionState();
       // IDLE phase

@@ -1045,10 +1045,8 @@ describe('BroadcastCommandHandler', () => {
       expectExecutionFailure(`Safety stop stop-1 is active; ${action} is blocked`);
     });
 
-    it('opens a pending shoot-off window although an interruption arrived during the wait', async () => {
-      // Suspected bug B6 (owner question): start-shoot-off reads the competition, and the receive boundary the
-      // interruption, only before the wait; start-sighting and start-match read the competition after theirs.
-      await receiveWaitingStart('start-shoot-off');
+    it.each(actions)('refuses a pending %s when an interruption arrives during the wait', async (action) => {
+      await receiveWaitingStart(action);
 
       vi.mocked(interruptionControl.get).mockReturnValue({
         interruptionId: OTHER_LANE_ID,
@@ -1056,9 +1054,11 @@ describe('BroadcastCommandHandler', () => {
       } as ReturnType<ICompetitionInterruptionControl['get']>);
       await vi.advanceTimersByTimeAsync(2_000);
 
-      expect(competitionRepository.findById).toHaveBeenCalledOnce();
-      expect(shootOffControl.open).toHaveBeenCalledOnce();
-      expect(lastAcknowledgement()).toMatchObject({ status: 'done' });
+      expectNothingStarted();
+      expect(lastAcknowledgement()).toMatchObject({
+        status: 'error',
+        error: { code: 'MQTT_LANE_INTERRUPTED' },
+      });
     });
   });
 

@@ -61,9 +61,14 @@ export type LaneCommandArgs<Table extends LaneCommandTable> = {
   [Action in keyof Table & string]: [action: Action, command: z.output<Table[Action]['schema']>];
 }[keyof Table & string];
 
-/** As {@link LaneCommandArgs}, followed by the time the Lane received the command. */
+/** The receipt time and an admission check to repeat after asynchronous work accompany the typed command. */
 export type ReceivedLaneCommandArgs<Table extends LaneCommandTable> = {
-  [Action in keyof Table & string]: [action: Action, command: z.output<Table[Action]['schema']>, receivedAt: Date];
+  [Action in keyof Table & string]: [
+    action: Action,
+    command: z.output<Table[Action]['schema']>,
+    receivedAt: Date,
+    assertAdmitted: () => void,
+  ];
 }[keyof Table & string];
 
 /** Joins the protocol payload schema of each action with the handler's policy for that action. */
@@ -171,12 +176,15 @@ export class LaneCommandProcessor {
       const warning = [authorization.warning, preparation?.warning].filter(Boolean).join('; ') || undefined;
       const executing = this.publishAck(logContext, topic, { commandId, status: 'executing' });
       if (!descriptor.executeWhileAcknowledging) await executing;
-      let data: Record<string, unknown> | void;
+      let data: Record<string, unknown> | void = undefined;
       try {
-        const admitted = await this.admit(descriptor, request, received);
-        data = admitted
-          ? await request.execute(...([...received, receivedAt] as ReceivedLaneCommandArgs<Table>))
-          : undefined;
+        const assertAdmitted = await this.admit(descriptor, request, received);
+        if (assertAdmitted) {
+          assertAdmitted();
+          data = await request.execute(
+            ...([...received, receivedAt, assertAdmitted] as ReceivedLaneCommandArgs<Table>),
+          );
+        }
       } finally {
         // Keep the final acknowledgement behind the first one on both success and failure.
         if (descriptor.executeWhileAcknowledging) await executing;
@@ -210,28 +218,37 @@ export class LaneCommandProcessor {
   }
 
   /**
-   * Applies the action's policy to the active latches: false acknowledges the command without effect, and a blocked
+   * Applies the action's policy to the active latches: null acknowledges the command without effect, and a blocked
    * action throws. An ignored safety stop wins; then the transfer, the safety stop and the interruption are checked.
    */
   private async admit<Table extends LaneCommandTable>(
     policy: LaneCommandPolicy,
     request: CommandRequest<Table>,
     command: LaneCommandArgs<Table>,
-  ): Promise<boolean> {
+  ): Promise<(() => void) | null> {
     const { safetyStop, interruptions } = this.deps.latches;
     const [action] = command;
-    if (policy.whileSafetyStopped === 'ignore' && safetyStop.isStopped()) return false;
+    if (policy.whileSafetyStopped === 'ignore' && safetyStop.isStopped()) return null;
     this.assertNotBlocked(action, policy);
-    if (policy.whileInterrupted === 'run') return true;
-    if (request.competitionId === undefined) throw new Error(`${action} names no competition to check interruption`);
-    const interruption = interruptions.get(request.competitionId);
-    if (!interruption) return true;
-    if (policy.whileInterrupted === 'ignore') return false;
-    if (await request.continuesInterruption?.(command, interruption)) return true;
-    throw codedError(
-      'MQTT_LANE_INTERRUPTED',
-      `Cannot apply ${action} while Lane interruption ${interruption.interruptionId} is active`,
-    );
+    if (policy.whileInterrupted === 'run') return () => undefined;
+    const { competitionId } = request;
+    if (competitionId === undefined) throw new Error(`${action} names no competition to check interruption`);
+    const interruption = interruptions.get(competitionId);
+    if (policy.whileInterrupted === 'ignore') return interruption ? null : () => undefined;
+    const interruptionId = interruption?.interruptionId;
+    const status = interruption?.status;
+    if (interruption && !(await request.continuesInterruption?.(command, interruption))) {
+      throw codedError(
+        'MQTT_LANE_INTERRUPTED',
+        `Cannot apply ${action} while Lane interruption ${interruptionId} is active`,
+      );
+    }
+    // An exception for continuing an interrupted stage only covers that interruption and phase.
+    return () => {
+      const current = interruptions.get(competitionId);
+      if (current?.interruptionId !== interruptionId || current?.status !== status)
+        throw codedError('MQTT_LANE_INTERRUPTED', `Lane interruption changed while applying ${action}`);
+    };
   }
 
   private async publishAck(

@@ -158,18 +158,40 @@ describe('DirectorShootOff', () => {
       expect(shootOffControl.open).not.toHaveBeenCalled();
     });
 
-    it('opens the window after the wait without reading the competition again', async () => {
-      // Suspected bug B6 (owner question): unlike start-sighting and start-match, the competition is read only before
-      // the wait, so a change during the wait does not stop the window from opening.
+    it.each([
+      ['finished', () => competitionState.finish()],
+      ['changed sessions', () => competitionState.withSessionId(RUN_ID)],
+      ['changed series', () => competitionAt('SERIES_COMPLETE', 0, 1, { ...BR60S.config, name: 'Final' })],
+      ['changed stages', () => competitionAt('SERIES_COMPLETE', 1, 0, { ...BR60S.config, name: 'Final' })],
+      ['left the Final', () => competitionAt('SERIES_COMPLETE', 0, 0, BR60S.config)],
+    ] as const)('rejects the pending window when the competition has %s', async (_, change) => {
       waitUntil.mockImplementation(async () => {
-        competitionState = competitionAt('FINISHED', 0, 0, { ...BR60S.config, name: 'Final' });
+        competitionState = change();
         return () => undefined;
       });
 
-      await shootOff.start(COMPETITION_ID, windowShootOff(), waitUntil);
+      await expect(shootOff.start(COMPETITION_ID, windowShootOff(), waitUntil)).rejects.toMatchObject({
+        code: 'INVALID_PHASE_TRANSITION',
+      });
 
-      expect(competitionRepository.findById).toHaveBeenCalledOnce();
-      expect(shootOffControl.open).toHaveBeenCalledOnce();
+      expect(competitionRepository.findById).toHaveBeenCalledTimes(2);
+      expect(shootOffControl.open).not.toHaveBeenCalled();
+    });
+
+    it('rechecks the wait guard after the last competition lookup', async () => {
+      let joined = true;
+      waitUntil.mockImplementation(async () => {
+        vi.mocked(competitionRepository.findById).mockImplementationOnce(async () => {
+          joined = false;
+          return competitionState;
+        });
+        return () => {
+          if (!joined) throw new Error('Left the competition');
+        };
+      });
+
+      await expect(shootOff.start(COMPETITION_ID, windowShootOff(), waitUntil)).rejects.toThrow('Left the competition');
+      expect(shootOffControl.open).not.toHaveBeenCalled();
     });
 
     it.each([

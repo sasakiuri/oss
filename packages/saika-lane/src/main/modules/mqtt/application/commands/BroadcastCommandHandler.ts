@@ -277,11 +277,15 @@ export class BroadcastCommandHandler {
    * Executes an action
    */
   private async executeAction(
-    [action, command]: ReceivedBroadcastCommand,
+    [action, command, , assertAdmitted]: ReceivedBroadcastCommand,
     competitionId: string,
-    assertStillJoined: () => void,
+    assertMembership: () => void,
   ): Promise<void> {
     const { progression, shootOff, timedTarget } = this.deps;
+    const assertStillJoined = () => {
+      assertMembership();
+      assertAdmitted();
+    };
     assertStillJoined();
     const waitUntil: WaitForDirectorStart = (startAt) => this.waitUntil(startAt, assertStillJoined);
     switch (action) {

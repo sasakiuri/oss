@@ -100,7 +100,7 @@ describe('LaneCommandProcessor', () => {
     });
     execute.mockResolvedValue({ sample: 'clock evidence' });
     await processor.handle({ ...request, prepare: () => ({ warning: 'clock_drift_detected' }) });
-    expect(execute).toHaveBeenCalledWith('probe-clock', command, new Date(now));
+    expect(execute).toHaveBeenCalledWith('probe-clock', command, new Date(now), expect.any(Function));
     expect(publications.map((ack) => ack.status)).toEqual(['executing', 'done']);
     expect(publications[1]).toMatchObject({ commandId, laneId: 'lane', data: { sample: 'clock evidence' } });
     expect(publications[1]?.warning).toContain('command_issuer_unverified');
@@ -313,6 +313,23 @@ describe('LaneCommandProcessor', () => {
       await continued.processor.handle({ ...continued.request, continuesInterruption });
       expect(continuesInterruption).toHaveBeenCalledWith(['probe-clock', command], paused);
       expect(continued.execute).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      { interruptionId: 'interruption-2', status: 'RUNNING_MATCH' },
+      { interruptionId: 'interruption-1', status: 'PAUSED' },
+    ])('does not reuse approval to continue a stage after a change to $interruptionId $status', async (next) => {
+      const { processor, request, latches, execute, publications } = gated({ whileInterrupted: 'block' });
+      latches.interruption = { interruptionId: 'interruption-1', status: 'RUNNING_MATCH' } as LaneInterruptionRecord;
+      await processor.handle({
+        ...request,
+        continuesInterruption: async () => {
+          latches.interruption = next as LaneInterruptionRecord;
+          return true;
+        },
+      });
+      expect(execute).not.toHaveBeenCalled();
+      expect(publications.at(-1)).toMatchObject({ status: 'error', error: { code: 'MQTT_LANE_INTERRUPTED' } });
     });
 
     it('refuses an interruption policy for a command that names no competition', async () => {

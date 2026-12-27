@@ -90,8 +90,19 @@ export class DirectorShootOff {
       });
       timedSequenceId = timedState.sequenceId;
     } else {
-      await waitUntil(timerStartAt);
+      const assertStartAllowed = await waitUntil(timerStartAt);
+      const current = await requireCompetition(this.deps.competitionRepository, competitionId);
+      assertStartAllowed();
       assertStillJoined?.();
+      if (
+        !current.isFinal() ||
+        current.phase !== 'SERIES_COMPLETE' ||
+        current.sessionId !== competition.sessionId ||
+        current.currentStageIndex !== competition.currentStageIndex ||
+        current.currentSeriesIndex !== competition.currentSeriesIndex
+      ) {
+        throw invalidDirectorTransition('start-shoot-off', current, 'the same completed Final series and session');
+      }
     }
     if (timerDurationSeconds === undefined) throw new Error('Shoot-off duration is unavailable');
     // The competition lookup yields. Recheck the independent safety latch
