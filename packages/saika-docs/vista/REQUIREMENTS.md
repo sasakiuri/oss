@@ -82,6 +82,12 @@ Vista は会場 LAN 上の HTTP 通信を使います。接続先の識別情報
 
 ### ページ巡回と着弾の絞り込み
 
+「Layout & rotation」の「selected positions」は、標的表示では選択した表示枠の数です。同じ対象を繰り返し選んでも、選んだ順に別の枠を使います。個別指定がなく、受信した競技に選手がいない場合は、待機用に 1 枠を使います。
+
+たとえば待機用の 1 枠と個別指定の 4 枠を 1 ページに 2 枠ずつ表示すると、`5 selected positions · 3 pages` になります。順位表・結果表では行数でページ数を計算します。
+
+「Position and page counts are unavailable on this PC.」は、この PC で表示件数を確認できない状態です。「Starting page」を指定し、観客画面で開始ページと巡回を確認してください。
+
 画面ごとに「Layout & rotation」と「Target appearance」を設定します。文字や標的が小さくて読めない場合は、1 ページの件数を減らします。
 
 | 項目                             | 指定できる値                                                                  | 初期値      |
