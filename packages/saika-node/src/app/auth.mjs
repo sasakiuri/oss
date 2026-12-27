@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 
 import { authorityPayloadDigest } from '../procedure-validation.mjs';
 import { utcTermState } from '../records/cases/utc-instant.mjs';
 import { ApiError, validateRecord } from '../wire.mjs';
 
+import { readAccessJson } from './access-json.mjs';
 import { grantTerms, readGrants } from './grant-file.mjs';
 import { roleOf } from './roles.mjs';
 
@@ -87,9 +87,7 @@ export function identify(req, config) {
       : {}),
     get authorityApprovals() {
       return (approvals ??=
-        role.localApprovals && config.authorityApprovals
-          ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
-          : []);
+        role.localApprovals && config.authorityApprovals ? readAccessJson(config.authorityApprovals) : []);
     },
     principalId: grant.principalId,
     workspaceId: grant.workspaceId,

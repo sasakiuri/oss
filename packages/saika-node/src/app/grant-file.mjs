@@ -2,12 +2,13 @@
 // @ts-check
 // The grant file of an installation: the operators' stored grants. Enrollment changes it, and result certification
 // reads it, under one lock.
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { utcInstantKey } from '../records/cases/utc-instant.mjs';
 import { validateRecord } from '../wire.mjs';
 
+import { readAccessJson } from './access-json.mjs';
 import { roleOf, roles } from './roles.mjs';
 
 export const permissions = new Set(Object.keys(roles));
@@ -29,7 +30,7 @@ export function requiredText(value, field) {
 }
 
 export function readGrants(path) {
-  const grants = JSON.parse(readFileSync(path, 'utf8'));
+  const grants = readAccessJson(path);
   if (!Array.isArray(grants)) throw new Error('Invalid grant file');
   const ids = new Set();
   const hashes = new Set();

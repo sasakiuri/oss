@@ -19,6 +19,7 @@ import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
+import { readAccessJson } from './app/access-json.mjs';
 import { grantTerms, permissions } from './app/auth.mjs';
 import { runCli } from './app/cli.mjs';
 import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
@@ -246,8 +247,8 @@ export function enroll(
   action,
   { config: configFile, request: requestFile, certificate, tokenFile, plannedEnd, postponement },
 ) {
-  const config = JSON.parse(readFileSync(configFile, 'utf8'));
-  const request = JSON.parse(readFileSync(requestFile, 'utf8'));
+  const config = readAccessJson(configFile);
+  const request = readAccessJson(requestFile);
   const base = dirname(resolve(configFile));
   const ledger = realpathSync(resolve(base, requiredText(config.grants, 'grants')));
   for (const key of ['workspaceId', 'meetId']) {

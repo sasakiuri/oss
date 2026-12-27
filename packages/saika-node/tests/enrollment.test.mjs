@@ -107,6 +107,13 @@ test('operator-verified enrollment and revocation', async (t) => {
     certificate: file('client.pem'),
     tokenFile: file('clerk.token'),
   };
+  await t.test('refuses duplicate request fields before issuing a credential or changing the registry', () => {
+    const ambiguous = '{"permission":"publication-reader",' + JSON.stringify(request).slice(1);
+    writeFileSync(file('ambiguous.json'), ambiguous);
+    assert.throws(() => enroll('issue', { ...opts, request: file('ambiguous.json') }), /unique property names/);
+    assert.equal(existsSync(opts.tokenFile), false);
+    assert.deepEqual(ledger(), []);
+  });
   await t.test('checks the enrollment and both office TLS chains through the planned end plus 24 hours', async () => {
     const until = Date.now() + 3 * 86400000;
     const plannedEnd = new Date(until - 86400000).toISOString();

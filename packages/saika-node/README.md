@@ -178,6 +178,11 @@ registry with the enrollment and revocation records before replacing it. The nex
 reads the corrected file. The account that enters a receipt and the official who received
 the original filing may be different people.
 
+Use UTF-8 JSON for the installation configuration, enrollment requests, grants and local
+authority approvals. Each property name must occur once in its object, including names
+written with Unicode escapes. Correct the original file if parsing fails. Diagnostics omit
+the contents to keep credentials and decisions private.
+
 ### Enroll or revoke an operator
 
 After independently checking the client's certificate fingerprint, identity and authority,

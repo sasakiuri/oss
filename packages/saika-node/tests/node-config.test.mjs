@@ -72,6 +72,26 @@ test('a personal profile is returned as read for its own checks', (t) => {
   assert.equal('tls' in startup, false);
 });
 
+test('access settings reject ambiguous JSON without echoing its contents', (t) => {
+  const file = join(testDirectory(t, 'config'), 'local.json');
+  for (const bytes of [
+    '{"profile":"service","profile":"solo"}',
+    '{"profile":"solo","list":[{"name":"private","\\u006eame":"two"}]}',
+    '{"profile":"solo","name":"\\ud800"}',
+    '{"profile":"solo","key": private-data}',
+    Buffer.concat([Buffer.from('{"profile":"solo","name":"'), Buffer.from([0xff]), Buffer.from('"}')]),
+  ]) {
+    writeFileSync(file, bytes);
+    assert.throws(() => readNodeConfig(file), {
+      name: 'SyntaxError',
+      message: 'Access files require valid UTF-8 JSON with unique property names.',
+    });
+  }
+  const config = { profile: 'solo', list: [{ 'a:b': '"string":\\' }, { 'a:b': '名前:資料' }] };
+  writeFileSync(file, JSON.stringify(config));
+  assert.deepEqual(readNodeConfig(file).config, config);
+});
+
 test('a service configuration is refused with the reason an operator can act on', (t) => {
   const { dir, file, read } = office(t);
   assert.throws(

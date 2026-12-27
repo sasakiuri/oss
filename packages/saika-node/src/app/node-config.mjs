@@ -7,6 +7,8 @@ import { readVenueRecordKeys } from '../records/results/venue-record-signatures.
 import { readVenueConfig } from '../venue-sync/wire.mjs';
 import { validateRecord } from '../wire.mjs';
 
+import { readAccessJson } from './access-json.mjs';
+
 /**
  * The ledger settings used by the service, the personal profile and direct store callers.
  * Feature sections are opaque here unless the store reads them itself.
@@ -54,7 +56,7 @@ import { validateRecord } from '../wire.mjs';
 
 function readConfiguration(filename) {
   try {
-    return JSON.parse(readFileSync(filename, 'utf8'));
+    return readAccessJson(filename);
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     throw new Error(

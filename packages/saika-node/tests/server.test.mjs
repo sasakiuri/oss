@@ -97,7 +97,13 @@ test('authentication rejects an ambiguous or invalid grant registry until it is 
     assert.equal(denied.body.code, 'ACCESS_DENIED');
     assert.equal(denied.body.message, 'ACCESS_DENIED');
   }
-  node.saveGrants(independent, grant);
+  const duplicate = '[{"\\u0070ermission":"publication-reader",' + JSON.stringify(grant).slice(1) + ']';
+  writeFileSync(join(node.dir, 'grants.json'), duplicate);
+  const ambiguous = await capabilities();
+  assert.equal(ambiguous.status, 403);
+  assert.equal(ambiguous.body.code, 'ACCESS_DENIED');
+  // A local registry can legitimately be larger than a single v3 wire command.
+  node.saveGrants({ ...independent, note: 'a:'.repeat(150_000) }, grant);
   const recovered = await capabilities();
   assert.equal(recovered.status, 200);
   assert.equal(recovered.body.principalId, grant.principalId);
