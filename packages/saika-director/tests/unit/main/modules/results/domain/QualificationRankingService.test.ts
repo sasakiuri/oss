@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { EventId, ParticipantId, type ParticipantEntryStatus } from '@/main/modules/championship';
 import { ProjectedQualificationResult } from '@/main/modules/results/domain/ProjectedQualificationResult';
@@ -74,6 +74,22 @@ describe('QualificationRankingService', () => {
       ['Clark', 0],
     ]);
     expect(ranked.every((item) => item.issues.length === 0)).toBe(true);
+  });
+
+  it('resolves shot evidence once per tied result and reads it afresh on each ranking', () => {
+    const a = projected('Adams', 95, 10);
+    const b = projected('Baker', 95, 10);
+    const c = projected('Clark', 100, 10);
+    const lower = projected('Lower', 90, 10, 'COMPETING', 1);
+    const tied = vi.spyOn(a, 'rankingShots', 'get');
+    const untied = vi.spyOn(lower, 'rankingShots', 'get');
+    const service = new QualificationRankingService();
+    for (let run = 1; run <= 2; run++) {
+      const ranked = service.calculateRankings([b, lower, c, a]);
+      expect(ranked.map(({ result }) => result.source.playerName)).toEqual(['Clark', 'Adams', 'Baker', 'Lower']);
+      expect(tied).toHaveBeenCalledTimes(run);
+      expect(untied).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps the entire uncertain group provisional in every arrival order', () => {

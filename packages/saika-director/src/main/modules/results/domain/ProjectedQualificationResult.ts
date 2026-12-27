@@ -9,6 +9,9 @@ import type {
 
 import type { Result } from './Result';
 
+type RankingInputs = Map<ProjectedQualificationResult, QualificationRankingInput>;
+const defaultNameOrder = new Intl.Collator('en', { sensitivity: 'base', usage: 'sort' });
+
 /** Read model that composes immutable source results with immutable official decisions. */
 export class ProjectedQualificationResult {
   constructor(
@@ -54,38 +57,42 @@ export class ProjectedQualificationResult {
     });
   }
 
-  compareTo(other: ProjectedQualificationResult): number {
+  compareTo(other: ProjectedQualificationResult, inputs?: RankingInputs): number {
     const thisRanked = this.isRanked;
     const otherRanked = other.isRanked;
     if (thisRanked !== otherRanked) return thisRanked ? -1 : 1;
     if (!thisRanked && !otherRanked) return 0;
 
-    return this.strategy.compareResults(this.toRankingInput(), other.toRankingInput(), this.format);
+    return this.strategy.compareResults(this.toRankingInput(inputs), other.toRankingInput(inputs), this.format);
   }
 
-  compareEqualForDisplay(other: ProjectedQualificationResult): number {
-    const left = this.toRankingInput();
-    const right = other.toRankingInput();
+  compareEqualForDisplay(other: ProjectedQualificationResult, inputs?: RankingInputs): number {
+    const left = this.toRankingInput(inputs);
+    const right = other.toRankingInput(inputs);
     return (
       this.strategy.compareEqualResultsForDisplay?.(left, right) ??
-      new Intl.Collator('en', { sensitivity: 'base', usage: 'sort' }).compare(
-        left.familyName ?? '',
-        right.familyName ?? '',
-      )
+      defaultNameOrder.compare(left.familyName ?? '', right.familyName ?? '')
     );
   }
 
-  comparisonIssuesAgainst(other: ProjectedQualificationResult): readonly string[] {
-    return this.strategy.assessComparison?.(this.toRankingInput(), other.toRankingInput(), this.format).issues ?? [];
+  comparisonIssuesAgainst(other: ProjectedQualificationResult, inputs?: RankingInputs): readonly string[] {
+    return (
+      this.strategy.assessComparison?.(this.toRankingInput(inputs), other.toRankingInput(inputs), this.format).issues ??
+      []
+    );
   }
 
-  private toRankingInput(): QualificationRankingInput {
-    return {
+  private toRankingInput(inputs?: RankingInputs): QualificationRankingInput {
+    const cached = inputs?.get(this);
+    if (cached) return cached;
+    const input = {
       totalScore: this.totalScore,
       seriesScores: this.seriesScores,
       shots: this.shots,
       rankingShots: this.rankingShots,
       familyName: this.source.familyName,
     };
+    inputs?.set(this, input);
+    return input;
   }
 }

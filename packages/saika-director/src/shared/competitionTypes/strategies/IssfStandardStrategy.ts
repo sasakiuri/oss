@@ -6,6 +6,8 @@ import type {
 import type { ResultFormat } from '../CompetitionTypeDefinition';
 import { assessIssfQualificationComparison } from './IssfQualificationComparison';
 
+const familyNameOrder = new Intl.Collator('en', { sensitivity: 'base', usage: 'sort' });
+
 /**
  * ISSF-standard strategy for full-ring and decimal qualification formats.
  */
@@ -87,10 +89,7 @@ export class IssfStandardStrategy implements CompetitionTypeStrategy {
   }
 
   compareEqualResultsForDisplay(a: QualificationRankingInput, b: QualificationRankingInput): number {
-    return new Intl.Collator('en', { sensitivity: 'base', usage: 'sort' }).compare(
-      a.familyName ?? '',
-      b.familyName ?? '',
-    );
+    return familyNameOrder.compare(a.familyName ?? '', b.familyName ?? '');
   }
 }
 
