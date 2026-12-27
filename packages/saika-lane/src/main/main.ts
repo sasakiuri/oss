@@ -5,6 +5,7 @@ import { release } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
+import { resolveDevServerUrl } from '@sasakiuri/saika-platform/dev-server';
 import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-window';
 import { recordCrashes } from '@sasakiuri/saika-platform/record-crashes';
 import { app, BrowserWindow } from 'electron';
@@ -54,8 +55,9 @@ function createWindow(): BrowserWindow {
     getLogger().debug(logMessage, 'renderer');
   });
 
-  if (!app.isPackaged && process.env.VITE_DEV_SERVER_URL) {
-    window.loadURL(process.env.VITE_DEV_SERVER_URL);
+  const devServer = resolveDevServerUrl(app.isPackaged, process.env.VITE_DEV_SERVER_URL);
+  if (devServer) {
+    window.loadURL(devServer);
     if (process.env.OPEN_DEVTOOLS !== '0' && process.env.OPEN_DEVTOOLS !== 'false') {
       window.webContents.openDevTools({ mode: 'detach' });
     }

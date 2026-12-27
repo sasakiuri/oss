@@ -45,12 +45,22 @@ describe('PrintWindowService', () => {
   });
 
   it('should load via VITE_DEV_SERVER_URL in development environment', async () => {
-    process.env.VITE_DEV_SERVER_URL = 'http://localhost:5173';
+    process.env.VITE_DEV_SERVER_URL = 'http://localhost:5173/';
     const service = new PrintWindowService(preloadPath, rendererDir);
 
     await service.open('session-001');
 
     expect(mockLoadURL).toHaveBeenCalledWith('http://localhost:5173/print.html?sessionId=session-001');
+  });
+
+  it('keeps the score sheet local when given an untrusted development URL', async () => {
+    process.env.VITE_DEV_SERVER_URL = 'https://example.test/';
+    const service = new PrintWindowService(preloadPath, rendererDir);
+    await service.open('session-001');
+    expect(mockLoadURL).not.toHaveBeenCalled();
+    expect(mockLoadFile).toHaveBeenCalledWith(expect.stringContaining('print.html'), {
+      query: { sessionId: 'session-001' },
+    });
   });
 
   it('should load print.html file in production environment', async () => {

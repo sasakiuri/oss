@@ -90,10 +90,21 @@ describe('main window renderer loading', () => {
 
     await startApplication();
 
-    expect(state.window.loadURL).toHaveBeenCalledWith('http://localhost:5173');
+    expect(state.window.loadURL).toHaveBeenCalledWith('http://localhost:5173/');
     expect(state.window.loadFile).not.toHaveBeenCalled();
     expect(state.window.webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' });
   });
+
+  it.each(['https://example.test/', 'http://name:private@localhost:5173/', 'file:///tmp/index.html'])(
+    'uses the bundled screen for an invalid development server %s',
+    async (url) => {
+      vi.stubEnv('VITE_DEV_SERVER_URL', url);
+      await startApplication();
+      expect(state.window.loadURL).not.toHaveBeenCalled();
+      expect(state.window.loadFile).toHaveBeenCalledOnce();
+      expect(state.window.webContents.openDevTools).not.toHaveBeenCalled();
+    },
+  );
 
   it('loads the bundled screen when no development server is configured', async () => {
     await startApplication();

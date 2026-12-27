@@ -18,7 +18,6 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   const logger = initializeLogger(mainWindow);
   Menu.setApplicationMenu(null);
   logger.info('Application initializing...', 'main');
-  logger.debug(`VITE_DEV_SERVER_URL: ${process.env.VITE_DEV_SERVER_URL}`, 'main');
   const { registry } = createLaneServices(mainWindow, paths);
   const {
     database,

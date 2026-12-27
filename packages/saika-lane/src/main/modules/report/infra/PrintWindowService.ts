@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { join } from 'path';
 
+import { resolveDevServerUrl } from '@sasakiuri/saika-platform/dev-server';
 import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow, type WebContents } from 'electron';
 
@@ -169,8 +170,9 @@ export class PrintWindowService implements IPrintWindowOpener {
   }
 
   private async load(window: BrowserWindow, query: Record<string, string>): Promise<void> {
-    if (!app.isPackaged && process.env.VITE_DEV_SERVER_URL) {
-      await window.loadURL(`${process.env.VITE_DEV_SERVER_URL}/print.html?${new URLSearchParams(query)}`);
+    const devServer = resolveDevServerUrl(app.isPackaged, process.env.VITE_DEV_SERVER_URL);
+    if (devServer) {
+      await window.loadURL(`${devServer}print.html?${new URLSearchParams(query)}`);
     } else {
       await window.loadFile(join(this.rendererDir, 'print.html'), { query });
     }

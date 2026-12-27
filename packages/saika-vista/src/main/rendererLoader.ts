@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { resolveDevServerUrl } from '@sasakiuri/saika-platform/dev-server';
 import { app, dialog, type BrowserWindow } from 'electron';
 
 /**
@@ -12,10 +13,10 @@ export function rendererLoader(
   async function load(window: BrowserWindow, screenId?: string): Promise<void> {
     try {
       const dev = process.env.VITE_DEV_SERVER_URL;
-      if (!app.isPackaged && dev) {
-        const url = new URL(dev);
-        if (url.hostname !== 'localhost' && url.hostname !== '127.0.0.1')
-          throw new Error('The development renderer must be local');
+      const devServer = resolveDevServerUrl(app.isPackaged, dev);
+      if (app.isPackaged === false && dev && !devServer) throw new Error('The development renderer must be local');
+      if (devServer) {
+        const url = new URL(devServer);
         if (screenId) url.searchParams.set('screen', screenId);
         await window.loadURL(url.href);
       } else await window.loadFile(indexFile, { query: screenId ? { screen: screenId } : {} });
