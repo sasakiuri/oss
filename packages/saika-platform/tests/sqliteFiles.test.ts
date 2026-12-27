@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   chmodSync,
+  fstatSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -14,9 +18,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prepareSqliteFiles } from '../src/sqliteFiles';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return { ...actual, lstatSync: vi.fn(actual.lstatSync), openSync: vi.fn(actual.openSync) };
+});
 
 describe('SQLite startup paths', () => {
   let directory: string;
@@ -27,7 +36,19 @@ describe('SQLite startup paths', () => {
     directory = mkdtempSync(join(tmpdir(), 'saika-sqlite-'));
     path = join(directory, 'main.db');
   });
-  afterEach(() => rmSync(directory, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.resetAllMocks();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it.each([':memory:', ''])('leaves SQLite special name %j entirely to the driver', (name) => {
+    vi.mocked(lstatSync).mockImplementation(() => {
+      throw new Error('unexpected file lookup');
+    });
+    prepareSqliteFiles(name);
+    expect(lstatSync).not.toHaveBeenCalled();
+    expect(openSync).not.toHaveBeenCalled();
+  });
 
   it('creates a file once and preserves its contents on restart', () => {
     prepareSqliteFiles(path);
@@ -57,6 +78,40 @@ describe('SQLite startup paths', () => {
   it('refuses a directory in place of a database', () => {
     mkdirSync(path);
     expect(() => prepareSqliteFiles(path)).toThrow('regular file');
+  });
+
+  it('checks the database and sidecars on Windows without opening files for a POSIX permission change', () => {
+    writeFileSync(path, 'private');
+    chmodSync(path, 0o644);
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }));
+    try {
+      prepareSqliteFiles(path);
+      mkdirSync(path + '-wal');
+      expect(() => prepareSqliteFiles(path)).toThrow('regular file');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(openSync).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(process.platform === 'win32')('closes a replaced file without changing its permissions', async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    writeFileSync(path, 'original');
+    chmodSync(path, 0o644);
+    const saved = path + '.original';
+    let descriptor = -1;
+    vi.mocked(openSync).mockImplementationOnce((name, flags, mode) => {
+      renameSync(path, saved);
+      writeFileSync(path, 'replacement');
+      chmodSync(path, 0o640);
+      descriptor = fs.openSync(name, flags, mode);
+      return descriptor;
+    });
+    expect(() => prepareSqliteFiles(path)).toThrow('SQLite file changed');
+    expect(descriptor).toBeGreaterThanOrEqual(0);
+    expect(() => fstatSync(descriptor)).toThrow(expect.objectContaining({ code: 'EBADF' }));
+    expect(mode(saved)).toBe(0o644);
+    expect(mode(path)).toBe(0o640);
   });
 
   it.each(['', '-journal', '-wal', '-shm'])('rejects linked data in main.db%s before opening it', (suffix) => {
