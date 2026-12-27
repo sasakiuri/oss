@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Athlete } from '@sasakiuri/saika-protocol/LaneAssignment';
+import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
-import type { SourceAssignmentRegistration } from './SourceAssignmentRegistration';
+/**
+ * The original entrant of a session, registered when the athlete was assigned while the session was empty. A cleared
+ * registration is null; a session that never had one has none (undefined).
+ */
+export type SourceAssignmentRegistration = LaneScorePayload['sourceAssignment'];
 
 /** The athlete Director assigned to this Lane in a competition; a null athlete means the Lane is unassigned. */
 export interface LaneAssignmentSnapshot {

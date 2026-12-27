@@ -29,7 +29,7 @@ import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { getLogger } from '@/main/shared-infra/logging';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
-import type { LaneApplicationPaths } from './createLaneServices';
+import type { LaneApplicationPaths } from './LaneApplicationPaths';
 import { laneIpcAccess } from './laneIpcAccess';
 
 /** Constructs storage, buses, repositories, hardware managers and printing infrastructure. */

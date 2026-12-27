@@ -2,7 +2,13 @@
 import { requiredText, validTime } from '@/main/shared-infra/validation';
 import { LANE_INTERRUPTION_STATUSES, type LaneInterruptionStatus } from '@/shared/types/LaneInterruptionStatus';
 
-import type { ResumeLaneCompetitionInput } from './ICompetitionInterruptionControl';
+export interface ResumeLaneCompetitionInput {
+  competitionId: string;
+  interruptionId: string;
+  timerStartAt: Date;
+  authorizedRemainingSeconds: number;
+  unlimitedSightingShots: boolean;
+}
 
 export interface LaneInterruptionRecordProps {
   competitionId: string;

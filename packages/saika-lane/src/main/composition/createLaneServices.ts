@@ -5,15 +5,10 @@ import { createShotRecordedHandler } from '@/main/modules/competition/applicatio
 
 import { createCoreServices } from './createCoreServices';
 import { createProcedureServices } from './createProcedureServices';
+import type { LaneApplicationPaths } from './LaneApplicationPaths';
 import type { ServiceRegistry } from './ServiceRegistry';
 
-export interface LaneApplicationPaths {
-  userDataPath: string;
-  preloadPath: string;
-  rendererDirectory: string;
-  /** Whether the renderer may record shots without a target (unpackaged builds: development and E2E). */
-  shotInjection: boolean;
-}
+export type { LaneApplicationPaths } from './LaneApplicationPaths';
 
 /** Constructs services; module registration and window behavior are owned by createLaneApp. */
 export function createLaneServices(mainWindow: BrowserWindow, paths: LaneApplicationPaths) {
