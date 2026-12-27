@@ -36,3 +36,55 @@ export function refineSignalContext(snapshot: SignalContext, context: z.core.$Re
     });
   }
 }
+
+/** Fields surrounding the signal-specific issue and observation, kept in wire order. */
+export const signalIdentityShape = {
+  schemaVersion: z.literal(1),
+  laneId: z.string().uuid(),
+  status: z.enum(['ACTIVE', 'CLEARED']),
+  signalId: z.string().uuid().nullable(),
+};
+
+export const signalHistoryShape = {
+  message: z.string().max(500).nullable(),
+  signalledAt: z.string().datetime().nullable(),
+  clearedAt: z.string().datetime().nullable(),
+  clearedBy: z.string().min(1).nullable(),
+  publishedAt: z.string().datetime(),
+};
+
+type SignalState = z.infer<z.ZodObject<typeof signalIdentityShape & typeof signalHistoryShape>> & {
+  context: SignalContext | null;
+  issue?: string | null;
+};
+
+/** Only the EST schema retains an issue. An empty cleared signal has neither an ID nor a history. */
+export function refineSignalHistory(state: SignalState, context: z.core.$RefinementCtx<SignalState>): void {
+  const requiresIssue = 'issue' in state;
+  const missingObservation = !state.context || !state.signalledAt || (requiresIssue && !state.issue);
+  if (state.status === 'ACTIVE') {
+    if (!state.signalId || missingObservation) {
+      context.addIssue({
+        code: 'custom',
+        message: requiresIssue
+          ? 'An active signal requires identity, issue, context and time'
+          : 'An active signal requires identity, context and time',
+      });
+    }
+    if (state.clearedAt || state.clearedBy) {
+      context.addIssue({ code: 'custom', message: 'An active signal cannot contain clearance data' });
+    }
+    return;
+  }
+
+  if (state.signalId) {
+    if (missingObservation || !state.clearedAt || !state.clearedBy) {
+      context.addIssue({ code: 'custom', message: 'A cleared signal history is incomplete' });
+    }
+    return;
+  }
+
+  if (state.issue || state.context || state.message || state.signalledAt || state.clearedAt || state.clearedBy) {
+    context.addIssue({ code: 'custom', message: 'An empty cleared state cannot contain signal history' });
+  }
+}
