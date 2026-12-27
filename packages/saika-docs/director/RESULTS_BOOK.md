@@ -75,3 +75,27 @@ description: Director の Results Book で役員の任命、版の作成、署�
 | Cancelled              | 必要なら保存をやり直す                                                    |
 | Failed                 | 表示された原因を解消する。配布前に現行版か再確認する                      |
 | Completion unconfirmed | 保存完了の記録がない。Director が終了した場合は保存先のファイルを確認する |
+
+## 冊子の公開状態を確認する
+
+`CERTIFIED` は認証を受けた版です。後から別の版を認証すると、以前の版は認証済みでも公式に配布できなくなります。配布の前に「Current certified edition」の版番号と「Book ID」を確認します。
+
+「Download status notice」で当該版の状態を JSON に保存します。`publicationId` は対象の冊子 ID、`confirmedAt` は照会時刻、`statusRevision` は公開状態の版です。`headPublicationId` は現行版の冊子 ID で、現行版がなければ `null` です。確認のたびに新しい通知を保存してください。
+
+| currentStatus     | 意味と対応                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `CURRENT`         | 現行版。配布に使える                                                                                       |
+| `SUPERSEDED`      | より新しい認証済みの版がある。配布を止め、現行版の有無を確認する                                           |
+| `WITHDRAWN`       | 撤回済み。事務局の記録で決定者、決定書、理由、記録者を確認する                                             |
+| `REVIEW_REQUIRED` | 参考表示の対象を含むため配布を保留。「Reference results only — official distribution on hold」が表示される |
+
+## 撤回と訂正通知を記録する
+
+1. 正式な撤回の決定を受けたら、対象の版と ID を照合し「Withdraw this edition」を開く。
+2. 「Withdrawal decision issued by」に決定者を記入する。「Signed decision reference」と「Withdrawal reason」に署名済み決定書の参照と理由を入力する。未サインインなら記録者も入力する。「Record withdrawal」を押す。
+3. `WITHDRAWN` と決定内容を確認する。最新の認証済み版を撤回すると「No current certified edition」になる。旧版が現行版に戻ることはない。
+4. すでに配布した写しの受取人に事務局から連絡する。撤回した版の「Correction notices」で「Recipients and channel」に通知先と連絡手段を記入する。
+5. 「Notice issued at」と「Correction notice reference」に実際の通知日時と控えの参照を入力する。「Limits on recovering distributed copies」に回収状況と所在を確認できない写しの範囲を記入する。
+6. 未サインインなら記録者も入力し「Record issued notice」を押す。複数の手段で連絡した場合は、通知ごとに追記する。
+
+撤回は版ごとに 1 回だけ記録できます。訂正通知は撤回済みの版に対して、実際に通知した後に記録します。いずれの操作でも、Director から受取人への連絡や配布済みのファイルの回収は行われません。
