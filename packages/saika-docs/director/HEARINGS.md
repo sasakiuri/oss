@@ -26,7 +26,7 @@ description: Director の Ballot desk で案件の受理・付託、審理資料
 
 ## 案件を開いて審理に回す
 
-「Manage assigned cases」で受付番号、種類、当事者、範囲、申告内容を確認します。同じ事象を扱う申告が複数あれば「Link cases」で関連付けます。各申告の受付番号、当事者、受付時刻は個別に残ります。
+「Manage assigned cases」で受付番号、種類、当事者、範囲、申告内容を確認します。同じ事象を扱う申告が複数あれば[「Link cases」で関連付けます](./HANDOVER.md#関連する申告をまとめて確認する)。
 
 1. 「Route case for hearing」を押す。「Adopted case procedure」で担当できる役職、規則の ID と版を照合する。
 2. 受理する場合は「Admit for hearing」、保留する場合は「Leave undecided」を選び、理由を入力する。

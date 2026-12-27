@@ -18,6 +18,7 @@ description: 操作ガイド、機器の受信互換仕様、競技・帳票の�
 - [Director で申告を審理して投票する](./director/HEARINGS.md)：付託、委員の交代、採決、個人裁定
 - [上訴の受理・期限と再審査](./director/APPEALS.md)：送達、受理不能、差し戻し、執行停止、誤記更正
 - [裁定の適用・送達と案件の終結](./director/DECISIONS.md)：作業の照合、受領、写しの交付、取下げ
+- [案件の関連付けと外部機関への引き継ぎ](./director/HANDOVER.md)：紹介票の保存、資料の送付、後任者の確認
 - [Director 成績・データ保管ガイド](./director/RESULTS.md)：成績確認・印刷・修正・公表、事故報告、用具検査と失格判定、抗議台帳、原資料の自動取得、バックアップと復元
 - [用語集](./common/GLOSSARY.md)
 
