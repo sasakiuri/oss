@@ -883,6 +883,61 @@ describe('ShotIngestionHandler', () => {
       expect(logger.error).toHaveBeenCalledWith('Failed to record shot', 'usb', { error: expect.any(String) });
     });
 
+    it('keeps the captured competition and notifies only the committed outcome when the first write fails', async () => {
+      const session = buildSession();
+      const competition = CompetitionState.create(crypto.randomUUID(), session.id, BR60S.config).startStage();
+      vi.mocked(competitionRepository.findActive).mockResolvedValue(competition);
+      vi.mocked(sessionRepository.findById).mockResolvedValue(session);
+      const commit = vi.mocked(shotObservationRepository.appendOutcomeWithEvidence);
+      commit.mockRejectedValueOnce(new Error('evidence unavailable'));
+      const onObservationFinalized = vi.fn();
+
+      await createShotIngestionHandler({ ...deps, onObservationFinalized })(shotData);
+
+      expect(commandBus.execute).toHaveBeenCalledTimes(1);
+      expect(competitionRepository.findActive).toHaveBeenCalledTimes(1);
+      expect(outcomeTypes()).toEqual(['RECORDED', 'PROCESSING_FAILED']);
+      const [attempt, original] = commit.mock.calls[0]!;
+      const [failure, evidence] = commit.mock.calls[1]!;
+      expect(failure).toMatchObject({
+        observationId: attempt.observationId,
+        detail: 'evidence unavailable',
+        sessionId: null,
+      });
+      expect(evidence.competition).toEqual(original.competition);
+      expect(evidence.competition?.competitionId).toBe(competition.id);
+      expect(onObservationFinalized).toHaveBeenCalledExactlyOnceWith(failure.id);
+    });
+
+    it('records a lookup failure against the captured shot before any competition context is known', async () => {
+      vi.mocked(competitionRepository.findActive).mockRejectedValueOnce(new Error('competition unavailable'));
+      const onObservationFinalized = vi.fn();
+
+      await createShotIngestionHandler({ ...deps, onObservationFinalized })(shotData);
+
+      const [observation] = vi.mocked(shotObservationRepository.append).mock.calls[0]!;
+      const [outcome, evidence] = vi.mocked(shotObservationRepository.appendOutcomeWithEvidence).mock.calls[0]!;
+      expect(outcomeTypes()).toEqual(['PROCESSING_FAILED']);
+      expect(outcome).toMatchObject({ observationId: observation.id, detail: 'competition unavailable' });
+      expect(evidence).toMatchObject({ observationId: observation.id, competition: null });
+      expect(onObservationFinalized).toHaveBeenCalledExactlyOnceWith(evidence.evidenceId);
+      expect(commandBus.execute).not.toHaveBeenCalled();
+    });
+
+    it('does not append a second outcome when logging fails after a successful commit', async () => {
+      vi.mocked(sessionRepository.findActive).mockResolvedValue(buildSession());
+      logger.debug.mockImplementationOnce(() => {
+        throw new Error('log unavailable');
+      });
+
+      await createShotIngestionHandler(deps)(shotData);
+
+      expect(outcomeTypes()).toEqual(['RECORDED']);
+      expect(logger.error).toHaveBeenCalledWith('Failed to record shot', 'usb', {
+        error: expect.stringContaining('log unavailable'),
+      });
+    });
+
     it('logs when the failure outcome cannot be stored either', async () => {
       const session = buildSession();
       sessionRepository.findActive = vi.fn().mockResolvedValue(session);

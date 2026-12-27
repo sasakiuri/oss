@@ -11,17 +11,13 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { Session } from '@/main/modules/session/domain/Session';
 import type { IShotObservationRepository } from '@/main/modules/shot-observation/domain/IShotObservationRepository';
-import { ShotObservation, createShotObservationOutcome } from '@/main/modules/shot-observation/domain/ShotObservation';
-import {
-  createShotObservationEvidence,
-  type ShotObservationCompetitionContext,
-} from '@/main/modules/shot-observation/domain/ShotObservationEvidence';
 import type { ITimedTargetControl, TimedTargetShotDecision } from '@/main/modules/timed-target';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+import { receivedObservation, ShotObservationJournal } from './ShotObservationJournal';
 import {
   CLOSED_SHOOT_OFF_WINDOW,
   decideShotAdmission,
@@ -44,8 +40,6 @@ export interface ShotRoutingDeps {
   onObservationFinalized?: (evidenceId: string) => void;
 }
 
-type OutcomeProps = Parameters<typeof createShotObservationOutcome>[0];
-
 /**
  * Journals each received target shot, then records it into the competition's
  * session or finalizes it as quarantined, rejected or nullified evidence.
@@ -57,49 +51,18 @@ export class ShotRoutingService {
   async route(shotData: ShotData): Promise<void> {
     const logger = getLogger();
     const { commandBus, sessionRepository, competitionRepository, shotObservationRepository } = this.deps;
-    const observation = ShotObservation.create({
-      x: shotData.x,
-      y: shotData.y,
-      deviceScoreX10: shotData.score,
-      firedAt: shotData.timestamp,
-      timestampSource: shotData.timestampSource ?? 'LANE_RECEIPT',
-      receivedAt: new Date(),
-      reportedMode: shotData.mode,
-      rawFrameHex: shotData.raw?.toString('hex'),
-    });
-    let observationAppended = false;
-    let outcomeFinalized = false;
-    let competitionContext: ShotObservationCompetitionContext | null = null;
-    const finalizeObservation = async (props: OutcomeProps): Promise<void> => {
-      const outcome = createShotObservationOutcome(props);
-      const evidence = createShotObservationEvidence(observation, outcome, competitionContext);
-      await shotObservationRepository.appendOutcomeWithEvidence(outcome, evidence);
-      outcomeFinalized = true;
-      try {
-        this.deps.onObservationFinalized?.(evidence.evidenceId);
-      } catch (notificationError) {
-        logger.warn('Shot observation evidence notification failed', 'usb', {
-          error: errorMessage(notificationError),
-        });
-      }
-    };
+    const observation = receivedObservation(shotData);
+    let journal: ShotObservationJournal | undefined;
     try {
-      // Capture target evidence before applying session or competition guards.
       await shotObservationRepository.append(observation);
-      observationAppended = true;
+      journal = new ShotObservationJournal(observation, shotObservationRepository, logger, (id) =>
+        this.deps.onObservationFinalized?.(id),
+      );
 
       // Use the competition's session; findActive() can select an older
       // unfinished session left in the local DB.
       const activeCompetition = await competitionRepository.findActive();
-      competitionContext = activeCompetition
-        ? {
-            competitionId: activeCompetition.id,
-            phase: activeCompetition.phase,
-            stageIndex: activeCompetition.currentStageIndex,
-            seriesIndex: activeCompetition.currentSeriesIndex,
-            stageScored: activeCompetition.currentStageConfig.scored,
-          }
-        : null;
+      journal.captureCompetition(activeCompetition);
 
       // A safety stop skips every other gate.
       const safetyStopId = this.readSafetyStopId();
@@ -130,8 +93,7 @@ export class ShotRoutingService {
         timedTarget: timedTargetDecision,
       });
       if (!admission.admitted) {
-        await finalizeObservation({
-          observationId: observation.id,
+        await journal.finalize({
           type: admission.type,
           ...(admission.sessionId === undefined ? {} : { sessionId: admission.sessionId }),
           detail: admission.detail,
@@ -157,7 +119,7 @@ export class ShotRoutingService {
         : await sessionRepository.findActive();
 
       if (!activeSession) {
-        await finalizeObservation({ observationId: observation.id, type: 'NO_ACTIVE_SESSION' });
+        await journal.finalize({ type: 'NO_ACTIVE_SESSION' });
         logger.warn('No active session for shot data', 'usb');
         return;
       }
@@ -171,8 +133,7 @@ export class ShotRoutingService {
         reportedMode: shotData.mode,
       });
       if (recording.nullify) {
-        await finalizeObservation({
-          observationId: observation.id,
+        await journal.finalize({
           type: 'NULLIFIED_POSITION_EXTRA',
           sessionId: activeSession.id,
           detail: recording.detail,
@@ -211,8 +172,7 @@ export class ShotRoutingService {
         ...(timedTargetDecision?.executionContext ? { acquisitionContext: timedTargetDecision.executionContext } : {}),
       });
 
-      await finalizeObservation({
-        observationId: observation.id,
+      await journal.finalize({
         type: 'RECORDED',
         sessionId: activeSession.id,
         ...(timedTargetDecision?.warning || timedTargetDecision?.timingEvidence
@@ -226,21 +186,7 @@ export class ShotRoutingService {
         y: shotData.y,
       });
     } catch (error) {
-      if (observationAppended && !outcomeFinalized) {
-        try {
-          await finalizeObservation({
-            observationId: observation.id,
-            type: 'PROCESSING_FAILED',
-            detail: errorMessage(error),
-          });
-        } catch (outcomeError) {
-          logger.error(
-            'Failed to record shot observation outcome',
-            'usb',
-            outcomeError instanceof Error ? { error: outcomeError.stack } : { error: String(outcomeError) },
-          );
-        }
-      }
+      if (journal) await journal.recordFailure(error);
       logger.error(
         'Failed to record shot',
         'usb',
