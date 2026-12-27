@@ -12,11 +12,10 @@ const targeted = {
   DOCS_LOAD_P95_MS: '500',
 };
 
-test('pins k6 by digest with the network and compression fixes from 1.8.3', () => {
-  const release = /^grafana\/k6:1\.(\d+)\.(\d+)@sha256:[a-f0-9]{64}$/.exec(loadTestImage);
+test('pins a reviewed k6 v2 release by digest without reverting to the old Go runtime', () => {
+  const release = /^grafana\/k6:2\.(\d+)\.\d+@sha256:[a-f0-9]{64}$/.exec(loadTestImage);
   assert.ok(release);
-  const [, minor, patch] = release.map(Number);
-  assert.ok(minor > 8 || (minor === 8 && patch >= 3));
+  assert.ok(Number(release[1]) >= 4);
 });
 
 test('the Docker and native runners accept only the script and the required load inputs', () => {

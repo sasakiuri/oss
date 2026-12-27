@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 import { previewAuthentication, startServer } from './server.mjs';
 
-export const loadTestImage = 'grafana/k6:1.8.3@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08';
+// Check the embedded Go and HTTP library versions as well as the k6 release when updating this digest.
+export const loadTestImage = 'grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276';
 
 export function loadConfiguration(mode, env) {
   if (!['smoke', 'load'].includes(mode)) throw new Error('Select smoke or load.');
