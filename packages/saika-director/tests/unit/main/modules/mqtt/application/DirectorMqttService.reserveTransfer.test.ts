@@ -188,9 +188,9 @@ describe('DirectorMqttService reserve Lane transfer', () => {
     await service.disconnect();
   });
 
-  it('records the retired source Lane in the retained competition state', async () => {
+  async function pendingRetirement() {
     const service = createService(transport);
-    await startMatchCompetition(service, transport);
+    const competition = await startMatchCompetition(service, transport);
     stopLane(transport, LANE_ID);
     const stateTopic = `saika/competition/${COMPETITION_ID}/state`;
     const statesBefore = transport.publications.filter((entry) => entry.topic === stateTopic).length;
@@ -204,11 +204,17 @@ describe('DirectorMqttService reserve Lane transfer', () => {
       transport,
       laneCompetitionCommandTopic(LANE_ID, 'reserve-lane-transfer'),
     );
-    acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'reserve-lane-transfer', {
-      commandId: command.commandId,
-      data: { bundle: bundle() },
-    });
+    const acknowledge = () =>
+      acknowledgeLaneCompetitionCommand(transport, LANE_ID, 'reserve-lane-transfer', {
+        commandId: command.commandId,
+        data: { bundle: bundle() },
+      });
+    return { service, competition, stateTopic, statesBefore, retiring, acknowledge };
+  }
 
+  it('records the retired source Lane in the retained competition state', async () => {
+    const { service, stateTopic, statesBefore, retiring, acknowledge } = await pendingRetirement();
+    acknowledge();
     await expect(retiring).resolves.toEqual(bundle());
     const states = transport.publications.filter((entry) => entry.topic === stateTopic);
     expect(states).toHaveLength(statesBefore + 1);
@@ -221,6 +227,66 @@ describe('DirectorMqttService reserve Lane transfer', () => {
     expect(service.getSnapshot().competitions[0]?.transferredSourceLaneIds).toEqual([LANE_ID]);
     await service.disconnect();
   });
+
+  it('merges a retirement with the latest retained timer, membership and previously retired Lanes', async () => {
+    const { service, competition, stateTopic, retiring, acknowledge } = await pendingRetirement();
+    const activeTimer = {
+      timerScope: 'STAGE',
+      timerStartAt: new Date().toISOString(),
+      timerDurationSeconds: 600,
+      stageIndex: 1,
+      seriesIndex: null,
+    };
+    const laneIds = [LANE_ID, SECOND_LANE_ID, THIRD_LANE_ID];
+    transport.emitMessage(stateTopic, {
+      ...competition,
+      phase: 'MATCH',
+      laneIds,
+      activeTimer,
+      transferredSourceLaneIds: [THIRD_LANE_ID],
+      publishedAt: new Date().toISOString(),
+    });
+    acknowledge();
+
+    await expect(retiring).resolves.toEqual(bundle());
+    const retained = transport.publications.filter((entry) => entry.topic === stateTopic).at(-1)!;
+    expect(JSON.parse(retained.payload)).toMatchObject({
+      activeTimer,
+      laneIds,
+      transferredSourceLaneIds: [THIRD_LANE_ID, LANE_ID],
+    });
+    await service.disconnect();
+  });
+
+  it.each([
+    ['cleared', null, 'MQTT competition not found'],
+    ['finished', { phase: 'MATCH_COMPLETE' }, 'MATCH_COMPLETE'],
+    ['removed from the Lane', { laneIds: [SECOND_LANE_ID] }, 'is not joined'],
+    ['replaced', { competitionTypeId: 'BP60' }, 'competition changed'],
+    ['restarted', { startedAt: '2026-09-03T00:00:00.000Z' }, 'competition changed'],
+    ['marked finished', { finishedAt: '2026-09-03T00:00:00.000Z' }, 'competition changed'],
+    ['switched to a Final', { roundName: 'Final' }, 'competition changed'],
+    ['switched to a team', { competitionUnit: 'MIXED_TEAM' }, 'competition changed'],
+    ['rebound', { definitionBinding: { protocolVersion: 1, compatibilityMode: 'ADVISORY' } }, 'competition changed'],
+  ] as const)(
+    'does not restore an obsolete MATCH after the competition was %s during retirement',
+    async (_, patch, message) => {
+      const { service, competition, stateTopic, statesBefore, retiring, acknowledge } = await pendingRetirement();
+      if (!patch) transport.emitRawMessage(stateTopic, Buffer.alloc(0));
+      else
+        transport.emitMessage(stateTopic, {
+          ...competition,
+          phase: 'MATCH',
+          ...patch,
+          publishedAt: new Date().toISOString(),
+        });
+      acknowledge();
+
+      await expect(retiring).rejects.toThrow(message);
+      expect(transport.publications.filter((entry) => entry.topic === stateTopic)).toHaveLength(statesBefore);
+      await service.disconnect();
+    },
+  );
 
   it('cancels a target without a safety STOP and waits behind other operations on the competition', async () => {
     vi.useFakeTimers();

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isDeepStrictEqual } from 'node:util';
 import {
   ReserveLaneTransferActionSchema,
   ReserveLaneTransferBundleSchema,
@@ -59,8 +60,20 @@ export class ReserveLaneTransferCommands {
     )
       throw new Error('Lane acknowledged another transfer snapshot');
     if (transfer.operation === 'RETIRE_SOURCE') {
-      await this.context.retainCompetitionState(competition, {
-        transferredSourceLaneIds: [...new Set([...(competition.transferredSourceLaneIds ?? []), input.laneId])],
+      // The competition queue serializes local commands, but retained MQTT updates can arrive during the ACK.
+      const current = this.context.requireCompetitionPhase(input.competitionId, 'MATCH', 'retire a transfer source');
+      this.context.requireCompetitionLane(input.competitionId, input.laneId);
+      if (
+        current.competitionTypeId !== competition.competitionTypeId ||
+        current.competitionUnit !== competition.competitionUnit ||
+        current.roundName !== competition.roundName ||
+        current.startedAt !== competition.startedAt ||
+        current.finishedAt !== null ||
+        !isDeepStrictEqual(current.definitionBinding, competition.definitionBinding)
+      )
+        throw new Error('The competition changed while retiring the transfer source');
+      await this.context.retainCompetitionState(current, {
+        transferredSourceLaneIds: [...new Set([...(current.transferredSourceLaneIds ?? []), input.laneId])],
       });
     }
     return bundle;
