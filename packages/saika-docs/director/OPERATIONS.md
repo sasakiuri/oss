@@ -725,42 +725,9 @@ Director の「Championships」から「Receipt desk」を開きます。「Rece
 
 会場別の成績を本部に提出する場合は、[会場成績の提出と訂正](../node/SUBMISSIONS.md)で、提出の版と原本を照合します。
 
-競技後の会場報告を参考帳票にまとめるときは、公表目的に `LIVE_INFORMATION` を指定します。本部の管理者は担当者の登録に対象範囲と `prepareCandidates: true` を指定します。
-
-```sh
-node packages/saika-node/src/result-candidate-desk.mjs input --enrollment meet.json --command candidate.json
-node packages/saika-node/src/result-candidate-desk.mjs create --enrollment meet.json --command candidate.json
-node packages/saika-node/src/result-candidate-desk.mjs review --enrollment meet.json --job JOB_UUID
-node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.json --candidate CANDIDATE_UUID --output venue-results.html
-```
-
-`input` で受付確認の ID と未解決の案件数を確認し、返された `dependencyRevision` をコマンドの `expectedDependencyRevision` に転記します。`create` の控えには、ジョブ ID、公表予定 ID、予定版が記載されます。`review` で `SUCCEEDED` を確認したら、`export` で新しいファイルに保存してください。掲載を保留した会場には理由を表示します。公式順位の確定や公表は別の手続です。
-
-帳票の作成中も、本部で新しい案件を登録できます。受付控えや公表済みの成績表も照会できます。
-
-帳票が作成待ちのままなら、`result-candidate-desk.mjs queue --enrollment meet.json --job JOB_UUID` で担当者と先行ジョブを確認します。末尾に `--format text` を付けると、最後に保存した状態と担当者、中止に使うジョブ ID と版を端末に表示します。先行ジョブの状態が `RUNNING` でも、現在の動作は未確認です。自分の担当なら、先行ジョブの ID、記録上の状態、保存済みの部分数が表示されます。処理が進んでいるかは、再照会して確かめてください。先行ジョブを中止する場合は、その ID と版を照合します。別の担当者の予約は `OTHER_ASSIGNMENT` と表示されるため、本部に確認してください。自分の予約だけを取り下げる場合は、自分のジョブを指定して中止します。
-
-帳票の生成が止まり、失敗を台帳に保存できないときは、Node のログに `STORAGE_FAULT`、ジョブ ID、SQLite のエラーが出ます。管理者が保存先を復旧したら、その ID を指定して `queue` で最後に保存された状態と版を確認してください。
-
-生成を中止するときは、`review` で確認した `jobRevision` を `expectedJobRevision` に指定します。同じツールで `cancel --enrollment meet.json --command cancel.json` を実行してください。中止の要求が届く前に生成が完了した場合は、控えのジョブ ID で帳票を取得できます。中止すると、`review` に `CANCELLED` と表示され、予定版は欠番になります。作成開始直後に中止しても、本部での案件の受付は続きます。
+本部の帳票作成と承認、正式掲示、申立期限の確認は[会場成績から候補を作り、速報・最終成績を公表する](../node/RESULTS.md)を参照してください。
 
 復元した電子原本と紙資料が重なった場合は、[保管した予選原資料の取込と重複の確認](../node/IMPORTS.md)を参照してください。
-
-本部では、大会が採用した順位規則に従って同点者を比較します。インナーテンの数やシリーズ順の得点が必要な場合、その値が欠けていると `review` に対象のエントリー ID と理由が表示されます。会場に原資料を照会し、訂正版を受け取ってから新しい候補を作成してください。完全同点を同順位とする規則なら、帳票には同じ順位が記載されます。役員の判断が必要な規則なら、候補の作成は保留になります。
-
-順位表を公表する大会では、候補を作成する前に最終結果の公表手続に閲覧対象と承認人数を登録します。承認者は事務用 Node の `result-candidate-desk.mjs` を使います。`inspect` で候補 ID とダイジェストを確認してください。`export` で帳票を開き、内容を確認してから `approve` で承認します。`club` は承認者 1 人で、同じ人が公表も担当できます。`audited` は別々のアカウントを持つ 2 人の承認が必要です。
-
-公表担当者は結果を確定した役員の任命、対象範囲、確定の原資料を照合します。`attach` で原資料と確認記録を添付し、`certify` で公表してください。公表前に承認者の権限が切れたときは、有効な権限で再承認を受けます。登録済みの閲覧者は `published-export` で公表版を保存できます。会場から訂正が届いて `REVIEW_REQUIRED` と表示された場合は、訂正内容を確認して新しい版を公表してください。旧版は元の公表 ID で取得できます。
-
-個人予選の速報を発行するときは、大会が採用した速報用の手続で候補を作成します。一般抗議や得点抗議が未決の場合、手続が注記を認めていれば、帳票に「未決の抗議があります」と表示されます。会場から届いた案件 ID を受付台帳で照合できないときや、得点の解釈が済んでいないときは、該当の原資料を確認してください。
-
-承認者は `export` で速報の対象と注記を確認し、`approve` で承認します。公表担当者は `attach` で速報の発行根拠を添付し、`issue` で発行してください。
-
-掲示機が故障したときは、発行済みの速報を保ちます。代替の公式掲示先に同じ速報が表示されたことを確認し、掲示場所、実際の掲示時刻、受付窓口を証拠に残してください。
-
-正式掲示を担当する人は、速報 ID、配布した文書のダイジェスト、掲示経路、期限規則の ID を `RecordOfficialPosting` に指定します。同じアカウントの資料提出資格で `attach-posting` を使って根拠資料を添付し、掲示の任命を受けた公表担当者の資格で `post` を実行してください。控えには掲示の確認者、任命、適用した規則と期限が残ります。同じ掲示を再送しても最初の期限を保持します。
-
-速報掲示を起点とする期限を採用した大会では、正式掲示を確認します。締切時刻を異議申立期間に含める規則（`INCLUSIVE`）では、その時刻を過ぎてから最終成績を確定できます。含めない規則（`EXCLUSIVE`）では、締切時刻から確定できます。実掲示時刻の不確かさが残る場合や、規則が役員の判断を求める場合は確定を保留します。
 
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId` に作業領域の ID、`meetId` に大会 ID を指定します。`principalId` には担当者が Director でサインインするアカウントの ID を指定します。`caFile` には認証局証明書、`certificateFile` にはクライアント証明書のパスを指定します。`keyFile` には秘密鍵、`bearerTokenFile` にはトークンを保存したファイルのパスを指定します。相対パスは設定ファイルの場所を基準にします。
 

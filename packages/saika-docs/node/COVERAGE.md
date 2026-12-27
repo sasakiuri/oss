@@ -107,3 +107,5 @@ node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer prep
 | `UNKNOWN_CHANNELS`、`PAPER_OUTSTANDING` | 未確認の窓口と紙の未入力番号を照合する                   |
 | `DESK_GAP`、`DESK_HELD`                 | [会場間の同期](./VENUES.md)で欠番や保留を確認する        |
 | `COVERAGE_CHANGED`                      | 最新の受付確認 ID を取得し、候補の入力を再確認する       |
+
+照合後は[成績候補の作成と公表](./RESULTS.md)に進みます。
