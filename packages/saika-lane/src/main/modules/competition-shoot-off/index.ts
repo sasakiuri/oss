@@ -5,3 +5,4 @@ export type {
   OpenCompetitionShootOffWindowInput,
 } from './domain/ICompetitionShootOffControl';
 export type { ICompetitionShootOffShotOutbox } from './domain/ICompetitionShootOffShotOutbox';
+export { shootOffWindowForRetry } from './domain/ICompetitionShootOffControl';

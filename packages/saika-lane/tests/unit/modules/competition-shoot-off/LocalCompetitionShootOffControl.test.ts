@@ -71,6 +71,27 @@ describe('LocalCompetitionShootOffControl', () => {
     expect(control.canAcceptShot(competitionId, new Date('2026-09-02T03:01:25.000Z'))).toBe(false);
   });
 
+  it('retains recorded shots only on compatible retries of the same partial round', () => {
+    const control = createControl();
+    const input = {
+      competitionId,
+      runId,
+      iteration: 1,
+      timerStartAt: '2026-09-02T03:00:00.000Z',
+      timerDurationSeconds: 71,
+      shotsPerLane: 5,
+      timedTargetProgramId: 'SHOOT_OFF',
+    };
+    control.open(input);
+    const partial = control.recordShot(competitionId, 'first', new Date('2026-09-02T03:00:25.000Z'));
+    expect(() => control.open({ ...input, shotsPerLane: 3 })).toThrow('shot count');
+    expect(() => control.open({ ...input, timedTargetProgramId: 'OTHER' })).toThrow('program');
+    expect(control.getState()).toEqual(partial);
+    const timerStartAt = '2026-09-02T03:05:00.000Z';
+    expect(control.open({ ...input, timerStartAt })).toEqual({ ...partial, timerStartAt });
+    expect(control.open({ ...input, iteration: 2 }).recordedShotIds).toEqual([]);
+  });
+
   it('accepts an authorized five-shot series and stops at the exact limit', () => {
     const control = createControl();
     control.open({

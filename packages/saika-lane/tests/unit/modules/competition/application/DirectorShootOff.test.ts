@@ -8,7 +8,7 @@ import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionT
 import { BR60S, P25_FINAL, RFPM_FINAL } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { Timer } from '@/main/modules/competition/domain/Timer';
-import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import type { CompetitionShootOffWindow, ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
 
 import { buildCompetitionState } from '../../../../helpers/factories';
@@ -80,7 +80,7 @@ function timedShootOff(overrides: Partial<StartShootOff> = {}): StartShootOff {
 describe('DirectorShootOff', () => {
   let competitionState: CompetitionState;
   let competitionRepository: Pick<ICompetitionRepository, 'findById'>;
-  let shootOffControl: Pick<ICompetitionShootOffControl, 'open' | 'close'>;
+  let shootOffControl: Pick<ICompetitionShootOffControl, 'open' | 'close' | 'getState'>;
   let timedTargetControl: Pick<ITimedTargetControl, 'start' | 'cancel' | 'getState'>;
   let latch: ReturnType<typeof createSafetyLatch>;
   let waitUntil: Mock<WaitForDirectorStart>;
@@ -92,6 +92,7 @@ describe('DirectorShootOff', () => {
     shootOffControl = {
       open: vi.fn((input) => ({ ...input, status: 'OPEN' as const, recordedShotIds: [] })),
       close: vi.fn(),
+      getState: vi.fn().mockReturnValue(null),
     };
     timedTargetControl = {
       start: vi.fn().mockReturnValue({ sequenceId: COMMAND_ID }),
@@ -211,8 +212,54 @@ describe('DirectorShootOff', () => {
   });
 
   describe('start() with a timed-target program', () => {
+    const complete: CompetitionShootOffWindow = {
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 1,
+      timerStartAt: '2026-09-02T03:00:00.000Z',
+      timerDurationSeconds: 71,
+      timedTargetProgramId: SHOOT_OFF_PROGRAM_ID,
+      shotsPerLane: 5,
+      recordedShotIds: ['1', '2', '3', '4', '5'],
+      status: 'COMPLETE',
+    };
+
     beforeEach(() => {
       competitionState = competitionAt('SERIES_COMPLETE', 1, 0, P25_FINAL.config);
+    });
+
+    it('does not arm the target again when a Director retry reaches a Lane that finished the round', async () => {
+      vi.mocked(shootOffControl.getState).mockReturnValue(complete);
+      await shootOff.start(COMPETITION_ID, timedShootOff(), waitUntil);
+      expect(timedTargetControl.start).not.toHaveBeenCalled();
+      expect(shootOffControl.open).not.toHaveBeenCalled();
+    });
+
+    it.each([{ shotsPerLane: 3 }, { timedTargetProgramId: 'OTHER' }])(
+      'rejects an incompatible partial retry before arming the target (%o)',
+      async (changes) => {
+        vi.mocked(shootOffControl.getState).mockReturnValue({
+          ...complete,
+          status: 'OPEN',
+          recordedShotIds: ['1'],
+          ...changes,
+        });
+        await expect(shootOff.start(COMPETITION_ID, timedShootOff(), waitUntil)).rejects.toThrow('Cannot change');
+        expect(timedTargetControl.start).not.toHaveBeenCalled();
+        expect(shootOffControl.open).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { competitionId: 'other' },
+      { runId: 'other' },
+      { iteration: 2 },
+      { status: 'OPEN', recordedShotIds: ['1'] },
+    ] as const)('permits a different round or compatible partial retry (%o)', async (changes) => {
+      vi.mocked(shootOffControl.getState).mockReturnValue({ ...complete, ...changes });
+      await shootOff.start(COMPETITION_ID, timedShootOff(), waitUntil);
+      expect(timedTargetControl.start).toHaveBeenCalledOnce();
+      expect(shootOffControl.open).toHaveBeenCalledOnce();
     });
 
     it('arms one simultaneous RulePack sequence and an independent five-shot shoot-off window', async () => {

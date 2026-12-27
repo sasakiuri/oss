@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import type {
-  CompetitionShootOffWindow,
-  ICompetitionShootOffControl,
-  OpenCompetitionShootOffWindowInput,
+import {
+  type CompetitionShootOffWindow,
+  type ICompetitionShootOffControl,
+  type OpenCompetitionShootOffWindowInput,
+  shootOffWindowForRetry,
 } from '@/main/modules/competition-shoot-off/domain/ICompetitionShootOffControl';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
@@ -25,32 +26,12 @@ export class LocalCompetitionShootOffControl implements ICompetitionShootOffCont
     if (!Number.isInteger(input.shotsPerLane) || input.shotsPerLane <= 0) {
       throw new Error('Shoot-off shotsPerLane must be a positive integer');
     }
-    const current = this.getState();
-    if (
-      current?.competitionId === input.competitionId &&
-      current.runId === input.runId &&
-      current.iteration === input.iteration
-    ) {
-      // A Director retry uses the same logical round but a fresh synchronized
-      // start time. Completed observations remain immutable; a partial series
-      // may continue only with the originally authorized shot count.
-      if (current.status === 'COMPLETE') return current;
-      if (current.recordedShotIds.length > 0 && current.shotsPerLane !== input.shotsPerLane) {
-        throw new Error('Cannot change the shoot-off shot count after a shot has been recorded');
-      }
-      if (current.recordedShotIds.length > 0 && current.timedTargetProgramId !== input.timedTargetProgramId) {
-        throw new Error('Cannot change the shoot-off timed-target program after a shot has been recorded');
-      }
-    }
+    const retry = shootOffWindowForRetry(this.getState(), input);
+    if (retry?.status === 'COMPLETE') return retry;
     const state: CompetitionShootOffWindow = {
       ...input,
       status: 'OPEN',
-      recordedShotIds:
-        current?.competitionId === input.competitionId &&
-        current.runId === input.runId &&
-        current.iteration === input.iteration
-          ? [...current.recordedShotIds]
-          : [],
+      recordedShotIds: retry ? [...retry.recordedShotIds] : [],
     };
     this.storage.set(STORAGE_KEY, state);
     return state;

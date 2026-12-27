@@ -3,7 +3,7 @@ import type { RuleCommandParticipantExecution } from '@sasakiuri/saika-rules';
 
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import { type ICompetitionShootOffControl, shootOffWindowForRetry } from '@/main/modules/competition-shoot-off';
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { isTerminalTimedTargetPhase, type ITimedTargetControl } from '@/main/modules/timed-target';
@@ -28,7 +28,7 @@ interface StartShootOff {
 
 interface DirectorShootOffDeps {
   readonly competitionRepository: Pick<ICompetitionRepository, 'findById'>;
-  readonly shootOffControl: Pick<ICompetitionShootOffControl, 'open' | 'close'>;
+  readonly shootOffControl: Pick<ICompetitionShootOffControl, 'open' | 'close' | 'getState'>;
   readonly timedTargetControl: Pick<ITimedTargetControl, 'start' | 'cancel' | 'getState'>;
   readonly safetyStopControl: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
   readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
@@ -79,6 +79,15 @@ export class DirectorShootOff {
       const targetProfileId = competition.effectiveTargetProfileId;
       if (!targetProfileId) throw new Error('Timed target Final stage has no target scoring profile');
       assertSafetyStopCleared(this.deps.safetyStopControl, 'start-shoot-off');
+      // Starting the target can immediately publish LOAD, before open() checks for a retry.
+      const retry = shootOffWindowForRetry(this.deps.shootOffControl.getState(), {
+        competitionId,
+        runId: command.runId,
+        iteration: command.iteration,
+        shotsPerLane: command.shotsPerLane,
+        timedTargetProgramId: timedTarget.programId,
+      });
+      if (retry?.status === 'COMPLETE') return;
       const timedState = this.deps.timedTargetControl.start({
         sequenceId: command.commandId,
         competitionId,

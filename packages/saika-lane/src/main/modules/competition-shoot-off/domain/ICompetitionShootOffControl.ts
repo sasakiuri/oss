@@ -23,6 +23,31 @@ export interface OpenCompetitionShootOffWindowInput {
   readonly timedTargetProgramId?: string;
 }
 
+/** A retry may reschedule a round, but cannot replace its shots or change their authorization. */
+export function shootOffWindowForRetry(
+  current: CompetitionShootOffWindow | null,
+  input: Pick<
+    OpenCompetitionShootOffWindowInput,
+    'competitionId' | 'runId' | 'iteration' | 'shotsPerLane' | 'timedTargetProgramId'
+  >,
+): CompetitionShootOffWindow | null {
+  if (
+    !current ||
+    current.competitionId !== input.competitionId ||
+    current.runId !== input.runId ||
+    current.iteration !== input.iteration
+  )
+    return null;
+  if (current.status === 'COMPLETE' || current.recordedShotIds.length === 0) return current;
+  if (current.shotsPerLane !== input.shotsPerLane) {
+    throw new Error('Cannot change the shoot-off shot count after a shot has been recorded');
+  }
+  if (current.timedTargetProgramId !== input.timedTargetProgramId) {
+    throw new Error('Cannot change the shoot-off timed-target program after a shot has been recorded');
+  }
+  return current;
+}
+
 export interface ICompetitionShootOffControl {
   open(input: OpenCompetitionShootOffWindowInput): CompetitionShootOffWindow;
   close(competitionId: string, runId: string, iteration: number): void;
