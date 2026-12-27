@@ -85,20 +85,24 @@ async function exchange(
   method: 'GET' | 'POST',
   payload: string | undefined,
   deadlineAt: number,
+  fresh = false,
 ): Promise<string> {
   const remaining = deadlineAt - Date.now();
   if (remaining <= 0) throw new Error('Vista request timed out');
   return await new Promise<string>((resolve, reject) => {
+    let responded = false;
     const req = request(
       url,
       {
         method,
+        agent: fresh ? false : undefined,
         headers:
           payload === undefined
             ? {}
             : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
       },
       (res) => {
+        responded = true;
         if (res.statusCode !== 200) {
           res.resume();
           reject(
@@ -115,7 +119,13 @@ async function exchange(
     );
     const deadline = setTimeout(() => req.destroy(new Error('Vista request timed out')), remaining);
     req.once('close', () => clearTimeout(deadline));
-    req.once('error', reject);
+    req.once('error', (error: NodeJS.ErrnoException) => {
+      // The listener may have restarted while this socket was idle. Only the identity
+      // probe is safe to repeat, once on a fresh socket within the original deadline.
+      if (method === 'GET' && !responded && !fresh && req.reusedSocket && error.code === 'ECONNRESET') {
+        resolve(exchange(url, 'GET', undefined, deadlineAt, true));
+      } else reject(error);
+    });
     req.end(payload);
   });
 }

@@ -141,7 +141,8 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
   server.maxConnections = MAX_CONNECTIONS;
   server.requestTimeout = TIMEOUT_MS;
   server.headersTimeout = TIMEOUT_MS;
-  server.keepAliveTimeout = 1000;
+  // Node's HTTP agent reserves 1 s from the advertised idle timeout before reusing a socket.
+  server.keepAliveTimeout = 2000;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(options.port ?? 0, '0.0.0.0', () => {

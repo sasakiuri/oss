@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { channel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -97,6 +99,53 @@ describe('Vista HTTP transport', () => {
     const path = '/vista/v1/display/update?mode=preview';
     await expect(requestVista(endpoint, secret, 'POST', path, body)).resolves.toEqual({ updated: true });
     expect(handle).toHaveBeenCalledExactlyOnceWith('POST', path, body);
+  });
+
+  it('reuses a connection across polls while requesting a fresh identity each time', async () => {
+    const endpoint = await start(() => 'ok');
+    const port = Number(new URL(endpoint).port);
+    const requests = channel('http.server.request.start');
+    const sockets: Socket[] = [];
+    const record = (message: unknown) => {
+      const { socket } = message as { socket: Socket };
+      if (socket.localPort === port) sockets.push(socket);
+    };
+    requests.subscribe(record);
+    try {
+      for (let poll = 0; poll < 2; poll++) {
+        await expect(requestVista(endpoint, secret, 'GET', '/vista/v1/catalog')).resolves.toBe('ok');
+      }
+      expect(sockets).toHaveLength(4);
+      expect(new Set(sockets).size).toBe(1);
+    } finally {
+      requests.unsubscribe(record);
+    }
+  });
+
+  it('recovers a reset on a reused identity connection without replaying a secure request', async () => {
+    const methods: string[] = [];
+    const server = createServer((req, res) => {
+      methods.push(req.method!);
+      if (methods.length === 2 || req.method === 'POST') req.destroy();
+      else res.end(JSON.stringify({ ...identity, serverSession: randomUUID() }));
+    });
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Missing port');
+      const endpoint = `http://127.0.0.1:${address.port}`;
+      const send = (sourceId: string) =>
+        requestVista(endpoint, secret, 'POST', '/vista/v1/display/register', {}, sourceId);
+      await expect(send('other-device')).rejects.toThrow('identity rejected');
+      await expect(send(identity.sourceId)).rejects.toMatchObject({ code: 'ECONNRESET' });
+      expect(methods).toEqual(['GET', 'GET', 'GET', 'POST']);
+      await expect(send(identity.sourceId)).rejects.toMatchObject({ code: 'ECONNRESET' });
+      expect(methods.slice(4)).toEqual(['GET', 'POST']);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   it.each([
