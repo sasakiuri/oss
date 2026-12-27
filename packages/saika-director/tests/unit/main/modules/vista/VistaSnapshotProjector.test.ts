@@ -580,6 +580,51 @@ describe('VistaSnapshotProjector', () => {
       ]);
     });
 
+    it('follows each predecessor once and keeps transfer and shoot-off order when a Lane is revisited', () => {
+      const { definition, projector } = setup();
+      const destination = vistaLane(definition, 3, [104, 98, 101]);
+      const source = savedSource(registry, 'BR60S', [destination]);
+      const completedTransfers = [
+        completedTransfer(2, 1, 3),
+        completedTransfer(1, 2, 3),
+        completedTransfer(4, 5, 4),
+        completedTransfer(2, 3, 3),
+      ];
+      const observations = [104, 98, 101, 99].map((score, index) =>
+        shotObservation(definition, index + 1, index + 1, {
+          sessionId: sessionId(3),
+          effectiveScoreX10: score,
+        }),
+      );
+      const result = projector.projectParticipants({
+        source,
+        observations,
+        operations: {
+          ...noOperations(),
+          completedTransfers,
+          shootOffShots: [shootOffShot(2, 1, 98), shootOffShot(4, 1, 100), shootOffShot(1, 2, 101)],
+        },
+      });
+      expect(result.participants).toHaveLength(1);
+      const participant = result.participants[0]!;
+      expect(participant.historyComplete).toBe(true);
+      expect(participant.shots.map(({ id }) => id)).toEqual([
+        shotId(1, 1),
+        shotId(2, 2),
+        shotId(3, 3),
+        'shoot-off:shoot-off-2-1',
+        'shoot-off:shoot-off-1-2',
+      ]);
+      expect(participant.assignmentRevision).toBe(
+        vistaDigest({
+          laneId: laneId(3),
+          sessionId: sessionId(3),
+          assignment: destination.assignment,
+          transfers: ['transfer-2-1', 'transfer-1-2', 'transfer-2-3'],
+        }),
+      );
+    });
+
     it('keeps the last delivery in journal order at equal publication times across a transfer', () => {
       const { definition, readers, projector } = setup();
       const moved = vistaLane(definition, 2, [104]);

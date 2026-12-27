@@ -9,13 +9,13 @@ import type { CompetitionTypeRegistry, QualificationRankingInput } from '@/share
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
 import { projectLaneClock, projectRangeClock } from './VistaClocks';
+import { createParticipantShotReader, indexShotDeliveries } from './VistaParticipantShots';
 import { vistaResultLayout } from './VistaResultLayout';
 import { vistaDigest } from './directorVistaDefinition';
 import {
   missingResetOperations,
   type CanonicalSnapshot,
   type DirectorVistaResultProjection,
-  type Lane,
   type SavedSource,
   type VistaOperations,
 } from './VistaSourceModel';
@@ -161,19 +161,11 @@ export class VistaSnapshotProjector {
     participants: VistaParticipant[];
     shootOffActive: boolean;
   } {
-    const { completedTransfers: completed, decisions, shootOff, shootOffShots } = operations;
+    const { completedTransfers: completed, decisions, shootOff } = operations;
     const retired = new Set(completed.map((request) => request.sourceLaneId));
     const joined = new Set(source.competition.laneIds);
-    const observedFromStart = new Set(source.observedFromStart);
     const confirmed = new Set(source.confirmedLaneIds);
-    const byLane = source.lanes.length > 1 ? groupBy(observations, (shot) => shot.laneId) : null;
-    const countsBySession = groupBy(
-      Object.entries(source.observedSeriesCounts ?? {}).map(([key, expected]) => {
-        const [session = '', stage, series] = key.split(':');
-        return { session, stage: Number(stage), series: Number(series), expected };
-      }),
-      (count) => count.session,
-    );
+    const readShots = createParticipantShotReader(source, observations, operations);
     const participants: VistaParticipant[] = source.lanes
       .filter((lane) => joined.has(lane.laneId) && !retired.has(lane.laneId))
       .map((lane) => {
@@ -184,49 +176,7 @@ export class VistaSnapshotProjector {
             : null;
         const athlete = lane.assignment?.athlete;
         const participant = athlete ? this.readers.participant(athlete.id) : null;
-        const originLanes = new Set([lane.laneId]);
-        // Only an acknowledged transfer is allowed to establish continuity, including chained moves.
-        for (let changed = true; changed;) {
-          changed = false;
-          for (const transfer of completed)
-            if (originLanes.has(transfer.destinationLaneId) && !originLanes.has(transfer.sourceLaneId)) {
-              originLanes.add(transfer.sourceLaneId);
-              changed = true;
-            }
-        }
-        const sessions = new Set(source.sessionHistory?.[state.sessionId] ?? [state.sessionId]);
-        const unique = new Map<string, CompetitionShotObservation>();
-        // Across a transfer, keep the original journal order to break equal publication times.
-        const deliveries = byLane && originLanes.size === 1 ? (byLane.get(lane.laneId) ?? []) : observations;
-        for (const shot of deliveries) {
-          if (!originLanes.has(shot.laneId) || !sessions.has(shot.sessionId)) continue;
-          const old = unique.get(shot.shotId);
-          if (!old || old.publishedAt <= shot.publishedAt) unique.set(shot.shotId, shot);
-        }
-        const shots = [...unique.values()]
-          .sort(
-            (a, b) =>
-              a.stageIndex - b.stageIndex ||
-              a.seriesIndex - b.seriesIndex ||
-              a.shotNumberInSeries - b.shotNumberInSeries ||
-              a.firedAt.getTime() - b.firedAt.getTime(),
-          )
-          .map((shot, index) => ({
-            id: shot.shotId,
-            sequence: index + 1,
-            x: shot.targetProfileId === source.definition!.target.profileId ? shot.x : null,
-            y: shot.targetProfileId === source.definition!.target.profileId ? shot.y : null,
-            score: shot.effectiveScoreX10 / 10,
-            mode: shot.mode === 'SIGHTING' ? ('sighting' as const) : ('match' as const),
-            stage: shot.stageIndex,
-            series: shot.seriesIndex,
-            recorded: shot.isRecorded,
-            corrected: false,
-          }));
-        const historyComplete =
-          observedFromStart.has(state.sessionId) &&
-          score !== null &&
-          matchesHistory(unique.values(), sessions, countsBySession, state, score);
+        const { shots, historyComplete, transferIds } = readShots(lane.laneId, state, score);
         const decision = laneDecision(decisions, lane.laneId);
         const inShootOff = shootOff?.eligibleLaneIds.includes(lane.laneId) === true;
         const finalBoundary =
@@ -242,20 +192,6 @@ export class VistaSnapshotProjector {
               (lane.hardware && lane.hardware.connection.status !== 'connected')
             ? 'stale'
             : 'live';
-        const extra = shootOffShots
-          .filter((shot) => originLanes.has(shot.laneId))
-          .map((shot, index) => ({
-            id: `shoot-off:${shot.shotId}`,
-            sequence: shots.length + index + 1,
-            x: shot.x,
-            y: shot.y,
-            score: shot.scoreX10 / 10,
-            mode: 'shoot-off' as const,
-            stage: state.currentStage.index,
-            series: shot.iteration - 1,
-            recorded: true,
-            corrected: false,
-          }));
         return {
           id: athlete?.id || `${lane.laneId}:${state.sessionId}`,
           laneId: lane.laneId,
@@ -266,9 +202,7 @@ export class VistaSnapshotProjector {
             laneId: lane.laneId,
             sessionId: state.sessionId,
             assignment: lane.assignment,
-            transfers: completed
-              .filter((transfer) => originLanes.has(transfer.sourceLaneId))
-              .map((transfer) => transfer.id),
+            transfers: transferIds,
           }),
           dataState,
           status:
@@ -300,7 +234,7 @@ export class VistaSnapshotProjector {
                 total: series.seriesTotalX10 / 10,
               })),
             ) ?? [],
-          shots: [...shots, ...extra],
+          shots,
           historyComplete,
           // The Final ledger does not preserve the acknowledged shoot-off timer origin.
           clock:
@@ -429,7 +363,7 @@ export class VistaSnapshotProjector {
             )
             .sort((a, b) => a.stageIndex - b.stageIndex || a.seriesIndex - b.seriesIndex) ?? [];
         // Keep every delivery of a selected shot in journal order, including replays on another Lane.
-        byShotId ??= groupBy(observations, (shot) => shot.shotId);
+        byShotId ??= indexShotDeliveries(observations);
         const deliveries: CompetitionShotObservation[] = [];
         for (const shot of participant.shots) {
           if (shot.mode === 'match' && shot.recorded) {
@@ -502,58 +436,6 @@ export class VistaSnapshotProjector {
   label(source: SavedSource): string {
     return `${source.eventName ?? source.competition.competitionTypeName} · ${source.competition.roundName}${source.relay ? ` · Relay ${source.relay}` : ''} · ${source.competition.competitionId.slice(0, 8)}${source.resetCommandId ? ` · Reset ${source.resetCommandId.slice(0, 8)}` : ''}`;
   }
-}
-
-function groupBy<T>(values: Iterable<T>, keyOf: (value: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const value of values) {
-    const key = keyOf(value);
-    const group = groups.get(key);
-    if (group) group.push(value);
-    else groups.set(key, [value]);
-  }
-  return groups;
-}
-
-/** Compare each recorded score slot once. An ambiguous slot cannot confirm a score. */
-function matchesHistory(
-  shots: Iterable<CompetitionShotObservation>,
-  sessions: Set<string>,
-  countsBySession: Map<string, { stage: number; series: number; expected: number }[]>,
-  state: NonNullable<Lane['competitionState']>,
-  score: NonNullable<Lane['score']>,
-): boolean {
-  const visible: CompetitionShotObservation[] = [];
-  const recorded = new Map<string, Map<number, number | null>>();
-  let recordedCount = 0;
-  for (const shot of shots) {
-    if (shot.isRecorded || (!shot.scored && shot.mode === 'SIGHTING')) visible.push(shot);
-    if (shot.scored && shot.isRecorded && shot.sessionId === state.sessionId) {
-      recordedCount++;
-      const key = `${shot.stageIndex}:${shot.seriesIndex}`;
-      const slots = recorded.get(key) ?? new Map<number, number | null>();
-      const position = shot.shotNumberInSeries;
-      slots.set(position, slots.has(position) ? null : shot.effectiveScoreX10);
-      recorded.set(key, slots);
-    }
-  }
-  const bySeries = groupBy(visible, (shot) => `${shot.stageIndex}:${shot.seriesIndex}`);
-  const current = bySeries.get(`${state.currentStage.index}:${state.currentSeries.index}`);
-  if (recordedCount !== score.totalShotCount || (current?.length ?? 0) !== state.currentSeries.shotsRecorded)
-    return false;
-  for (const session of sessions) {
-    if (!session) continue;
-    for (const { stage, series, expected } of countsBySession.get(session) ?? []) {
-      const group = bySeries.get(`${stage}:${series}`) ?? [];
-      if (group.filter((shot) => shot.sessionId === session).length !== expected) return false;
-    }
-  }
-  for (const stage of score.stages)
-    for (const series of stage.series) {
-      const slots = recorded.get(`${stage.stageIndex}:${series.seriesIndex}`);
-      for (const [index, value] of series.shots.entries()) if (slots?.get(index + 1) !== value) return false;
-    }
-  return true;
 }
 
 /** The latest Final checkpoint decision that selected the Lane. */
