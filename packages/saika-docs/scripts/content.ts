@@ -8,7 +8,7 @@ import chokidar from 'chokidar';
 import { siteLinkUrl } from '../src/entities/document/links';
 import { parseDocument, type ParsedDocument } from '../src/entities/document/parse';
 
-import { documentCatalogPath } from './lib/document-catalog';
+import { createCatalogRefresh, documentCatalogPath } from './lib/document-catalog';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const excluded = new Set([
@@ -87,7 +87,7 @@ async function generate() {
 
 await generate();
 if (process.argv.includes('--watch')) {
-  let pending = Promise.resolve();
+  const refresh = createCatalogRefresh(generate);
   chokidar
     .watch(root, {
       ignoreInitial: true,
@@ -97,7 +97,6 @@ if (process.argv.includes('--watch')) {
           .some((part) => part.startsWith('.') || excluded.has(part)),
     })
     .on('all', (_event, path) => {
-      if (!path.endsWith('.md')) return;
-      pending = pending.then(generate).catch((error: unknown) => console.error(error));
+      if (path.endsWith('.md')) refresh();
     });
 }
