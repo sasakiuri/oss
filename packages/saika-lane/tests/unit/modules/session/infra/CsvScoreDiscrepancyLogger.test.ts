@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import fs from 'fs';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ScoreDiscrepancyRecord } from '@/main/modules/session/domain/IScoreDiscrepancyLogger';
 import { CsvScoreDiscrepancyLogger } from '@/main/modules/session/infra/CsvScoreDiscrepancyLogger';
-
-vi.mock('fs', () => ({
-  default: {
-    existsSync: vi.fn(),
-    mkdirSync: vi.fn(),
-    appendFileSync: vi.fn(),
-  },
-}));
 
 const mockApp = vi.hoisted(() => ({
   isPackaged: false,
@@ -43,15 +36,23 @@ function createRecord(overrides?: Partial<ScoreDiscrepancyRecord>): ScoreDiscrep
 }
 
 describe('CsvScoreDiscrepancyLogger', () => {
+  let directory: string;
+  let logs: string;
+  let file: string;
   const originalLogsDir = process.env.LOGS_DIR;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    directory = fs.mkdtempSync(path.join(tmpdir(), 'saika-csv-'));
+    mockApp.getPath.mockReturnValue(directory);
+    logs = path.join(directory, 'logs');
+    file = path.join(logs, 'score-discrepancy.csv');
     mockApp.isPackaged = false;
     delete process.env.LOGS_DIR;
   });
 
   afterEach(() => {
+    fs.rmSync(directory, { recursive: true, force: true });
     if (originalLogsDir === undefined) {
       delete process.env.LOGS_DIR;
     } else {
@@ -59,50 +60,55 @@ describe('CsvScoreDiscrepancyLogger', () => {
     }
   });
 
-  it('creates directory if not exists', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(false);
-
-    const logger = new CsvScoreDiscrepancyLogger('/tmp/test-logs');
-    logger.log(createRecord());
-
-    expect(fs.mkdirSync).toHaveBeenCalledWith(path.normalize('/tmp/test-logs'), { recursive: true, mode: 0o700 });
+  it.skipIf(process.platform === 'win32')('creates a private log directory when missing', () => {
+    new CsvScoreDiscrepancyLogger(logs).log(createRecord());
+    expect(fs.statSync(logs).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   });
 
-  it('writes header on first call when file does not exist', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(false);
-
-    const logger = new CsvScoreDiscrepancyLogger('/tmp/test-logs');
+  it('writes a single header on first use, including an existing empty file', () => {
+    fs.mkdirSync(logs);
+    fs.writeFileSync(file, '');
+    const logger = new CsvScoreDiscrepancyLogger(logs);
     logger.log(createRecord());
-
-    expect(fs.appendFileSync).toHaveBeenCalledWith(expect.stringContaining('score-discrepancy.csv'), HEADER + '\n');
+    logger.log(createRecord());
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+    expect(lines[0]).toBe(HEADER);
+    expect(lines.filter((line) => line === HEADER)).toHaveLength(1);
+    expect(lines).toHaveLength(3);
   });
 
-  it('appends data line with correct formatting', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-
-    const logger = new CsvScoreDiscrepancyLogger('/tmp/test-logs');
-    logger.log(createRecord());
-
+  it('appends data lines with correct formatting without repeating an existing header', () => {
+    fs.mkdirSync(logs);
+    fs.writeFileSync(file, HEADER + '\n');
+    new CsvScoreDiscrepancyLogger(logs).log(createRecord());
     const expectedLine = '2026-02-19T10:30:00.000Z,session-001,AR60,sighting,10.5,10.3,0.2,4.123,1.234,-2.567\n';
-
-    expect(fs.appendFileSync).toHaveBeenCalledWith(expect.stringContaining('score-discrepancy.csv'), expectedLine);
+    expect(fs.readFileSync(file, 'utf8')).toBe(HEADER + '\n' + expectedLine);
   });
 
-  it('does not write header if file already exists', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
+  it('keeps text fields in one cell without interpreting spreadsheet formulas', () => {
+    const record = createRecord({ sessionId: ' =3+4', discipline: 'Air, "rifle"', mode: '@mode' });
+    new CsvScoreDiscrepancyLogger(logs).log(record);
+    expect(fs.readFileSync(file, 'utf8')).toContain(',\' =3+4,"Air, ""rifle""",\'@mode,10.5');
+  });
 
-    const logger = new CsvScoreDiscrepancyLogger('/tmp/test-logs');
-    logger.log(createRecord());
+  it('preserves full-width and invisible prefixes as text without changing negative numbers', () => {
+    const record = createRecord({ sessionId: '\u200B=1', discipline: '\u3000＋2', mode: '\t－3' });
+    new CsvScoreDiscrepancyLogger(logs).log(record);
+    expect(fs.readFileSync(file, 'utf8')).toContain(",'\u200B=1,'\u3000＋2,'\t－3,10.5,10.3,0.2,4.123,1.234,-2.567");
+  });
 
-    // appendFileSync should be called once (data line only), not twice (header + data)
-    expect(fs.appendFileSync).toHaveBeenCalledTimes(1);
-    expect(fs.appendFileSync).not.toHaveBeenCalledWith(expect.anything(), HEADER + '\n');
+  it('never appends via a second name for another file', () => {
+    fs.mkdirSync(logs);
+    const target = path.join(directory, 'unrelated');
+    fs.writeFileSync(target, 'original');
+    fs.linkSync(target, file);
+    expect(() => new CsvScoreDiscrepancyLogger(logs).log(createRecord())).toThrow();
+    expect(fs.readFileSync(target, 'utf8')).toBe('original');
   });
 
   it('produces correct CSV format with proper decimal places', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-
-    const logger = new CsvScoreDiscrepancyLogger('/tmp/test-logs');
+    const logger = new CsvScoreDiscrepancyLogger(logs);
     logger.log(
       createRecord({
         deviceScore: 90,
@@ -114,7 +120,7 @@ describe('CsvScoreDiscrepancyLogger', () => {
       }),
     );
 
-    const appendCall = vi.mocked(fs.appendFileSync).mock.calls[0]![1] as string;
+    const appendCall = fs.readFileSync(file, 'utf8').split('\n')[1]!;
     const fields = appendCall.trim().split(',');
 
     // scores: 1 decimal
@@ -129,45 +135,24 @@ describe('CsvScoreDiscrepancyLogger', () => {
     expect(fields[9]).toBe('0.000');
   });
 
-  it('uses custom logsDir via constructor parameter', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(false);
-
-    const customDir = '/custom/log/path';
-    const logger = new CsvScoreDiscrepancyLogger(customDir);
-    logger.log(createRecord());
-
-    expect(fs.mkdirSync).toHaveBeenCalledWith(path.normalize(customDir), { recursive: true, mode: 0o700 });
-    expect(fs.appendFileSync).toHaveBeenCalledWith(
-      expect.stringContaining(path.normalize(customDir)),
-      expect.any(String),
-    );
+  it('uses a directory supplied by the caller', () => {
+    const customDir = path.join(directory, 'custom');
+    new CsvScoreDiscrepancyLogger(customDir).log(createRecord());
+    expect(fs.existsSync(path.join(customDir, 'score-discrepancy.csv'))).toBe(true);
   });
 
   it('uses LOGS_DIR when unpackaged', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    mockApp.isPackaged = false;
-    process.env.LOGS_DIR = '/override/logs';
-
-    const logger = new CsvScoreDiscrepancyLogger();
-    logger.log(createRecord());
-
-    expect(fs.appendFileSync).toHaveBeenCalledWith(
-      path.join('/override/logs', 'score-discrepancy.csv'),
-      expect.any(String),
-    );
+    process.env.LOGS_DIR = path.join(directory, 'override');
+    new CsvScoreDiscrepancyLogger().log(createRecord());
+    expect(fs.existsSync(path.join(process.env.LOGS_DIR, 'score-discrepancy.csv'))).toBe(true);
+    expect(fs.existsSync(file)).toBe(false);
   });
 
   it('ignores LOGS_DIR when packaged and writes under userData/logs', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
     mockApp.isPackaged = true;
-    process.env.LOGS_DIR = '/override/logs';
-
-    const logger = new CsvScoreDiscrepancyLogger();
-    logger.log(createRecord());
-
-    expect(fs.appendFileSync).toHaveBeenCalledWith(
-      path.join('/mock/userData', 'logs', 'score-discrepancy.csv'),
-      expect.any(String),
-    );
+    process.env.LOGS_DIR = path.join(directory, 'override');
+    new CsvScoreDiscrepancyLogger().log(createRecord());
+    expect(fs.existsSync(file)).toBe(true);
+    expect(fs.existsSync(process.env.LOGS_DIR)).toBe(false);
   });
 });

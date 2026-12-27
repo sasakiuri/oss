@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import fs from 'fs';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
@@ -10,14 +12,6 @@ import { Shot } from '@/main/modules/session/domain/Shot';
 import { formatJsonLine, formatTimestamp, ShotLogService } from '@/main/modules/session/infra/ShotLogService';
 
 import { buildImpactPoint, buildScore, buildShot } from '../../../../helpers/factories';
-
-vi.mock('fs', () => ({
-  default: {
-    existsSync: vi.fn(),
-    mkdirSync: vi.fn(),
-    appendFileSync: vi.fn(),
-  },
-}));
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({
@@ -228,11 +222,14 @@ describe('formatTimestamp', () => {
 });
 
 describe('ShotLogService: Shots continue to be appended after SessionReset', () => {
-  it('should append shots to the same file after SessionReset', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.appendFileSync).mockImplementation(() => undefined);
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(join(tmpdir(), 'saika-shot-log-'));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-    const service = new ShotLogService('/tmp/test-userdata');
+  function recordShot() {
+    const service = new ShotLogService(root);
 
     service.handleSessionStarted({
       type: 'SessionStarted',
@@ -251,7 +248,6 @@ describe('ShotLogService: Shots continue to be appended after SessionReset', () 
       innerTen: false,
     });
 
-    vi.mocked(fs.appendFileSync).mockClear();
     service.handleShotRecorded({
       type: 'ShotRecorded',
       aggregateId: 'session-abc',
@@ -260,7 +256,20 @@ describe('ShotLogService: Shots continue to be appended after SessionReset', () 
       scoringMode: 'DECIMAL',
     });
 
-    // Shots are appended to the file even after reset
-    expect(fs.appendFileSync).toHaveBeenCalledTimes(1);
+    const dir = join(root, 'ShotLog');
+    const names = fs.readdirSync(dir);
+    return { dir, names, file: join(dir, names[0]!) };
+  }
+
+  it('should append shots to the same file after SessionReset', () => {
+    const { names, file } = recordShot();
+    expect(names).toHaveLength(1);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ sessionId: 'session-abc', shotNumber: 2 });
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps shot history private', () => {
+    const { dir, file } = recordShot();
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   });
 });

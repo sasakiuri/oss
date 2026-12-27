@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import fs from 'fs';
 import path from 'path';
+
+import { appendPrivateLog, prepareLogDirectory } from '@sasakiuri/saika-platform/private-log';
 
 import type { Discipline } from '@/main/modules/session/domain/Discipline';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -22,7 +23,7 @@ export class ShotLogService {
     const filePath = path.join(this.shotLogDir, fileName);
 
     try {
-      ensureDir(this.shotLogDir);
+      prepareLogDirectory(this.shotLogDir);
       this.sessionMap.set(event.aggregateId, { filePath, discipline: event.discipline });
       getLogger().debug(`ShotLogService: session ${event.aggregateId} → ${filePath}`, 'domain');
     } catch (err) {
@@ -47,7 +48,7 @@ export class ShotLogService {
         scoringMode: event.scoringMode,
         rawScore: event.rawScore,
       });
-      fs.appendFileSync(entry.filePath, line + '\n', 'utf8');
+      appendPrivateLog(entry.filePath, line + '\n');
     } catch (err) {
       getLogger().error(
         'ShotLogService: failed to write shot log line',
@@ -125,10 +126,4 @@ export function formatTimestamp(date: Date): string {
     `${pad(date.getMinutes())}` +
     `${pad(date.getSeconds())}`
   );
-}
-
-function ensureDir(dir: string): void {
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
 }
