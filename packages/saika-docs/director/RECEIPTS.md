@@ -146,7 +146,7 @@ description: Receipt desk と Ballot desk の接続、申告の分類と対象�
 
 上訴は「Case route」で「Appeal」を選びます。`RecordAppealReceipt` を扱える窓口で、対象の裁定 ID が分かる場合は「Decision ID (if known)」に入力してください。通常の上訴が認められない案件でも、申出を記録できます。上訴の担当者は「Appeal procedure」の「Automatic stay on filing」で、受付に伴う執行停止の定めを確認します。「None」の場合、受付だけでは元の裁定の効力は変わりません。
 
-受理の判断や投票は [申告の審理と投票](./HEARINGS.md) を参照してください。
+審理への付託は [申告の審理と投票](./HEARINGS.md)、上訴の審査は [上訴の受理・期限と再審査](./APPEALS.md) を参照してください。
 
 ## 受付の中断と復旧
 
