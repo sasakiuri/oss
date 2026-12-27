@@ -27,7 +27,7 @@ it('keeps technical terms intact next to Japanese text and normalizes full-width
   expect(index.search('アドレス').map((result) => result.id)).toEqual(['/connection/']);
 });
 
-it('limits the number of root branches when indexing a large Japanese vocabulary', () => {
+it('limits sibling scans at every level when indexing many different Japanese initials', () => {
   const characters = Array.from({ length: 1024 }, (_, offset) => String.fromCodePoint(0x4e00 + offset));
   const index = createSearchIndex(
     characters.map((character) => ({
@@ -37,11 +37,21 @@ it('limits the number of root branches when indexing a large Japanese vocabulary
       text: character + '座',
     })),
   );
-  const roots = new Set(index.toJSON().index.map(([term]) => term[0]));
-  expect(roots.size).toBeLessThanOrEqual(16);
+  const branches = new Map<string, Set<string>>();
+  for (const [term] of index.toJSON().index) {
+    let prefix = '';
+    for (const character of term) {
+      const siblings = branches.get(prefix) ?? new Set<string>();
+      siblings.add(character);
+      branches.set(prefix, siblings);
+      prefix += character;
+    }
+  }
+  expect(Math.max(...Array.from(branches.values(), (siblings) => siblings.size))).toBeLessThanOrEqual(16);
   for (const character of [characters[0], characters[257], characters[1023]]) {
     expect(index.search(character + '座').map((result) => result.id)).toEqual([character]);
   }
+  expect(index.search('4e00')).toEqual([]);
 });
 
 it('keeps single-character prefixes, exact matches and supplementary Han characters distinct', () => {

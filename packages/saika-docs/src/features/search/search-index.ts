@@ -7,16 +7,20 @@ import { prepareSearchQuery, rankSearchMatch } from './search-query';
 
 export { searchExcerpt } from './search-query';
 
-// MiniSearch scans sibling edges when adding a term. Group Japanese initials by high byte
-// so each insertion need not scan thousands of unrelated kanji. The marker is outside
-// the letters, digits and underscores accepted as ordinary terms.
-const japaneseGroup = 0xe000;
+// MiniSearch scans sibling edges when adding a term. Hex digits divide Japanese initials
+// into branches of at most 16 instead of scanning all 256 characters of a Unicode block.
+// Ordinary terms contain only letters, digits and underscores. Keep even fuzzy matches separate.
+const japaneseMarker = '::::';
 
 function japaneseKey(first: string, second = ''): string {
-  const group = String.fromCharCode(japaneseGroup + (first.charCodeAt(0) >>> 8));
-  // Double both lengths to preserve the prefix scoring ratio, including surrogate pairs.
-  // Leave the second character first in its branch so tied matches retain their order.
-  return group.repeat(first.length) + first + second.repeat(2);
+  // A power of two keeps the prefix scoring ratio exact, including for surrogate pairs.
+  // Leave the second character first in its branch to preserve insertion order for ties.
+  const width = 8;
+  const initial = first
+    .codePointAt(0)!
+    .toString(16)
+    .padStart(first.length * width - japaneseMarker.length, '0');
+  return japaneseMarker + initial + second.repeat(width);
 }
 
 export function createSearchIndex(documents: SearchDocument[]) {
@@ -42,10 +46,7 @@ export function createSearchIndex(documents: SearchDocument[]) {
       combineWith: 'AND',
       prefix: true,
       // The original Japanese bigrams were too short to allow a fuzzy edit.
-      fuzzy: (term) => {
-        const initial = term.charCodeAt(0);
-        return initial >= japaneseGroup && initial < japaneseGroup + 256 ? false : 0.1;
-      },
+      fuzzy: (term) => (term.startsWith(japaneseMarker) ? false : 0.1),
       boost: { title: 4, section: 6, text: 1 },
     },
   });
