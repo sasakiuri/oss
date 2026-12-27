@@ -267,6 +267,45 @@ describe('Vista positions within the selected definition', () => {
   });
 });
 
+describe('Vista snapshot diagnostics', () => {
+  it('reports participant, series, shot, ranking and target issues in order with their original paths', () => {
+    const value = snapshot();
+    const second = structuredClone(value.participants[0]!);
+    second.currentStage = 99;
+    second.series.push({ ...second.series[0]! });
+    second.shots.push({ ...second.shots[0]!, score: 9.99, series: 2 });
+    value.participants.push(second);
+    const row = { id: 'result', rank: 1, name: 'Athlete', affiliation: null, total: 10.4, classification: null };
+    value.ranking = { scope: 'Final', kind: 'live', revision: '1', state: 'DRAFT', rows: [row, { ...row }] };
+    value.definition.target.rings.push({ score: 10, diameter: 50 });
+
+    const parsed = VistaSnapshotSchema.safeParse(value);
+    assert(!parsed.success);
+    expect(parsed.error.issues.map(({ path, message }) => [path, message])).toEqual([
+      [[], 'Duplicate participant'],
+      [['participants', 1, 'laneId'], 'Duplicate lane assignment'],
+      [['participants', 1, 'currentStage'], 'Stage is outside the selected definition'],
+      [['participants', 1, 'series', 1, 'index'], 'Duplicate series total'],
+      [[], 'Duplicate shot'],
+      [['participants', 1, 'shots', 1, 'score'], 'Shot score must use at most one decimal place for DECIMAL scoring'],
+      [['participants', 1, 'shots', 1, 'series'], 'Series is outside the selected definition'],
+      [[], 'Duplicate result row'],
+      [[], 'Target rings and black area must fit the declared face'],
+      [[], 'Duplicate target ring'],
+    ]);
+  });
+
+  it('accepts rings and black up to the edge of the target face', () => {
+    const value = snapshot();
+    const target = value.definition.target;
+    target.blackDiameter = target.outerDiameter;
+    target.rings[0]!.diameter = target.outerDiameter;
+    expect(VistaSnapshotSchema.parse(value)).toEqual(value);
+    target.blackDiameter += 0.1;
+    expect(VistaSnapshotSchema.safeParse(value).success).toBe(false);
+  });
+});
+
 describe('Vista protocol version', () => {
   it('stays version 1 in identities and snapshots', () => {
     expect(VISTA_PROTOCOL_VERSION).toBe(1);

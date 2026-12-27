@@ -169,107 +169,125 @@ export const VistaSnapshotSchema = z
       })
       .nullable(),
   })
-  .superRefine((snapshot, context) => {
-    const checkPosition = (
-      stage: number,
-      series: number,
-      stagePath: Array<string | number>,
-      seriesPath: Array<string | number>,
-      shootOff = false,
-    ): void => {
-      const definition = snapshot.definition.stages[stage];
-      if (!definition) {
-        context.addIssue({ code: 'custom', path: stagePath, message: 'Stage is outside the selected definition' });
-        return;
-      }
-      // Empty shot plans represent unlimited sighting series. Shoot-off
-      // iterations are independent of the ordinary competition series plan.
-      if (!shootOff && definition.seriesShots.length > 0 && series >= definition.seriesShots.length) {
-        context.addIssue({ code: 'custom', path: seriesPath, message: 'Series is outside the selected definition' });
-      }
-    };
-    const participants = new Set<string>();
-    const lanes = new Set<string>();
-    for (const [participantIndex, participant] of snapshot.participants.entries()) {
-      if (participants.has(participant.id)) context.addIssue({ code: 'custom', message: 'Duplicate participant' });
-      participants.add(participant.id);
-      const path = ['participants', participantIndex];
-      // Vista can follow a lane as well as an athlete. Both must identify a single card.
-      if (lanes.has(participant.laneId)) {
-        context.addIssue({ code: 'custom', path: [...path, 'laneId'], message: 'Duplicate lane assignment' });
-      }
-      lanes.add(participant.laneId);
-      checkPosition(
-        participant.currentStage,
-        participant.currentSeries,
-        [...path, 'currentStage'],
-        [...path, 'currentSeries'],
-        participant.mode === 'shoot-off',
-      );
-      const totals = new Set<string>();
-      for (const [seriesIndex, series] of participant.series.entries()) {
-        const position = `${series.stage}:${series.index}`;
-        if (totals.has(position)) {
-          context.addIssue({
-            code: 'custom',
-            path: [...path, 'series', seriesIndex, 'index'],
-            message: 'Duplicate series total',
-          });
-        }
-        totals.add(position);
-        checkPosition(
-          series.stage,
-          series.index,
-          [...path, 'series', seriesIndex, 'stage'],
-          [...path, 'series', seriesIndex, 'index'],
-        );
-      }
-      const shots = new Set<string>();
-      for (const [shotIndex, shot] of participant.shots.entries()) {
-        if (shots.has(shot.id)) context.addIssue({ code: 'custom', message: 'Duplicate shot' });
-        shots.add(shot.id);
-        if (
-          shot.score !== null &&
-          (snapshot.definition.scoring === 'RING'
-            ? !Number.isInteger(shot.score) || shot.score > 10
-            : shot.score !== Math.round(shot.score * 10) / 10)
-        ) {
-          context.addIssue({
-            code: 'custom',
-            path: [...path, 'shots', shotIndex, 'score'],
-            message:
-              snapshot.definition.scoring === 'RING'
-                ? 'Shot score must be an integer from 0 to 10 for RING scoring'
-                : 'Shot score must use at most one decimal place for DECIMAL scoring',
-          });
-        }
-        if (shot.stage !== null && shot.series !== null) {
-          checkPosition(
-            shot.stage,
-            shot.series,
-            [...path, 'shots', shotIndex, 'stage'],
-            [...path, 'shots', shotIndex, 'series'],
-            shot.mode === 'shoot-off',
-          );
-        }
-      }
-    }
+  .superRefine(({ definition, participants, ranking }, context) => {
+    checkParticipants({ definition, context }, participants);
+
     const ranks = new Set<string>();
-    for (const row of snapshot.ranking?.rows ?? []) {
+    for (const row of ranking?.rows ?? []) {
       if (ranks.has(row.id)) context.addIssue({ code: 'custom', message: 'Duplicate result row' });
       ranks.add(row.id);
     }
-    const target = snapshot.definition.target;
-    if (
-      target.blackDiameter > target.outerDiameter ||
-      target.rings.some((ring) => ring.diameter > target.outerDiameter)
-    ) {
-      context.addIssue({ code: 'custom', message: 'Target rings and black area must fit the declared face' });
-    }
-    if (new Set(target.rings.map((ring) => ring.score)).size !== target.rings.length)
-      context.addIssue({ code: 'custom', message: 'Duplicate target ring' });
+    checkTargetFace(definition.target, context);
   });
 export type VistaSnapshot = z.infer<typeof VistaSnapshotSchema>;
+
+interface SnapshotCheck {
+  readonly definition: VistaDefinition;
+  readonly context: z.core.$RefinementCtx;
+}
+
+function checkParticipants(check: SnapshotCheck, participants: VistaParticipant[]): void {
+  const ids = new Set<string>();
+  const lanes = new Set<string>();
+  for (const [index, participant] of participants.entries()) {
+    const path = ['participants', index];
+    if (ids.has(participant.id)) check.context.addIssue({ code: 'custom', message: 'Duplicate participant' });
+    ids.add(participant.id);
+    // Vista can follow a lane as well as an athlete. Both must identify a single card.
+    if (lanes.has(participant.laneId)) {
+      check.context.addIssue({ code: 'custom', path: [...path, 'laneId'], message: 'Duplicate lane assignment' });
+    }
+    lanes.add(participant.laneId);
+    checkPosition(
+      check,
+      participant.currentStage,
+      participant.currentSeries,
+      [...path, 'currentStage'],
+      [...path, 'currentSeries'],
+      participant.mode === 'shoot-off',
+    );
+    checkSeriesTotals(check, participant.series, path);
+    checkShots(check, participant.shots, path);
+  }
+}
+
+function checkPosition(
+  { definition, context }: SnapshotCheck,
+  stage: number,
+  series: number,
+  stagePath: Array<string | number>,
+  seriesPath: Array<string | number>,
+  shootOff = false,
+): void {
+  const plan = definition.stages[stage];
+  if (!plan) {
+    context.addIssue({ code: 'custom', path: stagePath, message: 'Stage is outside the selected definition' });
+    return;
+  }
+  // Empty shot plans represent unlimited sighting series. Shoot-off
+  // iterations are independent of the ordinary competition series plan.
+  if (!shootOff && plan.seriesShots.length > 0 && series >= plan.seriesShots.length) {
+    context.addIssue({ code: 'custom', path: seriesPath, message: 'Series is outside the selected definition' });
+  }
+}
+
+function checkSeriesTotals(
+  check: SnapshotCheck,
+  totals: VistaParticipant['series'],
+  path: Array<string | number>,
+): void {
+  const positions = new Set<string>();
+  for (const [index, series] of totals.entries()) {
+    const position = `${series.stage}:${series.index}`;
+    const indexPath = [...path, 'series', index, 'index'];
+    if (positions.has(position)) {
+      check.context.addIssue({ code: 'custom', path: indexPath, message: 'Duplicate series total' });
+    }
+    positions.add(position);
+    checkPosition(check, series.stage, series.index, [...path, 'series', index, 'stage'], indexPath);
+  }
+}
+
+function checkShots(check: SnapshotCheck, shots: VistaParticipant['shots'], path: Array<string | number>): void {
+  const ids = new Set<string>();
+  for (const [index, shot] of shots.entries()) {
+    if (ids.has(shot.id)) check.context.addIssue({ code: 'custom', message: 'Duplicate shot' });
+    ids.add(shot.id);
+    const message = shotScoreIssue(check.definition.scoring, shot.score);
+    if (message) check.context.addIssue({ code: 'custom', path: [...path, 'shots', index, 'score'], message });
+    if (shot.stage !== null && shot.series !== null) {
+      checkPosition(
+        check,
+        shot.stage,
+        shot.series,
+        [...path, 'shots', index, 'stage'],
+        [...path, 'shots', index, 'series'],
+        shot.mode === 'shoot-off',
+      );
+    }
+  }
+}
+
+function shotScoreIssue(scoring: VistaDefinition['scoring'], score: number | null): string | undefined {
+  if (score === null) return undefined;
+  if (scoring === 'RING') {
+    if (!Number.isInteger(score) || score > 10) return 'Shot score must be an integer from 0 to 10 for RING scoring';
+  } else if (score !== Math.round(score * 10) / 10) {
+    return 'Shot score must use at most one decimal place for DECIMAL scoring';
+  }
+  return undefined;
+}
+
+function checkTargetFace(target: VistaDefinition['target'], context: z.core.$RefinementCtx): void {
+  if (
+    target.blackDiameter > target.outerDiameter ||
+    target.rings.some((ring) => ring.diameter > target.outerDiameter)
+  ) {
+    context.addIssue({ code: 'custom', message: 'Target rings and black area must fit the declared face' });
+  }
+  if (new Set(target.rings.map((ring) => ring.score)).size !== target.rings.length)
+    context.addIssue({ code: 'custom', message: 'Duplicate target ring' });
+}
 
 /** Base path of the released Vista HTTP API, including source and display routes. */
 export const VISTA_API_BASE_PATH = '/vista/v1';
