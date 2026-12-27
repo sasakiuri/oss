@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+// SPDX-License-Identifier: Apache-2.0
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 import { ResultsListSheet } from './components/ResultsListSheet';
+import { PrintPreview } from './components/PrintPreview';
 import { FinalResultSheet } from './components/FinalResultSheet';
 import { useResultsListPrint } from './useResultsListPrint';
 
@@ -20,81 +21,21 @@ export function ResultsListPrintScreen({ config }: Props) {
   const { qualificationResults, finalResults, participants, displayPolicy, certification, rulePackId, loading, error } =
     useResultsListPrint({ eventId, relayNumber, isFinal, eventType });
 
-  const handlePrint = useCallback(() => {
-    window.print();
-  }, []);
-
-  const handleClose = useCallback(() => {
-    window.close();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-gray-500 text-lg">Loading...</div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center">
-        <div className="text-red-500 text-lg mb-4">{error}</div>
-        <button
-          onClick={handleClose}
-          className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded transition-colors"
-        >
-          Close
-        </button>
-      </div>
-    );
-  }
-
   const hasResults = isFinal
     ? finalResults.length > 0
     : qualificationResults.length > 0 || participants.some((participant) => participant.entryStatus !== 'COMPETING');
 
-  if (!hasResults) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center">
-        <div className="text-gray-500 text-lg mb-4">No result data</div>
-        <button
-          onClick={handleClose}
-          className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded transition-colors"
-        >
-          Close
-        </button>
-      </div>
-    );
-  }
-
-  const formattedDate = new Date().toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-
   return (
-    <div className="print-container">
-      <div className="print-preview-controls no-print">
-        <button
-          onClick={handlePrint}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors"
-        >
-          Print
-        </button>
-        <button
-          onClick={handleClose}
-          className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded transition-colors"
-        >
-          Close
-        </button>
-      </div>
+    <PrintPreview loading={loading} error={error} emptyMessage={hasResults ? undefined : 'No result data'}>
       {isFinal ? (
         <FinalResultSheet
           championship={{
             name: config.championshipName || '',
-            date: formattedDate,
+            date: new Date().toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+            }),
             venue: config.venue || '',
           }}
           event={{
@@ -116,6 +57,6 @@ export function ResultsListPrintScreen({ config }: Props) {
           />
         )
       )}
-    </div>
+    </PrintPreview>
   );
 }

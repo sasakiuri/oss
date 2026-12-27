@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultsListPrintScreen } from '@/renderer/presentation/features/print/ResultsListPrintScreen';
@@ -31,6 +31,22 @@ function mockQualificationResponses() {
 describe('ResultsListPrintScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('keeps the controls hidden during loading and allows only Close on an empty list', async () => {
+    mockQualificationResponses();
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+    try {
+      render(<ResultsListPrintScreen config={{ type: 'results-list-print', eventId: EVENT_ID }} />);
+      expect(screen.getByText('Loading...')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(await screen.findByText('No result data')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      close.mockRestore();
+    }
   });
 
   it('shows a failed Final results load as its message, and the fallback text when the failure has none', async () => {

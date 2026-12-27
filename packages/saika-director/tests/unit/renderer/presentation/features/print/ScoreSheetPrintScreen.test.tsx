@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ScoreSheetPrintScreen } from '@/renderer/presentation/features/print/ScoreSheetPrintScreen';
@@ -61,6 +61,29 @@ function rows(container: HTMLElement): string[] {
 
 describe('ScoreSheetPrintScreen', () => {
   beforeEach(() => vi.resetAllMocks());
+
+  it('keeps the preview controls out of the sheet and invokes Print and Close independently', async () => {
+    getScoreSheets.mockResolvedValue(ok({ success: true, scoreSheets: [] }));
+    getAll.mockResolvedValue(ok([lane({})]));
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+    try {
+      render(<ScoreSheetPrintScreen config={config(['lane-1'])} />);
+      const button = await screen.findByRole('button', { name: 'Print' });
+      const controls = button.closest('.print-preview-controls.no-print');
+      expect(controls).toContainElement(screen.getByRole('button', { name: 'Close' }));
+      expect(controls).not.toContainElement(screen.getByRole('table'));
+      fireEvent.click(button);
+      expect(print).toHaveBeenCalledOnce();
+      expect(close).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(close).toHaveBeenCalledOnce();
+      expect(print).toHaveBeenCalledOnce();
+    } finally {
+      close.mockRestore();
+      print.mockRestore();
+    }
+  });
 
   it('prints Final results from the live Lane state with the print fallbacks', async () => {
     getScoreSheets.mockResolvedValue(ok({ success: true, scoreSheets: [] }));
