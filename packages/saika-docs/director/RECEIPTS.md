@@ -86,7 +86,7 @@ description: Receipt desk と Ballot desk の接続、申告の分類と対象�
 | Rounds within events   | Event IDs と Round IDs                     |
 | Attempts within events | Event IDs と Attempt IDs                   |
 
-申告者と原票を受領した担当者が分かれば、名前や ID を入力します。代理人の ID を指定するときは「Representative relationship」に本人との関係を記入します。元の受付番号は「Original receipt number」に残してください。
+申告者と原票を受領した担当者が分かれば、名前や ID を入力します。代理人の ID を指定するときは「Representative relationship」に本人との関係を記入します。元の受付番号は「Original receipt number」に残してください。[団体名簿の変更申請](./RESULTS.md#事務局の受付と原本を照合する) では Director の名簿変更案件の ID を入れます。
 
 ### 申告時刻・受領時刻・発生時刻
 

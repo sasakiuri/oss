@@ -290,23 +290,47 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 最初の団体メンバーの予選成績を保存すると、Director はその時点の団体名簿を第 1 版として保存します。成績が未着のメンバーも含まれます。「Team roster」で版、記録日時、最初の成績 ID を確認できます。旧版のデータベースでは、保存済みの団体帰属と更新時の名簿から第 1 版を作成します。「Roster at database upgrade」と表示された場合は、大会で使った名簿と照合してください。
 
-名簿編集や CSV の再取込でメンバーを追加・削除すると、「Registration changes to review」に選手名と変更内容が表示されます。団体合計には、保存した版のメンバーのうち、その団体に帰属する個人成績を使います。追加した選手の扱いは、大会で採用した規程に沿って担当者に確認してください。[参加者の入力](./README.md#参加者の入力と貼り付け)
+「Registration changes to review」で、保存した名簿と [現在の登録](./README.md#参加者の入力と貼り付け) の差を確認します。団体合計には保存した名簿のうち、その団体に帰属する個人成績を使います。名簿の編集や CSV の再取り込みで集計済みの帰属は変わりません。
+
+| 表示                                 | 変更点                                     |
+| ------------------------------------ | ------------------------------------------ |
+| Added to registration                | 現在の登録にメンバーを追加                 |
+| Removed from registration            | 現在の登録からメンバーを削除               |
+| Team details changed in registration | 団体名、国コード、性別または参加区分の変更 |
 
 大会の証拠エクスポートには、現在の名簿、CSV の取込履歴、個人成績に記録された団体、各版の団体名簿が含まれます。名簿変更の審理では、種目 ID、選手 ID、団体 ID と名簿の版を使って、提出時の記録と変更内容を照合してください。
 
-団体名簿の変更を受け付けるには、「Review roster change」で提出済みの名簿と変更案を照合します。申請者、受付担当者、受付日時、変更理由を入力してください。締切、採用規程、管轄の根拠が分かる場合は併せて入力します。「File request for review」で案件を作成すると、「Adjudication Cases」で受付時の名簿と変更案を確認できます。申請後に登録名簿を編集しても、案件には受付時の内容が残ります。申請を記録した段階では団体成績への適用は保留されます。
+#### 変更申請を作成する
 
-審理に渡す申請書は案件の「Export filed roster request」で保存します。受付時の変更理由、提出済み名簿、変更案、関連する個人成績の ID が 1 件の JSON ファイルに入ります。受付担当者は同じ大会の「Receipt desk」を開き、「Case route」で「Eligibility」を選びます。「Original receipt number」に名簿変更案件の ID を入力してください。申請書を「DOCUMENT」として受付時に登録するか、受付後に証拠として追記します。[資料の登録手順](./OPERATIONS.md#大会の申告を受け付ける)
+1. 「Review roster change」で「Filed roster」と「Proposed roster」を照合する。
+2. 「Applicant」「Received by」「Received at (local time)」に申請者、受付担当者、受付日時を入力する。「Requested change and reason」に変更内容と理由を書く。
+3. 分かる場合は「Applicable deadline」「Adopted rule reference」「Authority reference」に締切、採用規程、管轄の根拠を入力する。
+4. 「File request for review」を押す。確認中に名簿や元の成績が変わったら「Refresh roster」で読み直し、変更内容を再確認する。
+5. 「Filed in Adjudication Cases」に続く ID を控える。種目の「Cases」→「Adjudication cases」で案件を選ぶ。「Export filed roster request」で `roster-request-案件ID.json` を保存する。
 
-照合するには名簿変更案件の「Eligibility case ID」に受付側の案件 ID を入力して「Check eligibility receipt」を選びます。受付後に添付した場合は「Evidence entry ID」に追記 ID も入力してください。提出時の申請書と登録資料の SHA-256 が一致すると、受付番号、現在の版、審理状況が表示されます。案件の備考と付託は経過として記録します。名簿変更の可否は管轄する機関の裁定で確認してください。
+申請書には、受付時の変更理由、提出済み名簿、変更案と関連する個人成績の ID が入ります。後から名簿を編集しても、受付時の記録は残ります。案件の備考や付託だけで名簿は変更されません。
 
-団体名簿の変更期限を中央受付の登録時刻で判定する大会では、採用した締切条項と担当役員の任命を確認してください。役員は申請書の原本、対象種目・団体、変更前の名簿の版を照合して裁定します。承認された構成員は、次に使う事務用名簿に載ります。却下や再審査への差戻しも記録に残ります。
+#### 事務局の受付と原本を照合する
 
-送達と裁定の反映後に、事務用 Node の [団体名簿の変更履歴](../node/ARCHIVE.md#団体名簿の変更履歴を確認する) で、登録時刻と締切、裁定者、変更前後の名簿を確認します。
+同じ大会の [Receipt desk](./RECEIPTS.md#申告を登録する) で「Case route」に「Eligibility」を選びます。「Scope」は対象種目を含む「Events」または「Whole meet」にします。[原本を保存](../node/EVIDENCE.md) し、書き出したままの JSON を `DOCUMENT` として参照します。
 
-名簿の照会時と裁定の反映時には、申請先の大会と受付先の大会が照合されます。一致しない場合、申請内容は Node に送信されません。
+| 入力する場所                            | 使う ID                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Receipt desk の Original receipt number | Director の名簿変更案件の ID                                                                                             |
+| 名簿変更案件の Eligibility case ID      | 中央受付の詳細にある「Case ID」。Node の受付番号とは異なる                                                               |
+| 同じ画面の Evidence entry ID            | 受付後に原本を [証拠として追記](./RECEIPTS.md#当事者の追記と翻訳) した場合の「Entry」の ID。初回の申告に添えた場合は空欄 |
 
-次の変更申請に承認済みの名簿を使うには、まず「Check eligibility receipt」で該当案件を確認します。「File approved roster for future requests」を選んでください。中央受付で送達と反映が済んだ裁定を照合すると、登録した名簿の版が表示されます。次の申請には、裁定の ID、その版の構成員、現在の登録内容との差が載ります。以前の申請書と集計済みの成績は、引き続き当時の記録で確認できます。
+「Check eligibility receipt」を押すと、大会、種目と受付情報が照合されます。大会が一致しない場合は照会や承認の取り込みを中止します。「Document digest matches」が出たら、申請書の SHA-256、受付番号、版、審理状況を確認します。担当者の交代や接続期限の後は再度照合します。
+
+#### 承認後の名簿を次の申請に使う
+
+役員は [期限と名簿の版](../node/ARCHIVE.md#変更期限と承認の確認) を照合して裁定します。通知先全員の受領と反映が済んだら、事務用 Node の [団体名簿の変更履歴](../node/ARCHIVE.md#団体名簿の変更履歴を確認する) で記録を照合します。
+
+1. 「Check eligibility receipt」で再照会し、「Current decision ID」を確認する。
+2. 「File approved roster for future requests」を押す。現在有効な `APPROVE_PROSPECTIVE_CHANGE` の裁定と提出した版の一致が必要。
+3. 「Roster revision」に新しい版が表示されたことを確認する。次の申請ではこの版の構成員と裁定 ID を基準に現在の登録と比較する。
+
+変更は以後の申請に使います。過去の申請書や集計済みの個人成績の帰属は、当時の記録で確認してください。
 
 ## 資料に基づいて得点を修正する
 
