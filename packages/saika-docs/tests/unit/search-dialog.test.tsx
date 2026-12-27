@@ -101,7 +101,7 @@ describe('document search', () => {
     await user.type(input, '接続');
     expect(links()).toHaveLength(20);
     await user.type(input, ' 該当なし');
-    expect(await dialog.findByText(/見つかりませんでした/)).toBeInTheDocument();
+    expect(await dialog.findByText(/見つかりませんでした/)).toHaveTextContent('空白で区切ってください');
     expect(matches.queryByRole('link')).not.toBeInTheDocument();
   });
 

@@ -100,7 +100,7 @@ export function SearchDialog() {
             : !deferredQuery.trim()
               ? 'キーワードを入力してください。'
               : results.length === 0
-                ? '見つかりませんでした。語を減らすか、別の語で検索してください。'
+                ? '見つかりませんでした。語を短くするか、「試射 射数」のように空白で区切ってください。'
                 : `${results.length} 件の検索結果${remaining > 0 ? `（${limit} 件を表示）` : ''}`}
       </div>
       {isError && <Button onClick={() => void refetch()}>再試行</Button>}

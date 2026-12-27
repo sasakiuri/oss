@@ -29,6 +29,9 @@ test('searches Japanese text and closes with Escape', async ({ page }) => {
   await page.getByLabel('検索キーワード').fill('Director バックアップ');
   await expect(results.first()).toHaveAttribute('href', /\/director\/results\/#director-/);
   await expect(results.first()).toContainText('Director のバックアップと復元');
+  await page.getByLabel('検索キーワード').fill('STOP / UNLOAD');
+  await expect(results.first()).toHaveAttribute('href', /\/director\/operations\/#/);
+  await expect(results.first()).toContainText('緊急の安全停止');
   await page.getByLabel('検索キーワード').fill('resume-match');
   await expect(results.first()).toHaveAttribute('href', /\/lane\/mqtt-design\/#/);
   await expect(results.first()).toContainText('resume-match');

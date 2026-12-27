@@ -78,8 +78,11 @@ export function searchManuals(index: MiniSearch<SearchDocument>, query: string):
   const phrase = normalize(query);
   if (!phrase) return [];
   const terms = phrase.split(' ');
-  // Keep command names, shortcuts and addresses intact when MiniSearch splits punctuation.
-  const literals = phrase.match(/\[[a-f\d:]+\]|\w+(?:[-.+:]+\w+)+/gu) ?? [];
+  // Bigrams can occur far apart or in different fields. Keep an unspaced Japanese run
+  // together, as well as command names, shortcuts and addresses split by punctuation.
+  const literals =
+    phrase.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{3,}|\[[a-f\d:]+\]|\w+(?:[-.+:]+\w+)+/gu) ??
+    [];
   const matches: { rank: number; match: SearchDocument }[] = [];
   for (const { id, title: name, section, text } of index.search(phrase)) {
     const title = normalize(name);
@@ -103,6 +106,9 @@ export function searchManuals(index: MiniSearch<SearchDocument>, query: string):
     else if (terms.length > 1 && terms.every((term) => label.includes(term))) rank = 3;
     else if (terms.length > 1 && terms.every((term) => title.includes(term) || heading.includes(term))) rank = 4;
     else if (body.includes(phrase)) rank = 5;
+    // Current instructions take precedence over mentions in release history.
+    // Explicit searches for the changelog or a release heading retain their rank.
+    if (rank >= 5 && id.startsWith('/changelog/') && !terms.includes(title)) rank += 2;
     matches.push({ rank, match: { id, title: name, section, text } });
   }
   // Stable sort keeps the index relevance score within each group.

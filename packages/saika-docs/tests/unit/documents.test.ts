@@ -269,6 +269,29 @@ describe('manual search relevance', () => {
     expect(ids('  ')).toEqual([]);
   });
 
+  it('requires consecutive Japanese bigrams within one field unless the query separates them', () => {
+    const sample = createSearchIndex([
+      { id: '/a/', title: '試射数の設定', section: '', text: '表示' },
+      { id: '/b/', title: '試射', section: '', text: '射数を確認する' },
+      { id: '/c/', title: '手順', section: '準備', text: '試射を始める前に射数を確認する' },
+      { id: '/d/', title: '確認', section: '準備', text: '試射数の上限' },
+    ]);
+    const hits = (query: string) => searchManuals(sample, query).map(({ id }) => id);
+    expect(hits('試射数')).toEqual(['/a/', '/d/']);
+    expect(hits('試射　射数').sort()).toEqual(['/a/', '/b/', '/c/', '/d/']);
+  });
+
+  it('puts instructions before a changelog mention and still finds the release itself', () => {
+    const sample = createSearchIndex([
+      { id: '/changelog/#040', title: 'Changelog', section: '0.4.0', text: 'STOP / UNLOAD' },
+      { id: '/lane/#stop', title: 'Lane', section: '停止', text: '「STOP」と「UNLOAD」を確認する' },
+    ]);
+    const hits = (query: string) => searchManuals(sample, query).map(({ id }) => id);
+    expect(hits('STOP / UNLOAD')).toEqual(['/lane/#stop', '/changelog/#040']);
+    expect(hits('0.4.0')).toEqual(['/changelog/#040']);
+    expect(hits('Changelog STOP')).toEqual(['/changelog/#040']);
+  });
+
   it('matches complete commands, addresses and shortcuts across case and width variants', () => {
     expect(ids('ＲＥＳＵＭＥ－ＭＡＴＣＨ')).toEqual(['/guide/#verify']);
     expect(ids('Resume match').sort()).toEqual(['/guide/#resume', '/guide/#verify']);
