@@ -10,6 +10,7 @@ import type {
   AthleteSanctionDecisionDto,
   AthleteSanctionWorkspaceDto,
 } from '@/shared/ipc/contracts';
+import { answerConfirm } from '../../../../../helpers/renderer/answerConfirm';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
 vi.mock('@/renderer/services', async () =>
@@ -152,16 +153,6 @@ async function renderPanel(loaded: AthleteSanctionWorkspaceDto = workspace()) {
   render(<AthleteSanctionsPanel championshipId={CHAMPIONSHIP_ID} />);
   if (loaded.identities.length > 0) await screen.findByRole('heading', { name: loaded.identities[0]!.displayName });
   else await screen.findByText(/^No cross-event identities yet\./);
-}
-
-async function answerConfirm(confirmed: boolean): Promise<string> {
-  await waitFor(() => expect(useConfirmDialogStore.getState().isOpen).toBe(true));
-  const { message } = useConfirmDialogStore.getState();
-  act(() => {
-    if (confirmed) useConfirmDialogStore.getState().handleConfirm();
-    else useConfirmDialogStore.getState().handleCancel();
-  });
-  return message;
 }
 
 const type = (label: string | HTMLElement, value: string) =>

@@ -6,6 +6,7 @@ import { FinalOperationPanel } from '@/renderer/presentation/features/final-oper
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { finalOperationsService, mqttService } from '@/renderer/services';
 import { RULE_PACK_TARGET_RESET_REQUIREMENT_ID } from '@/shared/competitionTypes';
+import { answerConfirm } from '../../../../../helpers/renderer/answerConfirm';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 import {
   COMPETITION_ID,
@@ -58,16 +59,6 @@ function renderPanel(props: Partial<ComponentProps<typeof FinalOperationPanel>> 
       {...props}
     />,
   );
-}
-
-async function answerConfirm(confirmed: boolean): Promise<string> {
-  await waitFor(() => expect(useConfirmDialogStore.getState().isOpen).toBe(true));
-  const { message } = useConfirmDialogStore.getState();
-  act(() => {
-    if (confirmed) useConfirmDialogStore.getState().handleConfirm();
-    else useConfirmDialogStore.getState().handleCancel();
-  });
-  return message;
 }
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });

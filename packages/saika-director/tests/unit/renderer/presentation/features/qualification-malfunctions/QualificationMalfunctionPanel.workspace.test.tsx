@@ -169,7 +169,10 @@ function renderPanel({ lanes = [lane()], supportsExceptionalMatchParts = false, 
 }
 
 async function renderLoaded(props: PanelProps = {}) {
-  renderPanel(props);
+  // Selecting the initial case also reads its score sheets after the case list resolves.
+  await act(async () => {
+    renderPanel(props);
+  });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
 }
 
@@ -959,9 +962,15 @@ describe('QualificationMalfunctionPanel workspace', () => {
     it('discards the entry draft when another case is selected', async () => {
       await renderLoaded();
       fillAppend('NOTE', 'Draft for B');
-      fireEvent.click(row(/^FP 7 · Athlete A/));
+      await act(async () => {
+        fireEvent.click(row(/^FP 7 · Athlete A/));
+      });
+      expect(service.listScoreSheets).toHaveBeenLastCalledWith({ caseId: FIRST_ID });
       expect(within(appendForm()).getByLabelText('Statement')).toHaveValue('');
-      fireEvent.click(row(/^FP 8 · Athlete B/));
+      await act(async () => {
+        fireEvent.click(row(/^FP 8 · Athlete B/));
+      });
+      expect(service.listScoreSheets).toHaveBeenLastCalledWith({ caseId: SECOND_ID });
       expect(within(appendForm()).getByLabelText('Statement')).toHaveValue('');
       expect(within(appendForm()).getByLabelText('Official name')).toHaveValue('');
     });

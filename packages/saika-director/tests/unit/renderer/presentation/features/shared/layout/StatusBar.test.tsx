@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { StatusBar } from '@/renderer/presentation/features/shared/layout/StatusBar';
@@ -14,9 +14,8 @@ describe('StatusBar', () => {
     render(<StatusBar />);
     expect(screen.getByRole('status')).toHaveTextContent('Network offline');
 
-    useConnectionStore.setState({ isConnected: true, connectedChannels: [1, 2] });
-    render(<StatusBar />);
-    expect(screen.getAllByRole('status')[1]).toHaveTextContent('Network online · 2 Lanes');
+    act(() => useConnectionStore.setState({ isConnected: true, connectedChannels: [1, 2] }));
+    expect(screen.getByRole('status')).toHaveTextContent('Network online · 2 Lanes');
   });
 
   it('offers no Debug toggle, which never opened a panel', () => {
