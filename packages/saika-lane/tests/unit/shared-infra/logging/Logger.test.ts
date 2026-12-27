@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import {
+  chmodSync,
+  linkSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,7 +21,7 @@ import { Logger } from '@/main/shared-infra/logging/Logger';
 const paths = vi.hoisted(() => ({ userData: '' }));
 
 vi.mock('electron', () => ({
-  app: { getPath: () => paths.userData },
+  app: { isPackaged: false, getPath: () => paths.userData },
 }));
 
 const ENV_NAMES = ['LOG_LEVEL', 'LOGS_DIR', 'NODE_ENV'] as const;
@@ -42,6 +53,71 @@ describe('Logger', () => {
   });
 
   describe('getInstance', () => {
+    function prepareRotation() {
+      const dir = mkdtempSync(join(paths.userData, 'rotate-'));
+      process.env.LOGS_DIR = dir;
+      const full = join(dir, 'combined.log');
+      writeFileSync(full, '');
+      truncateSync(full, 5 * 1024 * 1024);
+      return dir;
+    }
+
+    it.skipIf(process.platform === 'win32')('keeps new log files private after rotation', async () => {
+      const dir = prepareRotation();
+      const rotated = join(dir, 'combined1.log');
+      Logger.getInstance().info('new record');
+      await vi.waitFor(() => expect(readFileSync(rotated, 'utf8')).toContain('new record'));
+      expect(statSync(rotated).mode & 0o777).toBe(0o600);
+    });
+
+    it.skipIf(process.platform === 'win32')(
+      'drains a blocked rotation without following the destination link',
+      async () => {
+        const dir = prepareRotation();
+        const target = join(dir, 'other');
+        writeFileSync(target, 'preserve');
+        symlinkSync(target, join(dir, 'combined1.log'));
+        const logger = Logger.getInstance();
+        const ready = Promise.all(logger.transports.map((transport) => once(transport, 'open')));
+        logger.error('after rotation');
+        await ready;
+        await vi.waitFor(() => expect(readFileSync(join(dir, 'error.log'), 'utf8')).toContain('after rotation'));
+        expect(readFileSync(target, 'utf8')).toBe('preserve');
+      },
+    );
+
+    it.skipIf(process.platform === 'win32')('disables a failed rotation when metadata cannot be read', async () => {
+      const dir = prepareRotation();
+      symlinkSync('combined1.log', join(dir, 'combined1.log'));
+      const logger = Logger.getInstance();
+      logger.error('other log still active');
+      await vi.waitFor(() => expect(logger.transports).toHaveLength(1));
+      await vi.waitFor(() => expect(readFileSync(join(dir, 'error.log'), 'utf8')).toContain('other log still active'));
+    });
+
+    it('never appends to a linked log and keeps the other transport working', async () => {
+      const dir = mkdtempSync(join(paths.userData, 'linked-'));
+      process.env.LOGS_DIR = dir;
+      const target = join(dir, 'unrelated');
+      writeFileSync(target, 'original');
+      linkSync(target, join(dir, 'error.log'));
+      Logger.getInstance().error('test diagnostic');
+      await vi.waitFor(() => expect(readFileSync(join(dir, 'combined.log'), 'utf8')).toContain('test diagnostic'));
+      expect(readFileSync(target, 'utf8')).toBe('original');
+    });
+
+    it.skipIf(process.platform === 'win32')('restricts both legacy and newly created log files', async () => {
+      const dir = mkdtempSync(join(paths.userData, 'private-'));
+      process.env.LOGS_DIR = dir;
+      const file = join(dir, 'combined.log');
+      writeFileSync(file, 'legacy\n');
+      chmodSync(file, 0o644);
+      Logger.getInstance().error('written');
+      await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toContain('written'));
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(join(dir, 'error.log')).mode & 0o777).toBe(0o600);
+    });
+
     it('should return a winston logger instance', () => {
       const logger = Logger.getInstance();
 
