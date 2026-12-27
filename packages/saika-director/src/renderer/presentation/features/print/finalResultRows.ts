@@ -65,7 +65,7 @@ export type FinalResultData = Pick<
 
 /** The live Final standings of the given Lanes, ranked as the boards rank them, as printed rows. */
 export function liveFinalResultRows(lanes: LaneControlDto[], laneIds: readonly string[]): FinalResultData[] {
-  const filteredLanes = lanes.filter((lane) => laneIds.includes(lane.id));
+  const filteredLanes = lanes.filter((lane) => lane.roundType === 'Final' && laneIds.includes(lane.id));
 
   const laneData = filteredLanes.map((lane) => ({
     id: lane.id,

@@ -132,6 +132,37 @@ describe('ScoreSheetPrintScreen', () => {
     `);
   });
 
+  it('does not present qualification scores as Final results when the score sheet cannot be read', async () => {
+    getScoreSheets.mockResolvedValue(fail('Lane store unavailable'));
+    getAll.mockResolvedValue(ok([lane({ id: 'lane-1', roundType: 'Qualification', matchShots: [10.1] })]));
+
+    render(<ScoreSheetPrintScreen config={config(['lane-1'])} />);
+
+    expect(await screen.findByText('No printable data was found')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('excludes selected qualification Lanes before ranking live Final rows', async () => {
+    getScoreSheets.mockResolvedValue(ok({ success: true, scoreSheets: [] }));
+    getAll.mockResolvedValue(
+      ok([
+        lane({
+          id: 'qual',
+          roundType: 'Qualification',
+          totalScore: 610,
+          player: { name: 'Qualifier', affiliation: 'Q' },
+        }),
+        lane({ id: 'final', totalScore: 103, player: { name: 'Finalist', affiliation: 'F' } }),
+      ]),
+    );
+
+    const { container } = render(<ScoreSheetPrintScreen config={config(['qual', 'final'])} />);
+
+    await screen.findByText('Finalist');
+    expect(screen.queryByText('Qualifier')).not.toBeInTheDocument();
+    expect(rows(container)[0]).toMatch(/^1\|Finalist\|/);
+  });
+
   it('shows the print error texts', async () => {
     render(<ScoreSheetPrintScreen config={config([])} />);
     expect(screen.getByText('No Lanes were selected for printing')).toBeInTheDocument();
