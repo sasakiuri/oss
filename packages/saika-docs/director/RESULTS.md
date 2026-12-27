@@ -444,23 +444,41 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ここでの独立バックアップは、成績と照合するための別の記憶元から得た射撃記録です。Director 自体を復元する手順は [バックアップと復元](#director-のバックアップと復元) を参照してください。
 
-種目の「Results」→「EST backup」（画面によっては「EST backup verification」）を開きます。原資料の保存・印刷に、成績照合や確定は不要です。
+種目の「Results」→「EST backup」（画面によっては「EST backup verification」）を開きます。使用する記憶媒体が主 EST コンピューターから独立していることを現場で確認してください。
 
-1. [取込形式](./EST_BACKUP.md) に合わせて資料の形式を選び、「Import JSON / CSV」または「Import delimited file」で取り込む。任意列の CSV／TSV は列名と区切り文字を指定する。
-2. 「Retained source files」にファイル名と件数が表示されたことを確認する。原文、読み取った全レコード、列の対応が保存され、元ファイルの移動後や再起動後も利用できる。
-3. 「Print source」を開き、必要なら「Include original source text」を選んで印刷する。
-4. 照合する場合は「Use source records」で資料を読み込み、「Result kind」と「Comparison key」を合わせる。比較内容と担当者を入力し、「Compare and retain」を実行する。
-5. 差異や未確認項目を調べる。保存・照合の成功だけでは RTS 承認や公式公表にはなりません。
+### 取込と印刷
 
-個人の予選・決勝と混合団体決勝では、`VERIFIED` の照合履歴から [RTS の照合記録](#rts-照合と承認を記録する) を残すこともできます。
+成績の登録前にも原資料を保存・印刷できます。
+
+1. [取込形式](./EST_BACKUP.md) に合わせて「File layout」を選ぶ。標準形式は「Import JSON / CSV」、列名を指定する CSV・TSV は区切り文字と列を指定して「Import delimited file」を押す。
+2. 「Retained source files」でファイル名、件数、保存時刻を確認する。表示が古ければ「Refresh sources」を押す。
+3. 「Print source」で印刷画面を開く。原文も必要なら「Include original source text」を選ぶ。
+
+原文、読み取ったレコード、列の対応は、元ファイルの移動後や再起動後も使えます。読み出し時に整合性が検査されます。保存資料は大会の証拠エクスポートと DB バックアップにも含まれます。
+
+### 原資料を成績と比較する
+
+「Use source records」で成績原本を読み込み、「Result kind」と「Comparison key」を選びます。XML は射数などを確認するための原本で、得点の照合には使えません。
+
+1. 資料名、参照番号や媒体の識別子を確認し、「Required comparison detail」で明細の範囲を指定する。
+2. 「Backup records JSON」を確認する。手動修正があれば「Manual-intervention review statement」に確認内容を記入する。
+3. 「RTS official」に担当者を入力し、「Compare and retain」で照合結果を保存する。[比較結果](./EST_BACKUP.md#明細と照合結果の読み方) で差異や未確認の行を調べる。
+
+### 照合履歴から個別の RTS 記録を作る
+
+個人の予選・決勝と混合団体決勝では、`VERIFIED` の履歴から [RTS の照合記録](#rts-照合と承認を記録する) を残せます。団体と混合団体の予選は「Independent team checks」で確認します。
 
 1. 個人は「Preview individual RTS checks」、混合団体決勝は「Preview team RTS checks」を押す。
-2. 「Check」が `READY` の行を選び、原資料と手動修正の内容を確認する。
-3. 「Backup evidence type」で資料の種類を選び、確認者と確認内容を入力する。確認欄にチェックを付け、「Record selected RTS checks」を押す。各行の記録結果を確認し、成績一覧の承認は別途行う。
+2. 「Check」が `READY` の行を選び、原資料と手動修正の内容を確認する。`ALREADY VERIFIED` は照合済み。理由が表示された行は下表で対処する。
+3. 「Backup evidence type」で「EST target printout」か「Independent memory」を選ぶ。「Checking official」と「Source and intervention review」に確認者と確認内容を記入する。
+4. 確認欄にチェックを付け、「Record selected RTS checks」を押す。各行の結果を確認し、成績一覧の承認は別途行う。
 
-原資料の読み出し時は整合性が検査されます。取り込んだ数値を編集すると元資料との関連付けが解除され、手入力資料として扱われます。機器・記憶媒体が主 EST コンピューターから独立していることは、実構成で確認してください。保存資料は大会の証拠エクスポートと DB バックアップにも含まれます。
-
-照合キー、射順・シリーズ順の明細、比較結果の意味は [独立バックアップの取込形式](./EST_BACKUP.md) にまとめています。
+| 理由や結果                                     | 対応                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------- |
+| 成績の版がない、成績が変わった、原資料と不一致 | 原資料と最新の成績で再照合する。合計が同じでも射の修正などで版が変わる |
+| 成績未確定・得点の問題・直近の照合が不成立     | 成績を確認し、必要に応じて個別の RTS 画面で対処する                    |
+| プレビュー後に成績や照合が変化                 | プレビューを再取得して対象を選び直す                                   |
+| `CREATED` と `FAILED` が混在                   | 成功した行の記録は残る。失敗した行の理由を確認し、対象を絞ってやり直す |
 
 ### 更新される原資料を自動取得する
 
