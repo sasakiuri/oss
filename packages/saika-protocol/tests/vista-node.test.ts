@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createVistaServer,
+  isVistaEndpoint,
   loadVistaCredentials,
   rotateVistaCredentials,
   requestVista,
@@ -69,6 +72,107 @@ function responseValue(input: string): Record<string, unknown> {
     Buffer.concat([decipher.update(Buffer.from(value.data, 'base64')), decipher.final()]).toString('utf8'),
   ) as Record<string, unknown>;
 }
+
+describe('Vista HTTP transport', () => {
+  it.each([
+    ['http://lane', true],
+    ['http://[::1]:1234/', true],
+    ['https://lane:1234', false],
+    ['http://user:password@lane', false],
+    ['http://lane/path', false],
+    ['http://lane/?query', false],
+    ['http://lane/#fragment', false],
+  ] as const)('checks the listener address %s', (url, valid) => {
+    expect(isVistaEndpoint(new URL(url))).toBe(valid);
+  });
+
+  it('dispatches an unchanged method, path and JSON body and disables HTTP caching', async () => {
+    const handle = vi.fn(async () => ({ updated: true }));
+    const endpoint = await start(handle);
+    const hello = await fetch(`${endpoint}/vista/v1/identity`);
+    expect(hello.headers.get('cache-control')).toBe('no-store');
+    expect(hello.headers.get('content-type')).toBe('application/json');
+    await hello.text();
+    const body = { name: '射座', ids: ['1', '2'] };
+    const path = '/vista/v1/display/update?mode=preview';
+    await expect(requestVista(endpoint, secret, 'POST', path, body)).resolves.toEqual({ updated: true });
+    expect(handle).toHaveBeenCalledExactlyOnceWith('POST', path, body);
+  });
+
+  it.each([
+    ['PUT', '/vista/v1/catalog'],
+    ['GET', '/vista/v10/catalog'],
+    ['POST', '/vista/v1/' + 'x'.repeat(4096)],
+  ])('rejects invalid %s routes before dispatch', async (method, path) => {
+    const handle = vi.fn();
+    const endpoint = await start(handle);
+    await expect(requestVista(endpoint, secret, method, path)).rejects.toThrow('Vista pairing or identity rejected');
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it('keeps application errors bounded and reports HTTP failures separately', async () => {
+    const handle = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('A'.repeat(1025)))
+      .mockRejectedValueOnce({ message: 'internal detail' })
+      .mockResolvedValueOnce(1n);
+    const endpoint = await start(handle);
+    const request = () => requestVista(endpoint, secret, 'GET', '/vista/v1/catalog');
+    await expect(request()).rejects.toEqual(new Error('A'.repeat(1024)));
+    await expect(request()).rejects.toEqual(new Error('Vista request failed'));
+    await expect(request()).rejects.toThrow('Vista transport failed (500)');
+  });
+
+  it('discards an in-flight response when the pairing changes during dispatch', async () => {
+    let current = secret;
+    const endpoint = await start(
+      () => {
+        current = randomBytes(32).toString('base64url');
+        return 'private response';
+      },
+      () => current,
+    );
+    await expect(requestVista(endpoint, secret, 'GET', '/vista/v1/catalog')).rejects.toThrow(
+      'Vista pairing or identity rejected',
+    );
+  });
+
+  it('checks identity size, challenge and the shared deadline before sending a body', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const methods: (string | undefined)[] = [];
+    const server = createServer((req, res) => {
+      methods.push(req.method);
+      if (methods.length === 1) res.end('あ'.repeat(3000));
+      else if (methods.length === 2) res.end(JSON.stringify({ ...identity, serverSession: 'short' }));
+      else {
+        vi.setSystemTime(Date.now() + 3000);
+        res.end(JSON.stringify({ ...identity, serverSession: randomUUID() }));
+      }
+    });
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Missing port');
+      const request = () => requestVista(`http://127.0.0.1:${address.port}`, secret, 'POST', '/vista/v1/display');
+      await expect(request()).rejects.toThrow('Vista message exceeds size limit');
+      await expect(request()).rejects.toThrow('Invalid Vista listener challenge');
+      await expect(request()).rejects.toThrow('Vista request timed out');
+      expect(methods).toEqual(['GET', 'GET', 'GET']);
+    } finally {
+      vi.useRealTimers();
+      server.closeAllConnections();
+      await server[Symbol.asyncDispose]();
+    }
+  });
+
+  it('rejects an invalid pairing before binding a listener or contacting a peer', async () => {
+    await expect(start(vi.fn(), 'short')).rejects.toThrow('Invalid Vista pairing secret');
+    await expect(requestVista('http://127.0.0.1:1', 'short', 'GET', '/vista/v1/catalog')).rejects.toThrow(
+      'Invalid Vista pairing secret',
+    );
+  });
+});
 
 describe('Vista LAN authorization', () => {
   it('publishes only public identity and encrypts authenticated response data', async () => {

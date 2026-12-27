@@ -44,7 +44,12 @@ npm run depcruise --workspace=@sasakiuri/saika-protocol
 ```
 
 Portable schemas depend only on local contract modules and Zod. The Node-only subpaths are `vista-node` and
-`v3-node/*`; renderers must not import them. `vista-node` provides encrypted spectator HTTP transport, replay protection for each listener and local multicast discovery. `Vista` defines complete versioned display snapshots, source identities, exact
+`v3-node/*`. Keep them out of renderers. Import the spectator HTTP client, listener and multicast discovery
+from `@sasakiuri/saika-protocol/vista-node`. Its implementation modules are private. The client shares a single
+three-second deadline across identity lookup and the application request. Each listener owns its replay
+history and checks for pairing changes before dispatch and before sending the response.
+
+`Vista` defines complete versioned display snapshots, source identities, exact
 target definitions, shooting histories and result publication state. `VISTA_CATALOG_PATH` and
 `vistaSnapshotPath()` build the source API paths, `parseVistaSourcePath()` reads them back, and
 `VISTA_PROTOCOL_VERSION` is the version every identity and snapshot carries. `VISTA_EVENT_CODES` lists the events

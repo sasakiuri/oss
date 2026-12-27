@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+
+const AAD = Buffer.from('saika-vista/v1');
+
+export function keyFor(secret: string): Buffer {
+  if (typeof secret !== 'string' || secret.length < 32 || secret.length > 256)
+    throw new Error('Invalid Vista pairing secret');
+  return createHash('sha256').update(AAD).update(secret).digest();
+}
+
+export function encrypt(key: Buffer, value: unknown): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(AAD);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+  return JSON.stringify({
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    data: ciphertext.toString('base64'),
+  });
+}
+
+export function decrypt(key: Buffer, input: string): Record<string, unknown> {
+  const envelope = JSON.parse(input) as Record<string, unknown>;
+  if (typeof envelope.iv !== 'string' || typeof envelope.tag !== 'string' || typeof envelope.data !== 'string')
+    throw new Error('Invalid envelope');
+  const iv = Buffer.from(envelope.iv, 'base64');
+  const tag = Buffer.from(envelope.tag, 'base64');
+  if (iv.length !== 12 || tag.length !== 16) throw new Error('Invalid envelope');
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAAD(AAD);
+  decipher.setAuthTag(tag);
+  const value: unknown = JSON.parse(
+    Buffer.concat([decipher.update(Buffer.from(envelope.data, 'base64')), decipher.final()]).toString('utf8'),
+  );
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid envelope');
+  return value as Record<string, unknown>;
+}
