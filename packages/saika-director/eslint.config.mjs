@@ -25,6 +25,7 @@ const moduleInternals = {
 };
 
 const infraComposers = ['src/main/composition/**/*.ts', 'src/main/main.ts'];
+const moduleCatalog = ['src/main/composition/modules.ts'];
 const featureCore = ['src/main/modules/*/application/**/*.ts', 'src/main/modules/*/domain/**/*.ts'];
 const storageMessage = 'Feature application and domain code reaches files and databases through ports in infra/.';
 const storageModules = ['better-sqlite3', 'fs', 'node:fs', 'fs/promises', 'node:fs/promises'].map((name) => ({
@@ -95,6 +96,7 @@ export default [
   },
   {
     files: infraComposers,
+    ignores: moduleCatalog,
     rules: {
       'no-restricted-imports': [
         'error',
@@ -105,6 +107,25 @@ export default [
               regex: '^@/main/modules/[^/]+/(?!infra/)',
               message:
                 'Import from module barrel export instead (e.g., @/main/modules/championship); only infra/ adapters are imported by path.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // The static catalog assembles registrations. Other composition code uses feature exports and infra adapters.
+  {
+    files: moduleCatalog,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            rendererFromMain,
+            {
+              regex: '^@/main/modules/[^/]+/(?![^/]+\\.module$)',
+              message: 'The module catalog imports only feature entry points and their registration files.',
             },
           ],
         },

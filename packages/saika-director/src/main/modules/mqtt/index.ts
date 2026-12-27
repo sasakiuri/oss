@@ -1,5 +1,3 @@
-// Module definition
-export { mqttModule } from './mqtt.module';
 export { mqttRuntimeOptionsFromEnvironment, type MqttRuntimeOptions } from './application/mqttRuntimeOptions';
 
 // Public evidence port and composition-root adapter

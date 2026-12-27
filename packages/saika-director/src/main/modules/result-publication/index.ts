@@ -1,4 +1,3 @@
-export { resultPublicationModule } from './resultPublication.module';
 export { FinalResultDeclarationService } from './application/FinalResultDeclarationService';
 export { FinalResultDeclaration } from './domain/FinalResultDeclaration';
 export type { IFinalResultDeclarationRepository } from './domain/IFinalResultDeclarationRepository';

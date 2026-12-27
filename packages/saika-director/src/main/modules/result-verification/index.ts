@@ -1,4 +1,3 @@
-export { resultVerificationModule } from './resultVerification.module';
 export { ResultVerificationService } from './application/ResultVerificationService';
 export {
   ResultVerificationSourceRegistry,

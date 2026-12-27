@@ -16,8 +16,8 @@ import {
   ResultsBookEditionService,
   ResultsBookSource,
   ResultsBookWorkspace,
-  resultsBooksModule,
 } from '@/main/modules/results-books';
+import { resultsBooksModule } from '@/main/modules/results-books/resultsBooks.module';
 import type {
   ResultsBookDocumentFormat,
   ResultsBookExportResult,

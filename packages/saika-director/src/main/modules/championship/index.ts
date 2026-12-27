@@ -28,6 +28,3 @@ export type {
   GetFiringPointAssignmentsByRelayQuery,
   RelayFiringPointAssignment,
 } from './application/championshipQueries';
-
-// Module definition
-export { championshipModule } from './championship.module';

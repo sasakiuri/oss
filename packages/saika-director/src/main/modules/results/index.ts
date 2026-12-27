@@ -38,8 +38,6 @@ export {
   type ResultClassificationOverlay,
 } from './application/ResultClassificationOverlaySource';
 
-// Module definition
-export { resultsModule } from './results.module';
 export { FileCompetitionResultsToken } from './application/tokens';
 export type {
   PublishMqttResultsCommand,

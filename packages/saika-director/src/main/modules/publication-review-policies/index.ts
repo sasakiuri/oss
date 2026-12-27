@@ -1,4 +1,3 @@
-export { publicationReviewPoliciesModule } from './publicationReviewPolicies.module';
 export {
   PublicationReviewPolicyService,
   type IPublicationReviewPolicyRepository,

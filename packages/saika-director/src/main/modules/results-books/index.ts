@@ -1,4 +1,3 @@
-export { resultsBooksModule } from './resultsBooks.module';
 export { ChampionshipOfficials } from './application/ChampionshipOfficials';
 export { RecordClaimService } from './application/RecordClaimService';
 export { ResultsBookDistributionRegister } from './application/ResultsBookDistributionRegister';

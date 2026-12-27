@@ -22,6 +22,3 @@ export { GetAllLanesToken } from './application/tokens';
 
 // Domain events consumed across module boundaries
 export type { LaneTimerTick, LaneTimerExpired, LaneControlUpdated } from './domain/events';
-
-// Module definition
-export { laneControlModule } from './laneControl.module';
