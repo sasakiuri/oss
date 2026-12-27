@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { appendPrivateLog, privateLogSize } from '@sasakiuri/saika-platform/private-log';
+
 import { safeStringify, type LogTransport } from '@/shared/logging';
 
 interface LogRotationConfig {
@@ -15,6 +17,8 @@ const DEFAULT_ROTATION_CONFIG: LogRotationConfig = {
   maxFiles: 5,
 };
 
+const MAX_BUFFER_BYTES = 1024 * 1024;
+
 export interface FileTransportConfig {
   logDirectory?: string;
   rotation?: Partial<LogRotationConfig>;
@@ -22,6 +26,7 @@ export interface FileTransportConfig {
 
 export class FileTransport implements LogTransport {
   private writeBuffer: string[] = [];
+  private bufferedBytes = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly flushIntervalMs = 100;
   private readonly logDirectory: string;
@@ -45,8 +50,21 @@ export class FileTransport implements LogTransport {
         logLine += ` ${argsStr}`;
       }
 
-      logLine += '\n';
+      logLine = logLine.replaceAll('\r', '\\r').replaceAll('\n', '\\n') + '\n';
 
+      if (Buffer.byteLength(logLine) > MAX_BUFFER_BYTES)
+        logLine = `${timestamp} [Logger] Oversized log entry omitted\n`;
+      const bytes = Buffer.byteLength(logLine);
+      if (this.bufferedBytes + bytes > MAX_BUFFER_BYTES) {
+        this.flush();
+        // A persistent disk failure must not grow an unbounded retry queue in the main process.
+        if (this.bufferedBytes) {
+          this.writeBuffer = [];
+          this.bufferedBytes = 0;
+          console.error('[Logger] Dropped buffered entries after repeated write failure');
+        }
+      }
+      this.bufferedBytes += bytes;
       this.writeBuffer.push(logLine);
       this.scheduleFlush();
     } catch {
@@ -78,15 +96,12 @@ export class FileTransport implements LogTransport {
       const logFileName = `app-${this.getDateString()}.log`;
       const logFilePath = path.join(logDir, logFileName);
 
-      if (!fs.existsSync(logDir)) {
-        fs.mkdirSync(logDir, { recursive: true });
-      }
-
-      this.rotateLogFiles(logDir, logFileName);
+      if (privateLogSize(logFilePath) >= this.rotationConfig.maxFileSize) this.rotateLogFiles(logDir, logFileName);
 
       const content = this.writeBuffer.join('');
-      fs.appendFileSync(logFilePath, content, 'utf8');
+      appendPrivateLog(logFilePath, content);
       this.writeBuffer = [];
+      this.bufferedBytes = 0;
 
       // Periodically cleanup old files (1% chance per flush)
       if (Math.random() < 0.01) {
@@ -109,15 +124,6 @@ export class FileTransport implements LogTransport {
     const logFilePath = path.join(logDir, logFileName);
 
     try {
-      if (!fs.existsSync(logFilePath)) {
-        return;
-      }
-
-      const stats = fs.statSync(logFilePath);
-      if (stats.size < this.rotationConfig.maxFileSize) {
-        return;
-      }
-
       const baseName = logFileName.replace('.log', '');
 
       const oldestFile = path.join(logDir, `${baseName}.${this.rotationConfig.maxFiles - 1}.log`);
@@ -144,12 +150,12 @@ export class FileTransport implements LogTransport {
     try {
       const files = fs.readdirSync(logDir);
       const logFiles = files
-        .filter((f) => f.startsWith('app-') && f.endsWith('.log'))
-        .map((f) => ({
-          name: f,
-          path: path.join(logDir, f),
-          mtime: fs.statSync(path.join(logDir, f)).mtime.getTime(),
-        }))
+        .filter((f) => /^app-\d{4}-\d{2}-\d{2}(?:\.[1-9]\d*)?\.log$/.test(f))
+        .flatMap((name) => {
+          const file = path.join(logDir, name);
+          const stat = fs.lstatSync(file);
+          return stat.isFile() && stat.nlink === 1 ? [{ path: file, mtime: stat.mtimeMs }] : [];
+        })
         .sort((a, b) => b.mtime - a.mtime);
 
       const maxTotalFiles = this.rotationConfig.maxFiles * 2;
