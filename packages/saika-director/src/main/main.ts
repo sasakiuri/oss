@@ -97,7 +97,7 @@ if (!hasSingleInstanceLock) {
         sandbox: true,
       },
     });
-    hardenBrowserWindow(mainWindow);
+    hardenBrowserWindow(mainWindow, 'operator');
     services.windowManager.registerMainWindow(mainWindow);
 
     const devServerUrl = resolveDevServerUrl(app.isPackaged, process.env.VITE_DEV_SERVER_URL);

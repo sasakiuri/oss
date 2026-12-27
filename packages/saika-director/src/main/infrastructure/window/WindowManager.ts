@@ -75,7 +75,7 @@ export class WindowManager {
       },
       title: this.getBoardTitle(type),
     });
-    hardenBrowserWindow(boardWindow);
+    hardenBrowserWindow(boardWindow, type);
 
     // Load board.html.
     const devServerUrl = resolveDevServerUrl(app.isPackaged, process.env.VITE_DEV_SERVER_URL);

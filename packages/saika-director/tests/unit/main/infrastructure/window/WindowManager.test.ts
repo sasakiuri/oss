@@ -49,6 +49,7 @@ vi.mock('electron', async () => {
         on: vi.fn(),
         getURL: vi.fn(() => ''),
         setWindowOpenHandler: vi.fn(),
+        session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() },
       };
       close = vi.fn(() => {
         if (this.closeImmediately) this.finishClose();

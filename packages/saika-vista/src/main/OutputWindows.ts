@@ -27,12 +27,11 @@ export class OutputWindows {
     const display = screen.getAllDisplays().find((monitor) => String(monitor.id) === config.monitorId);
     if (!display) throw new Error('The saved monitor is not connected. Select the replacement monitor explicitly.');
     const existing = this.outputs.get(config.id);
-    if (existing) {
+    if (existing && !existing.window.isDestroyed() && !existing.window.webContents.isCrashed()) {
       existing.window.setBounds(display.bounds);
       existing.window.setFullScreen(true);
       existing.window.showInactive();
-      if (existing.window.webContents.isCrashed()) this.options.load(existing.window, config.id);
-      else existing.window.webContents.send(vistaEvents.channels.changed);
+      existing.window.webContents.send(vistaEvents.channels.changed);
       return;
     }
     const window = new BrowserWindow({
@@ -53,23 +52,24 @@ export class OutputWindows {
       },
     });
     protectWindow(window);
-    this.outputs.set(config.id, { window, revision: null, renderedAt: 0 });
+    // Reloading a crashed WebContents can leave its main frame detached even after did-finish-load.
+    // Register a fresh owner first so late events from the old one cannot revoke its access.
+    const output: Output = { window, revision: null, renderedAt: 0 };
+    this.outputs.set(config.id, output);
+    if (existing && !existing.window.isDestroyed()) existing.window.destroy();
     window.on('ready-to-show', () => window.showInactive());
     window.on('closed', () => {
+      if (this.outputs.get(config.id) !== output) return;
       this.outputs.delete(config.id);
       this.maintainPower();
       this.options.closed();
     });
     window.webContents.on('render-process-gone', () => {
-      const output = this.outputs.get(config.id);
-      if (output) {
-        output.revision = null;
-        output.renderedAt = 0;
-      }
+      output.revision = null;
+      output.renderedAt = 0;
     });
     window.webContents.on('unresponsive', () => {
-      const output = this.outputs.get(config.id);
-      if (output) output.renderedAt = 0;
+      output.renderedAt = 0;
     });
     this.options.load(window, config.id);
     this.maintainPower();

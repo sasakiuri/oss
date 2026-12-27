@@ -2,6 +2,7 @@
 import { hasVoidInput } from '@sasakiuri/saika-ipc';
 import type { InferHandlers, ProcedureDef } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
+import { isCurrentMainFrame } from '@sasakiuri/saika-platform/window';
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { z } from 'zod';
@@ -36,10 +37,9 @@ export function registerIpcHandlers({
   updater: Pick<UpdaterService, 'getState' | 'checkForUpdates' | 'quitAndInstall'>;
   outputs: OutputWindows;
 }): void {
-  const isMainFrame = (event: IpcMainInvokeEvent) => event.senderFrame === event.sender.mainFrame;
   const requireOperator = (sender: unknown) => {
     const event = sender as IpcMainInvokeEvent;
-    if (!isMainFrame(event) || event.sender !== operator())
+    if (!isCurrentMainFrame(event) || event.sender !== operator())
       throw new Error('This operation requires the local operator window');
     if (updating()) throw new Error('Vista is restarting to install an update.');
     return application();
@@ -47,7 +47,7 @@ export function registerIpcHandlers({
   const audienceScreen = (sender: unknown) => {
     const event = sender as IpcMainInvokeEvent;
     const id = outputs.screenOf(event.sender);
-    if (!isMainFrame(event) || id === undefined) throw new Error('This operation requires an audience window');
+    if (!isCurrentMainFrame(event) || id === undefined) throw new Error('This operation requires an audience window');
     return id;
   };
   const registry = new IpcProcedureRegistry({

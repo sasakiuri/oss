@@ -1,12 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+import { protectWindow } from '@sasakiuri/saika-platform/window';
 import type { BrowserWindow } from 'electron';
 
-/** Blocks unintended external navigation and new-window creation from the renderer. */
-export function hardenBrowserWindow(window: BrowserWindow): void {
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event, targetUrl) => {
-    const currentUrl = window.webContents.getURL();
-    if (!currentUrl) return;
+import type { BoardType } from '@/shared/types/BoardWindowConfig';
 
-    if (targetUrl !== currentUrl) event.preventDefault();
-  });
+/** Copy buttons are used for operator references and transferring protest or appeal form entries. */
+export function hardenBrowserWindow(window: BrowserWindow, role: 'operator' | BoardType): void {
+  protectWindow(window, { allowClipboardWrite: role === 'operator' || role === 'protest-print' });
 }

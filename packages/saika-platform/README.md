@@ -8,7 +8,7 @@ must not import it.
 | ---------------------------------------------- | ----------------------------------------------------------------- |
 | `@sasakiuri/saika-platform/files`              | `replaceFile`, `replaceFileSync`: durable replacement of one file |
 | `@sasakiuri/saika-platform/module-catalog`     | `moduleFactory`, `prepareModules`: checked service injection      |
-| `@sasakiuri/saika-platform/window`             | `protectWindow`: keeps a window on the page main loaded into it   |
+| `@sasakiuri/saika-platform/window`             | `protectWindow` and `isCurrentMainFrame` for Electron windows      |
 | `@sasakiuri/saika-platform/publication-window` | `openPublicationWindow`: the enrolled Results Book display viewer |
 | `@sasakiuri/saika-platform/record-crashes`     | `recordCrashes`: logs main-process crashes without handling them  |
 | `@sasakiuri/saika-platform/serial-queue`       | `SerialQueue`: runs operations one at a time in call order        |
@@ -19,9 +19,11 @@ with the full catalog. Duplicate names and unavailable services fail before regi
 module reads only its declared services when the loader calls `register()`. The application collects its own
 event rules, lifecycle entries or disposers. A failure during registration leaves earlier registrations in place.
 
-`protectWindow` denies new windows, webviews and permission requests, and blocks navigation away from the loaded
-page; reloading that page stays allowed. Director keeps its own `hardenBrowserWindow`, which allows webviews and
-permission requests.
+`protectWindow` blocks new windows, webviews, redirects, subframe navigation and navigation away from the page
+loaded by main. The same page can reload. Permissions are denied by default. Director opts the operator and
+protest form windows into clipboard writes from their main frame for the copy buttons. Other windows sharing
+their session cannot use that permission. Before checking the window's role, each application checks that the
+IPC sender is still its live, attached main frame with `isCurrentMainFrame`.
 
 `openPublicationWindow` opens the Results Book display named by the `--results-book-display` switch as a read-only
 child of a role window. The display file is JSON with an HTTPS `origin` and the SHA-256 `viewerFingerprint` of the

@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => {
   /** What the next renderer load of any window returns. */
   const load = { next: (): Promise<void> => Promise.resolve() };
   class FakeContents {
-    mainFrame = {};
+    mainFrame = { detached: false, isDestroyed: () => false };
+    isDestroyed = () => false;
     crashed = false;
     handlers = new Map<string, Handler>();
     send = vi.fn();
@@ -52,6 +53,7 @@ const mocks = vi.hoisted(() => {
       this.destroyed = true;
       this.emit('closed');
     });
+    destroy = vi.fn(() => this.close());
   }
   const display = (id: number, label: string, x: number) => ({
     id,
@@ -240,6 +242,29 @@ describe('Vista main process', () => {
     expect(mocks.application.command).toHaveBeenCalledExactlyOnceWith({ type: 'closeScreen', screenId: 'screen-one' });
   });
 
+  it('rejects stale operator and audience frames before any state or update operation', async () => {
+    await launch();
+    desktop().open(outputConfig());
+    const operator = operatorWindow();
+    const output = windows()[1]!;
+    const command = { type: 'closeScreen', screenId: 'screen-one' };
+    operator.webContents.mainFrame.detached = true;
+    await expect(mocks.ipc.get('vista:command')!(sender(operator), command)).rejects.toThrow('operator window');
+    expect(mocks.application.command).not.toHaveBeenCalled();
+    await expect(mocks.ipc.get('vista:updates-install')!(sender(operator))).resolves.toMatchObject({
+      success: false,
+      error: { message: 'This operation requires the local operator window' },
+    });
+    output.webContents.mainFrame.isDestroyed = () => true;
+    await expect(mocks.ipc.get('vista:audience')!(sender(output))).rejects.toThrow('audience window');
+    operator.webContents.mainFrame.detached = false;
+    operator.webContents.isDestroyed = () => true;
+    await expect(mocks.ipc.get('vista:state')!(sender(operator))).rejects.toThrow('operator window');
+    await expect(mocks.ipc.get('vista:audience')!({ ...sender(output), senderFrame: null })).rejects.toThrow(
+      'audience window',
+    );
+  });
+
   it('opens a hardened full-screen audience window and blocks display sleep while any is open', async () => {
     await launch();
     const config = outputConfig();
@@ -263,7 +288,7 @@ describe('Vista main process', () => {
     });
     const openHandler = output.webContents.setWindowOpenHandler.mock.calls[0]![0] as () => unknown;
     expect(openHandler()).toEqual({ action: 'deny' });
-    for (const name of ['will-navigate', 'will-attach-webview']) {
+    for (const name of ['will-navigate', 'will-frame-navigate', 'will-redirect', 'will-attach-webview']) {
       const event = { url: 'https://example.test/', preventDefault: vi.fn() };
       (output.webContents.handlers.get(name) as (event: unknown) => void)(event);
       expect(event.preventDefault).toHaveBeenCalledOnce();
@@ -311,10 +336,32 @@ describe('Vista main process', () => {
     expect(output.showInactive).toHaveBeenCalledOnce();
     expect(output.webContents.send).toHaveBeenCalledExactlyOnceWith('vista:changed');
     expect(output.loadFile).toHaveBeenCalledOnce();
-    output.webContents.crashed = true;
-    desktop().open(outputConfig('screen-one', '1', 3));
-    expect(output.loadFile).toHaveBeenCalledTimes(2);
-    expect(output.webContents.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces a crashed renderer and ignores late events or IPC from the previous owner', async () => {
+    await launch();
+    const config = outputConfig();
+    mocks.application.state.document.screens = [config];
+    desktop().open(config);
+    const previous = windows()[1]!;
+    previous.webContents.crashed = true;
+    desktop().open(config);
+    const replacement = windows()[2]!;
+    expect(previous.destroy).toHaveBeenCalledOnce();
+    expect(previous.loadFile).toHaveBeenCalledOnce();
+    expect(replacement.loadFile).toHaveBeenCalledOnce();
+    expect(mocks.powerStart).toHaveBeenCalledOnce();
+    expect(mocks.powerStop).not.toHaveBeenCalled();
+    const rendered = mocks.ipc.get('vista:rendered')!;
+    await expect(rendered(sender(previous), config.revision)).rejects.toThrow('audience window');
+    await rendered(sender(replacement), config.revision);
+    (previous.webContents.handlers.get('render-process-gone') as () => void)();
+    (previous.webContents.handlers.get('unresponsive') as () => void)();
+    previous.emit('closed');
+    expect(desktop().status(config.id)).toEqual({ revision: config.revision, alive: true });
+    desktop().close(config.id);
+    expect(replacement.close).toHaveBeenCalledOnce();
+    expect(mocks.powerStop).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it('rejects a screen whose monitor is disconnected', async () => {
@@ -548,9 +595,8 @@ describe('Vista update shutdown', () => {
   it('refuses audience and child-frame update requests', async () => {
     const refused = { success: false, error: { message: 'This operation requires the local operator window' } };
     for (const name of ['vista:updates-state', 'vista:updates-check', 'vista:updates-install']) {
-      await expect(mocks.ipc.get(name)!({ sender: { mainFrame: {} }, senderFrame: {} })).resolves.toMatchObject(
-        refused,
-      );
+      const other = new mocks.FakeWindow({});
+      await expect(mocks.ipc.get(name)!(sender(other))).resolves.toMatchObject(refused);
       await expect(mocks.ipc.get(name)!(sender(operatorWindow(), false))).resolves.toMatchObject(refused);
     }
     expect(mocks.checkForUpdates).toHaveBeenCalledOnce();

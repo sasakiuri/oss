@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isCurrentMainFrame } from '@sasakiuri/saika-platform/window';
 import type { BrowserWindow } from 'electron';
 
 import type { PrintWindowService } from '@/main/modules/report/infra/PrintWindowService';
@@ -10,17 +11,10 @@ export function laneIpcAccess(
   mainWindow: BrowserWindow,
   printing: Pick<PrintWindowService, 'contextFor'>,
 ): LaneIpcAccess {
-  return ({ sender, senderFrame }, channel, payload) => {
-    if (
-      mainWindow.isDestroyed() ||
-      sender.isDestroyed() ||
-      !senderFrame ||
-      senderFrame.isDestroyed() ||
-      senderFrame.detached ||
-      senderFrame !== sender.mainFrame
-    )
-      return false;
+  return (event, channel, payload) => {
+    if (mainWindow.isDestroyed() || !isCurrentMainFrame(event)) return false;
 
+    const { sender } = event;
     const { getScoreSheet, printReady } = reportContract.channels;
     if (sender === mainWindow.webContents) return channel !== printReady;
     const context = printing.contextFor(sender);

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isCurrentMainFrame } from '@sasakiuri/saika-platform/window';
+
 import type { IpcWindowAccess } from '@/main/shared-infra/ipc/IpcRouter';
 import { boardQueryAllowed } from '@/shared/ipc/boardChannels';
 import type {
@@ -56,16 +58,9 @@ export function directorWindowAccess(
   findProtest: FindProtest,
   relayParticipants: (eventId: string, relay: number) => ReadonlySet<string>,
 ): IpcWindowAccess {
-  return ({ sender, senderFrame }, channel, kind, payload) => {
-    if (
-      sender.isDestroyed() ||
-      !senderFrame ||
-      senderFrame.isDestroyed() ||
-      senderFrame.detached ||
-      senderFrame !== sender.mainFrame
-    )
-      return false;
-    const id = windows.findWindowIdByWebContents(sender);
+  return (event, channel, kind, payload) => {
+    if (!isCurrentMainFrame(event)) return false;
+    const id = windows.findWindowIdByWebContents(event.sender);
     if (id === 'main') return true;
     if (!id || kind !== 'query') return false;
     const config = windows.getWindowConfig(id);

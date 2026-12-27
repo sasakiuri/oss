@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EventEmitter } from 'node:events';
 
-import type { BrowserWindow } from 'electron';
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
-import { protectWindow } from '../src/protectWindow';
+import { isCurrentMainFrame, protectWindow } from '../src/protectWindow';
 
 const PAGE_URL = 'file:///opt/saika-lane/resources/app.asar/dist/renderer/index.html';
 
@@ -54,6 +54,20 @@ describe('protectWindow', () => {
 
   it('blocks navigation before any page is shown', () => {
     expect(navigate(createProtectedWindow(''), PAGE_URL)).toBe(true);
+    expect(navigate(createProtectedWindow(''), '')).toBe(true);
+  });
+
+  it.each([
+    ['will-frame-navigate', true, PAGE_URL, false],
+    ['will-frame-navigate', false, PAGE_URL, true],
+    ['will-frame-navigate', true, 'https://example.test/', true],
+    ['will-frame-navigate', false, 'https://example.test/', true],
+    ['will-redirect', true, 'https://example.test/', true],
+    ['will-redirect', false, PAGE_URL, true],
+  ] as const)('guards %s (main %s, url %s)', (event, isMainFrame, url, blocked) => {
+    const preventDefault = vi.fn();
+    createProtectedWindow().emit(event, { isMainFrame, url, preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(blocked ? 1 : 0);
   });
 
   it('blocks webviews', () => {
@@ -82,5 +96,57 @@ describe('protectWindow', () => {
 
     expect(callback).toHaveBeenCalledExactlyOnceWith(false);
     expect(check({}, 'clipboard-read')).toBe(false);
+  });
+
+  it('keeps clipboard writes with the opted-in main frame when another window shares its session', () => {
+    const operator = createProtectedWindow();
+    const board = createProtectedWindow();
+    board.session = operator.session;
+    protectWindow({ webContents: operator } as unknown as BrowserWindow, { allowClipboardWrite: true });
+    protectWindow({ webContents: board } as unknown as BrowserWindow);
+    const request = board.session.setPermissionRequestHandler.mock.calls.at(-1)![0] as (
+      contents: unknown,
+      permission: string,
+      callback: (granted: boolean) => void,
+      details: { isMainFrame: boolean },
+    ) => void;
+    const check = board.session.setPermissionCheckHandler.mock.calls.at(-1)![0] as (
+      contents: unknown,
+      permission: string,
+      origin: string,
+      details: { isMainFrame: boolean },
+    ) => boolean;
+    for (const [contents, permission, isMainFrame, allowed] of [
+      [operator, 'clipboard-sanitized-write', true, true],
+      [operator, 'clipboard-sanitized-write', false, false],
+      [operator, 'clipboard-read', true, false],
+      [operator, 'media', true, false],
+      [board, 'clipboard-sanitized-write', true, false],
+      [null, 'clipboard-sanitized-write', true, false],
+    ] as const) {
+      const callback = vi.fn();
+      request(contents, permission, callback, { isMainFrame });
+      expect(callback).toHaveBeenCalledExactlyOnceWith(allowed);
+      expect(check(contents, permission, PAGE_URL, { isMainFrame })).toBe(allowed);
+    }
+  });
+});
+
+describe('isCurrentMainFrame', () => {
+  it('requires a live sender and its current, attached main frame', () => {
+    const mainFrame = { isDestroyed: () => false, detached: false };
+    const sender = { mainFrame, isDestroyed: () => false };
+    const check = (senderFrame: unknown) => isCurrentMainFrame({ sender, senderFrame } as IpcMainInvokeEvent);
+    expect(check(mainFrame)).toBe(true);
+    expect(check(null)).toBe(false);
+    expect(check({ ...mainFrame })).toBe(false);
+    mainFrame.detached = true;
+    expect(check(mainFrame)).toBe(false);
+    mainFrame.detached = false;
+    mainFrame.isDestroyed = () => true;
+    expect(check(mainFrame)).toBe(false);
+    mainFrame.isDestroyed = () => false;
+    sender.isDestroyed = () => true;
+    expect(check(mainFrame)).toBe(false);
   });
 });
