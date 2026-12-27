@@ -47,6 +47,25 @@ describe('AppImage installation', () => {
     },
   );
 
+  it('verifies the final partial block of a multi-block image before replacing the current file', async () => {
+    const { current, downloaded } = await files();
+    const bytes = Buffer.alloc(1024 * 1024 + 1);
+    const digest = createHash('sha512').update(bytes).digest('base64');
+    const launch = vi.fn();
+
+    bytes[bytes.length - 1] = 1;
+    await writeFile(downloaded, bytes);
+    await expect(installAppImage(current, downloaded, digest, launch)).rejects.toThrow('checksum');
+    expect(launch).not.toHaveBeenCalled();
+    expect(await readFile(current, 'utf8')).toBe('previous executable');
+
+    bytes[bytes.length - 1] = 0;
+    await writeFile(downloaded, bytes);
+    await installAppImage(current, downloaded, digest, launch);
+    expect(launch).toHaveBeenCalledOnce();
+    expect((await readFile(current)).equals(bytes)).toBe(true);
+  });
+
   it('accepts a matching hexadecimal SHA-512 digest and rejects malformed metadata', async () => {
     const { current, downloaded } = await files();
     const launch = vi.fn();

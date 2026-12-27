@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { constants, createReadStream } from 'node:fs';
-import { chmod, copyFile, lstat, mkdtemp, rename, rm, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { chmod, copyFile, lstat, mkdtemp, open, rename, rm, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
 export async function launchAppImage(file: string): Promise<void> {
@@ -22,7 +22,18 @@ export async function launchAppImage(file: string): Promise<void> {
 
 async function verifyStagedFile(file: string, expectedSha512: string): Promise<void> {
   const hash = createHash('sha512');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  // Reuse one block throughout verification, including a shorter final read.
+  const buffer = Buffer.alloc(512 * 1024);
+  const handle = await open(file, 'r');
+  try {
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer);
+      if (bytesRead === 0) break;
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
   const digest = hash.digest();
   if (digest.toString('base64') !== expectedSha512 && digest.toString('hex') !== expectedSha512) {
     throw new Error('The staged AppImage does not match the downloaded update checksum.');
