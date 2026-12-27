@@ -187,6 +187,13 @@ authority approvals. Each property name must occur once in its object, including
 written with Unicode escapes. Correct the original file if parsing fails. Diagnostics omit
 the contents to keep credentials and decisions private.
 
+Use regular files. Installation and access JSON files, including the grants registry,
+are limited to 64 MiB each. Local CA bundles, certificates and keys are limited to
+1 MiB each. Monitor registry size and retain room for revocations. If an update would
+exceed the limit even in compact JSON, enrollment stops before replacing the registry.
+Keep the last good copy and reconcile it with the authorization records. Never discard
+revocation history to reduce the file size.
+
 ### Enroll or revoke an operator
 
 After independently checking the client's certificate fingerprint, identity and authority,

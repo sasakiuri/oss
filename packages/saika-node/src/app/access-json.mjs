@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { readFileSync } from 'node:fs';
+import { readBoundedFile } from '../ledger/local-file.mjs';
 
+const accessLimit = 64 * 1024 * 1024;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const invalid = () => new SyntaxError('Access files require valid UTF-8 JSON with unique property names.');
 
@@ -24,7 +25,7 @@ function memberCount(source) {
  * @param {string} path
  */
 export function readAccessJson(path) {
-  const bytes = readFileSync(path);
+  const bytes = readBoundedFile(path, accessLimit);
   try {
     const source = utf8.decode(bytes);
     let members = 0;
@@ -38,4 +39,14 @@ export function readAccessJson(path) {
   } catch {
     throw invalid();
   }
+}
+
+/** Check the exact bytes before issuing a bearer or replacing the last usable registry. */
+export function serializeGrants(grants) {
+  const pretty = JSON.stringify(grants, null, 2) + '\n';
+  if (Buffer.byteLength(pretty) <= accessLimit) return pretty;
+  // Whitespace alone must not prevent revocation near the registry size limit.
+  const compact = JSON.stringify(grants) + '\n';
+  if (Buffer.byteLength(compact) > accessLimit) throw new Error('Grant file exceeds the 64 MiB size limit.');
+  return compact;
 }

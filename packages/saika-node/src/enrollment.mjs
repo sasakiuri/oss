@@ -8,7 +8,6 @@ import {
   fstatSync,
   fsyncSync,
   openSync,
-  readFileSync,
   readSync,
   realpathSync,
   renameSync,
@@ -19,11 +18,12 @@ import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
-import { readAccessJson } from './app/access-json.mjs';
+import { readAccessJson, serializeGrants } from './app/access-json.mjs';
 import { grantTerms, permissions } from './app/auth.mjs';
 import { runCli } from './app/cli.mjs';
 import { fingerprint, readGrants, requiredText, tokenHash, withEnrollmentGrants } from './app/grant-file.mjs';
 import { measureOriginal } from './client/office-upload.mjs';
+import { readKeyMaterial } from './ledger/local-file.mjs';
 import { systemOpenSsl, systemPowerShell } from './ledger/system-tools.mjs';
 import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
 import { requiredOfficeEnd } from './records/authority/office-window.mjs';
@@ -112,10 +112,10 @@ function verifyIssuedBearer(filename, expectedHash) {
     );
 }
 
-function storeGrants(path, grants) {
+function storeGrants(path, serialized) {
   const temporary = join(dirname(path), '.saika-grants-' + randomUUID());
   try {
-    privateFile(temporary, JSON.stringify(grants, null, 2) + '\n');
+    privateFile(temporary, serialized);
     renameSync(temporary, path);
     syncDirectory(dirname(path));
   } finally {
@@ -141,14 +141,14 @@ function trustedAt(certificate, ca, purpose, instant, chainFile) {
       '-attime',
       String(Math.floor(instant / 1000)),
     ],
-    { input: certificate.toString(), windowsHide: true },
+    { input: certificate.toString(), windowsHide: true, timeout: 10000 },
   );
   if (result.error) throw new Error('OpenSSL is required to verify office certificates');
   return result.status === 0;
 }
 
 function checkCertificate(filename, ca, request) {
-  const certificate = new X509Certificate(readFileSync(filename));
+  const certificate = new X509Certificate(readKeyMaterial(filename));
   if (certificate.ca || certificate.fingerprint256 !== request.certificateFingerprint256) {
     throw new Error('Client certificate differs from the separately confirmed fingerprint');
   }
@@ -165,6 +165,7 @@ function checkCertificate(filename, ca, request) {
   ) {
     throw new Error('Grant validity must fit the certificate and the seven-day offline limit');
   }
+  readKeyMaterial(ca);
   for (const instant of [Date.now(), starts, ends - 1]) {
     if (!trustedAt(certificate, ca, 'sslclient', instant))
       throw new Error('Client certificate failed chain, purpose or time verification');
@@ -219,9 +220,10 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
   if (status.state !== 'ACTIVE') issues.push('GRANT_' + status.state);
   if (entry && utcInstantKey(entry.validUntil) < utcInstantKey(requiredUntil)) issues.push('GRANT_ENDS_EARLY');
 
-  const client = new X509Certificate(readFileSync(clientFile));
+  readKeyMaterial(ca);
+  const client = new X509Certificate(readKeyMaterial(clientFile));
   if (entry && client.fingerprint256 !== entry.certificateFingerprint256) issues.push('CLIENT_CERTIFICATE_MISMATCH');
-  const server = new X509Certificate(readFileSync(serverFile));
+  const server = new X509Certificate(readKeyMaterial(serverFile));
   for (const [leaf, file, purpose, issue] of [
     [client, clientFile, 'sslclient', 'CLIENT_CERTIFICATE_WINDOW'],
     [server, serverFile, 'sslserver', 'SERVER_CERTIFICATE_WINDOW'],
@@ -346,7 +348,7 @@ export function enroll(
         revokedBy: request.operatorId,
         revocationAuthorizationRef: request.authorizationRef,
       });
-      storeGrants(ledger, grants);
+      storeGrants(ledger, serializeGrants(grants));
       return 'revoked';
     }
     if (entry) {
@@ -364,14 +366,15 @@ export function enroll(
       return 'already-issued';
     }
     const bearer = randomBytes(32).toString('base64url');
-    // A crash before publication can leave an inert private file. Never adopt preexisting token files.
-    writeBearer(tokenFile, bearer);
     grants.push({
       ...terms,
       tokenSha256: createHash('sha256').update(bearer).digest('hex'),
       issuedAt: new Date().toISOString(),
     });
-    storeGrants(ledger, grants);
+    const serialized = serializeGrants(grants);
+    // A crash before publication can leave an inert private file. Never adopt preexisting token files.
+    writeBearer(tokenFile, bearer);
+    storeGrants(ledger, serialized);
     return 'issued';
   });
 }
