@@ -346,7 +346,11 @@ Director は `probe-clock` の往復から時計差と不確かさを検査し�
 
 再送中に再び切断した場合は、次の接続で未完了の期間を含めて再送します。古い接続の QoS 1 の応答が遅れて届いても、新しい接続の再送を重ねて開始したり、未送信分を消したりしません。自動再送の失敗後に手動で切断した場合も、最初の切断時刻を引き継ぎます。Director は同じ `shotId` を重複計上しません。
 
-同点決定戦の着弾と予選復旧射は、それぞれの送信待ち記録から専用トピックへ配信します。通常送信・再送ともに、競技の `shot` には含めません。[再送処理](../../saika-lane/src/main/modules/mqtt/application/RetainPublisher.ts) と [再接続のテスト](../../saika-lane/tests/unit/modules/mqtt/application/RetainPublisher.test.ts) で条件を確認できます。
+同点決定戦の着弾と予選復旧射は、それぞれの送信待ち記録から専用トピックへ配信します。通常送信・再送ともに、競技の `shot` には含めません。
+
+同点決定戦の着弾、予選復旧射、着弾の観測資料は、送信待ちの種類ごとに記録を追加した順に取り出します。端末の時計が戻ってもこの順序は変わりません。別のトピックを含めた着信順から射順を判断せず、各記録の識別子と競技の進行を照合してください。
+
+[再送処理](../../saika-lane/src/main/modules/mqtt/application/RetainPublisher.ts) と [再接続のテスト](../../saika-lane/tests/unit/modules/mqtt/application/RetainPublisher.test.ts) で条件を確認できます。
 
 ## 記録の照会
 
