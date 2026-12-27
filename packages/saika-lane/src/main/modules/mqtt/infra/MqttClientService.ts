@@ -14,6 +14,7 @@ import {
 
 export class MqttClientService implements IMqttClientService {
   private client: mqtt.MqttClient | null = null;
+  private scope = Symbol();
   private readonly disposers = new Set<() => void>();
   private cancelPending: (() => Promise<void>) | null = null;
   private pendingWill: {
@@ -24,6 +25,10 @@ export class MqttClientService implements IMqttClientService {
   } | null = null;
 
   constructor(private readonly operationTimeoutMs = 10_000) {}
+
+  get connectionScope(): symbol | null {
+    return this.client ? this.scope : null;
+  }
 
   async connect(options: MqttConnectOptions): Promise<void> {
     const sanitizedUrl = options.brokerUrl;
@@ -63,6 +68,7 @@ export class MqttClientService implements IMqttClientService {
       }
 
       const client = this.client;
+      this.scope = Symbol();
       let settling = false;
 
       const onConnect = () => {

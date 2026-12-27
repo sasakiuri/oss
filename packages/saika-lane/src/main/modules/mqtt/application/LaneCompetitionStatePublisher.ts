@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Publishes persisted competition progress, converting internal phases through PhaseMapper. */
 
-import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { LaneCompetitionStatePayload } from '@sasakiuri/saika-protocol/LaneState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
@@ -14,11 +13,13 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+import { RetainedPublicationQueue, type PublishRetained } from './RetainedPublicationQueue';
+
 export class LaneCompetitionStatePublisher {
   private readonly mqttClient: IMqttClientService;
   private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
   private readonly competitionRepository: ICompetitionRepository;
-  private readonly publications = new SerialQueue();
+  private readonly publications: RetainedPublicationQueue;
 
   constructor(
     mqttClient: IMqttClientService,
@@ -29,19 +30,21 @@ export class LaneCompetitionStatePublisher {
     private readonly canPublish: () => boolean = () => true,
   ) {
     this.mqttClient = mqttClient;
+    this.publications = new RetainedPublicationQueue(mqttClient);
     this.laneIdentity = laneIdentity;
     this.competitionRepository = competitionRepository;
 
     // One transition can emit both PhaseChanged and SeriesCompleted. Share the
     // queued read until it starts, keeping explicit command snapshots separate.
-    const pending = new Set<string>();
+    const pending = new Map<string, IMqttClientService['connectionScope']>();
     const publishEventState = ({ aggregateId }: { aggregateId: string }): void => {
-      if (pending.has(aggregateId)) return;
-      pending.add(aggregateId);
+      const scope = mqttClient.connectionScope;
+      if (pending.get(aggregateId) === scope) return;
+      pending.set(aggregateId, scope);
       void this.publications
-        .run(() => {
-          pending.delete(aggregateId);
-          return this.publishStateInternal(aggregateId);
+        .run((publish) => {
+          if (pending.get(aggregateId) === scope) pending.delete(aggregateId);
+          return this.publishStateInternal(publish, aggregateId);
         })
         .catch((error: unknown) => this.logPublishError(error));
     };
@@ -55,20 +58,22 @@ export class LaneCompetitionStatePublisher {
   }
 
   async publishCurrentState(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
-    const published = await this.publications.run(() =>
-      this.publishStateInternal(competitionId, finalSnapshotCommandId),
+    const published = await this.publications.run((publish) =>
+      this.publishStateInternal(publish, competitionId, finalSnapshotCommandId),
     );
     if (finalSnapshotCommandId && !published) throw new Error('Final competition state snapshot was not published');
   }
 
   /** Removes the retained state after any publication already queued. */
   clear(competitionId: string, laneId: string): Promise<void> {
-    return this.publications.run(() =>
-      this.mqttClient.publish(mqttTopics.laneCompetitionState(competitionId, laneId), '', { qos: 1, retain: true }),
-    );
+    return this.publications.clear(mqttTopics.laneCompetitionState(competitionId, laneId));
   }
 
-  private async publishStateInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<boolean> {
+  private async publishStateInternal(
+    publish: PublishRetained,
+    competitionId?: string,
+    finalSnapshotCommandId?: string,
+  ): Promise<boolean> {
     if (!this.mqttClient.isConnected() || !this.canPublish()) return false;
 
     const competition = competitionId
@@ -112,7 +117,7 @@ export class LaneCompetitionStatePublisher {
 
     const topic = mqttTopics.laneCompetitionState(competition.id, laneId);
 
-    await this.mqttClient.publish(topic, payload, { qos: 1, retain: true });
+    await publish(topic, payload);
     return true;
   }
 

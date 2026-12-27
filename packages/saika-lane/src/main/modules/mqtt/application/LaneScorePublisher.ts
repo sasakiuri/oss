@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Publishes a retained score from one persisted session snapshot at QoS 1. */
 
-import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import { projectShotResult, type ShotResultProjectionCapability } from '@sasakiuri/saika-rules';
@@ -20,6 +19,8 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+import { RetainedPublicationQueue, type PublishRetained } from './RetainedPublicationQueue';
+
 type LaneScoreStage = LaneScorePayload['stages'][number];
 
 export class LaneScorePublisher {
@@ -27,7 +28,7 @@ export class LaneScorePublisher {
   private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
   private readonly competitionRepository: ICompetitionRepository;
   private readonly sessionRepository: ISessionRepository;
-  private readonly publications = new SerialQueue();
+  private readonly publications: RetainedPublicationQueue;
 
   constructor(
     mqttClient: IMqttClientService,
@@ -39,6 +40,7 @@ export class LaneScorePublisher {
     private readonly canPublish: () => boolean = () => true,
   ) {
     this.mqttClient = mqttClient;
+    this.publications = new RetainedPublicationQueue(mqttClient);
     this.laneIdentity = laneIdentity;
     this.competitionRepository = competitionRepository;
     this.sessionRepository = sessionRepository;
@@ -59,17 +61,15 @@ export class LaneScorePublisher {
    */
   async publishCurrentScore(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
     // Later publications still run after a transient failure; the rejection goes to this caller.
-    const published = await this.publications.run(() =>
-      this.publishScoreInternal(competitionId, finalSnapshotCommandId),
+    const published = await this.publications.run((publish) =>
+      this.publishScoreInternal(publish, competitionId, finalSnapshotCommandId),
     );
     if (finalSnapshotCommandId && !published) throw new Error('Final score snapshot was not published');
   }
 
   /** Removes the retained score after any publication already queued. */
   clear(competitionId: string, laneId: string): Promise<void> {
-    return this.publications.run(() =>
-      this.mqttClient.publish(mqttTopics.laneScore(competitionId, laneId), '', { qos: 1, retain: true }),
-    );
+    return this.publications.clear(mqttTopics.laneScore(competitionId, laneId));
   }
 
   private finalAssignment(
@@ -96,7 +96,11 @@ export class LaneScorePublisher {
     };
   }
 
-  private async publishScoreInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<boolean> {
+  private async publishScoreInternal(
+    publish: PublishRetained,
+    competitionId?: string,
+    finalSnapshotCommandId?: string,
+  ): Promise<boolean> {
     if (!this.mqttClient.isConnected() || !this.canPublish()) return false;
 
     const competition = competitionId
@@ -136,7 +140,7 @@ export class LaneScorePublisher {
 
     const topic = mqttTopics.laneScore(competition.id, laneId);
 
-    await this.mqttClient.publish(topic, payload, { qos: 1, retain: true });
+    await publish(topic, payload);
     return true;
   }
 

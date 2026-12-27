@@ -22,6 +22,8 @@ export interface MqttPublishOptions {
 }
 
 export interface IMqttClientService {
+  /** Stable across automatic reconnects, replaced when a new MQTT client takes over. */
+  readonly connectionScope: symbol | null;
   connect(options: MqttConnectOptions): Promise<void>;
   /** Force a socket close to trigger the broker Will if publishing the offline state failed. */
   disconnect(force?: boolean): Promise<void>;

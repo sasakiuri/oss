@@ -23,6 +23,7 @@ describe('LaneAssignmentPublisher', () => {
 
   beforeEach(() => {
     mqttClient = {
+      connectionScope: Symbol(),
       connect: vi.fn(),
       disconnect: vi.fn(),
       publish: vi.fn().mockResolvedValue(undefined),

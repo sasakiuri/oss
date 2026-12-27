@@ -83,6 +83,7 @@ export function createMockMqttClient() {
   const disconnect = mqttListeners<[]>();
   const message = mqttListeners<Parameters<Parameters<IMqttClientService['onMessage']>[0]>>();
   const client = {
+    connectionScope: Symbol(),
     connect: vi.fn<IMqttClientService['connect']>().mockResolvedValue(undefined),
     disconnect: vi.fn<IMqttClientService['disconnect']>().mockResolvedValue(undefined),
     publish: vi.fn<IMqttClientService['publish']>().mockResolvedValue(undefined),

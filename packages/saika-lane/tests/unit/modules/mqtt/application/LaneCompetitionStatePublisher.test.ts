@@ -6,7 +6,6 @@ import { CompetitionState } from '@/main/modules/competition/domain/CompetitionS
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
@@ -56,7 +55,7 @@ function createMockCompetition(currentStageIndex = 1): CompetitionState {
 }
 
 describe('LaneCompetitionStatePublisher', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let eventBus: IEventBus;
   let laneIdentity: Pick<LaneIdentity, 'laneId'>;
   let competitionRepository: ICompetitionRepository;
@@ -224,6 +223,31 @@ describe('LaneCompetitionStatePublisher', () => {
     const payload = JSON.parse((mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls[0]![1] as string);
     expect(payload.phase).toBe('FINISHED');
     expect(competitionRepository.findById).toHaveBeenCalledWith('comp-uuid-456');
+  });
+
+  it('keeps the queued state and its clear on the original client during a competition read', async () => {
+    vi.mocked(competitionRepository.findById).mockImplementationOnce(async () => {
+      mqttClient.connectionScope = Symbol();
+      return mockCompetition;
+    });
+    const sending = publisher.publishCurrentState(mockCompetition.id, 'finish');
+    const clearing = publisher.clear(mockCompetition.id, laneIdentity.laneId());
+    await Promise.all([
+      expect(sending).rejects.toThrow('MQTT connection changed'),
+      expect(clearing).rejects.toThrow('MQTT connection changed'),
+    ]);
+    expect(mqttClient.publish).not.toHaveBeenCalled();
+    await publisher.publishCurrentState();
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
+  });
+
+  it('does not suppress a new client event queued behind a previous client event', async () => {
+    const update = () =>
+      (eventBus as { emit: Function }).emit({ type: 'PhaseChanged', aggregateId: mockCompetition.id });
+    update();
+    mqttClient.connectionScope = Symbol();
+    update();
+    await vi.waitFor(() => expect(mqttClient.publish).toHaveBeenCalledOnce());
   });
 
   it('reports direct retained state publication failures to command callers', async () => {

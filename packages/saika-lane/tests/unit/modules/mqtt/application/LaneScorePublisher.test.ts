@@ -100,6 +100,33 @@ function setup(type: CompetitionTypeDefinition = BR60S) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('LaneScorePublisher', () => {
+  it('does not publish a score or its queued clear to a replacement broker during a session read', async () => {
+    const app = setup();
+    vi.mocked(app.sessions.findById).mockImplementationOnce(async () => {
+      app.mqtt.connectionScope = Symbol();
+      return app.session;
+    });
+    const sending = app.publisher.publishCurrentScore(app.competition.id, randomUUID());
+    const clearing = app.publisher.clear(app.competition.id, randomUUID());
+    await Promise.all([
+      expect(sending).rejects.toThrow('MQTT connection changed'),
+      expect(clearing).rejects.toThrow('MQTT connection changed'),
+    ]);
+    expect(app.publish).not.toHaveBeenCalled();
+    await app.publisher.publishCurrentScore();
+    expect(app.publish).toHaveBeenCalledOnce();
+  });
+
+  it('does not confirm a previous broker acknowledgement after the client is replaced', async () => {
+    const app = setup();
+    app.publish.mockImplementationOnce(async () => {
+      app.mqtt.connectionScope = Symbol();
+    });
+    await expect(app.publisher.publishCurrentScore(app.competition.id, randomUUID())).rejects.toThrow(
+      'MQTT connection changed',
+    );
+  });
+
   it.each(['offline', 'missing competition', 'disconnect during session read'])(
     'rejects an unpublished finish score and permits retry after %s',
     async (reason) => {

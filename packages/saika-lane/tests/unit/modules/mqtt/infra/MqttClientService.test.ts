@@ -248,6 +248,21 @@ describe('MqttClientService', () => {
       return client;
     }
 
+    it('keeps reconnects on one client and distinguishes a replacement even at the same URL', async () => {
+      expect(service.connectionScope).toBeNull();
+      const client = await connectedClient();
+      const first = service.connectionScope;
+      expect(first).toBeTypeOf('symbol');
+      client.emit('close');
+      client.emit('connect');
+      expect(service.connectionScope).toBe(first);
+      await service.disconnect();
+      expect(service.connectionScope).toBeNull();
+      await connectedClient();
+      expect(service.connectionScope).not.toBe(first);
+      await service.disconnect();
+    });
+
     it('does not wait for outgoingEmpty when an acknowledgement is missing', async () => {
       const client = await connectedClient();
       client.outgoing = { 1: {} };
