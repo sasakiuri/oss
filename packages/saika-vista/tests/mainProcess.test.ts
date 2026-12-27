@@ -514,7 +514,7 @@ describe('Vista update shutdown', () => {
       new Promise<void>((_resolve, reject) => {
         rejectLoad = reject;
       });
-    mocks.confirm.mockResolvedValue({ response: 0 });
+    mocks.confirm.mockReset().mockResolvedValue({ response: 0 });
     await launch();
   });
   it('checks at startup and keeps normal quit from installing', async () => {
@@ -527,9 +527,40 @@ describe('Vista update shutdown', () => {
     await vi.waitFor(() => expect(mocks.quit).toHaveBeenCalledOnce());
     expect(mocks.application.stop).toHaveBeenCalledOnce();
   });
-  it('reports a genuine renderer load failure while the window is still open', async () => {
-    rejectLoad(new Error('Renderer file missing'));
-    await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledWith('Saika Vista', 'Renderer file missing'));
+  it.each([false, true])('keeps renderer paths in the private log (audience: %s)', async (audience) => {
+    if (audience) desktop().open(outputConfig());
+    const error = new Error('ERR_FAILED loading file:///home/private-account/renderer/index.html?screen=private-id');
+    rejectLoad(error);
+    await vi.waitFor(() => expect(mocks.logError).toHaveBeenCalledWith('Renderer load failed', error));
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith({
+      type: 'error',
+      title: 'Saika Vista',
+      message: audience ? 'The audience screen could not load.' : 'The operator window could not load.',
+      detail: 'Check logs/error.log for details.',
+    });
+    expect(mocks.error).not.toHaveBeenCalled();
+  });
+  it('lets the operator reopen a screen after its renderer crashes during a pending load', async () => {
+    const config = outputConfig();
+    desktop().open(config);
+    const previous = windows()[1]!;
+    previous.webContents.crashed = true;
+    const failure = new Error('ERR_FAILED loading file:///home/private-account/index.html?screen=private-id');
+    rejectLoad(failure);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.logError).toHaveBeenCalledExactlyOnceWith('Renderer load failed', failure);
+    desktop().open(config);
+    expect(previous.destroy).toHaveBeenCalledOnce();
+    expect(windows()[2]!.loadFile).toHaveBeenCalledOnce();
+  });
+  it('does not turn a rejected load notification into an unhandled error', async () => {
+    const failure = new Error('Unable to show a message');
+    mocks.confirm.mockRejectedValueOnce(failure);
+    rejectLoad(new Error('File unavailable'));
+    await vi.waitFor(() => expect(mocks.logError).toHaveBeenCalledWith('Renderer notification failed', failure));
+    expect(mocks.error).not.toHaveBeenCalled();
   });
   it('does not open an error dialog for a window load interrupted by quitting', async () => {
     beforeQuit()({ preventDefault: vi.fn() });
@@ -537,12 +568,14 @@ describe('Vista update shutdown', () => {
     rejectLoad(new Error('ERR_ABORTED'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalled();
   });
   it('does not open an error dialog for a window that closed while loading', async () => {
     operatorWindow().destroyed = true;
     rejectLoad(new Error('ERR_ABORTED'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalled();
   });
   it('keeps the running application intact when installation is cancelled', async () => {
     mocks.confirm.mockResolvedValue({ response: 1 });

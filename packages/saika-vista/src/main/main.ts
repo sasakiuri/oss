@@ -31,7 +31,7 @@ recordCrashes((origin, error) => logError(`Main process failure (${origin})`, er
 let application: VistaApplication | null = null;
 let operator: BrowserWindow | null = null;
 const shutdown: ShutdownState = { quitting: false };
-const loadRenderer = rendererLoader(join(directory, '../renderer/index.html'), () => shutdown.quitting);
+const loadRenderer = rendererLoader(join(directory, '../renderer/index.html'), () => shutdown.quitting, logError);
 const outputs = new OutputWindows({
   icon: appIcon,
   preload,
