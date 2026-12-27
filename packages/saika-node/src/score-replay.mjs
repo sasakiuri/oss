@@ -3,12 +3,13 @@
 import { readFileSync } from 'node:fs';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { readLocalRecord } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
 
 import { runCli } from './app/cli.mjs';
 import {
-  createReplay,
   format,
   openReplay,
+  prepareReplay,
   readReplay,
   readReplayRequest,
   replayRequest,
@@ -39,11 +40,12 @@ async function* requestLines() {
 
 runCli(import.meta.main, async () => {
   const [action, dir, file] = process.argv.slice(2);
-  if (!['import', 'submit', 'view', 'serve'].includes(action) || !dir)
+  if (!['import', 'submit', 'view', 'serve'].includes(action) || !dir || (action === 'import' && !file))
     throw new Error('Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE, view DIRECTORY or serve DIRECTORY.');
+  const initialize = action === 'import' ? prepareReplay(parseWireJson(await readLocalRecord(file))) : undefined;
   const { db, session } = openReplay(dir, { create: action === 'import', readOnly: action === 'view' });
   try {
-    if (action === 'import') createReplay(db, parseWireJson(readFileSync(file)));
+    initialize?.(db);
     if (action === 'serve') {
       console.log(JSON.stringify({ format, bootId: session.bootId }));
       for await (const input of requestLines()) {

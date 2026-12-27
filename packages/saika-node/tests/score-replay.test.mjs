@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -39,6 +39,7 @@ function setup(t, external = false) {
   const send = (cmd) => replayRequest(db, Buffer.from(JSON.stringify(cmd)), session);
   return {
     register,
+    archive: () => String(db.prepare('SELECT file FROM replay_archive').get()?.file),
     session,
     sheet,
     plan,
@@ -50,6 +51,47 @@ function setup(t, external = false) {
     venueId,
   };
 }
+
+const cli = fileURLToPath(new URL('../src/score-replay.mjs', import.meta.url));
+
+test('import checks the complete archive before reserving a new review directory', (t) => {
+  const { register, archive, view } = setup(t);
+  register();
+  const root = testDirectory(t, 'replay-import');
+  const file = join(root, 'archive.json');
+  const dir = join(root, 'review');
+  const run = () => spawnSync(process.execPath, [cli, 'import', dir, file], { encoding: 'utf8' });
+  const bad = JSON.parse(archive());
+  bad.plans[0].frames[0].revision++;
+  writeFileSync(file, JSON.stringify(bad));
+  const changed = run();
+  assert.equal(changed.status, 1);
+  assert.match(changed.stderr, /REPLAY_FRAME_CHANGED/);
+  assert.equal(existsSync(dir), false);
+
+  writeFileSync(file, Buffer.alloc(wireRecordLimit + 1, 32));
+  const large = run();
+  assert.equal(large.status, 1);
+  assert.match(large.stderr, /wire size limit/);
+  assert.equal(existsSync(dir), false);
+
+  writeFileSync(file, archive());
+  const retried = run();
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.deepEqual(JSON.parse(retried.stdout), view());
+  assert.match(run().stderr, /EEXIST/);
+  const existing = spawnSync(process.execPath, [cli, 'view', dir], { encoding: 'utf8' });
+  assert.equal(existing.status, 0, existing.stderr);
+  assert.deepEqual(JSON.parse(existing.stdout), view());
+});
+
+test('opening an uninitialized review does not create a blank database', (t) => {
+  const dir = testDirectory(t, 'replay-empty');
+  const child = spawnSync(process.execPath, [cli, 'serve', dir], { input: '', encoding: 'utf8' });
+  assert.equal(child.status, 1);
+  assert.equal(child.stdout, '');
+  assert.equal(existsSync(join(dir, 'score-replay.sqlite')), false);
+});
 
 test('serve rejects invalid bytes and oversized lines without reserving a request ID or losing the next line', (t) => {
   const dir = join(testDirectory(t, 'replay-lines'), 'review');
@@ -83,7 +125,6 @@ test('serve rejects invalid bytes and oversized lines without reserving a reques
     Buffer.from('\r'),
     request,
   ]);
-  const cli = fileURLToPath(new URL('../src/score-replay.mjs', import.meta.url));
   const child = spawnSync(process.execPath, [cli, 'serve', dir], { input, encoding: 'utf8' });
   assert.equal(child.status, 0, child.stderr);
   const replies = child.stdout

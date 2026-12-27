@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -56,7 +56,11 @@ function review(frame, entries) {
   return rows;
 }
 export function createReplay(db, archive) {
-  check(archive.format === format, 'REPLAY_ARCHIVE_REQUIRED');
+  prepareReplay(archive)(db);
+}
+// Finish every archive check before reserving a directory for the private copy.
+export function prepareReplay(archive) {
+  check(archive?.format === format, 'REPLAY_ARCHIVE_REQUIRED');
   const key = verificationKey(archive.reviewerKey);
   const stepIds = new Set(),
     runIds = new Set(),
@@ -120,6 +124,11 @@ export function createReplay(db, archive) {
   }
   id(archive.workspaceId);
   id(archive.venueId);
+  const file = JSON.stringify(archive);
+  const archiveDigest = digest(archive);
+  return (db) => storeReplay(db, file, archiveDigest);
+}
+function storeReplay(db, file, archiveDigest) {
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE replay_archive (singleton INTEGER PRIMARY KEY CHECK(singleton=1), file TEXT NOT NULL, digest TEXT NOT NULL) STRICT;
     CREATE TABLE replay_cells (id TEXT PRIMARY KEY, status TEXT NOT NULL, position INTEGER NOT NULL, revision INTEGER NOT NULL) STRICT;
@@ -131,7 +140,7 @@ export function createReplay(db, archive) {
     CREATE TABLE replay_closed (step TEXT PRIMARY KEY, cell TEXT NOT NULL, record TEXT NOT NULL) STRICT;
     CREATE TABLE replay_stops (id TEXT PRIMARY KEY, scope TEXT NOT NULL, record TEXT NOT NULL, resolution TEXT) STRICT;
     CREATE TABLE replay_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT NOT NULL) STRICT;`);
-  db.prepare('INSERT INTO replay_archive VALUES(1,?,?)').run(JSON.stringify(archive), digest(archive));
+  db.prepare('INSERT INTO replay_archive VALUES(1,?,?)').run(file, archiveDigest);
   db.exec('COMMIT');
 }
 function load(db) {
@@ -463,6 +472,7 @@ export function openReplay(dir, { create = false, readOnly = false } = {}) {
   const session = { dir, bootId: randomUUID() };
   const path = localLedgerPath(join(dir, 'score-replay.sqlite'));
   if (create) writeFileSync(path, '', { flag: 'wx', mode: 0o600 });
+  else check(lstatSync(path, { throwIfNoEntry: false })?.isFile(), 'REPLAY_DATABASE_REQUIRED');
   const db = new DatabaseSync(path, { readOnly });
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL');
