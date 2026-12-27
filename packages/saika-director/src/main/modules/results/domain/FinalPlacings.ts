@@ -1,6 +1,7 @@
 /** A completed checkpoint of a Final placing ledger: the rank it decided, for which event and competition type. */
 export interface FinalPlacingDecision {
   readonly rank: number;
+  readonly competitionId: string;
   readonly eventId: string | null;
   readonly competitionTypeId: string;
 }
@@ -11,12 +12,6 @@ export interface FinalPlacingRules<Decision extends FinalPlacingDecision> {
   /** How refusals name the placed subjects, such as `eliminated Lane`. */
   readonly placedSubjects: string;
   readonly subjectOf: (decision: Decision) => string;
-  /**
-   * A Mixed Team Final also refuses a checkpoint of another competition type and a rank outside its field; the
-   * individual Final does not check these.
-   */
-  readonly competitionTypeId?: string;
-  readonly onlyFieldRanks?: boolean;
 }
 
 /**
@@ -26,21 +21,25 @@ export interface FinalPlacingRules<Decision extends FinalPlacingDecision> {
 export function finalPlacings<Decision extends FinalPlacingDecision>(
   decisions: readonly Decision[],
   field: number,
-  eventId: string,
+  source: { readonly competitionId: string; readonly competitionTypeId: string; readonly eventId: string },
   rules: FinalPlacingRules<Decision>,
 ): Map<string, Decision> | string {
   const byRank = new Map(decisions.map((decision) => [decision.rank, decision]));
   for (let rank = field; rank >= 2; rank -= 1) {
     const decision = byRank.get(rank);
     if (!decision) return `${rules.label} rank ${rank} has no completed checkpoint command`;
-    if (decision.eventId && decision.eventId !== eventId) {
+    if (decision.competitionId !== source.competitionId) {
+      return `${rules.label} rank ${rank} checkpoint belongs to another competition`;
+    }
+    if (decision.eventId !== null && decision.eventId !== source.eventId) {
       return `${rules.label} rank ${rank} checkpoint is linked to another event`;
     }
-    if (rules.competitionTypeId !== undefined && decision.competitionTypeId !== rules.competitionTypeId) {
+    if (decision.competitionTypeId !== source.competitionTypeId) {
       return `${rules.label} rank ${rank} checkpoint uses another competition type`;
     }
   }
-  if (rules.onlyFieldRanks && byRank.size !== field - 1) {
+  // Both maps collapse duplicate decisions for the same rank and subject. Count the original entries.
+  if (decisions.length !== field - 1) {
     return `${rules.label} checkpoint history contains duplicate or unexpected ranks`;
   }
   const bySubject = new Map(decisions.map((decision) => [rules.subjectOf(decision), decision]));

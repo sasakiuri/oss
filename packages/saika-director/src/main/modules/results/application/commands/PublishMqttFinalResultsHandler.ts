@@ -37,12 +37,15 @@ export class PublishMqttFinalResultsHandler {
     if ('refusal' in assignments) return assignments.refusal;
     const assignmentByParticipant = assignments.byParticipant;
 
-    const laneDecision = finalPlacings(
-      this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination),
-      command.lanes.length,
-      command.eventId,
-      { label: 'Final', placedSubjects: 'eliminated Lane', subjectOf: (decision) => decision.selectedLaneId },
-    );
+    const decisions = this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination);
+    if (decisions.some((decision) => decision.participantCount !== command.lanes.length)) {
+      return failure('Final checkpoint participant count does not match the starting field');
+    }
+    const laneDecision = finalPlacings(decisions, command.lanes.length, command, {
+      label: 'Final',
+      placedSubjects: 'eliminated Lane',
+      subjectOf: (decision) => decision.selectedLaneId,
+    });
     if (typeof laneDecision === 'string') return failure(laneDecision);
     const winnerRefusal = finalWinnerRefusal(
       'Final',

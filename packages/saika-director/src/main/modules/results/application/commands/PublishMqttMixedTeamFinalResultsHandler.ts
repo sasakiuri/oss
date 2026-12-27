@@ -66,13 +66,11 @@ export class PublishMqttMixedTeamFinalResultsHandler {
     const decisionByTeamId = finalPlacings(
       this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination),
       expectedTeamCount,
-      command.eventId,
+      command,
       {
         label: 'Mixed Team Final',
         placedSubjects: 'placed team',
         subjectOf: (decision) => decision.selectedTeamId,
-        competitionTypeId: command.competitionTypeId,
-        onlyFieldRanks: true,
       },
     );
     if (typeof decisionByTeamId === 'string') return failure(decisionByTeamId);

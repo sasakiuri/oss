@@ -124,7 +124,7 @@ async function file(
     relayNumber: 1,
     lanes: setup.lanes,
   });
-  return { response, saved };
+  return { response, saved, deleteByEventId: repository.deleteByEventId };
 }
 
 describe('PublishMqttFinalResultsHandler', () => {
@@ -193,10 +193,11 @@ describe('PublishMqttFinalResultsHandler', () => {
     ]);
   });
 
-  it('accepts a checkpoint recorded under another competition type', async () => {
+  it('ignores voided and unacknowledged decisions and accepts an unlinked checkpoint', async () => {
     const setup = field();
-    setup.decisions[0] = decision(8, 8, { competitionTypeId: 'OTHER_FINAL' });
-    expect((await file(setup)).response.errors).toEqual([]);
+    setup.decisions[0] = decision(8, 8, { eventId: null });
+    setup.decisions.push(decision(8, 7, { voided: true }), decision(7, 8, { commandCompleted: false }));
+    expect((await file(setup)).response).toEqual({ savedCount: 8, errors: [] });
   });
 
   it.each<[string, (setup: ReturnType<typeof field>) => void, Parameters<typeof file>[1], string]>([
@@ -229,6 +230,36 @@ describe('PublishMqttFinalResultsHandler', () => {
       (setup) => (setup.decisions[0] = decision(8, 8, { eventId: '99999999-9999-4999-8999-999999999999' })),
       {},
       'Final rank 8 checkpoint is linked to another event',
+    ],
+    [
+      'a checkpoint of another competition',
+      (setup) => (setup.decisions[0] = decision(8, 8, { competitionId: eventId })),
+      {},
+      'Final rank 8 checkpoint belongs to another competition',
+    ],
+    [
+      'a checkpoint of another competition type',
+      (setup) => (setup.decisions[0] = decision(8, 8, { competitionTypeId: 'OTHER_FINAL' })),
+      {},
+      'Final rank 8 checkpoint uses another competition type',
+    ],
+    [
+      'a checkpoint for a different starting field',
+      (setup) => (setup.decisions[0] = decision(8, 8, { participantCount: 9 })),
+      {},
+      'Final checkpoint participant count does not match the starting field',
+    ],
+    [
+      'two completed commands for the same rank and Lane',
+      (setup) => setup.decisions.push(decision(8, 8, { id: eventId })),
+      {},
+      'Final checkpoint history contains duplicate or unexpected ranks',
+    ],
+    [
+      'an extra rank shadowed by another decision for the same Lane',
+      (setup) => setup.decisions.unshift(decision(9, 8)),
+      {},
+      'Final checkpoint history contains duplicate or unexpected ranks',
     ],
     [
       'a Lane placed twice',
@@ -272,8 +303,9 @@ describe('PublishMqttFinalResultsHandler', () => {
   ])('refuses %s', async (_case, change, options, message) => {
     const setup = field();
     change(setup);
-    const { response, saved } = await file(setup, options);
+    const { response, saved, deleteByEventId } = await file(setup, options);
     expect(response).toEqual({ savedCount: 0, errors: [message] });
+    expect(deleteByEventId).not.toHaveBeenCalled();
     expect(saved).toEqual([]);
   });
 });

@@ -261,6 +261,16 @@ describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
       'Mixed Team Final rank 4 checkpoint uses another competition type',
     ],
     [
+      'a checkpoint of another competition',
+      () => [teams(), [{ ...decision(4, 4, 18), competitionId: eventId }, ...placings().slice(1)]],
+      'Mixed Team Final rank 4 checkpoint belongs to another competition',
+    ],
+    [
+      'two completed commands for the same rank and team',
+      () => [teams(), [...placings(), { ...decision(4, 4, 18), id: eventId }]],
+      'Mixed Team Final checkpoint history contains duplicate or unexpected ranks',
+    ],
+    [
       'an unexpected rank',
       () => [teams(), [...placings(), { ...decision(4, 1, 18), rank: 5 as never }]],
       'Mixed Team Final checkpoint history contains duplicate or unexpected ranks',

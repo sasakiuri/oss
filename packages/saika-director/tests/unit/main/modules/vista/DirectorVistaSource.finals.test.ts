@@ -68,6 +68,9 @@ describe('Director Vista source', () => {
       findByCompetition: () => [
         {
           id: randomUUID(),
+          competitionId,
+          competitionTypeId: 'BR60S_FINAL',
+          participantCount: lanes.length,
           eventId,
           rank: 2,
           selectedLaneId: second.laneId,
