@@ -74,14 +74,26 @@ node packages/saika-node/src/receipt-evidence.mjs clock-interval --clerk clerk.j
 
 ### アップロードの上限と応答
 
-API では `BeginBlobUpload` でサイズ、ダイジェストと対象範囲を指定します。分割して送る場合は `application/octet-stream` と `Content-Range: bytes START-END/TOTAL` を使います。`CompleteBlobUpload` で内容を検証します。
+`evidence-submitter` が API で原本を送る手順です。開始と完了には別々のコマンド ID を使います。[再送](./ENROLLMENT.md#api-でコマンドを送るとき)では、そのコマンドの ID と内容を維持します。
 
-| 応答                                                   | 対応                                                                                                      |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `413 BLOB_TOO_LARGE`、`CHUNK_TOO_LARGE`                | ファイルは最大 `512 MiB`、1 回の送信は最大 `1 MiB`。原本は維持し、送信単位と許容サイズを確認する          |
-| `413 BLOB_QUOTA_EXCEEDED`、`BLOB_OWNER_QUOTA_EXCEEDED` | [全体またはアカウントごとの容量](./README.md#nodejson-を作る)を確認する。予約分と保全した受信分も含まれる |
-| `409 UPLOAD_OFFSET_MISMATCH`                           | 受信済みの位置 `acceptedOffset` と、再送する範囲を照合する                                                |
-| `410 UPLOAD_EXPIRED`                                   | 期限を過ぎた。原本と保全状況を確認し、受付担当者と再提出を調整する                                        |
+1. `BeginBlobUpload` で `uploadId`、サイズ、ダイジェストと対象範囲を指定する。後続の URL の `{id}` には `uploadId` を使う。ファイルは最大 `512 MiB`。
+2. `PUT /api/v3/blob-uploads/{id}/content` へ 1 回 `1 MiB` 以下で送る。`Content-Type: application/octet-stream` と `Content-Range: bytes START-END/TOTAL` を指定する。`Content-Encoding` は付けない。
+3. `GET /api/v3/resources/blob-uploads/{id}` で次の開始位置 `acceptedOffset` を確認する。値は 10 進数の文字列。全バイトを送り終えたら `CompleteBlobUpload` で検証し、`VERIFIED` を確認する。
+
+開始位置は 0 から数え、末尾のバイトも範囲に含めます。たとえば 6 バイトを 2 回に分ける場合、最初の 2 バイトは `bytes 0-1/6`、残りは `bytes 2-5/6` です。同じ範囲に同じ内容を再送しても重複しません。
+
+| 応答                                                                         | 対応                                                                                                      |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `400 INVALID_CONTENT_RANGE`                                                  | 開始・終了位置と全体のサイズを確認する。範囲が `1 MiB` を超える場合や、本文の長さと合わない場合も該当     |
+| `413 BLOB_TOO_LARGE`、`TOO_LARGE`                                            | 前者は原本のサイズ、後者は送信した本文のサイズを確認する                                                  |
+| `415 UNSUPPORTED_MEDIA_TYPE`                                                 | `Content-Type` を確認し、圧縮せずに送る                                                                   |
+| `413 BLOB_QUOTA_EXCEEDED`、`BLOB_OWNER_QUOTA_EXCEEDED`                       | [全体またはアカウントごとの容量](./README.md#nodejson-を作る)を確認する。予約分と保全した受信分も含まれる |
+| `409 UPLOAD_OFFSET_MISMATCH`、`UPLOAD_INCOMPLETE`                            | `acceptedOffset` と未送信の範囲を照合し、足りない部分を送る                                               |
+| `409 UPLOAD_ID_CONFLICT`、`UPLOAD_SIZE_MISMATCH`、`UPLOAD_METADATA_MISMATCH` | 送信先の ID と開始時に申告したサイズ・ダイジェストを確認する                                              |
+| `409 CHUNK_CONFLICT`、`BLOB_DIGEST_MISMATCH`                                 | 同じ範囲の内容が異なるか、原本全体のハッシュが一致しない。再送を止め、原本を照合する                      |
+| `410 UPLOAD_EXPIRED`                                                         | 期限切れまたは取り消し。原本と保全状況を確認し、受付担当者と再提出を調整する                              |
+
+受信中に内容の不一致で隔離されると、状態は `FAILED` になります。`409 UPLOAD_QUARANTINED` が出たら同じ送信先への追記はできません。検証済みの範囲に異なる内容を再送した場合、元の `VERIFIED` の記録は変わりません。
 
 ## 証拠を保全する
 
