@@ -119,6 +119,13 @@ API では `retainedByHold: true` が保全中の受信分を示します。`GET
 node packages/saika-node/src/source-retention.mjs /office/ledger.sqlite3 sha256:HEX --retain-until 2026-12-02T10:00:00Z --follow
 ```
 
-`WAIT_FOR_JOBS` の行には、作成待ち・作成中の帳票のジョブ ID と候補 ID が載ります。`--follow` を指定すると、該当する作業が終わった時点で保存方針を再確認します。保全指示が残っていれば `EVIDENCE_HOLD` の行で指示の ID を確認してください。`RETAIN_VERIFIED_ORIGINAL` は、確認済みの原本を台帳に残すという判定です。確認時刻と結果を大会の保存記録に添付してください。
+次の順に判定します。`reviewedAt` と結果を大会の保存記録に添付してください。どの状態でも、このコマンドは原本を削除しません。
 
-期限前は `WITHIN_RETENTION_PERIOD` と表示されます。このコマンドは保存状況を照会するもので、原本を削除しません。
+| `state`                    | 判定と対応                                                            |
+| -------------------------- | --------------------------------------------------------------------- |
+| `WITHIN_RETENTION_PERIOD`  | 期限前。ミリ秒未満の端数がある期限は、次のミリ秒に達するまで期間内    |
+| `WAIT_FOR_JOBS`            | 帳票の作成待ち・作成中。`activeJobs` のジョブ ID と候補 ID を確認する |
+| `EVIDENCE_HOLD`            | 保全指示が有効。`activeHoldIds` の ID から指示を確認する              |
+| `RETAIN_VERIFIED_ORIGINAL` | 確認済みの原本を台帳に残す                                            |
+
+`--follow` で繰り返し確認するのは `WAIT_FOR_JOBS` の間だけです。約 0.5 秒ごとに確認し、判定、対象のジョブ、保全指示のいずれかに変化があれば新しい行を出力します。保存期限や保全解除を待つ場合は、その時点でもう一度実行してください。
