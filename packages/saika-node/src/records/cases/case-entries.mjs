@@ -222,6 +222,7 @@ export class CaseEntries {
         .prepare(`SELECT e.record_bytes ${authorizedEntries} AND e.record_digest=? LIMIT 1`)
         .get(workspace, principal.meetId, principal.principalId, digest);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    return { size: /** @type {Uint8Array} */ (row.record_bytes).byteLength, chunks: [row.record_bytes] };
+    const bytes = /** @type {Uint8Array} */ (row.record_bytes);
+    return { size: bytes.byteLength, chunks: [bytes] };
   }
 }

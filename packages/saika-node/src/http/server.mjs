@@ -5,7 +5,8 @@ import { createServer } from 'node:https';
 import { identify } from '../app/auth.mjs';
 import { ApiError, problem, readCommand } from '../wire.mjs';
 
-import { json, matchRoute } from './routes.mjs';
+import { json } from './messages.mjs';
+import { matchRoute } from './routes.mjs';
 
 /**
  * @param {import('../app/node-config.mjs').HttpConfig} config

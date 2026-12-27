@@ -6,12 +6,14 @@
 // access check to the store, so identifier and query errors come first there. tests/routes.test.mjs compares
 // the table with the v3 OpenAPI contract, and tests/http-precedence.test.mjs pins the order of the checks.
 import { createHash } from 'node:crypto';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 
 import { identify } from '../app/auth.mjs';
 import { resourceOf, roleOf } from '../app/roles.mjs';
 import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.mjs';
+
+import { json, readBody, readUploadChunk, sendBytes, sendFile } from './messages.mjs';
+
+export { json, readBody };
 
 /**
  * @typedef {import('node:http').IncomingMessage} Request
@@ -36,44 +38,6 @@ import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.
  * @property {(config: RouteContext['config']) => boolean} [when] A further condition on the service configuration.
  * @property {(ctx: RouteContext) => unknown} handle Writes the response.
  */
-
-export async function readBody(req, type, limit) {
-  if (req.headers['content-type']?.split(';')[0]?.toLowerCase() !== type || req.headers['content-encoding'])
-    throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE');
-  if (Number(req.headers['content-length']) > limit) throw new ApiError(413, 'TOO_LARGE');
-  const chunks = [];
-  let total = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    total += chunk.length;
-    if (total > limit) throw new ApiError(413, 'TOO_LARGE');
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks, total);
-}
-
-/**
- * @param {Response} res
- * @param {number} status
- * @param {unknown} value
- */
-export function json(res, status, value, cacheControl = 'no-store') {
-  res.writeHead(status, {
-    'content-type': 'application/json',
-    'cache-control': cacheControl,
-    'x-content-type-options': 'nosniff',
-  });
-  res.end(JSON.stringify(value));
-}
-
-async function sendFile(res, file) {
-  res.writeHead(200, {
-    'content-type': 'application/octet-stream',
-    'content-length': file.size,
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
-  });
-  await pipeline(Readable.from(file.chunks), res);
-}
 
 function visibleResource(principal, kind) {
   const resource = resourceOf(principal.permission, kind);
@@ -294,13 +258,7 @@ export const routes = [
     permissions: ['report-official'],
     handle({ res, params, principal, store }) {
       const bytes = store.reports.get(principal, 'document', validateRecord('Id', params.id));
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': bytes.length,
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      return res.end(bytes);
+      return sendBytes(res, bytes);
     },
   },
   {
@@ -468,13 +426,7 @@ export const routes = [
       const { workspaceId, principalId } = principal;
       if (config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
       validateRecord('Id', params.id);
-      const match = /^bytes (\d{1,16})-(\d{1,16})\/(\d{1,16})$/.exec(req.headers['content-range'] ?? '');
-      if (!match) throw new ApiError(400, 'INVALID_CONTENT_RANGE');
-      const [start, end, total] = match.slice(1).map(Number);
-      if (![start, end, total].every(Number.isSafeInteger) || start > end || end >= total || end - start + 1 > 1048576)
-        throw new ApiError(400, 'INVALID_CONTENT_RANGE');
-      const bytes = await readBody(req, 'application/octet-stream', 1048576);
-      if (bytes.length !== end - start + 1) throw new ApiError(400, 'INVALID_CONTENT_RANGE');
+      const { start, total, bytes } = await readUploadChunk(req);
       // Recheck current access after receiving a potentially slow upload.
       const current = identify(req, config);
       if (current.principalId !== principalId || current.permission !== 'evidence-submitter')

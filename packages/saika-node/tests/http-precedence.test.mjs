@@ -214,9 +214,30 @@ test('authentication, methods, command bodies and uploads answer in the recorded
     ['evidence-submitter', 'PUT', '/blob-uploads/x/content', 'ab', octets, '422 INVALID_RECORD'],
     ['evidence-submitter', 'PUT', '/blob-uploads/x/content', 'ab', range, '422 INVALID_RECORD'],
     ['evidence-submitter', 'PUT', `/blob-uploads/${id}/content`, 'ab', octets, '400 INVALID_CONTENT_RANGE'],
+    ['evidence-submitter', 'PUT', `/blob-uploads/${id}/content`, 'a', range, '400 INVALID_CONTENT_RANGE'],
+    [
+      'evidence-submitter',
+      'PUT',
+      `/blob-uploads/${id}/content`,
+      'ab',
+      { ...range, ...json },
+      '415 UNSUPPORTED_MEDIA_TYPE',
+    ],
     ['evidence-submitter', 'PUT', `/blob-uploads/${id}/content`, 'ab', range, '404 NOT_FOUND'],
     ['case-clerk', 'PUT', '/blob-uploads/x/content', 'ab', range, '404 NOT_FOUND'],
   ];
+  for (const value of ['bytes 2-1/3', 'bytes 1-2/2', 'bytes 0-0/9007199254740992', 'bytes 0-1048576/1048577']) {
+    // An invalid range is rejected before the media type or the store is checked.
+    const headers = { ...json, 'content-range': value };
+    cases.push([
+      'evidence-submitter',
+      'PUT',
+      `/blob-uploads/${id}/content`,
+      'ab',
+      headers,
+      '400 INVALID_CONTENT_RANGE',
+    ]);
+  }
   for (const [permission, method, path, body, headers, expected] of cases) {
     grant(permission);
     assert.equal(answer(await node.call(method, path, body, headers)), expected, `${permission} ${method} ${path}`);

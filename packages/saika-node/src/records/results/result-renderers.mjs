@@ -42,7 +42,7 @@ export function* candidateChunks(db, job) {
   for (let i = 0; ; i++) {
     const row = read.get(job, i);
     if (!row) return;
-    yield row.bytes;
+    yield /** @type {Uint8Array} */ (row.bytes);
   }
 }
 

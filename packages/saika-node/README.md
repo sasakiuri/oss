@@ -2365,7 +2365,9 @@ paths do not change. The library modules are in layers:
   carries individual record frames on a single directed topic.
 - `app/`: the roles registry, store composition, `NodeStore`, the configuration and
   request identity. `app/solo.mjs` starts the personal service and handles inbox delivery and retries.
-- `http/`: the HTTPS server and its route table.
+- `http/`: the HTTPS server, its ordered route table and the body readers and response writers in
+  `messages.mjs`. Routes check access again after reading a command or upload. Keep request limits
+  and byte-range validation with the readers.
 - `client/`: the office client used by the desk tools, including the step that
   attaches a desk's local original (`office-upload.mjs` `attachOriginal`) and the
   publication status checks (`publication-checks.mjs`).
