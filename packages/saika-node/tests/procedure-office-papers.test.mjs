@@ -9,6 +9,7 @@ import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 import { hallReleaseOrder } from '../src/records/procedures/office-hall-return.mjs';
+import { checkPostponedOfficeWindow } from '../src/records/procedures/postponed-office-window.mjs';
 import { problem } from '../src/wire.mjs';
 
 import { example } from './support/procedure-fixtures.mjs';
@@ -251,7 +252,7 @@ test('a late roster request can be denied, but its approval needs a deadline rev
  * Schedule variation cases: an organizer files schedule proposals, a recorder records the technical meeting
  * named by the timetable rule, and an adviser gives the advice the postponement policy requires.
  */
-function scheduleOffice(t) {
+function scheduleOffice(t, organizerTerms = {}) {
   const run = {
     runId: randomUUID(),
     cellId: randomUUID(),
@@ -270,6 +271,7 @@ function scheduleOffice(t) {
   const organizerAppointment = office.appoint({
     role: 'ORGANIZER',
     eligibleFunctions: ['ProposeScheduleChange', 'ChangeRunLifecycle'],
+    ...organizerTerms,
   });
   const recorderAppointment = office.appoint({
     role: 'TECHNICAL_DELEGATE',
@@ -509,8 +511,8 @@ test('an ordinary timetable review follows the technical meeting and is applied 
   assert.equal(office.caseOf(earlyCase).lifecycle, 'CLOSED');
 });
 
-test('a postponement is confirmed after the organizer postpones the run and the parties are served', (t) => {
-  const world = scheduleOffice(t);
+function appliedPostponement(t, postponedUntil, organizerTerms = {}) {
+  const world = scheduleOffice(t, organizerTerms);
   const { office, judge, organizer, reporter, postponement } = world;
   const { run } = world;
   const previous = office.upload(),
@@ -534,7 +536,7 @@ test('a postponement is confirmed after the organizer postpones the run and the 
       previousTimetableDigest: previous,
       disruptionEvidenceDigest: disruption,
       revisedTimetableDigest: request.changeDigest,
-      postponedUntil: null,
+      postponedUntil,
       affectedRecipientRefs: [reporter],
     },
   };
@@ -701,6 +703,47 @@ test('a postponement is confirmed after the organizer postpones the run and the 
   assert.equal(office.desk(actor, caseId).deskActions.canCloseResolved, true);
   office.submit(actor, 'CloseProcedureCase', office.closePayload(actor, caseId), caseId);
   assert.equal(office.caseOf(caseId).lifecycle, 'CLOSED');
+  return (plannedEnd, now = Date.now()) =>
+    checkPostponedOfficeWindow(
+      office.config,
+      organizer,
+      { decisionId: decision.decisionId, timetableDigest: request.changeDigest },
+      { plannedEnd, issues: [] },
+      now,
+    );
+}
+
+test('a served and applied postponement with no reopening time cannot confirm an intake window', (t) => {
+  const check = appliedPostponement(t, null);
+  const result = check(later(60000));
+  assert.equal(result.coversWindow, false);
+  assert.deepEqual(result.issues, ['POSTPONED_INTAKE_TIME_UNKNOWN']);
+  assert.equal(result.postponement.appointmentCheckedAt, null);
+});
+
+test('the reopening check uses the full recorded time for the window and the organizer term', (t) => {
+  const base = later(60000).slice(0, -1);
+  const reopening = base + '4Z';
+  const check = appliedPostponement(t, reopening, { validUntil: base + '5Z' });
+  const inside = check(base + '9Z');
+  assert.deepEqual(inside.issues, []);
+  assert.equal(inside.coversWindow, true);
+  assert.equal(inside.postponement.appointmentCheckedAt, reopening);
+  for (const end of [base + '3Z', reopening, base + '40Z']) {
+    assert.deepEqual(check(end).issues, ['WINDOW_ENDS_BEFORE_POSTPONED_INTAKE']);
+  }
+  const laterCheck = Date.parse(reopening) + 1;
+  const expired = check(new Date(laterCheck + 1000).toISOString(), laterCheck);
+  assert.equal(expired.postponement.appointmentCheckedAt, new Date(laterCheck).toISOString());
+  assert.deepEqual(expired.issues, ['ORGANIZER_MANDATE_AT_REOPENING']);
+});
+
+test('an organizer term ending exactly at the reopening cannot authorize the shift', (t) => {
+  const reopening = later(60000).replace('Z', '4Z');
+  const check = appliedPostponement(t, reopening, { validUntil: reopening });
+  const result = check(later(120000));
+  assert.equal(result.coversWindow, false);
+  assert.deepEqual(result.issues, ['ORGANIZER_MANDATE_AT_REOPENING']);
 });
 
 test('one manual outcome may carry a hall return together with a timetable review', (t) => {

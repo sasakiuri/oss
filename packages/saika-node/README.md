@@ -232,7 +232,10 @@ For a postponed records office, add `--postponement DECISION_ID --timetable FILE
 to the schedule organizer's window check. It hashes the local circular and compares
 it with the issued revision, current rule adoption, confirmed notices and applied
 office decision in the ledger. It checks the organizer's appointment at the later
-of the recorded reopening time and the time of the check. The grant and certificate
+of the recorded reopening time and the time of the check, including fractional seconds.
+If the decision leaves the reopening time unset, the check reports
+`POSTPONED_INTAKE_TIME_UNKNOWN` with a null `appointmentCheckedAt`. Verify the
+new opening time before relying on the appointment. The grant and certificate
 checks still cover the planned end and the documented 24-hour reserve. Review
 the returned issues before relying on this circular for the next shift.
 

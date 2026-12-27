@@ -4,7 +4,7 @@
 import { requireAppointment } from '../../authority-registry.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader } from '../../ledger/ledger-format.mjs';
 import { localLedgerPath } from '../../ledger/ledger-location.mjs';
-import { authorityPayloadDigest } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest, utcInstantKey } from '../../procedure-validation.mjs';
 import { resolveAdoptedPolicy } from '../../rule-manifest.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
@@ -51,11 +51,14 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
       if (!(error instanceof ApiError) || error.status !== 409) throw error;
     }
     if (currentManifestDigest !== proposal.ruleManifestDigest) issues.push('POSTPONEMENT_RULE_REVIEW_REQUIRED');
-    const start = Math.max(now, Date.parse(change.postponedUntil)),
-      end = Date.parse(window.plannedEnd);
-    if (end <= start) issues.push('WINDOW_ENDS_BEFORE_POSTPONED_INTAKE');
+    const checkedAt = new Date(now).toISOString();
+    const reopening = change.postponedUntil;
+    const start = reopening && utcInstantKey(reopening) < utcInstantKey(checkedAt) ? checkedAt : reopening;
+    const open = start !== null && utcInstantKey(start) < utcInstantKey(window.plannedEnd);
+    if (start === null) issues.push('POSTPONED_INTAKE_TIME_UNKNOWN');
+    else if (!open) issues.push('WINDOW_ENDS_BEFORE_POSTPONED_INTAKE');
     if (grant?.permission !== 'schedule-organizer') issues.push('ORGANIZER_GRANT_REQUIRED');
-    else if (end > start) {
+    else if (open) {
       try {
         const appointed = requireAppointment(
           db,
@@ -77,7 +80,7 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
       issues,
       postponement: {
         decisionId,
-        appointmentCheckedAt: new Date(start).toISOString(),
+        appointmentCheckedAt: start,
         caseId: proposal.caseId,
         scheduleProposalId: change.scheduleProposalId,
         postponedUntil: change.postponedUntil,

@@ -120,15 +120,20 @@ export function delegationRecord(db, workspace, principal, command, approval, no
   return record;
 }
 
+/** An archived reopening time can be more precise than the local millisecond clock. */
+function appointmentTime(now) {
+  return utcInstantKey(typeof now === 'string' ? now : new Date(now).toISOString());
+}
+
 /**
  * Whether an appointment is in its term at `now` (from validFrom, before validUntil and an ending) and covers
  * `scope`.
  * @param {{ validFrom: string, validUntil: string, endedAt?: string, scope: object }} appointment
  * @param {object} scope
- * @param {number} now
+ * @param {number | string} now Local clock milliseconds or a validated UTC timestamp.
  */
 export function appointmentInTerm(appointment, scope, now) {
-  const at = utcInstantKey(new Date(now).toISOString());
+  const at = appointmentTime(now);
   return (
     utcInstantKey(appointment.validFrom) <= at &&
     at < utcInstantKey(appointment.validUntil) &&
@@ -147,7 +152,7 @@ export function effectiveAppointment(db, workspace, appointment, scope, now) {
     )
     .all(workspace, scope.meetId, appointment.appointmentId);
   if (!rows.length) return appointment;
-  const at = utcInstantKey(new Date(now).toISOString());
+  const at = appointmentTime(now);
   const functions = new Set(appointment.eligibleFunctions);
   for (const { record } of rows) {
     const delegation = JSON.parse(record);

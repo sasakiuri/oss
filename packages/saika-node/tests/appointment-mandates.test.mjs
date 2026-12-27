@@ -16,7 +16,7 @@ const hour = 3600000;
 const t0 = Date.parse('2026-12-01T09:00:00.000Z');
 const at = (ms) => new Date(t0 + ms).toISOString();
 
-function registry(t) {
+function registry(t, delegatedFrom = at(hour)) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   migrateLedger(db);
@@ -89,7 +89,7 @@ function registry(t) {
       parentGeneration: '1',
       delegateGeneration: '2',
       scope: event,
-      validFrom: at(hour),
+      validFrom: delegatedFrom,
       mayRedelegate: false,
       manifestId: manifest.manifestId,
       manifestRevision: '1',
@@ -136,6 +136,21 @@ test('a pinned appointment gives its own and its delegated functions within thei
   assert.equal(allows('IssueDecision', { ...meet, meetId: randomUUID() }, hour), false);
   const mandate = requireAppointment(db, actor, event, 'IssueDecision', t0 + 2 * hour, 'MANDATE_REQUIRED');
   assert.deepEqual(mandate.eligibleFunctions, ['IssueDecision', 'RecordTechnicalMeeting']);
+});
+
+test('a delegated function is effective at the exact recorded reopening instant', (t) => {
+  const base = at(hour).slice(0, -1);
+  const { db, workspaceId, meetId, event, deputy } = registry(t, base + '4Z');
+  const actor = {
+    workspaceId,
+    meetId,
+    appointmentId: deputy.appointmentId,
+    personId: deputy.personId,
+    appointmentGeneration: deputy.generation,
+  };
+  const check = (time) => requireAppointment(db, actor, event, 'RecordTechnicalMeeting', time, 'MANDATE_REQUIRED');
+  assert.throws(() => check(base + '399Z'), { status: 403, code: 'MANDATE_REQUIRED' });
+  assert.equal(check(base + '400Z').appointmentId, deputy.appointmentId);
 });
 
 test("a procedure official's appointments carry the same delegated functions and term, except at a recorded generation", (t) => {
