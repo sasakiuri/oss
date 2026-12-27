@@ -175,6 +175,92 @@ test.describe('Saika Director', () => {
     expect(state).toMatchObject({ success: true, data: { status: 'unsupported', canInstallUpdate: false } });
   });
 
+  test('gives the ranking board a read-only bridge and a clock without operator data', async () => {
+    running = await launchDirector();
+    const mainWindow = await running.app.firstWindow();
+    const opened = running.app.waitForEvent('window');
+    expect(await mainWindow.evaluate(() => window.electronAPI.board.openRankingBoard())).toMatchObject({
+      success: true,
+    });
+    const board = await opened;
+    await board.waitForURL(/board\.html\?/);
+    const exposed = await board.evaluate(async () => {
+      const api = window.electronAPI;
+      const config = await api.board.getConfig();
+      const ranking = await api.board.getLiveRanking();
+      const clock = await api.mqtt.getControlState();
+      return {
+        type: config.success && config.data?.type,
+        ranking: ranking.success,
+        clock: clock.success && clock.data,
+        namespaces: Object.keys(api).sort(),
+        methods: Object.keys(api.board).sort(),
+        mqtt: Object.keys(api.mqtt),
+        events: Object.keys(api.on).sort(),
+      };
+    });
+    expect(exposed).toMatchObject({
+      type: 'ranking-board',
+      ranking: true,
+      clock: { lanes: [], brokerUrl: null, lastCommand: null },
+      namespaces: ['appVersion', 'board', 'mqtt', 'on'],
+      methods: ['getConfig', 'getLiveRanking', 'getSpectatorClock'],
+      mqtt: ['getControlState'],
+      events: ['boardLanesChanged', 'laneTimerExpired', 'laneTimerTick', 'mqttControlStateChanged'],
+    });
+  });
+
+  test('restricts a print window to its assigned relay even for direct bridge calls', async () => {
+    running = await launchDirector();
+    const main = await running.app.firstWindow();
+    const eventId = await main.evaluate(async () => {
+      const api = window.electronAPI.championship;
+      const meet = await api.create({ name: 'Print test', date: '2026-09-12', venue: 'Club' });
+      if (!meet.success || !meet.data) throw new Error('Championship creation failed');
+      const event = await api.createEvent({ championshipId: meet.data, name: 'Beam rifle', eventType: 'BR60S' });
+      if (!event.success || !event.data) throw new Error('Event creation failed');
+      const entries = await api.saveParticipants({
+        eventId: event.data,
+        participants: ['Alex', 'Sam'].map((playerName) => ({ playerName, affiliation: 'Club' })),
+      });
+      if (!entries.success || !entries.data) throw new Error('Entry registration failed');
+      const assigned = await api.saveFiringPointAssignments({
+        eventId: event.data,
+        assignments: entries.data.participants.map((row) => ({
+          relayNumber: row.playerName === 'Alex' ? 1 : 2,
+          firingPointNumber: 1,
+          participantId: row.id,
+        })),
+      });
+      if (!assigned.success) throw new Error('Assignment failed');
+      return event.data;
+    });
+    const opened = running.app.waitForEvent('window');
+    expect(
+      await main.evaluate(
+        (id) => window.electronAPI.board.openResultsListPrint({ eventId: id, relayNumber: 2 }),
+        eventId,
+      ),
+    ).toMatchObject({ success: true });
+    const print = await opened;
+    await print.waitForURL(/board\.html\?/);
+    const read = await print.evaluate(async (id) => {
+      const api = window.electronAPI;
+      const entries = await api.championship.getParticipants({ eventId: id });
+      const points = await api.championship.getFiringPointAssignments({ eventId: id });
+      const list = await api.resultPublication.getPrintableList({ eventId: id, relayNumber: 2 });
+      const other = await api.resultPublication.getPrintableList({ eventId: id, relayNumber: 1 });
+      return {
+        names: entries.success && entries.data.participants.map((p) => p.playerName),
+        relays: points.success && points.data.assignments.map((p) => p.relayNumber),
+        printable: list.success,
+        outside: !other.success && other.error?.code,
+        canEdit: 'saveParticipants' in api.championship,
+      };
+    }, eventId);
+    expect(read).toEqual({ names: ['Sam'], relays: [2], printable: true, outside: 'IPC_FORBIDDEN', canEdit: false });
+  });
+
   test('quits the whole application when the main window closes with a board still open', async () => {
     test.skip(process.platform === 'darwin', 'macOS keeps the application active after closing its main window');
     running = await launchDirector();

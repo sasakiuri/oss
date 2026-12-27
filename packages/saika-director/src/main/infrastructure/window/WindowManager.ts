@@ -3,8 +3,11 @@ import { join } from 'path';
 import { BrowserWindow, app } from 'electron';
 
 import type { BoardType, BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
+import { BOARD_ARGUMENT, boardEventAllowed } from '@/shared/ipc/boardChannels';
+import { eventsContract, type IpcEvents } from '@/shared/ipc/contracts/events.contract';
 import { Logger } from '@/shared/logging';
 
+import { boardClock } from './boardAccess';
 import { hardenBrowserWindow } from './hardenBrowserWindow';
 import { resolveDevServerUrl } from './resolveDevServerUrl';
 
@@ -47,7 +50,7 @@ export class WindowManager {
     });
 
     window.on('closed', () => {
-      this.windows.delete('main');
+      if (this.windows.get('main')?.window === window) this.windows.delete('main');
     });
   }
 
@@ -64,6 +67,7 @@ export class WindowManager {
       width: 1024,
       height: 768,
       webPreferences: {
+        additionalArguments: [BOARD_ARGUMENT + type],
         preload: this.preloadPath,
         nodeIntegration: false,
         contextIsolation: true,
@@ -115,14 +119,30 @@ export class WindowManager {
   }
 
   /**
-   * Broadcasts a message to every window.
+   * The operator gets the original event. Live boards receive clock updates and refresh signals only.
    * @param channel IPC channel.
    * @param data Data to send.
    */
   broadcast(channel: string, data: unknown): void {
     for (const info of this.windows.values()) {
       try {
-        if (!info.window.isDestroyed()) {
+        if (info.window.isDestroyed()) continue;
+        if (info.type === 'main') {
+          info.window.webContents.send(channel, data);
+          continue;
+        }
+        if (!info.config) continue;
+        const events = eventsContract.channels;
+        const changed = channel === events.laneControlUpdated || channel === events.laneControlPatched;
+        const destination = changed ? events.boardLanesChanged : channel;
+        if (!boardEventAllowed(info.type, destination)) continue;
+        if (changed) {
+          const fields =
+            channel === events.laneControlPatched ? Object.keys((data as IpcEvents['laneControlPatched']).patch) : null;
+          info.window.webContents.send(destination, { fields });
+        } else if (channel === events.mqttControlStateChanged) {
+          info.window.webContents.send(channel, boardClock(info.config, data));
+        } else {
           info.window.webContents.send(channel, data);
         }
       } catch {

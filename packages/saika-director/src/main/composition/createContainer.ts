@@ -9,6 +9,7 @@ import { rendererEventSender } from '@/main/shared-infra/ipc/rendererEvents';
 import { AppConfigService } from '@/main/infrastructure/config/AppConfigService';
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { WindowManager } from '@/main/infrastructure/window/WindowManager';
+import { directorWindowAccess } from '@/main/infrastructure/window/boardAccess';
 import { FinalOperationService } from '@/main/modules/final-operations';
 import { LaneTimerService } from '@/main/modules/lane-control/infra/LaneTimerService';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
@@ -130,7 +131,19 @@ export function createApp(
   });
 
   // IPC Router
-  const ipcRouter = new IpcRouter(operator.operatorAccessService);
+  const ipcRouter = new IpcRouter(
+    directorWindowAccess(
+      windowManager,
+      (id) => competition.protestRepository.findCaseById(id),
+      (eventId, relay) =>
+        new Set(
+          competition.firingPointAssignmentRepository
+            .findByEventIdAndRelay(eventId, relay)
+            .map((row) => row.participantId.value),
+        ),
+    ),
+    operator.operatorAccessService,
+  );
   const updater = new UpdaterService({
     isPackaged: app.isPackaged,
     currentVersion: appVersion,

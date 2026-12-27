@@ -117,6 +117,15 @@ npm rebuild better-sqlite3
 The default configuration starts an embedded MQTT broker on TCP port `1883`.
 Use Settings → Network to switch to an external `mqtt://` or `mqtts://` broker.
 
+## Window access
+
+Only the current main window's top frame can run operator commands. This check also
+applies when operator sign-in is optional. Each board and print window has a
+read-only bridge. Main checks its assigned event, Lane IDs or record before
+serving a request. Live boards receive the range clock and refresh notifications.
+Operator sessions, raw Lane updates and review evidence stay off the broadcast
+channels of these windows.
+
 ## MQTT Security Configuration
 
 | Environment variable           | Values                 | Default                         | Purpose                                                        |

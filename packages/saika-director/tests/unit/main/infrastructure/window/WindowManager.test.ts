@@ -5,6 +5,8 @@ import type { EventEmitter } from 'node:events';
 import { BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
+import { BOARD_ARGUMENT } from '@/shared/ipc/boardChannels';
+import { eventsContract } from '@/shared/ipc/contracts/events.contract';
 import { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import type { BoardType } from '@/shared/types/BoardWindowConfig';
 
@@ -90,6 +92,7 @@ describe('WindowManager', () => {
     });
     expect(board.loadURL).not.toHaveBeenCalled();
     expect(board.options.webPreferences).toEqual({
+      additionalArguments: [BOARD_ARGUMENT + 'ranking-board'],
       preload: '/suite/dist/preload/preload.mjs',
       nodeIntegration: false,
       contextIsolation: true,
@@ -155,22 +158,63 @@ describe('WindowManager', () => {
     expect(windows.findWindowIdByWebContents(main.webContents as unknown as Electron.WebContents)).toBeNull();
   });
 
+  it('keeps private events on the operator window and sends live boards only the fields needed to refresh', () => {
+    const windows = new WindowManager('/suite/preload.mjs', '/suite/renderer');
+    const main = mainWindow(windows);
+    windows.createBoardWindow({ type: 'target-board', laneRange: { from: 2, to: 3 } });
+    windows.createBoardWindow({ type: 'score-sheet-print', laneIds: ['lane-2'] });
+    const live = mocks.windows[1]!;
+    const print = mocks.windows[2]!;
+    const { channels } = eventsContract;
+    const patch = { laneId: 'lane-1', seq: 1, patch: { playerName: 'Name', totalScore: 100 } };
+    windows.broadcast(channels.operatorSessionChanged, { actor: 'private' });
+    windows.broadcast('unknown', { data: 'private' });
+    windows.broadcast(channels.laneControlPatched, patch);
+    windows.broadcast(channels.laneControlUpdated, { laneId: 'lane-1', playerName: 'Name' });
+    windows.broadcast(channels.mqttControlStateChanged, {
+      activeCompetitionId: 'active',
+      connected: true,
+      brokerUrl: 'private',
+      lanes: [{ id: 'private' }],
+      competitions: [{ competitionId: 'other' }, { competitionId: 'active' }],
+      lastCommand: 'private',
+    });
+    expect(main.webContents.send).toHaveBeenCalledWith(channels.laneControlPatched, patch);
+    expect(main.webContents.send).toHaveBeenCalledTimes(5);
+    expect(print.webContents.send).not.toHaveBeenCalled();
+    expect(live.webContents.send.mock.calls).toEqual([
+      [channels.boardLanesChanged, { fields: ['playerName', 'totalScore'] }],
+      [channels.boardLanesChanged, { fields: null }],
+      [
+        channels.mqttControlStateChanged,
+        {
+          activeCompetitionId: 'active',
+          connected: true,
+          brokerUrl: null,
+          lanes: [],
+          competitions: [{ competitionId: 'active' }],
+          lastCommand: null,
+        },
+      ],
+    ]);
+  });
+
   it('continues broadcasting past destroyed windows and native delivery failures', () => {
     const windows = new WindowManager('/suite/preload.mjs', '/suite/renderer');
     const main = mainWindow(windows);
     const first = windows.createBoardWindow({ type: 'ranking-board' });
-    windows.createBoardWindow({ type: 'results-board' });
+    windows.createBoardWindow({ type: 'target-board' });
     const destroyed = mocks.windows[1]!;
     const healthy = mocks.windows[2]!;
     destroyed.destroyed = true;
     main.webContents.send.mockImplementationOnce(() => {
       throw new Error('Renderer is closing');
     });
-    const payload = { state: 'updated' };
-    expect(() => windows.broadcast('state:changed', payload)).not.toThrow();
-    expect(main.webContents.send).toHaveBeenCalledWith('state:changed', payload);
+    const payload = { laneId: 'lane-1', phase: 'ACTIVE', remainingTime: 5 };
+    expect(() => windows.broadcast(eventsContract.channels.laneTimerTick, payload)).not.toThrow();
+    expect(main.webContents.send).toHaveBeenCalledWith(eventsContract.channels.laneTimerTick, payload);
     expect(destroyed.webContents.send).not.toHaveBeenCalled();
-    expect(healthy.webContents.send).toHaveBeenCalledWith('state:changed', payload);
+    expect(healthy.webContents.send).toHaveBeenCalledWith(eventsContract.channels.laneTimerTick, payload);
     expect(windows.findWindowIdByWebContents(destroyed.webContents as unknown as Electron.WebContents)).toBeNull();
     expect(windows.getWindowsByType('ranking-board')).toEqual([first]);
   });

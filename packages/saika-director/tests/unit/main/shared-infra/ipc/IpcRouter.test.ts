@@ -35,7 +35,7 @@ describe('IpcRouter', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    router = new IpcRouter();
+    router = new IpcRouter(() => true);
   });
 
   // Helper: create a simple command contract
@@ -58,11 +58,23 @@ describe('IpcRouter', () => {
   }
 
   describe('register', () => {
+    it('denies a request without running the handler or disclosing a failing policy lookup', async () => {
+      router = new IpcRouter(() => {
+        throw new Error('private record detail');
+      });
+      const getData = vi.fn(async () => ({ data: 'unreachable' }));
+      router.register(createQueryContract(), { getData });
+      const result = await getRegisteredHandler(0)({}, { id: 'assigned' });
+      expect(result).toMatchObject({ success: false, error: { code: 'IPC_FORBIDDEN' } });
+      expect(JSON.stringify(result)).not.toContain('private record detail');
+      expect(getData).not.toHaveBeenCalled();
+    });
+
     it('runs the invocation policy before commands, including void inputs, and wraps its rejection', async () => {
       const invoke = vi.fn(async () => {
         throw new Error('Operator permission required');
       });
-      router = new IpcRouter({ invoke });
+      router = new IpcRouter(() => true, { invoke });
       const handler = vi.fn(async () => undefined);
       router.register(
         defineContract('protected', {

@@ -48,7 +48,7 @@ function forwardingRules() {
     laneControlRepository: new InMemoryLaneControlRepository(),
     eventBus: new TypedEventBus(),
     queryBus: new QueryBus(),
-    ipcRouter: new IpcRouter(),
+    ipcRouter: new IpcRouter(() => true),
   });
   if (!output?.eventForwarding) throw new Error('Missing Lane forwarding rules');
   return [...mqttEventForwarding, ...output.eventForwarding];

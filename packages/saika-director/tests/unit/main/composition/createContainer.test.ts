@@ -92,13 +92,25 @@ describe('Director application composition', () => {
   });
 
   function windowSender(id: number) {
-    return Object.assign(new EventEmitter(), { id, isDestroyed: () => false });
+    const sender = Object.assign(new EventEmitter(), {
+      id,
+      isDestroyed: () => false,
+      send: vi.fn(),
+      mainFrame: { isDestroyed: () => false, detached: false },
+    });
+    application!.windowManager.registerMainWindow({
+      on: vi.fn(),
+      isDestroyed: () => false,
+      webContents: sender,
+    } as unknown as BrowserWindow);
+    return sender;
   }
 
   async function invoke<T>(channel: string, payload?: unknown, senderId = 1): Promise<T> {
     const handler = desktop.handlers.get(channel);
     expect(handler, `Missing IPC registration: ${channel}`).toBeTypeOf('function');
-    return handler!({ sender: windowSender(senderId) }, payload) as Promise<T>;
+    const sender = windowSender(senderId);
+    return handler!({ sender, senderFrame: sender.mainFrame }, payload) as Promise<T>;
   }
 
   async function createEvent(eventType = 'BP60') {
@@ -271,12 +283,24 @@ describe('Director application composition', () => {
     expect(finalBoard.snapshotRevision).toBe(declaration.currentSnapshotRevision);
   });
 
+  it('refuses unregistered senders and subframes even without operator sign-in', async () => {
+    const sender = windowSender(1);
+    const create = desktop.handlers.get(championshipContract.channels.create)!;
+    for (const event of [
+      { sender, senderFrame: { ...sender.mainFrame } },
+      { sender: { ...sender }, senderFrame: sender.mainFrame },
+      { sender, senderFrame: null },
+    ]) {
+      await expect(create(event, {})).resolves.toMatchObject({ success: false, error: { code: 'IPC_FORBIDDEN' } });
+    }
+  });
+
   it('stops checking the same signed-out status when a window is destroyed', async () => {
     const sender = windowSender(41);
     const readStatus = desktop.handlers.get(operatorAccessContract.channels.status)!;
     const status = vi.spyOn(registry.operatorAccessService, 'status');
-    await readStatus({ sender });
-    await readStatus({ sender });
+    await readStatus({ sender, senderFrame: sender.mainFrame });
+    await readStatus({ sender, senderFrame: sender.mainFrame });
     status.mockClear();
     registry.operatorAccessService.signOut(42);
     expect(status).toHaveBeenCalledWith(41);

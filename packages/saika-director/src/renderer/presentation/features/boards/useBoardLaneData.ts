@@ -75,13 +75,9 @@ export function useBoardLaneData<T>(options: UseBoardLaneDataOptions<T>): UseBoa
     loadData();
   }, [loadData]);
 
-  useEvent('laneControlUpdated', () => {
-    debouncedLoad();
-  });
-
-  useEvent('laneControlPatched', (eventData) => {
-    if (filterPatchFields && filterPatchFields.length > 0) {
-      const hasRelevantChange = filterPatchFields.some((field) => eventData.patch[field] !== undefined);
+  useEvent('boardLanesChanged', ({ fields }) => {
+    if (fields && filterPatchFields && filterPatchFields.length > 0) {
+      const hasRelevantChange = filterPatchFields.some((field) => fields.includes(field));
       if (!hasRelevantChange) return;
     }
     debouncedLoad();

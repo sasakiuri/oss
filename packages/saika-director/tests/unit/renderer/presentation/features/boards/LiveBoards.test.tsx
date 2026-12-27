@@ -96,11 +96,11 @@ describe('Live boards', () => {
     expect(screen.getByText('Targets: 1')).toBeInTheDocument();
     expect(screen.getByText('1 athletes remaining')).toBeInTheDocument();
     expect(screen.queryByText('CH03')).toBeNull();
-    act(() => bus.emit('laneControlPatched', { laneId: 'lane', seq: 1, patch: { remainingTime: 10 } }));
+    act(() => bus.emit('boardLanesChanged', { fields: ['remainingTime'] }));
     await advance(300);
     expect(getAll).toHaveBeenCalledOnce();
     getAll.mockResolvedValueOnce(ok([{ ...finalist, unifiedPhase: 'FINISHED' }]));
-    act(() => bus.emit('laneControlPatched', { laneId: 'lane', seq: 2, patch: { unifiedPhase: 'FINISHED' } }));
+    act(() => bus.emit('boardLanesChanged', { fields: ['unifiedPhase'] }));
     await advance(300);
     expect(screen.getByText('Finished')).toBeInTheDocument();
     expect(screen.queryByText(/Shootoff in progress/)).toBeNull();

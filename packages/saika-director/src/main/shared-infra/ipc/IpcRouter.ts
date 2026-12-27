@@ -22,6 +22,14 @@ export interface SenderWindowLookup {
   findWindowIdByWebContents(webContents: WebContents): string | null;
 }
 
+/** A permitted read can be limited to a projection before output validation. */
+export type IpcWindowAccess = (
+  event: IpcMainInvokeEvent,
+  channel: string,
+  kind: ProcedureDef['kind'],
+  payload: unknown,
+) => boolean | ((data: unknown) => unknown);
+
 /** The sender of an invocation from the main window's top frame; any other window or frame is refused with `message`. */
 export function mainWindowSender(windows: SenderWindowLookup, event: unknown, message: string): WebContents {
   const { sender, senderFrame } = ipcInvokeEvent(event);
@@ -44,7 +52,10 @@ export class IpcRouter {
     },
   });
 
-  constructor(private readonly middleware?: IpcInvocationMiddleware) {}
+  constructor(
+    private readonly windowAccess: IpcWindowAccess,
+    private readonly middleware?: IpcInvocationMiddleware,
+  ) {}
 
   /**
    * Register all procedures from a contract with their handlers.
@@ -54,13 +65,27 @@ export class IpcRouter {
       const isVoidInput = proc.input instanceof z.ZodVoid;
 
       return async (event, payload) => {
-        const invoke = (next: () => Promise<unknown>) =>
-          this.middleware
-            ? this.middleware.invoke(
+        let access: ReturnType<IpcWindowAccess> = false;
+        try {
+          access = this.windowAccess(event, channel, proc.kind, payload);
+        } catch {
+          logger.warn('Window access check failed', { operation: key });
+        }
+        if (!access) {
+          return failedResponse(proc.kind, {
+            code: 'IPC_FORBIDDEN',
+            message: 'This window cannot perform this operation.',
+          });
+        }
+        const invoke = async (next: () => Promise<unknown>) => {
+          const data = this.middleware
+            ? await this.middleware.invoke(
                 { namespace: contract.namespace, operation: key, kind: proc.kind, senderId: event.sender.id },
                 next,
               )
-            : next();
+            : await next();
+          return access === true ? data : access(data);
+        };
         if (!isVoidInput) {
           const parseResult = proc.input.safeParse(payload);
           if (!parseResult.success) {

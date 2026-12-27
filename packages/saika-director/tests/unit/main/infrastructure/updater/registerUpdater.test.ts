@@ -46,7 +46,7 @@ function setup(windowId: string | null = 'main') {
     }),
   };
   const windowManager = { findWindowIdByWebContents: () => windowId } as unknown as WindowManager;
-  const router = new IpcRouter({
+  const router = new IpcRouter(() => true, {
     invoke: async (_context, next) => {
       const result = await next();
       order.push('audit');

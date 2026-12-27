@@ -108,6 +108,8 @@ export const eventsContract = defineEventContract('event', {
   laneTimerExpired: defineEvent(laneTimerExpiredSchema),
   laneControlUpdated: defineEvent(laneControlUpdatedSchema),
   laneControlPatched: defineEvent(laneControlPatchedSchema),
+  /** Boards refresh their authorized read when Lane fields change. No score or athlete data is broadcast with it. */
+  boardLanesChanged: defineEvent(z.object({ fields: z.array(z.string()).nullable() })),
 });
 
 /** Payload of each renderer event, by event name. */

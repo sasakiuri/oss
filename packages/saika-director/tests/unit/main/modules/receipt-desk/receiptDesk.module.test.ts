@@ -48,7 +48,7 @@ async function setup(windowId: string | null = 'main') {
   await account('Administrator', ['ADMIN']);
   const windowManager = { findWindowIdByWebContents: () => windowId } as unknown as WindowManager;
   receiptDeskModule.register({
-    ipcRouter: new IpcRouter(access),
+    ipcRouter: new IpcRouter(() => true, access),
     operatorAccessService: access,
     windowManager,
     teamRosterRequests: rosterRequests as never,
