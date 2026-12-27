@@ -80,7 +80,7 @@ export class VistaSourceRecorder {
       .find((row) => row.source.competition.competitionId === competition.competitionId);
     const previous = previousRow?.source ?? null;
     if (previous && compareUtcInstants(previous.competition.publishedAt, competition.publishedAt) > 0) return;
-    const resetCommand = previous ? this.acknowledgedReset(snapshot, competition, previous) : null;
+    const resetCommand = previous ? this.acknowledgedReset(snapshot, competition, previous, saved) : null;
     const reset = resetCommand?.commandId ?? null;
     const subjectId = reset
       ? `${competition.competitionId}:reset:${reset}`
@@ -154,6 +154,7 @@ export class VistaSourceRecorder {
     snapshot: MqttControlSnapshotDto,
     competition: Competition,
     previous: SavedSource,
+    saved: readonly SavedSourceRow[],
   ): { commandId: string; lanes: Lane[] } | null {
     const command = snapshot.lastCommand;
     if (
@@ -162,7 +163,11 @@ export class VistaSourceRecorder {
       !command.success ||
       competition.phase !== 'NOT_STARTED' ||
       competition.finishedAt !== null ||
-      command.commandId === previous.resetCommandId
+      // A delayed duplicate can refer to any archived run, including one from a previous Director process.
+      saved.some(
+        ({ source }) =>
+          source.competition.competitionId === competition.competitionId && source.resetCommandId === command.commandId,
+      )
     )
       return null;
 

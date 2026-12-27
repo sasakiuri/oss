@@ -301,6 +301,38 @@ describe('Director Vista source', () => {
     expect(reset.participants[0]!.shots).toEqual([]);
   });
 
+  it('does not reopen an archived run when its reset is replayed after another reset', () => {
+    const snapshot = control(vista.registry);
+    vista.source.observe(snapshot);
+    const observeReset = (commandId: string, at: string) => {
+      snapshot.lastCommand = {
+        commandId,
+        competitionId,
+        action: 'reset-session',
+        success: true,
+        lanes: [{ laneId, status: 'done' }],
+      };
+      snapshot.lanes[0]!.score!.publishedAt = at;
+      vista.source.observe(snapshot);
+    };
+    const first = randomUUID();
+    const second = randomUUID();
+    observeReset(first, publishedAt);
+    observeReset(second, '2026-09-11T00:00:02.000Z');
+    const store = new SqliteVistaSourceStore(vista.db);
+    const before = store.sources();
+    expect(before).toHaveLength(3);
+    expect(before[1]!.source.frozenShotIds).toEqual([]);
+
+    const later = '2026-09-11T00:00:03.000Z';
+    observeReset(first, later);
+    const after = store.sources();
+    expect(after).toHaveLength(3);
+    expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(after[2]!.source).toMatchObject({ resetCommandId: second, frozenShotIds: null });
+    expect(after[2]!.source.lanes[0]!.score!.publishedAt).toBe(later);
+  });
+
   it('isolates an acknowledged same-session reset, later shots and delayed pre-reset replays', async () => {
     const snapshot = control(vista.registry);
     vista.source.observe(snapshot);

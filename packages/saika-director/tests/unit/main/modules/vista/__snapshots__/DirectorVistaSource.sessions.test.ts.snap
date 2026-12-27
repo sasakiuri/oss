@@ -14,6 +14,14 @@ exports[`Director Vista source > does not create reset incarnations for older co
 ]
 `;
 
+exports[`Director Vista source > does not reopen an archived run when its reset is replayed after another reset 1`] = `
+[
+  {
+    "rows": "222afcae5b9ab21c1cb8abb23878818d5779b4611ee9e0fb7088a2a8d1f305ab",
+  },
+]
+`;
+
 exports[`Director Vista source > freezes previous reserve continuity at reset (snapshot=false) 1`] = `
 [
   {
