@@ -1,13 +1,29 @@
 import { createHash } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import Database from 'better-sqlite3';
 
 import { assertEvidenceFileContents } from '@/main/infrastructure/database/EvidenceFileContents';
+import { allMigrations } from '@/main/infrastructure/database/migrations';
 
 import { passesIntegrityCheck, readSchemaVersionValue } from './databaseFileFacts';
 import { parseRestoreMarker, PENDING_RESTORE_DATABASE, PENDING_RESTORE_MARKER } from './SqliteDatabaseBackupGateway';
+
+const SIDECARS = ['-wal', '-shm', '-journal'];
 
 export interface PendingRestoreApplicationResult {
   readonly applied: boolean;
@@ -25,27 +41,50 @@ export function applyPendingDatabaseRestoreSync(
   stagingDirectory: string,
 ): PendingRestoreApplicationResult {
   const markerPath = join(stagingDirectory, PENDING_RESTORE_MARKER);
-  if (!existsSync(markerPath)) return { applied: false };
-
   const pendingPath = join(stagingDirectory, PENDING_RESTORE_DATABASE);
-  const replacementPath = `${activeDatabasePath}.restore-new`;
+  let workspace: string | undefined;
   let recoveryPath: string | undefined;
   try {
-    const marker = parseRestoreMarker(readFileSync(markerPath, 'utf8'));
-    if (!existsSync(pendingPath)) throw new Error('The staged database file is missing');
-    if (sha256FileSync(pendingPath) !== marker.stagedSha256) {
+    if (!regularFileExists(markerPath)) return { applied: false };
+    const marker = withRegularFile(markerPath, (fd) => {
+      if (fstatSync(fd).size > 64 * 1024) throw new Error('The pending database restore marker is too large');
+      const bytes = readFileSync(fd);
+      try {
+        return parseRestoreMarker(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      } catch {
+        // The startup error is logged. JSON diagnostics can include the marker's contents.
+        throw new Error('The pending database restore marker is invalid');
+      }
+    });
+    if (marker.schemaVersion < 3 || marker.schemaVersion > (allMigrations.at(-1)?.version ?? 0)) {
+      throw new Error('The staged database schema is unsupported by this version of Director');
+    }
+    if (!regularFileExists(pendingPath)) throw new Error('The staged database file is missing');
+
+    // SQLite can read adjacent journals that are outside the verified file digest.
+    // Inspect the exact copy being installed, in a new directory on the destination volume.
+    workspace = mkdtempSync(join(dirname(activeDatabasePath), '.saika-restore-'));
+    const replacementPath = join(workspace, 'replacement.db');
+    copyPrivateDatabase(pendingPath, replacementPath);
+    if (sha256FileSync(replacementPath) !== marker.stagedSha256) {
       throw new Error('The staged database digest no longer matches the inspected candidate');
     }
-    assertRestorableDatabase(pendingPath, marker.schemaVersion);
+    assertRestorableDatabase(replacementPath, marker.schemaVersion);
 
-    rmSync(replacementPath, { force: true });
-    copyFileSync(pendingPath, replacementPath);
-    if (sha256FileSync(replacementPath) !== marker.stagedSha256) {
-      throw new Error('The replacement database copy failed verification');
+    const hasActive = regularFileExists(activeDatabasePath);
+    for (const suffix of SIDECARS) {
+      if (regularFileExists(activeDatabasePath + suffix) && !hasActive) {
+        throw new Error('An orphaned SQLite sidecar is present at the restore destination');
+      }
     }
-
-    if (existsSync(activeDatabasePath)) {
+    if (hasActive) {
       checkpointAndClose(activeDatabasePath);
+      if (process.platform !== 'win32') {
+        for (const suffix of ['', ...SIDECARS]) {
+          const path = activeDatabasePath + suffix;
+          if (regularFileExists(path)) withRegularFile(path, (fd) => fchmodSync(fd, 0o600));
+        }
+      }
       recoveryPath = nextRecoveryPath(activeDatabasePath);
       displaceActiveDatabase(activeDatabasePath, recoveryPath);
     }
@@ -53,18 +92,12 @@ export function applyPendingDatabaseRestoreSync(
     try {
       renameSync(replacementPath, activeDatabasePath);
       assertRestorableDatabase(activeDatabasePath, marker.schemaVersion);
-    } catch (error) {
-      removeDatabaseFiles(activeDatabasePath);
-      if (recoveryPath && existsSync(recoveryPath)) restoreRecoveryDatabase(activeDatabasePath, recoveryPath);
-      throw error;
-    }
-    try {
       // Remove the control marker first. Once it is gone, an orphaned staged
       // copy is harmless and the verified replacement will not be replayed.
       rmSync(markerPath, { force: true });
     } catch (error) {
       removeDatabaseFiles(activeDatabasePath);
-      if (recoveryPath && existsSync(recoveryPath)) restoreRecoveryDatabase(activeDatabasePath, recoveryPath);
+      if (recoveryPath) restoreRecoveryDatabase(activeDatabasePath, recoveryPath);
       throw error;
     }
     try {
@@ -79,15 +112,60 @@ export function applyPendingDatabaseRestoreSync(
       ...(recoveryPath ? { recoveryPath } : {}),
     };
   } catch (error) {
-    rmSync(replacementPath, { force: true });
     return { applied: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (workspace) {
+      try {
+        rmSync(workspace, { recursive: true, force: true });
+      } catch {
+        // A private leftover directory cannot trigger a restore.
+      }
+    }
   }
 }
 
-function checkpointAndClose(path: string): void {
-  const database = new Database(path);
+function regularFileExists(path: string): boolean {
+  const stats = lstatSync(path, { throwIfNoEntry: false });
+  if (!stats) return false;
+  if (!stats.isFile() || stats.nlink !== 1) throw new Error('A restore path must be a single regular file');
+  return true;
+}
+
+function withRegularFile<T>(path: string, operation: (fd: number) => T): T {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
-    database.pragma('wal_checkpoint(TRUNCATE)');
+    const stats = fstatSync(fd, { bigint: true });
+    const current = lstatSync(path, { bigint: true });
+    if (!stats.isFile() || stats.nlink !== 1n || current.dev !== stats.dev || current.ino !== stats.ino) {
+      throw new Error('A restore path must be a single regular file');
+    }
+    return operation(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function copyPrivateDatabase(source: string, destination: string): void {
+  withRegularFile(source, (input) => {
+    const output = openSync(destination, 'wx', 0o600);
+    try {
+      const buffer = Buffer.allocUnsafe(1024 * 1024);
+      let bytesRead: number;
+      while ((bytesRead = readSync(input, buffer, 0, buffer.length, null)) > 0) {
+        writeFileSync(output, buffer.subarray(0, bytesRead));
+      }
+    } finally {
+      closeSync(output);
+    }
+  });
+}
+
+function checkpointAndClose(path: string): void {
+  const database = new Database(path, { fileMustExist: true, timeout: 0 });
+  try {
+    if (database.pragma('wal_checkpoint(TRUNCATE)', { simple: true }) === 1) {
+      throw new Error('The active database is busy and cannot be restored');
+    }
   } finally {
     database.close();
   }
@@ -96,6 +174,7 @@ function checkpointAndClose(path: string): void {
 function assertRestorableDatabase(path: string, expectedSchemaVersion: number): void {
   const database = new Database(path, { readonly: true, fileMustExist: true });
   try {
+    database.pragma('trusted_schema = OFF');
     if (!passesIntegrityCheck(database)) {
       throw new Error('The staged database failed its startup integrity check');
     }
@@ -118,14 +197,13 @@ function nextRecoveryPath(activeDatabasePath: string): string {
 }
 
 function moveSidecarIfPresent(source: string, destination: string): void {
-  if (existsSync(source)) renameSync(source, destination);
+  if (regularFileExists(source)) renameSync(source, destination);
 }
 
 function displaceActiveDatabase(activeDatabasePath: string, recoveryPath: string): void {
   renameSync(activeDatabasePath, recoveryPath);
   try {
-    moveSidecarIfPresent(`${activeDatabasePath}-wal`, `${recoveryPath}-wal`);
-    moveSidecarIfPresent(`${activeDatabasePath}-shm`, `${recoveryPath}-shm`);
+    for (const suffix of SIDECARS) moveSidecarIfPresent(activeDatabasePath + suffix, recoveryPath + suffix);
   } catch (error) {
     restoreRecoveryDatabase(activeDatabasePath, recoveryPath);
     throw error;
@@ -133,16 +211,13 @@ function displaceActiveDatabase(activeDatabasePath: string, recoveryPath: string
 }
 
 function restoreRecoveryDatabase(activeDatabasePath: string, recoveryPath: string): void {
-  removeDatabaseFiles(activeDatabasePath);
   renameSync(recoveryPath, activeDatabasePath);
-  moveSidecarIfPresent(`${recoveryPath}-wal`, `${activeDatabasePath}-wal`);
-  moveSidecarIfPresent(`${recoveryPath}-shm`, `${activeDatabasePath}-shm`);
+  for (const suffix of SIDECARS) moveSidecarIfPresent(recoveryPath + suffix, activeDatabasePath + suffix);
 }
 
 function removeDatabaseFiles(databasePath: string): void {
   rmSync(databasePath, { force: true });
-  rmSync(`${databasePath}-wal`, { force: true });
-  rmSync(`${databasePath}-shm`, { force: true });
+  for (const suffix of SIDECARS) rmSync(databasePath + suffix, { force: true });
 }
 
 function sha256FileSync(path: string): string {

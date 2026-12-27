@@ -5,7 +5,17 @@
  */
 import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -108,6 +118,68 @@ describe('startup restore checks', () => {
     return applyPendingDatabaseRestoreSync(join(directory, 'saika.db'), directory);
   }
 
+  it.each([true, false])('leaves another writer’s replacement intact (valid candidate %s)', (valid) => {
+    const candidate = join(directory, 'candidate.db');
+    writeDatabase(candidate, '41', { corruptIndex: !valid });
+    stage(candidate, 41);
+    const other = join(directory, 'saika.db.restore-new');
+    writeFileSync(other, 'earlier file');
+    expect(apply().applied).toBe(valid);
+    expect(readFileSync(other, 'utf8')).toBe('earlier file');
+    expect(readdirSync(directory).filter((file) => file.startsWith('.saika-restore-'))).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the replacement and the recovery database private', () => {
+    const candidate = join(directory, 'candidate.db');
+    const active = join(directory, 'saika.db');
+    writeDatabase(active, '41');
+    writeDatabase(candidate, '41');
+    stage(candidate, 41);
+    chmodSync(active, 0o644);
+    chmodSync(join(directory, PENDING_RESTORE_DATABASE), 0o644);
+    const restored = apply();
+    expect(restored.applied).toBe(true);
+    expect(statSync(active).mode & 0o777).toBe(0o600);
+    expect(statSync(restored.recoveryPath!).mode & 0o777).toBe(0o600);
+  });
+
+  it.each([PENDING_RESTORE_MARKER, PENDING_RESTORE_DATABASE, 'saika.db'])('refuses a hard link at %s', (name) => {
+    const candidate = join(directory, 'candidate.db');
+    const active = join(directory, 'saika.db');
+    writeDatabase(active, '41');
+    writeDatabase(candidate, '41');
+    stage(candidate, 41);
+    linkSync(join(directory, name), join(directory, 'alias'));
+    const before = readFileSync(active);
+    expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('regular file') });
+    expect(readFileSync(active)).toEqual(before);
+    expect(existsSync(join(directory, PENDING_RESTORE_MARKER))).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32')('does not follow a staged database symlink', () => {
+    const candidate = join(directory, 'candidate.db');
+    const pending = join(directory, PENDING_RESTORE_DATABASE);
+    writeDatabase(candidate, '41');
+    stage(candidate, 41);
+    renameSync(pending, join(directory, 'previous.db'));
+    symlinkSync(candidate, pending);
+    expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('regular file') });
+    expect(existsSync(join(directory, 'saika.db'))).toBe(false);
+    expect(existsSync(pending)).toBe(true);
+  });
+
+  it.each(['-wal', '-shm', '-journal'])('refuses a detached %s file at the restore destination', (suffix) => {
+    const candidate = join(directory, 'candidate.db');
+    const file = join(directory, 'saika.db' + suffix);
+    writeDatabase(candidate, '41');
+    stage(candidate, 41);
+    writeFileSync(file, 'orphan');
+    expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('sidecar') });
+    expect(readFileSync(file, 'utf8')).toBe('orphan');
+    expect(existsSync(join(directory, 'saika.db'))).toBe(false);
+    expect(existsSync(join(directory, PENDING_RESTORE_MARKER))).toBe(true);
+  });
+
   it('refuses a staged database that fails its integrity check', () => {
     const candidate = join(directory, 'candidate.db');
     writeDatabase(candidate, '41', { corruptIndex: true });
@@ -115,6 +187,61 @@ describe('startup restore checks', () => {
 
     expect(apply()).toEqual({ applied: false, error: 'The staged database failed its startup integrity check' });
     expect(existsSync(join(directory, PENDING_RESTORE_MARKER))).toBe(true);
+  });
+
+  it('keeps a busy WAL database and its uncheckpointed changes in place', () => {
+    const candidate = join(directory, 'candidate.db');
+    const active = join(directory, 'saika.db');
+    writeDatabase(active, '41');
+    writeDatabase(candidate, '41');
+    stage(candidate, 41);
+    const writer = new Database(active);
+    databases.push(writer);
+    writer.pragma('journal_mode = WAL');
+    writer.exec("UPDATE championships SET name = 'Active'; BEGIN IMMEDIATE");
+    expect(apply()).toMatchObject({ applied: false, error: expect.stringMatching(/busy|locked/) });
+    writer.exec('ROLLBACK');
+    const reader = new Database(active, { readonly: true });
+    databases.push(reader);
+    expect(reader.prepare('SELECT name FROM championships').pluck().get()).toBe('Active');
+    expect(existsSync(join(directory, PENDING_RESTORE_MARKER))).toBe(true);
+  });
+
+  it('preserves all bytes across multiple copy buffers', () => {
+    const candidate = join(directory, 'candidate.db');
+    writeDatabase(candidate, '41');
+    const database = new Database(candidate);
+    database.exec('INSERT INTO notes (text) VALUES (zeroblob(1100000))');
+    database.close();
+    stage(candidate, 41);
+    expect(apply().applied).toBe(true);
+    expect(readFileSync(join(directory, 'saika.db')).equals(readFileSync(candidate))).toBe(true);
+  });
+
+  it('rejects an oversized marker before attempting to parse its contents', () => {
+    const marker = join(directory, PENDING_RESTORE_MARKER);
+    writeFileSync(marker, ' '.repeat(65537));
+    expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('too large') });
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it.each([2, 999999])('rejects unsupported schema %i even when the marker matches', (version) => {
+    const candidate = join(directory, 'candidate.db');
+    writeDatabase(candidate, String(version));
+    stage(candidate, version);
+    expect(apply()).toMatchObject({ applied: false, error: expect.stringContaining('unsupported') });
+    expect(existsSync(join(directory, 'saika.db'))).toBe(false);
+    expect(existsSync(join(directory, PENDING_RESTORE_MARKER))).toBe(true);
+  });
+
+  it('keeps file contents out of a malformed marker diagnostic', () => {
+    const marker = join(directory, PENDING_RESTORE_MARKER);
+    writeFileSync(marker, 'private-marker-data');
+    const result = apply();
+    expect(result.applied).toBe(false);
+    expect(result.error).toContain('marker is invalid');
+    expect(result.error).not.toContain('private-marker-data');
+    expect(readFileSync(marker, 'utf8')).toBe('private-marker-data');
   });
 
   it.each([
