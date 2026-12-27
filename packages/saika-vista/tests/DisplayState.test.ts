@@ -45,6 +45,35 @@ describe('durable display state', () => {
     expect(audience.entries[0]?.snapshot.definition.target.shotDiameter).toBe(4.5);
   });
 
+  it('filters in arrival order and remembers expired receipts even on unselected subjects', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { state } = await create();
+    const now = Date.now();
+    const config = screenConfig();
+    await state.apply(config, monitors);
+    const first = snapshot();
+    const second = { ...first, subjectId: 'session-two' };
+    await Promise.all(
+      [first, second].map((data) => state.updateEntry({ snapshot: data, state: 'live', receivedAt: now, error: null })),
+    );
+    vi.setSystemTime(now + 60_000);
+    expect(state.audience(config.id).entries.map((entry) => entry.snapshot.subjectId)).toEqual([first.subjectId]);
+
+    vi.setSystemTime(now);
+    const selection = config.selections[0]!;
+    await state.apply(
+      {
+        ...screenConfig(2),
+        selections: [{ ...selection, subjectId: second.subjectId }, selection],
+      },
+      monitors,
+    );
+    expect(state.audience(config.id).entries.map((entry) => [entry.snapshot.subjectId, entry.state])).toEqual([
+      [first.subjectId, 'stale'],
+      [second.subjectId, 'stale'],
+    ]);
+  });
+
   it('rejects delayed settings and leaves durable settings unchanged when a write fails', async () => {
     const { state, store } = await create();
     await state.apply(screenConfig(2), monitors);

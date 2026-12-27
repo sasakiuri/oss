@@ -278,17 +278,25 @@ export class DisplayState {
     return { ...document, snapshots: [...entries.values(), ...this.invalidSnapshots.map((failure) => failure.raw)] };
   }
 
-  getEntries(): SnapshotEntry[] {
+  getEntries(selected?: ReadonlySet<string>): SnapshotEntry[] {
     const now = Date.now();
-    return [...this.entries.values()].map((entry) => {
-      if (entry.state !== 'live') return entry;
-      // A wall-clock correction cannot reconfirm an old receipt. A fresh poll replaces the entry.
-      if (now < entry.receivedAt || now - entry.receivedAt > LIVE_DATA_MAX_AGE_MS) this.expired.add(entry);
-      return this.expired.has(entry) ? { ...entry, state: 'stale', error: 'Updates have stopped' } : entry;
-    });
+    const entries: SnapshotEntry[] = [];
+    for (const [key, entry] of this.entries) {
+      // Even unselected entries must stay expired after a wall-clock correction.
+      if (entry.state === 'live' && (now < entry.receivedAt || now - entry.receivedAt > LIVE_DATA_MAX_AGE_MS))
+        this.expired.add(entry);
+      if (selected && !selected.has(key)) continue;
+      entries.push(
+        entry.state === 'live' && this.expired.has(entry)
+          ? { ...entry, state: 'stale', error: 'Updates have stopped' }
+          : entry,
+      );
+    }
+    return entries;
   }
 
   snapshotErrors(selections?: SubjectRef[]): string | null {
+    if (!this.invalidSnapshots.length && !this.frameErrors.length) return null;
     const keys = selections && new Set(selections.map(snapshotKey));
     // Retain damaged/unsupported originals even after a validated version recovers
     // the subject. Unidentifiable values stay visible for operator diagnosis.
@@ -319,7 +327,7 @@ export class DisplayState {
     const config = this.document.screens.find((screen) => screen.id === screenId);
     if (!config) throw new Error('Screen not configured');
     const selected = new Set(config.selections.map(snapshotKey));
-    const entries = this.getEntries().filter((entry) => selected.has(snapshotKey(entry.snapshot)));
+    const entries = this.getEntries(selected);
     return {
       config,
       entries,

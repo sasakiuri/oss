@@ -249,7 +249,7 @@ export class PeerController {
       // Failed configuration applies retain the display's previous selection.
       // Continue delivering to the configurations that are actually persisted.
       const selected = new Set(node.screens.flatMap(({ config }) => config.selections.map(snapshotKey)));
-      const entries = this.state.getEntries().filter((entry) => selected.has(snapshotKey(entry.snapshot)));
+      const entries = this.state.getEntries(selected);
       const configs = node.screens.map(({ config }) => ({ id: config.id, revision: config.revision }));
       const signature = JSON.stringify({
         entries: entries.map((entry) => [
