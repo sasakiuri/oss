@@ -5,6 +5,7 @@ import { rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 
 import { sourceIdentity } from './lib/artifact.mjs';
+import { browserEnvironment } from './lib/browser-env.mjs';
 import { offlineBookHtml, saveDiagrams, waitForDiagrams } from './lib/print-assets';
 import { compactPdfDestinations } from './lib/print-chapters';
 import { startServer } from './server.mjs';
@@ -14,6 +15,8 @@ const server = await startServer(5182);
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {
   browser = await chromium.launch({
+    chromiumSandbox: true,
+    env: browserEnvironment(),
     args: process.env.PLAYWRIGHT_DISABLE_SOFTWARE_RASTERIZER === '1' ? ['--disable-software-rasterizer'] : [],
   });
   const output = 'dist/docs';

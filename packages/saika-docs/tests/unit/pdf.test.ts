@@ -3,7 +3,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const { launch, close, write } = vi.hoisted(() => ({ launch: vi.fn(), close: vi.fn(), write: vi.fn() }));
 vi.mock('@playwright/test', () => ({ chromium: { launch } }));
-vi.mock('../../scripts/server.mjs', () => ({ startServer: async () => ({ url: location.origin + '/manual', close }) }));
+vi.mock('../../scripts/server.mjs', () => ({
+  startServer: async () => ({
+    url: location.origin + '/manual',
+    httpCredentials: { origin: location.origin, username: 'preview', password: 'fixture' },
+    close,
+  }),
+}));
 
 vi.mock('../../scripts/lib/artifact.mjs', () => ({ sourceIdentity: async () => ({}) }));
 vi.mock('node:fs/promises', () => ({
@@ -17,8 +23,27 @@ vi.mock('node:child_process', () => ({ execFileSync: () => '' }));
 afterEach(() => {
   Reflect.deleteProperty(document, 'fonts');
   document.body.replaceChildren();
+  vi.unstubAllEnvs();
   vi.resetModules();
   vi.clearAllMocks();
+});
+
+it('uses a sandboxed browser with preview credentials scoped to the page origin', async () => {
+  vi.stubEnv('PREVIEW_AUTH_PASSWORD', 'fixture');
+  vi.stubEnv('AXIOM_TOKEN', 'unused');
+  const newPage = vi.fn().mockRejectedValue(new Error('page failed'));
+  launch.mockResolvedValueOnce({ newPage, close: vi.fn() });
+  await expect(import('../../scripts/pdf')).rejects.toThrow('page failed');
+  const options = launch.mock.calls[0]![0];
+  expect(options.chromiumSandbox).toBe(true);
+  expect(options.env).not.toHaveProperty('PREVIEW_AUTH_PASSWORD');
+  expect(options.env).not.toHaveProperty('AXIOM_TOKEN');
+  expect(newPage.mock.calls[0]![0].httpCredentials).toEqual({
+    origin: location.origin,
+    username: 'preview',
+    password: 'fixture',
+  });
+  expect(newPage.mock.calls[0]![0]).not.toHaveProperty('extraHTTPHeaders');
 });
 
 it('only shortens long destinations for PDF, leaving HTML and diagrams intact', async () => {
