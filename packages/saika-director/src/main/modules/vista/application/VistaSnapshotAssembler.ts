@@ -4,6 +4,7 @@ import { VISTA_PROTOCOL_VERSION, type VistaIdentity } from '@sasakiuri/saika-pro
 import type { ResultBoardSnapshotDto, ResultScope } from '@/shared/ipc/contracts';
 
 import { directorVistaDefinition, vistaDigest, vistaResultScope } from './directorVistaDefinition';
+import { selectVistaResults } from './VistaResultSelection';
 import type { VistaSnapshotProjector } from './VistaSnapshotProjector';
 import type { VistaSourceHistory } from './VistaSourceHistory';
 import {
@@ -73,34 +74,16 @@ export class VistaSnapshotAssembler {
         : { board: null, display: [] };
     const inputs = this.projector.readInputs(source);
     const { participants, shootOffActive } = this.projector.projectParticipants(inputs);
-    const currentParticipantIds = new Set(participants.map((participant) => participant.id));
     const eventResults = this.history.resultLinks(source);
-    const linkedResults = eventResults.filter(
-      (link) =>
-        link.sourceCompetitionId === source.competition.competitionId && !source.excludedResultIds?.includes(link.id),
-    );
-    const replacedResults = eventResults.some(
-      (link) =>
-        currentParticipantIds.has(link.participantId) && link.sourceCompetitionId !== source.competition.competitionId,
-    );
     previous ??= savedSnapshot(row);
-    // A deleted result cannot revoke corrections already acquired for this
-    // finished subject. Partial result acquisition can still add new rows.
-    const missingResults =
-      previous?.finished &&
-      previous.participants.some(
-        (participant) =>
-          previous.eventRanking?.rows.some((result) => result.id === participant.id) &&
-          !linkedResults.some((link) => link.participantId === participant.id),
-      );
-    const usePublishedResults = Boolean(
-      !replacedResults &&
-      source.competition.finishedAt &&
-      board?.results.some((row) =>
-        linkedResults.some((link) => link.id === row.resultId && currentParticipantIds.has(link.participantId)),
-      ),
+    const { linkedResults, linkedResultIds, preferArchive, usePublishedResults } = selectVistaResults(
+      source,
+      participants,
+      eventResults,
+      previous,
+      board,
     );
-    if (replacedResults || missingResults) {
+    if (preferArchive) {
       const archived = this.archivedPublishedSnapshot(row, previous);
       if (archived) return archived;
     }
@@ -111,9 +94,7 @@ export class VistaSnapshotAssembler {
     const ranking = this.projector.liveRanking(
       participants,
       inputs,
-      usePublishedResults
-        ? resultProjections.filter((projection) => linkedResults.some((link) => link.id === projection.resultId))
-        : [],
+      usePublishedResults ? resultProjections.filter((projection) => linkedResultIds.has(projection.resultId)) : [],
     );
     if (ranking && usePublishedResults && board?.resultScope === 'FINAL')
       this.projector.applyDeclaredPlacings(ranking, board, linkedResults);
