@@ -101,20 +101,21 @@ export class SqliteTimedTargetSequenceRepository implements ITimedTargetSequence
   }
 
   findLatest(competitionId?: string): TimedTargetSequenceRecord | null {
+    // This journal is append-only. A later STARTED event can have an earlier wall-clock timestamp.
     const started = (
       competitionId
         ? this.db
             .prepare(
               `SELECT * FROM timed_target_sequence_events
              WHERE event_type = 'STARTED' AND competition_id = ?
-             ORDER BY recorded_at DESC, rowid DESC LIMIT 1`,
+             ORDER BY rowid DESC LIMIT 1`,
             )
             .get(competitionId)
         : this.db
             .prepare(
               `SELECT * FROM timed_target_sequence_events
              WHERE event_type = 'STARTED'
-             ORDER BY recorded_at DESC, rowid DESC LIMIT 1`,
+             ORDER BY rowid DESC LIMIT 1`,
             )
             .get()
     ) as EventRow | undefined;

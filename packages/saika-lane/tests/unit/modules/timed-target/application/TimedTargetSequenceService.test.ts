@@ -353,6 +353,60 @@ describe('TimedTargetSequenceService', () => {
     ).toThrow('Next LOAD is not permitted before 2026-09-03T00:01:20.000Z');
   });
 
+  it.each(['COMPLETE', 'CANCELLED'] as const)(
+    'keeps a %s sequence closed after clock correction, retry and restart',
+    async (phase) => {
+      const service = createService();
+      const first = start(service);
+      if (phase === 'CANCELLED') service.cancel({ sequenceId: first.sequenceId, reason: 'STOP' });
+      await vi.advanceTimersByTimeAsync(75_000);
+      expect(states.at(-1)?.phase).toBe(phase);
+
+      // The wall clock moves back inside the original green exposure.
+      vi.setSystemTime(new Date('2026-09-03T00:01:12.000Z'));
+      const closed = {
+        phase,
+        signal: 'RED',
+        shotWindowOpen: false,
+        exposureIndex: null,
+        nextTransitionAt: null,
+      };
+      expect(service.getState()).toMatchObject(closed);
+      expect(start(service)).toMatchObject(closed);
+      service.dispose();
+      const restored = createService();
+      restored.restore();
+      expect(states.at(-1)).toMatchObject(closed);
+      expect(vi.getTimerCount()).toBe(0);
+      restored.dispose();
+    },
+  );
+
+  it('restores the last sequence appended even if its recorded time precedes an older one', async () => {
+    const service = createService();
+    const first = start(service);
+    await vi.advanceTimersByTimeAsync(75_000);
+    const earlier = new Date('2026-09-02T23:59:59.000Z');
+    vi.setSystemTime(earlier);
+    const next = service.start({
+      sequenceId: '00000000-0000-4000-8000-000000000003',
+      competitionId: first.competitionId,
+      program,
+      stageIndex: 1,
+      seriesIndex: 1,
+      targetProfileId: first.targetProfileId,
+      loadAt: first.nextLoadAllowedAt,
+    });
+    expect(service.getState(first.competitionId)?.sequenceId).toBe(next.sequenceId);
+    service.dispose();
+    const restored = createService();
+    restored.restore();
+    expect(states.at(-1)).toMatchObject({ sequenceId: next.sequenceId, phase: 'ARMED' });
+    await vi.advanceTimersByTimeAsync(next.loadAt.getTime() - earlier.getTime());
+    expect(states.at(-1)).toMatchObject({ sequenceId: next.sequenceId, phase: 'LOAD' });
+    restored.dispose();
+  });
+
   it('keeps driving the newer sequence after a retry of the completed one', async () => {
     const service = createService();
     const first = start(service);

@@ -205,8 +205,10 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     at: Date,
     projected: TimedTargetProjection = projectTimedTargetSchedule(record.schedule, at),
   ): TimedTargetState {
-    const phase = record.terminalStatus === 'CANCELLED' ? 'CANCELLED' : projected.phase;
-    const exposureIndex = phase === 'CANCELLED' ? null : projected.exposureIndex;
+    // A clock correction cannot reopen an exposure once its terminal event is recorded.
+    const phase = record.terminalStatus === 'COMPLETED' ? 'COMPLETE' : (record.terminalStatus ?? projected.phase);
+    const terminal = isTerminalTimedTargetPhase(phase);
+    const exposureIndex = terminal ? null : projected.exposureIndex;
     return Object.freeze({
       sequenceId: record.schedule.sequenceId,
       competitionId: record.schedule.competitionId,
@@ -218,8 +220,8 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       targetProfileId: record.schedule.targetProfileId,
       ruleReference: record.schedule.ruleReference,
       phase,
-      signal: phase === 'CANCELLED' ? 'RED' : projected.signal,
-      shotWindowOpen: phase === 'CANCELLED' ? false : projected.shotWindowOpen,
+      signal: terminal ? 'RED' : projected.signal,
+      shotWindowOpen: !terminal && projected.shotWindowOpen,
       exposureIndex,
       exposureCount: record.schedule.exposures.length,
       acceptedShotsInExposure:
@@ -228,12 +230,7 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       attentionAt: new Date(record.schedule.attentionAt.getTime()),
       completesAt: new Date(record.schedule.completesAt.getTime()),
       nextLoadAllowedAt: this.effectiveNextLoadAllowedAt(record),
-      nextTransitionAt:
-        phase === 'CANCELLED' || record.terminalStatus === 'COMPLETED'
-          ? null
-          : projected.nextTransitionAt
-            ? new Date(projected.nextTransitionAt.getTime())
-            : null,
+      nextTransitionAt: !terminal && projected.nextTransitionAt ? new Date(projected.nextTransitionAt.getTime()) : null,
       terminalReason: record.terminalReason,
       ...(this.timingSettings ? { timingSettings: this.timingSettings } : {}),
       ...(this.commandPause ? { commandPause: this.commandPause.assess(record, at) } : {}),
