@@ -20,7 +20,7 @@ description: 主催者の申請、技術会議の議事録、選手の出場枠�
 
 ## 変更案を提出して確認する
 
-主催者の[登録](./ENROLLMENT.md#権限と担当範囲)には、対象の範囲で `ProposeScheduleChange` ができる `ORGANIZER` の任命を使います。提出には `schedule-organizer`、資料の添付には同じアカウントの `evidence-submitter` が必要です。
+主催者の[登録](./ENROLLMENT.md#権限と担当範囲)には、対象の範囲で `ProposeScheduleChange` ができる `ORGANIZER` の任命を使います。提出には `schedule-organizer`、資料の添付には同じアカウントの `evidence-submitter` が必要です。[権限ごとの接続設定](./EVIDENCE.md#端末の接続設定)も確認してください。
 
 `proposal.json` に v3 の `ProposeScheduleChange` コマンドを用意します。対象は提案 ID です。元の予定表の版、変更理由、対象範囲、変更案のダイジェストを記載します。引用資料は `evidenceRefs` に指定し、変更案には影響を受ける人・窓口・会場と交通手段、期限を明記します。
 
