@@ -162,10 +162,14 @@ describe.each(writers)('$name', ({ write, mode }) => {
     const destination = join(directory, 'output.json');
     const uuid = '00000000-0000-4000-8000-000000000000';
     const randomUUID = vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid);
-    await writeFile(`${destination}.partial-${uuid}`, 'someone else');
+    await writeFile(destination, 'previous');
+    const occupied = `${destination}.partial-${uuid}`;
+    await writeFile(occupied, 'someone else');
 
     try {
       await expect(write(destination, 'next')).rejects.toMatchObject({ code: 'EEXIST' });
+      expect(await readFile(destination, 'utf8')).toBe('previous');
+      expect(await readFile(occupied, 'utf8')).toBe('someone else');
     } finally {
       randomUUID.mockRestore();
     }

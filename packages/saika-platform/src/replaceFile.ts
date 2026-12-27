@@ -58,19 +58,20 @@ export async function replaceFile(
   const directory = dirname(path);
   await mkdir(directory, { recursive: true });
   const temporary = temporaryPath(path);
+  const keptMode =
+    options.mode === undefined
+      ? previousMode(
+          (
+            await stat(path).catch((error: NodeJS.ErrnoException) => {
+              if (error.code === 'ENOENT') return undefined;
+              throw error;
+            })
+          )?.mode,
+        )
+      : undefined;
+  // Cleanup owns this path only after exclusive creation succeeds.
+  const handle = await open(temporary, 'wx', keptMode ?? options.mode);
   try {
-    const keptMode =
-      options.mode === undefined
-        ? previousMode(
-            (
-              await stat(path).catch((error: NodeJS.ErrnoException) => {
-                if (error.code === 'ENOENT') return undefined;
-                throw error;
-              })
-            )?.mode,
-          )
-        : undefined;
-    const handle = await open(temporary, 'wx', keptMode ?? options.mode);
     try {
       if (keptMode !== undefined) await handle.chmod(keptMode);
       await handle.writeFile(content);
@@ -121,10 +122,10 @@ export function replaceFileSync(
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true });
   const temporary = temporaryPath(path);
+  const keptMode =
+    options.mode === undefined ? previousMode(statSync(path, { throwIfNoEntry: false })?.mode) : undefined;
+  const descriptor = openSync(temporary, 'wx', keptMode ?? options.mode);
   try {
-    const keptMode =
-      options.mode === undefined ? previousMode(statSync(path, { throwIfNoEntry: false })?.mode) : undefined;
-    const descriptor = openSync(temporary, 'wx', keptMode ?? options.mode);
     try {
       if (keptMode !== undefined) fchmodSync(descriptor, keptMode);
       writeFileSync(descriptor, content);

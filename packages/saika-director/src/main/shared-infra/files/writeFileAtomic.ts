@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { renameSync } from 'node:fs';
-import { writeFile, unlink } from 'node:fs/promises';
+import { open, unlink } from 'node:fs/promises';
 
 import { replaceFileAtomic } from './replaceFileAtomic';
 
@@ -17,8 +17,13 @@ export async function writeFileAtomic(
   commit?: FileCommitGuard,
 ): Promise<void> {
   const temporary = `${destination}.partial-${crypto.randomUUID()}`;
+  const handle = await open(temporary, 'wx', mode);
   try {
-    await writeFile(temporary, content, { flag: 'wx', mode });
+    try {
+      await handle.writeFile(content);
+    } finally {
+      await handle.close();
+    }
     // A checked export only holds the database write lock across the same-directory rename.
     if (commit) commit(() => renameSync(temporary, destination));
     else await replaceFileAtomic(temporary, destination);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +26,11 @@ function takeRenameFault() {
 function directoryFault(flags: unknown) {
   if (faults.directorySync && flags === 'r') throw new Error('Simulated directory sync failure');
 }
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:crypto')>();
+  return { ...actual, randomUUID: vi.fn(actual.randomUUID) };
+});
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -95,6 +101,19 @@ const variants = [
 ] as const;
 
 describe.each(variants)('%s', (_name, replace) => {
+  it('leaves an existing temporary file alone if exclusive creation fails', async () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const occupied = file + '.' + id + '.tmp';
+    writeFileSync(file, 'original');
+    writeFileSync(occupied, 'another writer');
+    vi.mocked(randomUUID).mockReturnValueOnce(id);
+
+    await expect(replace(file, 'replacement')).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(readFileSync(file, 'utf8')).toBe('original');
+    expect(readFileSync(occupied, 'utf8')).toBe('another writer');
+    expect(faults.renameCalls).toBe(0);
+  });
+
   it('creates missing directories and leaves only the replaced file', async () => {
     const nested = join(directory, 'a', 'b', 'state.json');
     await expect(replace(nested, 'first')).resolves.toEqual({ durable: true });

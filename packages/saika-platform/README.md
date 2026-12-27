@@ -30,8 +30,9 @@ client certificate to present. The viewer uses its own session, accepts only `GE
 shown in a dialog on the role window.
 
 `replaceFile` writes the content to a new temporary file next to the target, flushes it and renames it over the
-target, so a reader or a crash sees the old or the new content. A failure before the rename removes the temporary
-file and keeps the old content. On Windows a rename refused with `EPERM`, `EBUSY` or `EACCES`, as an antivirus or
+target, so a reader or a crash sees the old or the new content. A failure before the rename keeps the old content
+and removes only a temporary file created by that operation. If the name is already in use, the existing file
+stays intact. On Windows a rename refused with `EPERM`, `EBUSY` or `EACCES`, as an antivirus or
 indexer holding the new file causes, is retried for up to 150 ms. On POSIX the directory is flushed after the rename;
 the result reports `durable: false` with the error when that fails, because the content was already replaced. Without
 a `mode` option the new file keeps the permissions of the file it replaces. Vista's state document, Lane's
