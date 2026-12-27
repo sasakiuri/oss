@@ -179,10 +179,14 @@ export class DisplayState {
         this.assertSecret(secret);
         this.assertOwner(frame);
         if (frame.sequence <= this.frameSequence) throw new Error('An older display frame was rejected');
-        for (const config of frame.configs) {
-          if (!document.screens.some((screen) => screen.id === config.id && screen.revision === config.revision))
-            throw new Error('The display frame does not match the applied configuration');
-        }
+        // A frame updates shared subjects across every screen. Each applied revision must be named once.
+        const revisions = new Map(frame.configs.map(({ id, revision }) => [id, revision]));
+        if (
+          revisions.size !== frame.configs.length ||
+          revisions.size !== document.screens.length ||
+          document.screens.some((screen) => revisions.get(screen.id) !== screen.revision)
+        )
+          throw new Error('The display frame does not match the applied configuration');
         staged = stageFrame(this.entries, document.screens, frame.entries, receivedAt);
         return this.withEntries(document, staged.entries);
       },

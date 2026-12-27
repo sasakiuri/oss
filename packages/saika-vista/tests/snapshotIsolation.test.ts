@@ -210,6 +210,35 @@ it('keeps the pinned definition when only the fingerprint changes on a newer rev
   expect(state.getEntries()[0]?.snapshot).toEqual(original.snapshot);
 });
 
+it.each(['omitted', 'duplicate'] as const)(
+  'rejects a frame with %s screen metadata before refreshing any subject or consuming its sequence',
+  async (fault) => {
+    const { state, store } = await restore();
+    const owner = { controllerId: 'controller', controllerGeneration: 1 };
+    await state.register(owner);
+    await state.apply(screenConfig(), monitors, owner);
+    const otherMonitor = { ...monitor(), id: 'monitor-two', primary: false };
+    await state.apply(
+      { ...config(), id: 'screen-two', revision: 2, monitorId: otherMonitor.id },
+      [...monitors, otherMonitor],
+      owner,
+    );
+    const first = { id: 'screen-one', revision: 1 };
+    const second = { id: 'screen-two', revision: 2 };
+    const frame = { ...owner, sequence: 1, entries: [entry(), healthy()] };
+    const writes = vi.spyOn(store, 'write');
+    await expect(
+      state.receiveFrame({ ...frame, configs: fault === 'omitted' ? [first] : [first, first] }),
+    ).rejects.toThrow('applied configuration');
+    expect(writes).not.toHaveBeenCalled();
+    expect(state.getEntries()).toEqual([]);
+
+    await state.receiveFrame({ ...frame, configs: [second, first] });
+    expect(state.getEntries()).toHaveLength(2);
+    expect(writes).toHaveBeenCalledOnce();
+  },
+);
+
 it('rejects an unselected subject before committing any part of a frame or consuming its sequence', async () => {
   const { state, store } = await restore();
   const owner = { controllerId: 'controller', controllerGeneration: 1 };
