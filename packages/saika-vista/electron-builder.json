@@ -17,6 +17,13 @@
     "!node_modules/**/*.test.*"
   ],
   "asar": true,
+  "electronFuses": {
+    "runAsNode": false,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "onlyLoadAppFromAsar": true,
+    "enableEmbeddedAsarIntegrityValidation": true
+  },
   "extraResources": [
     {
       "from": "LICENSE",

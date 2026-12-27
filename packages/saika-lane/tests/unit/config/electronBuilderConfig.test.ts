@@ -16,4 +16,17 @@ describe('electron-builder configuration', () => {
   it('uses a path-safe Linux executable name', () => {
     expect(config.linux?.executableName).toMatch(/^[-A-Za-z0-9_. ]+$/);
   });
+
+  it('restricts the packaged runtime to the application archive and disables external Node controls', () => {
+    expect(config).toMatchObject({
+      asar: true,
+      electronFuses: {
+        runAsNode: false,
+        enableNodeOptionsEnvironmentVariable: false,
+        enableNodeCliInspectArguments: false,
+        onlyLoadAppFromAsar: true,
+        enableEmbeddedAsarIntegrityValidation: true,
+      },
+    });
+  });
 });
