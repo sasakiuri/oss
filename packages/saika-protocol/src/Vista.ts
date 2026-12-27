@@ -202,8 +202,7 @@ function checkParticipants(check: SnapshotCheck, participants: VistaParticipant[
       check,
       participant.currentStage,
       participant.currentSeries,
-      [...path, 'currentStage'],
-      [...path, 'currentSeries'],
+      (field) => [...path, field === 'stage' ? 'currentStage' : 'currentSeries'],
       participant.mode === 'shoot-off',
     );
     checkSeriesTotals(check, participant.series, path);
@@ -215,19 +214,18 @@ function checkPosition(
   { definition, context }: SnapshotCheck,
   stage: number,
   series: number,
-  stagePath: Array<string | number>,
-  seriesPath: Array<string | number>,
+  pathFor: (field: 'stage' | 'series') => Array<string | number>,
   shootOff = false,
 ): void {
   const plan = definition.stages[stage];
   if (!plan) {
-    context.addIssue({ code: 'custom', path: stagePath, message: 'Stage is outside the selected definition' });
+    context.addIssue({ code: 'custom', path: pathFor('stage'), message: 'Stage is outside the selected definition' });
     return;
   }
   // Empty shot plans represent unlimited sighting series. Shoot-off
   // iterations are independent of the ordinary competition series plan.
   if (!shootOff && plan.seriesShots.length > 0 && series >= plan.seriesShots.length) {
-    context.addIssue({ code: 'custom', path: seriesPath, message: 'Series is outside the selected definition' });
+    context.addIssue({ code: 'custom', path: pathFor('series'), message: 'Series is outside the selected definition' });
   }
 }
 
@@ -239,12 +237,20 @@ function checkSeriesTotals(
   const positions = new Set<string>();
   for (const [index, series] of totals.entries()) {
     const position = `${series.stage}:${series.index}`;
-    const indexPath = [...path, 'series', index, 'index'];
     if (positions.has(position)) {
-      check.context.addIssue({ code: 'custom', path: indexPath, message: 'Duplicate series total' });
+      check.context.addIssue({
+        code: 'custom',
+        path: [...path, 'series', index, 'index'],
+        message: 'Duplicate series total',
+      });
     }
     positions.add(position);
-    checkPosition(check, series.stage, series.index, [...path, 'series', index, 'stage'], indexPath);
+    checkPosition(check, series.stage, series.index, (field) => [
+      ...path,
+      'series',
+      index,
+      field === 'stage' ? 'stage' : 'index',
+    ]);
   }
 }
 
@@ -260,8 +266,7 @@ function checkShots(check: SnapshotCheck, shots: VistaParticipant['shots'], path
         check,
         shot.stage,
         shot.series,
-        [...path, 'shots', index, 'stage'],
-        [...path, 'shots', index, 'series'],
+        (field) => [...path, 'shots', index, field],
         shot.mode === 'shoot-off',
       );
     }
