@@ -22,6 +22,39 @@ import { readVenueResultSheets } from './venue-result-sheets.mjs';
  *   {permission: 'venue-result-submitter', personId: string}} Submitter
  */
 
+/** @typedef {import('@sasakiuri/saika-protocol/v3').VenueResultPage['rows'][number]} VenueRow */
+const pageSize = 32;
+
+/**
+ * @param {import('./venue-result-registers.mjs').RegisteredVenue} venue
+ * @param {ReturnType<VenueResults['currentHead']>} head
+ * @param {string | null} entryId
+ * @param {{version: string, reported: string} | undefined} item
+ * @returns {VenueRow}
+ */
+function venueRow(venue, head, entryId, item) {
+  const { record, current, ruleStatus } = head;
+  /** @type {VenueRow['state']} */
+  let state;
+  if (!record) state = 'AWAITING_SUBMISSION';
+  else if (!current) state = 'REGISTER_CHANGED';
+  else if (!entryId) state = 'NO_ENTRIES_EXPECTED';
+  else state = item ? 'RECEIVED' : 'MISSING_ENTRY';
+  return {
+    venueId: venue.venueId,
+    sourceEpoch: venue.sourceEpoch,
+    headSourceEpoch: record?.sourceEpoch ?? null,
+    entryId,
+    submissionId: record?.submissionId ?? null,
+    sourceRevision: record?.sourceRevision ?? null,
+    resultRevisionId: item?.version ?? null,
+    reportedResult: item?.reported ?? null,
+    state,
+    ruleStatus,
+    unresolvedCaseCount: current ? record.unresolvedCaseCount : null,
+  };
+}
+
 export class VenueResults {
   /**
    * Runs in the filing transaction after a venue submission is recorded, with the edition, its entries and the
@@ -94,6 +127,7 @@ export class VenueResults {
       isDeepStrictEqual(record.resultOwner, venue.resultOwner) &&
       record.scopeDigest === plan.scopeDigest &&
       head.entry_digest === venue.entryDigest;
+    /** @type {VenueRow['ruleStatus']} */
     const ruleStatus = !current
       ? 'UNRECEIVED'
       : digest(record.ruleDependencies) === digest(plan.basis)
@@ -463,55 +497,39 @@ export class VenueResults {
       requireValue(params.get('snapshot') === snapshot, 'VENUE_RESULTS_CHANGED');
     const start = Number(from),
       rows = [];
-    let offset = 0;
+    let skip = start;
+    let next = null;
     const find = this.db.prepare(`SELECT v.version,v.reported FROM venue_result_members m JOIN venue_result_versions v
       ON v.workspace=m.workspace AND v.version=m.version WHERE m.workspace=? AND m.submission=? AND m.entry=?`);
-    for (const venueId of ids) {
+    for (const [venueIndex, venueId] of ids.entries()) {
       const venue = plan.byVenue.get(venueId);
+      // Even an empty venue contributes one status row.
       const count = Math.max(1, venue.entries.size);
-      if (offset + count <= start || rows.length === 32) {
-        offset += count;
+      if (skip >= count) {
+        skip -= count;
         continue;
       }
-      const { record, current, ruleStatus } = this.currentHead(actor, plan, venue);
-      const visible = (venue.entries.size ? venue.ordered : [null]).slice(
-        Math.max(0, start - offset),
-        Math.max(0, start - offset) + 32 - rows.length,
-      );
-      for (const entryId of visible) {
-        const item = entryId && current && find.get(actor.workspaceId, record.submissionId, entryId);
-        const state = !record
-          ? 'AWAITING_SUBMISSION'
-          : !current
-            ? 'REGISTER_CHANGED'
-            : !entryId
-              ? 'NO_ENTRIES_EXPECTED'
-              : item
-                ? 'RECEIVED'
-                : 'MISSING_ENTRY';
-        rows.push({
-          venueId,
-          sourceEpoch: venue.sourceEpoch,
-          headSourceEpoch: record?.sourceEpoch ?? null,
-          entryId,
-          submissionId: record?.submissionId ?? null,
-          sourceRevision: record?.sourceRevision ?? null,
-          resultRevisionId: item?.version ?? null,
-          reportedResult: item?.reported ?? null,
-          state,
-          ruleStatus,
-          unresolvedCaseCount: current ? record.unresolvedCaseCount : null,
-        });
+      const head = this.currentHead(actor, plan, venue);
+      const end = Math.min(count, skip + pageSize - rows.length);
+      for (let index = skip; index < end; index++) {
+        const entryId = venue.ordered[index] ?? null;
+        const item =
+          entryId && head.current ? find.get(actor.workspaceId, head.record.submissionId, entryId) : undefined;
+        rows.push(venueRow(venue, head, entryId, item));
       }
-      offset += count;
+      if (rows.length === pageSize) {
+        if (end < count || venueIndex + 1 < ids.length) next = String(start + rows.length);
+        break;
+      }
+      skip = 0;
     }
-    requireValue(start < offset, 'INVALID_VENUE_PAGE', 400);
+    requireValue(rows.length > 0, 'INVALID_VENUE_PAGE', 400);
     return {
       scopeId,
       registerDigest: plan.registerDigest,
       meetRevision,
       snapshot,
-      next: start + rows.length < offset ? String(start + rows.length) : null,
+      next,
       rows,
     };
   }

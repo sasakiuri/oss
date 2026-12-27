@@ -420,3 +420,26 @@ test('a filed version keeps its assigned attempt across replays and later editio
   issue(actor, same);
   assert.deepEqual(readAttempt(same), readAttempt(original));
 });
+
+test('a full page only offers another page when the reader can see another entry or venue', (t) => {
+  const meet = venueMeet(t, [32, 32]);
+  const { register, actors, reader, overview } = meet;
+  for (const actor of actors) {
+    const own = overview(actor);
+    assert.equal(own.rows.length, 32);
+    assert.equal(own.next, null);
+    assert.ok(own.rows.every((row) => row.venueId === actor.venueId));
+  }
+
+  const first = overview();
+  assert.equal(first.next, '32');
+  const second = meet.store.venueResults.page(
+    reader,
+    register.scopeId,
+    new URLSearchParams({ from: first.next, snapshot: first.snapshot }),
+  );
+  assert.equal(second.rows.length, 32);
+  assert.equal(second.next, null);
+  assert.notEqual(first.rows[0].venueId, second.rows[0].venueId);
+  assert.equal(new Set([...first.rows, ...second.rows].map((row) => row.entryId)).size, 64);
+});
