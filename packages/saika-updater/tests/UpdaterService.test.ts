@@ -216,6 +216,33 @@ describe('UpdaterService', () => {
     expect(autoUpdater.quitAndInstall).toHaveBeenCalledOnce();
   });
 
+  it('cancels the shared installation if the updater fails before preparation finishes', async () => {
+    let finish!: () => void;
+    const beforeInstall = vi
+      .fn<() => Promise<void>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValue(undefined);
+    const { service, autoUpdater, onStateChange } = setup({ beforeInstall });
+    await downloadUpdate(service, autoUpdater);
+    onStateChange.mockClear();
+
+    const first = service.quitAndInstall();
+    const second = service.quitAndInstall();
+    const failure = new Error('update unavailable during shutdown');
+    autoUpdater.emit('error', failure);
+    // The operator may still be confirming installation. Recovery needs to see the completed stop.
+    expect(onStateChange).not.toHaveBeenCalled();
+    finish();
+    await expect(first).rejects.toBe(failure);
+    await expect(second).rejects.toBe(failure);
+    expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+    expect(beforeInstall).toHaveBeenCalledOnce();
+    expect(onStateChange).toHaveBeenCalledOnce();
+    expect(service.getState()).toMatchObject({ status: 'error', canInstallUpdate: true });
+    await service.quitAndInstall();
+    expect(autoUpdater.quitAndInstall).toHaveBeenCalledOnce();
+  });
+
   it('does not quit when preparation fails and permits a later install retry', async () => {
     const beforeInstall = vi.fn().mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce(undefined);
     const { service, autoUpdater, onStateChange } = setup({ beforeInstall });

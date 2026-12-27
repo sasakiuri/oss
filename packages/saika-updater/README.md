@@ -16,6 +16,8 @@ Electron update service for Lane, Director, and Vista.
   release metadata, progress and retry permissions in `src/updateTransitions.ts`. Each transition returns
   a fresh snapshot so an observer can retain an earlier one.
 - Each application supplies its update metadata namespace and the checks required before installation.
+  If the updater reports an error while confirmation or shutdown is pending, the service lets preparation
+  settle, reports the failure and rejects all callers without starting the native installer.
 - Director and Vista pass `InstallLifecycle.prepare` from `@sasakiuri/saika-updater/main` as `beforeInstall` and
   report updater errors to `InstallLifecycle.recover`. Preparation stops the application and then releases the
   single-instance lock. The first error after that shows the failure and restarts the current version, because its

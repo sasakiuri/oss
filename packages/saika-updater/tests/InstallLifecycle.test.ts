@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { EventEmitter } from 'node:events';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InstallLifecycle } from '../src/InstallLifecycle';
+import { UpdaterService } from '../src/UpdaterService';
 
 const electron = vi.hoisted(() => ({
   app: { releaseSingleInstanceLock: vi.fn(), relaunch: vi.fn(), quit: vi.fn() },
@@ -43,6 +46,40 @@ describe('InstallLifecycle', () => {
     expect(events).toEqual([]);
   });
 
+  it('recovers once when the updater fails while the operator is confirming a restart', async () => {
+    const { lifecycle, events } = setup();
+    const autoUpdater = Object.assign(new EventEmitter(), {
+      autoDownload: false,
+      autoInstallOnAppQuit: false,
+      allowPrerelease: false,
+      allowDowngrade: false,
+      checkForUpdates: async () => undefined,
+      quitAndInstall: vi.fn(),
+    });
+    let confirm!: () => void;
+    const service = new UpdaterService({
+      currentVersion: '1.0.0',
+      isPackaged: true,
+      loadAutoUpdater: async () => ({ autoUpdater }),
+      beforeInstall: async () => {
+        await new Promise<void>((resolve) => (confirm = resolve));
+        await lifecycle.prepare();
+      },
+      onStateChange: (state) => {
+        if (state.status === 'error') lifecycle.recover(state.errorMessage ?? 'Failed');
+      },
+    });
+    await service.checkForUpdates();
+    autoUpdater.emit('update-downloaded', { version: '1.1.0' });
+    const installing = service.quitAndInstall();
+    autoUpdater.emit('error', new Error('Update failed'));
+    expect(lifecycle.preparing).toBe(false);
+    confirm();
+    await expect(installing).rejects.toThrow('Update failed');
+    expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(events).toEqual(['report:Update failed', 'relaunch', 'quit']));
+  });
+
   it('restarts the current version once, after the stop settled and the current task finished', async () => {
     let finish!: () => void;
     const { lifecycle, events } = setup(() => new Promise<void>((resolve) => (finish = resolve)));
@@ -54,6 +91,19 @@ describe('InstallLifecycle', () => {
     finish();
     await preparing;
     await vi.waitFor(() => expect(events).toEqual(['report:The native installer failed', 'relaunch', 'quit']));
+  });
+
+  it('recovers from a stop that throws before it can return a promise', async () => {
+    const { lifecycle, events } = setup(() => {
+      throw new Error('Stop failed');
+    });
+    await expect(lifecycle.prepare()).rejects.toThrow('Stop failed');
+    expect(lifecycle.preparing).toBe(true);
+    expect(electron.app.releaseSingleInstanceLock).not.toHaveBeenCalled();
+    lifecycle.recover('Stop failed');
+    await vi.waitFor(() =>
+      expect(events).toEqual(['stop failed:Stop failed', 'report:Stop failed', 'relaunch', 'quit']),
+    );
   });
 
   it('restarts the current version when stopping failed, after recording the failure', async () => {

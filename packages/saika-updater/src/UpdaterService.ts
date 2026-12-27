@@ -137,26 +137,27 @@ export class UpdaterService {
   }
 
   private async install(autoUpdater: AutoUpdaterLike): Promise<void> {
+    let preparing = true;
     let emittedError: Error | undefined;
+    this.captureInstallError = (error) => {
+      emittedError = error;
+      // Recovery can only restart stopped services after any operator confirmation and shutdown.
+      if (!preparing) this.handleError(error);
+    };
     try {
       await this.options.beforeInstall?.();
+      if (emittedError) throw emittedError;
+      preparing = false;
       // Native installers may emit an error while returning normally from quitAndInstall.
-      this.captureInstallError = (error) => {
-        emittedError = error;
-      };
-      try {
-        await autoUpdater.quitAndInstall(false, true);
-      } finally {
-        this.captureInstallError = null;
-      }
-      if (emittedError) {
-        throw emittedError;
-      }
+      await autoUpdater.quitAndInstall(false, true);
+      if (emittedError) throw emittedError;
     } catch (error) {
-      if (!emittedError || error !== emittedError) {
+      if (preparing || !emittedError || error !== emittedError) {
         this.handleError(error);
       }
       throw error;
+    } finally {
+      this.captureInstallError = null;
     }
   }
 
@@ -200,8 +201,8 @@ export class UpdaterService {
     });
 
     updater.on('error', (error) => {
-      this.captureInstallError?.(error);
-      this.handleError(error);
+      if (this.captureInstallError) this.captureInstallError(error);
+      else this.handleError(error);
     });
   }
 

@@ -27,9 +27,14 @@ export class InstallLifecycle {
   }
 
   async prepare(): Promise<void> {
-    this.stopping = this.options.stop();
+    this.stopping = this.stop();
     await this.stopping;
     app.releaseSingleInstanceLock();
+  }
+
+  // Begin shutdown synchronously, but record even an immediate throw as a rejected stop for recover().
+  private async stop(): Promise<void> {
+    return this.options.stop();
   }
 
   /** Call with each updater error. Only the first error after preparation began restarts the current version. */
