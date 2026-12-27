@@ -6,6 +6,7 @@ import { MainScreen } from '@/renderer/presentation/screens/MainScreen';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useConnectionNotificationStore } from '@/renderer/presentation/stores/connectionNotificationStore';
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
+import { CLEAR_SAFETY_STATE, useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
@@ -139,12 +140,60 @@ describe('MainScreen', () => {
     capturedSideMenuProps = {};
     setMockWindowChrome(false);
 
+    useSafetyStopStore.setState(useSafetyStopStore.getInitialState());
     useSessionStore.getState().resetSession();
     useSessionStore.setState({ discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
     useConnectionStore.getState().disconnect();
   });
 
   describe('basic rendering', () => {
+    it('waits for the safety snapshot before requesting firing instructions', () => {
+      render(<MainScreen modeSwitchActions={modeSwitchActions} />);
+      expect(api.timedTarget.getState).not.toHaveBeenCalled();
+    });
+
+    it.each(['STOPPED', 'STOP_REQUEST_UNRECORDED'] as const)(
+      'removes firing instructions from the live region while %s',
+      async (status) => {
+        const now = Date.now();
+        api.timedTarget.getState.mockResolvedValueOnce({
+          success: true,
+          data: {
+            sequenceId: '11111111-1111-4111-8111-111111111111',
+            competitionId: '22222222-2222-4222-8222-222222222222',
+            programId: 'P25_MATCH_RAPID_8',
+            programLabel: 'Rapid fire 8 s',
+            purpose: 'MATCH',
+            stageIndex: 1,
+            seriesIndex: 0,
+            targetProfileId: 'ISSF_25M_RAPID_FIRE',
+            ruleReference: '8.7.6',
+            phase: 'FIRING',
+            signal: 'GREEN',
+            shotWindowOpen: true,
+            exposureIndex: 0,
+            exposureCount: 1,
+            acceptedShotsInExposure: 0,
+            loadAt: new Date(now - 67_000).toISOString(),
+            attentionAt: new Date(now - 7_000).toISOString(),
+            completesAt: new Date(now + 8_000).toISOString(),
+            nextLoadAllowedAt: new Date(now + 68_000).toISOString(),
+            nextTransitionAt: new Date(now + 8_000).toISOString(),
+            terminalReason: null,
+          },
+        });
+        useSafetyStopStore.getState().setState(CLEAR_SAFETY_STATE);
+        render(<MainScreen modeSwitchActions={modeSwitchActions} />);
+        expect(await screen.findByText('GREEN — FIRE')).toBeVisible();
+        act(() => useSafetyStopStore.getState().setState({ ...CLEAR_SAFETY_STATE, status }));
+        expect(screen.getByText('STOP')).toBeVisible();
+        expect(screen.queryByTestId('timed-target-overlay')).not.toBeInTheDocument();
+        await act(async () => useSafetyStopStore.getState().setState(CLEAR_SAFETY_STATE));
+        expect(api.timedTarget.getState).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('GREEN — FIRE')).not.toBeInTheDocument();
+      },
+    );
+
     it('renders MainScreen correctly', () => {
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -636,14 +685,13 @@ describe('MainScreen', () => {
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
 
       // Initial: no shots
-      const { rerender } = render(<MainScreen modeSwitchActions={modeSwitchActions} />);
+      render(<MainScreen modeSwitchActions={modeSwitchActions} />);
       let targetDisplay = screen.getByTestId('target-display');
       expect(targetDisplay).toHaveTextContent('0 shots');
 
       // Add shots
       const mockShots: ShotDto[] = [rendererShot({ x: 0.5, y: 0.3, timestamp: new Date().toISOString() })];
-      useSessionStore.setState({ shots: mockShots });
-      rerender(<MainScreen modeSwitchActions={modeSwitchActions} />);
+      act(() => useSessionStore.setState({ shots: mockShots }));
 
       targetDisplay = screen.getByTestId('target-display');
       expect(targetDisplay).toHaveTextContent('1 shots');

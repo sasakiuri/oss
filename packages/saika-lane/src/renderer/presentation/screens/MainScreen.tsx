@@ -21,6 +21,7 @@ import { useCompetitionStore } from '@/renderer/presentation/stores/competitionS
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { usePrintStore } from '@/renderer/presentation/stores/printStore';
+import { useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { getNextZoomMode, getPrevZoomMode, type ZoomMode } from '@/renderer/presentation/utils/zoomCalculator';
 import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
@@ -51,6 +52,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({ className = '', modeSwit
   const discipline = useSessionStore((state) => state.discipline);
   const preparationShotNumberResetIndices = useSessionStore((s) => s.preparationShotNumberResetIndices);
   const isConnected = useConnectionStore((state) => state.status === 'connected');
+  const safety = useSafetyStopStore();
   const interruption = useCompetitionStore((state) => state.interruption);
   const competitionId = useCompetitionStore((state) => state.competitionId);
   const membership = useDirectorMembershipStore((state) => state.membership);
@@ -123,8 +125,12 @@ export const MainScreen: React.FC<MainScreenProps> = ({ className = '', modeSwit
         </div>
       )}
       <SafetyStopOverlay />
-      <FinalCommandCue />
-      <TimedTargetOverlay />
+      {safety.received && safety.state.status === 'CLEAR' && (
+        <>
+          <FinalCommandCue />
+          <TimedTargetOverlay key={safety.state.safetyStopId} />
+        </>
+      )}
       <TitleBar
         isMaximized={isMaximized}
         isFullscreen={isFullscreen}

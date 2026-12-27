@@ -5,6 +5,8 @@ import type { LaneSafetyStateDto } from '@/shared/ipc/contracts';
 
 interface SafetyStopStore {
   state: LaneSafetyStateDto;
+  /** The initial placeholder is not permission to show a firing instruction. */
+  received: boolean;
   setState: (state: LaneSafetyStateDto) => void;
 }
 
@@ -22,5 +24,6 @@ export const CLEAR_SAFETY_STATE: LaneSafetyStateDto = {
 
 export const useSafetyStopStore = create<SafetyStopStore>((set) => ({
   state: CLEAR_SAFETY_STATE,
-  setState: (state) => set({ state }),
+  received: false,
+  setState: (state) => set({ state, received: true }),
 }));

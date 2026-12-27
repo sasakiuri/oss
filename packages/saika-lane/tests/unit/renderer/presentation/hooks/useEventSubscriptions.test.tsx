@@ -6,6 +6,7 @@ import { _resetAudioPlaybackForTest } from '@/renderer/presentation/hooks/useAud
 import { useEventSubscriptions } from '@/renderer/presentation/hooks/useEventSubscriptions';
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
 import { useFinalCueStore } from '@/renderer/presentation/stores/finalCueStore';
+import { CLEAR_SAFETY_STATE, useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
@@ -25,6 +26,7 @@ describe('useEventSubscriptions', () => {
     _resetAudioPlaybackForTest();
     useSessionStore.getState().resetSession();
     useConnectionStore.getState().disconnect();
+    useSafetyStopStore.setState(useSafetyStopStore.getInitialState());
     useFinalCueStore.getState().setCue('00000000-0000-4000-8000-000000000000', null);
     api = installMockElectronAPI();
     audio = stubShotAudio();
@@ -79,30 +81,60 @@ describe('useEventSubscriptions', () => {
   });
 
   describe('competitionCueChanged event', () => {
+    const competitionId = '11111111-1111-4111-8111-111111111111';
+    const cue = {
+      schemaVersion: 1 as const,
+      competitionId,
+      runId: '22222222-2222-4222-8222-222222222222',
+      cueId: '33333333-3333-4333-8333-333333333333',
+      confirmationEntryId: '44444444-4444-4444-8444-444444444444',
+      branch: 'MAIN' as const,
+      iteration: 0,
+      stepId: 'final-single-1',
+      actor: 'CRO' as const,
+      kind: 'COMMAND' as const,
+      text: 'START',
+      ruleReference: 'ISSF 6.17',
+      effect: { type: 'OPEN_FIRING' as const, purpose: 'MATCH' as const },
+      publishedAt: '2026-09-02T09:00:00.000Z',
+    };
+
     it('stores the active Final command cue', () => {
       renderHook(() => useEventSubscriptions());
-
-      const competitionId = '11111111-1111-4111-8111-111111111111';
-      const cue = {
-        schemaVersion: 1 as const,
-        competitionId,
-        runId: '22222222-2222-4222-8222-222222222222',
-        cueId: '33333333-3333-4333-8333-333333333333',
-        confirmationEntryId: '44444444-4444-4444-8444-444444444444',
-        branch: 'MAIN' as const,
-        iteration: 0,
-        stepId: 'final-single-1',
-        actor: 'CRO' as const,
-        kind: 'COMMAND' as const,
-        text: 'START',
-        ruleReference: 'ISSF 6.17',
-        effect: { type: 'OPEN_FIRING' as const, purpose: 'MATCH' as const },
-        publishedAt: '2026-09-02T09:00:00.000Z',
-      };
-
       act(() => emit('competitionCueChanged', { competitionId, cue }));
 
       expect(useFinalCueStore.getState()).toMatchObject({ competitionId, cue });
+    });
+
+    it.each(['STOPPED', 'STOP_REQUEST_UNRECORDED'] as const)(
+      'discards previous and incoming commands on %s',
+      (status) => {
+        renderHook(() => useEventSubscriptions());
+        act(() => emit('competitionCueChanged', { competitionId, cue }));
+        act(() => emit('safetyStopChanged', { ...CLEAR_SAFETY_STATE, status }));
+        expect(useFinalCueStore.getState().cue).toBeNull();
+        act(() => emit('competitionCueChanged', { competitionId, cue }));
+        act(() => emit('safetyStopChanged', { ...CLEAR_SAFETY_STATE, clearedAt: '2026-09-02T09:01:00.000Z' }));
+        expect(useFinalCueStore.getState().cue).toBeNull();
+      },
+    );
+
+    it('invalidates a retained cue when the initial clearance arrives and ignores redelivery until a fresh command', async () => {
+      const clearedAt = '2026-09-02T09:01:00.000Z';
+      api.mqtt.getSafetyState.mockResolvedValue({ success: true, data: { ...CLEAR_SAFETY_STATE, clearedAt } });
+      renderHook(() => useEventSubscriptions());
+      await act(async () => {
+        emit('competitionCueChanged', { competitionId, cue });
+      });
+      expect(useFinalCueStore.getState().cue).toBeNull();
+      act(() => emit('competitionCueChanged', { competitionId, cue }));
+      act(() => emit('competitionCueChanged', { competitionId, cue: { ...cue, publishedAt: clearedAt } }));
+      expect(useFinalCueStore.getState().cue).toBeNull();
+      const fresh = { ...cue, publishedAt: '2026-09-02T09:01:00.001Z' };
+      act(() => emit('competitionCueChanged', { competitionId, cue: fresh }));
+      expect(useFinalCueStore.getState().cue).toEqual(fresh);
+      act(() => emit('competitionCueChanged', { competitionId, cue: null }));
+      expect(useFinalCueStore.getState().cue).toBeNull();
     });
   });
 
