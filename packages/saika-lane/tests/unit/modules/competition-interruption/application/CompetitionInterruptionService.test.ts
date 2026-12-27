@@ -287,6 +287,45 @@ describe('CompetitionInterruptionService', () => {
       vi.mocked(eventBus.emit).mockClear();
     });
 
+    it('shares a single mode switch and notification between concurrent match resumptions', async () => {
+      await service.resume(grant);
+      vi.mocked(eventBus.emit).mockClear();
+      vi.mocked(commandBus.execute).mockClear();
+      const [first, retry] = await Promise.all([service.resumeMatch(identity), service.resumeMatch(identity)]);
+      expect(first.status).toBe('RUNNING_MATCH');
+      expect(retry).toEqual(first);
+      expect(commandBus.execute).toHaveBeenCalledOnce();
+      expect(eventBus.emit).toHaveBeenCalledOnce();
+    });
+
+    it('does not acknowledge provisional MATCH to a retry if switching fails', async () => {
+      const sighting = await service.resume(grant);
+      const failure = new Error('mode unavailable');
+      const retries: Promise<LaneInterruptionRecord>[] = [];
+      vi.mocked(commandBus.execute).mockImplementationOnce(async () => {
+        expect(service.get(COMPETITION_ID)?.status).toBe('RUNNING_MATCH');
+        retries.push(service.resumeMatch(identity), service.resume(grant));
+        throw failure;
+      });
+      await expect(service.resumeMatch(identity)).rejects.toBe(failure);
+      expect(await Promise.allSettled(retries)).toEqual([
+        { status: 'rejected', reason: failure },
+        { status: 'rejected', reason: failure },
+      ]);
+      expect(service.get(COMPETITION_ID)).toEqual(sighting);
+      expect((await service.resumeMatch(identity)).status).toBe('RUNNING_MATCH');
+    });
+
+    it('checks each caller individually before confirming a shared match resumption', async () => {
+      await service.resume(grant);
+      const first = service.resumeMatch(identity);
+      const retry = service.resumeMatch(identity, () => {
+        throw new Error('no longer joined');
+      });
+      await expect(first).resolves.toMatchObject({ status: 'RUNNING_MATCH' });
+      await expect(retry).rejects.toThrow('no longer joined');
+    });
+
     it('does not switch modes after clearing the pending resume during the session read', async () => {
       vi.mocked(sessions.findById).mockImplementationOnce(async () => {
         service.clear(COMPETITION_ID);

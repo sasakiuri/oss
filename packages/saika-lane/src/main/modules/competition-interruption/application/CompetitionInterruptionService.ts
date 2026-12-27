@@ -27,6 +27,15 @@ import { LaneInterruptionRecord } from '../domain/LaneInterruptionRecord';
 
 /** Applies already-authorized interruption commands without deciding the ISSF remedy. */
 export class CompetitionInterruptionService implements ICompetitionInterruptionControl {
+  private readonly matchResumes = new Map<
+    string,
+    {
+      sighting: LaneInterruptionRecord;
+      match: LaneInterruptionRecord;
+      result: Promise<LaneInterruptionRecord>;
+    }
+  >();
+
   constructor(
     private readonly repository: ICompetitionInterruptionRepository,
     private readonly competitionRepository: ICompetitionRepository,
@@ -91,7 +100,8 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
   async resume(input: ResumeLaneCompetitionInput, assertStillJoined?: () => void): Promise<LaneInterruptionRecord> {
     const current = this.requireMatching(input.competitionId, input.interruptionId);
     if (current.restartHold) throw new Error('Apply an official Lane pause before resuming the saved run');
-    if (current.status === 'SIGHTING' || current.status === 'RUNNING_MATCH') return current;
+    if (current.status === 'SIGHTING') return current;
+    if (current.status === 'RUNNING_MATCH') return this.pendingMatchResult(current, assertStillJoined) ?? current;
     if (!isInterruptionStopped(current.status)) {
       throw new Error(`Cannot resume an interruption in status ${current.status}`);
     }
@@ -144,11 +154,39 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
   async resumeMatch(input: ResumeLaneMatchInput, assertStillAllowed?: () => void): Promise<LaneInterruptionRecord> {
     const current = this.requireMatching(input.competitionId, input.interruptionId);
     if (current.restartHold) throw new Error('Apply an official Lane pause before resuming the saved run');
+    const pending = this.pendingMatchResult(current, assertStillAllowed);
+    if (pending) return pending;
     if (current.status === 'RUNNING_MATCH') return current;
     if (current.status !== 'SIGHTING') throw new Error('MATCH fire can only resume after authorized sighting shots');
 
     const applied = current.resumeMatch();
-    const competition = await this.requireActiveCompetition(input.competitionId);
+    const result = this.switchToMatch(current, applied, assertStillAllowed);
+    this.matchResumes.set(input.competitionId, { sighting: current, match: applied, result });
+    try {
+      return await result;
+    } finally {
+      if (this.matchResumes.get(input.competitionId)?.result === result) this.matchResumes.delete(input.competitionId);
+    }
+  }
+
+  /** A visible RUNNING_MATCH may still roll back if the in-flight mode switch fails. */
+  private pendingMatchResult(current: LaneInterruptionRecord, assertStillAllowed?: () => void) {
+    const pending = this.matchResumes.get(current.competitionId);
+    if (!pending || (!isDeepStrictEqual(current, pending.sighting) && !isDeepStrictEqual(current, pending.match)))
+      return;
+    return pending.result.then((result) => {
+      assertStillAllowed?.();
+      this.assertCurrent(result);
+      return result;
+    });
+  }
+
+  private async switchToMatch(
+    current: LaneInterruptionRecord,
+    applied: LaneInterruptionRecord,
+    assertStillAllowed?: () => void,
+  ): Promise<LaneInterruptionRecord> {
+    const competition = await this.requireActiveCompetition(current.competitionId);
     assertStillAllowed?.();
     this.assertCurrent(current);
     const mode = await this.resumedMode(competition, applied);
