@@ -50,7 +50,12 @@ const TIER1_POLICIES = {
   'leave-competition': { requiresReady: false, ...UNGATED },
   'probe-clock': { requiresReady: false, ...UNGATED },
   /** A STOP whose request could not be recorded may be delivered again with the same command ID. */
-  'activate-safety-stop': { requiresReady: false, ...UNGATED, retryAfterErrorCodes: ['STOP_REQUEST_UNRECORDED'] },
+  'activate-safety-stop': {
+    requiresReady: false,
+    ...UNGATED,
+    executeWhileAcknowledging: true,
+    retryAfterErrorCodes: ['STOP_REQUEST_UNRECORDED'],
+  },
   'clear-safety-stop': { requiresReady: false, ...UNGATED },
 } as const satisfies Record<MqttCommandActionOf<'lane'>, Tier1CommandPolicy>;
 

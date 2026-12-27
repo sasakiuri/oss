@@ -305,6 +305,56 @@ describe('LaneTier1CommandHandler', () => {
   });
 
   describe('activate-safety-stop', () => {
+    it.each(['done', 'error'])(
+      'starts STOP before the broker confirms executing and still sends %s second',
+      async (outcome) => {
+        let confirm!: () => void;
+        mqttClient.publish.mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            confirm = resolve;
+          }),
+        );
+        if (outcome === 'error')
+          vi.mocked(safetyStopControl.activate).mockRejectedValueOnce(new Error('Freeze failed'));
+        const command = buildCommand({
+          safetyStopId: 'd4444444-4444-4444-a444-444444444444',
+          reason: 'Unsafe condition',
+        });
+        const acknowledgements = () => mqttClient.publish.mock.calls.map(([, body]) => JSON.parse(body).status);
+
+        await sendMessage('activate-safety-stop', command);
+        try {
+          expect(safetyStopControl.activate).toHaveBeenCalledOnce();
+          expect(acknowledgements()).toEqual(['executing']);
+        } finally {
+          confirm();
+          await flushPromises();
+        }
+        expect(acknowledgements()).toEqual(['executing', outcome]);
+      },
+    );
+
+    it('keeps clearance waiting for its executing acknowledgement', async () => {
+      let confirm!: () => void;
+      mqttClient.publish.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        }),
+      );
+      await sendMessage(
+        'clear-safety-stop',
+        buildCommand({
+          safetyStopId: 'd4444444-4444-4444-a444-444444444444',
+          clearanceReason: 'Confirmed safe',
+          confirmedSafe: true,
+        }),
+      );
+      expect(safetyStopControl.clear).not.toHaveBeenCalled();
+      confirm();
+      await flushPromises();
+      expect(safetyStopControl.clear).toHaveBeenCalledOnce();
+    });
+
     it('closes an active shoot-off window so clearing STOP cannot resume it', async () => {
       vi.mocked(shootOffControl.getState).mockReturnValue({
         competitionId: COMPETITION_ID,

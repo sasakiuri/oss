@@ -29,7 +29,7 @@ interface CommandEnvelope {
 type ActiveLatchPolicy = 'block' | 'run' | 'ignore';
 
 /**
- * How the receive boundary gates one action after its `executing` acknowledgement. `run` leaves any check of that
+ * How the receive boundary gates one action after sending its `executing` acknowledgement. `run` leaves any check of that
  * state to the action itself.
  */
 export interface LaneCommandPolicy {
@@ -43,6 +43,8 @@ export interface LaneCommandPolicy {
    * command bus are also held there, whatever this says.
    */
   readonly whileTransferPending: 'block' | 'run';
+  /** Emergency STOP must latch even while the broker has yet to confirm receipt. */
+  readonly executeWhileAcknowledging?: true;
   /** Failure codes after which the same command ID runs again instead of being skipped as a duplicate. */
   readonly retryAfterErrorCodes?: readonly string[];
 }
@@ -168,11 +170,18 @@ export class LaneCommandProcessor {
         return;
       }
       const warning = [authorization.warning, preparation?.warning].filter(Boolean).join('; ') || undefined;
-      await this.publishAck(logContext, topic, { commandId, status: 'executing' });
-      const admitted = await this.admit(descriptor, request, received);
-      const data = admitted
-        ? await request.execute(...([...received, receivedAt] as ReceivedLaneCommandArgs<Table>))
-        : undefined;
+      const executing = this.publishAck(logContext, topic, { commandId, status: 'executing' });
+      if (!descriptor.executeWhileAcknowledging) await executing;
+      let data: Record<string, unknown> | void;
+      try {
+        const admitted = await this.admit(descriptor, request, received);
+        data = admitted
+          ? await request.execute(...([...received, receivedAt] as ReceivedLaneCommandArgs<Table>))
+          : undefined;
+      } finally {
+        // Keep the final acknowledgement behind the first one on both success and failure.
+        if (descriptor.executeWhileAcknowledging) await executing;
+      }
       await this.publishAck(logContext, topic, {
         commandId,
         status: 'done',
