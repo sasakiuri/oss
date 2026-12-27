@@ -24,8 +24,11 @@ afterEach(() => {
 });
 
 it('keeps heading links and footnotes in their own chapter in HTML and PDF', async () => {
+  const prefix = '大会の手順'.repeat(4);
   document.body.innerHTML = `<main class="print-book">
     <section data-document-href="/lane/"><h2 id="start">Lane</h2>
+      <h3 id="${prefix}前">${prefix}前</h3><h3 id="${prefix}後">${prefix}後</h3>
+      <a href="#${prefix}前">first</a><a href="#${prefix}後">last</a><a href="#${prefix}前">again</a>
       <svg><path id="shape" /><use href="#shape" /></svg>
       <a href="#start">heading</a><a href="/manual/director/#start">other</a>
       <a href="https://external.test/manual/lane/#start">external</a>
@@ -55,6 +58,9 @@ it('keeps heading links and footnotes in their own chapter in HTML and PDF', asy
   expect(book.querySelector('svg use')?.getAttribute('href')).toBe('#shape');
   const links = [...book.querySelectorAll('section a')].map((a) => a.getAttribute('href'));
   expect(links).toEqual([
+    '#pdf-0',
+    '#pdf-1',
+    '#pdf-0',
     '#chapter-0-start',
     '#chapter-1-start',
     'https://external.test/manual/lane/#start',
@@ -65,7 +71,12 @@ it('keeps heading links and footnotes in their own chapter in HTML and PDF', asy
   ]);
   for (const link of links.filter((value): value is string => value?.startsWith('#') === true))
     expect(document.getElementById(link.slice(1))).not.toBeNull();
-  expect(write).toHaveBeenCalledWith('dist/docs/saika-manual.html', expect.stringContaining(book.outerHTML));
+  expect(document.getElementById('pdf-0')?.textContent).toBe(`${prefix}前`);
+  expect(document.getElementById('pdf-1')?.textContent).toBe(`${prefix}後`);
+  expect(write).toHaveBeenCalledWith(
+    'dist/docs/saika-manual.html',
+    expect.stringContaining(`id="chapter-0-${prefix}前"`),
+  );
   expect(write).toHaveBeenCalledWith('dist/docs/saika-manual.html', expect.stringContaining("default-src 'none'"));
   expect(pdf).toHaveBeenCalledOnce();
 });

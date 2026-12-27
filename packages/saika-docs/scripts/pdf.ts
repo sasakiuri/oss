@@ -7,7 +7,7 @@ import { chromium } from '@playwright/test';
 import { sourceIdentity } from './lib/artifact.mjs';
 import { readDocumentCatalog } from './lib/document-catalog';
 import { offlineBookHtml, saveDiagrams, waitForDiagrams } from './lib/print-assets';
-import { linkPrintedChapters } from './lib/print-chapters';
+import { compactPdfDestinations, linkPrintedChapters } from './lib/print-chapters';
 import { startServer } from './server.mjs';
 
 const htmlOnly = process.argv.includes('--html');
@@ -38,7 +38,8 @@ try {
 
   const html = await offlineBookHtml(page, server, output, diagrams);
   await writeFile(`${output}/saika-manual.html`, html);
-  if (!htmlOnly)
+  if (!htmlOnly) {
+    await compactPdfDestinations(page);
     await page.pdf({
       tagged: true,
       outline: true,
@@ -51,6 +52,7 @@ try {
       footerTemplate:
         '<div style="font-size:9px;text-align:center;width:100%"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
     });
+  }
   const version = (JSON.parse(await readFile('package.json', 'utf8')) as { version: string }).version;
   await writeFile(
     `${output}/build.json`,
