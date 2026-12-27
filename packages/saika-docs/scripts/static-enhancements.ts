@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { JSDOM } from 'jsdom';
@@ -8,6 +7,7 @@ import { publicEnv, readServerEnv } from '../src/shared/config/env';
 import { contentSecurityPolicy } from '../src/shared/config/security';
 
 import { files, inventory, sha256 } from './lib/artifact.mjs';
+import { scriptHashes } from './lib/script-hashes';
 
 const base = publicEnv.NEXT_PUBLIC_BASE_PATH;
 const root = 'out';
@@ -23,15 +23,9 @@ for (const file of (await files(root)).filter((name) => name.endsWith('.html')))
   registration.src = `${base}/sw-register.js`;
   registration.defer = true;
   document.head.append(registration);
-  const hashes = [...document.querySelectorAll('script:not([src])')].map(
-    (script) =>
-      `'sha256-${createHash('sha256')
-        .update(script.textContent ?? '')
-        .digest('base64')}'`,
-  );
   const meta = document.createElement('meta');
   meta.httpEquiv = 'Content-Security-Policy';
-  meta.content = contentSecurityPolicy(publicEnv, serverEnv, { scriptHashes: hashes });
+  meta.content = contentSecurityPolicy(publicEnv, serverEnv, { scriptHashes: scriptHashes(document) });
   document.head.prepend(meta);
   await writeFile(`${root}/${file}`, dom.serialize());
   dom.window.close();

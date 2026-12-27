@@ -22,7 +22,7 @@
     "dev": "run-p --race content:watch dev:next",
     "dev:next": "next dev --port 5175",
     "prebuild": "npm run content:generate && npm run assets:generate",
-    "build": "next build",
+    "build": "next build && tsx scripts/server-csp.ts",
     "build:static": "npm run content:generate && npm run assets:generate && cross-env DOCS_OUTPUT=export next build && tsx scripts/hosting-headers.ts && tsx scripts/static-enhancements.ts && node scripts/seal-static.mjs",
     "start": "next start --port 5175",
     "preview": "node scripts/serve-static.mjs --preview out 4175",

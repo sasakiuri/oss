@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+
+import { JSDOM } from 'jsdom';
 
 import { startServer } from './server.mjs';
 
@@ -41,6 +43,24 @@ try {
     );
   }
   const source = await html.text();
+  const dom = new JSDOM(source);
+  try {
+    const document = dom.window.document;
+    const meta = document.head.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    assert.ok(meta, 'Preview must include a page-specific policy');
+    const rule = meta.content.split(';').find((item) => item.trim().startsWith('script-src '));
+    assert.ok(rule && !rule.includes("'unsafe-inline'") && !rule.includes("'unsafe-eval'"));
+    const expected = new Set();
+    for (const script of document.scripts) {
+      assert.ok(meta.compareDocumentPosition(script) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!script.hasAttribute('src'))
+        expected.add(`'sha256-${createHash('sha256').update(script.textContent).digest('base64')}'`);
+    }
+    assert.ok(expected.size);
+    assert.deepEqual(new Set(rule.split(/\s+/).filter((item) => item.startsWith("'sha256-"))), expected);
+  } finally {
+    dom.window.close();
+  }
   const asset = source.match(/src="([^"]*\/_next\/static\/[^" ]+\.js)"/)?.[1];
   assert.ok(asset, 'The page references a generated JavaScript asset');
   const origin = new URL(server.url).origin;
