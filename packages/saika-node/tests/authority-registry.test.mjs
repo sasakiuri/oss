@@ -7,6 +7,7 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { composeStores } from '../src/app/composition.mjs';
+import { roles } from '../src/app/roles.mjs';
 import { AuthorityRegistry } from '../src/authority-registry.mjs';
 import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
@@ -134,6 +135,23 @@ test('compares the exact start, expiry and early ending of an appointment with t
   const ended = { ...appointment, validUntil: later.validUntil, endedAt: appointment.validUntil };
   assert.equal(appointmentInTerm(ended, f.scope, now), true);
   assert.equal(appointmentInTerm(ended, f.scope, now + 1), false);
+});
+
+test('offers and files exactly the approval active at this clock tick', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const f = setup(t);
+  const command = f.cmd('RegisterAuthorityPolicy');
+  const operation = command.operation;
+  f.approve(command, { validFrom: '2026-06-01' });
+  const future = f.approve(command, { validFrom: '2026-06-01T12:00:00.0001Z' });
+  const available = () => roles['authority-registrar'].available({}, f.registrar, [operation]);
+  assert.deepEqual(available(), []);
+  assert.throws(() => f.apply(command), { code: 'LOCAL_APPROVAL_REQUIRED' });
+  const current = f.approve(command, { validFrom: '2026-06-01T12:00:00Z', validUntil: future.validFrom });
+  assert.deepEqual(available(), [operation]);
+  const ref = f.apply(command);
+  const stored = f.db.prepare('SELECT approval FROM authority_registry WHERE id=?').get(ref.id);
+  assert.equal(JSON.parse(stored.approval).verifiedByPersonId, current.verifiedByPersonId);
 });
 
 test('authority approvals and recorded timestamps follow the application clock', (t) => {

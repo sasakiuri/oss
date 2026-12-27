@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { approvedAction, requireAppointment } from '../../authority-registry.mjs';
+import { approvalInTerm, approvedAction, requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import {
   authorityPayloadDigest as digest,
@@ -206,7 +206,7 @@ export class FinalCertification {
     const pin = approvedAction(workspaceId, actor, cmd.operation, digest(cmd.payload), Date.now(), cmd.targetId);
     const evidence = this.authorityEvidence(actor, cmd, pin, scope);
     const now = Date.now();
-    check(Date.parse(pin.validFrom) <= now && now < Date.parse(pin.validUntil), 'LOCAL_APPROVAL_REQUIRED', 403);
+    check(approvalInTerm(pin, now), 'LOCAL_APPROVAL_REQUIRED', 403);
     check(this.#validGrant(grants, actor, 'result-publisher', now), 'PUBLISHER_GRANT_CHANGED', 403);
     const mandate = requireAppointment(this.db, actor, scope, cmd.operation, now, 'PUBLISHER_MANDATE_INACTIVE');
     const signers = new Map();

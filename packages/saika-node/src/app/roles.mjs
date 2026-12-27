@@ -9,7 +9,7 @@
 // - commands: the operations it may submit, in the order capabilities report them, and how each is executed;
 // - available: which of these operations its current assignment offers;
 // - resources: the resource kinds it can list and read.
-import { authorityOperations } from '../authority-registry.mjs';
+import { approvalInTerm, authorityOperations } from '../authority-registry.mjs';
 import { effectOwnerBindings } from '../records/authority/effect-owners.mjs';
 import { publicProcedureKinds } from '../records/cases/procedure-records.mjs';
 import { appliesEffect } from '../records/procedures/decision-effects.mjs';
@@ -501,13 +501,11 @@ const definitions = {
           principal.authorityApprovals.some(
             (pin) =>
               pin &&
-              !pin.revokedAt &&
               pin.operation === operation &&
               pin.workspaceId === principal.workspaceId &&
               pin.meetId === principal.meetId &&
               pin.principalId === principal.principalId &&
-              Date.parse(pin.validFrom) <= now &&
-              now < Date.parse(pin.validUntil),
+              approvalInTerm(pin, now),
           ),
       );
     },

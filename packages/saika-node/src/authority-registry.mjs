@@ -8,6 +8,7 @@ import {
   containsScope,
   policyCitations,
   procedurePolicyGroups,
+  utcInstantKey,
 } from './procedure-validation.mjs';
 import { checkDomesticAthleteReview } from './records/authority/athlete-appointment.mjs';
 import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
@@ -152,6 +153,20 @@ function validateResolutionDigests(values) {
   return values.map((value) => validateRecord('Digest', value));
 }
 
+/** Local approvals are read from the operator's file. Only a well-formed, current term can offer a command. */
+export function approvalInTerm(pin, now) {
+  if (pin.revokedAt) return false;
+  const current = utcInstantKey(new Date(now).toISOString());
+  try {
+    const from = validateRecord('Timestamp', pin.validFrom);
+    const until = validateRecord('Timestamp', pin.validUntil);
+    return utcInstantKey(from) <= current && current < utcInstantKey(until);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'INVALID_RECORD') return false;
+    throw error;
+  }
+}
+
 export function approvedAction(workspace, principal, operation, payloadDigest, now, targetId) {
   const matches = (Array.isArray(principal.authorityApprovals) ? principal.authorityApprovals : []).filter(
     (pin) =>
@@ -162,14 +177,10 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
       pin.operation === operation &&
       pin.payloadDigest === payloadDigest &&
       (operation !== 'RecordDelegation' || pin.delegationTerms?.delegationId === targetId) &&
-      !pin.revokedAt &&
-      Date.parse(pin.validFrom) <= now &&
-      now < Date.parse(pin.validUntil),
+      approvalInTerm(pin, now),
   );
   if (matches.length !== 1) throw new ApiError(403, 'LOCAL_APPROVAL_REQUIRED');
   const pin = matches[0];
-  validateRecord('Timestamp', pin.validFrom);
-  validateRecord('Timestamp', pin.validUntil);
   validateRecord('Id', pin.verifiedByPersonId);
   validateRecord('Id', pin.authorityId);
   if (
