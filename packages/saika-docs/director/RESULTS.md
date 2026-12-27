@@ -25,24 +25,7 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ## 結果を確認して公表する
 
-300m の予選と Elimination の計 6 種別など、公表の確認が済んでいない種目は参考表示に限られます。掲示板には「Reference results only」、印刷物に「REFERENCE RESULTS ONLY」と表示されます。選手の成績と原資料は照合できます。
-
-[種目ごとの公表条件](#種目ごとの公表条件を設定する) を編集できるのは、公式公表前の予選と最終宣言前の決勝です。300m の Elimination では、外部機関の確認票を公表条件に登録できないため、参考表示のままです。300m の種目を含む成績冊子は、個別種目の公表条件を満たしていても公式認証できません。
-
-公表を認める外部機関の決定を受け取ったら、対象種目の審査案件に決定の原本と、製品版、大会規則、機器、入力精度の確認資料を取り込みます。その案件に次の内容を持つ JSON の確認票も保管してください。
-
-| 確認票の項目                                                                    | 記載する内容                                                                                                                                                              |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`、`purpose`                                                             | `saika-profile-publication-review-v1`、`RESULT_PUBLICATION`                                                                                                               |
-| `championshipId`、`eventId`、`eventCode`、`resultScope`                         | 大会と種目の ID、種目コード、成績区分（`QUALIFICATION` または `FINAL`）                                                                                                   |
-| `directorVersion`、`rulePackFingerprint`                                        | 確認した Director の版と、その種目に採用した規則の SHA-256                                                                                                                |
-| `issuingAuthority`、`decisionReference`、`decisionOriginalSha256`、`examinedAt` | 決定した機関、決定番号、決定原本の SHA-256、時差を含む確認日時                                                                                                            |
-| `equipmentModel`、`equipmentRevision`、`inputDefinition`                        | 確認した機器の型式と版、確認対象の入力仕様                                                                                                                                |
-| `findings`                                                                      | `softwareEdition`、`eventRules`、`equipment`、`inputPrecision` の4項目。確認済みの各項目に `outcome` を `VERIFIED` と記載し、`originalSha256` に根拠資料の SHA-256 を指定 |
-
-案件を終結した後、大会の認証担当に任命され、RTS Jury 権限を持つ担当者がサインインします。種目の成績公表設定で「External profile review file ID」に確認票のファイル ID を入力し、確認理由を記録してください。成績一覧の承認と通常の公表手順は、この後に行います。
-
-資料に不足がある場合や、規則や製品版が確認票と異なる場合は参考表示を維持します。案件を再開すると、過去に公表した成績も「Publication review required」と表示されます。要確認の成績を含む冊子は公式配布が停止し、認証時の PDF は保管用に出力できます。
+「Reference results only」が出た場合は、[300m の参考表示と公表の確認票](./PROFILE_REVIEW.md)で対象種目と外部機関の審査を確認してください。
 
 大会の種目を選び、「Results」を開きます。予選の成績行と公表パネルは別の状態を表示します。
 
