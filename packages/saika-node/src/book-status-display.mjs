@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { dirname, resolve } from 'node:path';
 
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { WebSocketServer } from 'ws';
 
+import { readAccessJson } from './app/access-json.mjs';
 import { runCli } from './app/cli.mjs';
 import { BookStatusView } from './client/book-status-view.mjs';
 import { publicationChecks } from './client/publication-checks.mjs';
@@ -16,10 +18,11 @@ const page = new URL('../deploy/book-status.html', import.meta.url);
 const script = new URL('./book-status-reader.mjs', import.meta.url);
 const maxQueueBytes = 2 * 1024 * 1024;
 const maxDeltas = 256;
+const maxSubscriptionBytes = 2048;
 const interval = 5000;
 
 function readAudience(file, publicationId, attempts) {
-  const list = JSON.parse(readFileSync(file, 'utf8'));
+  const list = readAccessJson(file);
   if (!Array.isArray(list)) throw new Error('Expected a viewer access list.');
   const access = new Map();
   for (const item of list) {
@@ -40,7 +43,7 @@ function readAudience(file, publicationId, attempts) {
 }
 
 export function startBookStatusDisplay(configFile) {
-  const conf = JSON.parse(readFileSync(configFile, 'utf8'));
+  const conf = readAccessJson(configFile);
   const local = (p) => resolve(dirname(resolve(configFile)), p);
   const view = new BookStatusView(conf.publicationId);
   const source = conf.directorPublicationSource;
@@ -63,7 +66,7 @@ export function startBookStatusDisplay(configFile) {
   for (const [id, attempt] of attempts) views.set(id, new BookStatusView(view.id, undefined, attempt));
   const accessFile = local(conf.viewerFingerprints);
   let allowed = readAudience(accessFile, view.id, attempts);
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: maxSubscriptionBytes, perMessageDeflate: false });
   const html = readFileSync(page, 'utf8').replaceAll('BOOK_PUBLICATION_ID', view.id);
   const js = readFileSync(script);
   function refreshAccess() {
@@ -137,6 +140,8 @@ export function startBookStatusDisplay(configFile) {
       polling = false;
     }
     if (closed) return;
+    // A remote register lookup can outlive a viewer's authorization.
+    if (checks) refreshAccess();
     lastPoll = performance.now();
     const changes = new Map();
     for (const stream of views.values()) changes.set(stream, stream.update(record));
@@ -206,8 +211,8 @@ export function startBookStatusDisplay(configFile) {
     socket.on('message', (bytes, binary) => {
       let request;
       try {
-        if (binary) throw new Error();
-        request = validateRecord('SubscribeRequest', JSON.parse(bytes.toString()));
+        if (binary || !Buffer.isBuffer(bytes)) throw new Error();
+        request = validateRecord('SubscribeRequest', parseWireJson(bytes, maxSubscriptionBytes));
       } catch {
         socket.close(1008, 'Invalid subscription');
         return;
@@ -216,6 +221,9 @@ export function startBookStatusDisplay(configFile) {
         socket.close(1008, 'Unexpected subscription');
         return;
       }
+      // The access file may have changed since the TLS upgrade. A change closes all old sessions.
+      refreshAccess();
+      if (socket.readyState !== socket.OPEN) return;
       clearTimeout(initial);
       const replay = stream.resume(request.generation, request.afterCursor);
       if (!Array.isArray(replay)) {

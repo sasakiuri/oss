@@ -100,6 +100,23 @@ test('an individual subscription identifies its own certified result and clears 
   assert.equal(view.snapshot().data.attempt.totalScore, null);
 });
 
+test('rejects ambiguous display configuration without including JSON excerpts', (t) => {
+  const directory = workDirectory('display-config');
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, 'display.json');
+  writeFileSync(file, '{"viewerFingerprints":"private","viewer\\u0046ingerprints":"other"}');
+  assert.throws(() => startBookStatusDisplay(file), /unique property names/);
+  writeFileSync(file, 'private diagnostic content');
+  assert.throws(
+    () => startBookStatusDisplay(file),
+    (error) => {
+      assert.equal(error.name, 'SyntaxError');
+      assert.doesNotMatch(error.message, /private|diagnostic/);
+      return true;
+    },
+  );
+});
+
 async function display(t) {
   const directory = workDirectory('display');
   const file = (name) => join(directory, name);
@@ -147,6 +164,8 @@ async function display(t) {
     book,
     snapshot: () => httpsCall({ port, directory, bearer: 'unused' }, 'GET', '/views/' + book + '/snapshot'),
     revoke: () => json('viewers.json', []),
+    corrupt: () => writeFileSync(file('viewers.json'), '['),
+    restore: () => json('viewers.json', [new X509Certificate(identity.cert).fingerprint256]),
     async connect() {
       const socket = new WebSocket('wss://127.0.0.1:' + port + '/subscriptions', identity);
       await once(socket, 'open');
@@ -154,6 +173,33 @@ async function display(t) {
     },
   };
 }
+
+test('a revoked viewer cannot resume between the TLS handshake and subscription', { timeout: 30000 }, async (t) => {
+  const service = await display(t);
+  const { generation, cursor, viewId } = (await service.snapshot()).body;
+  const socket = await service.connect();
+  const first = once(socket, 'message');
+  const closed = once(socket, 'close');
+  service.corrupt();
+  socket.send(JSON.stringify({ type: 'SUBSCRIBE', generation, viewId, afterCursor: cursor }));
+  assert.deepEqual(JSON.parse((await first)[0].toString()), { type: 'RESET_REQUIRED', viewId, reason: 'ACL_CHANGED' });
+  assert.equal((await closed)[0], 1008);
+  assert.equal((await service.snapshot()).status, 403);
+  service.restore();
+  const restored = await service.snapshot();
+  assert.equal(restored.status, 200);
+  assert.notEqual(restored.body.generation, generation);
+});
+
+test('a subscription with conflicting view identifiers cannot start a stream', { timeout: 30000 }, async (t) => {
+  const service = await display(t);
+  const { generation, cursor, viewId } = (await service.snapshot()).body;
+  const socket = await service.connect();
+  const result = Promise.race([once(socket, 'message'), once(socket, 'close')]);
+  const valid = JSON.stringify({ type: 'SUBSCRIBE', generation, viewId, afterCursor: cursor });
+  socket.send(`{"viewId":"${randomUUID()}",${valid.slice(1)}`);
+  assert.equal((await result)[0], 1008);
+});
 
 test(
   'the display subscribes to the assigned snapshot and resets when access changes',

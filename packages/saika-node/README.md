@@ -85,7 +85,11 @@ selected edition, its publication status and the current book ID when available.
 After an interruption the page labels retained values as last known. It resumes
 from its last cursor or requests a new snapshot if the generation changed,
 the requested history expired, or the viewer fell behind. Changes to the viewer
-list start a new generation. A subscription must name the view assigned to the viewer certificate.
+list start a new generation. The display rechecks the list before replaying a subscription
+and after a remote register lookup. An unreadable or malformed list closes existing
+subscriptions and denies new viewers until a valid list is restored. Both the display
+configuration and the viewer list require UTF-8 JSON with unique property names.
+A subscription must name the view assigned to the viewer certificate exactly once.
 Shared viewers receive the public booklet status.
 
 For individual results from a certified Director edition, file a JSON register as
