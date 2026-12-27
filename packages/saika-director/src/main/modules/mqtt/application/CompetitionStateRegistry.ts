@@ -49,12 +49,22 @@ export function roundTypeOf(state: Pick<CompetitionStatePayload, 'roundName'>): 
   return ROUND_TYPES.find((roundType) => roundType === state.roundName) ?? null;
 }
 
+// Both values are parsed by the same schema. A broker echo is a new object and omits undefined fields.
+// Publication timestamps alone cannot distinguish two updates made in the same millisecond.
+function samePublication(
+  left: CompetitionStatePayload | undefined,
+  right: CompetitionStatePayload | undefined,
+): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
 /**
  * The competition states Director retains on the broker, and the preconditions control workflows
  * check against them before sending a command.
  */
 export class CompetitionStateRegistry {
   private activeId: string | null = null;
+  private session = 0;
   private readonly cleanupLaneIdsByCompetition = new Map<string, string[]>();
 
   constructor(private readonly dependencies: CompetitionStateRegistryDependencies) {}
@@ -125,6 +135,7 @@ export class CompetitionStateRegistry {
   }
 
   updateCompetitionState(state: CompetitionStatePayload, patch: CompetitionStatePatch): CompetitionStatePayload {
+    this.assertCurrent(state.competitionId, state);
     return CompetitionStatePayloadSchema.parse({
       ...state,
       ...patch,
@@ -135,11 +146,16 @@ export class CompetitionStateRegistry {
   async publishCompetitionState(state: CompetitionStatePayload): Promise<void> {
     this.assertConnected();
     const validated = CompetitionStatePayloadSchema.parse(state);
+    const session = this.session;
+    const previous = this.dependencies.state.getCompetition(validated.competitionId);
     await this.dependencies.transport.publish(
       mqttTopics.competitionState(validated.competitionId),
       JSON.stringify(validated),
       { qos: 1, retain: true },
     );
+    if (this.session !== session) throw new Error('MQTT session changed while publishing competition state');
+    this.assertConnected();
+    this.assertCurrent(validated.competitionId, previous, validated);
     this.dependencies.state.setCompetition(validated);
     this.dependencies.expiry.restore(validated);
     this.refreshProjection();
@@ -234,8 +250,20 @@ export class CompetitionStateRegistry {
   }
 
   reset(): void {
+    this.session += 1;
     this.activeId = null;
     this.cleanupLaneIdsByCompetition.clear();
+  }
+
+  private assertCurrent(
+    competitionId: string,
+    expected: CompetitionStatePayload | undefined,
+    echo?: CompetitionStatePayload,
+  ): void {
+    const current = this.dependencies.state.getCompetition(competitionId);
+    if (!samePublication(current, expected) && !(echo && samePublication(current, echo))) {
+      throw new Error(`Competition state changed during the operation: ${competitionId}`);
+    }
   }
 
   private refreshProjection(): void {
