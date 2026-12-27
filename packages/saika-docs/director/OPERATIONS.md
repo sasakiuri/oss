@@ -470,11 +470,11 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 
 危険があれば、通信の状態にかかわらず会場の緊急手順に従って射撃を止め、射場の安全を確保してください。Director の表示と現場の両方で確認します。
 
-「Competition Control」上部の「Range safety STOP」は、競技や選択中の射座を問わず、Director が検出した全 Lane を対象にします。サインアウト中も停止を指示できます。事前に「Safety details」を開き、「Responsible official」と「STOP reason」を確認しておきます。空欄では送信できません。
+全射座の緊急停止を指示するには「Competition Control」上部の「Range safety STOP」を使います。競技や選択中の射座を問わず、Director が検出した全 Lane が対象です。サインアウト中も停止を指示できます。事前に「Safety details」を開き、「Responsible official」と「STOP reason」を確認しておきます。空欄では送信できません。
 
 1. 「EMERGENCY STOP」を押す。ボタンの台数は停止を確認していない Lane の数。未接続・未検出の機器は現場で確認する。
 2. 「Safety details」で各射座の `STOPPED`、全体の停止台数、「Safety command audit」を確認する。全台の停止を確認すると「SAFETY STOP ACTIVE」に変わる。再送はまだ `STOPPED` になっていない Lane が対象となる。
-3. Lane 側で「STOP / UNLOAD」を確認する。タイマーは停止し、開始操作は禁止され、以降の着弾は通常の採点から隔離される。「Stop request unrecorded」が出た場合は [Lane の停止時の対応](../lane/README.md#director-と連携して使う) に従う。
+3. Lane 側で「STOP」と「UNLOAD」の両方を確認する。タイマーは停止し、開始操作は禁止され、以降の着弾は通常の採点から隔離される。「Stop request unrecorded」が出た場合は [Lane の停止時の対応](../lane/README.md#中断と安全停止の表示を確認する) に従う。
 
 #### 安全を確認して射座ごとに解除する
 
