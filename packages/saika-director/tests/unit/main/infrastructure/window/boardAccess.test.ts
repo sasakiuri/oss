@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { IpcMainInvokeEvent } from 'electron';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { boardClock, directorWindowAccess } from '@/main/infrastructure/window/boardAccess';
 import { directorBridgeContracts as contracts } from '@/shared/ipc/directorBridgeContracts';
@@ -18,12 +18,16 @@ const {
   estBackupVerification,
 } = contracts;
 
-function accessFor(config: BoardWindowConfig) {
-  const frame = { detached: false, isDestroyed: () => false };
-  const event = {
+function boardEvent(detached = false) {
+  const frame = { detached, isDestroyed: () => false };
+  return {
     sender: { mainFrame: frame, isDestroyed: () => false },
     senderFrame: frame,
   } as unknown as IpcMainInvokeEvent;
+}
+
+function accessFor(config: BoardWindowConfig) {
+  const event = boardEvent();
   const access = directorWindowAccess(
     {
       findWindowIdByWebContents: () => 'secondary',
@@ -40,6 +44,26 @@ function accessFor(config: BoardWindowConfig) {
 }
 
 describe('Director board access', () => {
+  it('checks the current frame and window before reading the board configuration', () => {
+    const findWindowIdByWebContents = vi.fn((): string | null => 'main');
+    const getWindowConfig = vi.fn(() => null);
+    const access = directorWindowAccess(
+      { findWindowIdByWebContents, getWindowConfig },
+      () => null,
+      () => new Set(),
+    );
+    const request = (event: IpcMainInvokeEvent) => access(event, board.channels.getConfig, 'query', undefined);
+    expect(request(boardEvent(true))).toBe(false);
+    expect(findWindowIdByWebContents).not.toHaveBeenCalled();
+    expect(request(boardEvent())).toBe(true);
+    findWindowIdByWebContents.mockReturnValueOnce(null);
+    expect(request(boardEvent())).toBe(false);
+    expect(getWindowConfig).not.toHaveBeenCalled();
+    findWindowIdByWebContents.mockReturnValueOnce('closed-board');
+    expect(request(boardEvent())).toBe(false);
+    expect(getWindowConfig).toHaveBeenCalledWith('closed-board');
+  });
+
   it('denies every command, unknown operation and unrelated query for a secondary window', () => {
     const allows = accessFor({ type: 'ranking-board' });
     expect(allows(board.channels.getConfig)).toBe(true);
@@ -109,6 +133,17 @@ describe('Director board access', () => {
     expect(print(mqtt.channels.getControlState)).toBe(false);
   });
 
+  it('only admits a nonempty, distinct subset of the configured Lane IDs', () => {
+    const sheets = laneControl.channels.getScoreSheets;
+    const print = accessFor({ type: 'score-sheet-print', laneIds: ['one', 'two'] });
+    expect(print(sheets, null)).toBe(false);
+    expect(print(sheets, 'one')).toBe(false);
+    for (const laneIds of [undefined, 'one', [], [1], ['one', 'other'], ['two', 'two'], ['one', 'two', 'one']])
+      expect(print(sheets, { laneIds })).toBe(false);
+    expect(print(sheets, { laneIds: ['two', 'one'] })).toBe(true);
+    expect(accessFor({ type: 'score-sheet-print' })(sheets, { laneIds: ['one'] })).toBe(false);
+  });
+
   it('checks event, round and relay before returning result or print data', () => {
     const eventId = 'assigned';
     const summary = resultPublication.channels.getBoardSnapshot;
@@ -118,7 +153,14 @@ describe('Director board access', () => {
     expect(final(summary, { eventId: 'other', resultScope: 'FINAL' })).toBe(false);
     expect(final(results.channels.getByEvent, { eventId })).toBe(false);
     expect(final(results.channels.getFinalByEvent, { eventId })).toBe(true);
+    const qualification = accessFor({ type: 'results-board', eventId });
+    const mixed = contracts.teamResults.channels.getMixedFinal;
+    expect(final(mixed, { eventId })).toBe(true);
+    expect(qualification(mixed, { eventId })).toBe(false);
+    expect(qualification(results.channels.getByRelay, { eventId })).toBe(true);
+    expect(qualification(summary, { eventId, resultScope: 'QUALIFICATION' })).toBe(true);
     const print = accessFor({ type: 'results-list-print', eventId, relayNumber: 2 });
+    expect(print(championship.channels.getCompetitionTypes)).toBe(true);
     const printable = resultPublication.channels.getPrintableList;
     expect(print(printable, { eventId, relayNumber: 2 })).toBe(true);
     expect(print(printable, { eventId, relayNumber: 3 })).toBe(false);
@@ -137,6 +179,7 @@ describe('Director board access', () => {
     const all = accessFor({ type: 'results-list-print', eventId });
     expect(all(championship.channels.getParticipants, { eventId })).toBe(true);
     const finalPrint = accessFor({ type: 'results-list-print', eventId, round: 'Final' });
+    expect(finalPrint(championship.channels.getCompetitionTypes)).toBe(false);
     expect(finalPrint(championship.channels.getParticipants, { eventId })).toBe(false);
     expect(finalPrint(championship.channels.getFiringPointAssignments, { eventId })).toBe(false);
   });
