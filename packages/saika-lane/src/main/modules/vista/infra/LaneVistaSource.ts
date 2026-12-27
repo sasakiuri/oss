@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
-import { replaceFile } from '@sasakiuri/saika-platform/files';
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import {
   parseVistaSourcePath,
-  VistaSnapshotSchema,
   type VistaCatalog,
   type VistaIdentity,
   type VistaSnapshot,
@@ -32,18 +28,18 @@ import { laneVistaDefinition, projectLaneVista, type LaneVistaShotContext } from
 import { readVistaLaneAlias } from '../application/readVistaLaneAlias';
 import { selectVistaClock } from '../application/selectVistaClock';
 
+import { LaneVistaArchiveStore } from './LaneVistaArchiveStore';
+
+const unreadableArchive = 'A saved Vista archive is unreadable; the file has been retained for recovery.';
+
 /** A durable read model. This class has no competition command or target connection dependency. */
 export class LaneVistaSource {
-  private readonly snapshots = new Map<string, VistaSnapshot>();
-  private readonly current = new Map<string, LaneVistaArchive>();
+  private readonly archives: LaneVistaArchiveStore;
   private readonly unsupported = new Map<string, VistaCatalog['subjects'][number]>();
   private readonly captureErrors = new Map<string, VistaCatalog['subjects'][number]>();
   private readonly rejectedArchives = new Map<string, VistaCatalog['subjects'][number]>();
-  private readonly blockedFiles = new Set<string>();
-  private readonly blockedCompetitions = new Set<string>();
   private readonly refreshes = new SerialQueue();
   private pendingRefresh: { ids: Set<string> | null; promise: Promise<void> } | null = null;
-  private archiveError: string | null = null;
   private refreshError: string | null = null;
   private disposed = false;
 
@@ -62,69 +58,26 @@ export class LaneVistaSource {
       shootOffShots: Pick<ICompetitionShootOffShotOutbox, 'iterationsByShot'>;
     },
   ) {
-    mkdirSync(options.directory, { recursive: true, mode: 0o700 });
-    const restoredSubjects: Array<{ competitionId: string; subjectId: string }> = [];
-    for (const file of readdirSync(options.directory).filter((name) => name.endsWith('.json'))) {
-      let competitionId: string | undefined;
-      try {
-        const archive = JSON.parse(readFileSync(join(options.directory, file), 'utf8')) as LaneVistaArchive;
-        if (typeof archive?.competitionId === 'string' && archive.competitionId.length <= 256)
-          competitionId = archive.competitionId;
-        if (
-          typeof archive.competitionId !== 'string' ||
-          !archive.competitionId ||
-          !Number.isSafeInteger(archive.incarnation) ||
-          archive.incarnation < 0 ||
-          !Array.isArray(archive.sessionIds) ||
-          archive.sessionIds.some((id) => typeof id !== 'string')
-        )
-          throw new Error('Invalid Vista archive');
-        const snapshot = VistaSnapshotSchema.parse(archive.snapshot);
-        if (snapshot.sourceId !== options.identity.sourceId) throw new Error('Archive belongs to a different source');
-        archive.snapshot = snapshot;
-        this.snapshots.set(snapshot.subjectId, snapshot);
-        restoredSubjects.push({ competitionId: archive.competitionId, subjectId: snapshot.subjectId });
-        if ((this.current.get(archive.competitionId)?.incarnation ?? -1) < archive.incarnation)
-          this.current.set(archive.competitionId, archive);
-      } catch {
-        this.archiveError = 'A saved Vista archive is unreadable; the file has been retained for recovery.';
-        this.blockedFiles.add(file);
-        if (competitionId) this.blockedCompetitions.add(competitionId);
-        const encoded = file.slice(0, -'.json'.length);
-        const subjectId = Buffer.from(encoded, 'hex').toString('utf8');
-        if (subjectId && Buffer.from(subjectId).toString('hex') === encoded) {
-          // The filename identifies the protected subject even if its JSON is truncated.
-          this.blockedCompetitions.add(subjectId);
-          this.rejectedArchives.set(subjectId, {
-            id: subjectId,
-            label: 'Saved Vista archive unavailable',
-            eventCode: 'Unsupported',
-            competition: null,
-            relay: null,
-            availability: 'unsupported',
-            reason: this.archiveError,
-          });
-        }
-      }
-    }
-    for (const { competitionId, subjectId } of restoredSubjects) {
-      if (!this.blockedCompetitions.has(competitionId)) continue;
-      const snapshot = this.snapshots.get(subjectId)!;
-      this.rejectedArchives.set(subjectId, {
-        id: subjectId,
-        label: snapshot.label,
-        eventCode: snapshot.definition.eventCode,
-        competition: snapshot.definition.name,
+    this.archives = new LaneVistaArchiveStore(options.directory, options.identity.sourceId);
+    for (const [id, snapshot] of this.archives.unavailableSubjects) {
+      this.rejectedArchives.set(id, {
+        id,
+        label: snapshot?.label ?? 'Saved Vista archive unavailable',
+        eventCode: snapshot?.definition.eventCode ?? 'Unsupported',
+        competition: snapshot?.definition.name ?? null,
         relay: null,
         availability: 'unsupported',
-        reason: 'A saved archive for this competition is unreadable; its data cannot be confirmed.',
+        reason: snapshot
+          ? 'A saved archive for this competition is unreadable; its data cannot be confirmed.'
+          : unreadableArchive,
       });
     }
     for (const [id, subject] of this.rejectedArchives) this.unsupported.set(id, subject);
   }
 
   getError(): string | null {
-    return this.refreshError ?? this.archiveError ?? this.captureErrors.values().next().value?.reason ?? null;
+    const archiveError = this.archives.hasUnreadableFiles ? unreadableArchive : null;
+    return this.refreshError ?? archiveError ?? this.captureErrors.values().next().value?.reason ?? null;
   }
 
   dispose(): void {
@@ -167,7 +120,7 @@ export class LaneVistaSource {
     if (!request) throw new Error('Unknown Vista source request');
     const id = request.subjectId;
     if (this.unsupported.has(id)) throw new Error(this.unsupported.get(id)?.reason ?? 'Unsupported competition');
-    const snapshot = this.snapshots.get(id);
+    const snapshot = this.archives.bySubject.get(id);
     if (!snapshot) throw new Error('Vista subject was not found');
     return { ...snapshot, capturedAt: Date.now() };
   }
@@ -176,7 +129,7 @@ export class LaneVistaSource {
     return {
       identity: this.options.identity,
       subjects: [
-        ...[...this.snapshots.values()]
+        ...[...this.archives.bySubject.values()]
           .filter((snapshot) => !this.unsupported.has(snapshot.subjectId))
           .map((snapshot) => ({
             id: snapshot.subjectId,
@@ -203,15 +156,15 @@ export class LaneVistaSource {
       for (const id of this.captureErrors.keys()) {
         if (!competitionIds.has(id)) this.clearCaptureError(id);
       }
-      for (const id of this.current.keys()) {
-        if (!competitionIds.has(id) && !this.blockedCompetitions.has(id))
-          for (const archive of this.unconfirmedArchives(id)) await this.persist(archive);
+      for (const id of this.archives.byCompetition.keys()) {
+        if (!competitionIds.has(id) && !this.archives.isBlocked(id))
+          for (const archive of this.unconfirmedArchives(id)) await this.archives.persist(archive);
       }
     }
     const laneName = readVistaLaneAlias(laneIdentity) ?? `Lane ${laneIdentity.laneNumber() ?? 1}`;
     for (const id of ids) {
       await setImmediate();
-      if (this.blockedCompetitions.has(id)) continue;
+      if (this.archives.isBlocked(id)) continue;
       let archives: LaneVistaArchive[] | null;
       try {
         archives = await this.captureCompetition(id, laneName);
@@ -222,7 +175,7 @@ export class LaneVistaSource {
       if (archives === null) continue;
       // Validation failures belong to one subject. Archive writes remain outside
       // that boundary so a failed durable replacement still rejects the refresh.
-      for (const archive of archives) await this.persist(archive);
+      for (const archive of archives) await this.archives.persist(archive);
       this.clearCaptureError(id);
     }
     // Checking presence avoids reconstructing a failed competition again after
@@ -278,7 +231,7 @@ export class LaneVistaSource {
     }
     const definition = laneVistaDefinition(competition, session);
     if (!definition) {
-      const subjectId = this.current.get(id)?.snapshot.subjectId ?? id;
+      const subjectId = this.archives.byCompetition.get(id)?.snapshot.subjectId ?? id;
       this.unsupported.set(subjectId, {
         id: subjectId,
         label: `${laneName} · ${competition.config.name}`,
@@ -290,7 +243,7 @@ export class LaneVistaSource {
       });
       return [];
     }
-    const previousArchive = this.current.get(id);
+    const previousArchive = this.archives.byCompetition.get(id);
     const previous = previousArchive?.snapshot;
     const shootOffWindow = this.options.shootOffs.getState();
     const shootOff = shootOffWindow?.competitionId === id ? shootOffWindow : null;
@@ -384,7 +337,7 @@ export class LaneVistaSource {
   }
 
   private rejectCapture(competitionId: string, cause: unknown): void {
-    const snapshot = this.current.get(competitionId)?.snapshot;
+    const snapshot = this.archives.byCompetition.get(competitionId)?.snapshot;
     const id = snapshot?.subjectId ?? competitionId;
     const detail = errorMessage(cause, 'Stored data could not be read');
     const subject: VistaCatalog['subjects'][number] = {
@@ -407,7 +360,7 @@ export class LaneVistaSource {
   }
 
   private unconfirmedArchives(competitionId: string): LaneVistaArchive[] {
-    const archive = this.current.get(competitionId);
+    const archive = this.archives.byCompetition.get(competitionId);
     if (!archive) return [];
     const { snapshot } = archive;
     if (
@@ -434,15 +387,5 @@ export class LaneVistaSource {
         },
       },
     ];
-  }
-
-  private async persist(archive: LaneVistaArchive): Promise<void> {
-    // A complete archive and its incarnation marker are one durable replacement.
-    const name = `${Buffer.from(archive.snapshot.subjectId).toString('hex')}.json`;
-    if (this.blockedFiles.has(name)) throw new Error('The saved Vista archive is protected for recovery');
-    const file = join(this.options.directory, name);
-    await replaceFile(file, JSON.stringify(archive), { mode: 0o600 });
-    this.snapshots.set(archive.snapshot.subjectId, archive.snapshot);
-    this.current.set(archive.competitionId, archive);
   }
 }

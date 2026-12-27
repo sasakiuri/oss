@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
+import { AR60 } from '@/main/modules/competition/domain/competitionTypes';
+import { Discipline } from '@/main/modules/session/domain/Discipline';
+import { Session } from '@/main/modules/session/domain/Session';
+import type { LaneVistaArchive } from '@/main/modules/vista/application/LaneVistaArchive';
+import { laneVistaDefinition } from '@/main/modules/vista/application/LaneVistaProjection';
+import { LaneVistaArchiveStore } from '@/main/modules/vista/infra/LaneVistaArchiveStore';
+
+const session = Session.create(Discipline.airRifle10m());
+const definition = laneVistaDefinition(CompetitionState.create('competition', session.id, AR60.config), session)!;
+
+function archive(subjectId: string, incarnation = 0): LaneVistaArchive {
+  return {
+    competitionId: 'competition',
+    incarnation,
+    sessionIds: [session.id],
+    snapshot: {
+      protocolVersion: 1,
+      sourceId: 'lane',
+      subjectId,
+      generation: 'generation',
+      revision: 2,
+      capturedAt: 1234,
+      label: subjectId,
+      phase: 'ACTIVE',
+      finished: false,
+      definition,
+      participants: [],
+      ranking: null,
+      clock: null,
+    },
+  };
+}
+
+describe('LaneVistaArchiveStore', () => {
+  let directory: string;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'vista-archives-'));
+  });
+
+  afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+  it('restores each run by subject and selects the highest incarnation independent of filenames', async () => {
+    const store = new LaneVistaArchiveStore(directory, 'lane');
+    const earlier = archive('初回', 1);
+    const latest = { ...archive('A', 2), extension: 'retained' };
+    await store.persist(earlier);
+    await store.persist(latest);
+    writeFileSync(join(directory, 'notes.txt'), '{');
+
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.byCompetition.get('competition')).toEqual(latest);
+    expect(restored.bySubject.get('初回')).toEqual(earlier.snapshot);
+    expect(restored.bySubject.get('A')).toEqual(latest.snapshot);
+    expect(restored.hasUnreadableFiles).toBe(false);
+    expect(restored.unavailableSubjects.size).toBe(0);
+  });
+
+  it('protects an unreadable subject and any saved run belonging to the same competition', async () => {
+    const healthy = archive('B');
+    const store = new LaneVistaArchiveStore(directory, 'lane');
+    await store.persist(healthy);
+    const file = join(directory, '41.json');
+    const corrupt = JSON.stringify({ ...archive('A'), sessionIds: [17] });
+    writeFileSync(file, corrupt);
+
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.isBlocked('competition')).toBe(true);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
+    expect(restored.unavailableSubjects.get('B')).toEqual(healthy.snapshot);
+    await expect(restored.persist(archive('A'))).rejects.toThrow('protected for recovery');
+    await expect(restored.persist(healthy)).rejects.toThrow('protected for recovery');
+    expect(readFileSync(file, 'utf8')).toBe(corrupt);
+    expect(restored.bySubject.has('A')).toBe(false);
+    expect(restored.byCompetition.get('competition')).toEqual(healthy);
+  });
+
+  it('retains a foreign source without making its snapshot current', async () => {
+    await new LaneVistaArchiveStore(directory, 'lane').persist(archive('大会'));
+    const restored = new LaneVistaArchiveStore(directory, 'other');
+    expect(restored.bySubject.size).toBe(0);
+    expect(restored.byCompetition.size).toBe(0);
+    expect(restored.unavailableSubjects.get('大会')).toBeNull();
+    expect(restored.isBlocked('competition')).toBe(true);
+  });
+
+  it('publishes neither index entry when a replacement fails on disk', async () => {
+    const store = new LaneVistaArchiveStore(directory, 'lane');
+    const previous = archive('A');
+    await store.persist(previous);
+    // An existing directory prevents the atomic rename, even when the test runs as root.
+    mkdirSync(join(directory, '42.json'));
+    await expect(store.persist(archive('B', 1))).rejects.toThrow();
+    expect(store.byCompetition.get('competition')).toBe(previous);
+    expect(store.bySubject.get('A')).toBe(previous.snapshot);
+    expect(store.bySubject.has('B')).toBe(false);
+  });
+
+  it.each([-1, 0.5, Number.MAX_SAFE_INTEGER + 1])('protects an invalid incarnation of %s', (incarnation) => {
+    writeFileSync(join(directory, '41.json'), JSON.stringify(archive('A', incarnation)));
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.byCompetition.size).toBe(0);
+    expect(restored.isBlocked('competition')).toBe(true);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
+  });
+
+  it('does not trust an oversized competition identifier from an unreadable archive', () => {
+    const competitionId = 'X'.repeat(257);
+    writeFileSync(join(directory, '41.json'), JSON.stringify({ competitionId }));
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.isBlocked(competitionId)).toBe(false);
+    expect(restored.isBlocked('A')).toBe(true);
+  });
+
+  it('does not invent a subject for malformed hexadecimal names or invalid UTF-8', () => {
+    for (const name of ['41z', '41f', 'ff']) writeFileSync(join(directory, `${name}.json`), '{');
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.hasUnreadableFiles).toBe(true);
+    expect(restored.unavailableSubjects.size).toBe(0);
+    expect(restored.isBlocked('A')).toBe(false);
+  });
+});

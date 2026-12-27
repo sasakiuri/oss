@@ -482,6 +482,27 @@ describe('Lane spectator source', () => {
     },
   );
 
+  it('marks only the restored current run as unsupported when the competition switches to a custom definition', async () => {
+    const { source, options, competitions, sessions } = fixture();
+    const session = shot(Session.create(Discipline.airRifle10m()));
+    sessions.set(session.id, session);
+    const original = CompetitionState.create('competition', session.id, AR60.config);
+    await competitions.save(original);
+    const saved = await read(source, 'competition');
+    await options.sessions.saveReset(session.reset());
+    await source.refresh();
+    const currentId = source.catalog().subjects.find(({ id }) => id !== saved.subjectId)!.id;
+    const current = await read(source, currentId);
+
+    await competitions.save(CompetitionState.create('competition', session.id, { ...AR60.config, shotsPerSeries: 7 }));
+    const restored = new LaneVistaSource(options);
+    await expect(read(restored, currentId)).rejects.toThrow('outside the supported standard individual events');
+    expect((await read(restored, saved.subjectId)).participants[0]?.shots).toEqual(saved.participants[0]?.shots);
+
+    await competitions.save(original);
+    expect((await read(restored, currentId)).generation).toBe(current.generation);
+  });
+
   it('withholds a current run when an unreadable older run prevents its competition from updating', async () => {
     const { source, options, competitions, sessions } = fixture();
     const session = Session.create(Discipline.airRifle10m());
