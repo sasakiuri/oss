@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type Database from 'better-sqlite3';
 import { connectAsync, type MqttClient } from 'mqtt';
+import { once } from 'node:events';
 import { createConnection, Server, type Socket } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -62,6 +63,23 @@ describe('EmbeddedMqttBroker', () => {
     socket = null;
     await broker.stop();
     broker = null;
+  });
+
+  it('releases connections still waiting for MQTT CONNECT when the broker stops', async () => {
+    const listen = vi.spyOn(Server.prototype, 'listen');
+    broker = new EmbeddedMqttBroker({ port: 0 });
+    await broker.start();
+    const accepted = once(listen.mock.contexts[0] as Server, 'connection');
+    socket = createConnection({ host: '127.0.0.1', port: broker.port });
+    const closed = once(socket, 'close');
+    await accepted;
+
+    await broker.stop();
+    await closed;
+    expect(socket.destroyed).toBe(true);
+
+    await broker.start();
+    expect(broker.running).toBe(true);
   });
 
   it('enforces configured credentials at the broker connection boundary', async () => {

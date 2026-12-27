@@ -1,5 +1,5 @@
 import { Aedes } from 'aedes';
-import { createServer, type Server } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { Logger } from '@/shared/logging';
 import type { Client } from 'aedes';
 import {
@@ -100,7 +100,15 @@ export class EmbeddedMqttBroker {
       await this.restoreRetainedMessages(this.aedes, budget);
 
       const broker = this.aedes;
+      const sockets = new Set<Socket>();
+      // Aedes closes registered clients, but a TCP peer still waiting to send CONNECT
+      // is absent from its client list and would hold server.close() open.
+      broker.once('closed', () => {
+        for (const socket of sockets) socket.destroy();
+      });
       this.server = createServer((socket) => {
+        sockets.add(socket);
+        socket.once('close', () => sockets.delete(socket));
         broker.handle(boundedMqttStream(socket));
       });
       this.server.maxConnections = this.config.maxConnections ?? 100;
