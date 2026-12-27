@@ -37,6 +37,16 @@ const firing: TimedTargetStateDto = {
   terminalReason: null,
 };
 
+const cancelled: TimedTargetStateDto = {
+  ...firing,
+  phase: 'CANCELLED',
+  signal: 'RED',
+  shotWindowOpen: false,
+  exposureIndex: null,
+  nextTransitionAt: null,
+  terminalReason: 'Emergency local cancellation',
+};
+
 it.each(['query', 'event'])('shows time from the first %s after a minute of waiting', async (source) => {
   vi.useFakeTimers();
   try {
@@ -87,7 +97,7 @@ it('withdraws the fire instruction at the deadline and still permits emergency c
   try {
     vi.setSystemTime(Date.parse(firing.nextTransitionAt!) - 125);
     vi.mocked(timedTargetService.getState).mockResolvedValue(firing);
-    vi.mocked(timedTargetService.cancel).mockResolvedValue({ ...firing, phase: 'CANCELLED' });
+    vi.mocked(timedTargetService.cancel).mockResolvedValue(cancelled);
     await act(async () => {
       render(<TimedTargetOverlay />);
     });
@@ -167,7 +177,7 @@ it('cancels the running sequence for an emergency and clears the failure on the 
   });
   expect(result.current.cancelError).toBe('The sequence already completed');
 
-  act(() => emit('timedTargetSequenceChanged', { ...firing, phase: 'CANCELLED', shotWindowOpen: false }));
+  act(() => emit('timedTargetSequenceChanged', cancelled));
 
   expect(result.current.cancelError).toBeNull();
   expect(result.current.sequence).toBeNull();

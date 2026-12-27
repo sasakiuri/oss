@@ -1002,7 +1002,7 @@ describe('mqtt.module', () => {
       phase: 'CANCELLED',
       signal: 'RED',
       shotWindowOpen: false,
-      exposureIndex: 0,
+      exposureIndex: null,
       exposureCount: 5,
       acceptedShotsInExposure: 0,
       loadAt: new Date('2026-09-03T00:00:00.000Z'),

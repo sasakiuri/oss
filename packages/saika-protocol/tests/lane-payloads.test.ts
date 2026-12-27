@@ -5,7 +5,7 @@ import { StartShootOffCommandSchema } from '../src/commands';
 import { LaneScorePayloadSchema } from '../src/LaneScore';
 import { HardwareStatePayloadSchema } from '../src/LaneState';
 import { CompetitionShotPayloadSchema, RawShotPayloadSchema } from '../src/Shots';
-import { TimedTargetStatePayloadSchema } from '../src/TimedTargetState';
+import { TimedTargetStatePayloadSchema, TimedTargetStateSchema } from '../src/TimedTargetState';
 
 describe('HardwareStatePayloadSchema', () => {
   const legacyState = {
@@ -239,35 +239,78 @@ describe('25m Final shoot-off protocol', () => {
     ).toBe(true);
   });
 
-  it('accepts SHOOT_OFF in Lane timed-target state telemetry', () => {
-    expect(
-      TimedTargetStatePayloadSchema.safeParse({
-        schemaVersion: 1,
-        laneId: command.targetLaneIds[0],
-        sequenceId: command.commandId,
-        competitionId: '55555555-5555-4555-8555-555555555555',
-        programId: 'RFPM_FINAL_SHOOT_OFF_4',
-        programLabel: 'Final four-second shoot-off series',
-        purpose: 'SHOOT_OFF',
-        stageIndex: 1,
-        seriesIndex: 5,
-        targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
-        ruleReference: '6.17.4(i,k)',
-        phase: 'ARMED',
-        signal: 'RED',
-        shotWindowOpen: false,
-        exposureIndex: null,
-        exposureCount: 1,
-        acceptedShotsInExposure: 0,
-        loadAt: command.timerStartAt,
-        attentionAt: '2026-09-03T00:00:23.000Z',
-        completesAt: '2026-09-03T00:00:34.300Z',
-        nextLoadAllowedAt: '2026-09-03T00:00:44.300Z',
-        nextTransitionAt: command.timerStartAt,
-        terminalReason: null,
-        enforcementMode: 'REQUIRED',
-        publishedAt: command.issuedAt,
-      }).success,
-    ).toBe(true);
+  const armed = {
+    schemaVersion: 1,
+    laneId: command.targetLaneIds[0],
+    sequenceId: command.commandId,
+    competitionId: '55555555-5555-4555-8555-555555555555',
+    programId: 'RFPM_FINAL_SHOOT_OFF_4',
+    programLabel: 'Final four-second shoot-off series',
+    purpose: 'SHOOT_OFF',
+    stageIndex: 1,
+    seriesIndex: 5,
+    targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_DECIMAL_2026',
+    ruleReference: '6.17.4(i,k)',
+    phase: 'ARMED',
+    signal: 'RED',
+    shotWindowOpen: false,
+    exposureIndex: null,
+    exposureCount: 1,
+    acceptedShotsInExposure: 0,
+    loadAt: command.timerStartAt,
+    attentionAt: '2026-09-03T00:00:23.000Z',
+    completesAt: '2026-09-03T00:00:34.300Z',
+    nextLoadAllowedAt: '2026-09-03T00:00:44.300Z',
+    nextTransitionAt: command.timerStartAt,
+    terminalReason: null,
+    enforcementMode: 'REQUIRED',
+    publishedAt: command.issuedAt,
+  };
+  const firing = {
+    ...armed,
+    phase: 'FIRING',
+    signal: 'GREEN',
+    shotWindowOpen: true,
+    exposureIndex: 0,
+    nextTransitionAt: '2026-09-03T00:00:34.000Z',
+  };
+
+  it('accepts each projected phase, including red while the recording window is still open', () => {
+    for (const state of [
+      armed,
+      { ...armed, phase: 'LOAD', nextTransitionAt: armed.attentionAt },
+      { ...armed, phase: 'ATTENTION', nextTransitionAt: '2026-09-03T00:00:30.000Z' },
+      firing,
+      { ...firing, phase: 'AFTER_TIME', signal: 'RED', nextTransitionAt: armed.completesAt },
+      { ...armed, phase: 'BETWEEN_EXPOSURES', exposureCount: 2, nextTransitionAt: firing.nextTransitionAt },
+      { ...armed, phase: 'COMPLETE', nextTransitionAt: null },
+      { ...armed, phase: 'CANCELLED', nextTransitionAt: null },
+    ]) {
+      expect(TimedTargetStatePayloadSchema.parse(state)).toEqual(state);
+    }
+  });
+
+  it.each([
+    [armed, { signal: 'GREEN' }, 'signal'],
+    [firing, { signal: 'RED' }, 'signal'],
+    [firing, { shotWindowOpen: false }, 'shotWindowOpen'],
+    [armed, { shotWindowOpen: true }, 'shotWindowOpen'],
+    [firing, { exposureIndex: null }, 'exposureIndex'],
+    [firing, { exposureIndex: 1 }, 'exposureIndex'],
+    [armed, { exposureIndex: 0 }, 'exposureIndex'],
+    [armed, { acceptedShotsInExposure: 1 }, 'acceptedShotsInExposure'],
+    [armed, { attentionAt: command.issuedAt }, 'attentionAt'],
+    [armed, { attentionAt: armed.completesAt }, 'attentionAt'],
+    [firing, { nextTransitionAt: null }, 'nextTransitionAt'],
+    [armed, { phase: 'COMPLETE' }, 'nextTransitionAt'],
+    [armed, { nextTransitionAt: armed.attentionAt }, 'nextTransitionAt'],
+    [armed, { phase: 'LOAD' }, 'nextTransitionAt'],
+    [firing, { nextTransitionAt: armed.attentionAt }, 'nextTransitionAt'],
+    [firing, { nextTransitionAt: armed.nextLoadAllowedAt }, 'nextTransitionAt'],
+  ] as const)('rejects an inconsistent $2 in IPC and MQTT (case %#)', (state, changes, field) => {
+    for (const schema of [TimedTargetStateSchema, TimedTargetStatePayloadSchema]) {
+      const parsed = schema.safeParse({ ...state, ...changes });
+      expect(parsed.error?.issues[0]?.path).toEqual([field]);
+    }
   });
 });

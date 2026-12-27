@@ -455,6 +455,12 @@ describe('DirectorMqttService Final commands', () => {
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${SECOND_LANE_ID}/timed-target/state`, {
       ...completedTimedTargetState(SECOND_LANE_ID, '2026-09-03T00:00:20.000Z'),
       phase: 'FIRING',
+      publishedAt: '2026-09-02T23:56:00.000Z',
+      signal: 'GREEN',
+      shotWindowOpen: true,
+      exposureIndex: 0,
+      nextTransitionAt: '2026-09-02T23:59:07.000Z',
+      terminalReason: null,
     });
     await expect(
       service.startShootOff({

@@ -73,6 +73,9 @@ describe('DirectorMqttService timed target commands', () => {
     running.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/timed-target/state`, {
       ...completedTimedTargetState(LANE_ID, new Date().toISOString()),
       phase: 'LOAD',
+      publishedAt: '2026-09-02T23:54:01.000Z',
+      nextTransitionAt: '2026-09-02T23:55:00.000Z',
+      terminalReason: null,
     });
     expect(started.getSnapshot().lanes.find((lane) => lane.laneId === LANE_ID)?.timedTargetState?.phase).toBe('LOAD');
     await expect(started.startTimedTarget({ ...startInput, targetLaneIds: [LANE_ID] })).rejects.toThrow(
@@ -166,6 +169,12 @@ describe('DirectorMqttService timed target commands', () => {
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/timed-target/state`, {
       ...completedTimedTargetState(LANE_ID, new Date().toISOString()),
       phase: 'FIRING',
+      publishedAt: '2026-09-02T23:56:00.000Z',
+      signal: 'GREEN',
+      shotWindowOpen: true,
+      exposureIndex: 0,
+      nextTransitionAt: '2026-09-02T23:59:07.000Z',
+      terminalReason: null,
     });
     expect(service.getSnapshot().lanes.find((lane) => lane.laneId === LANE_ID)?.timedTargetState?.phase).toBe('FIRING');
     await expect(service.recordTimedTargetUnload({ ...input, targetLaneIds: [LANE_ID] })).rejects.toThrow(

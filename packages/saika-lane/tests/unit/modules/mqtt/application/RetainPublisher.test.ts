@@ -688,7 +688,7 @@ describe('RetainPublisher', () => {
       phase: 'CANCELLED',
       signal: 'RED',
       shotWindowOpen: false,
-      exposureIndex: 0,
+      exposureIndex: null,
       exposureCount: 5,
       acceptedShotsInExposure: 0,
       loadAt: new Date('2026-09-03T00:00:00.000Z'),
@@ -714,7 +714,7 @@ describe('RetainPublisher', () => {
       .mock.calls.filter((call) => call[0] === topic)
       .map((call) => call[1]);
     expect(payloads).toHaveLength(2);
-    expect(JSON.parse(payloads[0]!)).toMatchObject({ phase: 'CANCELLED' });
+    expect(JSON.parse(payloads[0]!)).toMatchObject({ phase: 'CANCELLED', exposureIndex: null, shotWindowOpen: false });
     expect(payloads[1]).toBe('');
   });
 });
