@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 
 import { readAccessJson } from './app/access-json.mjs';
 import { runCli } from './app/cli.mjs';
+import { requireListenerAddress, requireListenerRuntime } from './app/office-runtime.mjs';
 import { BookStatusView } from './client/book-status-view.mjs';
 import { publicationChecks } from './client/publication-checks.mjs';
 import { readKeyMaterial } from './ledger/local-file.mjs';
@@ -45,6 +46,10 @@ function readAudience(file, publicationId, attempts) {
 
 export function startBookStatusDisplay(configFile) {
   const conf = readAccessJson(configFile);
+  const host = conf.host ?? '127.0.0.1';
+  const port = conf.port ?? 8444;
+  requireListenerAddress(host, port);
+  requireListenerRuntime(process.versions.node, host);
   const local = (p) => resolve(dirname(resolve(configFile)), p);
   const view = new BookStatusView(conf.publicationId);
   const source = conf.directorPublicationSource;
@@ -248,7 +253,7 @@ export function startBookStatusDisplay(configFile) {
     server.close();
   };
   server.once('error', close);
-  server.listen(conf.port ?? 8444, conf.host ?? '127.0.0.1');
+  server.listen(port, host);
   return { server, close };
 }
 

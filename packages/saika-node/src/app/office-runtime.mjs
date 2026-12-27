@@ -20,6 +20,12 @@ export function requireOfficeRuntime(version) {
   }
 }
 
+/** A string in the port position can select a local socket instead of a TCP listener. */
+export function requireListenerAddress(host, port) {
+  if (typeof host !== 'string' || !host.trim() || !Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Error('Specify a listening host and port.');
+}
+
 /**
  * Local development can use the workspace runtime. Never trust a hostname to resolve to loopback.
  * @param {string} version

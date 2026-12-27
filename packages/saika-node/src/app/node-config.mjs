@@ -8,6 +8,7 @@ import { readVenueConfig } from '../venue-sync/wire.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { readAccessJson } from './access-json.mjs';
+import { requireListenerAddress } from './office-runtime.mjs';
 
 /**
  * The ledger settings used by the service, the personal profile and direct store callers.
@@ -87,14 +88,7 @@ export function readNodeConfig(filename) {
     validateRecord('Id', config.ownerEpoch);
   }
   if (!['ACTIVE', 'RECOVERY', 'REPLAY'].includes(config.mode)) throw new Error('Invalid mode.');
-  if (
-    typeof config.host !== 'string' ||
-    !config.host ||
-    !Number.isInteger(config.port) ||
-    config.port < 0 ||
-    config.port > 65535
-  )
-    throw new Error('Specify a listening host and port.');
+  requireListenerAddress(config.host, config.port);
   if (
     !Number.isSafeInteger(config.blobQuotaBytes) ||
     config.blobQuotaBytes < 1 ||
