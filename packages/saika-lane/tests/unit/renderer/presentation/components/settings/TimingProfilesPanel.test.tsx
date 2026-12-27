@@ -138,7 +138,9 @@ async function startAnalysis() {
   change('Clock uncertainty margin (ms)', '0');
   const save = screen.getByRole('button', { name: 'Save timing measurement' });
   expect(save).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Analyze timing measurements' }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze timing measurements' }));
+  });
   return { save, applied };
 }
 async function analyzed() {

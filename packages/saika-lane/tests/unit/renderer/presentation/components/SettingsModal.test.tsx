@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
+import { SettingsModal, type SettingsModalProps } from '@/renderer/presentation/components/SettingsModal';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
@@ -71,21 +71,26 @@ describe('SettingsModal', () => {
     usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
+  // The update subscription reads its initial state on mount, including when the dialog starts closed.
+  function renderSettings(props: Partial<SettingsModalProps> = {}) {
+    return act(async () => render(<SettingsModal isOpen onClose={mockOnClose} {...props} />));
+  }
+
   describe('show/hide', () => {
-    it('renders nothing when isOpen=false', () => {
-      const { container } = render(<SettingsModal isOpen={false} onClose={mockOnClose} />);
+    it('renders nothing when isOpen=false', async () => {
+      const { container } = await renderSettings({ isOpen: false });
 
       expect(container.innerHTML).toBe('');
     });
 
-    it('renders the modal when isOpen=true', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('renders the modal when isOpen=true', async () => {
+      await renderSettings();
 
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
-    it('displays the Settings title', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('displays the Settings title', async () => {
+      await renderSettings();
 
       expect(screen.getByText('Settings')).toBeInTheDocument();
     });
@@ -93,7 +98,7 @@ describe('SettingsModal', () => {
 
   describe('tab structure', () => {
     it('lists the tabs in order with the active and inactive styles; Vista has no hover style', async () => {
-      const { unmount } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      const { unmount } = await renderSettings();
       const tabBar = screen.getByRole('button', { name: 'General' }).parentElement!;
       const active = 'border-b-2 border-blue-400 text-blue-400';
 
@@ -109,7 +114,7 @@ describe('SettingsModal', () => {
       expect([...tabBar.children].every((tab) => tab.tagName === 'BUTTON' && !tab.hasAttribute('type'))).toBe(true);
       unmount();
 
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="vista" />);
+      await renderSettings({ initialTab: 'vista' });
       expect(screen.getByRole('button', { name: 'Vista' })).toHaveClass(`px-4 py-2 text-sm font-medium ${active}`, {
         exact: true,
       });
@@ -120,8 +125,8 @@ describe('SettingsModal', () => {
       await screen.findByRole('alert');
     });
 
-    it('displays all tabs including JSON', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('displays all tabs including JSON', async () => {
+      await renderSettings();
 
       expect(screen.getByText('General')).toBeInTheDocument();
       expect(screen.getByText('Target')).toBeInTheDocument();
@@ -130,8 +135,8 @@ describe('SettingsModal', () => {
       expect(screen.getByText('JSON')).toBeInTheDocument();
     });
 
-    it('General tab is active by default', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('General tab is active by default', async () => {
+      await renderSettings();
 
       const generalTab = screen.getByText('General');
       expect(generalTab).toHaveClass('text-blue-400');
@@ -143,8 +148,8 @@ describe('SettingsModal', () => {
       expect(connectionTab).toHaveClass('text-zinc-400');
     });
 
-    it('clicking the Target tab displays SettingsTargetTab', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('clicking the Target tab displays SettingsTargetTab', async () => {
+      await renderSettings();
 
       fireEvent.click(screen.getByText('Target'));
 
@@ -153,8 +158,8 @@ describe('SettingsModal', () => {
       expect(screen.queryByLabelText('Lane Number')).not.toBeInTheDocument();
     });
 
-    it('clicking the Connection tab displays Connection content', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('clicking the Connection tab displays Connection content', async () => {
+      await renderSettings();
 
       fireEvent.click(screen.getByText('Connection'));
 
@@ -163,8 +168,8 @@ describe('SettingsModal', () => {
       expect(screen.queryByLabelText('Lane Number')).not.toBeInTheDocument();
     });
 
-    it('clicking the General tab returns to General content', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('clicking the General tab returns to General content', async () => {
+      await renderSettings();
 
       // Switch to Connection
       fireEvent.click(screen.getByText('Connection'));
@@ -175,8 +180,8 @@ describe('SettingsModal', () => {
       expect(screen.getByLabelText('Lane Number')).toBeInTheDocument();
     });
 
-    it('Target tab is active when initialTab="target"', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="target" />);
+    it('Target tab is active when initialTab="target"', async () => {
+      await renderSettings({ initialTab: 'target' });
 
       const targetTab = screen.getByText('Target');
       expect(targetTab).toHaveClass('text-blue-400');
@@ -185,8 +190,8 @@ describe('SettingsModal', () => {
       expect(screen.queryByLabelText('Lane Number')).not.toBeInTheDocument();
     });
 
-    it('Connection tab is active when initialTab="connection"', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="connection" />);
+    it('Connection tab is active when initialTab="connection"', async () => {
+      await renderSettings({ initialTab: 'connection' });
 
       const connectionTab = screen.getByText('Connection');
       expect(connectionTab).toHaveClass('text-blue-400');
@@ -195,8 +200,8 @@ describe('SettingsModal', () => {
       expect(screen.queryByLabelText('Lane Number')).not.toBeInTheDocument();
     });
 
-    it('General tab is the default when initialTab is not specified', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('General tab is the default when initialTab is not specified', async () => {
+      await renderSettings();
 
       const generalTab = screen.getByText('General');
       expect(generalTab).toHaveClass('text-blue-400');
@@ -204,8 +209,8 @@ describe('SettingsModal', () => {
       expect(screen.getByLabelText('Lane Number')).toBeInTheDocument();
     });
 
-    it('resets to initialTab when the modal is reopened', () => {
-      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="target" />);
+    it('resets to initialTab when the modal is reopened', async () => {
+      const { rerender } = await renderSettings({ initialTab: 'target' });
 
       // Switch to Connection tab
       fireEvent.click(screen.getByText('Connection'));
@@ -222,8 +227,8 @@ describe('SettingsModal', () => {
       expect(screen.queryByTestId('settings-connection-tab')).not.toBeInTheDocument();
     });
 
-    it('SettingsConnectionTab is rendered when the Connection tab is displayed', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('SettingsConnectionTab is rendered when the Connection tab is displayed', async () => {
+      await renderSettings();
 
       fireEvent.click(screen.getByText('Connection'));
 
@@ -232,7 +237,7 @@ describe('SettingsModal', () => {
     });
 
     it('shows each tab with its own panel; Connection shows the connection, then shot timing', async () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      await renderSettings();
       const content = () => screen.getByRole('button', { name: 'General' }).parentElement!.nextElementSibling!;
 
       expect(content()).toContainElement(screen.getByLabelText('Lane Number'));
@@ -263,7 +268,7 @@ describe('SettingsModal', () => {
     });
 
     it('JSON tab displays settings document metadata', async () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      await renderSettings();
 
       fireEvent.click(screen.getByText('JSON'));
 
@@ -275,7 +280,7 @@ describe('SettingsModal', () => {
   describe('application update section', () => {
     it('keeps a failed update action message when switching tabs and back', async () => {
       api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      await renderSettings();
       fireEvent.click(await screen.findByText('Check for Updates'));
       expect(await screen.findByText('IPC failed')).toBeInTheDocument();
 
@@ -289,7 +294,7 @@ describe('SettingsModal', () => {
   describe('json editing', () => {
     it('clears a JSON load error when the lane number changes while the tab is open', async () => {
       api.settings.getAppSettings.mockRejectedValueOnce(new Error('read failed'));
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="json" />);
+      await renderSettings({ initialTab: 'json' });
       expect(await screen.findByText('read failed')).toBeInTheDocument();
 
       act(() => {
@@ -301,7 +306,7 @@ describe('SettingsModal', () => {
     });
 
     it('clears the previous JSON document when reopening the tab and the next load fails', async () => {
-      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="json" />);
+      const { rerender } = await renderSettings({ initialTab: 'json' });
 
       const textarea = (await screen.findByLabelText('Settings Document')) as HTMLTextAreaElement;
       expect(textarea.value).toContain('"laneNumber": 1');
@@ -323,24 +328,24 @@ describe('SettingsModal', () => {
   });
 
   describe('cancel/close', () => {
-    it('calls onClose when the Cancel button is clicked', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('calls onClose when the Cancel button is clicked', async () => {
+      await renderSettings();
 
       fireEvent.click(screen.getByText('Cancel'));
 
       expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 
-    it('calls onClose when the X button is clicked', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('calls onClose when the X button is clicked', async () => {
+      await renderSettings();
 
       fireEvent.click(screen.getByLabelText('Close'));
 
       expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 
-    it('calls onClose when the backdrop is clicked', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('calls onClose when the backdrop is clicked', async () => {
+      await renderSettings();
 
       const backdrop = screen.getByRole('dialog');
       fireEvent.click(backdrop);
@@ -348,24 +353,24 @@ describe('SettingsModal', () => {
       expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 
-    it('calls onClose when Escape is pressed, also outside the main screen', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="mqtt" />);
+    it('calls onClose when Escape is pressed, also outside the main screen', async () => {
+      await renderSettings({ initialTab: 'mqtt' });
 
       fireEvent.keyDown(document, { key: 'Escape' });
 
       expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 
-    it('does not listen for Escape while closed', () => {
-      render(<SettingsModal isOpen={false} onClose={mockOnClose} />);
+    it('does not listen for Escape while closed', async () => {
+      await renderSettings({ isOpen: false });
 
       fireEvent.keyDown(document, { key: 'Escape' });
 
       expect(mockOnClose).not.toHaveBeenCalled();
     });
 
-    it('does not call onClose when clicking inside the modal', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('does not call onClose when clicking inside the modal', async () => {
+      await renderSettings();
 
       // Click on the settings title inside the modal (not the backdrop)
       fireEvent.click(screen.getByText('Settings'));
@@ -375,23 +380,23 @@ describe('SettingsModal', () => {
   });
 
   describe('accessibility', () => {
-    it('has the dialog role', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('has the dialog role', async () => {
+      await renderSettings();
 
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
-    it('has aria-modal=true', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('has aria-modal=true', async () => {
+      await renderSettings();
 
       expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
     });
 
-    it('moves focus into the dialog when it opens and back when it closes', () => {
+    it('moves focus into the dialog when it opens and back when it closes', async () => {
       const opener = document.createElement('button');
       document.body.append(opener);
       opener.focus();
-      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      const { rerender } = await renderSettings();
 
       expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
 
@@ -400,8 +405,8 @@ describe('SettingsModal', () => {
       opener.remove();
     });
 
-    it('keeps Tab focus inside the dialog', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('keeps Tab focus inside the dialog', async () => {
+      await renderSettings();
       const dialog = screen.getByRole('dialog');
       const focusable = [...dialog.querySelectorAll<HTMLElement>('button, input')];
       const first = focusable[0]!;
@@ -415,8 +420,8 @@ describe('SettingsModal', () => {
       expect(last).toHaveFocus();
     });
 
-    it('aria-labelledby references the title', () => {
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('aria-labelledby references the title', async () => {
+      await renderSettings();
 
       const dialog = screen.getByRole('dialog');
       const titleId = dialog.getAttribute('aria-labelledby');
@@ -428,8 +433,8 @@ describe('SettingsModal', () => {
   });
 
   describe('state reset on reopen', () => {
-    it('maintains the active tab when laneNumber changes while the modal is open', () => {
-      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+    it('maintains the active tab when laneNumber changes while the modal is open', async () => {
+      const { rerender } = await renderSettings();
 
       // Switch to Connection tab
       fireEvent.click(screen.getByText('Connection'));
@@ -446,10 +451,10 @@ describe('SettingsModal', () => {
       expect(screen.queryByLabelText('Lane Number')).not.toBeInTheDocument();
     });
 
-    it('resets input value to store value when the modal is reopened', () => {
+    it('resets input value to store value when the modal is reopened', async () => {
       usePreferencesStore.getState().applyUserPreferences({ laneNumber: 10 });
 
-      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      const { rerender } = await renderSettings();
 
       // Change the value
       const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
@@ -466,7 +471,7 @@ describe('SettingsModal', () => {
 
     it('keeps the General draft and its save error when switching tabs and back', async () => {
       api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      await renderSettings();
       fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value: '9' } });
       fireEvent.change(screen.getByLabelText('Shot Sound Volume'), { target: { value: '80' } });
       fireEvent.click(screen.getByText('Save'));
@@ -484,7 +489,7 @@ describe('SettingsModal', () => {
     it('clears the save error and the update action error when the modal is reopened', async () => {
       api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
       api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
-      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      const { rerender } = await renderSettings();
       fireEvent.click(screen.getByText('Save'));
       fireEvent.click(screen.getByText('Check for Updates'));
       expect(await screen.findByText('Save failed')).toBeInTheDocument();
@@ -500,7 +505,7 @@ describe('SettingsModal', () => {
     it('replaces the draft and clears both errors when the saved preferences change while open', async () => {
       api.settings.saveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
       api.updates.checkForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
-      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      await renderSettings();
       fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value: '9' } });
       fireEvent.change(screen.getByLabelText('Shot Sound Volume'), { target: { value: '80' } });
       fireEvent.click(screen.getByText('Save'));
