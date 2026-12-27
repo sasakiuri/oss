@@ -20,7 +20,6 @@ import {
   buildTimedTargetSchedule,
   projectTimedTargetSchedule,
   serializeTimedTargetSchedule,
-  type TimedTargetProjection,
 } from '../domain/TimedTargetSchedule';
 
 export interface TimedTargetClock {
@@ -58,10 +57,8 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
       if (serializeTimedTargetSchedule(existing.schedule) !== serializeTimedTargetSchedule(requestedSchedule)) {
         throw new Error(`Timed target sequence ID ${input.sequenceId} is already bound to a different schedule`);
       }
-      // Replaying an old result must not replace the current signal or cancel its transition timer.
-      if (existing.terminalStatus === null || this.repository.findLatest()?.schedule.sequenceId === input.sequenceId) {
-        return this.activate(existing);
-      }
+      // An identical retry reads the recorded result without firing another completion event.
+      if (existing.terminalStatus === null) return this.activate(existing);
       return this.toState(existing, this.clock.now());
     }
 
@@ -105,8 +102,10 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     const record = this.repository.findBySequenceId(input.sequenceId);
     if (!record) throw new Error(`Timed target sequence ${input.sequenceId} does not exist`);
     if (record.terminalStatus === 'CANCELLED') return this.toState(record, this.clock.now());
-    if (record.terminalStatus === 'COMPLETED') throw new Error('A completed timed target sequence cannot be cancelled');
     const cancelledAt = input.cancelledAt ?? this.clock.now();
+    if (record.terminalStatus === 'COMPLETED' || this.completeIfElapsed(record, cancelledAt)) {
+      throw new Error('A completed timed target sequence cannot be cancelled');
+    }
     this.repository.appendTerminal({
       sequenceId: input.sequenceId,
       status: 'CANCELLED',
@@ -148,7 +147,10 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
         recordedAt: this.clock.now(),
       });
       const updated = this.repository.findBySequenceId(acceptance.sequenceId)!;
-      this.publish(this.toState(updated, this.clock.now()));
+      const now = this.clock.now();
+      if (updated.terminalStatus === null && !this.completeIfElapsed(updated, now)) {
+        this.publish(this.toState(updated, now));
+      }
     }
     return decision;
   }
@@ -164,47 +166,52 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
   }
 
   private activate(record: TimedTargetSequenceRecord): TimedTargetState {
+    const now = this.clock.now();
+    const completed = this.completeIfElapsed(record, now);
+    if (completed) return completed;
     this.clearTransitionTimer();
-    const state = this.finalizeIfElapsed(record, this.clock.now());
+    const state = this.toState(record, now);
+    if (state.nextTransitionAt) {
+      const delay = Math.max(0, state.nextTransitionAt.getTime() - this.clock.now().getTime());
+      this.transitionTimer = this.clock.setTimeout(() => {
+        this.transitionTimer = null;
+        const current = this.repository.findBySequenceId(record.schedule.sequenceId);
+        if (current) this.activate(current);
+      }, delay);
+    }
+    // A synchronous listener may cancel the sequence or dispose its timer.
     this.publish(state);
-    if (isTerminalTimedTargetPhase(state.phase) || !state.nextTransitionAt) return state;
-    const delay = Math.max(0, state.nextTransitionAt.getTime() - this.clock.now().getTime());
-    this.transitionTimer = this.clock.setTimeout(() => {
-      this.transitionTimer = null;
-      const current = this.repository.findBySequenceId(record.schedule.sequenceId);
-      if (current) this.activate(current);
-    }, delay);
     return state;
   }
 
   private refresh(competitionId?: string): TimedTargetState | null {
     const latest = this.repository.findLatest(competitionId);
     if (!latest) return null;
-    const state = this.finalizeIfElapsed(latest, this.clock.now());
-    return isTerminalTimedTargetPhase(state.phase) ? state : this.activate(latest);
+    const now = this.clock.now();
+    if (latest.terminalStatus !== null) return this.toState(latest, now);
+    return this.completeIfElapsed(latest, now) ?? this.activate(latest);
   }
 
-  private finalizeIfElapsed(record: TimedTargetSequenceRecord, at: Date): TimedTargetState {
-    const projection = projectTimedTargetSchedule(record.schedule, at);
-    if (projection.phase === 'COMPLETE' && record.terminalStatus === null) {
-      this.repository.appendTerminal({
-        sequenceId: record.schedule.sequenceId,
-        status: 'COMPLETED',
-        reason: 'All valid EST recording windows elapsed',
-        occurredAt: record.schedule.completesAt,
-        recordedAt: this.clock.now(),
-      });
-      const completed = this.repository.findBySequenceId(record.schedule.sequenceId)!;
-      return this.toState(completed, at, projection);
-    }
-    return this.toState(record, at, projection);
+  /** Whichever operation observes the end first must also notify the competition and stop the pending callback. */
+  private completeIfElapsed(record: TimedTargetSequenceRecord, at: Date): TimedTargetState | null {
+    const elapsed = at.getTime() >= record.schedule.completesAt.getTime();
+    if (record.terminalStatus !== null || !elapsed) return null;
+    this.repository.appendTerminal({
+      sequenceId: record.schedule.sequenceId,
+      status: 'COMPLETED',
+      reason: 'All valid EST recording windows elapsed',
+      occurredAt: record.schedule.completesAt,
+      recordedAt: this.clock.now(),
+    });
+    this.clearTransitionTimer();
+    const completed = this.repository.findBySequenceId(record.schedule.sequenceId)!;
+    const state = this.toState(completed, at);
+    this.publish(state);
+    return state;
   }
 
-  private toState(
-    record: TimedTargetSequenceRecord,
-    at: Date,
-    projected: TimedTargetProjection = projectTimedTargetSchedule(record.schedule, at),
-  ): TimedTargetState {
+  private toState(record: TimedTargetSequenceRecord, at: Date): TimedTargetState {
+    const projected = projectTimedTargetSchedule(record.schedule, at);
     // A clock correction cannot reopen an exposure once its terminal event is recorded.
     const phase = record.terminalStatus === 'COMPLETED' ? 'COMPLETE' : (record.terminalStatus ?? projected.phase);
     const terminal = isTerminalTimedTargetPhase(phase);

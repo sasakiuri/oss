@@ -141,6 +141,61 @@ describe('TimedTargetSequenceService', () => {
     },
   );
 
+  it.each(['read', 'cancel', 'shot'] as const)(
+    'records and publishes completion once if a %s arrives before the overdue transition callback',
+    async (action) => {
+      const service = createService();
+      const first = start(service);
+      vi.setSystemTime(first.completesAt);
+
+      const observe = {
+        cancel: () => {
+          expect(() => service.cancel({ sequenceId: first.sequenceId, reason: 'Late cancellation' })).toThrow(
+            'A completed timed target sequence cannot be cancelled',
+          );
+        },
+        shot: () => {
+          // A late delivery still uses the recorded shot time.
+          const decision = service.tryAcceptShot({
+            competitionId: first.competitionId,
+            stageIndex: 1,
+            seriesIndex: 0,
+            expectedMatchProgramId: program.id,
+            targetProfileId: first.targetProfileId,
+            observationId: 'last-shot',
+            firedAt: new Date(first.completesAt.getTime() - 1),
+          });
+          expect(decision?.allowed).toBe(true);
+        },
+        read: () => {
+          expect(service.getState()?.phase).toBe('COMPLETE');
+        },
+      };
+      observe[action]();
+
+      expect(states.at(-1)).toMatchObject({ phase: 'COMPLETE', terminalReason: expect.any(String) });
+      const repository = new SqliteTimedTargetSequenceRepository(db);
+      expect(repository.findBySequenceId(first.sequenceId)?.terminalStatus).toBe('COMPLETED');
+      expect(vi.getTimerCount()).toBe(0);
+      expect(service.getState()?.phase).toBe('COMPLETE');
+      expect(start(service).phase).toBe('COMPLETE');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(states.filter((state) => state.phase === 'COMPLETE')).toHaveLength(1);
+    },
+  );
+
+  it('does not arm a new timeout after a listener cancels the initial signal', () => {
+    const service = new TimedTargetSequenceService(new SqliteTimedTargetSequenceRepository(db), {
+      publish(state) {
+        states.push(state);
+        if (state.phase === 'ARMED') service.cancel({ sequenceId: state.sequenceId, reason: 'STOP' });
+      },
+    });
+    start(service);
+    expect(states.map((state) => state.phase)).toEqual(['ARMED', 'CANCELLED']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('drives absolute LOAD, ATTENTION, GREEN, after-time and COMPLETE states', async () => {
     const service = createService();
     expect(start(service).phase).toBe('ARMED');
