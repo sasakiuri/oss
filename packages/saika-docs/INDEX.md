@@ -26,6 +26,7 @@ description: 操作ガイド、機器の受信互換仕様、競技・帳票の�
   - [選手の本人確認・用具検査と失格判定](./director/SANCTIONS.md)
   - [種目別の抗議・上訴台帳と公式様式](./director/PROTESTS.md)
   - [新記録・タイ記録の申請と認定](./director/RECORDS.md)
+  - [成績冊子の作成と認証](./director/RESULTS_BOOK.md)
 - [用語集](./common/GLOSSARY.md)
 
 ## 大会事務局と Node

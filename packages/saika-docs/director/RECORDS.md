@@ -55,6 +55,6 @@ description: Director の Record claims and verification で世界記録・オ�
 
 ## 冊子に載らない場合
 
-[成績冊子](./RESULTS.md#成績冊子と証拠資料を保存する) に載るのは、現在の公式成績と一致する `VERIFIED` の記録です。`DRAFT`、`TD_CONFIRMED`、`SUBMITTED` の申請があると冊子の認証は保留されます。
+[成績冊子](./RESULTS_BOOK.md) に載るのは、現在の公式成績と一致する `VERIFIED` の記録です。`DRAFT`、`TD_CONFIRMED`、`SUBMITTED` の申請があると冊子の認証は保留されます。
 
 「Review the current Official result」が出たら、公表版、得点、参加資格、氏名や団体の構成などを申請当時と照合します。認定済みでも一致しなければ、新しい冊子の記録一覧から外れ、その版は認証できません。過去の認定内容は申請履歴と当時の認証済み冊子で確認できます。

@@ -40,6 +40,8 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 掲示画面に複数の成績があるときは、「Display order」で順位順（Rank）と表示名順（Name）を切り替えられます。表示名順でも、各行の「Rank」欄で順位や参加区分を確認してください。
 
+「Updates unavailable · Publication status unconfirmed」と表示されたら、更新が途切れています。「Last successful update」と「Result list revision」で最後に取得した成績一覧を特定し、現在の公表状態を Director で確認してください。
+
 ### 暫定結果を掲示して得点への抗議を受ける
 
 1. 「Results」で対象の射群または「All」を選ぶ。成績を確認して「Confirm (件数)」で確定する。「RTS verification」で [照合と承認](#rts-照合と承認を記録する) を記録する。
@@ -522,24 +524,7 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 | 大会の成績、裁定、調査資料などを保存する            | 大会詳細の「Export evidence」                     |
 | Director のデータベース全体を復元できる形で保存する | 「Settings」→「Backups」→「Operational archives」 |
 
-成績冊子を作る前に、必要な結果公表と役員の登録を済ませます。「Championship official appointments」で「Role」、氏名、記録者、任命の根拠を入力し、「Record appointment」で登録します。本人がサインインして署名する場合は「Signing account (optional)」でその人のアカウントを関連付けてください。認証が必須の運用では、役員登録に管理者権限が必要です。
-
-世界記録・オリンピック記録の申請があれば、[記録コードと認定手順](./RECORDS.md) を確認します。未解決の申請や、現在の公表結果と一致しない認定記録がある間は成績冊子を認証できません。
-
-成績冊子は次の順で作成します。
-
-1. 「Generate, certify and export Results Book」で作成者を入力し、「Generate book version」を押す。
-2. 表示された未完了項目を確認する。元の成績や登録情報を修正した場合は、新しい版を作成する。
-3. 「Signer statement」を入力し、必要な署名を「Sign」または「Record signature」で記録する。「Personal signature」は関連付けた本人がサインインして実行する。外部で取得した署名を記録する場合は「Record an external signature」を選び、記録者と署名済み資料の参照を入力する。
-4. 確認者と確認文を入力して「Save PDF for review」で校正用 PDF を保存する。内容と版番号を確認し、ファイルの SHA-256 を画面の「PDF SHA-256」と照合する。確認文や内容を直す場合は新しい版を作成する。
-5. 照合した版の「Certify」を押し、`CERTIFIED` を確認する。
-6. 「Export HTML」、「Export PDF」、「Export JSON」から選んで保存し、出力した版と内容を確認する。
-
-認証前に署名役員の任命が変わると、その版には「Signer appointments changed」と表示されます。同じ人を再任した場合も、新しい版を作成し、必要な役員全員から署名を集め直してください。以前の署名は元の版で確認できます。
-
-保存結果は各版の「Export history」で確認できます。校正用 PDF の作成・保存は「Review PDF」と表示されます。失敗した行には「Failed」と理由が表示されます。校正用 PDF を再保存するには「Save PDF for review」を、配布用 PDF を再保存するには「Export PDF」を押してください。正常に保存できた行には「Saved」とファイルの SHA-256 が表示されます。「Completion unconfirmed」のまま Director が終了した場合は、保存先のファイルを確認してください。
-
-配布用の JSON、HTML、PDF には署名者の氏名、役職、確認文、署名時刻、署名方法が載ります。署名資料の参照や内部アカウント ID は事務局の署名記録に残ります。旧版の PDF に非公開の署名情報が含まれる場合、Director はその PDF の再配布を止めます。事務局で該当する版を確認し、新しい版を作成して署名と認証を受けてください。
+[成績冊子の作成と認証](./RESULTS_BOOK.md) で、役員の登録、[新記録・タイ記録の申請](./RECORDS.md)、署名と校正用 PDF の確認を済ませます。公式配布には現行の認証済み版を使います。
 
 冊子の配布を撤回する正式な決定を受けたら、該当する版の「Withdraw this edition」を開きます。決定者、署名済みの決定書の参照、理由を入力し、「Record withdrawal」を押してください。サインイン中は担当者名が自動で記録されます。手動運用では記録者名を入力します。
 
@@ -584,16 +569,6 @@ node packages/saika-node/src/publication-status.mjs --reader reader.json --publi
 ```
 
 `BOOK_UUID` を冊子の ID に置き換えます。保存した通知がない場合は `--notice saved-status.json` を省略します。`CONFIRMED` のときは `status.currentStatus` を確認してください。`WITHDRAWN` は撤回済みです。`UNCONFIRMED` のときは、最後の通知を `lastKnown` で確認できます。`lastCheckedAt` は最後に照会できた時刻です。一度も照会できていない場合は `null` です。`--watch` を付けると、切断後も照会を繰り返します。大会が公開状態の照会先を用意していない場合は、事務局に最新の通知を依頼してください。
-
-役員の氏名や所属を探すには、保存した HTML をブラウザーで開き、ページ内検索に登録時の表記を入力してください。
-
-冊子の作成を始めると、その大会の版番号が予約されます。途中で作成が止まると、その番号は欠番になります。署名前に版番号と「Book ID」を確認してください。配布用 PDF では「Results Certification」で同じ ID と版番号を照合できます。
-
-新しく認証した版の「Export PDF」では、校正用 PDF とバイト単位で同じファイルを保存します。表紙の「Edition checked for PDF preparation」は、校正用 PDF の作成時に原資料の版と署名者の任命を照合した時刻です。以前の PDF では作成時刻を「PDF prepared」と表示します。認証時刻は HTML の表紙または JSON で確認できます。この機能の導入前に認証された版では、保存済みの冊子データから PDF を再生成します。
-
-後日、訂正版の有無を確認するには、その版番号を大会事務局に伝えてください。掲示画面の更新が途切れた場合は、「Last successful update」と「Result list revision」で最後に取得した成績一覧を特定できます。
-
-サインインを必須にしない運用で、未サインインのまま「Personal signature」を使うと手動確認として記録されます。外部署名も本人のサインインとは区別して保存されます。
 
 証拠資料は大会詳細の「Export evidence」で JSON ファイルへ保存します。出力完了の通知とファイルを確認し、対象大会・保存日が分かる形で保管してください。証拠資料の JSON は、[データベース復元](#director-のバックアップと復元) には使用できません。
 

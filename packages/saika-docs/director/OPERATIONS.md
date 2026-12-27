@@ -139,7 +139,7 @@ description: Director の担当者登録、射座の抽選、スタートリス�
 | Results and adjudication（`OFFICIATE`） | 成績の修正・公表、成績冊子、裁定、故障・標的調査、中断案件への追記や復旧の判定                                                                                              |
 | Equipment records（`EQUIPMENT`）        | 大会の標的検査、機器台帳、競技後の用具検査                                                                                                                                  |
 
-操作権限と役員の役割は別です。RTS 承認を本人のサインインで記録する担当者には、操作権限に加えて「RTS Jury (result approval)」を設定します。「Jury member」「Equipment Control Jury」「Anti-doping authority」も実際の任命に合わせます。成績冊子の署名者は、別途 [大会の役員登録](./RESULTS.md#成績冊子と証拠資料を保存する) と関連付けます。
+操作権限と役員の役割は別です。RTS 承認を本人のサインインで記録する担当者には、操作権限に加えて「RTS Jury (result approval)」を設定します。「Jury member」「Equipment Control Jury」「Anti-doping authority」も実際の任命に合わせます。成績冊子の署名者は、別途 [大会の役員登録](./RESULTS_BOOK.md#署名する役員を登録する) と関連付けます。
 
 「Receipt desk」と「Ballot desk」では、常に「Results and adjudication」または「Administration」の権限が必要です。接続設定に登録した担当者のアカウントでサインインしてください。
 
