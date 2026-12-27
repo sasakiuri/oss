@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isDeepStrictEqual } from 'node:util';
+
 import { isAthleteTargetSwitchSeries } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { resolveCompetitionTargetMode } from '@/main/modules/competition/domain/CompetitionTargetModePolicy';
@@ -8,6 +10,7 @@ import { SwitchModeToken } from '@/main/modules/session';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
+import { codedError } from '@/main/shared-infra/errors/codedError';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
@@ -95,9 +98,13 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
 
     const pending = current.prepareResume(input);
     this.repository.save(pending);
+    const assertPending = () => {
+      assertStillJoined?.();
+      this.assertCurrent(pending);
+    };
 
     let competition = await this.requireActiveCompetition(input.competitionId);
-    assertStillJoined?.();
+    assertPending();
     if (
       input.unlimitedSightingShots &&
       competition.phase === 'ACTIVE' &&
@@ -112,20 +119,22 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       await this.competitionRepository.save(competition);
     }
     const mode = await this.resumedMode(competition, pending);
-    assertStillJoined?.();
+    assertPending();
     await this.commandBus.execute(SwitchModeToken, { sessionId: competition.sessionId, preserveSeries: true, mode });
+    assertPending();
     await this.timerService.resumeAt(
       input.competitionId,
       input.timerStartAt.toISOString(),
       input.authorizedRemainingSeconds,
-      assertStillJoined,
+      assertPending,
     );
     const afterResume = await this.competitionRepository.findById(input.competitionId);
     if (!afterResume || !afterResume.canUpdateTimer() || afterResume.timer.isExpired) {
-      this.repository.delete(input.competitionId);
+      if (this.isCurrent(pending)) this.repository.delete(input.competitionId);
       throw new Error('The authorized Lane timer expired before the resume operation completed');
     }
 
+    assertPending();
     const applied = pending.applyResume();
     this.repository.save(applied);
     this.emit(applied);
@@ -140,23 +149,19 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
 
     const applied = current.resumeMatch();
     const competition = await this.requireActiveCompetition(input.competitionId);
+    this.assertCurrent(current);
+    const mode = await this.resumedMode(competition, applied);
+    this.assertCurrent(current);
     // ModeSwitched subscribers refresh from this record before execute returns.
     this.repository.save(applied);
     try {
-      const mode = await this.resumedMode(competition, applied);
       await this.commandBus.execute(SwitchModeToken, { sessionId: competition.sessionId, mode, preserveSeries: true });
     } catch (error) {
       // A completed series or a subsequent pause supersedes this transition.
-      const latest = this.repository.findByCompetitionId(input.competitionId);
-      if (
-        latest?.status === 'RUNNING_MATCH' &&
-        latest.interruptionId === applied.interruptionId &&
-        latest.updatedAt.getTime() === applied.updatedAt.getTime()
-      ) {
-        this.repository.save(current);
-      }
+      if (this.isCurrent(applied)) this.repository.save(current);
       throw error;
     }
+    this.assertCurrent(applied);
     this.emit(applied);
     return applied;
   }
@@ -231,6 +236,16 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     const session = await this.sessionRepository.findById(competition.sessionId);
     if (!session) throw ErrorCatalog.createError('SESSION_NOT_FOUND');
     return Mode.fromValue(resolveCompetitionTargetMode(competition, session.allShots, interruption).effective);
+  }
+
+  /** Storage rehydrates records, and two grants may share an ID and a millisecond. Compare the whole grant. */
+  private isCurrent(expected: LaneInterruptionRecord): boolean {
+    return isDeepStrictEqual(this.get(expected.competitionId), expected);
+  }
+
+  private assertCurrent(expected: LaneInterruptionRecord): void {
+    if (!this.isCurrent(expected))
+      throw codedError('LANE_TIMER_RUN_BLOCKED', 'Lane interruption changed during resume');
   }
 
   private requireMatching(competitionId: string, interruptionId: string): LaneInterruptionRecord {

@@ -9,6 +9,7 @@ import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerServ
 import { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
 import type { ICompetitionInterruptionRepository } from '@/main/modules/competition-interruption/domain/ICompetitionInterruptionRepository';
 import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
+import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import type { SwitchModeInput } from '@/main/modules/session';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
@@ -163,7 +164,12 @@ describe('CompetitionInterruptionService', () => {
 
     const resumed = await service.resume(input);
     expect(resumed.status).toBe('SIGHTING');
-    expect(timerService.resumeAt).toHaveBeenLastCalledWith(COMPETITION_ID, '2026-08-31T01:10:00.000Z', 540, undefined);
+    expect(timerService.resumeAt).toHaveBeenLastCalledWith(
+      COMPETITION_ID,
+      '2026-08-31T01:10:00.000Z',
+      540,
+      expect.any(Function),
+    );
     expect(commandBus.execute).toHaveBeenCalledTimes(2);
 
     const matched = await service.resumeMatch({ competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID });
@@ -244,6 +250,124 @@ describe('CompetitionInterruptionService', () => {
       );
     },
   );
+
+  it('recognizes an unchanged grant across storage reads that reconstruct the interruption', async () => {
+    const durable = new CompetitionInterruptionService(
+      new LocalCompetitionInterruptionRepository(createMockStorage()),
+      competitionRepository,
+      timerService,
+      commandBus,
+      eventBus,
+      sessions,
+    );
+    const identity = { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID };
+    await durable.pause({ ...identity, pausedAt: new Date() });
+    const sighting = await durable.resume({
+      ...identity,
+      timerStartAt: new Date(),
+      authorizedRemainingSeconds: 240,
+      unlimitedSightingShots: true,
+    });
+    expect(durable.get(COMPETITION_ID)).toEqual(sighting);
+    expect((await durable.resumeMatch(identity)).status).toBe('RUNNING_MATCH');
+    expect(timerService.resumeAt).toHaveBeenCalledOnce();
+  });
+
+  describe('interruptions superseded during asynchronous resumption', () => {
+    const identity = { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID };
+    const grant = {
+      ...identity,
+      timerStartAt: new Date('2026-08-31T01:10:00.000Z'),
+      authorizedRemainingSeconds: 240,
+      unlimitedSightingShots: true,
+    };
+
+    beforeEach(async () => {
+      await service.pause({ ...identity, pausedAt: new Date() });
+      vi.mocked(eventBus.emit).mockClear();
+    });
+
+    it('does not switch modes after clearing the pending resume during the session read', async () => {
+      vi.mocked(sessions.findById).mockImplementationOnce(async () => {
+        service.clear(COMPETITION_ID);
+        return buildSession();
+      });
+      await expect(service.resume(grant)).rejects.toThrow('interruption changed');
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(timerService.resumeAt).not.toHaveBeenCalled();
+      expect(service.get(COMPETITION_ID)).toBeNull();
+    });
+
+    it('does not start the timer after a new hold overrides the grant during the mode switch', async () => {
+      vi.mocked(commandBus.execute).mockImplementationOnce(async () => {
+        service.restoreTimedPause(COMPETITION_ID);
+      });
+      await expect(service.resume(grant)).rejects.toThrow('interruption changed');
+      expect(timerService.resumeAt).not.toHaveBeenCalled();
+      expect(service.get(COMPETITION_ID)?.status).toBe('PAUSED');
+    });
+
+    it('distinguishes a replacement grant with the same ID, phase and update time', async () => {
+      vi.mocked(sessions.findById).mockImplementationOnce(async () => {
+        repository.save(LaneInterruptionRecord.reconstruct({ ...stored!, authorizedRemainingSeconds: 120 }));
+        return buildSession();
+      });
+      await expect(service.resume(grant)).rejects.toThrow('interruption changed');
+      expect(timerService.resumeAt).not.toHaveBeenCalled();
+      expect(service.get(COMPETITION_ID)?.authorizedRemainingSeconds).toBe(120);
+    });
+
+    it('rechecks a pending grant at the actual timer start', async () => {
+      vi.mocked(timerService.resumeAt).mockImplementationOnce(async (_, __, ___, check) => {
+        service.restoreTimedPause(COMPETITION_ID);
+        check?.();
+      });
+      await expect(service.resume(grant)).rejects.toMatchObject({ code: 'LANE_TIMER_RUN_BLOCKED' });
+      expect(service.get(COMPETITION_ID)?.status).toBe('PAUSED');
+    });
+
+    it.each([true, false])(
+      'does not overwrite or delete a newer pause after the timer returns (active: %s)',
+      async (active) => {
+        const competition = (await competitionRepository.findActive())!;
+        const replacement = LaneInterruptionRecord.reconstruct({ ...stored!, interruptionId: 'replacement' });
+        vi.mocked(timerService.resumeAt).mockImplementationOnce(async () => {
+          repository.save(replacement);
+          vi.mocked(competitionRepository.findById).mockResolvedValueOnce(active ? competition : null);
+        });
+        await expect(service.resume(grant)).rejects.toThrow();
+        expect(service.get(COMPETITION_ID)).toEqual(replacement);
+        expect(eventBus.emit).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['competition', 'mode', 'switch'] as const)(
+      'does not restore MATCH after the interruption ends during %s',
+      async (step) => {
+        await service.resume(grant);
+        vi.mocked(commandBus.execute).mockClear();
+        vi.mocked(eventBus.emit).mockClear();
+        if (step === 'competition') {
+          vi.mocked(competitionRepository.findById).mockImplementationOnce(async () => {
+            service.clear(COMPETITION_ID);
+            return competitionRepository.findActive();
+          });
+        } else if (step === 'mode') {
+          vi.mocked(sessions.findById).mockImplementationOnce(async () => {
+            service.clear(COMPETITION_ID);
+            return buildSession();
+          });
+        } else {
+          vi.mocked(commandBus.execute).mockImplementationOnce(async () => service.clear(COMPETITION_ID));
+        }
+
+        await expect(service.resumeMatch(identity)).rejects.toThrow('interruption changed');
+        expect(service.get(COMPETITION_ID)).toBeNull();
+        expect(eventBus.emit).not.toHaveBeenCalled();
+        expect(commandBus.execute).toHaveBeenCalledTimes(step === 'switch' ? 1 : 0);
+      },
+    );
+  });
 
   it('publishes the expired phase without an obsolete pending resume', async () => {
     const bus = new TypedEventBus();
