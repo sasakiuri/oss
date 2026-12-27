@@ -136,9 +136,11 @@ Director から `reset-session` を送れるのは、競技が `NOT_STARTED` の
 
 ### 予備射座への移動
 
-予備射座への移動準備に失敗したら、「Reserve Lane transfer」の一覧を確認します。該当する申請があれば、その申請の「Retry source snapshot」を押してください。
+[予備射座への移動手順](./OPERATIONS.md#予備射座に移動する) で移動元の準備に失敗したら、「Reserve Lane transfer」の一覧を確認します。該当する申請があれば、その申請の「Retry source snapshot」を押してください。
 
 移動元で準備の取り消しが済み、移動先で未完了の場合は、一覧の上の欄に担当者名と取り消しの理由を入力します。該当する申請の「Cancel preparation using the official and reason above」を押すと、移動先での取り消しを再試行します。
+
+移動元の終了が確定した後は準備を取り消せません。「Complete or retry transfer」で移動を完了してください。再開の再試行では保存した許可を変更せずに使います。
 
 保存した再開許可が破損している場合や、別の移動を指している場合は、該当する申請に「Invalid recorded resume grant」と表示します。その申請では再開できません。移動の履歴はそのまま残り、ほかの申請は操作できます。
 

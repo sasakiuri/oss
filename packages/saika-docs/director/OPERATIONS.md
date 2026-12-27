@@ -20,7 +20,7 @@ description: Director の担当者登録、射座の抽選、スタートリス�
 | 開始条件を確認する           | [開始前の運用設定](#開始前の運用設定)                                                                    |
 | 25m や決勝を進める           | [25m の標的時間制御](#25m-の標的時間制御)、[決勝の進行](#決勝の進行)・[決勝の復旧](#決勝の復旧)          |
 | 銃器故障の申告を扱う         | [予選の銃器故障を記録する](#予選の銃器故障を記録する)                                                    |
-| 中断から復旧する             | [中断と安全 STOP](#中断と安全-stop)                                                                      |
+| 中断から復旧する             | [中断と安全 STOP](#中断と安全-stop)・[予備射座への移動](#予備射座に移動する)                             |
 | 標的の申告を調査する         | [調査資料を残す](#調査資料を残す)                                                                        |
 
 ## コンピューター抽選で射座を割り当てる
@@ -426,16 +426,38 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 
 ### 緊急の安全停止
 
-「Competition Control」 の 「Range safety STOP」 は、発見済みの全 Lane が対象です。
+危険があれば、通信の状態にかかわらず会場の緊急手順に従って射撃を止め、射場の安全を確保してください。Director の表示と現場の両方で確認します。
 
-1. 「Responsible official」と「STOP reason」を入力し、「EMERGENCY STOP」を押す。
-2. Lane ごとの応答と `STOPPED` 表示を確認する。Lane はタイマーを停止し、射撃開始操作を禁止して「STOP / UNLOAD」を表示する。以後の射撃データは通常の採点から隔離される。
-3. 解除時は「Explicit safety clearance」で射座ごとに銃の状態、選手の確認、前方の安全を実際に確認する。選手確認が対象外の場合は理由を記録する。
-4. 解除する Lane を選び、「Clearance statement」を入力して「Clear … verified Lane(s)」を押す。解除できた Lane を確認する。
+「Competition Control」上部の「Range safety STOP」は、競技や選択中の射座を問わず、Director が検出した全 Lane を対象にします。サインアウト中も停止を指示できます。事前に「Safety details」を開き、「Responsible official」と「STOP reason」を確認しておきます。空欄では送信できません。
 
-一部の射座だけ安全停止を解除できた場合、解除した射座の確認内容は初期状態に戻ります。解除できなかった射座の確認内容は残ります。同じ射座でも、停止が新たに発生したときや割り当てた選手の ID または氏名が変わったときは、もう一度確認してください。
+1. 「EMERGENCY STOP」を押す。ボタンの台数は停止を確認していない Lane の数。未接続・未検出の機器は現場で確認する。
+2. 「Safety details」で各射座の `STOPPED`、全体の停止台数、「Safety command audit」を確認する。全台の停止を確認すると「SAFETY STOP ACTIVE」に変わる。再送はまだ `STOPPED` になっていない Lane が対象となる。
+3. Lane 側で「STOP / UNLOAD」を確認する。タイマーは停止し、開始操作は禁止され、以降の着弾は通常の採点から隔離される。「Stop request unrecorded」が出た場合は [Lane の停止時の対応](../lane/README.md#director-と連携して使う) に従う。
 
-解除してもタイマーは再開せず、射撃許可にもなりません。権限者の確認後、必要な開始・再開操作を別途行います。
+#### 安全を確認して射座ごとに解除する
+
+サインイン必須の運用では、解除に [競技操作の権限](#操作権限と役員の役割) が必要です。停止 ID ごとに「Explicit safety clearance」を確認します。
+
+1. 解除する射座を選ぶ。「Firearm condition」で実際の銃の状態を選び、前方と周囲の安全を確認してチェックを入れる。
+2. 選手の割り当てがある場合は「Athlete confirmation」で本人の確認を記録する。対象外なら「Not applicable」を選び理由を記録する。選手がいない射座には未割り当ての理由が自動で記録される。
+3. 担当者と「Clearance statement」を確認し、「Clear … verified Lane(s)」で確認済みの射座だけを解除する。停止 ID と成功した台数を照合する。
+
+解除できた射座は入力内容が初期化され、未解除の射座には確認内容が残ります。再度停止した場合や、割り当てた選手の ID・氏名が変わった場合は再確認してください。
+
+**解除してもタイマーは再開せず、射撃許可にもなりません。** 権限者の確認後、必要な開始・再開操作を別途行います。[通常の中断](#中断の記録と再開) から再開するには、その中断記録からの STOP も必要です。
+
+### 予備射座に移動する
+
+「Competition Control」→「Interruptions & lane transfers」→「Reserve Lane transfer」を使います。対象は Rule Pack があり、1 つの本射ステージで連続した時計を使う競技です。決勝、時限標的、シリーズ別・各射別の時計には対応していません。
+
+1. **射群の開始前**に移動元と予備の Lane を同じ競技に参加させる。競技設定と Rule Pack を一致させ、予備は選手の割り当てと着弾がない状態にしておく。
+2. 本射中の移動では、両方の Lane の安全 STOP を維持する。移動元の選手、進行中のセッションと停止した時計を確認する。
+3. 「Source Lane」と「Reserve Lane」を選び、「Transfer / resume official」に担当者、「Decision / IR reference」に根拠を入力する。「Prepare source snapshot」で記録を取得する。
+4. 選手、移動先、射数、得点、残り時間を照合する。確認にチェックを入れて「Complete or retry transfer」を押し、移動の完了を確認する。
+5. 移動完了後、予備射座の安全を確認してその射座の安全 STOP を解除する。ジュリーが許可した追加時間を秒で入力し、必要なら「Unlimited extra sighting before MATCH」を選ぶ。
+6. 「Resume with」の時間を照合し、「Apply or retry recorded resume grant」で再開する。追加試射を許可した場合は「End extra sighting and resume MATCH」で本射へ戻す。
+
+移動後も元の着弾 ID と停止時の残り時間を保持します。[無効弾などの資料](../lane/SPEC.md#中断射座移動再接続) は移動元でも保全してください。応答が不明なときは新規の申請を作らず、[同じ移動の再試行・取消し](./MQTT_CONTROL.md#予備射座への移動) を確認します。
 
 ### 中断の記録と再開
 
