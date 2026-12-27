@@ -52,6 +52,20 @@ describe('MqttClientService', () => {
   // connect
   // ─────────────────────────────────────────────────────────────
   describe('connect', () => {
+    it('rejects invalid addresses before disconnecting and never passes them to MQTT.js or the logs', async () => {
+      mockClient.on.mockImplementation((event: string, handler: () => void) => {
+        if (event === 'connect') queueMicrotask(handler);
+      });
+      await service.connect({ brokerUrl: 'mqtts://[::1]', clientId: 'lane' });
+      const brokerUrl = 'mqtt://broker?clientId=other&password=secret';
+      await expect(service.connect({ brokerUrl, clientId: 'lane' })).rejects.toThrow();
+      expect(mockClient.end).not.toHaveBeenCalled();
+      expect(mqtt.connect).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ protocol: 'mqtts', hostname: '::1', port: 8883, clientId: 'lane' }),
+      );
+      expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain('secret');
+    });
+
     it('settles an interrupted connection and allows the next attempt', async () => {
       mockClient.on.mockImplementation(() => {});
       const options = { brokerUrl: 'mqtt://localhost:1883', clientId: 'lane' };
@@ -85,7 +99,10 @@ describe('MqttClientService', () => {
         clientId: 'test-client',
       });
 
-      expect(mqtt.connect).toHaveBeenCalledWith('mqtt://localhost:1883', {
+      expect(mqtt.connect).toHaveBeenCalledWith({
+        protocol: 'mqtt',
+        hostname: 'localhost',
+        port: 1883,
         clientId: 'test-client',
         keepalive: 60,
         reconnectPeriod: 5000,
@@ -104,10 +121,7 @@ describe('MqttClientService', () => {
         credentials: { username: 'lane', password: 'secret' },
       });
 
-      expect(mqtt.connect).toHaveBeenCalledWith(
-        'mqtt://localhost:1883',
-        expect.objectContaining({ username: 'lane', password: 'secret' }),
-      );
+      expect(mqtt.connect).toHaveBeenCalledWith(expect.objectContaining({ username: 'lane', password: 'secret' }));
     });
 
     it('should use pendingWill when no will in connect options', async () => {
@@ -125,7 +139,6 @@ describe('MqttClientService', () => {
       });
 
       expect(mqtt.connect).toHaveBeenCalledWith(
-        'mqtt://localhost:1883',
         expect.objectContaining({
           will: {
             topic: 'lane/status',
@@ -152,7 +165,7 @@ describe('MqttClientService', () => {
         clientId: 'test-client',
       });
 
-      expect(vi.mocked(mqtt.connect).mock.calls.at(-1)![1]).toHaveProperty('will', undefined);
+      expect(vi.mocked(mqtt.connect).mock.calls.at(-1)![0]).toHaveProperty('will', undefined);
     });
 
     it('should reject with MQTT_CONNECTION_FAILED on error event', async () => {

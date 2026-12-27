@@ -1,3 +1,4 @@
+import { parseMqttEndpoint } from '@sasakiuri/saika-protocol/mqtt-endpoint';
 import { z } from 'zod';
 import { OPERATIONAL_MODES } from '../ipc/contracts/operationalSettings.schema';
 
@@ -5,31 +6,8 @@ export const MqttBrokerUrlSchema = z
   .string()
   .trim()
   .min(1)
-  .superRefine((value, ctx) => {
-    let url: URL;
-    try {
-      url = new URL(value);
-    } catch {
-      ctx.addIssue({ code: 'custom', message: 'Invalid MQTT broker URL' });
-      return;
-    }
-
-    if (url.protocol !== 'mqtt:' && url.protocol !== 'mqtts:') {
-      ctx.addIssue({ code: 'custom', message: 'MQTT broker URL must use mqtt:// or mqtts://' });
-    }
-    if (!url.hostname) {
-      ctx.addIssue({ code: 'custom', message: 'MQTT broker URL must include a host' });
-    }
-    if (url.port === '0') {
-      ctx.addIssue({ code: 'custom', message: 'MQTT broker URL port must be between 1 and 65535' });
-    }
-    if (url.username || url.password) {
-      ctx.addIssue({ code: 'custom', message: 'Credentials must not be embedded in the MQTT broker URL' });
-    }
-    if ((url.pathname !== '' && url.pathname !== '/') || url.search || url.hash) {
-      ctx.addIssue({ code: 'custom', message: 'MQTT broker URL must not include a path, query, or fragment' });
-    }
-  });
+  .refine((value) => !value.includes('@'), { message: 'Credentials must not be embedded in the MQTT broker URL' })
+  .refine((value) => parseMqttEndpoint(value) !== null, { message: 'Invalid MQTT broker URL' });
 
 const PersistedBooleanSchema = z.preprocess((value) => {
   if (value === 'true') return true;

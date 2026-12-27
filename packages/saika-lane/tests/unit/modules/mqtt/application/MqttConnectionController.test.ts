@@ -85,14 +85,35 @@ function setup(ready = true) {
 }
 
 describe('MqttConnectionController', () => {
+  it('refuses invalid destinations before stopping a working connection or saving the address', async () => {
+    const { controller, deps, calls } = setup();
+    await controller.connect({ brokerUrl: 'mqtt://broker:1883' });
+    calls.length = 0;
+    await expect(controller.connect({ brokerUrl: 'mqtt://broker?clientId=other', autoConnect: true })).rejects.toThrow(
+      'Invalid MQTT broker URL',
+    );
+    expect(calls).toEqual([]);
+    expect(deps.mqttClient.isConnected()).toBe(true);
+    expect(deps.settingsStore.saveMqttSettings).not.toHaveBeenCalled();
+  });
+
+  it('withholds unvalidated saved credentials from status and events', async () => {
+    const { controller, eventBus } = setup();
+    await controller.connect({ brokerUrl: 'mqtt://broker' });
+    await controller.afterReady();
+    expect(controller.status().brokerUrl).toBe('');
+    expect(eventBus.emit).toHaveBeenLastCalledWith(expect.objectContaining({ brokerUrl: '' }));
+    expect(JSON.stringify(eventBus.emit.mock.calls)).not.toContain('secret');
+  });
+
   it('publishes Lane state, subscribes, saves automatic settings and republishes before announcing', async () => {
     const { controller, calls, eventBus } = setup();
-    await controller.connect({ brokerUrl: 'mqtt://user:secret@broker:1883', autoConnect: true });
+    await controller.connect({ brokerUrl: 'mqtt://broker:1883', autoConnect: true });
     expect(calls).toEqual([
       'alias ["Lane 4"]',
       'setWill ["will","offline",1,true]',
       'connect',
-      `callbacks [true,{"brokerUrl":"mqtt://user:secret@broker:1883","laneId":"${LANE_ID}"}]`,
+      `callbacks [true,{"brokerUrl":"mqtt://broker:1883","laneId":"${LANE_ID}"}]`,
       'resume hardware',
       'hardware state',
       'safety',
@@ -106,7 +127,7 @@ describe('MqttConnectionController', () => {
       'event MqttConnected',
     ]);
     expect(eventBus.emit).toHaveBeenLastCalledWith(
-      expect.objectContaining({ brokerUrl: 'mqtt://***@broker:1883', laneId: LANE_ID, aggregateId: LANE_ID }),
+      expect.objectContaining({ brokerUrl: 'mqtt://broker:1883', laneId: LANE_ID, aggregateId: LANE_ID }),
     );
   });
 
@@ -216,14 +237,14 @@ describe('MqttConnectionController', () => {
     ]);
     expect(controller.status()).toEqual({
       status: 'disconnected',
-      brokerUrl: 'mqtt://user:secret@broker:1883',
+      brokerUrl: '',
       laneId: LANE_ID,
       error: 'score replay failed',
     });
     await controller.connect({ brokerUrl: 'mqtt://broker:1883' });
     expect(controller.status()).toEqual({
       status: 'connected',
-      brokerUrl: 'mqtt://user:secret@broker:1883',
+      brokerUrl: '',
       laneId: LANE_ID,
     });
   });

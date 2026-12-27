@@ -51,6 +51,7 @@ export class MqttConnectionController {
 
   /** Joins an identical in-flight connection and queues a different one behind it. */
   connect(input: ConnectMqttInput): Promise<void> {
+    if (!sanitizeBrokerUrl(input.brokerUrl)) return Promise.reject(new Error('Invalid MQTT broker URL'));
     const normalized = {
       brokerUrl: input.brokerUrl,
       laneAlias: input.laneAlias ?? this.deps.settingsStore.getMqttSettings().laneAlias,
@@ -131,7 +132,7 @@ export class MqttConnectionController {
 
     return {
       status: this.deps.mqttClient.isConnected() ? 'connected' : 'disconnected',
-      brokerUrl: settings?.brokerUrl,
+      brokerUrl: sanitizeBrokerUrl(settings.brokerUrl),
       laneId: currentLaneId,
       ...(this.lastConnectError ? { error: this.lastConnectError } : {}),
     };

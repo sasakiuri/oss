@@ -15,6 +15,11 @@ const topic = mqttTopics.competitionCue(cue.competitionId);
 
 The root export is available for consumers that need several message families.
 
+`parseMqttEndpoint()` in `@sasakiuri/saika-protocol/mqtt-endpoint` accepts an `mqtt://` or `mqtts://` address
+with a host, an optional port and an optional trailing slash. Use ASCII host names or bracketed IPv6 addresses.
+The parser returns `null` for embedded credentials, paths, queries and fragments. Pass the returned connection
+fields to MQTT.js with the application's client ID and credentials supplied separately.
+
 `mqttTopics` builds every MQTT topic and `mqttTopicFilters` the wildcard subscriptions. `parseMqttTopic()`
 returns a received topic's builder name as `kind` with its identifiers exactly as received, including empty ones.
 For a topic with a fixed suffix, the suffix table for its scope defines both the builder and the parsed kind.

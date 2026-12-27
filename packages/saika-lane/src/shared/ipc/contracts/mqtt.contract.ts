@@ -16,12 +16,7 @@ import { QualificationMalfunctionSignalPayloadSchema } from '@sasakiuri/saika-pr
 import { RangeOfficerRequestPayloadSchema } from '@sasakiuri/saika-protocol/RangeOfficerRequest';
 import { z } from 'zod';
 
-import {
-  MQTT_URL_PATTERN,
-  MQTT_USERINFO_PATTERN,
-  MqttBrokerUrlSchema,
-  MqttConnectionStatusSchema,
-} from '../schemas/common';
+import { MqttBrokerUrlSchema, MqttConnectionStatusSchema } from '../schemas/common';
 
 import { AppSettingsInputSchema, AppSettingsSchema } from './settings.contract';
 
@@ -70,12 +65,7 @@ export const LaneSafetyStateDtoSchema = z.object({
 // ============================================================
 
 const ConnectMqttInputSchema = z.object({
-  brokerUrl: z
-    .string()
-    .regex(MQTT_URL_PATTERN)
-    .refine((v) => !MQTT_USERINFO_PATTERN.test(v), {
-      message: 'Broker URL must not contain credentials (username:password@)',
-    }),
+  brokerUrl: MqttBrokerUrlSchema.min(1),
   laneAlias: z.string().optional(),
   autoConnect: z.boolean().optional(),
 });

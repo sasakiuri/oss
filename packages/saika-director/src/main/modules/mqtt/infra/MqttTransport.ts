@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { parseMqttEndpoint } from '@sasakiuri/saika-protocol/mqtt-endpoint';
 import mqtt, { type MqttClient } from 'mqtt';
-
-import { MqttBrokerUrlSchema } from '@/shared/config/AppConfigSchema';
 
 import type { IMqttTransport, MqttCredentials, MqttMessageHandler } from '../domain/IMqttTransport';
 
@@ -11,21 +10,14 @@ export class MqttTransport implements IMqttTransport {
   constructor(private readonly operationTimeoutMs = 10_000) {}
 
   async connect(brokerUrl: string, clientId: string, credentials?: MqttCredentials): Promise<void> {
+    const endpoint = parseMqttEndpoint(brokerUrl.trim());
+    if (!endpoint) throw new Error('Invalid MQTT broker URL');
     if (this.client) {
       await this.disconnect();
     }
 
-    const validatedBrokerUrl = MqttBrokerUrlSchema.safeParse(brokerUrl);
-    if (!validatedBrokerUrl.success) {
-      throw new Error('Invalid MQTT broker URL');
-    }
-    const parsedUrl = new URL(validatedBrokerUrl.data);
-    const protocol = parsedUrl.protocol === 'mqtts:' ? 'mqtts' : 'mqtt';
-    const hostname = parsedUrl.hostname.replace(/^\[(.*)\]$/, '$1');
     const client = mqtt.connect({
-      protocol,
-      hostname,
-      port: parsedUrl.port ? Number(parsedUrl.port) : protocol === 'mqtts' ? 8883 : 1883,
+      ...endpoint,
       clientId,
       ...(credentials ? { username: credentials.username, password: credentials.password } : {}),
       clean: true,

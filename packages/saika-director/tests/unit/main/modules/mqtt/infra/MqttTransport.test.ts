@@ -68,6 +68,19 @@ describe('MqttTransport', () => {
     );
   });
 
+  it('validates the literal address before replacing a working connection', async () => {
+    const transport = new MqttTransport(100);
+    const connecting = transport.connect('mqtts://[::1]', 'director-test');
+    client.connected = true;
+    client.emit('connect');
+    await connecting;
+    await expect(transport.connect('mqtt://broker/../', 'director-test')).rejects.toThrow('Invalid MQTT broker URL');
+    expect(client.end).not.toHaveBeenCalled();
+    expect(connectMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ protocol: 'mqtts', hostname: '::1', port: 8883, clientId: 'director-test' }),
+    );
+  });
+
   it('passes explicit credentials to MQTT.js without embedding them in the broker URL', async () => {
     const transport = new MqttTransport(100);
     const connecting = transport.connect('mqtt://broker.example:1883', 'director-test', {

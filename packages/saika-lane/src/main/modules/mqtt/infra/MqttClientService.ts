@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { parseMqttEndpoint } from '@sasakiuri/saika-protocol/mqtt-endpoint';
 import mqtt from 'mqtt';
 
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
@@ -10,7 +11,6 @@ import {
   type MqttConnectOptions,
   type MqttPublishOptions,
 } from '../domain/IMqttClientService';
-import { sanitizeBrokerUrl } from '../domain/sanitizeBrokerUrl';
 
 export class MqttClientService implements IMqttClientService {
   private client: mqtt.MqttClient | null = null;
@@ -23,16 +23,19 @@ export class MqttClientService implements IMqttClientService {
   } | null = null;
 
   async connect(options: MqttConnectOptions): Promise<void> {
+    const sanitizedUrl = options.brokerUrl;
+    const endpoint = parseMqttEndpoint(sanitizedUrl);
+    if (!endpoint) throw ErrorCatalog.createError('MQTT_CONNECTION_FAILED', { brokerUrl: 'Invalid MQTT broker URL' });
     if (this.client) await this.disconnect();
 
     const attempt: Promise<void> = new Promise<void>((resolve, reject) => {
       const logger = getLogger();
-      const sanitizedUrl = sanitizeBrokerUrl(options.brokerUrl);
 
       const will = this.pendingWill;
 
       try {
-        this.client = mqtt.connect(options.brokerUrl, {
+        this.client = mqtt.connect({
+          ...endpoint,
           clientId: options.clientId,
           ...(options.credentials
             ? { username: options.credentials.username, password: options.credentials.password }

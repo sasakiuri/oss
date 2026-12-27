@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { parseMqttEndpoint } from '@sasakiuri/saika-protocol/mqtt-endpoint';
 import { z } from 'zod';
 
 import { LANE_INTERRUPTION_STATUSES } from '@/shared/types/LaneInterruptionStatus';
@@ -37,16 +38,10 @@ export type InterruptionStatus = z.infer<typeof InterruptionStatusSchema>;
 
 export const MqttConnectionStatusSchema = z.enum(['connected', 'disconnected', 'connecting']);
 
-/** Matches an mqtt:// or mqtts:// URL. */
-export const MQTT_URL_PATTERN = /^mqtts?:\/\//;
-
-/** Matches a broker URL with userinfo (username:password@). */
-export const MQTT_USERINFO_PATTERN = /^mqtts?:\/\/[^@/]+@/;
-
-/** A saved broker URL: empty, or an mqtt:// / mqtts:// URL without credentials. */
-export const MqttBrokerUrlSchema = z
-  .string()
-  .refine((v) => v === '' || MQTT_URL_PATTERN.test(v), { message: 'Must be empty or a valid mqtt:// / mqtts:// URL' })
-  .refine((v) => !MQTT_USERINFO_PATTERN.test(v), {
-    message: 'Broker URL must not contain credentials (username:password@)',
-  });
+// An empty address is allowed in settings while the operator is configuring MQTT.
+export const MqttBrokerUrlSchema = z.string().refine((value) => value === '' || parseMqttEndpoint(value) !== null, {
+  error: (issue) =>
+    typeof issue.input === 'string' && issue.input.includes('@')
+      ? 'Broker URL must not contain credentials (username:password@)'
+      : 'Must be empty or a valid mqtt:// / mqtts:// URL',
+});

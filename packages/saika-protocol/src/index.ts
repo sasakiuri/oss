@@ -18,4 +18,5 @@ export * from './Shots';
 export * from './TimedTargetState';
 export * from './TimingEvidenceReport';
 export * from './commands';
+export * from './mqtt-endpoint';
 export * from './topics';
