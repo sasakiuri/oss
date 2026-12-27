@@ -4,11 +4,12 @@ Typed IPC between the main, preload and renderer processes of Saika Lane, Direct
 channels of one namespace and the Zod schemas of their inputs and outputs; the applications derive their handler and
 bridge types from it.
 
-| Import                         | Contents                                                               | Used by                 |
-| ------------------------------ | ---------------------------------------------------------------------- | ----------------------- |
-| `@sasakiuri/saika-ipc`         | `defineContract`, `command`, `query`, events, response schemas         | main, preload, renderer |
-| `@sasakiuri/saika-ipc/preload` | `createProcedureBridge`, `createProcedureBridges`, `createEventBridge` | preload                 |
-| `@sasakiuri/saika-ipc/main`    | `IpcProcedureRegistry`, `failedResponse`, `toIpcError`                 | main                    |
+| Import                          | Contents                                                               | Used by                 |
+| ------------------------------- | ---------------------------------------------------------------------- | ----------------------- |
+| `@sasakiuri/saika-ipc`          | `defineContract`, `command`, `query`, events, response schemas         | main, preload, renderer |
+| `@sasakiuri/saika-ipc/renderer` | CSP-compatible Zod initialization                                      | renderer                |
+| `@sasakiuri/saika-ipc/preload`  | `createProcedureBridge`, `createProcedureBridges`, `createEventBridge` | preload                 |
+| `@sasakiuri/saika-ipc/main`     | `IpcProcedureRegistry`, `failedResponse`, `toIpcError`                 | main                    |
 
 ```ts
 import { command, CommandResponseSchema, defineContract } from '@sasakiuri/saika-ipc';
@@ -21,6 +22,10 @@ export const sessionContract = defineContract('session', {
 const session = createProcedureBridge(ipcRenderer, sessionContract);
 await session.resetSession();
 ```
+
+Make `import '@sasakiuri/saika-ipc/renderer';` the first import of each renderer entry point.
+It disables Zod's dynamic code generation in that renderer before any schema is constructed.
+Keep the renderer policy at `script-src 'self'`.
 
 The root and `/preload` load only Zod, so renderers and sandboxed preload scripts can import them; the preload bridge
 calls the `ipcRenderer` the application passes in. `/main` converts thrown values into the IPC error object:

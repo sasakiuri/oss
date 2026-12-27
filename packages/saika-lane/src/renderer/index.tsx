@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import '@sasakiuri/saika-ipc/renderer';
 import './index.css';
 
 import { StrictMode } from 'react';

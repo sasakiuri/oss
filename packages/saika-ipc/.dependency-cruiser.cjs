@@ -6,7 +6,7 @@ module.exports = {
       name: 'contracts-stay-portable',
       comment: 'Main, preload and renderer import the contracts, so they depend only on Zod.',
       severity: 'error',
-      from: { path: '^src/index\\.ts$' },
+      from: { path: '^src/(index|renderer)\\.ts$' },
       to: { pathNot: '(^|/)node_modules/zod/' },
     },
     {

@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./renderer": "./src/renderer.ts",
     "./preload": "./src/preload.ts",
     "./main": "./src/main.ts"
   },

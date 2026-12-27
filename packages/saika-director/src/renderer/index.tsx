@@ -1,3 +1,4 @@
+import '@sasakiuri/saika-ipc/renderer';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 

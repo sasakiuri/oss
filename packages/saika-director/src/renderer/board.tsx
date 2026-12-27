@@ -1,3 +1,4 @@
+import '@sasakiuri/saika-ipc/renderer';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 

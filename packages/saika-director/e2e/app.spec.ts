@@ -9,6 +9,27 @@ test.describe('Saika Director', () => {
 
   test.afterEach(async () => closeDirector(running));
 
+  test('starts without attempting scripts blocked by the content security policy', async () => {
+    running = await launchDirector();
+    const page = await running.app.firstWindow();
+    const heading = page.getByRole('heading', { name: 'Competition Control' });
+    await expect(heading).toBeVisible();
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        if (event.effectiveDirective.startsWith('script-src')) {
+          document.documentElement.dataset.blockedScript = event.blockedURI;
+        }
+      });
+    });
+    await page.reload();
+    await expect(heading).toBeVisible();
+    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
+      'content',
+      /(?:^|;\s*)script-src 'self'(?:;|$)/,
+    );
+    expect(await page.locator('html').getAttribute('data-blocked-script')).toBeNull();
+  });
+
   test('launches and exposes the main competition workflows', async () => {
     running = await launchDirector();
     const window = await running.app.firstWindow();
