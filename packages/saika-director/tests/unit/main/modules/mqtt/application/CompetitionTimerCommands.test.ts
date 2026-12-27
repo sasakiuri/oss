@@ -239,6 +239,74 @@ describe('CompetitionTimerCommands.startMatch', () => {
   });
 });
 
+describe('conditions changing while a firing start is retained', () => {
+  it.each([
+    ['start-sighting', 'assertSafetyCleared'],
+    ['start-sighting', 'assertTimedCommandReadiness'],
+    ['start-sighting', 'assertPhaseStartAllowed'],
+    ['start-match', 'assertSafetyCleared'],
+    ['start-match', 'assertTimedCommandReadiness'],
+    ['start-match', 'assertPhaseStartAllowed'],
+    ['advance-series', 'assertTimedCommandReadiness'],
+  ] as const)('does not send %s after losing %s', async (action, check) => {
+    const state = competitionState({
+      phase: action === 'start-sighting' ? 'NOT_STARTED' : action === 'start-match' ? 'SIGHTING_COMPLETE' : 'MATCH',
+    });
+    const { timers, competitions, context, published, current } = setup(state);
+    competitions.publishCompetitionState.mockImplementationOnce(async () => {
+      competitions[check].mockImplementation(() => {
+        throw new Error('readiness lost');
+      });
+    });
+    const start = { competitionId: COMPETITION_ID, durationSeconds: 250 };
+    const command =
+      action === 'start-sighting'
+        ? timers.startSighting({ ...start, targetLaneIds: [LANE_A] })
+        : action === 'start-match'
+          ? timers.startMatch(start)
+          : timers.advanceSeries({
+              competitionId: COMPETITION_ID,
+              stageIndex: 1,
+              fromSeriesIndex: 0,
+              nextSeriesTimer: { stageIndex: 1, seriesIndex: 1, durationSeconds: 250 },
+            });
+    await expect(command).rejects.toThrow('readiness lost');
+    expect(published).toEqual([]);
+    expect(context.onFiringBoundary).not.toHaveBeenCalled();
+    expect(competitions.retainCompetitionState).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ pendingTimer: expect.anything() }),
+      { pendingTimer: undefined },
+    );
+    expect(current().phase).toBe(state.phase);
+    expect(current().pendingTimer).toBeUndefined();
+  });
+
+  it('does not discard the original timer if a retry loses clearance before sending', async () => {
+    const pendingTimer = {
+      action: 'start-match' as const,
+      timerScope: 'STAGE' as const,
+      timerStartAt: NOW.toISOString(),
+      timerDurationSeconds: 100,
+      stageIndex: 1,
+      seriesIndex: null,
+    };
+    const { timers, competitions, published, current } = setup(
+      competitionState({ phase: 'SIGHTING_COMPLETE', pendingTimer }),
+    );
+    competitions.assertSafetyCleared
+      .mockImplementationOnce(() => undefined)
+      .mockImplementation(() => {
+        throw new Error('Safety STOP');
+      });
+    await expect(timers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 250 })).rejects.toThrow(
+      'Safety STOP',
+    );
+    expect(published).toEqual([]);
+    expect(competitions.retainCompetitionState).not.toHaveBeenCalled();
+    expect(current().pendingTimer).toEqual(pendingTimer);
+  });
+});
+
 describe('CompetitionTimerCommands.advanceSeries', () => {
   it('does not dispatch if a safety STOP arrives while retaining the scheduled start', async () => {
     const { competitions, timers, published } = setup(competitionState());
@@ -287,7 +355,8 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
     expect(result.success).toBe(true);
     expect(competitions.assertSafetyCleared).toHaveBeenCalledTimes(2);
     expect(competitions.assertSafetyCleared).toHaveBeenLastCalledWith([LANE_A, LANE_B], 'advance series');
-    expect(competitions.assertTimedCommandReadiness).toHaveBeenCalledExactlyOnceWith([LANE_A, LANE_B]);
+    expect(competitions.assertTimedCommandReadiness).toHaveBeenCalledTimes(2);
+    expect(competitions.assertTimedCommandReadiness).toHaveBeenLastCalledWith([LANE_A, LANE_B]);
     expect(published[0]).toMatchObject({
       action: 'advance-series',
       topic: `saika/competition/${COMPETITION_ID}/command/advance-series`,

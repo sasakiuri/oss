@@ -101,9 +101,12 @@ export class CompetitionTimerCommands {
       throw new Error('Cannot start sighting for a competition with no joined Lanes');
     }
     expectedLaneIds.forEach((laneId) => this.competitions.requireCompetitionLane(competitionId, laneId));
-    this.competitions.assertPhaseStartAllowed({ competitionId, phase: 'SIGHTING', laneIds: expectedLaneIds });
-    this.competitions.assertSafetyCleared(expectedLaneIds, 'start sighting');
-    this.competitions.assertTimedCommandReadiness(expectedLaneIds);
+    const assertReady = () => {
+      this.competitions.assertPhaseStartAllowed({ competitionId, phase: 'SIGHTING', laneIds: expectedLaneIds });
+      this.competitions.assertSafetyCleared(expectedLaneIds, 'start sighting');
+      this.competitions.assertTimedCommandReadiness(expectedLaneIds);
+    };
+    assertReady();
     let commandState = state;
     let activeTimer: ActiveCompetitionTimer;
     if (isTargetedContinuation && state.activeTimer) {
@@ -121,6 +124,11 @@ export class CompetitionTimerCommands {
       });
       commandState = prepared.state;
       activeTimer = prepared.timer;
+      try {
+        assertReady();
+      } catch (error) {
+        return this.rejectUnsentStart(state, commandState, error);
+      }
     }
     const result = await this.publishBroadcast(
       competitionId,
@@ -209,10 +217,13 @@ export class CompetitionTimerCommands {
   async startMatch({ competitionId, durationSeconds }: StartMatchInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetitionPhase(competitionId, 'SIGHTING_COMPLETE', 'start match');
     // With no generic timer, MATCH only arms the enclosing phase; the target program opens firing later.
-    if (durationSeconds !== undefined)
-      this.competitions.assertPhaseStartAllowed({ competitionId, phase: 'MATCH', laneIds: state.laneIds });
-    this.competitions.assertSafetyCleared(state.laneIds, 'start match');
-    this.competitions.assertTimedCommandReadiness(state.laneIds);
+    const assertReady = () => {
+      if (durationSeconds !== undefined)
+        this.competitions.assertPhaseStartAllowed({ competitionId, phase: 'MATCH', laneIds: state.laneIds });
+      this.competitions.assertSafetyCleared(state.laneIds, 'start match');
+      this.competitions.assertTimedCommandReadiness(state.laneIds);
+    };
+    assertReady();
     if (durationSeconds === undefined) {
       const timerStartAt = new Date(Date.now() + this.startDelayMs).toISOString();
       const result = await this.publishBroadcast(competitionId, 'start-match', { timerStartAt });
@@ -234,7 +245,12 @@ export class CompetitionTimerCommands {
       seriesIndex: null,
     });
     const activeTimer = prepared.timer;
-    if (roundTypeOf(state) === 'Final') assertSeriesTimerOpen(activeTimer);
+    try {
+      assertReady();
+      if (roundTypeOf(state) === 'Final') assertSeriesTimerOpen(activeTimer);
+    } catch (error) {
+      return this.rejectUnsentStart(state, prepared.state, error);
+    }
     const result = await this.publishBroadcast(competitionId, 'start-match', {
       timerStartAt: activeTimer.timerStartAt,
       timerDurationSeconds: activeTimer.timerDurationSeconds,
@@ -272,13 +288,10 @@ export class CompetitionTimerCommands {
     if (prepared) {
       try {
         this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
+        this.competitions.assertTimedCommandReadiness(state.laneIds);
         assertSeriesTimerOpen(prepared.timer);
       } catch (error) {
-        // Nothing was sent. A previous attempt, however, may already have started some Lanes.
-        if (prepared.state !== state) {
-          await this.competitions.retainCompetitionState(prepared.state, { pendingTimer: state.pendingTimer });
-        }
-        throw error;
+        return this.rejectUnsentStart(state, prepared.state, error);
       }
     }
     const result = await this.publishBroadcast(competitionId, 'advance-series', {
@@ -319,6 +332,18 @@ export class CompetitionTimerCommands {
       expectedLaneIds ?? state.laneIds,
       firingBoundary ? () => this.context.onFiringBoundary(firingBoundary) : undefined,
     );
+  }
+
+  /** Restore only an unsent intent. A previous attempt may already have started some Lanes. */
+  private async rejectUnsentStart(
+    previous: CompetitionStatePayload,
+    prepared: CompetitionStatePayload,
+    error: unknown,
+  ): Promise<never> {
+    if (prepared !== previous) {
+      await this.competitions.retainCompetitionState(prepared, { pendingTimer: previous.pendingTimer });
+    }
+    throw error;
   }
 
   private async retainTimerIntent(
