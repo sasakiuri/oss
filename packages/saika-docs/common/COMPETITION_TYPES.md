@@ -133,6 +133,12 @@ Director の個人決勝は 2〜8 人で開始できます。三姿勢と 25m �
 - `MATCH` のシリーズで射数を 0 にできるのは、姿勢を指定した `POSITION_CHANGE_AND_SIGHTING` だけ
 - 本射は合計 1 発以上。`ranking.totalShots` は本射の合計射数、`ranking.totalSeries` は姿勢変更と試射を除く本射のシリーズ数と一致すること
 
+`ranking.stage1Shots` を指定する場合は、0 以上で `totalShots` 以下の整数を使います。[順位定義の検査](../../saika-rules/src/validation/ranking.ts)では、`ranking.finalCheckpoints` を指定する場合に次の条件を確認します。
+
+- ラウンドは `FINAL` で、順位の判定方式は `FINAL_SCORE`
+- `rank` は最下位から 2 位まで、数値を 1 ずつ減らす。`maximumParticipants` があれば、上限の人数または組数に合わせる。たとえば 8 人の個人決勝では 8 位から 2 位までの 7 件、4 組の混合団体決勝では 4 位から 2 位までの 3 件
+- `afterMatchShot` は 1 以上、`totalShots` 以下で、前の判定以上の射数。同じ射数で 2 つの順位を判定する場合も、順位ごとに記載する
+
 ### タイマーの配置
 
 | 設定                         | 動作                                                               |
