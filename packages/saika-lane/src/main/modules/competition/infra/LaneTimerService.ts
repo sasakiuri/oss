@@ -2,7 +2,12 @@
 import { emitPhaseChanged } from '@/main/modules/competition/application/emitPhaseChanged';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { CompetitionClockSample, ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
+import type {
+  CompetitionClockSample,
+  ICompetitionTimer,
+  SavedLaneClock,
+  StoppedClockSample,
+} from '@/main/modules/competition/domain/ICompetitionTimer';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { codedError } from '@/main/shared-infra/errors/codedError';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -10,14 +15,7 @@ import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { timeoutDelay } from '@/main/shared-infra/timeoutDelay';
 
-export interface SavedLaneClock {
-  clockEpoch?: string;
-  sampledMonotonicNs?: string;
-  competitionId: string;
-  expiresAtMs: number;
-  totalSeconds: number;
-  stageTimerIndex: number | null;
-}
+export type { SavedLaneClock } from '@/main/modules/competition/domain/ICompetitionTimer';
 
 /** Ticks once per second with drift correction. Remaining time is kept in memory and persisted on expiry. */
 export class LaneTimerService implements ICompetitionTimer {
@@ -208,7 +206,7 @@ export class LaneTimerService implements ICompetitionTimer {
   }
 
   /** A discontinuous wall clock cannot refine the last observed tick. */
-  stopOnClockChange(): { competitionId: string; remainingSeconds: number } | null {
+  stopOnClockChange(): StoppedClockSample | null {
     const lastTick =
       this.competitionId === null
         ? null

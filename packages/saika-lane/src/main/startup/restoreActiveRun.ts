@@ -1,34 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { resolveCompetitionTargetMode } from '@/main/modules/competition/domain/CompetitionTargetModePolicy';
-import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { SavedLaneClock, LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
-import type { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
-import type { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
-import type { DirectorMembership } from '@/main/modules/lane-assignment';
-import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
+import type { SavedLaneClock, StoppedClockSample } from '@/main/modules/competition/domain/ICompetitionTimer';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { StartupStateDto } from '@/shared/ipc/contracts/startup.contract';
 
 import { planClockRecovery } from './clockRecovery';
-
-interface RestoreActiveRunDeps {
-  competitions: ICompetitionRepository;
-  sessions: ISessionRepository;
-  membership: DirectorMembership;
-  timer: Pick<LaneTimerService, 'savedClock' | 'stop' | 'restore' | 'stopOnClockChange'>;
-  interruptions: Pick<CompetitionInterruptionService, 'get' | 'clear' | 'holdAfterRestart' | 'restoreTimedPause'>;
-  safetyStopped: () => boolean;
-  safetyCompetitionId: () => string | null;
-  transferPending: () => boolean;
-  createCompetition: () => Promise<unknown>;
-  setAsideActiveRun: () => Promise<void>;
-  restoreIndependentWorkflows: () => void;
-  stopIndependentWorkflows: () => void;
-  context: SessionContextCache;
-}
+import type { RestoreActiveRunDeps } from './RunRecoveryPorts';
 
 /** Main owns the startup decision. Renderer emptiness never creates or replaces a run. */
 export class ActiveRunStartup {
@@ -92,7 +72,7 @@ export class ActiveRunStartup {
     return hold?.restartHold === true && hold.clockContinuityLost;
   }
 
-  private async storeClockHold(sample: { competitionId: string; remainingSeconds: number } | null): Promise<void> {
+  private async storeClockHold(sample: StoppedClockSample | null): Promise<void> {
     if (this.inFlight) await this.inFlight;
     const active = await this.deps.competitions.findActive();
     if (!active || active.phase === 'FINISHED') return;

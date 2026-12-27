@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
-import type { SavedLaneClock } from '@/main/modules/competition/infra/LaneTimerService';
+import type { SavedLaneClock } from '@/main/modules/competition/domain/ICompetitionTimer';
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
 

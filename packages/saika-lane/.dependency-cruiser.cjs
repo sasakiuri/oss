@@ -3,6 +3,13 @@ module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
   forbidden: [
     {
+      name: 'no-startup-to-feature-infra',
+      comment: 'Startup requests the operations it needs. Composition supplies the storage, timer and device adapters.',
+      severity: 'error',
+      from: { path: '^src/main/startup/' },
+      to: { path: '^src/main/modules/[^/]+/infra/' },
+    },
+    {
       name: 'module-registration-in-composition',
       comment: 'Only the composition catalog imports module registrations, keeping IPC wiring out of feature exports.',
       severity: 'error',

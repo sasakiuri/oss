@@ -1,5 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
+/** Persisted deadline and boot information used when recovering a competition. */
+export interface SavedLaneClock {
+  clockEpoch?: string;
+  sampledMonotonicNs?: string;
+  competitionId: string;
+  expiresAtMs: number;
+  totalSeconds: number;
+  stageTimerIndex: number | null;
+}
+
+/** Time remaining when a clock discontinuity stopped a run. */
+export interface StoppedClockSample {
+  competitionId: string;
+  remainingSeconds: number;
+}
+
 /** Read-only sample of the in-memory competition clock. */
 export interface CompetitionClockSample {
   running: boolean;
