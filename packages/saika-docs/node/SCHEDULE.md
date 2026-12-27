@@ -106,3 +106,5 @@ node packages/saika-node/src/schedule-desk.mjs hall-return --enrollment official
 予約担当者が部屋を解放したら、同じ依頼を記載した署名済み返却票を受け取ってください。別室の票を添付すると、その部屋の返却は未確認のままです。全室の返却票と必要な通知の受領をそろえてから案件を閉じます。
 
 返却票は `OfficeHallReleased` です。[会場の登録・署名形式](../../saika-node/README.md#file-an-organizers-proposed-timetable-change)に従い、依頼内容と解放時刻を照合します。
+
+開催予定に登録した入力元の原本を照合する手順は、[収集計画と到着した原本](./ARCHIVE.md#収集計画と到着した原本)を参照してください。
