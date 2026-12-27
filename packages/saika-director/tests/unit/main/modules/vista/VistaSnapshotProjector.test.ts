@@ -804,6 +804,15 @@ describe('VistaSnapshotProjector', () => {
       ).toBeNull();
     });
 
+    it('uses the safety stop even when a resumed interruption has its own timer', () => {
+      expect(
+        laneClock((lane) => {
+          lane.safetyState = safetyStop(1, competitionId);
+          lane.competitionState!.interruption = interruption('RUNNING_MATCH', { resumeAt: at(30) });
+        }),
+      ).toMatchObject({ label: 'Stopped', state: 'stopped', remainingMs: 2_600_000 });
+    });
+
     it('shows the range clock once the safety stop is cleared', () => {
       expect(
         laneClock((lane) => {
@@ -917,6 +926,21 @@ describe('VistaSnapshotProjector', () => {
         state: 'stopped',
         remainingMs: 2_700_000,
         sampledAt: Date.parse(publishedAt),
+      });
+    });
+
+    it('uses the latest sample when the range starts during Lane projection', () => {
+      const { definition, readers, projector } = setup();
+      const source = savedSource(registry, 'BR60S', [vistaLane(definition, 1, [104])]);
+      source.competition.activeTimer!.timerStartAt = at(30);
+      vi.spyOn(readers, 'now')
+        .mockReturnValueOnce(Date.parse(at(29)))
+        .mockReturnValue(Date.parse(at(30)));
+      expect(project(projector, source)[0]!.clock).toEqual({
+        ...stageClock,
+        generation: `${competitionId}:${at(30)}:1:null`,
+        revision: Date.parse(at(30)),
+        sampledAt: Date.parse(at(30)),
       });
     });
 

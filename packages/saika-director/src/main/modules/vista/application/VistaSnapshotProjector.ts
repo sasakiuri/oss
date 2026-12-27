@@ -8,6 +8,7 @@ import { assembleRankingEvidence, rankWithTies, type EventResultLink } from '@/m
 import type { CompetitionTypeRegistry, QualificationRankingInput } from '@/shared/competitionTypes';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
+import { projectLaneClock, projectRangeClock } from './VistaClocks';
 import { vistaResultLayout } from './VistaResultLayout';
 import { vistaDigest } from './directorVistaDefinition';
 import {
@@ -302,7 +303,10 @@ export class VistaSnapshotProjector {
           shots: [...shots, ...extra],
           historyComplete,
           // The Final ledger does not preserve the acknowledged shoot-off timer origin.
-          clock: dataState === 'stale' || inShootOff ? null : this.laneClock(source, lane, this.readers.now()),
+          clock:
+            dataState === 'stale' || inShootOff
+              ? null
+              : projectLaneClock(source, state, lane.safetyState, this.readers),
         };
       });
     return { participants, shootOffActive: shootOff !== null };
@@ -492,86 +496,7 @@ export class VistaSnapshotProjector {
   }
 
   rangeClock(source: SavedSource, sampledAt: number): VistaSnapshot['clock'] {
-    if (
-      !source.competition.finishedAt &&
-      source.competition.laneIds.some(
-        (laneId) =>
-          !source.competition.transferredSourceLaneIds?.includes(laneId) && !source.confirmedLaneIds?.includes(laneId),
-      )
-    )
-      return null;
-    if (source.lanes.some((lane) => lane.competitionState?.interruption || lane.safetyState?.status === 'STOPPED'))
-      return null;
-    return this.competitionClock(source, sampledAt);
-  }
-
-  private competitionClock(source: SavedSource, sampledAt: number): VistaSnapshot['clock'] {
-    const competition = source.competition;
-    const timer = competition.activeTimer;
-    if ((!source.upstreamConnected && !competition.finishedAt) || !timer) return null;
-    const startsAt = Date.parse(timer.timerStartAt);
-    const scheduled = !competition.finishedAt && sampledAt < startsAt;
-    sampledAt = scheduled
-      ? Date.parse(competition.publishedAt)
-      : Math.max(Date.parse(competition.publishedAt), startsAt);
-    return {
-      generation: `${competition.competitionId}:${timer.timerStartAt}:${timer.stageIndex}:${timer.seriesIndex}`,
-      revision: Math.max(0, sampledAt),
-      label: scheduled ? 'Scheduled' : timer.timerScope === 'STAGE' ? 'Stage' : 'Series',
-      state: competition.finishedAt || scheduled ? 'stopped' : 'running',
-      remainingMs: scheduled
-        ? timer.timerDurationSeconds * 1000
-        : Math.max(
-            0,
-            startsAt +
-              timer.timerDurationSeconds * 1000 -
-              (competition.finishedAt ? Date.parse(competition.finishedAt) : sampledAt),
-          ),
-      sampledAt,
-    };
-  }
-
-  private laneClock(source: SavedSource, lane: Lane, sampledAt: number): VistaParticipant['clock'] {
-    const state = lane.competitionState!;
-    const now = sampledAt;
-    sampledAt = Date.parse(state.publishedAt);
-    const interruption = state.interruption;
-    const safety = lane.safetyState;
-    const finished = Boolean(source.competition.finishedAt) || state.phase === 'FINISHED';
-    if (safety?.status === 'STOPPED' && safety.timerSnapshot?.competitionId === source.competition.competitionId)
-      return {
-        generation: `${state.sessionId}:${safety.safetyStopId}`,
-        revision: Math.max(0, Date.parse(safety.publishedAt)),
-        label: 'Stopped',
-        state: 'stopped',
-        remainingMs: safety.timerSnapshot.remainingSeconds * 1000,
-        sampledAt,
-      };
-    if (safety?.status === 'STOPPED') return null;
-    if (interruption) {
-      const running = ['RUNNING_MATCH', 'SIGHTING'].includes(interruption.status) && interruption.resumeAt !== null;
-      // Finish does not capture the interruption timer's actual stopped sample.
-      if (finished && running) return null;
-      const startsAt = interruption.resumeAt === null ? null : Date.parse(interruption.resumeAt);
-      const scheduled = running && now < startsAt!;
-      if (running && !scheduled) sampledAt = Math.max(sampledAt, startsAt!);
-      return {
-        generation: `${state.sessionId}:${interruption.interruptionId}`,
-        revision: Math.max(0, sampledAt),
-        label: scheduled ? 'Scheduled' : interruption.status,
-        state: running && !scheduled ? 'running' : 'stopped',
-        remainingMs: running
-          ? Math.max(
-              0,
-              (interruption.authorizedRemainingSeconds ?? interruption.capturedRemainingSeconds) * 1000 -
-                (scheduled ? 0 : sampledAt - startsAt!),
-            )
-          : interruption.capturedRemainingSeconds * 1000,
-        sampledAt,
-      };
-    }
-    const clock = this.competitionClock(source, this.readers.now());
-    return finished && clock?.state === 'running' ? null : clock;
+    return projectRangeClock(source, sampledAt);
   }
 
   label(source: SavedSource): string {
