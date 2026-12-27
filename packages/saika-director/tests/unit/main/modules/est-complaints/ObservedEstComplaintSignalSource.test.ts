@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { estComplaintsModule } from '@/main/modules/est-complaints';
+import { estComplaintsModule } from '@/main/modules/est-complaints/estComplaints.module';
 import { ObservedEstComplaintSignalSource } from '@/main/modules/est-complaints/infra/ObservedEstComplaintSignalSource';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';

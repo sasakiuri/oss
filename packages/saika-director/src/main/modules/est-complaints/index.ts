@@ -1,4 +1,3 @@
-export { estComplaintsModule } from './estComplaints.module';
 export { EstComplaintCaseService } from './application/EstComplaintCaseService';
 export { EstComplaintTimingPolicy } from './domain/EstComplaintTimingPolicy';
 export { estComplaintSnapshotHash } from './domain/EstComplaintSnapshot';

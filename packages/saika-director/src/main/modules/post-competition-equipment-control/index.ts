@@ -10,4 +10,3 @@ export type {
 } from './application/EquipmentControlSubjectSource';
 export type { IPostCompetitionEquipmentCheckRepository } from './domain/IPostCompetitionEquipmentCheckRepository';
 export * from './domain/PostCompetitionEquipmentCheck';
-export { postCompetitionEquipmentControlModule } from './postCompetitionEquipmentControl.module';

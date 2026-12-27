@@ -1,4 +1,3 @@
-export { evidenceFilesModule } from './evidenceFiles.module';
 export { EvidenceFileService } from './application/EvidenceFileService';
 export type {
   EvidenceFile,

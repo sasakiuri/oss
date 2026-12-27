@@ -1,4 +1,3 @@
-export { irregularShotCasesModule } from './irregularShotCases.module';
 export { IrregularShotCaseService } from './application/IrregularShotCaseService';
 export { IrregularShotPublicationBlocker } from './application/IrregularShotPublicationBlocker';
 export * from './domain/IrregularShotCase';

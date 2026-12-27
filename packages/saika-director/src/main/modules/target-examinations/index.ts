@@ -1,4 +1,3 @@
-export { targetExaminationsModule } from './targetExaminations.module';
 export { TargetExaminationService } from './application/TargetExaminationService';
 export { EvidenceHoldCompetitionDataGuard } from './application/EvidenceHoldCompetitionDataGuard';
 export type {

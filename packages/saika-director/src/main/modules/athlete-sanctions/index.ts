@@ -1,4 +1,3 @@
-export { athleteSanctionsModule } from './athleteSanctions.module';
 export { ChampionshipSanctionScoringDecisionAdmissionPolicy } from './application/ChampionshipSanctionScoringDecisionAdmissionPolicy';
 export { AthleteSanctionService, type AthleteSanctionWorkspace } from './application/AthleteSanctionService';
 export type {

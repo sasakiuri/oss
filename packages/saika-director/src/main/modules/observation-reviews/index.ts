@@ -1,4 +1,3 @@
-export { observationReviewsModule } from './observationReviews.module';
 export { ObservationReviewService } from './application/ObservationReviewService';
 export { StoredReviewSubjects } from './application/StoredReviewSubjects';
 export { AppliedReviewCorrections } from './application/AppliedReviewCorrections';
