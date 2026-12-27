@@ -42,6 +42,27 @@ describe('CommandIdempotencyGuard', () => {
     expect(guard.check('cmd-1')).toBe(false); // expired, treated as new
   });
 
+  it('does not run a duplicate early when the venue clock moves forward', () => {
+    vi.useFakeTimers();
+    guard.check('start-series');
+    vi.advanceTimersByTime(500);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    expect(guard.check('start-series')).toBe(true);
+    vi.advanceTimersByTime(501);
+    expect(guard.check('start-series')).toBe(false);
+  });
+
+  it('expires commands in acceptance order even when the venue clock is set back', () => {
+    vi.useFakeTimers();
+    guard.check('first');
+    vi.advanceTimersByTime(500);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    guard.check('second');
+    vi.advanceTimersByTime(501);
+    expect(guard.check('first')).toBe(false);
+    expect(guard.check('second')).toBe(true);
+  });
+
   it('cleanup removes only expired entries', () => {
     vi.useFakeTimers();
 

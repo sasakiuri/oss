@@ -2,7 +2,7 @@
 /** Deduplicates commands by commandId for five minutes. */
 
 export class CommandIdempotencyGuard {
-  private readonly processed: Map<string, Date> = new Map();
+  private readonly processed = new Map<string, number>();
   private readonly ttlMs: number;
 
   constructor(ttlMs: number = 5 * 60 * 1000) {
@@ -14,11 +14,13 @@ export class CommandIdempotencyGuard {
    * @returns true if already processed (should skip), false if new
    */
   check(commandId: string): boolean {
-    this.cleanup();
+    // A venue clock correction must not expire a command early or extend its lifetime.
+    const now = performance.now();
+    this.cleanup(now);
     if (this.processed.has(commandId)) {
       return true;
     }
-    this.processed.set(commandId, new Date());
+    this.processed.set(commandId, now);
     return false;
   }
 
@@ -26,12 +28,11 @@ export class CommandIdempotencyGuard {
     this.processed.delete(commandId);
   }
 
-  private cleanup(): void {
-    const now = Date.now();
-    for (const [id, date] of this.processed) {
-      if (now - date.getTime() > this.ttlMs) {
-        this.processed.delete(id);
-      }
+  private cleanup(now: number): void {
+    // Monotonic insertion times put all expired entries before the first live one.
+    for (const [id, acceptedAt] of this.processed) {
+      if (now - acceptedAt <= this.ttlMs) break;
+      this.processed.delete(id);
     }
   }
 
