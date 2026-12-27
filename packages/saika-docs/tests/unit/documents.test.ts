@@ -156,6 +156,43 @@ it('keeps technical terms intact next to Japanese text and normalizes full-width
   expect(index.search('アドレス').map((result) => result.id)).toEqual(['/connection/']);
 });
 
+it('limits the number of root branches when indexing a large Japanese vocabulary', () => {
+  const characters = Array.from({ length: 1024 }, (_, offset) => String.fromCodePoint(0x4e00 + offset));
+  const index = createSearchIndex(
+    characters.map((character) => ({
+      id: character,
+      title: '',
+      section: '',
+      text: character + '座',
+    })),
+  );
+  const roots = new Set(index.toJSON().index.map(([term]) => term[0]));
+  expect(roots.size).toBeLessThanOrEqual(16);
+  for (const character of [characters[0], characters[257], characters[1023]]) {
+    expect(index.search(character + '座').map((result) => result.id)).toEqual([character]);
+  }
+});
+
+it('keeps single-character prefixes, exact matches and supplementary Han characters distinct', () => {
+  const index = createSearchIndex(
+    ['射座', '射撃', '射', '𠮷田', '𠮷野', '𠀀田', 'technical'].map((text) => ({
+      id: text,
+      title: '',
+      section: '',
+      text,
+    })),
+  );
+  expect(index.search('射').map((result) => result.id)).toEqual(['射', '射撃', '射座']);
+  expect(
+    index
+      .search('𠮷')
+      .map((result) => result.id)
+      .sort(),
+  ).toEqual(['𠮷田', '𠮷野']);
+  expect(index.search('𠮷田').map((result) => result.id)).toEqual(['𠮷田']);
+  expect(index.search('techncal').map((result) => result.id)).toEqual(['technical']);
+});
+
 it('builds the same index across pauses and stops when a pending query is cancelled', async () => {
   const documents = [
     { id: '/lane/', title: '射座番号', section: '', text: '機器の設定' },
