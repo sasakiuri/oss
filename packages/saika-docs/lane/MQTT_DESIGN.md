@@ -137,13 +137,15 @@ Director は空の `issuedBy` を送信しません。Lane の互換用スキー
 
 | ACK の `status` | 意味                                                         |
 | --------------- | ------------------------------------------------------------ |
-| `executing`     | 処理を開始した。完了応答を待つ                               |
+| `executing`     | 実行要求を受け付けた。完了応答を待つ                         |
 | `done`          | Lane が処理を終えた。状態の変化は配信データで確認する        |
 | `error`         | 操作が拒否・失敗した。`error.code` と `error.message` を確認 |
 
 ACK は `commandId`、`laneId`、`acknowledgedAt` で操作と対象を特定します。警告は `warning`、追加結果は `data` に入ります。Director の待機時間は既定で 10 秒です。`timeout` は Director の表示状態です。Lane の ACK には含みません。応答の消失に備え、タイムアウト後は Lane の状態を確認します。
 
 例えば安全 STOP 中や中断中の `timer-expired` は、時計を進めずに `done` を返します。ブローカーによる QoS 1 の受領確認と、Lane が操作に対して返す ACK も区別してください。
+
+`activate-safety-stop` だけは、検証と認可を通ると `executing` の送信完了を待たずに Lane 側の停止処理を始めます。最終応答の `done` または `error` は `executing` の送信処理が終わってから返します。解除の `clear-safety-stop` など、ほかの操作では `executing` の送信処理を待ってから実行に進みます。
 
 競技からの離脱や切断で購読が終了すると、旧購読で受けた競技別コマンドのうち、実行待ちの操作は中止されます。同じ競技に再参加した場合も、完了した操作は元に戻りません。競技への参加に依存しない安全 STOP は引き続き使用できます。
 
