@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { copyFile, readFile, stat, unlink } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { copyFile, lstat, readFile, realpath, stat, unlink } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import Database from 'better-sqlite3';
@@ -37,13 +37,14 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async create(destination: string): Promise<DatabaseBackupInspection> {
-    this.assertNotActiveDatabase(destination);
+  async create(path: string): Promise<DatabaseBackupInspection> {
+    const destination = await this.backupPath(path);
     const temporary = `${destination}.partial-${crypto.randomUUID()}`;
     try {
       await this.database.backup(temporary);
       const temporaryInspection = await this.inspect(temporary);
       if (!temporaryInspection.integrityOk) throw new Error('The created database backup failed its integrity check');
+      await this.backupPath(destination);
       await replaceFileAtomic(temporary, destination);
       return this.inspect(destination);
     } catch (error) {
@@ -53,8 +54,7 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
   }
 
   async inspect(source: string): Promise<DatabaseBackupInspection> {
-    this.assertNotActiveDatabase(source);
-    const sourcePath = resolve(source);
+    const sourcePath = await this.backupPath(source);
     const sourceStat = await stat(sourcePath);
     if (!sourceStat.isFile()) throw new Error('The selected backup is not a file');
     const candidate = new Database(sourcePath, { readonly: true, fileMustExist: true });
@@ -166,11 +166,43 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
     return join(this.stagingDirectory, PENDING_RESTORE_DATABASE);
   }
 
-  private assertNotActiveDatabase(path: string): void {
-    if (resolve(path) === resolve(this.activeDatabasePath)) {
-      throw new Error('The active Director database cannot be used as a backup or restore candidate');
+  /** Resolve directory aliases before opening a file or moving an existing destination aside. */
+  private async backupPath(path: string): Promise<string> {
+    const absolute = resolve(path);
+    const candidate = join(await realpath(dirname(absolute)), basename(absolute));
+    const active = await realpath(this.activeDatabasePath);
+    const staging = await realpath(this.stagingDirectory);
+    const reserved = [
+      active,
+      `${active}-wal`,
+      `${active}-shm`,
+      `${active}-journal`,
+      join(staging, PENDING_RESTORE_DATABASE),
+      join(staging, PENDING_RESTORE_MARKER),
+    ];
+    const invalid = () =>
+      new Error('The active Director database and restore files cannot be used as backup or restore candidates');
+    // SQLite trims the supplied filename. Never check one name and open another.
+    if (
+      candidate !== candidate.trimEnd() ||
+      (process.platform === 'win32' && candidate.endsWith('.')) ||
+      reserved.some((name) => fileKey(name) === fileKey(candidate))
+    )
+      throw invalid();
+    const entry = await lstat(candidate, { bigint: true }).catch(ignoreMissing);
+    if (entry) {
+      if (!entry.isFile()) throw new Error('The selected backup must be a regular file');
+      for (const name of reserved) {
+        const file = await lstat(name, { bigint: true }).catch(ignoreMissing);
+        if (file && entry.dev === file.dev && entry.ino === file.ino) throw invalid();
+      }
     }
+    return candidate;
   }
+}
+
+function fileKey(path: string): string {
+  return process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path;
 }
 
 export function parseRestoreMarker(raw: string): RestoreMarker {

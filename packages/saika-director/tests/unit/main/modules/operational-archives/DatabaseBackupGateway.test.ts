@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -59,6 +59,73 @@ describe('SqliteDatabaseBackupGateway', () => {
     const recovery = new Database(applied.recoveryPath!, { readonly: true });
     expect(recovery.prepare('SELECT name FROM championships').pluck().get()).toBe('Current championship');
     recovery.close();
+  });
+
+  it('protects the live database and restore files even through an alternate directory name', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'saika-archive-'));
+    const activePath = join(directory, 'saika.db');
+    database = createDatabase(activePath, 'Current championship');
+    const gateway = new SqliteDatabaseBackupGateway(database, activePath, directory, 41);
+    const alias = join(directory, 'alias');
+    await symlink(directory, alias, 'junction');
+    const initial = await stat(activePath);
+    for (const name of [
+      'saika.db',
+      'saika.db-shm',
+      'saika.db-wal',
+      'saika.db-journal',
+      PENDING_RESTORE_DATABASE,
+      PENDING_RESTORE_MARKER,
+    ]) {
+      await expect(gateway.create(join(alias, name))).rejects.toThrow('cannot be used');
+      await expect(gateway.inspect(join(alias, name))).rejects.toThrow('cannot be used');
+    }
+    expect((await stat(activePath)).ino).toBe(initial.ino);
+    expect(database.prepare('SELECT name FROM championships').pluck().get()).toBe('Current championship');
+  });
+
+  it('rejects hard links to the active database as both backup destinations and restore sources', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'saika-archive-'));
+    const activePath = join(directory, 'saika.db');
+    database = createDatabase(activePath, 'Current championship');
+    const gateway = new SqliteDatabaseBackupGateway(database, activePath, directory, 41);
+    const alias = join(directory, 'alias.db');
+    await link(activePath, alias);
+    await expect(gateway.inspect(alias)).rejects.toThrow('cannot be used');
+    await expect(gateway.stageRestore(alias, '0'.repeat(64))).rejects.toThrow('cannot be used');
+    await expect(gateway.create(alias)).rejects.toThrow('cannot be used');
+    expect((await stat(alias)).ino).toBe((await stat(activePath)).ino);
+
+    const staged = join(directory, PENDING_RESTORE_DATABASE);
+    const stagedAlias = join(directory, 'staged-alias.db');
+    await writeFile(staged, 'pending restore');
+    await link(staged, stagedAlias);
+    await expect(gateway.create(stagedAlias)).rejects.toThrow('cannot be used');
+    expect(await readFile(stagedAlias, 'utf8')).toBe('pending restore');
+  });
+
+  it('never moves a directory aside when a backup destination is not a regular file', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'saika-archive-'));
+    const activePath = join(directory, 'saika.db');
+    database = createDatabase(activePath, 'Current championship');
+    const gateway = new SqliteDatabaseBackupGateway(database, activePath, directory, 41);
+    const folder = join(directory, 'records');
+    await mkdir(folder);
+    await writeFile(join(folder, 'keep'), 'original');
+    await expect(gateway.create(folder)).rejects.toThrow('regular file');
+    expect(await readFile(join(folder, 'keep'), 'utf8')).toBe('original');
+  });
+
+  it.skipIf(process.platform === 'win32')('does not follow or displace a symbolic link', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'saika-archive-'));
+    const activePath = join(directory, 'saika.db');
+    database = createDatabase(activePath, 'Current championship');
+    const gateway = new SqliteDatabaseBackupGateway(database, activePath, directory, 41);
+    const alias = join(directory, 'alias.db');
+    await symlink(activePath, alias);
+    await expect(gateway.inspect(alias)).rejects.toThrow('regular file');
+    await expect(gateway.create(alias)).rejects.toThrow('regular file');
+    expect((await stat(alias)).ino).toBe((await stat(activePath)).ino);
   });
 
   it('rejects a candidate that changes after inspection', async () => {
