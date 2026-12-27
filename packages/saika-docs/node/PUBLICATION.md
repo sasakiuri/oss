@@ -113,3 +113,65 @@ node packages/saika-node/src/book-status-display.mjs display.json
 | 閲覧できない、接続が切れた                | 証明書、指紋の登録と設定ファイルの権限を確認する。閲覧者の一覧が不正または読取不能なら、既存の接続も閉じる |
 
 閲覧者の対応が変わると接続が更新されます。サーバーは購読の再開前と、リモートの照会から戻った後にも登録を再確認します。再接続時は前回の続きから受信します。配信の世代が変わった場合や必要な履歴が失われた場合、端末の処理が追い付かない場合は最新の表示全体を取得し直します。
+
+## 選手別に確定成績を表示する
+
+認証済みの Director の冊子から、個人の公表合計を閲覧端末に割り当てます。読取元に `directorPublicationSource` が必要です。`publicationReader` を使う構成や団体成績には対応していません。
+
+### 試行と成績の対応表を保管する
+
+大会、版と対象選手を照合し、次の形式で UTF-8 の JSON を作成します。1 ファイルの上限は `256 KiB` です。ID はすべて UUID です。例の値は実際の ID に置き換えます。
+
+```json
+{
+  "format": "saika-certified-attempts-v1",
+  "championshipId": "11111111-1111-4111-8111-111111111111",
+  "publicationId": "55555555-5555-4555-8555-555555555555",
+  "attempts": [
+    {
+      "attemptId": "66666666-6666-4666-8666-666666666666",
+      "cellId": "77777777-7777-4777-8777-777777777777",
+      "eventId": "22222222-2222-4222-8222-222222222222",
+      "participantId": "33333333-3333-4333-8333-333333333333",
+      "resultId": "44444444-4444-4444-8444-444444444444"
+    }
+  ]
+}
+```
+
+- `championshipId` と `publicationId` は表示対象の大会 ID と冊子 ID。
+- `attempts` は 1 件以上。`attemptId` は試行ごとに異なる ID を割り当て、冊子 ID とも区別する。`cellId` は表示する区画の ID。
+- `eventId` は同じ冊子の JSON の `finalResults` から選ぶ。その種目の `results` で `subjectKind` が `INDIVIDUAL` の行を選び、`participantId` と `resultId` を転記する。同じ成績を 2 回登録できない。
+
+Director で対象種目の「Target Examination」を開き、[調査資料の原本](../director/OPERATIONS.md#ファイルを保管し判定を残す) として対応表を取り込みます。複数の種目があるときは案件の範囲が全行を含むことを確認してください。
+
+Node は各行の種目と一致する `EVENT`、または対象の大会 ID と一致する `COMPETITION` の関連付けを確認します。「Competition Control」で扱う競技 ID は大会 ID と異なります。種目に関連付ける場合は「Link current event」を確認します。
+
+### 原本と端末を表示サーバーに登録する
+
+「Stored evidence files」で「File ID」と「SHA-256」を確認し、`display.json` の最上位に次の項目を追加します。原本のハッシュ値を小文字の 16 進数 64 桁で記入します。
+
+```json
+{
+  "certifiedAttemptRegister": {
+    "fileId": "88888888-8888-4888-8888-888888888888",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}
+```
+
+`viewer-fingerprints.json` には、選手別の端末を次の形式で追加します。`fingerprint256` はその端末の証明書の指紋です。1 つの指紋に割り当てられる試行は 1 件です。共通表示と兼用できません。
+
+```json
+[
+  {
+    "role": "athlete-display",
+    "fingerprint256": "21:43:65:87:A9:CB:ED:0F:11:33:55:77:99:BB:DD:FF:10:32:54:76:98:BA:DC:FE:01:23:45:67:89:AB:CD:EF",
+    "attemptId": "66666666-6666-4666-8666-666666666666"
+  }
+]
+```
+
+表示サーバーを再起動し、端末ごとに「Assigned cell ID」「Attempt ID」「Participant ID」「Result ID」を照合します。`CURRENT` のときだけ「Published total」に合計が入ります。撤回や改版を確認すると合計は消えます。通信が途切れた場合は、合計が残っていても最後に確認できた時点の値です。
+
+別の版に切り替えるときは、対応表と新しい版を照合し、取り込んだ原本と端末の登録を更新してサーバーを再起動します。
