@@ -10,6 +10,18 @@ export function utcInstantKey(value) {
   return utc.slice(0, end === point + 1 ? point : end);
 }
 
+/** Compare a whole-millisecond margin without rounding either UTC instant. */
+export function elapsedAtLeast(earlier, later, milliseconds = 0n) {
+  const start = Date.parse(earlier);
+  const end = Date.parse(later);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+  const elapsed = BigInt(end) - BigInt(start);
+  if (elapsed !== milliseconds) return elapsed > milliseconds;
+  // Date.parse truncates after the third fractional digit. Only ties need the rest.
+  const remainder = (instant) => (utcInstantKey(instant).split('.')[1] ?? '').slice(3);
+  return remainder(earlier) <= remainder(later);
+}
+
 export function fixedFilingTime(enteredAt, deadline) {
   if (deadline?.trigger !== 'FIXED_TIME' || deadline.boundary === 'OFFICIAL_REVIEW') return 'REVIEW_REQUIRED';
   const when = utcInstantKey(enteredAt),

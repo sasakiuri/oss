@@ -189,7 +189,10 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
     return issue(cmd, colleague);
   }
   paperEntries = [];
-  const clear = confirm([cut(local, '0'), cut(paper, '0')], []);
+  const closed = new Date(Date.now() - 5000).toISOString().slice(0, -1);
+  const signedAt = (cuts, fraction) => cuts.map((c) => ({ ...closure(c), closedAt: closed + fraction + 'Z' }));
+  const zero = [cut(local, '0'), cut(paper, '0')];
+  const clear = confirm(zero, [], signedAt(zero, '1'));
   issue(clear);
   assert.deepEqual(candidateInput(clear.targetId), {
     scopeId,
@@ -203,7 +206,8 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
     },
   });
   paperEntries = [{ sourceReceiptNumber: 'ANNEX-01', caseId: null }];
-  const pending = confirm([cut(local, '0'), cut(paper, '1')], [paper.channel]);
+  const pendingCuts = [cut(local, '0'), cut(paper, '1')];
+  const pending = confirm(pendingCuts, [paper.channel], signedAt(pendingCuts, '3'));
   issueFromColleague(pending);
   assert.deepEqual(candidateInput(clear.targetId), {
     scopeId,
@@ -229,6 +233,7 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   const stale = [cut(local, '0'), cut(paper, '1')];
   const oldSignatures = stale.map((c) => ({ ...closure(c), closedAt: past }));
   assert.throws(() => issue(confirm(stale, [], oldSignatures)), { code: 'PAPER_CONFIRMATION_OUTDATED' });
+  assert.throws(() => issue(confirm(stale, [], signedAt(stale, '2'))), { code: 'PAPER_CONFIRMATION_OUTDATED' });
   store.close();
   const localOnly = { scope, desks: [local] };
   const otherRoster = { ...localOnly, scope: { ...scope, coverage: 'EVENTS', eventIds: [id()] } };

@@ -4,6 +4,7 @@ import { approvedAction, historicalMandate, requireAppointment } from '../../aut
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveRecordedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, validateRecord } from '../../wire.mjs';
+import { elapsedAtLeast } from '../cases/utc-instant.mjs';
 
 function sameMembers(left, right) {
   const members = new Set(left);
@@ -105,15 +106,20 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
     'HISTORICAL_JURISDICTION_UNCONFIRMED',
   );
 
-  const from = Date.parse(review.decisionFrom),
-    through = Date.parse(review.decisionThrough);
-  requireValue(from <= through && through <= now, 'HISTORICAL_TIME_UNCONFIRMED');
-  if (source.claimedDecisionTime.occurredAt !== null) {
-    const occurred = Date.parse(source.claimedDecisionTime.occurredAt);
-    const margin = Number(source.claimedDecisionTime.uncertaintyMs ?? 0);
-    requireValue(from <= occurred - margin && occurred + margin <= through, 'HISTORICAL_TIME_UNCONFIRMED');
+  const { decisionFrom, decisionThrough } = review;
+  requireValue(
+    elapsedAtLeast(decisionFrom, decisionThrough) && elapsedAtLeast(decisionThrough, new Date(now).toISOString()),
+    'HISTORICAL_TIME_UNCONFIRMED',
+  );
+  const { occurredAt, uncertaintyMs } = source.claimedDecisionTime;
+  if (occurredAt !== null) {
+    const margin = BigInt(uncertaintyMs ?? 0);
+    requireValue(
+      elapsedAtLeast(decisionFrom, occurredAt, margin) && elapsedAtLeast(occurredAt, decisionThrough, margin),
+      'HISTORICAL_TIME_UNCONFIRMED',
+    );
   }
-  const mandate = (pin) => historicalMandate(db, workspace, current.scope, pin, from, through);
+  const mandate = (pin) => historicalMandate(db, workspace, current.scope, pin, decisionFrom, decisionThrough);
   const deciding = review.decidingAppointments.map(mandate);
   requireValue(
     sameMembers(

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, containsScope, isAdoptedRuleRef } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
+import { elapsedAtLeast } from '../cases/utc-instant.mjs';
 
 import { historicalMandate } from './delegations.mjs';
 
@@ -52,9 +53,9 @@ export function checkFeeResolutions(db, workspace, manifest, bundle, attestation
     if (previous.has(resolutionId) && !isDeepStrictEqual(previous.get(resolutionId), resolution))
       throw new ApiError(409, 'FEE_RESOLUTION_ID_CONFLICT');
     ids.add(resolutionId);
-    const decided = Date.parse(resolution.decidedAt);
-    if (decided > now) throw new ApiError(409, 'FEE_RESOLUTION_NOT_ISSUED');
-    const app = historicalMandate(db, workspace, scope, resolution, decided, decided);
+    const { decidedAt } = resolution;
+    if (!elapsedAtLeast(decidedAt, new Date(now).toISOString())) throw new ApiError(409, 'FEE_RESOLUTION_NOT_ISSUED');
+    const app = historicalMandate(db, workspace, scope, resolution, decidedAt, decidedAt);
     if (app.personId !== resolution.personId || !app.eligibleFunctions.includes('ResolveFeePolicyConflict'))
       throw new ApiError(403, 'FEE_RESOLUTION_AUTHORITY_REQUIRED');
     const decisionDigest = digest(resolution);

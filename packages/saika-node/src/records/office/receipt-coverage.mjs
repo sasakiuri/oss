@@ -14,6 +14,7 @@ import {
 import { readVenueStreams } from '../../venue-sync/ranges.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { elapsedAtLeast, utcInstantKey } from '../cases/utc-instant.mjs';
 
 function check(valid, code, status = 409) {
   if (!valid) throw new ApiError(status, code);
@@ -132,11 +133,11 @@ export class ReceiptCoverage {
         const { closedAt, paperReceipts } = deskAttestations.find((a) => a.deskId === cut.deskId);
         const channel = registration.desks.find((d) => d.deskId === cut.deskId).channel;
         const deskKey = cut.deskId + '/' + cut.storeEpoch;
-        const desk = desks.get(deskKey) ?? { through: 0n, closedAt: -Infinity, items: new Map() };
-        const at = Date.parse(closedAt);
+        const at = utcInstantKey(closedAt);
+        const desk = desks.get(deskKey) ?? { through: 0n, closedAt: at, items: new Map() };
         desk.channel = channel;
         desk.through = BigInt(cut.through) > desk.through ? BigInt(cut.through) : desk.through;
-        desk.closedAt = Math.max(desk.closedAt, at);
+        if (desk.closedAt < at) desk.closedAt = at;
         for (const { sourceReceiptNumber, caseId } of paperReceipts) {
           if (sourceReceiptNumber === null) continue;
           const previous = desk.items.get(sourceReceiptNumber);
@@ -212,11 +213,12 @@ export class ReceiptCoverage {
         );
       const a = attestations.get(desk.deskId);
       check(
-        a && a.appointmentId === cut.confirmedByAppointmentId && Date.parse(a.closedAt) <= now,
+        a &&
+          a.appointmentId === cut.confirmedByAppointmentId &&
+          elapsedAtLeast(a.closedAt, new Date(now).toISOString()),
         'DESK_ATTESTATION_REQUIRED',
       );
-      const at = Date.parse(a.closedAt);
-      const mandate = historicalMandate(this.db, actor.workspaceId, scope, a, at, at);
+      const mandate = historicalMandate(this.db, actor.workspaceId, scope, a, a.closedAt, a.closedAt);
       check(
         mandate.personId === a.personId && mandate.eligibleFunctions.includes(cmd.operation),
         'DESK_CONFIRMATION_MANDATE_REQUIRED',
@@ -254,7 +256,10 @@ export class ReceiptCoverage {
         const deskKey = desk.deskId + '/' + desk.storeEpoch;
         const earlier = history.desks.get(deskKey);
         if (earlier && !unknownChannels.includes(desk.channel)) {
-          check(BigInt(cut.through) >= earlier.through && at >= earlier.closedAt, 'PAPER_CONFIRMATION_OUTDATED');
+          check(
+            BigInt(cut.through) >= earlier.through && utcInstantKey(a.closedAt) >= earlier.closedAt,
+            'PAPER_CONFIRMATION_OUTDATED',
+          );
           for (const [number, item] of earlier.items)
             check(item.caseId !== null || numbers.has(number), 'PAPER_RECEIPTS_OUTSTANDING');
         }
@@ -344,7 +349,7 @@ export class ReceiptCoverage {
         const currentCut =
           paper.latest?.id === coverage.coverageId &&
           BigInt(cut.through) >= prior.through &&
-          Date.parse(attestation.closedAt) >= prior.closedAt &&
+          utcInstantKey(attestation.closedAt) >= prior.closedAt &&
           (coverage.unknownChannels.includes(desk.channel) ||
             !Array.from(prior.items.values()).some((item) => item.caseId === null));
         state = currentCut ? 'PAPER_ATTESTED' : 'CHANGED';

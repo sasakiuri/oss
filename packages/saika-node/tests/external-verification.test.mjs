@@ -13,7 +13,7 @@ test('an independent officer verifies the original paper ruling and its historic
   const { policy, scope, caseId, workspace } = f;
   const reviewer = f.appointments[2];
   f.register({ ...reviewer, generation: '1', eligibleFunctions: ['VerifyExternalDecision'] });
-  const when = '2026-11-25T14:00:00Z';
+  const when = '2026-11-25T14:00:00.000456Z';
   const bytes = Buffer.from(
     'Synthetic signed office minutes: the two members referred this file to the review office.',
   );
@@ -35,7 +35,7 @@ test('an independent officer verifies the original paper ruling and its historic
       occurredAt: when,
       recordedAt: new Date(fixtureTime).toISOString(),
       basis: 'DOCUMENT',
-      uncertaintyMs: '0',
+      uncertaintyMs: '1',
       evidenceRefs: [],
     },
     summary: bytes.toString(),
@@ -63,15 +63,23 @@ test('an independent officer verifies the original paper ruling and its historic
     historicalAppointmentEvidence: [f.evidence],
     authenticityEvidence: [f.evidence],
   };
+  const first = {
+    ...f.appointments[0],
+    generation: '1',
+    validFrom: '2026-11-25T13:59:59.999456Z',
+    validUntil: '2026-11-25T14:00:00.0014561Z',
+  };
+  f.register(first);
   const review = {
     sourceRecorderPersonId: clerk.personId,
     verifierAppointment: { appointmentId: reviewer.appointmentId, generation: '1' },
     policyRevision: policy.policyRevision,
-    decisionFrom: when,
-    decisionThrough: when,
-    decidingAppointments: f.appointments
-      .slice(0, 2)
-      .map(({ appointmentId, generation }) => ({ appointmentId, generation })),
+    decisionFrom: '2026-11-25T13:59:59.9994560Z',
+    decisionThrough: '2026-11-25T14:00:00.001456Z',
+    decidingAppointments: [first, f.appointments[1]].map(({ appointmentId, generation }) => ({
+      appointmentId,
+      generation,
+    })),
     applicableRuleEvidenceRefs: [f.evidence],
     consultedAppointments: [],
     reviewedExternalRecordIds: [entry.id],
@@ -136,6 +144,21 @@ test('an independent officer verifies the original paper ruling and its historic
       }),
     { code: 'HISTORICAL_TIME_UNCONFIRMED' },
   );
+  // The entire uncertainty interval must fit, even across a second boundary.
+  for (const change of [
+    { decisionFrom: '2026-11-25T13:59:59.9994561Z' },
+    { decisionThrough: '2026-11-25T14:00:00.0014559Z' },
+    { decisionThrough: '2026-12-01T00:00:00.0000001Z' },
+  ]) {
+    assert.throws(() => verify({ ...pin, externalDecisionReview: { ...review, ...change } }), {
+      code: 'HISTORICAL_TIME_UNCONFIRMED',
+    });
+  }
+  for (const change of [{ decisionFrom: '2026-11-25T13:59:59.9994559Z' }, { decisionThrough: first.validUntil }]) {
+    assert.throws(() => verify({ ...pin, externalDecisionReview: { ...review, ...change } }), {
+      code: 'HISTORICAL_AUTHORITY_UNCONFIRMED',
+    });
+  }
   assert.equal(f.entries.getCase(workspace, clerk, caseId).decisionHeadId, null);
   const result = verify();
   assert.equal(result.id, payload.proposedDecisionId);

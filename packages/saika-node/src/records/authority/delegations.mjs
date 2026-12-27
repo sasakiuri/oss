@@ -2,9 +2,11 @@
 // @ts-check
 import { containsScope, isAdoptedRuleRef } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 import { currentAuthorityRecord } from './authority-records.mjs';
 
+/** The entire closed UTC interval must precede expiry and any subsequent appointment change. */
 export function historicalMandate(db, workspace, scope, pin, from, through) {
   const rows = db
     .prepare(
@@ -15,12 +17,17 @@ export function historicalMandate(db, workspace, scope, pin, from, through) {
   if (first?.generation !== pin.generation || first.operation !== 'RegisterOfficialAppointment')
     throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
   const a = JSON.parse(first.record);
-  let end = Date.parse(a.validUntil);
+  let end = utcInstantKey(a.validUntil);
   if (rows[1]) {
     const next = JSON.parse(rows[1].record);
-    end = Math.min(end, Date.parse(next.endedAt ?? next.validFrom));
+    const changed = utcInstantKey(next.endedAt ?? next.validFrom);
+    if (changed < end) end = changed;
   }
-  if (!containsScope(a.scope, scope) || Date.parse(a.validFrom) > from || through >= end)
+  if (
+    !containsScope(a.scope, scope) ||
+    utcInstantKey(a.validFrom) > utcInstantKey(from) ||
+    utcInstantKey(through) >= end
+  )
     throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
   return a;
 }

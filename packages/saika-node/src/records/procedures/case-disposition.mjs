@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { requireValue, validateRecord } from '../../wire.mjs';
 import { decisionClosures, isApplied, isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
-import { utcInstantKey } from '../cases/utc-instant.mjs';
+import { elapsedAtLeast } from '../cases/utc-instant.mjs';
 
 import { decisionEffect } from './decision-effects.mjs';
 
@@ -50,13 +50,8 @@ export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cu
       occurredAt && uncertaintyMs != null && (request.evidenceRefs.length || evidenceRefs.length),
       'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
     );
-    const elapsedMs = Date.parse(decisionFrom) - Date.parse(occurredAt);
-    requireValue(Number.isSafeInteger(elapsedMs), 'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED');
-    const margin = BigInt(elapsedMs) - BigInt(uncertaintyMs);
-    // Date.parse truncates subseconds after milliseconds. The remainder decides equality at the boundary.
-    const fraction = (instant) => (utcInstantKey(instant).split('.')[1] ?? '').slice(3);
     requireValue(
-      margin > 0n || (margin === 0n && fraction(occurredAt) <= fraction(decisionFrom)),
+      elapsedAtLeast(occurredAt, decisionFrom, BigInt(uncertaintyMs)),
       'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
     );
   }
