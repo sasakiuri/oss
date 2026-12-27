@@ -1674,6 +1674,35 @@ describe('VistaSnapshotProjector', () => {
       ]);
     });
 
+    it('only reads tie evidence when needed and uses the first official result per participant', () => {
+      const { definition, projector } = setup();
+      const lanes = [vistaLane(definition, 1, [104, 98, 101]), vistaLane(definition, 2, [100, 100, 100])];
+      const source = savedSource(registry, 'BR60S', lanes);
+      const participants = project(projector, source);
+      const inputs = projector.readInputs(source);
+      const first = resultProjection(1, [], [5, 5, 5, 5, 5, 5.3]);
+      const next = [5.3, 5, 5, 5, 5, 5];
+      const projections = [first, resultProjection(1, [], next), resultProjection(2, [], next)];
+      const readId = vi.fn(() => athleteId(1));
+      const readLanes = vi.fn(() => lanes);
+      const readShot = vi.fn(() => shotId(1, 1));
+      const observation = shotObservation(definition, 1, 1);
+      inputs.observations.push(observation);
+      Object.defineProperty(first, 'participantId', { get: readId });
+      Object.defineProperty(source, 'lanes', { get: readLanes });
+      Object.defineProperty(observation, 'shotId', { get: readShot });
+
+      projector.liveRanking(participants, inputs, projections);
+      expect(readId).not.toHaveBeenCalled();
+      participants[1]!.total = participants[0]!.total;
+      expect(rows(projector.liveRanking(participants, inputs, projections))).toEqual([
+        [athleteId(1), 1, 30.3],
+        [athleteId(2), 2, 30.3],
+      ]);
+      expect(readLanes).not.toHaveBeenCalled();
+      expect(readShot).not.toHaveBeenCalled();
+    });
+
     it('compares and orders participants by the official result projections', () => {
       const { definition, projector } = setup();
       const lanes = [vistaLane(definition, 1, [104, 98, 101]), vistaLane(definition, 2, [101, 101, 101])];
