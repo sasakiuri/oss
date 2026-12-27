@@ -442,32 +442,62 @@ describe('PerLaneCommandHandler', () => {
       });
     }
 
+    it('blocks recovery if STOP arrives during Lane validation', async () => {
+      vi.mocked(qualificationRecoveryControl.start).mockImplementationOnce(async (_request, assertStillAllowed) => {
+        await Promise.resolve();
+        safetyStopped = true;
+        assertStillAllowed?.();
+        throw new Error('Missing firing guard');
+      });
+      await sendMessage('start-qualification-recovery', startCommand());
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
+      expect(ack).toMatchObject({ status: 'error', error: { message: expect.stringContaining('Safety stop') } });
+      expect(qualificationRecoveryStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+    });
+
+    it('withholds a stale retained state if the Lane leaves before the start returns', async () => {
+      const start = vi.mocked(qualificationRecoveryControl.start);
+      const initial = start.getMockImplementation()!;
+      start.mockImplementationOnce(async (...args) => {
+        const result = await initial(...args);
+        await handler.unsubscribeFromCompetition();
+        return result;
+      });
+      await sendMessage('start-qualification-recovery', startCommand());
+      expect(qualificationRecoveryStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
+      expect(ack).toMatchObject({ status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } });
+    });
+
     it('starts only this Lane run and publishes its retained state before done', async () => {
       await sendMessage('start-qualification-recovery', startCommand());
 
-      expect(qualificationRecoveryControl.start).toHaveBeenCalledWith({
-        runId: RECOVERY_RUN_ID,
-        decisionId: RECOVERY_DECISION_ID,
-        interruptionId: INTERRUPTION_ID,
-        competitionId: COMPETITION_ID,
-        stageIndex: 1,
-        seriesIndex: 0,
-        expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
-        expectedSeriesShotLimit: 5,
-        expectedRecordedShots: 3,
-        authorization: {
-          phase: 'SERIES_RECOVERY',
-          seriesRecovery: {
-            treatment: 'COMPLETE_REMAINING_SHOTS',
-            shotsToFire: 2,
-            execution: { mode: 'SECONDS_PER_SHOT', secondsPerShot: 48, totalSeconds: 96 },
+      expect(qualificationRecoveryControl.start).toHaveBeenCalledWith(
+        {
+          runId: RECOVERY_RUN_ID,
+          decisionId: RECOVERY_DECISION_ID,
+          interruptionId: INTERRUPTION_ID,
+          competitionId: COMPETITION_ID,
+          stageIndex: 1,
+          seriesIndex: 0,
+          expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
+          expectedSeriesShotLimit: 5,
+          expectedRecordedShots: 3,
+          authorization: {
+            phase: 'SERIES_RECOVERY',
+            seriesRecovery: {
+              treatment: 'COMPLETE_REMAINING_SHOTS',
+              shotsToFire: 2,
+              execution: { mode: 'SECONDS_PER_SHOT', secondsPerShot: 48, totalSeconds: 96 },
+            },
           },
+          loadAt: new Date('2026-09-03T01:00:00.000Z'),
+          officialName: 'Jury Member',
+          decisionRuleReference: '8.8.1(c-d)',
+          decidedAt: new Date('2026-09-03T00:59:00.000Z'),
         },
-        loadAt: new Date('2026-09-03T01:00:00.000Z'),
-        officialName: 'Jury Member',
-        decisionRuleReference: '8.8.1(c-d)',
-        decidedAt: new Date('2026-09-03T00:59:00.000Z'),
-      });
+        expect.any(Function),
+      );
       expect(qualificationRecoveryStatePublisher.publishCurrentState).toHaveBeenCalledWith(COMPETITION_ID);
       const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
       expect(ack).toMatchObject({ status: 'done', data: { runId: RECOVERY_RUN_ID, status: 'RUNNING' } });
@@ -595,7 +625,7 @@ describe('PerLaneCommandHandler', () => {
   describe('isolated malfunction firing commands', () => {
     it('returns validated durable evidence in the ACK without publishing normal scores', async () => {
       await sendMessage('start-malfunction-firing', buildCommand({ request: firingRequest() }));
-      expect(malfunctionFiringControl.start).toHaveBeenCalledWith(firingRequest());
+      expect(malfunctionFiringControl.start).toHaveBeenCalledWith(firingRequest(), expect.any(Function));
       const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
       expect(ack).toMatchObject({ status: 'done', data: { evidence: firingEvidence(firingRequest()) } });
       expect(scorePublisher.publishCurrentScore).not.toHaveBeenCalled();
@@ -620,6 +650,31 @@ describe('PerLaneCommandHandler', () => {
         buildCommand({ request: { ...firingRequest(), competitionId: LANE_ID } }),
       );
       expect(malfunctionFiringControl.start).not.toHaveBeenCalled();
+    });
+
+    it('blocks firing after leaving and rejoining the same competition during preparation', async () => {
+      vi.mocked(malfunctionFiringControl.start).mockImplementationOnce(async (request, assertStillAllowed) => {
+        await handler.unsubscribeFromCompetition();
+        await handler.subscribeToCompetition(COMPETITION_ID);
+        assertStillAllowed?.();
+        return firingEvidence(request);
+      });
+      await sendMessage('start-malfunction-firing', buildCommand({ request: firingRequest() }));
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
+      expect(ack).toMatchObject({ status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } });
+    });
+
+    it('blocks firing when a reserve transfer starts during preparation', async () => {
+      vi.mocked(malfunctionFiringControl.start).mockImplementationOnce(async (request, assertStillAllowed) => {
+        vi.mocked(reserveTransferControl.assertMutationAllowed).mockImplementation(() => {
+          throw new Error('Transfer pending');
+        });
+        assertStillAllowed?.();
+        return firingEvidence(request);
+      });
+      await sendMessage('start-malfunction-firing', buildCommand({ request: firingRequest() }));
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
+      expect(ack).toMatchObject({ status: 'error', error: { message: 'Transfer pending' } });
     });
 
     it('allows evidence retrieval and cancellation during STOP while blocking new firing', async () => {

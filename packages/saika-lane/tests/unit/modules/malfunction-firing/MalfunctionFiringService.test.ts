@@ -149,6 +149,27 @@ describe('isolated malfunction firing', () => {
     ).toThrow(/differ/);
   });
 
+  it('keeps a cancellation that arrives while validating START', async () => {
+    const pending = service.start(request);
+    const cancelled = service.cancel(request.competitionId, request.runId, 'Cancelled during validation', request);
+    vi.setSystemTime(new Date(Date.parse(request.loadAt) + 1));
+    await expect(pending).resolves.toEqual(cancelled);
+    expect(service.read(request.competitionId, request.runId)).toMatchObject({ status: 'CANCELLED', startedAt: null });
+    expect(timing.getState()).toBeNull();
+  });
+
+  it('rechecks the firing permit after preparation without consuming the run ID on failure', async () => {
+    let joined = true;
+    const pending = service.start(request, () => {
+      if (!joined) throw new Error('Competition left');
+    });
+    joined = false;
+    await expect(pending).rejects.toThrow('Competition left');
+    expect(repository.find(request.runId)).toBeNull();
+    expect(timing.getState()).toBeNull();
+    await expect(service.start(request)).resolves.toMatchObject({ status: 'RUNNING' });
+  });
+
   it('checks the Qualification series, participant and rules before the current STOP state', async () => {
     stopped = true;
     await expect(source.prepare({ ...request, sessionId: 'another' })).rejects.toThrow(

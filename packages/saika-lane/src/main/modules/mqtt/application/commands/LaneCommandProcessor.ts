@@ -163,8 +163,7 @@ export class LaneCommandProcessor {
     try {
       const preparation = request.prepare?.(...received);
       if (preparation?.skip) return;
-      if (descriptor.requiresReady && !this.deps.isReady())
-        throw new Error('Lane startup is not READY. Recover the saved run before issuing competition commands.');
+      this.assertReady(descriptor);
       if (this.deps.idempotencyGuard.check(commandId)) {
         logger.info(`[${logContext}] Duplicate command skipped: ${commandId}`, 'mqtt');
         return;
@@ -197,6 +196,19 @@ export class LaneCommandProcessor {
     }
   }
 
+  private assertReady(policy: LaneCommandPolicy): void {
+    if (policy.requiresReady && !this.deps.isReady())
+      throw new Error('Lane startup is not READY. Recover the saved run before issuing competition commands.');
+  }
+
+  /** Recheck the synchronous gates after an action awaits its own authorization or competition lookup. */
+  assertNotBlocked(action: string, policy: LaneCommandPolicy): void {
+    this.assertReady(policy);
+    const { safetyStop, reserveTransfer } = this.deps.latches;
+    if (policy.whileTransferPending === 'block') reserveTransfer.assertMutationAllowed();
+    if (policy.whileSafetyStopped === 'block') assertSafetyStopCleared(safetyStop, action);
+  }
+
   /**
    * Applies the action's policy to the active latches: false acknowledges the command without effect, and a blocked
    * action throws. An ignored safety stop wins; then the transfer, the safety stop and the interruption are checked.
@@ -206,11 +218,10 @@ export class LaneCommandProcessor {
     request: CommandRequest<Table>,
     command: LaneCommandArgs<Table>,
   ): Promise<boolean> {
-    const { safetyStop, interruptions, reserveTransfer } = this.deps.latches;
+    const { safetyStop, interruptions } = this.deps.latches;
     const [action] = command;
     if (policy.whileSafetyStopped === 'ignore' && safetyStop.isStopped()) return false;
-    if (policy.whileTransferPending === 'block') reserveTransfer.assertMutationAllowed();
-    if (policy.whileSafetyStopped === 'block') assertSafetyStopCleared(safetyStop, action);
+    this.assertNotBlocked(action, policy);
     if (policy.whileInterrupted === 'run') return true;
     if (request.competitionId === undefined) throw new Error(`${action} names no competition to check interruption`);
     const interruption = interruptions.get(request.competitionId);

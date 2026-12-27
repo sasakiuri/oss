@@ -222,6 +222,10 @@ export class PerLaneCommandHandler {
     assertStillJoined: () => void,
   ): Promise<Record<string, unknown> | undefined> {
     assertStillJoined();
+    const assertFiringAllowed = () => {
+      assertStillJoined();
+      this.deps.processor.assertNotBlocked(action, PER_LANE_COMMANDS[action]);
+    };
     switch (action) {
       case 'reserve-lane-transfer': {
         const transfer = command.transfer;
@@ -247,7 +251,9 @@ export class PerLaneCommandHandler {
         const request = command.request;
         if (request.competitionId !== competitionId) throw new Error('Firing request has a different competition');
         return {
-          evidence: MalfunctionFiringEvidenceSchema.parse(await this.deps.malfunctionFiringControl.start(request)),
+          evidence: MalfunctionFiringEvidenceSchema.parse(
+            await this.deps.malfunctionFiringControl.start(request, assertFiringAllowed),
+          ),
         };
       }
       case 'read-malfunction-firing': {
@@ -331,22 +337,26 @@ export class PerLaneCommandHandler {
 
       case 'start-qualification-recovery': {
         const control = this.deps.qualificationRecoveryControl;
-        const record = await control.start({
-          runId: command.runId,
-          decisionId: command.decisionId,
-          interruptionId: command.interruptionId,
-          competitionId,
-          stageIndex: command.stageIndex,
-          seriesIndex: command.seriesIndex,
-          expectedMatchProgramId: command.expectedMatchProgramId,
-          expectedSeriesShotLimit: command.expectedSeriesShotLimit,
-          expectedRecordedShots: command.expectedRecordedShots,
-          authorization: command.authorization,
-          loadAt: new Date(command.loadAt),
-          officialName: command.officialName,
-          decisionRuleReference: command.decisionRuleReference,
-          decidedAt: new Date(command.decidedAt),
-        });
+        const record = await control.start(
+          {
+            runId: command.runId,
+            decisionId: command.decisionId,
+            interruptionId: command.interruptionId,
+            competitionId,
+            stageIndex: command.stageIndex,
+            seriesIndex: command.seriesIndex,
+            expectedMatchProgramId: command.expectedMatchProgramId,
+            expectedSeriesShotLimit: command.expectedSeriesShotLimit,
+            expectedRecordedShots: command.expectedRecordedShots,
+            authorization: command.authorization,
+            loadAt: new Date(command.loadAt),
+            officialName: command.officialName,
+            decisionRuleReference: command.decisionRuleReference,
+            decidedAt: new Date(command.decidedAt),
+          },
+          assertFiringAllowed,
+        );
+        assertStillJoined();
         await this.deps.qualificationRecoveryStatePublisher.publishCurrentState(competitionId);
         return {
           runId: record.runId,

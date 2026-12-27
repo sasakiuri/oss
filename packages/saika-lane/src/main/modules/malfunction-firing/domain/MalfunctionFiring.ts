@@ -76,7 +76,7 @@ export interface IMalfunctionFiringContextSource {
 }
 
 export interface IMalfunctionFiringControl {
-  start(request: MalfunctionFiringRequest): Promise<MalfunctionFiringRun>;
+  start(request: MalfunctionFiringRequest, assertStillAllowed?: () => void): Promise<MalfunctionFiringRun>;
   read(competitionId: string, runId: string): MalfunctionFiringRun;
   cancel(
     competitionId: string,

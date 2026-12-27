@@ -320,6 +320,34 @@ describe('QualificationRecoveryService', () => {
     expect(recovery.getLatest(competition.id)).toMatchObject({ runId: 'run-1', status: 'RUNNING' });
   });
 
+  it('rechecks the firing permit after the competition lookup before recording a run', async () => {
+    let stopped = false;
+    const pending = recovery.start(precisionCompletionInput(), () => {
+      if (stopped) throw new Error('Safety stop');
+    });
+    stopped = true;
+    await expect(pending).rejects.toThrow('Safety stop');
+    expect(recovery.get('run-1')).toBeNull();
+    expect(timedTarget.getState()).toBeNull();
+  });
+
+  it('closes the audit run without arming the target if the start notification triggers STOP', async () => {
+    let stopped = false;
+    eventBus.on('QualificationRecoveryChanged', ({ state }) => {
+      if (state.status === 'RUNNING') stopped = true;
+    });
+    await expect(
+      recovery.start(precisionCompletionInput(), () => {
+        if (stopped) throw new Error('Safety stop');
+      }),
+    ).rejects.toThrow('Safety stop');
+    expect(recovery.get('run-1')).toMatchObject({
+      status: 'CANCELLED',
+      terminalReason: expect.stringContaining('Safety stop'),
+    });
+    expect(timedTarget.getState()).toBeNull();
+  });
+
   it('rejects a resume during the competition lookup before recording a recovery run', async () => {
     const pending = recovery.start(precisionCompletionInput());
     interruption = interruption.resumeMatch();

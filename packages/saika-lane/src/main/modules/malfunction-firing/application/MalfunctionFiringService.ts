@@ -49,19 +49,26 @@ export class MalfunctionFiringService implements IMalfunctionFiringControl {
     });
   }
 
-  async start(request: MalfunctionFiringRequest): Promise<MalfunctionFiringRun> {
+  private existingRun(request: MalfunctionFiringRequest): MalfunctionFiringRun | null {
     const existing = this.repository.find(request.runId);
-    if (existing) {
-      if (canonicalJson(existing.request) !== canonicalJson(request))
-        throw new Error('Run ID is bound to another authorization');
-      return this.read(request.competitionId, request.runId);
-    }
+    if (!existing) return null;
+    if (canonicalJson(existing.request) !== canonicalJson(request))
+      throw new Error('Run ID is bound to another authorization');
+    return this.read(request.competitionId, request.runId);
+  }
+
+  async start(request: MalfunctionFiringRequest, assertStillAllowed?: () => void): Promise<MalfunctionFiringRun> {
+    const existing = this.existingRun(request);
+    if (existing) return existing;
     if (this.starting) throw new Error('A malfunction firing start is already being validated');
     this.starting = true;
     try {
       this.restore();
       if (this.repository.active()) throw new Error('A malfunction firing run is already active');
       const prepared = await this.source.prepare(request);
+      // Cancellation can be recorded while preparing the plan, even if the LOAD time has since passed.
+      const concurrent = this.existingRun(request);
+      if (concurrent) return concurrent;
       if (prepared.plan.remedy !== request.remedy || prepared.plan.shotsToFire !== request.shotsToFire)
         throw new Error('Authorization does not match the Lane rule plan');
       const loadAt = Date.parse(request.loadAt),
@@ -74,6 +81,7 @@ export class MalfunctionFiringService implements IMalfunctionFiringControl {
         throw new Error('Finish or cancel the current timed-target sequence before malfunction firing');
       if (activeTiming && loadAt < activeTiming.nextLoadAllowedAt.getTime())
         throw new Error('Wait for the current timed-target pause before malfunction firing');
+      assertStillAllowed?.();
       this.repository.appendStart({
         request: structuredClone(request),
         ...prepared,

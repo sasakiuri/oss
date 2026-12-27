@@ -36,7 +36,10 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
     eventBus.on('ShotRecorded', (event) => this.handleShotRecorded(event));
   }
 
-  async start(input: StartQualificationRecoveryRunInput): Promise<QualificationRecoveryRunRecord> {
+  async start(
+    input: StartQualificationRecoveryRunInput,
+    assertStillAllowed?: () => void,
+  ): Promise<QualificationRecoveryRunRecord> {
     const existing = this.findAuthorizedRun(input);
     if (existing) return existing;
 
@@ -144,10 +147,13 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
       targetProfileId,
       startedAt,
     });
+    assertStillAllowed?.();
     this.repository.appendStarted(start);
     this.emit(this.requireRun(input.runId));
 
     try {
+      // A synchronous state listener can also stop the range before the timer is armed.
+      assertStillAllowed?.();
       this.timedTargetControl.start({
         sequenceId: start.sequenceId,
         competitionId: start.competitionId,
