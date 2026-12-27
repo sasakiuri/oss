@@ -19,6 +19,23 @@ describe('v3 wire JSON', () => {
     expect(canonical(input)).toBe(JSON.stringify(['\u{1F600}', '\u00e9', 'e\u0301', '/\b\f\n\r\t', '"\\', '\u0001']));
   });
 
+  it('preserves literal Unicode and switches to JSON decoding at the first escape', () => {
+    const text = 'abc \u{1f600}\u2028\u2029\u0085';
+    const input = JSON.stringify(['', text, text + '"', text + '\\end', text + '\u0000']);
+    expect(parseWireJson(encode(input))).toEqual(['', text, text + '"', text + '\\end', text + '\u0000']);
+    expect(canonical(input)).toBe(input);
+    expect(() => parseWireJson(encode('{"name":"ok","na\\u006de":"duplicate"}'))).toThrow('Duplicate wire JSON key');
+  });
+
+  it('rejects each unescaped JSON control character even after a long literal prefix', () => {
+    const prefix = 'literal'.repeat(1000);
+    for (let code = 0; code < 32; code++) {
+      const text = prefix + String.fromCharCode(code);
+      expect(() => parseWireJson(encode('"' + text + '"'))).toThrow(SyntaxError);
+      expect(parseWireJson(encode(JSON.stringify(text)))).toBe(text);
+    }
+  });
+
   it('keeps ordinary JSON semantics for keys with prototype names', () => {
     const value = parseWireJson(encode('{"__proto__":{"constructor":1},"toString":false}'));
     expect(Object.getPrototypeOf(value)).toBe(Object.prototype);

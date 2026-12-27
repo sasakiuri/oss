@@ -12,6 +12,7 @@ const encoder = new TextEncoder();
 class WireJsonParser {
   private offset = 0;
   private readonly whitespace = /[ \t\r\n]*/y;
+  private readonly literalPrefix = /[^"\\]*/y;
   private readonly scalar = /true|false|null|-?(?:0|[1-9]\d*)/y;
 
   private readonly source: string;
@@ -28,6 +29,7 @@ class WireJsonParser {
   }
 
   private skipWhitespace(): void {
+    if (this.source.charCodeAt(this.offset) > 0x20) return;
     this.whitespace.lastIndex = this.offset;
     this.whitespace.test(this.source);
     this.offset = this.whitespace.lastIndex;
@@ -87,14 +89,22 @@ class WireJsonParser {
   private readString(): string {
     const start = this.offset;
     if (this.source[this.offset++] !== '"') throw new SyntaxError('Expected a JSON string');
+    // Skip the literal prefix in one pass. JSON.parse still validates controls and
+    // avoids retaining the entire message through a short substring.
+    this.literalPrefix.lastIndex = this.offset;
+    this.literalPrefix.test(this.source);
+    this.offset = this.literalPrefix.lastIndex;
+    let escaped = false;
     while (this.offset < this.source.length) {
       const character = this.source[this.offset++];
       if (character === '\\') {
+        escaped = true;
         this.offset++;
       } else if (character === '"') {
         const value: string = JSON.parse(this.source.slice(start, this.offset));
-        // In Unicode mode, a valid surrogate pair matches a single supplementary code point.
-        if (/[\uD800-\uDFFF]/u.test(value)) throw new SyntaxError('Unpaired surrogate in wire JSON');
+        // The fatal UTF-8 decoder rules out literal unpaired surrogates. Escapes can still produce them.
+        // In Unicode mode a valid pair matches one supplementary code point.
+        if (escaped && /[\uD800-\uDFFF]/u.test(value)) throw new SyntaxError('Unpaired surrogate in wire JSON');
         return value;
       }
     }
