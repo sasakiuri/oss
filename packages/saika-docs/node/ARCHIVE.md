@@ -1,5 +1,5 @@
 ---
-description: 事務用 Node で補填、採用点、機器の審査、収集区間を照合します。裁定の公開用抜粋や、台帳を失った場合の証拠の扱いも説明します。
+description: 事務用 Node で団体名簿、補填、採用点、機器の審査、収集区間を照合します。裁定の公開用抜粋や、台帳を失った場合の証拠の扱いも説明します。
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -18,6 +18,30 @@ description: 事務用 Node で補填、採用点、機器の審査、収集区�
 | `--document-sha256`                              | 手元の HTML や提出用 JSON の照合に使う SHA-256（`sha256:` を付けない） |
 
 `export-observation-assessment` と `export-legacy-ruling` では `--sha256` が必須です。省略できる照会でも、独立した控えで目的の版を確認してください。
+
+## 団体名簿の変更履歴を確認する
+
+[Director で受け付けた申請](../director/RESULTS.md#団体名簿の版と変更申請)について、通知先全員の受領と裁定の反映を確認します。その後のバックアップを指定し、対象の種目 ID と団体 ID で履歴を取り出します。
+
+```bash
+node packages/saika-node/src/archive.mjs roster-history ARCHIVE EVENT_ID TEAM_ID --sha256 DIGEST
+```
+
+- `dispositions` で裁定ごとの受付番号、登録時刻、締切、根拠条項、裁定者と構成員を照合する。集計済みの個人成績は、当時の成績 ID と帰属団体を確認する。
+- `latestApproval` は最後に承認された変更の裁定 ID と版を示す。承認済みの版がなければ `null`。
+- 履歴が空、または `reviewRequired` が 1 件でも `true` なら終了コードは `2`。裁定の差し替え、効力の停止、反映状況を確認する。終了コード `0` には、申請を認めなかった裁定の記録も含まれ得る。
+
+### 変更期限と承認の確認
+
+`filingTime` は中央受付で登録した `enteredAt` と大会が採用した締切規程を照合した結果です。申請書の「Received at」とは別の時刻です。以後の申請に使う名簿を承認するには、`TIMELY` の判定が必要です。
+
+| 締切の条件                                 | 登録時刻の扱い                                  |
+| ------------------------------------------ | ----------------------------------------------- |
+| 固定時刻、`INCLUSIVE`                      | 締切と同時まで `TIMELY`、その後は `LATE`        |
+| 固定時刻、`EXCLUSIVE`                      | 締切より前は `TIMELY`、同時以降は `LATE`        |
+| `OFFICIAL_REVIEW` または固定時刻以外の起点 | `REVIEW_REQUIRED`。担当役員が根拠資料を確認する |
+
+`ROSTER_RULING_SOURCE_MISMATCH` が出たら、申請 ID と種目・団体、原本のダイジェスト、変更前の版を照合します。`ROSTER_REGISTER_REVISION_CHANGED` は、前回の承認と今回の申請の基準が一致しない場合に表示されます。最新の承認を [Director の次回申請用の名簿](../director/RESULTS.md#団体名簿の版と変更申請) に取り込んだか確認します。
 
 ## 中断の凍結と補填を照合する
 
