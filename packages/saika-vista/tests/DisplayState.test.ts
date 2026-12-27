@@ -170,6 +170,29 @@ describe('durable display state', () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it('flushes early without replacing per-entry rejection reasons with a batch write failure', async () => {
+    const { state, store } = await create();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const writes = vi.spyOn(store, 'write').mockRejectedValueOnce(new Error('Disk full'));
+    const entry = { snapshot: snapshot(2), state: 'live' as const, receivedAt: Date.now(), error: null };
+    const results = Promise.allSettled([
+      state.updateEntry(entry),
+      state.updateEntry({ ...entry, snapshot: snapshot(1) }),
+      state.updateEntry(entry, () => false),
+    ]);
+    await vi.advanceTimersByTimeAsync(19);
+    expect(writes).not.toHaveBeenCalled();
+    await expect(state.flush()).rejects.toThrow('Disk full');
+    expect(await results).toMatchObject([
+      { status: 'rejected', reason: { message: 'Disk full' } },
+      { status: 'rejected', reason: { message: expect.stringContaining('older') } },
+      { status: 'fulfilled', value: { durable: true } },
+    ]);
+    expect(state.getEntries()).toEqual([]);
+    expect(writes).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('rejects a previously authenticated registration queued after pairing authority changes', async () => {
     const { state } = await create();
     const secret = state.document.secret;

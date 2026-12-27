@@ -20,6 +20,7 @@ import {
   type InvalidSnapshot,
   type StagedEntries,
 } from './snapshotEntries';
+import { SnapshotWriteQueue, type SnapshotWrite } from './SnapshotWriteQueue';
 
 /** Memory follows the current file. Storage confirmation and audience rendering remain separate. */
 export class DisplayState {
@@ -32,14 +33,7 @@ export class DisplayState {
   private readonly expired = new WeakSet<SnapshotEntry>();
   private readonly invalidSnapshots: InvalidSnapshot[];
   private frameErrors: InvalidSnapshot[] = [];
-  private updates: Array<{
-    entry: SnapshotEntry;
-    isCurrent: () => boolean;
-    resolve: (result: StoreWriteResult) => void;
-    reject: (error: unknown) => void;
-  }> = [];
-  private updateTimer: ReturnType<typeof setTimeout> | null = null;
-  private updateFlush: Promise<void> | null = null;
+  private readonly writes = new SnapshotWriteQueue((batch) => this.persistEntries(batch));
 
   constructor(
     public document: Document,
@@ -84,13 +78,7 @@ export class DisplayState {
   }
 
   async flush(): Promise<void> {
-    do {
-      if (this.updateTimer) {
-        clearTimeout(this.updateTimer);
-        this.updateTimer = null;
-      }
-      await this.flushEntries();
-    } while (this.updates.length);
+    await this.writes.flush();
     await this.transactions.settled();
     if (this.writeFailure) throw this.writeFailure;
   }
@@ -208,69 +196,40 @@ export class DisplayState {
   }
 
   updateEntry(entry: SnapshotEntry, isCurrent: () => boolean = () => true): Promise<StoreWriteResult> {
-    return new Promise((resolve, reject) => {
-      this.updates.push({ entry, isCurrent, resolve, reject });
-      this.scheduleEntryFlush();
-    });
-  }
-
-  private scheduleEntryFlush(): void {
-    if (this.updateTimer || this.updateFlush || !this.updates.length) return;
-    this.updateTimer = setTimeout(() => {
-      this.updateTimer = null;
-      void this.flushEntries();
-    }, 20);
-  }
-
-  private flushEntries(): Promise<void> {
-    if (this.updateFlush) return this.updateFlush;
-    this.updateFlush = (async () => {
-      while (this.updates.length) await this.persistEntries();
-    })().finally(() => {
-      this.updateFlush = null;
-      this.scheduleEntryFlush();
-    });
-    return this.updateFlush;
+    return this.writes.enqueue(entry, isCurrent);
   }
 
   /** Coalesce simultaneous lane arrivals into one durable write without coupling validation failures. */
-  private async persistEntries(): Promise<void> {
-    const batch = this.updates.splice(0);
-    const accepted: typeof batch = [];
+  private async persistEntries(batch: readonly SnapshotWrite[]): Promise<void> {
+    const accepted: SnapshotWrite[] = [];
     const acceptedKeys = new Set<string>();
     let next: Map<string, SnapshotEntry>;
-    try {
-      const result = await this.transact(
-        (document) => {
-          next = new Map(this.entries);
-          let dirty = false;
-          for (const [index, update] of batch.entries()) {
-            if (!update.isCurrent()) {
-              update.resolve({ durable: true });
-              continue;
-            }
-            const outcome = stageSourceEntry(next, update.entry, index);
-            if (!outcome.accepted) {
-              update.reject(outcome.error);
-              continue;
-            }
-            dirty ||= outcome.changed;
-            acceptedKeys.add(outcome.key);
-            accepted.push(update);
+    const result = await this.transact(
+      (document) => {
+        next = new Map(this.entries);
+        let dirty = false;
+        for (const [index, update] of batch.entries()) {
+          if (!update.isCurrent()) {
+            update.resolve({ durable: true });
+            continue;
           }
-          return dirty ? this.withEntries(document, next) : document;
-        },
-        () => {
-          this.entries = next;
-          this.frameErrors = this.frameErrors.filter(
-            (failure) => failure.key === null || !acceptedKeys.has(failure.key),
-          );
-        },
-      );
-      for (const update of accepted) update.resolve(result);
-    } catch (error) {
-      for (const update of batch) update.reject(error);
-    }
+          const outcome = stageSourceEntry(next, update.entry, index);
+          if (!outcome.accepted) {
+            update.reject(outcome.error);
+            continue;
+          }
+          dirty ||= outcome.changed;
+          acceptedKeys.add(outcome.key);
+          accepted.push(update);
+        }
+        return dirty ? this.withEntries(document, next) : document;
+      },
+      () => {
+        this.entries = next;
+        this.frameErrors = this.frameErrors.filter((failure) => failure.key === null || !acceptedKeys.has(failure.key));
+      },
+    );
+    for (const update of accepted) update.resolve(result);
   }
 
   /** The document saving these entries, followed by the retained invalid originals. */
