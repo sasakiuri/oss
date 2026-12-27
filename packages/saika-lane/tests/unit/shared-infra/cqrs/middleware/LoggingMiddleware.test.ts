@@ -31,6 +31,15 @@ describe('LoggingMiddleware', () => {
     performanceNowMock.mockReset();
   });
 
+  it.each([
+    ['Command', new CommandLoggingMiddleware()],
+    ['Query', new QueryLoggingMiddleware()],
+  ] as const)('logs a non-Error rejection from a %s and propagates the original value', async (kind, middleware) => {
+    const next = vi.fn().mockRejectedValue(42);
+    await expect(middleware.execute('Session', {}, next)).rejects.toBe(42);
+    expect(mockError).toHaveBeenCalledExactlyOnceWith(`[${kind}:Session] failed`, 'cqrs', { error: '42' });
+  });
+
   // ============================
   // CommandLoggingMiddleware
   // ============================
