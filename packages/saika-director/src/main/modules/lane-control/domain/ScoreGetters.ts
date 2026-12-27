@@ -1,63 +1,87 @@
+// SPDX-License-Identifier: Apache-2.0
+import { totalShotsBeforeStage } from '@/main/domain/roundConfig';
+import type { StageDefinition } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import type { LaneControlState } from './LaneControl';
 import type { Shot } from './Shot';
-import { totalShotsBeforeStage } from '@/main/domain/roundConfig';
 
-// ---------------------------------------------------------------------------
-// Internal helper
-// ---------------------------------------------------------------------------
-
-function stageOf(state: LaneControlState) {
-  return state.config.stages[state.stageIndex];
+/** Round once after adding the actual shots, including a zero for each missed slot. */
+function sum(shots: readonly Shot[]): number {
+  return Math.round(shots.reduce((total, shot) => total + shot.score.value, 0) * 10) / 10;
 }
 
-// ---------------------------------------------------------------------------
-// Score getters
-// ---------------------------------------------------------------------------
+function visibleShots(state: LaneControlState): readonly Shot[] {
+  return state.phase === 'ACTIVE' && state.config.stages[state.stageIndex]?.type === 'preparation'
+    ? state.preparationShots
+    : state.matchShots;
+}
+
+function shotsInStage(state: LaneControlState, stageIndex: number): Shot[] {
+  const stage = state.config.stages[stageIndex];
+  if (stage?.type !== 'match') return [];
+  const start = totalShotsBeforeStage(state.config, stageIndex);
+  const count = stage.series.reduce((shots, series) => shots + series.shots, 0);
+  return state.matchShots.slice(start, start + count);
+}
+
+/** An ordinal counts only match stages, whereas a stage index also counts preparation. */
+function matchStageShots(state: LaneControlState, ordinal: number): Shot[] {
+  let match = 0;
+  for (const [index, stage] of state.config.stages.entries()) {
+    if (stage.type !== 'match') continue;
+    match++;
+    if (match === ordinal) return shotsInStage(state, index);
+  }
+  return [];
+}
+
+function seriesStart(state: LaneControlState, stageIndex: number, seriesIndex: number): number {
+  const stage = state.config.stages[stageIndex]!;
+  let start = totalShotsBeforeStage(state.config, stageIndex);
+  for (let i = 0; i < seriesIndex; i++) start += stage.series[i]!.shots;
+  return start;
+}
+
+function currentSeriesStart(state: LaneControlState): number | undefined {
+  const { stageIndex, seriesIndex } = state;
+  const stage = state.config.stages[stageIndex];
+  if (stage?.type !== 'match' || !stage.series[seriesIndex]) return undefined;
+  return seriesStart(state, stageIndex, seriesIndex);
+}
+
+/** Keep one subtotal per configured series, including empty and not-yet-fired series. */
+function seriesTotals(shots: readonly Shot[], stages: readonly StageDefinition[], start = 0): number[] {
+  const totals: number[] = [];
+  let offset = start;
+  for (const stage of stages) {
+    if (stage.type !== 'match') continue;
+    for (const series of stage.series) {
+      totals.push(sum(shots.slice(offset, offset + series.shots)));
+      offset += series.shots;
+    }
+  }
+  return totals;
+}
 
 export function totalScore(state: LaneControlState): number {
-  const sum = state.matchShots.reduce((s, shot) => s + shot.score.value, 0);
-  return Math.round(sum * 10) / 10;
+  return sum(state.matchShots);
 }
 
 export function stageTotal(state: LaneControlState, stageIndex: number): number {
-  const stage = state.config.stages[stageIndex];
-  if (!stage || stage.type !== 'match') return 0;
-  const startIndex = totalShotsBeforeStage(state.config, stageIndex);
-  let count = 0;
-  for (const series of stage.series) {
-    count += series.shots;
-  }
-  const slice = state.matchShots.slice(startIndex, startIndex + count);
-  const sum = slice.reduce((s, shot) => s + shot.score.value, 0);
-  return Math.round(sum * 10) / 10;
+  return sum(shotsInStage(state, stageIndex));
 }
 
-export function seriesScores_byIndex(state: LaneControlState, stageIdx: number, seriesIdx: number): number[] {
-  const stage = state.config.stages[stageIdx];
-  if (!stage || stage.type !== 'match') return [];
-
-  let shotOffset = totalShotsBeforeStage(state.config, stageIdx);
-  for (let ri = 0; ri < seriesIdx; ri++) {
-    shotOffset += stage.series[ri]!.shots;
-  }
-  const series = stage.series[seriesIdx];
-  if (!series) return [];
-  return state.matchShots.slice(shotOffset, shotOffset + series.shots).map((s) => s.score.value);
+export function seriesScores_byIndex(state: LaneControlState, stageIndex: number, seriesIndex: number): number[] {
+  const stage = state.config.stages[stageIndex];
+  if (stage?.type !== 'match') return [];
+  const start = seriesStart(state, stageIndex, seriesIndex);
+  const series = stage.series[seriesIndex];
+  return series ? state.matchShots.slice(start, start + series.shots).map((shot) => shot.score.value) : [];
 }
 
 export function stageSeriesScores(state: LaneControlState, stageIndex: number): number[] {
   const stage = state.config.stages[stageIndex];
-  if (!stage || stage.type !== 'match') return [];
-
-  const totals: number[] = [];
-  let shotOffset = totalShotsBeforeStage(state.config, stageIndex);
-  for (const series of stage.series) {
-    const slice = state.matchShots.slice(shotOffset, shotOffset + series.shots);
-    const sum = slice.reduce((s, shot) => s + shot.score.value, 0);
-    totals.push(Math.round(sum * 10) / 10);
-    shotOffset += series.shots;
-  }
-  return totals;
+  if (stage?.type !== 'match') return [];
+  return seriesTotals(state.matchShots, [stage], totalShotsBeforeStage(state.config, stageIndex));
 }
 
 export function currentSeriesShotCount(state: LaneControlState): number {
@@ -69,157 +93,55 @@ export function remainingTime(state: LaneControlState): number {
 }
 
 export function seriesScores(state: LaneControlState): number[] {
-  // Build series scores from the stage/series structure
-  const scores: number[] = [];
-  let shotOffset = 0;
-  for (const stage of state.config.stages) {
-    if (stage.type !== 'match') continue;
-    for (const series of stage.series) {
-      const slice = state.matchShots.slice(shotOffset, shotOffset + series.shots);
-      const sum = slice.reduce((s, shot) => s + shot.score.value, 0);
-      scores.push(Math.round(sum * 10) / 10);
-      shotOffset += series.shots;
-    }
-  }
-  return scores;
+  return seriesTotals(state.matchShots, state.config.stages);
 }
 
 export function lastScore(state: LaneControlState): number | null {
-  if (state.matchShots.length === 0 && state.preparationShots.length === 0) {
-    return null;
-  }
-  const stage = stageOf(state);
-  const shots = state.phase === 'ACTIVE' && stage?.type === 'preparation' ? state.preparationShots : state.matchShots;
-  const last = shots[shots.length - 1];
-  return last?.score.value ?? null;
+  return visibleShots(state).at(-1)?.score.value ?? null;
 }
 
 export function recentShots(state: LaneControlState): number[] {
-  const shots = state.matchShots;
-  if (shots.length === 0) return [];
-  // Find current series shot range
-  let shotOffset = 0;
-  for (let si = 0; si < state.config.stages.length; si++) {
-    const s = state.config.stages[si]!;
-    if (s.type !== 'match') continue;
-    for (let ri = 0; ri < s.series.length; ri++) {
-      if (si === state.stageIndex && ri === state.seriesIndex) {
-        return shots.slice(shotOffset).map((s) => s.score.value);
-      }
-      shotOffset += s.series[ri]!.shots;
-    }
-  }
-  return [];
+  const start = currentSeriesStart(state);
+  return start === undefined ? [] : state.matchShots.slice(start).map((shot) => shot.score.value);
 }
 
 export function displayShots(state: LaneControlState): Shot[] {
-  const stage = stageOf(state);
-  if (state.phase === 'ACTIVE' && stage?.type === 'preparation') {
-    return [...state.preparationShots];
-  }
-  return [...state.matchShots];
+  return [...visibleShots(state)];
 }
 
 export function displayShotCount(state: LaneControlState): number {
-  return displayShots(state).length;
+  return visibleShots(state).length;
 }
 
 export function displayTotalScore(state: LaneControlState): number {
-  const sum = displayShots(state).reduce((s, shot) => s + shot.score.value, 0);
-  return Math.round(sum * 10) / 10;
+  return sum(visibleShots(state));
 }
 
 export function displaySeriesWindow(state: LaneControlState): number[] {
-  const shots = displayShots(state);
-  if (shots.length === 0) return [];
-  // Find current series start
-  let shotOffset = 0;
-  for (let si = 0; si < state.config.stages.length; si++) {
-    const s = state.config.stages[si]!;
-    if (s.type !== 'match') continue;
-    for (let ri = 0; ri < s.series.length; ri++) {
-      if (si === state.stageIndex && ri === state.seriesIndex) {
-        return shots.slice(shotOffset).map((s) => s.score.value);
-      }
-      shotOffset += s.series[ri]!.shots;
-    }
-  }
-  // Fallback for preparation display
-  return shots.map((s) => s.score.value);
+  // Preparation has no match-series offset. The display shows all of its shots.
+  return visibleShots(state)
+    .slice(currentSeriesStart(state) ?? 0)
+    .map((shot) => shot.score.value);
 }
 
 export function displaySeriesScores(state: LaneControlState): number[] {
-  const shots = displayShots(state);
-  const scores: number[] = [];
-  let shotOffset = 0;
-  for (const stage of state.config.stages) {
-    if (stage.type !== 'match') continue;
-    for (const series of stage.series) {
-      const slice = shots.slice(shotOffset, shotOffset + series.shots);
-      const subtotal = Math.round(slice.reduce((s, shot) => s + shot.score.value, 0) * 10) / 10;
-      scores.push(subtotal);
-      shotOffset += series.shots;
-    }
-  }
-  return scores;
+  return seriesTotals(visibleShots(state), state.config.stages);
 }
 
 export function stage1Total(state: LaneControlState): number {
-  // Find the first match stage (stageIndex 1 typically)
-  for (let i = 0; i < state.config.stages.length; i++) {
-    if (state.config.stages[i]!.type === 'match') {
-      return stageTotal(state, i);
-    }
-  }
-  return 0;
+  return sum(stage1Shots(state));
 }
 
 export function stage2Total(state: LaneControlState): number {
-  // Find the second match stage
-  let matchCount = 0;
-  for (let i = 0; i < state.config.stages.length; i++) {
-    if (state.config.stages[i]!.type === 'match') {
-      matchCount++;
-      if (matchCount === 2) {
-        return stageTotal(state, i);
-      }
-    }
-  }
-  return 0;
+  return sum(stage2Shots(state));
 }
 
 export function stage1Shots(state: LaneControlState): Shot[] {
-  for (let i = 0; i < state.config.stages.length; i++) {
-    const stage = state.config.stages[i]!;
-    if (stage.type === 'match') {
-      const startIndex = totalShotsBeforeStage(state.config, i);
-      let count = 0;
-      for (const series of stage.series) {
-        count += series.shots;
-      }
-      return state.matchShots.slice(startIndex, startIndex + count);
-    }
-  }
-  return [];
+  return matchStageShots(state, 1);
 }
 
 export function stage2Shots(state: LaneControlState): Shot[] {
-  let matchCount = 0;
-  for (let i = 0; i < state.config.stages.length; i++) {
-    const stage = state.config.stages[i]!;
-    if (stage.type === 'match') {
-      matchCount++;
-      if (matchCount === 2) {
-        const startIndex = totalShotsBeforeStage(state.config, i);
-        let count = 0;
-        for (const series of stage.series) {
-          count += series.shots;
-        }
-        return state.matchShots.slice(startIndex, startIndex + count);
-      }
-    }
-  }
-  return [];
+  return matchStageShots(state, 2);
 }
 
 export function allMatchShots(state: LaneControlState): Shot[] {
