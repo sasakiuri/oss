@@ -33,12 +33,12 @@ module.exports = {
       from: { path: '^src/validation/primitives\\.ts$' },
       to: { path: '^src/' },
     },
-    { name: 'no-circular', severity: 'ignore', from: {}, to: { circular: true } },
     {
-      name: 'no-circular-runtime',
+      name: 'no-circular',
+      comment: 'Keep dependencies acyclic, including type-only imports and re-exports.',
       severity: 'error',
       from: {},
-      to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
+      to: { circular: true },
     },
   ],
   options: {

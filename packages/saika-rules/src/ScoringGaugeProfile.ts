@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { TargetDiscipline } from './TargetScoringProfile';
+import type { TargetDiscipline } from './TargetDiscipline';
 
 export const SCORING_GAUGE_PROFILE_IDS = [
   'JRSF_BEAM_RIFLE_VIRTUAL_6_00',
