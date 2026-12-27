@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 
 import appIcon from '../../resources/appIcon.png';
 import { findEntry, sameSubject, type AudienceState, type ScreenConfig, type SnapshotEntry } from '../shared/model';
 
 import { Target } from './Target';
-import { useBridgeRefresh } from './useBridgeRefresh';
+import { useAudienceDisplay } from './useAudienceDisplay';
 import {
   clockDisplay,
   displayedEntry,
@@ -316,86 +316,11 @@ export function AudienceView({
     </main>
   );
 }
-// IPC may return a new object for a cached receipt. A wall time alone can also
-// repeat after a correction, including for a newer revision of this subject.
-function receiptKey({ snapshot, receivedAt }: SnapshotEntry): string {
-  const { sourceId, subjectId, generation, revision, capturedAt } = snapshot;
-  return JSON.stringify([sourceId, subjectId, generation, revision, capturedAt, receivedAt]);
-}
 
 export function Audience() {
-  const [state, setState] = useState<AudienceState | null>(null);
-  const [now, setNow] = useState(Date.now);
-  const [epoch, setEpoch] = useState(Date.now);
-  const latestEntries = useRef<SnapshotEntry[]>([]);
-  const [clockFence, setClockFence] = useState<{ at: number; receipts: Set<string> } | null>(null);
-  useBridgeRefresh(
-    () => window.vista.getAudience(),
-    2000,
-    (next) => {
-      latestEntries.current = next.entries;
-      setNow(Date.now());
-      setState(next);
-    },
-    (_cause, latest) => {
-      if (latest)
-        setState((last) =>
-          last
-            ? { ...last, entries: last.entries.map((e) => ({ ...e, state: e.state === 'live' ? 'stale' : e.state })) }
-            : null,
-        );
-    },
-  );
-  useEffect(() => {
-    let previousWall = Date.now();
-    let previousMonotonic = performance.now();
-    const tick = window.setInterval(() => {
-      const wall = Date.now();
-      const monotonic = performance.now();
-      if (Math.abs(wall - previousWall - (monotonic - previousMonotonic)) > 1000) {
-        setClockFence({ at: wall, receipts: new Set(latestEntries.current.map(receiptKey)) });
-      }
-      previousWall = wall;
-      previousMonotonic = monotonic;
-      setNow(wall);
-    }, 250);
-    return () => clearInterval(tick);
-  }, []);
-  useEffect(() => setEpoch(Date.now()), [state?.config.id, state?.config.revision]);
-  useEffect(() => {
-    if (!state) return;
-    const revision = state.config.revision;
-    let frame: number;
-    let timer: number | undefined;
-    function requestRenderReport() {
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => {
-          void window.vista.rendered(revision).catch(() => undefined);
-          timer = window.setTimeout(requestRenderReport, 750);
-        });
-      });
-    }
-    requestRenderReport();
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [state?.config.revision, state?.config.id]);
-  return state ? (
-    <AudienceView
-      state={{
-        ...state,
-        entries: state.entries.map((entry) =>
-          entry.state === 'live' &&
-          clockFence &&
-          (entry.receivedAt <= clockFence.at || clockFence.receipts.has(receiptKey(entry)))
-            ? { ...entry, state: 'syncing' }
-            : entry,
-        ),
-      }}
-      now={now}
-      elapsed={Math.max(0, now - epoch)}
-    />
+  const display = useAudienceDisplay();
+  return display ? (
+    <AudienceView {...display} />
   ) : (
     <main className="audience">
       <section className="standby">

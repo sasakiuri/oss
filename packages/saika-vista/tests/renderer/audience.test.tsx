@@ -71,6 +71,37 @@ it('acknowledges rendering only after animation frames run', async () => {
   expect(frames).toHaveLength(1);
 });
 
+it('reports only the replacement screen after configuration changes between animation frames', async () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextId = 0;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    frames.set(++nextId, callback);
+    return nextId;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+    frames.delete(id);
+  });
+  function paint() {
+    const [id, frame] = frames.entries().next().value!;
+    frames.delete(id);
+    frame(performance.now());
+  }
+  const { unmount } = await act(async () => render(<Audience />));
+  paint();
+  value = { ...value, config: { ...value.config, revision: value.config.revision + 1 } };
+  await act(async () => changed());
+  expect(frames.size).toBe(1);
+  paint();
+  expect(window.vista.rendered).not.toHaveBeenCalled();
+  paint();
+  expect(window.vista.rendered).toHaveBeenCalledExactlyOnceWith(value.config.revision);
+
+  unmount();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(frames.size).toBe(0);
+  expect(window.vista.rendered).toHaveBeenCalledOnce();
+});
+
 it('keeps publication confirmed when a new snapshot arrives between clock ticks', async () => {
   await act(async () => {
     render(<Audience />);
