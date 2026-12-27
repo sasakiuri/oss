@@ -193,6 +193,22 @@ export function recordProcedureCommand(db, workspace, caseId, { commandId, perso
 }
 
 /**
+ * Prepare a lookup for repeated case projections. Older ledgers can lack the procedure tables.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @returns {((workspace: string, caseId: string) => Partial<import('@sasakiuri/saika-protocol/v3').ProcedureCase> | undefined) | undefined}
+ */
+export function prepareLatestCaseChange(db) {
+  if (!hasTable(db, 'procedure_case_changes')) return undefined;
+  const read = db.prepare(
+    'SELECT record FROM procedure_case_changes WHERE workspace=? AND case_id=? ORDER BY revision DESC LIMIT 1',
+  );
+  return (workspace, caseId) => {
+    const row = /** @type {{ record: string } | undefined} */ (read.get(workspace, caseId));
+    return row && JSON.parse(row.record);
+  };
+}
+
+/**
  * The latest procedural change of a case's state, or undefined (also when the ledger has no procedure tables).
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {string} workspace
@@ -200,15 +216,7 @@ export function recordProcedureCommand(db, workspace, caseId, { commandId, perso
  * @returns {Partial<import('@sasakiuri/saika-protocol/v3').ProcedureCase> | undefined}
  */
 export function latestCaseChange(db, workspace, caseId) {
-  if (!hasTable(db, 'procedure_case_changes')) return undefined;
-  const row = /** @type {{ record: string } | undefined} */ (
-    db
-      .prepare(
-        'SELECT record FROM procedure_case_changes WHERE workspace=? AND case_id=? ORDER BY revision DESC LIMIT 1',
-      )
-      .get(workspace, caseId)
-  );
-  return row && JSON.parse(row.record);
+  return prepareLatestCaseChange(db)?.(workspace, caseId);
 }
 
 /**

@@ -159,6 +159,25 @@ test('isolates private records and pagination by owner, workspace, meet and role
   });
 });
 
+test('projects fresh procedural changes and private entries across reads and rollbacks', (t) => {
+  const { db, workspace, caseId, original, entries, entry, add } = setup(t);
+  const project = () => entries.project(workspace, original);
+  db.exec('BEGIN; DROP TABLE procedure_case_changes');
+  assert.deepEqual(project(), original);
+  db.exec('ROLLBACK');
+
+  const change = { caseRevision: '2', caseDigest: 'sha256:' + '2'.repeat(64) };
+  db.prepare('INSERT INTO procedure_case_changes VALUES (?,?,2,?)').run(workspace, caseId, JSON.stringify(change));
+  assert.deepEqual(project(), { ...original, ...change });
+  const submission = entry('RecordPartySubmission');
+  submission.payload.expectedCaseRevision = '2';
+  db.exec('BEGIN IMMEDIATE');
+  add(submission);
+  assert.equal(project().caseRevision, '3');
+  db.exec('ROLLBACK');
+  assert.deepEqual(project(), { ...original, ...change });
+});
+
 test('participates in command rollback and supports read-only recovery of receipts created before entries existed', (t) => {
   const f = setup(t);
   const msg = f.entry('RecordPartySubmission');

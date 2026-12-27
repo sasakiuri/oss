@@ -11,7 +11,7 @@ import { validNewEvidenceTime } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { authorizeClerk } from './case-store.mjs';
-import { latestCaseChange, procedureRecord } from './procedure-records.mjs';
+import { prepareLatestCaseChange, procedureRecord } from './procedure-records.mjs';
 
 export function casePartySources(db, workspace, receipt, revision) {
   return {
@@ -69,6 +69,9 @@ const authorizedEntries = `FROM case_entries e
   WHERE e.workspace=? AND c.meet_id=? AND c.owner=?`;
 
 export class CaseEntries {
+  #readHead;
+  #readChange;
+
   /**
    * @param {import('node:sqlite').DatabaseSync} db
    * @param {{ cases?: import('./case-store.mjs').CaseStore, blobs?: import('../evidence/blob-store.mjs').BlobStore,
@@ -104,15 +107,15 @@ export class CaseEntries {
     );
     const { caseId } = receipt;
     if (!this.available) return receipt;
-    const head = /** @type {{ revision: string, case_digest: string } | undefined} */ (
-      this.db
-        .prepare(
-          `SELECT CAST(revision AS TEXT) AS revision, case_digest
-      FROM case_entries WHERE workspace=? AND case_id=? ORDER BY case_entries.revision DESC LIMIT 1`,
-        )
-        .get(workspace, caseId)
+    this.#readHead ??= this.db.prepare(
+      `SELECT CAST(revision AS TEXT) AS revision, case_digest
+       FROM case_entries WHERE workspace=? AND case_id=? ORDER BY case_entries.revision DESC LIMIT 1`,
     );
-    const changes = latestCaseChange(this.db, workspace, caseId);
+    const head = /** @type {{ revision: string, case_digest: string } | undefined} */ (
+      this.#readHead.get(workspace, caseId)
+    );
+    this.#readChange ??= prepareLatestCaseChange(this.db);
+    const changes = this.#readChange?.(workspace, caseId);
     const current = changes ? { ...receipt, ...changes } : receipt;
     return head && BigInt(head.revision) > BigInt(current.caseRevision)
       ? { ...current, caseRevision: head.revision, caseDigest: head.case_digest }
