@@ -62,6 +62,19 @@ describe('document URLs', () => {
 });
 
 describe('Markdown catalog', () => {
+  it('identifies a generated changelog by name, package and version without rewriting its anchors', () => {
+    const source = '# @sasakiuri/saika-docs\n\n## 0.4.3\n\n- Keep links in diagrams.';
+    const { record } = parseDocument('CHANGELOG.md', source);
+    expect(record.markdown).toBe(source);
+    expect(record.headings.map(({ id }) => id)).toEqual(['sasakiurisaika-docs', '043']);
+    expect(record.description).toContain('変更点');
+    const index = createSearchIndex(record.searchSections);
+    for (const query of ['変更履歴', 'Saika Docs の変更履歴', 'Changelog', '@sasakiuri/saika-docs']) {
+      expect(searchManuals(index, query).map(({ id }) => id)).toEqual(['/changelog/']);
+    }
+    expect(searchManuals(index, '0.4.3')[0]?.id).toBe('/changelog/#043');
+  });
+
   it('extracts headings with GitHub-compatible Japanese and duplicate anchors', () => {
     const { record: doc } = parseDocument('TEST.md', '# タイトル\n\n本文です。\n\n## 1. 接続\n\n### 重複\n\n### 重複');
     expect(doc.title).toBe('タイトル');

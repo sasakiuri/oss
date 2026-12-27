@@ -49,7 +49,8 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
   // INDEX.md defines the reading order for guides beyond the main entry points.
   const contents: NavigationGroup[] | undefined = sourcePath === 'INDEX.md' ? [] : undefined;
   const href = documentHref(sourcePath);
-  let section = { id: href, section: '', text: '' };
+  const overview = { id: href, section: '', text: '' };
+  let section = overview;
   const sections = [section];
   visit(tree, (node) => {
     if (node.type === 'link' || node.type === 'definition') {
@@ -80,9 +81,15 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
     }
   });
   const documentTitle = title ?? sourcePath;
-  const description =
-    metadata.description ??
-    toString(tree.children.find((node) => node.type === 'paragraph') ?? { type: 'text', value: '' });
+  let description = metadata.description;
+  // Changesets generates a package heading followed by version lists, with no introduction.
+  // Keep the original Markdown and its heading IDs intact for repository and book links.
+  if (sourcePath === 'CHANGELOG.md') {
+    overview.section = 'Saika Docs の変更履歴（Changelog）';
+    description ??= 'Saika Docs の各バージョンの変更点を新しい順に掲載します。';
+    overview.text = [documentTitle, overview.text || description].join('\n');
+  }
+  description ??= toString(tree.children.find((node) => node.type === 'paragraph') ?? { type: 'text', value: '' });
   const record = {
     ...metadata,
     ...(contents && { contents }),
