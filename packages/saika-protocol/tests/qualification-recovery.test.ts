@@ -188,6 +188,12 @@ describe('Qualification recovery state and shot payloads', () => {
     },
   );
 
+  it('checks the effective-score alias independently of device and calculated evidence', () => {
+    const recovery = { ...shot, deviceScoreX10: 90, calculatedScoreX10: 92, effectiveScoreX10: 91 };
+    expect(QualificationRecoveryShotPayloadSchema.safeParse(recovery).error?.issues[0]?.path).toEqual(['rawScoreX10']);
+    expect(QualificationRecoveryShotPayloadSchema.safeParse({ ...recovery, rawScoreX10: 91 }).success).toBe(true);
+  });
+
   it.each(['expectedMatchProgramId', 'executionProgramId', 'targetProfileId', 'officialName', 'decisionRuleReference'])(
     'requires a nonempty %s in state',
     (field) => {

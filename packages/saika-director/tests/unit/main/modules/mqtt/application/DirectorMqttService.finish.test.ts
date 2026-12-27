@@ -78,9 +78,13 @@ describe('DirectorMqttService', () => {
       isReplay: false,
       publishedAt: new Date().toISOString(),
     };
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, shot);
+    const topic = `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`;
+    // Contradictory deliveries must not occupy a shot ID before its valid original arrives.
+    transport.emitMessage(topic, { ...shot, mode: 'SIGHTING', rawScoreX10: 91 });
+    transport.emitMessage(topic, { ...shot, rawScoreX10: 99, effectiveScoreX10: 105 });
+    transport.emitMessage(topic, shot);
     // A replayed delivery of the same shot is kept once.
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, { ...shot, isReplay: true });
+    transport.emitMessage(topic, { ...shot, isReplay: true });
     const beforeCleanup = vi.fn().mockResolvedValue(true);
 
     const finishing = service.finishCompetition({

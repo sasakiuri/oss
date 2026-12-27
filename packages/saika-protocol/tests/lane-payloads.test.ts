@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { StartShootOffCommandSchema } from '../src/commands';
 import { LaneScorePayloadSchema } from '../src/LaneScore';
 import { HardwareStatePayloadSchema } from '../src/LaneState';
-import { RawShotPayloadSchema } from '../src/Shots';
+import { CompetitionShotPayloadSchema, RawShotPayloadSchema } from '../src/Shots';
 import { TimedTargetStatePayloadSchema } from '../src/TimedTargetState';
 
 describe('HardwareStatePayloadSchema', () => {
@@ -169,6 +169,39 @@ describe('RawShotPayloadSchema', () => {
 
   it('keeps accepting the legacy effective-score alias', () => {
     expect(RawShotPayloadSchema.safeParse(legacyPayload).success).toBe(true);
+  });
+
+  const competitionShot = {
+    ...legacyPayload,
+    competitionId: legacyPayload.laneId,
+    sessionId: legacyPayload.shotId,
+    stageIndex: 1,
+    seriesIndex: 0,
+    shotNumberInSeries: 1,
+    scored: true,
+    isRecorded: true,
+    isReplay: false,
+    publishedAt: legacyPayload.timestamp,
+  };
+
+  it('requires the legacy score to agree with the effective score on raw and replayed shots', () => {
+    const shot = { ...competitionShot, isReplay: true, effectiveScoreX10: 0 };
+    for (const schema of [RawShotPayloadSchema, CompetitionShotPayloadSchema]) {
+      expect(schema.safeParse(shot).error?.issues[0]?.path).toEqual(['rawScoreX10']);
+      expect(schema.safeParse({ ...shot, rawScoreX10: 0 }).success).toBe(true);
+    }
+  });
+
+  it.each([
+    ['MATCH', true, true],
+    ['MATCH', false, false],
+    ['SIGHTING', true, false],
+    ['SIGHTING', false, false],
+  ] as const)('validates recorded status in %s mode with scored=%s', (mode, scored, isRecorded) => {
+    const shot = { ...competitionShot, mode, scored, isRecorded };
+    expect(CompetitionShotPayloadSchema.parse(shot)).toEqual(shot);
+    const invalid = CompetitionShotPayloadSchema.safeParse({ ...shot, isRecorded: !isRecorded });
+    expect(invalid.error?.issues[0]?.path).toEqual(['isRecorded']);
   });
 
   it('accepts separately named device, calculated, and effective score evidence', () => {

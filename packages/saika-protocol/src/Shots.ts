@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
-export const RawShotPayloadSchema = z.object({
-  laneId: z.string().uuid(),
-  shotId: z.string().uuid(),
-  x: z.number().nullable(),
-  y: z.number().nullable(),
-  /** @deprecated Backwards-compatible alias of effectiveScoreX10. */
-  rawScoreX10: z.number().int().min(0).max(109),
-  deviceScoreX10: z.number().int().min(0).max(109).nullable().optional(),
-  calculatedScoreX10: z.number().int().min(0).max(109).optional(),
-  effectiveScoreX10: z.number().int().min(0).max(109).optional(),
-  observationId: z.string().uuid().optional(),
-  receivedAt: z.string().datetime().optional(),
-  targetProfileId: z.string().min(1).optional(),
-  scoringGaugeProfileId: z.string().min(1).optional(),
-  innerTen: z.boolean(),
-  mode: z.enum(['SIGHTING', 'MATCH']),
-  timestamp: z.string().datetime(),
-});
+import { refineShotScore } from './ShotScore';
+
+export const RawShotPayloadSchema = z
+  .object({
+    laneId: z.string().uuid(),
+    shotId: z.string().uuid(),
+    x: z.number().nullable(),
+    y: z.number().nullable(),
+    /** @deprecated Backwards-compatible alias of effectiveScoreX10. */
+    rawScoreX10: z.number().int().min(0).max(109),
+    deviceScoreX10: z.number().int().min(0).max(109).nullable().optional(),
+    calculatedScoreX10: z.number().int().min(0).max(109).optional(),
+    effectiveScoreX10: z.number().int().min(0).max(109).optional(),
+    observationId: z.string().uuid().optional(),
+    receivedAt: z.string().datetime().optional(),
+    targetProfileId: z.string().min(1).optional(),
+    scoringGaugeProfileId: z.string().min(1).optional(),
+    innerTen: z.boolean(),
+    mode: z.enum(['SIGHTING', 'MATCH']),
+    timestamp: z.string().datetime(),
+  })
+  .superRefine(refineShotScore);
 
 export const ShotObservationEvidencePayloadSchema = z.object({
   evidenceVersion: z.literal(1),
@@ -63,7 +67,7 @@ export const ShotObservationEvidencePayloadSchema = z.object({
   publishedAt: z.string().datetime(),
 });
 
-export const CompetitionShotPayloadSchema = RawShotPayloadSchema.extend({
+export const CompetitionShotPayloadSchema = RawShotPayloadSchema.safeExtend({
   competitionId: z.string().uuid(),
   sessionId: z.string().uuid(),
   stageIndex: z.number().int().min(0),
@@ -73,6 +77,9 @@ export const CompetitionShotPayloadSchema = RawShotPayloadSchema.extend({
   isRecorded: z.boolean(),
   isReplay: z.boolean(),
   publishedAt: z.string().datetime(),
+}).refine((shot) => shot.isRecorded === (shot.mode === 'MATCH' && shot.scored), {
+  path: ['isRecorded'],
+  message: 'Only MATCH shots in scored stages are recorded',
 });
 
 export type RawShotPayload = z.infer<typeof RawShotPayloadSchema>;

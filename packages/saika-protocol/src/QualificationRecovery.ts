@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
+import { refineShotScore } from './ShotScore';
+
 const QualificationSeriesRecoverySchema = z.union([
   z.object({
     treatment: z.literal('ANNUL_AND_REPEAT'),
@@ -83,31 +85,33 @@ export const QualificationRecoveryStatePayloadSchema = z.object({
   publishedAt: z.string().datetime(),
 });
 
-export const QualificationRecoveryShotPayloadSchema = z.object({
-  schemaVersion: z.literal(1),
-  laneId: z.string().uuid(),
-  competitionId: z.string().uuid(),
-  runId: z.string().uuid(),
-  decisionId: z.string().uuid(),
-  interruptionId: z.string().uuid(),
-  phase: z.enum(['EXTRA_SIGHTING', 'SERIES_RECOVERY']),
-  stageIndex: z.number().int().nonnegative(),
-  seriesIndex: z.number().int().nonnegative(),
-  shotId: z.string().uuid(),
-  x: z.number().nullable(),
-  y: z.number().nullable(),
-  rawScoreX10: z.number().int().min(0).max(109),
-  deviceScoreX10: z.number().int().min(0).max(109).nullable(),
-  calculatedScoreX10: z.number().int().min(0).max(109),
-  effectiveScoreX10: z.number().int().min(0).max(109),
-  innerTen: z.boolean(),
-  firedAt: z.string().datetime(),
-  receivedAt: z.string().datetime(),
-  observationId: z.string().uuid().optional(),
-  targetProfileId: z.string().min(1).optional(),
-  scoringGaugeProfileId: z.string().min(1).optional(),
-  publishedAt: z.string().datetime(),
-});
+export const QualificationRecoveryShotPayloadSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    laneId: z.string().uuid(),
+    competitionId: z.string().uuid(),
+    runId: z.string().uuid(),
+    decisionId: z.string().uuid(),
+    interruptionId: z.string().uuid(),
+    phase: z.enum(['EXTRA_SIGHTING', 'SERIES_RECOVERY']),
+    stageIndex: z.number().int().nonnegative(),
+    seriesIndex: z.number().int().nonnegative(),
+    shotId: z.string().uuid(),
+    x: z.number().nullable(),
+    y: z.number().nullable(),
+    rawScoreX10: z.number().int().min(0).max(109),
+    deviceScoreX10: z.number().int().min(0).max(109).nullable(),
+    calculatedScoreX10: z.number().int().min(0).max(109),
+    effectiveScoreX10: z.number().int().min(0).max(109),
+    innerTen: z.boolean(),
+    firedAt: z.string().datetime(),
+    receivedAt: z.string().datetime(),
+    observationId: z.string().uuid().optional(),
+    targetProfileId: z.string().min(1).optional(),
+    scoringGaugeProfileId: z.string().min(1).optional(),
+    publishedAt: z.string().datetime(),
+  })
+  .superRefine(refineShotScore);
 
 export type QualificationRecoveryFiringAuthorizationPayload = z.infer<
   typeof QualificationRecoveryFiringAuthorizationSchema
