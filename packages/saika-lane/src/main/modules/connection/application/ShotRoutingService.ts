@@ -6,23 +6,23 @@ import type { CompetitionShootOffWindow, ICompetitionShootOffControl } from '@/m
 import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import { RecordShotToken } from '@/main/modules/session';
-import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { Session } from '@/main/modules/session/domain/Session';
 import type { IShotObservationRepository } from '@/main/modules/shot-observation/domain/IShotObservationRepository';
-import type { ITimedTargetControl, TimedTargetShotDecision } from '@/main/modules/timed-target';
+import type { ShotObservation } from '@/main/modules/shot-observation/domain/ShotObservation';
+import type { ITimedTargetControl } from '@/main/modules/timed-target';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+import { recordShotInput } from './recordShotInput';
 import { receivedObservation, ShotObservationJournal } from './ShotObservationJournal';
 import {
   CLOSED_SHOOT_OFF_WINDOW,
   decideShotAdmission,
   decideShotRecording,
-  resolveShotProfiles,
   timedTargetShotRequest,
   type ShootOffWindow,
 } from './ShotRoutingPolicy';
@@ -64,34 +64,11 @@ export class ShotRoutingService {
       const activeCompetition = await competitionRepository.findActive();
       journal.captureCompetition(activeCompetition);
 
-      // A safety stop skips every other gate.
-      const safetyStopId = this.readSafetyStopId();
-      const window =
-        safetyStopId === null && activeCompetition
-          ? this.readShootOffWindow(activeCompetition.id, shotData.timestamp)
-          : null;
-      const shootOff: ShootOffWindow = window
-        ? { open: true, timedTargetProgramId: window.timedTargetProgramId }
-        : CLOSED_SHOOT_OFF_WINDOW;
-      // A Final shoot-off remains an independent acquisition window. A RulePack
-      // may add exact red/green target enforcement without putting these shots
-      // into the current MATCH series.
-      const timedTargetDecision =
-        safetyStopId === null
-          ? this.assessTimedTargetShot(
-              timedTargetShotRequest(activeCompetition, shootOff, {
-                observationId: observation.id,
-                firedAt: shotData.timestamp,
-                timestampSource: observation.timestampSource,
-              }),
-            )
-          : null;
-      const admission = decideShotAdmission({
-        competition: activeCompetition,
-        safetyStopId,
-        shootOff,
-        timedTarget: timedTargetDecision,
-      });
+      const { admission, safetyStopId, window, timedTargetDecision } = this.assessAdmission(
+        activeCompetition,
+        shotData,
+        observation,
+      );
       if (!admission.admitted) {
         await journal.finalize({
           type: admission.type,
@@ -142,35 +119,14 @@ export class ShotRoutingService {
         return;
       }
 
-      const profiles = resolveShotProfiles(activeCompetition, timedTargetDecision);
-
-      await commandBus.execute(RecordShotToken, {
+      const input = recordShotInput(shotData, observation, {
         sessionId: activeSession.id,
-        impactPoint: shotData.x !== null && shotData.y !== null ? new ImpactPoint(shotData.x, shotData.y) : null,
-        timestamp: shotData.timestamp,
-        receivedAt: observation.receivedAt,
-        deviceScore: shotData.score,
-        reportedMode: shotData.mode,
-        sourceObservationId: observation.id,
-        ...(activeCompetition
-          ? {
-              competitionContext: {
-                competitionId: activeCompetition.id,
-                stageIndex: activeCompetition.currentStageIndex,
-                seriesIndex: activeCompetition.currentSeriesIndex,
-                ...(admission.acceptedByShootOff && window
-                  ? { shootOff: { runId: window.runId, iteration: window.iteration } }
-                  : {}),
-                ...(recording.athleteModeObserved ? { athleteModeObserved: true as const } : {}),
-              },
-            }
-          : {}),
-        // A persisted competition stage is authoritative. Adapter context can
-        // be stale immediately after restarting the app during MATCH.
-        mode: recording.mode,
-        ...profiles,
-        ...(timedTargetDecision?.executionContext ? { acquisitionContext: timedTargetDecision.executionContext } : {}),
+        competition: activeCompetition,
+        recording,
+        shootOff: admission.acceptedByShootOff ? window : null,
+        timedTarget: timedTargetDecision,
       });
+      await commandBus.execute(RecordShotToken, input);
 
       await journal.finalize({
         type: 'RECORDED',
@@ -195,6 +151,28 @@ export class ShotRoutingService {
     }
   }
 
+  /** Read each gate once. A safety stop skips both shoot-off and timed-target checks. */
+  private assessAdmission(competition: CompetitionState | null, shot: ShotData, observation: ShotObservation) {
+    const safetyStopId = this.readSafetyStopId();
+    const window =
+      safetyStopId === null && competition ? this.readShootOffWindow(competition.id, shot.timestamp) : null;
+    const shootOff: ShootOffWindow = window
+      ? { open: true, timedTargetProgramId: window.timedTargetProgramId }
+      : CLOSED_SHOOT_OFF_WINDOW;
+    // A Final shoot-off can require its own timed-target program without joining the current MATCH series.
+    const request =
+      safetyStopId === null
+        ? timedTargetShotRequest(competition, shootOff, {
+            observationId: observation.id,
+            firedAt: shot.timestamp,
+            timestampSource: observation.timestampSource,
+          })
+        : null;
+    const timedTargetDecision = request ? this.deps.timedTargetReader.tryAcceptShot(request) : null;
+    const admission = decideShotAdmission({ competition, safetyStopId, shootOff, timedTarget: timedTargetDecision });
+    return { admission, safetyStopId, window, timedTargetDecision };
+  }
+
   /** The active safety stop id ('unknown' without state), or null while not stopped. */
   private readSafetyStopId(): string | null {
     const reader = this.deps.safetyStopReader;
@@ -207,11 +185,6 @@ export class ShotRoutingService {
     if (!reader.canAcceptShot(competitionId, firedAt)) return null;
     const window = reader.getState();
     return window?.competitionId === competitionId ? window : null;
-  }
-
-  private assessTimedTargetShot(request: ReturnType<typeof timedTargetShotRequest>): TimedTargetShotDecision | null {
-    if (!request) return null;
-    return this.deps.timedTargetReader.tryAcceptShot(request);
   }
 
   /** The extra is already final; a reset failure must not create another routing outcome. */
