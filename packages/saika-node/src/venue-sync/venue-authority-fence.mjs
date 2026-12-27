@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { createLedgerSection } from '../ledger/schema.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from '../records/evidence/signed-statement.mjs';
 import { validateRecord } from '../wire.mjs';
+
+import { readVenueDocument } from './wire.mjs';
 
 export function encodedKey(key) {
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('The venue authority witness requires an Ed25519 key.');
@@ -69,9 +71,7 @@ export function openVenueAuthorityFence(db, config, local) {
       if (permitted) return true;
       const file = database + '.authority-permit.json';
       try {
-        const st = statSync(file);
-        if (!st.isFile() || st.size > 8192) return false;
-        const permit = JSON.parse(readFileSync(file, 'utf8'));
+        const permit = readVenueDocument(file, 8192);
         permitted = verifySignature(challenge, witness, decodeSignature(permit.signature, 'base64', 'lenient'));
       } catch (error) {
         if (error.code !== 'ENOENT' && !(error instanceof SyntaxError || error instanceof TypeError)) throw error;

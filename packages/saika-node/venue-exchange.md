@@ -4,6 +4,12 @@ An ACTIVE Node can send or receive administrative filing markers for one workspa
 
 ## Enroll venues
 
+Use a regular UTF-8 JSON file of at most 256 KiB for venue enrollment. Use the v3 JSON profile
+with unique property names throughout, including peer entries. Specify a secure MQTT origin or
+WebSocket endpoint without credentials, query or fragment. Percent-encode spaces in WebSocket paths.
+The request, permit and stop receipt exchanged with the independent witness use the same JSON
+profile and must each fit in 8 KiB.
+
 Set `venueSync` in the Node configuration to the path of a separate, locally protected JSON file. Paths inside that file resolve relative to it. Provision a client certificate for the MQTT broker with the node UUID as its subject CN, a broker CA, and a separate Ed25519 signing key. Verify each peer's Ed25519 public key fingerprint and store epoch out of band with its operator. The fingerprint is the lowercase hex SHA-256 of the DER SubjectPublicKeyInfo. The allowed directions apply to all case-register markers in the configured meet, including historical ones. Protect the broker and its network as participants with access to these markers. Use distinct identities per venue.
 
 ```json

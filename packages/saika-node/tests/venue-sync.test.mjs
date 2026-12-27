@@ -865,6 +865,29 @@ test('a copied venue enrollment cannot exercise office authority before either d
   }
 });
 
+test('venue setup and status reject conflicting file contents before using identities or opening a ledger', (t) => {
+  const f = context(t, false);
+  const file = join(f.dir, 'local.json');
+  const ids = { workspaceId: f.workspaceId, meetId: f.meetId };
+  writeFileSync(file, '{"workspace\\u0049d":"conflict",' + JSON.stringify(ids).slice(1));
+  assert.throws(() => readVenueConfig(file, ids), /unique property names/);
+  assert.throws(() => venueStatus(file), /unique property names/);
+  writeFileSync(file, Buffer.concat([Buffer.from('{"label":"'), Buffer.of(0xff), Buffer.from('"}')]));
+  assert.throws(() => readVenueConfig(file, ids), /UTF-8/);
+  writeFileSync(file, JSON.stringify(ids) + ' '.repeat(256 * 1024));
+  assert.throws(() => readVenueConfig(file, ids), /size limit/);
+  for (const broker of [
+    'wss:venue.test/mqtt',
+    'wss://@venue.test/mqtt',
+    'wss://example.test/..',
+    'mqtts://venue.test:0',
+    'mqtts://ve\nnue.test',
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...ids, broker }));
+    assert.throws(() => readVenueConfig(file, ids), /broker/);
+  }
+});
+
 test('the independent witness binds one running desk and only a signed stop releases it', (t) => {
   const f = context(t, false);
   const witness = join(f.dir, 'custodian.sqlite');
@@ -874,10 +897,24 @@ test('the independent witness binds one running desk and only a signed stop rele
   f.reopen();
   const read = (i, suffix) =>
     JSON.parse(readFileSync(f.configs[i].database + '.authority-' + suffix + '.json', 'utf8'));
+  const request = join(f.dir, 'ambiguous.json');
+  writeFileSync(request, '{"nodeId":"different",' + JSON.stringify(read(0, 'request')).slice(1));
+  const response = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('../src/venue-authority-witness.mjs', import.meta.url)), 'permit', witness, request],
+    { encoding: 'utf8' },
+  );
+  assert.equal(response.status, 1);
+  assert.match(response.stderr, /unique property names/);
   const signed = operateWitness('permit', witness, read(0, 'request'));
-  for (const cfg of f.configs) writeFileSync(cfg.database + '.authority-permit.json', JSON.stringify(signed));
   const actor = { ...f.clerk, permission: 'procedure-official' };
   const current = () => f.stores.map((s) => s.supportedCommands(actor).includes('IssueDecision'));
+  const permit = f.configs[0].database + '.authority-permit.json';
+  writeFileSync(permit, '{"signature":"ambiguous",' + JSON.stringify(signed).slice(1));
+  assert.deepEqual(current(), [false, false]);
+  writeFileSync(permit, JSON.stringify(signed) + ' '.repeat(8192));
+  assert.deepEqual(current(), [false, false]);
+  for (const cfg of f.configs) writeFileSync(cfg.database + '.authority-permit.json', JSON.stringify(signed));
   assert.deepEqual(current(), [true, false]);
   assert.throws(() => operateWitness('permit', witness, read(1, 'request')), /no verified stop/);
   assert.throws(() => operateWitness('release', witness, signed), /stop receipt/);

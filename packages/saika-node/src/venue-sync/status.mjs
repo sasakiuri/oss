@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { readAccessJson } from '../app/access-json.mjs';
 import { runCli } from '../app/cli.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader } from '../ledger/ledger-format.mjs';
 import { localLedgerPath } from '../ledger/ledger-location.mjs';
@@ -77,7 +77,7 @@ function registerDeliveryStatus(db, streams, confirmations) {
  * @returns {VenueStatus}
  */
 export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) {
-  const config = JSON.parse(readFileSync(filename, 'utf8'));
+  const config = readAccessJson(filename);
   const database = localLedgerPath(resolve(dirname(resolve(filename)), config.database));
   if (peer !== undefined) validateRecord('Id', peer);
   validateRecord('Counter', after);

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
-import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, openSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { runCli } from './app/cli.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { encodedKey, fenceStatement, verificationKey } from './venue-sync/venue-authority-fence.mjs';
+import { readVenueDocument } from './venue-sync/wire.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function operateWitness(action, filename, input) {
@@ -93,6 +94,6 @@ runCli(import.meta.main, async () => {
       ? { workspaceId: argument, nodeId }
       : action === 'public'
         ? null
-        : JSON.parse(readFileSync(argument, 'utf8'));
+        : readVenueDocument(argument, 8192);
   console.log(JSON.stringify(operateWitness(action, filename, input)));
 });

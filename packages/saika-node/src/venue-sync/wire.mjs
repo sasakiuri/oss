@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import { X509Certificate, createHash, createPrivateKey, createPublicKey } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -60,11 +60,45 @@ export function streamId(workspaceId, meetId, senderId) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
+/**
+ * Venue enrollment and witness files use the same restricted JSON profile as the exchange.
+ * Check the open file, and take at most one extra byte to detect a concurrent append.
+ * @returns {Record<string, any>}
+ */
+export function readVenueDocument(filename, limit = 256 * 1024) {
+  const file = openSync(filename, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(file);
+    if (!stat.isFile() || stat.size > limit) throw new SyntaxError('Expected a venue file within the size limit.');
+    const buffer = Buffer.alloc(stat.size + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = readSync(file, buffer, length, buffer.length - length, null);
+      if (!count) break;
+      length += count;
+    }
+    if (length !== stat.size) throw new SyntaxError('The venue file changed while reading.');
+    try {
+      const value = parseWireJson(buffer.subarray(0, length), limit);
+      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    } catch {
+      // Do not echo any enrollment fields in a startup error or an operator's terminal.
+    }
+    throw new SyntaxError('Expected a UTF-8 venue JSON object with unique property names.');
+  } finally {
+    closeSync(file);
+  }
+}
+
 export function readVenueConfig(filename, { workspaceId, meetId, nodeId }, simulator = false) {
   const base = dirname(resolve(filename));
-  const cfg = JSON.parse(readFileSync(filename, 'utf8'));
+  const cfg = readVenueDocument(filename);
   if (cfg.workspaceId !== workspaceId || cfg.meetId !== meetId)
     throw new Error('Venue exchange belongs to another workspace or meet');
+  const endpoint =
+    typeof cfg.broker === 'string' && /^(?:mqtts|wss):\/\/[^\s\p{Cc}\\/@?#]+(\/[^\s\p{Cc}\\?#]*)?$/iu.exec(cfg.broker);
+  const invalid = () => new Error('Use a secure MQTT broker origin or a secure WebSocket endpoint');
+  if (!endpoint || !URL.canParse(cfg.broker)) throw invalid();
   const url = new URL(cfg.broker);
   if (
     !['mqtts:', 'wss:'].includes(url.protocol) ||
@@ -73,9 +107,11 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }, simul
     url.password ||
     url.search ||
     url.hash ||
+    url.port === '0' ||
+    (endpoint[1] && url.pathname !== endpoint[1]) ||
     (url.protocol === 'mqtts:' && url.pathname && url.pathname !== '/')
   )
-    throw new Error('Use a secure MQTT broker origin or a secure WebSocket endpoint');
+    throw invalid();
   const read = (p) => readFileSync(resolve(base, p));
   const identity = (item, publicKey) => {
     validateRecord('Id', item.nodeId);
