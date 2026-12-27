@@ -873,6 +873,72 @@ describe('BroadcastCommandHandler', () => {
       expect(shootOffControl.open).not.toHaveBeenCalled();
     }
 
+    function stopShootOff(changes: Record<string, unknown> = {}) {
+      const stop = buildCommand({ runId: RUN_ID, iteration: 1, targetLaneIds: [LANE_ID, OTHER_LANE_ID], ...changes });
+      mqttClient.emitMessage(
+        `saika/competition/${COMPETITION_ID}/command/stop-shoot-off`,
+        Buffer.from(JSON.stringify(stop)),
+      );
+    }
+
+    it.each(['start', 'stop', 'neither'])(
+      'withdraws a scheduled shoot-off on STOP (delayed ACK: %s)',
+      async (delayed) => {
+        let release!: () => void;
+        const sent = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        if (delayed === 'start') vi.mocked(mqttClient.publish).mockImplementationOnce(() => sent);
+        await receiveWaitingStart('start-shoot-off');
+        if (delayed === 'stop') vi.mocked(mqttClient.publish).mockImplementationOnce(() => sent);
+        stopShootOff();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(shootOffControl.close).toHaveBeenCalledWith(COMPETITION_ID, RUN_ID, 1);
+        expect(vi.getTimerCount()).toBe(0);
+        release();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expectNothingStarted();
+        const acknowledgements = vi
+          .mocked(mqttClient.publish)
+          .mock.calls.filter(([topic]) => topic.includes('/acknowledgement/'))
+          .map(([, payload]) => JSON.parse(payload as string) as { commandId: string; status: string });
+        const statuses = (id: string) =>
+          acknowledgements.filter((ack) => ack.commandId === id).map((ack) => ack.status);
+        expect(statuses(WAITING_COMMAND_ID)).toEqual(['executing', 'error']);
+        expect(statuses(COMMAND_ID)).toEqual(['executing', 'done']);
+      },
+    );
+
+    it.each([{ runId: OTHER_LANE_ID }, { iteration: 2 }, { targetLaneIds: [OTHER_LANE_ID, COMMAND_ID] }])(
+      'keeps the pending shoot-off for an unrelated stop (%o)',
+      async (changes) => {
+        await receiveWaitingStart('start-shoot-off');
+        stopShootOff(changes);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(shootOffControl.open).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('allows a later retry of the same round, even if the earlier STOP is redelivered', async () => {
+      await receiveWaitingStart('start-shoot-off');
+      stopShootOff();
+      const retry = buildCommand({
+        commandId: 'd6666666-6666-4666-a666-666666666666',
+        timerStartAt: '2026-02-24T10:00:04.000Z',
+        ...waiting['start-shoot-off'].fields,
+      });
+      mqttClient.emitMessage(
+        `saika/competition/${COMPETITION_ID}/command/start-shoot-off`,
+        Buffer.from(JSON.stringify(retry)),
+      );
+      stopShootOff();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(shootOffControl.close).toHaveBeenCalledOnce();
+      expect(shootOffControl.open).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ runId: RUN_ID, iteration: 1, timerStartAt: retry.timerStartAt }),
+      );
+    });
+
     /** The command was accepted, then refused once, and never reported done. */
     function expectCancelledAcknowledgements() {
       const acknowledgements = vi

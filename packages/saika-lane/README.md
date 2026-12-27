@@ -177,9 +177,11 @@ Lane starts a clean session on each connection and subscribes again with its cur
 Use a separate password for the Lane role. Configure broker access controls so only a Director
 can publish commands. The issuer ID in a message alone does not authenticate its sender.
 
-After validating and authorizing a safety STOP, Lane starts the local stop while the broker confirms the
-`executing` acknowledgement. Lane sends the final acknowledgement in order. Clearance and other commands
-still wait for the initial acknowledgement to settle before executing.
+Lane applies an authorized safety STOP or `stop-shoot-off` while the broker confirms the `executing`
+acknowledgement. Lane sends the final acknowledgement in order. A shoot-off stop also cancels earlier
+starts for that competition, run and iteration, including a start awaiting its own acknowledgement.
+A new start can explicitly retry the same round. Clearance and other commands still wait for the initial
+acknowledgement to settle before executing.
 
 Lane cancels the timed target and closes the shoot-off window even when the STOP could not be recorded
 or its timer could not be frozen. If either window remains open, a matching clearance retries the

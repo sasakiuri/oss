@@ -23,10 +23,13 @@ describe.each([
   ['competition-lane', PER_LANE_COMMANDS],
   ['lane', TIER1_COMMANDS],
 ] as const)('%s command table', (scope: MqttCommandScope, table: LaneCommandTable) => {
-  it('only starts an emergency stop while its executing acknowledgement is pending', () => {
-    expect(actionsWhere(table, (policy) => policy.executeWhileAcknowledging === true)).toEqual(
-      scope === 'lane' ? ['activate-safety-stop'] : [],
-    );
+  it('allows only safety and shoot-off stops before the executing acknowledgement settles', () => {
+    const immediate = {
+      lane: ['activate-safety-stop'],
+      competition: ['stop-shoot-off'],
+      'competition-lane': [],
+    };
+    expect(actionsWhere(table, (policy) => policy.executeWhileAcknowledging === true)).toEqual(immediate[scope]);
   });
 
   it('accepts exactly the protocol actions of its scope with the Lane payload schemas', () => {

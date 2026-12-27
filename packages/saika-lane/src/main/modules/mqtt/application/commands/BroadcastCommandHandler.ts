@@ -110,6 +110,7 @@ const BROADCAST_POLICIES = {
   },
   'stop-shoot-off': {
     requiresReady: true,
+    executeWhileAcknowledging: true,
     targeted: true,
     timer: false,
     whileSafetyStopped: 'run',
@@ -152,6 +153,13 @@ type ReceivedBroadcastCommand = ReceivedLaneCommandArgs<typeof BROADCAST_COMMAND
 
 type BroadcastTopic = ParsedMqttTopicOf<'competitionCommand'>;
 
+interface PendingShootOff {
+  readonly competitionId: string;
+  readonly runId: string;
+  readonly iteration: number;
+  stopped?: Error;
+}
+
 export interface BroadcastCommandHandlerDeps {
   mqttClient: IMqttClientService;
   processor: LaneCommandProcessor;
@@ -167,7 +175,12 @@ export interface BroadcastCommandHandlerDeps {
 export class BroadcastCommandHandler {
   private readonly subscription: TopicSubscription;
   /** Start times commands of the joined competition still wait for; leaving or disconnecting cancels them. */
-  private readonly pendingWaits = new Set<{ timer: ReturnType<typeof setTimeout>; cancel: () => void }>();
+  private readonly pendingWaits = new Set<{
+    timer: ReturnType<typeof setTimeout>;
+    shootOff: PendingShootOff | undefined;
+    cancel: (reason: Error) => void;
+  }>();
+  private readonly pendingShootOffs = new Set<PendingShootOff>();
 
   constructor(private readonly deps: BroadcastCommandHandlerDeps) {
     this.subscription = new TopicSubscription(deps.mqttClient, {
@@ -199,22 +212,27 @@ export class BroadcastCommandHandler {
    */
   async unsubscribeFromCompetition(): Promise<void> {
     this.cancelPendingWaits();
+    this.pendingShootOffs.clear();
     await this.subscription.close();
   }
 
-  private cancelPendingWaits(): void {
+  private cancelPendingWaits(shootOff?: PendingShootOff): void {
     for (const wait of this.pendingWaits) {
+      if (shootOff && wait.shootOff !== shootOff) continue;
       clearTimeout(wait.timer);
-      wait.cancel();
+      this.pendingWaits.delete(wait);
+      wait.cancel(shootOff?.stopped ?? ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION'));
     }
-    this.pendingWaits.clear();
   }
 
   /**
    * Processes a command
    */
   private handleCommand(parsed: BroadcastTopic, payload: Buffer, assertStillJoined: () => void): Promise<void> {
-    return this.deps.processor.handle({
+    // Capture only earlier starts. An explicit retry received after STOP may use the same round.
+    const earlierStarts = parsed.action === 'stop-shoot-off' ? [...this.pendingShootOffs] : [];
+    let pending: PendingShootOff | undefined;
+    const handling = this.deps.processor.handle({
       logContext: 'BroadcastCommandHandler',
       action: parsed.action,
       payload,
@@ -225,12 +243,35 @@ export class BroadcastCommandHandler {
         this.deps.laneIdentity.laneId(),
       ),
       competitionId: parsed.competitionId,
-      prepare: (...command) => this.prepareCommand(command),
+      prepare: (...command) => {
+        const result = this.prepareCommand(command);
+        if (!result.skip && command[0] === 'start-shoot-off') {
+          const { runId, iteration } = command[1];
+          pending = { competitionId: parsed.competitionId, runId, iteration };
+          this.pendingShootOffs.add(pending);
+        }
+        return result;
+      },
       continuesInterruption: ([action, command], interruption) =>
         action === 'advance-series'
           ? this.deps.progression.continuesInterruptedStage(parsed.competitionId, command, interruption)
           : Promise.resolve(false),
-      execute: (...received) => this.executeAction(received, parsed.competitionId, assertStillJoined),
+      execute: (...received) => {
+        if (received[0] === 'stop-shoot-off') {
+          assertStillJoined();
+          const { runId, iteration } = received[1];
+          for (const start of earlierStarts) {
+            if (start.competitionId !== parsed.competitionId || start.runId !== runId || start.iteration !== iteration)
+              continue;
+            start.stopped = new Error('Shoot-off stopped before the scheduled start');
+            this.cancelPendingWaits(start);
+          }
+        }
+        return this.executeAction(received, parsed.competitionId, assertStillJoined, pending);
+      },
+    });
+    return handling.finally(() => {
+      if (pending) this.pendingShootOffs.delete(pending);
     });
   }
 
@@ -280,14 +321,16 @@ export class BroadcastCommandHandler {
     [action, command, , assertAdmitted]: ReceivedBroadcastCommand,
     competitionId: string,
     assertMembership: () => void,
+    pending?: PendingShootOff,
   ): Promise<void> {
     const { progression, shootOff, timedTarget } = this.deps;
     const assertStillJoined = () => {
       assertMembership();
       assertAdmitted();
+      if (pending?.stopped) throw pending.stopped;
     };
     assertStillJoined();
-    const waitUntil: WaitForDirectorStart = (startAt) => this.waitUntil(startAt, assertStillJoined);
+    const waitUntil: WaitForDirectorStart = (startAt) => this.waitUntil(startAt, assertStillJoined, pending);
     switch (action) {
       case 'start-sighting':
         await progression.startSighting(competitionId, command, waitUntil);
@@ -338,7 +381,11 @@ export class BroadcastCommandHandler {
    * Waits for a Director start time; rejects if the Lane leaves the competition or disconnects first. The returned
    * check rejects the same way later, for callers that yield again before they change the competition.
    */
-  private async waitUntil(absoluteTime: string, assertStillJoined: () => void): Promise<() => void> {
+  private async waitUntil(
+    absoluteTime: string,
+    assertStillJoined: () => void,
+    shootOff?: PendingShootOff,
+  ): Promise<() => void> {
     assertStillJoined();
     const deadlineMs = new Date(absoluteTime).getTime();
     let delayMs = timeoutDelay(deadlineMs, Date.now());
@@ -349,7 +396,8 @@ export class BroadcastCommandHandler {
             this.pendingWaits.delete(wait);
             resolve();
           }, delayMs),
-          cancel: () => reject(ErrorCatalog.createError('MQTT_NOT_IN_COMPETITION')),
+          shootOff,
+          cancel: reject,
         };
         this.pendingWaits.add(wait);
       });

@@ -43,7 +43,7 @@ export interface LaneCommandPolicy {
    * command bus are also held there, whatever this says.
    */
   readonly whileTransferPending: 'block' | 'run';
-  /** Emergency STOP must latch even while the broker has yet to confirm receipt. */
+  /** Apply a stop immediately, even while the broker has yet to confirm receipt. */
   readonly executeWhileAcknowledging?: true;
   /** Failure codes after which the same command ID runs again instead of being skipped as a duplicate. */
   readonly retryAfterErrorCodes?: readonly string[];
