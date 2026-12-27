@@ -434,17 +434,36 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ## 競技後の用具検査を記録する
 
-大会の種目で「Equipment Control」を開きます。対象者への通知や用具の検査は現場で実施し、その結果を次の順で記録します。
+大会の種目で「Equipment Control」を開きます。抽選、対象者への通知、用具の検査は現場で実施し、選定と結果を記録します。
 
-1. 「Select athletes for testing」で選定の根拠、担当者、確認内容と対象選手を指定し、「Record selection」で保存する。選手は手動で選び、抽選方式を選んだだけでは抽選されない。
-2. 対象選手の「Record written notice」で、実際の通知方法、通知の参照番号、担当者と内容を記録する。
-3. 「Outcome」で結果を選び、検査項目、実施者、監督する Jury、確認内容を入力して「Record test result」を押す。「Did not report」は通知の記録後に選べる。
-4. 不合格・不参集の場合は「Confirm failed test / non-report」を開く。校正資料の参照、確認する Jury の氏名・役割・確認内容を入力し、「Confirm test and procedure」で記録する。
-5. 状態と「Audit history」を確認する。「Separate disqualification action required」が出たら「Copy reference」で根拠の参照を控え、次節の失格判定を別途記録する。
+### 選定・通知・検査結果を残す
 
-用具検査の記録だけでは成績に失格を反映しません。検査を必須にした公表条件では、検査や判定が未完了の間は公表できません。保存できない場合はエラーに従い、検査項目、通知、確認者の役割を見直します。衣服・テーピングの検査では、画面に表示される同性審判員の確認も必要です。
+1. 「Select athletes for testing」の「Selection basis」で選定根拠を指定する。一般抽選、具体的な根拠に基づく検査、予選上位・決勝進出の候補者、ピストルの引金検査の抽選から選ぶ。
+2. 担当者と選定内容を入力し、選手を手動で選んで「Record selection」を押す。1 回に 200 人まで。「already selected on this basis」が付いた選手は、同じ根拠では重ねて選べない。
+3. 書面で通知したら、通知方法と「Notice reference」、担当者、通知内容を記入し「Record written notice」を押す。通知は結果の登録前に 1 回だけ記録できる。
+4. 「Outcome」を選び、下表に従って入力する。実施者、監督する用具検査ジュリー、確認内容を記入し「Record test result」を押す。結果は 1 回だけ記録できる。
 
-選手の選定を取り消すには、「Voiding official」に担当者名、「Reason for voiding」に理由を入力し、「Void check」を押して確認します。取り消しても履歴は残ります。不合格や不参集を追認した後は、選定を取り消せません。
+| Outcome                        | 必要な記録                                                      | 記録後の手順     |
+| ------------------------------ | --------------------------------------------------------------- | ---------------- |
+| Passed                         | 「Tested items」に検査項目をカンマか改行で区切って 1〜50 件入力 | 合格の記録を確認 |
+| Failed — confirmation required | 合格時と同様に検査項目を入力                                    | 不合格の追認へ   |
+| Did not report                 | 書面による通知の記録が必須。検査項目は保存されない              | 不参集の追認へ   |
+
+衣服やテーピングを検査した場合は「Clothing or taping check」を選び、同性の審判員が対応できたことを確認します。ピストルの引金検査の試行回数は「Attempts」で 1〜3 回を選びます。
+
+### 不合格・不参集の追認と失格判定
+
+「Confirm failed test / non-report」で「Calibration reference」に校正資料の参照を入力します。確認者の氏名、役割、確認内容を入力してください。確認者は用具検査ジュリーの委員長・委員または競技ジュリーの委員です。手順が正しかったことを確認して「Confirm test and procedure」を押します。
+
+追認しても成績は変わりません。「Separate disqualification action required」の「Copy reference」で `EQUIPMENT-CONTROL:検査ID` を控えます。[失格判定](#失格判定と撤回を記録する) に進み、同じ選手・種目でこの参照を使います。
+
+この案内は追認済みの検査に表示され、失格を登録した後も残ります。二重登録を防ぐため「Active sanctions」と検査の「Audit history」を照合してください。
+
+[公表条件](#種目ごとの公表条件を設定する) の「Complete equipment checks and adjudications」は登録した検査が対象です。合格か無効の記録、または不合格・不参集の追認と対応する失格判定が必要です。その判定を正式に撤回した場合も処理済みになります。
+
+### 選定を取り消す
+
+「Voiding official」に担当者名、「Reason for voiding」に理由を入力し、「Void check」を押して確認します。取り消しても履歴は残ります。不合格・不参集を追認した後は取り消せません。
 
 ## 失格判定と撤回を記録する
 
