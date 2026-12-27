@@ -12,7 +12,7 @@ import { withBasePath } from '@/shared/config/site';
 import { Button } from '@/shared/ui/button';
 import { Dialog } from '@/shared/ui/dialog';
 
-import { createSearchIndex } from './search-index';
+import { createSearchIndexAsync } from './search-index';
 
 const searchSchema: z.ZodType<SearchDocument[]> = z.array(
   z.object({ id: z.string(), title: z.string(), section: z.string(), text: z.string() }),
@@ -44,7 +44,7 @@ export function SearchDialog() {
       const response = await fetch(withBasePath('/search-index.json'), { signal });
       if (!response.ok) throw new Error('Search index unavailable');
       // Index construction can also fail (for example, on duplicate document IDs).
-      return createSearchIndex(searchSchema.parse(await response.json()));
+      return createSearchIndexAsync(searchSchema.parse(await response.json()), signal);
     },
   });
   const results = useMemo(() => index?.search(deferredQuery).slice(0, 20) ?? [], [index, deferredQuery]);

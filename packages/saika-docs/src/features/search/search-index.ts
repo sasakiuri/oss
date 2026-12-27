@@ -26,3 +26,24 @@ export function createSearchIndex(documents: SearchDocument[]) {
   index.addAll(documents);
   return index;
 }
+
+// Let the dialog paint and accept input during a large build. Only publish the complete index.
+export async function createSearchIndexAsync(documents: SearchDocument[], signal: AbortSignal) {
+  signal.throwIfAborted();
+  const index = createSearchIndex([]);
+  // Queue the next turn before doing the work so the timer delay overlaps indexing.
+  const sliceMs = 16;
+  const nextTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  let resume = nextTurn();
+  let started = performance.now();
+  for (const document of documents) {
+    if (performance.now() - started >= sliceMs) {
+      await resume;
+      signal.throwIfAborted();
+      resume = nextTurn();
+      started = performance.now();
+    }
+    index.add(document);
+  }
+  return index;
+}

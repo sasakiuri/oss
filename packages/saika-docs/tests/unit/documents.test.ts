@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { docsRoot, documentHref, repositoryFileUrl, resolveDocLink, siteLinkUrl } from '@/entities/document/links';
 import { createNavigation } from '@/entities/document/navigation';
 import { parseDocument } from '@/entities/document/parse';
-import { createSearchIndex } from '@/features/search/search-index';
+import { createSearchIndex, createSearchIndexAsync } from '@/features/search/search-index';
 
 describe('document URLs', () => {
   it('keeps README and INDEX distinct on case-insensitive hosts', () => {
@@ -154,4 +154,23 @@ it('keeps technical terms intact next to Japanese text and normalizes full-width
   ]);
   expect(index.search('ＩＰｖ４').map((result) => result.id)).toEqual(['/connection/']);
   expect(index.search('アドレス').map((result) => result.id)).toEqual(['/connection/']);
+});
+
+it('builds the same index across pauses and stops when a pending query is cancelled', async () => {
+  const documents = [
+    { id: '/lane/', title: '射座番号', section: '', text: '機器の設定' },
+    { id: '/director/', title: 'Director', section: '接続', text: '射座の設定' },
+  ];
+  const controller = new AbortController();
+  let time = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (time += 20));
+  try {
+    const index = await createSearchIndexAsync(documents, controller.signal);
+    expect(index.toJSON()).toEqual(createSearchIndex(documents).toJSON());
+    const pending = createSearchIndexAsync(documents, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  } finally {
+    clock.mockRestore();
+  }
 });
