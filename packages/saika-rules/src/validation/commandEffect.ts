@@ -7,7 +7,7 @@ import type {
   RuleSeries,
   RuleStage,
   TimedTargetCapability,
-} from '../RulePack';
+} from '../RulePackDefinition';
 
 import { validatePositiveInteger, validateText } from './primitives';
 

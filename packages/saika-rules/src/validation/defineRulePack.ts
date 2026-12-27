@@ -1,6 +1,6 @@
-import { validateEstComplaintCapability } from '../EstComplaint';
+import { validateEstComplaintCapability } from '../EstComplaintPolicy';
 import { validateQualificationMalfunctionCapability } from '../QualificationMalfunction';
-import type { RulePack } from '../RulePack';
+import type { RulePack } from '../RulePackDefinition';
 
 import { validateFinalSeriesAdjudication, validateFiringWindowReview } from './adjudication';
 import { validateCommands } from './commands';

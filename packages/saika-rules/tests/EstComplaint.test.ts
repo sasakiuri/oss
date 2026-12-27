@@ -65,6 +65,29 @@ describe('Final EST complaint procedures', () => {
     );
   });
 
+  it.each(['phase', 'issue', 'review'] as const)('rejects an unsupported procedure %s', (field) => {
+    const source = ISSF_2026_AR60_FINAL;
+    const procedure = source.capabilities.estComplaints!.procedures[0]!;
+    const invalid = { ...procedure, [field]: 'UNSUPPORTED' };
+    expect(() =>
+      defineRulePack({
+        ...source,
+        capabilities: { ...source.capabilities, estComplaints: { procedures: [invalid] } },
+      }),
+    ).toThrow(`Invalid EST complaint procedure: ${invalid.phase}:${invalid.issue}`);
+  });
+
+  it.each(['ruleReference', 'athleteGuidance', 'officialGuidance'] as const)('rejects a blank %s', (field) => {
+    const source = ISSF_2026_AR60_FINAL;
+    const procedure = source.capabilities.estComplaints!.procedures[0]!;
+    expect(() =>
+      defineRulePack({
+        ...source,
+        capabilities: { ...source.capabilities, estComplaints: { procedures: [{ ...procedure, [field]: '  ' }] } },
+      }),
+    ).toThrow(`EST complaint procedure ${procedure.phase}:${procedure.issue} requires references and guidance`);
+  });
+
   it('rejects ambiguous procedures for the same phase and issue', () => {
     const source = ISSF_2026_AR60_FINAL;
     const procedure = source.capabilities.estComplaints!.procedures[0]!;

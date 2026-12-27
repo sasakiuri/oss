@@ -1,4 +1,4 @@
-import type { FinalSeriesIncidentKind, RulePack } from '../RulePack';
+import type { FinalSeriesIncidentKind, RulePack } from '../RulePackDefinition';
 
 import { validatePositiveInteger, validateText } from './primitives';
 

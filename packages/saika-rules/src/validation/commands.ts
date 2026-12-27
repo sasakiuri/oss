@@ -1,4 +1,4 @@
-import type { FinalCommandScriptCapability, RuleCommandScriptStep, RulePack } from '../RulePack';
+import type { FinalCommandScriptCapability, RuleCommandScriptStep, RulePack } from '../RulePackDefinition';
 
 import { validateCommandEffect } from './commandEffect';
 import { assertSupportedFinalCommandScript } from './finalCommandScript';

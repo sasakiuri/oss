@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { FinalCommandScriptCapability, RulePack, RuleStage, TimedTargetProgram } from '../RulePack';
+import type { FinalCommandScriptCapability, RulePack, RuleStage, TimedTargetProgram } from '../RulePackDefinition';
 
 import { validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 import { validateTimedTargetRecovery } from './timedTargetRecovery';

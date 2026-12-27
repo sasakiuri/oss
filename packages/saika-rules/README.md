@@ -14,7 +14,11 @@ Target faces and scoring gauges, which Rule Packs name by ID, are in
 `src/TargetScoringProfile.ts` and `src/ScoringGaugeProfile.ts`; `targetFaceGeometry`
 gives a face's ring, aiming black, outer and gauge diameters.
 
-Public types are in `src/RulePack.ts`. `defineRulePack` validates a supplied pack
+The public `src/RulePack.ts` entry point exports the types and `defineRulePack`.
+Validators import the contracts directly from `src/RulePackDefinition.ts` so they
+do not depend on their own factory. The EST complaint policy can be checked
+before a competition round and a pack identity are attached to a signal.
+`defineRulePack` validates a supplied pack
 and its capability references before freezing it. `identifyRulePack` returns a
 pack's exact identity (ID, schema version and SHA-256 fingerprint);
 `sameRulePackIdentity` compares two identities. The package has no application

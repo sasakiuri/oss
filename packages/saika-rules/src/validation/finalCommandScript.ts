@@ -5,7 +5,7 @@ import type {
   RuleCommandEffect,
   RuleCommandStepKind,
   RuleCommandStepTiming,
-} from '../RulePack';
+} from '../RulePackDefinition';
 
 const actors = { OFFICIAL: true, CRO: true, ANNOUNCER: true } satisfies Record<RuleCommandActor, true>;
 const kinds = { CHECK: true, COMMAND: true, ANNOUNCEMENT: true, DECLARATION: true } satisfies Record<

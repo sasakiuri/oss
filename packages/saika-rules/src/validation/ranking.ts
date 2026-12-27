@@ -1,4 +1,4 @@
-import type { FinalRankingCheckpoint, RulePack } from '../RulePack';
+import type { FinalRankingCheckpoint, RulePack } from '../RulePackDefinition';
 
 import { validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 

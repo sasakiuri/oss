@@ -1,4 +1,4 @@
-import type { RulePack } from '../RulePack';
+import type { RulePack } from '../RulePackDefinition';
 
 import { validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 
