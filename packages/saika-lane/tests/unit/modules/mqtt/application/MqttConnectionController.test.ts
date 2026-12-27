@@ -99,11 +99,107 @@ describe('MqttConnectionController', () => {
 
   it('withholds unvalidated saved credentials from status and events', async () => {
     const { controller, eventBus } = setup();
+    expect(controller.status().brokerUrl).toBe('');
     await controller.connect({ brokerUrl: 'mqtt://broker' });
     await controller.afterReady();
-    expect(controller.status().brokerUrl).toBe('');
-    expect(eventBus.emit).toHaveBeenLastCalledWith(expect.objectContaining({ brokerUrl: '' }));
+    expect(controller.status().brokerUrl).toBe('mqtt://broker');
+    expect(eventBus.emit).toHaveBeenLastCalledWith(expect.objectContaining({ brokerUrl: 'mqtt://broker' }));
     expect(JSON.stringify(eventBus.emit.mock.calls)).not.toContain('secret');
+  });
+
+  it.each(['disconnected', 'replaced', 'failed'] as const)(
+    'does not announce an obsolete READY publication after the connection is %s',
+    async (outcome) => {
+      const { controller, deps, eventBus } = setup();
+      const input = { brokerUrl: 'mqtt://manual' };
+      await controller.connect(input);
+      let complete!: () => void;
+      const waiting = new Promise<void>((resolve, reject) => {
+        complete = () => (outcome === 'failed' ? reject(new Error('Old replay failed')) : resolve());
+      });
+      vi.mocked(deps.retainPublisher.republish).mockReturnValueOnce(waiting);
+      const ready = controller.afterReady();
+      expect(deps.retainPublisher.republish).toHaveBeenCalledTimes(2);
+      await controller.disconnect();
+      if (outcome !== 'disconnected') await controller.connect(input);
+      eventBus.emit.mockClear();
+      complete();
+      await expect(ready).resolves.toBeUndefined();
+      expect(eventBus.emit).not.toHaveBeenCalled();
+      expect(controller.status().error).toBeUndefined();
+    },
+  );
+
+  it('does not replace a reconnecting manual client with the saved automatic settings on READY', async () => {
+    const { controller, deps } = setup();
+    const settings = deps.settingsStore.getMqttSettings();
+    deps.settingsStore.getMqttSettings = () => ({ ...settings, autoConnect: true, brokerUrl: 'mqtt://auto' });
+    await controller.connect({ brokerUrl: 'mqtt://manual' });
+    vi.spyOn(deps.mqttClient, 'isConnected').mockReturnValue(false);
+    await controller.afterReady();
+    expect(deps.mqttClient.connect).toHaveBeenCalledOnce();
+    expect(deps.mqttClient.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('shares the initial publication when READY arrives before subscription completes', async () => {
+    const { controller, deps, eventBus } = setup(false);
+    let release!: () => void;
+    vi.mocked(deps.tier1Handler.subscribe).mockReturnValueOnce(
+      new Promise<void>((done) => {
+        release = done;
+      }),
+    );
+    const connecting = controller.connect({ brokerUrl: 'mqtt://manual' });
+    await vi.waitFor(() => expect(deps.tier1Handler.subscribe).toHaveBeenCalledOnce());
+    deps.isReady = () => true;
+    const ready = controller.afterReady();
+    expect(deps.retainPublisher.republish).not.toHaveBeenCalled();
+    release();
+    await Promise.all([connecting, ready]);
+    expect(deps.retainPublisher.republish).toHaveBeenCalledOnce();
+    expect(eventBus.emit).toHaveBeenCalledOnce();
+  });
+
+  it('catches up once after an initial publication that started before READY', async () => {
+    const { controller, deps } = setup(false);
+    let release!: () => void;
+    vi.mocked(deps.retainPublisher.republish).mockReturnValueOnce(
+      new Promise<void>((done) => {
+        release = done;
+      }),
+    );
+    const connecting = controller.connect({ brokerUrl: 'mqtt://manual' });
+    await vi.waitFor(() => expect(deps.retainPublisher.republish).toHaveBeenCalledOnce());
+    deps.isReady = () => true;
+    const ready = controller.afterReady();
+    expect(deps.retainPublisher.republish).toHaveBeenCalledOnce();
+    release();
+    await Promise.all([connecting, ready]);
+    expect(deps.retainPublisher.republish).toHaveBeenCalledTimes(2);
+  });
+
+  it('joins an opening connection and does not reopen a closing connection when startup completes', async () => {
+    const { controller, deps } = setup();
+    const opening = controller.connect({ brokerUrl: 'mqtt://manual' });
+    await Promise.all([opening, controller.afterReady()]);
+    const closing = controller.disconnect();
+    await Promise.all([closing, controller.afterReady()]);
+    expect(deps.mqttClient.connect).toHaveBeenCalledOnce();
+    expect(deps.retainPublisher.republish).toHaveBeenCalledOnce();
+    expect(controller.status().status).toBe('disconnected');
+  });
+
+  it('reports a failed READY publication only for the current client and clears it on recovery', async () => {
+    const { controller, deps, eventBus } = setup();
+    await controller.connect({ brokerUrl: 'mqtt://manual' });
+    vi.mocked(deps.retainPublisher.republish).mockRejectedValueOnce(new Error('Failed to restore'));
+    await expect(controller.afterReady()).rejects.toThrow('Failed to restore');
+    expect(controller.status().error).toBe('Failed to restore');
+    expect(eventBus.emit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'MqttConnected', brokerUrl: 'mqtt://manual', error: 'Failed to restore' }),
+    );
+    await controller.afterReady();
+    expect(controller.status().error).toBeUndefined();
   });
 
   it('publishes Lane state, subscribes, saves automatic settings and republishes before announcing', async () => {
@@ -323,7 +419,7 @@ describe('MqttConnectionController', () => {
     await controller.connect({ brokerUrl: 'mqtt://broker:1883' });
     expect(controller.status()).toEqual({
       status: 'connected',
-      brokerUrl: '',
+      brokerUrl: 'mqtt://broker:1883',
       laneId: LANE_ID,
     });
   });

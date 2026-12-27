@@ -706,6 +706,10 @@ describe('mqtt.module', () => {
     ready.mockReturnValue(true);
     await vi.mocked(startup.afterReady).mock.calls[0]![0]();
     expect(timeline).toEqual([...laneRetainedStates, ...competitionRetainedStates, 'event MqttConnected']);
+    expect(await handlers.getMqttStatus()).toMatchObject({ status: 'connected', brokerUrl: 'mqtt://localhost:1883' });
+    expect(eventBus.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'MqttConnected', brokerUrl: 'mqtt://localhost:1883' }),
+    );
     await handlers.disconnectMqtt();
   });
 

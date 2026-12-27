@@ -45,9 +45,9 @@ export interface MqttConnectionControllerDeps {
 export class MqttConnectionController {
   private lastConnectError: string | null = null;
   // An established client still owns its replay window while MQTT.js reconnects the socket.
-  private clientState: 'idle' | 'connecting' | 'registered' = 'idle';
+  private clientState: 'idle' | 'connecting' | { readonly brokerUrl: string; readonly laneId: string } = 'idle';
   private inFlightDisconnect: Promise<void> | null = null;
-  private inFlightConnect: { key: string; promise: Promise<void> } | null = null;
+  private inFlightConnect: { key: string; promise: Promise<void>; includesReady: boolean } | null = null;
 
   constructor(private readonly deps: MqttConnectionControllerDeps) {}
 
@@ -68,25 +68,42 @@ export class MqttConnectionController {
     const promise = this.connectNow(normalized).finally(() => {
       this.inFlightConnect = null;
     });
-    this.inFlightConnect = { key, promise };
+    this.inFlightConnect = { key, promise, includesReady: false };
     return promise;
   }
 
   /** On READY, republishes over an open connection or starts the saved automatic connection. */
   async afterReady(): Promise<void> {
-    const { mqttClient, settingsStore, laneIdentity, retainPublisher } = this.deps;
-    const settings = settingsStore.getMqttSettings();
-    if (mqttClient.isConnected()) {
-      try {
-        await retainPublisher.republish();
-        this.lastConnectError = null;
-        this.emitConnected(laneIdentity.laneId(), settings.brokerUrl);
-      } catch (error) {
-        this.lastConnectError = errorMessage(error);
-        this.emitConnected(laneIdentity.laneId(), settings.brokerUrl, this.lastConnectError);
-        throw error;
-      }
-    } else if (settings.enabled && settings.autoConnect) await this.connect(settings);
+    if (this.inFlightDisconnect) return;
+    const { mqttClient, settingsStore, retainPublisher } = this.deps;
+    const client = this.clientState;
+    if (typeof client === 'string') {
+      // A manual handshake will publish the restored competition when it opens.
+      if (this.inFlightConnect) return this.inFlightConnect.promise;
+      const settings = settingsStore.getMqttSettings();
+      if (settings.enabled && settings.autoConnect) await this.connect(settings);
+      return;
+    }
+
+    // A publication started before READY may have skipped the competition topics.
+    const opening = this.inFlightConnect;
+    if (opening) {
+      await opening.promise;
+      if (opening.includesReady) return;
+    }
+    const current = () => this.clientState === client && !this.inFlightDisconnect && mqttClient.isConnected();
+    if (!current()) return;
+    try {
+      await retainPublisher.republish();
+    } catch (error) {
+      if (!current()) return;
+      this.lastConnectError = errorMessage(error);
+      this.emitConnected(client.laneId, client.brokerUrl, this.lastConnectError);
+      throw error;
+    }
+    if (!current()) return;
+    this.lastConnectError = null;
+    this.emitConnected(client.laneId, client.brokerUrl);
   }
 
   disconnect(): Promise<void> {
@@ -156,13 +173,12 @@ export class MqttConnectionController {
   }
 
   status(): MqttStatus {
-    const currentLaneId = this.deps.laneIdentity.laneId();
-    const settings = this.deps.settingsStore.getMqttSettings();
+    const client = typeof this.clientState === 'object' ? this.clientState : null;
 
     return {
       status: this.deps.mqttClient.isConnected() ? 'connected' : 'disconnected',
-      brokerUrl: sanitizeBrokerUrl(settings.brokerUrl),
-      laneId: currentLaneId,
+      brokerUrl: sanitizeBrokerUrl(client?.brokerUrl ?? this.deps.settingsStore.getMqttSettings().brokerUrl),
+      laneId: client?.laneId ?? this.deps.laneIdentity.laneId(),
       ...(this.lastConnectError ? { error: this.lastConnectError } : {}),
     };
   }
@@ -182,7 +198,7 @@ export class MqttConnectionController {
     const savedSettings = settingsStore.getMqttSettings();
     const laneAlias = input.laneAlias ?? savedSettings?.laneAlias ?? '';
 
-    if (this.clientState === 'registered' || mqttClient.isConnected()) await this.disconnectNow(false);
+    if (typeof this.clientState === 'object' || mqttClient.isConnected()) await this.disconnectNow(false);
 
     try {
       // Set Will message on MqttClientService before connecting; without a Lane ID there is no topic to leave it on.
@@ -199,8 +215,8 @@ export class MqttConnectionController {
       });
 
       // Register reconnect callbacks (must be after connect so onConnect/onDisconnect work)
-      this.clientState = 'registered';
-      retainPublisher.registerCallbacks(true, { brokerUrl: input.brokerUrl, laneId: currentLaneId });
+      this.clientState = { brokerUrl: input.brokerUrl, laneId: currentLaneId };
+      retainPublisher.registerCallbacks(true, this.clientState);
 
       // Publish initial state; the retained republish below publishes it again.
       hardwarePublisher.resumePublishing();
@@ -230,6 +246,7 @@ export class MqttConnectionController {
         hardwarePublisher.setRuntimeLaneAlias(null);
       }
 
+      if (this.inFlightConnect) this.inFlightConnect.includesReady = this.deps.isReady();
       await retainPublisher.republish();
       this.lastConnectError = null;
       // Emit MqttConnected event for ContractEventForwarder
