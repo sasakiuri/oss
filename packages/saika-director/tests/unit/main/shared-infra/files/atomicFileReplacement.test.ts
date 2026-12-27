@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ElectronArchiveFileGateway } from '@/main/modules/operational-archives/infra/ElectronArchiveFileGateway';
+import { applyPendingDatabaseRestoreSync } from '@/main/modules/operational-archives/infra/PendingDatabaseRestoreCoordinator';
 import {
   PENDING_RESTORE_DATABASE,
   PENDING_RESTORE_MARKER,
@@ -255,7 +256,7 @@ describe('SqliteDatabaseBackupGateway file replacement', () => {
     expect((await stat(join(directory, PENDING_RESTORE_MARKER))).mode & 0o777).toBe(0o666 & ~process.umask());
   });
 
-  it('keeps the earlier marker when its final move fails', async () => {
+  it('keeps the earlier marker and removes an uncommitted copy when the marker move fails', async () => {
     const backups = gateway();
     const candidatePath = join(directory, 'candidate.db');
     await backups.create(candidatePath);
@@ -267,8 +268,96 @@ describe('SqliteDatabaseBackupGateway file replacement', () => {
     await expect(backups.stageRestore(candidatePath, inspected.sha256)).rejects.toBe(error);
 
     expect(await readFile(join(directory, PENDING_RESTORE_MARKER), 'utf8')).toBe('earlier marker');
-    expect(await entries()).toEqual(
-      ['candidate.db', PENDING_RESTORE_DATABASE, PENDING_RESTORE_MARKER, 'saika.db'].sort(),
-    );
+    expect(await entries()).toEqual(['candidate.db', PENDING_RESTORE_MARKER, 'saika.db'].sort());
+  });
+
+  it('can still apply the previously staged database after a replacement marker fails', async () => {
+    const backups = gateway();
+    const previous = await backups.create(join(directory, 'previous.db'));
+    const pending = await backups.stageRestore(previous.path, previous.sha256);
+    databases[0]!.prepare('UPDATE championships SET name = ?').run('New championship');
+    const next = await backups.create(join(directory, 'next.db'));
+    const error = errorWithCode('EBUSY');
+    failures.rename = (from) => (from.includes(`${PENDING_RESTORE_MARKER}.partial-`) ? error : null);
+
+    await expect(backups.stageRestore(next.path, next.sha256)).rejects.toBe(error);
+    expect(await backups.getPendingRestore()).toEqual(pending);
+    expect((await entries()).some((file) => /\.(?:previous|partial)-/.test(file))).toBe(false);
+    databases.pop()!.close();
+    const active = join(directory, 'saika.db');
+    const applied = applyPendingDatabaseRestoreSync(active, directory);
+    expect(applied).toMatchObject({ applied: true, sourceFileName: 'previous.db' });
+    expect(championshipName(active)).toBe('Current championship');
+    expect(championshipName(applied.recoveryPath!)).toBe('New championship');
+  });
+
+  it('does not remove the staged database if the cancellation cannot remove the marker', async () => {
+    const backups = gateway();
+    const candidate = await backups.create(join(directory, 'candidate.db'));
+    const pending = await backups.stageRestore(candidate.path, candidate.sha256);
+    const error = errorWithCode('EPERM');
+    failures.unlink = (path) => (path.endsWith(PENDING_RESTORE_MARKER) ? error : null);
+
+    await expect(backups.cancelPendingRestore()).rejects.toBe(error);
+    expect(await backups.getPendingRestore()).toEqual(pending);
+    expect(championshipName(join(directory, PENDING_RESTORE_DATABASE))).toBe('Current championship');
+    failures.unlink = null;
+    expect(await backups.cancelPendingRestore()).toBe(true);
+    expect(await entries()).toEqual(['candidate.db', 'saika.db']);
+  });
+
+  it('observes simultaneous staging, status reads and cancellation in request order', async () => {
+    const backups = gateway();
+    const candidate = await backups.create(join(directory, 'candidate.db'));
+    const [pending, observed, cancelled] = await Promise.all([
+      backups.stageRestore(candidate.path, candidate.sha256),
+      backups.getPendingRestore(),
+      backups.cancelPendingRestore(),
+    ]);
+    expect(observed).toEqual(pending);
+    expect(cancelled).toBe(true);
+    expect(await backups.getPendingRestore()).toBeNull();
+    expect(await entries()).toEqual(['candidate.db', 'saika.db']);
+  });
+
+  it('leaves a conflicting restore temporary file intact and accepts a retry', async () => {
+    const backups = gateway();
+    const candidate = await backups.create(join(directory, 'candidate.db'));
+    const uuid = '00000000-0000-4000-8000-000000000000';
+    const occupied = join(directory, `${PENDING_RESTORE_DATABASE}.partial-${uuid}`);
+    await writeFile(occupied, 'another writer');
+    const randomUUID = vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce(uuid);
+    try {
+      await expect(backups.stageRestore(candidate.path, candidate.sha256)).rejects.toMatchObject({ code: 'EEXIST' });
+      expect(await readFile(occupied, 'utf8')).toBe('another writer');
+      expect(await backups.getPendingRestore()).toBeNull();
+    } finally {
+      randomUUID.mockRestore();
+    }
+    await expect(backups.stageRestore(candidate.path, candidate.sha256)).resolves.toMatchObject({
+      stagedSha256: candidate.sha256,
+    });
+  });
+
+  it('identifies the recoverable copy if both the marker and the rollback fail', async () => {
+    const backups = gateway();
+    const candidate = await backups.create(join(directory, 'candidate.db'));
+    await writeFile(join(directory, PENDING_RESTORE_DATABASE), 'previous');
+    const commitError = errorWithCode('EBUSY');
+    const rollbackError = errorWithCode('EPERM');
+    failures.rename = (from) => {
+      if (from.includes(`${PENDING_RESTORE_MARKER}.partial-`)) return commitError;
+      if (from.includes(`${PENDING_RESTORE_DATABASE}.previous-`)) return rollbackError;
+      return null;
+    };
+
+    const operation = backups.stageRestore(candidate.path, candidate.sha256);
+    await expect(operation).rejects.toBeInstanceOf(AggregateError);
+    const displaced = (await entries()).find((name) => name.startsWith(`${PENDING_RESTORE_DATABASE}.previous-`))!;
+    expect(await readFile(join(directory, displaced), 'utf8')).toBe('previous');
+    await expect(operation).rejects.toMatchObject({
+      errors: [commitError, rollbackError],
+      message: expect.stringContaining(join(directory, displaced)),
+    });
   });
 });

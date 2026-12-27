@@ -2,10 +2,14 @@
 import { rename, unlink } from 'node:fs/promises';
 
 /**
- * Moves a fully written file over `destination`. The previous destination is moved aside first and put back
- * when the move fails, so readers see either the old or the new file.
+ * Keeps the previous destination until the move and optional commit (e.g. publishing a restore marker)
+ * both succeed. Callers that pair files must serialize access for the duration of the operation.
  */
-export async function replaceFileAtomic(source: string, destination: string): Promise<void> {
+export async function replaceFileAtomic(
+  source: string,
+  destination: string,
+  commit?: () => Promise<void>,
+): Promise<void> {
   const displaced = `${destination}.previous-${crypto.randomUUID()}`;
   let hadDestination = false;
   try {
@@ -14,10 +18,19 @@ export async function replaceFileAtomic(source: string, destination: string): Pr
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
+  let installed = false;
   try {
     await rename(source, destination);
+    installed = true;
+    if (commit) await commit();
   } catch (error) {
-    if (hadDestination) await rename(displaced, destination).catch(() => undefined);
+    try {
+      if (hadDestination) await rename(displaced, destination);
+      else if (installed) await unlink(destination);
+    } catch (rollbackError) {
+      const recovery = hadDestination ? `Previous file retained at ${displaced}` : `Uncommitted file at ${destination}`;
+      throw new AggregateError([error, rollbackError], `File replacement and rollback failed. ${recovery}`);
+    }
     throw error;
   }
   // The replacement is already committed. A failed cleanup must not report the write as failed or overwrite the

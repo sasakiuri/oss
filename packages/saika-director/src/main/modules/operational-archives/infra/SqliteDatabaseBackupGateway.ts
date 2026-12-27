@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { constants, createReadStream } from 'node:fs';
 import { copyFile, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import Database from 'better-sqlite3';
 import type BetterSqlite3 from 'better-sqlite3';
 
@@ -26,6 +27,8 @@ interface RestoreMarker extends PendingDatabaseRestore {
 }
 
 export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
+  private readonly restores = new SerialQueue();
+
   constructor(
     private readonly database: BetterSqlite3.Database,
     private readonly activeDatabasePath: string,
@@ -95,7 +98,11 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
     return issues;
   }
 
-  async stageRestore(source: string, expectedSha256: string): Promise<PendingDatabaseRestore> {
+  stageRestore(source: string, expectedSha256: string): Promise<PendingDatabaseRestore> {
+    return this.restores.run(() => this.stageVerifiedRestore(source, expectedSha256));
+  }
+
+  private async stageVerifiedRestore(source: string, expectedSha256: string): Promise<PendingDatabaseRestore> {
     const inspection = await this.inspect(source);
     if (inspection.sha256 !== expectedSha256) throw new Error('The restore candidate changed after inspection');
     const issues = this.compatibilityIssues(inspection);
@@ -103,11 +110,10 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
 
     const pendingPath = this.pendingDatabasePath();
     const temporary = `${pendingPath}.partial-${crypto.randomUUID()}`;
+    await copyFile(inspection.path, temporary, constants.COPYFILE_EXCL);
     try {
-      await copyFile(inspection.path, temporary);
       if ((await hashFile(temporary)) !== inspection.sha256)
         throw new Error('The staged restore copy failed verification');
-      await replaceFileAtomic(temporary, pendingPath);
       const marker: RestoreMarker = {
         sourceFileName: inspection.fileName,
         stagedSha256: inspection.sha256,
@@ -116,7 +122,10 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
         recoveryCopyWillBeCreated: true,
         pendingFileName: PENDING_RESTORE_DATABASE,
       };
-      await writeFileAtomic(this.markerPath(), `${JSON.stringify(marker)}\n`, 0o666);
+      // The startup coordinator only accepts the database named and verified by this marker.
+      await replaceFileAtomic(temporary, pendingPath, () =>
+        writeFileAtomic(this.markerPath(), `${JSON.stringify(marker)}\n`, 0o666),
+      );
       return marker;
     } catch (error) {
       await unlink(temporary).catch(() => undefined);
@@ -124,7 +133,11 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
     }
   }
 
-  async getPendingRestore(): Promise<PendingDatabaseRestore | null> {
+  getPendingRestore(): Promise<PendingDatabaseRestore | null> {
+    return this.restores.run(() => this.readPendingRestore());
+  }
+
+  private async readPendingRestore(): Promise<PendingDatabaseRestore | null> {
     let raw: string;
     try {
       raw = await readFile(this.markerPath(), 'utf8');
@@ -135,13 +148,14 @@ export class SqliteDatabaseBackupGateway implements DatabaseBackupGateway {
     return parseRestoreMarker(raw);
   }
 
-  async cancelPendingRestore(): Promise<boolean> {
-    const pending = await this.getPendingRestore();
-    await Promise.all([
-      unlink(this.markerPath()).catch(ignoreMissing),
-      unlink(this.pendingDatabasePath()).catch(ignoreMissing),
-    ]);
-    return pending !== null;
+  cancelPendingRestore(): Promise<boolean> {
+    return this.restores.run(async () => {
+      const pending = await this.readPendingRestore();
+      // Until the marker is gone startup still needs the complete, verified copy.
+      await unlink(this.markerPath()).catch(ignoreMissing);
+      await unlink(this.pendingDatabasePath()).catch(ignoreMissing);
+      return pending !== null;
+    });
   }
 
   private markerPath(): string {
