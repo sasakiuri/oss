@@ -21,23 +21,62 @@ import { activeAppointment, officialAppointments } from './procedure-mandates.mj
 import { reconsiderationSource } from './reconsideration.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+/** @typedef {import('./procedure-operations.mjs').CaseCommand<'DraftDecision'|'VerifyExternalDecision'>} ProposalCommand */
+/** @typedef {import('@sasakiuri/saika-protocol/v3').EvidenceCut} EvidenceCut */
+/** @typedef {ReturnType<typeof externalDecisionAuthority> | null} ExternalDecision */
 
 /**
  * DraftDecision and VerifyExternalDecision.
  * @param {DeliberationStore} store
- * @param {import('./procedure-operations.mjs').CaseCommand<'DraftDecision'|'VerifyExternalDecision'>} c
+ * @param {ProposalCommand} c
  */
 export function draftDecision(store, c) {
   const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;
   const { current } = ctx;
-  const p = x.proposal,
-    cut = get('evidence-cuts', p.evidenceCutId);
+  const p = x.proposal;
+  const cut = get('evidence-cuts', p.evidenceCutId);
   const external =
     op === 'VerifyExternalDecision'
       ? externalDecisionAuthority(store.db, store.blobs, w, actor, cmd, ctx, cut, store.clock())
       : null;
-  const { policy, bundle, manifest } = external ?? ctx;
+  const rules = external ?? ctx;
+  const { policy, bundle, manifest } = rules;
   checkPublicExtract(p, policy, !external);
+  checkProposalReferences(c, cut, rules);
+  stageDraftEffects(store, c, cut, external);
+  checkCaseEffect(store, w, ctx, p);
+  checkDraftPapers({ store, w, actor, current, proposal: p, ctx, policy, bundle, manifest, external });
+  checkDecisionBasis(store, c);
+
+  if (external) {
+    const existing = procedureRecord(store.db, w, 'decision-proposals', p.proposalId);
+    if (existing) requireValue(existing.caseId === id && isDeepStrictEqual(existing.value, p), 'PROPOSAL_STALE');
+    else save('decision-proposals', p.proposalId, 1, p);
+    save('external-verifications', commandId, 1, external.audit);
+    return publishDecision(
+      store,
+      w,
+      current,
+      policy,
+      bundle,
+      { ...external.decision, ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }) },
+      save,
+      saveStatus,
+    );
+  }
+  return save('decision-proposals', p.proposalId, 1, p);
+}
+
+/**
+ * An outdated case or evidence cut takes precedence over a policy mismatch.
+ * @param {ProposalCommand} c
+ * @param {EvidenceCut} cut
+ * @param {import('../../rule-manifest.mjs').ResolvedProcedure} rules
+ */
+function checkProposalReferences(c, cut, { policy, bundle, manifest }) {
+  const { ctx } = c;
+  const { current } = ctx;
+  const p = c.x.proposal;
   requireValue(
     cut.cutDigest === p.evidenceCutDigest &&
       cut.caseRevision === current.caseRevision &&
@@ -60,6 +99,78 @@ export function draftDecision(store, c) {
       ),
     'PROPOSAL_POLICY_MISMATCH',
   );
+}
+
+/**
+ * Check effects in refusal order. The transaction stages their papers only after both policies admit the effects.
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ * @param {EvidenceCut} cut
+ * @param {ExternalDecision} external
+ */
+function stageDraftEffects(store, c, cut, external) {
+  const { w, actor, ctx, x, save } = c;
+  const p = x.proposal;
+  const { current } = ctx;
+  const { policy, manifest } = external ?? ctx;
+  const clockPapers = filedReliefPapers(store, c, cut);
+  checkCaseWithdrawal(store.db, w, current, p, policy, cut, external?.audit.review.decisionFrom);
+  if (policy.partyHearingRule)
+    checkPartyHearing(
+      store.db,
+      w,
+      current,
+      p,
+      policy,
+      cut,
+      external?.audit.review.decisionFrom ?? new Date(store.clock()).toISOString(),
+    );
+  const stay = p.effects[0].kind === 'SET_STAY' && !external && paperStaySource(store, w, actor, current, p);
+  const permit = checkReconsideration(store, c, external);
+  if (ctx.remand)
+    requireValue(
+      !external && p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY'),
+      'REMAND_HEARING_AUTHORITY_REQUIRED',
+    );
+  const entryInputs =
+    p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && store.venueResults?.decisionInputs(p);
+  const runChanges = external ? null : scheduledChanges(p);
+  if (runChanges?.[0].payload.action === 'POSTPONE')
+    requireValue(!!ctx.policy.officePostponementRule, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
+  if (runChanges) store.scheduledRuns.checkOrder(p, current, manifest, runChanges);
+  const localCase = targetsCurrentCase(store, c);
+  requireValue(
+    store.ownerNodeId &&
+      store.ownerEpoch &&
+      p.effects.every(
+        (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
+      ) &&
+      (permit ||
+        clockPapers ||
+        stay ||
+        entryInputs ||
+        runChanges ||
+        (localCase &&
+          (ctx.appeal ||
+            (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
+            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')))),
+    'EFFECT_UNAVAILABLE',
+  );
+  if (clockPapers && !external && store.exhibitionClocks?.owns(p))
+    save('exhibition-clock-papers', p.proposalId, 1, clockPapers);
+  if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
+}
+
+/**
+ * Return papers only for a complete set of time relief effects. An interval may be used once per attempt.
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ * @param {EvidenceCut} cut
+ */
+function filedReliefPapers(store, c, cut) {
+  const { w, ctx, x } = c;
+  const p = x.proposal;
+  const { current } = ctx;
   const reliefIntervals = new Map();
   const clockPapers = {};
   const filedRelief = p.effects.every((effect) => {
@@ -83,18 +194,18 @@ export function draftDecision(store, c) {
       p.scope.attemptIds.includes(effect.target.targetId)
     );
   });
-  checkCaseWithdrawal(store.db, w, current, p, policy, cut, external?.audit.review.decisionFrom);
-  if (policy.partyHearingRule)
-    checkPartyHearing(
-      store.db,
-      w,
-      current,
-      p,
-      policy,
-      cut,
-      external?.audit.review.decisionFrom ?? new Date(store.clock()).toISOString(),
-    );
-  const stay = p.effects[0].kind === 'SET_STAY' && !external && paperStaySource(store, w, actor, current, p);
+  return filedRelief ? clockPapers : null;
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ * @param {ExternalDecision} external
+ */
+function checkReconsideration(store, c, external) {
+  const { w, actor, ctx, x } = c;
+  const p = x.proposal;
+  const { current } = ctx;
   const permit =
     p.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
     !external &&
@@ -112,49 +223,34 @@ export function draftDecision(store, c) {
       'RECONSIDERATION_SCOPE_MISMATCH',
     );
   }
-  if (ctx.remand)
-    requireValue(
-      !external && p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY'),
-      'REMAND_HEARING_AUTHORITY_REQUIRED',
-    );
-  const entryInputs =
-    p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && store.venueResults?.decisionInputs(p);
-  const runChanges = external ? null : scheduledChanges(p);
-  if (runChanges?.[0].payload.action === 'POSTPONE')
-    requireValue(!!ctx.policy.officePostponementRule, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
-  if (runChanges) store.scheduledRuns.checkOrder(p, current, manifest, runChanges);
-  const localCase =
-    p.affectedTargets.length === 1 &&
-    p.affectedTargets.every(
-      (t) =>
-        t.targetId === id &&
-        t.targetKind === 'PROCEDURE' &&
-        t.ownerNodeId === store.ownerNodeId &&
-        t.ownerEpoch === store.ownerEpoch &&
-        t.expectedRevision === current.caseRevision,
-    );
-  requireValue(
-    store.ownerNodeId &&
-      store.ownerEpoch &&
-      p.effects.every(
-        (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
-      ) &&
-      (permit ||
-        filedRelief ||
-        stay ||
-        entryInputs ||
-        runChanges ||
-        (localCase &&
-          (ctx.appeal ||
-            (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
-            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')))),
-    'EFFECT_UNAVAILABLE',
+  return permit;
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ */
+function targetsCurrentCase(store, c) {
+  const { affectedTargets } = c.x.proposal;
+  if (affectedTargets.length !== 1) return false;
+  const [target] = affectedTargets;
+  return (
+    target.targetId === c.id &&
+    target.targetKind === 'PROCEDURE' &&
+    target.ownerNodeId === store.ownerNodeId &&
+    target.ownerEpoch === store.ownerEpoch &&
+    target.expectedRevision === c.ctx.current.caseRevision
   );
-  if (filedRelief && !external && store.exhibitionClocks?.owns(p))
-    save('exhibition-clock-papers', p.proposalId, 1, clockPapers);
-  if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
-  checkCaseEffect(store, w, ctx, p);
-  checkDraftPapers({ store, w, actor, current, proposal: p, ctx, policy, bundle, manifest, external });
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {ProposalCommand} c
+ */
+function checkDecisionBasis(store, c) {
+  const { w, actor, ctx, x } = c;
+  const p = x.proposal;
+  const { current } = ctx;
   requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
   for (const effect of p.effects) {
     if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
@@ -165,23 +261,6 @@ export function draftDecision(store, c) {
     );
     for (const ref of effect.payload.evidenceRefs) store.blobs.content(w, actor.principalId, ref.digest, current.scope);
   }
-  if (external) {
-    const existing = procedureRecord(store.db, w, 'decision-proposals', p.proposalId);
-    if (existing) requireValue(existing.caseId === id && isDeepStrictEqual(existing.value, p), 'PROPOSAL_STALE');
-    else save('decision-proposals', p.proposalId, 1, p);
-    save('external-verifications', commandId, 1, external.audit);
-    return publishDecision(
-      store,
-      w,
-      current,
-      policy,
-      bundle,
-      { ...external.decision, ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }) },
-      save,
-      saveStatus,
-    );
-  }
-  return save('decision-proposals', p.proposalId, 1, p);
 }
 
 /**
