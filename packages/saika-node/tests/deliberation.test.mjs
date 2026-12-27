@@ -150,6 +150,24 @@ test('a tied cut accepts only the authorized chair casting record and keeps it s
   assert.throws(() => v.issue(seal, votes), { code: 'CASTING_VOTE_MISMATCH' });
   assert.equal(v.issue(seal, votes, casting).authority.castingVoteId, casting);
 });
+test('a permitted abstention can be excluded from the majority without dropping the voter from the record', (t) => {
+  const f = setup(t, { abstentionHandling: 'EXCLUDE_IF_RULE_PERMITS' });
+  const meeting = f.open();
+  const [first, second] = f.officials;
+  const votes = [meeting.vote(first, 'YES'), meeting.vote(second, 'ABSTAIN')];
+  const decision = meeting.issue(meeting.close(2), votes);
+  assert.deepEqual(decision.decidedByPersonIds.sort(), [first.personId, second.personId].sort());
+});
+
+test('excluding abstentions cannot turn zero votes into a tie or authorize a decision', (t) => {
+  const f = setup(t, { abstentionHandling: 'EXCLUDE_IF_RULE_PERMITS' });
+  const meeting = f.open();
+  const votes = f.officials.slice(0, 2).map((actor) => meeting.vote(actor, 'ABSTAIN'));
+  const seal = meeting.close(2);
+  assert.throws(() => meeting.casting(seal), { code: 'CASTING_VOTE_DENIED' });
+  assert.throws(() => meeting.issue(seal, votes), { code: 'DECISION_NOT_APPROVED' });
+});
+
 test('a documented close lists absent votes explicitly and never treats silence as approval', (t) => {
   const f = setup(t, { outstandingBallots: 'ALLOW_DOCUMENTED_CLOSE', majorityBasis: 'PRESENT_ELIGIBLE' }),
     v = f.open();

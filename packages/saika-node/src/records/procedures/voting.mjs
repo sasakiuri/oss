@@ -7,6 +7,7 @@ import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs
 import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 
+import { approvedByBallots, permitsCastingVote, tallyBallots } from './ballot-policy.mjs';
 import { panelMembers } from './case-record.mjs';
 import { issueDecision } from './issuance.mjs';
 import { hasDecisionBasis, meritsReady, requireRecord, sameIds, unresolvedConflict } from './procedure-case.mjs';
@@ -208,9 +209,7 @@ export function panelVote(store, c) {
   }
   requireValue(deliberation.closedCutId, 'BALLOT_NOT_CLOSED');
   const cut = get('ballot-cuts', deliberation.closedCutId);
-  const yes = cut.ballots.filter((v) => v.choice === 'YES').length,
-    no = cut.ballots.filter((v) => v.choice === 'NO').length;
-  const abstain = cut.ballots.length - yes - no;
+  const tally = tallyBallots(cut.ballots);
   const signed = cut.ballots.every((v) =>
     present.some(
       (a) =>
@@ -226,11 +225,7 @@ export function panelVote(store, c) {
     requireValue(
       b.ballotCutId === cut.cutId &&
         b.ballotCutDigest === cut.cutDigest &&
-        policy.tiePolicy === 'RULE_AUTHORIZED_CHAIR_VOTE' &&
-        policy.approvalMethod === 'STRICT_MAJORITY' &&
-        cut.outstandingPersonIds.length === 0 &&
-        yes > 0 &&
-        yes === no &&
+        permitsCastingVote(policy, tally, cut.outstandingPersonIds) &&
         panel.chairPersonId === actor.personId &&
         policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, b.ruleBasis)),
       'CASTING_VOTE_DENIED',
@@ -259,22 +254,10 @@ export function panelVote(store, c) {
       ),
     'AUTHORITY_CUT_INVALID',
   );
-  const base =
-    policy.majorityBasis === 'ELIGIBLE_MEMBERS'
-      ? eligible.length
-      : policy.majorityBasis === 'PRESENT_ELIGIBLE'
-        ? present.length
-        : cut.ballots.length;
-  const denom = base - (policy.abstentionHandling === 'EXCLUDE_IF_RULE_PERMITS' ? abstain : 0);
-  let approved =
-    denom > 0 &&
-    (policy.approvalMethod === 'UNANIMOUS'
-      ? yes > 0 && yes === eligible.length
-      : policy.approvalMethod === 'STRICT_MAJORITY' && yes * 2 > denom);
+  const approved = approvedByBallots(policy, tally, { eligible: eligible.length, present: present.length });
   const tiedVote = procedureRecord(store.db, w, 'casting-votes', cut.cutId)?.value ?? null;
   requireValue((tiedVote?.castingVoteId ?? null) === auth.castingVoteId, 'CASTING_VOTE_MISMATCH');
-  if (tiedVote) approved = tiedVote.choice === 'YES';
-  requireValue(approved, 'DECISION_NOT_APPROVED');
+  requireValue(tiedVote ? tiedVote.choice === 'YES' : approved, 'DECISION_NOT_APPROVED');
   return issueDecision(
     store,
     w,
