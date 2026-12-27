@@ -1,7 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Each certificate is bound to its publication or individual certified result.
-const counter = (value) => typeof value === 'string' && /^(?:0|[1-9][0-9]{0,18})$/.test(value);
-const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+// This browser module is served directly. Match the v3 wire definitions without converting counters to Number.
+const counter = (value) =>
+  typeof value === 'string' && /^(?:0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
+const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+function timestamp(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d\d-\d\d[Tt ](?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?Z$/.test(value)
+  )
+    return false;
+  // Date normalizes February 30 into March. Check the calendar date before accepting the confirmation.
+  const day = value.slice(0, 10);
+  const date = new Date(day);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
 
 function publicationState({ bookId, viewId }, revision, data = revision) {
   const state = {
@@ -35,6 +49,7 @@ function publicationState({ bookId, viewId }, revision, data = revision) {
 export function readSnapshot(target, message, current = null) {
   if (
     message.schemaVersion !== '3.0' ||
+    message.completeness !== 'RECONCILED' ||
     message.viewId !== target.viewId ||
     !uuid(message.generation) ||
     !counter(message.cursor) ||
@@ -65,7 +80,12 @@ export function readUpdate(target, current, message) {
   const { bookId, viewId } = target;
   if (message.viewId !== viewId || message.generation !== current.generation) throw new Error();
   if (message.type === 'HEARTBEAT') {
-    if (message.highWatermark !== current.cursor) throw new Error();
+    if (
+      message.highWatermark !== current.cursor ||
+      !timestamp(message.serverRecordedAt) ||
+      Object.keys(message).length !== 5
+    )
+      throw new Error();
     return current;
   }
   const change = message.changes?.[0];

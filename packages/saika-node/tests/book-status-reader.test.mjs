@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { readSnapshot, readUpdate } from '../src/book-status-reader.mjs';
 import { BookStatusView } from '../src/client/book-status-view.mjs';
+import { validateRecord } from '../src/wire.mjs';
 
 function publication(individual) {
   const bookId = randomUUID();
@@ -24,6 +25,52 @@ function publication(individual) {
 }
 
 const withdrawn = { edition: '1', statusRevision: '2', currentStatus: 'WITHDRAWN', headPublicationId: null };
+
+test('publication counters keep the exact signed 64-bit wire boundary in snapshots and deltas', () => {
+  const target = publication(false);
+  const limit = '9223372036854775807';
+  const overflow = '9223372036854775808';
+  const snapshot = { ...target.view.snapshot(), resultRevision: limit, cursor: '9223372036854775806' };
+  const current = readSnapshot(target, validateRecord('Snapshot', snapshot));
+  const delta = { ...target.view.update(null), fromCursor: snapshot.cursor, toCursor: limit, resultRevision: limit };
+  delta.changes[0].data.publicationRevision = limit;
+  const next = readUpdate(target, current, validateRecord('Delta', delta));
+  assert.equal(next.cursor, limit);
+  for (const key of ['cursor', 'resultRevision', 'publicationRevision']) {
+    const message = { ...snapshot, [key]: overflow };
+    assert.throws(() => validateRecord('Snapshot', message));
+    assert.throws(() => readSnapshot(target, message));
+  }
+  assert.throws(() => readUpdate(target, next, { ...delta, fromCursor: limit, toCursor: overflow }));
+  delta.changes[0].data.publicationRevision = overflow;
+  assert.throws(() => readUpdate(target, current, delta));
+});
+
+test('only reconciled snapshots with canonical wire IDs can confirm publication', () => {
+  const target = publication(false);
+  const snapshot = target.view.snapshot();
+  for (const completeness of [undefined, 'INCOMPLETE', 'EXCEPTION'])
+    assert.throws(() => readSnapshot(target, { ...snapshot, completeness }));
+  assert.throws(() => readSnapshot(target, { ...snapshot, generation: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' }));
+});
+
+test('a malformed confirmation cannot renew the display heartbeat', () => {
+  const target = publication(false);
+  const current = readSnapshot(target, target.view.snapshot());
+  const heartbeat = target.view.heartbeat();
+  for (const patch of [
+    { serverRecordedAt: undefined },
+    { serverRecordedAt: '2026-02-30T00:00:00Z' },
+    { serverRecordedAt: '2026-04-02T12:00:00+09:00' },
+    { changes: [] },
+  ]) {
+    const message = { ...heartbeat, ...patch };
+    assert.throws(() => validateRecord('Heartbeat', message));
+    assert.throws(() => readUpdate(target, current, message));
+  }
+  const valid = { ...heartbeat, serverRecordedAt: '2024-02-29T20:00:00.123456Z' };
+  assert.equal(readUpdate(target, current, validateRecord('Heartbeat', valid)), current);
+});
 
 for (const field of ['cellId', 'eventId', 'participantId', 'resultId', 'totalScore'])
   test(`an individual reader rejects a change of ${field} within the same certified edition`, () => {
