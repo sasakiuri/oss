@@ -2,22 +2,24 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RangeInterruptionsPanel } from '@/renderer/presentation/features/range-interruptions';
-import type {
-  QualificationRecoveryExecutionDto,
-  QualificationRecoverySettlementDto,
-  RangeInterruptionCaseDto,
-} from '@/shared/ipc/contracts';
+import { rangeInterruptionsService } from '@/renderer/services';
+import type { RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
-const EVENT_ID = '22222222-2222-4222-8222-222222222222';
-const INTERRUPTION_ID = '33333333-3333-4333-8333-333333333333';
-const LANE_ID = '44444444-4444-4444-8444-444444444444';
-const DECISION_ID = '55555555-5555-4555-8555-555555555555';
-const RUN_ID = '66666666-6666-4666-8666-666666666666';
+import {
+  COMPETITION_ID,
+  DECISION_ID,
+  INTERRUPTION_ID,
+  LANE_ID,
+  RUN_ID,
+  fixture,
+  qualificationFixture,
+  retainSeriesFixture,
+} from './fixtures';
 
-import { rangeInterruptionsService } from '@/renderer/services';
+const EVENT_ID = '22222222-2222-4222-8222-222222222222';
+
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
 );
@@ -36,162 +38,6 @@ const {
   applyLaneCommand,
   applyRangeCommand,
 } = vi.mocked(rangeInterruptionsService);
-function qualificationFixture(executionStatus?: QualificationRecoveryExecutionDto['status']): RangeInterruptionCaseDto {
-  const seriesRecovery = {
-    treatment: 'COMPLETE_REMAINING_SHOTS' as const,
-    shotsToFire: 3,
-    execution: { mode: 'SECONDS_PER_SHOT' as const, secondsPerShot: 48, totalSeconds: 144 },
-  };
-  const recommendation = {
-    type: 'QUALIFICATION_TIMED_TARGET' as const,
-    interruptionSeconds: 901,
-    stageId: 'PRECISION_STAGE',
-    extraSighting: { required: true, shots: 5 },
-    seriesRecovery,
-    ruleReferences: ['8.8.1(a)', '8.8.1(c-d)'],
-    explanation: 'Complete the three remaining shots.',
-  };
-  const decision = {
-    id: DECISION_ID,
-    caseId: INTERRUPTION_ID,
-    supersedesDecisionId: null,
-    recommendation,
-    authorizedRecovery: { extraSightingSeriesShots: 5, seriesRecovery },
-    followsRecommendation: true,
-    statement: 'The Jury authorizes the recommended recovery.',
-    officialName: 'Jury Member A',
-    incidentReportReference: 'RIR-25M-001',
-    ruleReference: '8.8.1(a); 8.8.1(c-d)',
-    decidedAt: '2026-08-31T01:15:05.000Z',
-    recordedAt: '2026-08-31T01:15:05.000Z',
-  };
-  const execution: QualificationRecoveryExecutionDto | null = executionStatus
-    ? {
-        runId: RUN_ID,
-        caseId: INTERRUPTION_ID,
-        decisionId: DECISION_ID,
-        competitionId: COMPETITION_ID,
-        laneId: LANE_ID,
-        phase: 'SERIES_RECOVERY',
-        stageIndex: 1,
-        seriesIndex: 0,
-        expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
-        expectedSeriesShotLimit: 5,
-        expectedRecordedShots: 2,
-        authorization: { phase: 'SERIES_RECOVERY', seriesRecovery },
-        officialName: 'Jury Member A',
-        decisionRuleReference: '8.8.1(a); 8.8.1(c-d)',
-        decidedAt: '2026-08-31T01:15:05.000Z',
-        requestedAt: '2026-08-31T01:16:00.000Z',
-        status: executionStatus,
-        latestLaneState: null,
-        shots: [],
-        priorRequest: null,
-        latestError: null,
-      }
-    : null;
-  return fixture({
-    status: 'ENDED',
-    qualificationTimedTargetContext: {
-      competitionTypeId: 'P25',
-      rulePack: {
-        id: 'ISSF:2026:P25:QUALIFICATION',
-        schemaVersion: 1,
-        fingerprintSha256: 'a'.repeat(64),
-      },
-      stageId: 'PRECISION_STAGE',
-      stageIndex: 1,
-      seriesIndex: 0,
-      timedTargetProgramId: 'P25_MATCH_PRECISION_240',
-      seriesShotLimit: 5,
-      recordedShots: 2,
-      seriesComplete: false,
-      laneSnapshotCapturedAt: '2026-08-31T01:00:01.000Z',
-    },
-    recommendation,
-    qualificationTimedTargetRecoveryDecisions: [decision],
-    qualificationRecoveryExecutions: execution ? [execution] : [],
-  });
-}
-
-function retainSeriesFixture(
-  settlementStatus?: QualificationRecoverySettlementDto['status'],
-): RangeInterruptionCaseDto {
-  const seriesRecovery = {
-    treatment: 'KEEP_RECORDED_SERIES' as const,
-    shotsToFire: 0 as const,
-    execution: null,
-  };
-  const recommendation = {
-    type: 'QUALIFICATION_TIMED_TARGET' as const,
-    interruptionSeconds: 60,
-    stageId: 'PRECISION_STAGE',
-    extraSighting: { required: false, shots: 0 },
-    seriesRecovery,
-    ruleReferences: ['8.8.1(c-d)'],
-    explanation: 'Retain the completed and recorded series.',
-  };
-  const decision = {
-    id: DECISION_ID,
-    caseId: INTERRUPTION_ID,
-    supersedesDecisionId: null,
-    recommendation,
-    authorizedRecovery: { extraSightingSeriesShots: 0, seriesRecovery },
-    followsRecommendation: true,
-    statement: 'The Jury retains the full recorded series.',
-    officialName: 'Jury Member A',
-    incidentReportReference: 'RIR-25M-KEEP-001',
-    ruleReference: '8.8.1(c-d)',
-    decidedAt: '2026-08-31T01:02:00.000Z',
-    recordedAt: '2026-08-31T01:02:00.000Z',
-  };
-  const settlement: QualificationRecoverySettlementDto | null = settlementStatus
-    ? {
-        settlementId: '77777777-7777-4777-8777-777777777777',
-        caseId: INTERRUPTION_ID,
-        decisionId: DECISION_ID,
-        competitionId: COMPETITION_ID,
-        laneId: LANE_ID,
-        treatment: 'KEEP_RECORDED_SERIES',
-        stageIndex: 1,
-        seriesIndex: 0,
-        expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
-        expectedSeriesShotLimit: 5,
-        expectedRecordedShots: 5,
-        decisionOfficialName: 'Jury Member A',
-        decisionRuleReference: '8.8.1(c-d)',
-        decidedAt: '2026-08-31T01:02:00.000Z',
-        appliedBy: 'Jury Member B',
-        statement: 'The full recorded series was checked and retained.',
-        appliedAt: '2026-08-31T01:03:00.000Z',
-        requestedAt: '2026-08-31T01:03:00.000Z',
-        status: settlementStatus,
-        latestError: null,
-      }
-    : null;
-  return fixture({
-    status: 'ENDED',
-    qualificationTimedTargetContext: {
-      competitionTypeId: 'P25',
-      rulePack: {
-        id: 'ISSF:2026:P25:QUALIFICATION',
-        schemaVersion: 1,
-        fingerprintSha256: 'a'.repeat(64),
-      },
-      stageId: 'PRECISION_STAGE',
-      stageIndex: 1,
-      seriesIndex: 0,
-      timedTargetProgramId: 'P25_MATCH_PRECISION_240',
-      seriesShotLimit: 5,
-      recordedShots: 5,
-      seriesComplete: false,
-      laneSnapshotCapturedAt: '2026-08-31T01:00:01.000Z',
-    },
-    recommendation,
-    qualificationTimedTargetRecoveryDecisions: [decision],
-    qualificationRecoverySettlements: settlement ? [settlement] : [],
-  });
-}
 
 describe('RangeInterruptionsPanel', () => {
   beforeEach(() => {
@@ -1135,8 +981,6 @@ describe('RangeInterruptionsPanel', () => {
     expect(await screen.findByText('The series is incomplete')).toBeInTheDocument();
   });
 });
-
-import { fixture } from './fixtures';
 
 it('offers a Qualification snapshot only for the three safety and technical MATCH causes', async () => {
   listByScope.mockResolvedValue(ok([]));
