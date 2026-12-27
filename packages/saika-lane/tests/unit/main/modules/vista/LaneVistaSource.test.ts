@@ -172,6 +172,29 @@ describe('Lane spectator source', () => {
     expect(snapshot.snapshot.participants[0].shots).toHaveLength(1);
   });
 
+  it('keeps the revision of a reordered saved snapshot until competition data changes', async () => {
+    const { source, options, competitions, sessions } = fixture();
+    const session = Session.create(Discipline.beamRifle10m());
+    sessions.set(session.id, shot(session));
+    await competitions.save(CompetitionState.create('saved', session.id, BR60S.config));
+    const original = await read(source, 'saved');
+    const file = join(options.directory, `${Buffer.from('saved').toString('hex')}.json`);
+    const reordered = JSON.stringify(JSON.parse(readFileSync(file, 'utf8')), (_key, value: unknown) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).reverse())
+        : value,
+    );
+    writeFileSync(file, reordered);
+
+    const restored = new LaneVistaSource(options);
+    expect((await read(restored, 'saved')).revision).toBe(original.revision);
+    expect(readFileSync(file, 'utf8')).toBe(reordered);
+    sessions.set(session.id, shot(sessions.get(session.id)!));
+    const changed = await read(restored, 'saved');
+    expect(changed.revision).toBe(original.revision + 1);
+    expect(changed.participants[0]!.shots).toHaveLength(2);
+  });
+
   it('coalesces pending refreshes and yields before reading competition history', async () => {
     const { source, options, competitions, sessions } = fixture();
     for (const id of ['first', 'second']) {

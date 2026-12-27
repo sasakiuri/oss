@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto';
 
 import type { VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
-import { canonicalJson } from '@sasakiuri/saika-rules';
 
 export interface LaneVistaArchive {
   competitionId: string;
@@ -41,8 +40,10 @@ export function nextVistaRun({
   return { reset, generation, revision, subjectId, incarnation };
 }
 
+// Restored and projected snapshots both pass through VistaSnapshotSchema, which
+// fixes the order of every field. Ignore only capture time and revision counters.
 const semantic = (value: VistaSnapshot): string =>
-  canonicalJson({
+  JSON.stringify({
     ...value,
     capturedAt: 0,
     revision: 0,
