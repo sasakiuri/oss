@@ -1736,6 +1736,23 @@ describe('VistaSnapshotProjector', () => {
       ]);
     });
 
+    it('uses the last Final decision per Lane for both status and live rank on each projection', () => {
+      const { definition, readers, projector } = setup('BR60S_FINAL');
+      const source = savedSource(registry, 'BR60S_FINAL', [vistaLane(definition, 1, Array<number>(14).fill(100))]);
+      const decisions = [finalDecision(1, 4, 12, true), finalDecision(1, 3, 14, false)];
+      readers.currentOperations = { ...noOperations(), decisions };
+      const inputs = projector.readInputs(source);
+      const pending = projector.projectParticipants(inputs).participants;
+      expect(pending[0]?.status).toBe('Elimination pending · rank 3 · after shot 14');
+      expect(rows(projector.liveRanking(pending, inputs))).toEqual([[athleteId(1), null, 140]]);
+
+      decisions.push(finalDecision(1, 3, 14, true));
+      expect(rows(projector.liveRanking(pending, inputs))).toEqual([[athleteId(1), null, 140]]);
+      const acknowledged = projector.projectParticipants(inputs).participants;
+      expect(acknowledged[0]?.status).toBe('Eliminated · rank 3 · after shot 14');
+      expect(rows(projector.liveRanking(acknowledged, inputs))).toEqual([[athleteId(1), 3, 140]]);
+    });
+
     it('ranks a Final participant only by an acknowledged elimination', () => {
       const { definition, readers, projector } = setup('BR60S_FINAL');
       const source = savedSource(registry, 'BR60S_FINAL', [

@@ -2,13 +2,22 @@
 import type { EventResultLink } from '@/main/modules/results';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
-import type { DirectorVistaResultProjection } from './VistaSourceModel';
+import type { DirectorVistaResultProjection, VistaOperations } from './VistaSourceModel';
 
 type BoardRow = ResultBoardSnapshotDto['results'][number];
 
 interface PublishedRow {
   readonly row: BoardRow;
   projection?: DirectorVistaResultProjection;
+}
+
+/** The last checkpoint for a Lane supersedes earlier decisions even while its command is pending. */
+export function indexLatestDecisions(
+  decisions: VistaOperations['decisions'],
+): ReadonlyMap<string, VistaOperations['decisions'][number]> {
+  const latest = new Map<string, VistaOperations['decisions'][number]>();
+  for (const decision of decisions) latest.set(decision.selectedLaneId, decision);
+  return latest;
 }
 
 /** Preserve Array.find's first match when a saved ID appears more than once. */

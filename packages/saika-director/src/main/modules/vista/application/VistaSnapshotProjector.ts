@@ -11,7 +11,7 @@ import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import { projectLaneClock, projectRangeClock } from './VistaClocks';
 import { createParticipantShotReader } from './VistaParticipantShots';
 import { createRankingInputReader } from './VistaRankingInput';
-import { indexPublishedRows } from './VistaResultIndex';
+import { indexLatestDecisions, indexPublishedRows } from './VistaResultIndex';
 import { vistaResultLayout } from './VistaResultLayout';
 import { reconcileResultShots } from './VistaResultShots';
 import { vistaDigest } from './directorVistaDefinition';
@@ -85,6 +85,8 @@ export class VistaSnapshotProjector {
     const retired = new Set(completed.map((request) => request.sourceLaneId));
     const joined = new Set(source.competition.laneIds);
     const confirmed = new Set(source.confirmedLaneIds);
+    const latest = indexLatestDecisions(decisions);
+    const shootOffLanes = new Set(shootOff?.eligibleLaneIds);
     const readShots = createParticipantShotReader(source, observations, operations);
     const participants: VistaParticipant[] = source.lanes
       .filter((lane) => joined.has(lane.laneId) && !retired.has(lane.laneId))
@@ -97,8 +99,8 @@ export class VistaSnapshotProjector {
         const athlete = lane.assignment?.athlete;
         const participant = athlete ? this.readers.participant(athlete.id) : null;
         const { shots, historyComplete, transferIds } = readShots(lane.laneId, state, score);
-        const decision = laneDecision(decisions, lane.laneId);
-        const inShootOff = shootOff?.eligibleLaneIds.includes(lane.laneId) === true;
+        const decision = latest.get(lane.laneId);
+        const inShootOff = shootOffLanes.has(lane.laneId);
         const finalBoundary =
           state.phase === 'FINISHED' &&
           Boolean(state.finalSnapshotCommandId) &&
@@ -242,10 +244,10 @@ export class VistaSnapshotProjector {
     const definition = this.readers.registry.get(source.competition.competitionTypeId);
     const strategy = this.readers.registry.getStrategyFor(definition);
     const final = definition.config.name === 'Final';
-    const decisions = final ? operations.decisions : [];
+    const decisions = final ? indexLatestDecisions(operations.decisions) : null;
     /** The rank of an acknowledged elimination whose status the participant still shows; a published status replaces it. */
     const eliminatedRank = (participant: VistaParticipant) => {
-      const decision = laneDecision(decisions, participant.laneId);
+      const decision = decisions?.get(participant.laneId);
       return decision?.commandCompleted && participant.status === eliminationStatus(decision) ? decision.rank : null;
     };
     const input = createRankingInputReader(source, observations, projections);
@@ -304,11 +306,6 @@ export class VistaSnapshotProjector {
   label(source: SavedSource): string {
     return `${source.eventName ?? source.competition.competitionTypeName} · ${source.competition.roundName}${source.relay ? ` · Relay ${source.relay}` : ''} · ${source.competition.competitionId.slice(0, 8)}${source.resetCommandId ? ` · Reset ${source.resetCommandId.slice(0, 8)}` : ''}`;
   }
-}
-
-/** The latest Final checkpoint decision that selected the Lane. */
-function laneDecision(decisions: VistaOperations['decisions'], laneId: string) {
-  return [...decisions].reverse().find((candidate) => candidate.selectedLaneId === laneId);
 }
 
 /** The participant status a Final checkpoint decision shows. */
