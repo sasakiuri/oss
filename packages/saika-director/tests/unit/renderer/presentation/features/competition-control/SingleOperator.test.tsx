@@ -171,21 +171,37 @@ function renderControl() {
   return { bus, ...view };
 }
 
+function answerConfirmation(name: 'Confirm' | 'Cancel') {
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name }));
+}
+
+async function relayAction(name: string) {
+  const preview = await screen.findByRole('region', { name: 'Relay setup' });
+  return within(preview).findByRole('button', { name });
+}
+
+async function controlButton(name: string | RegExp) {
+  const button = await screen.findByText(name, { selector: 'button' });
+  expect(button).toHaveAccessibleName(name);
+  expect(button).toBeVisible();
+  return button;
+}
+
 describe('Single operator relay', () => {
   it('previews the exact relay, waits for confirmation and links the destination without starting sighting', async () => {
     const { bus } = renderControl();
     expect(screen.queryByText('Prepare relay')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Single operator' }));
+    fireEvent.click(screen.getByLabelText('Single operator'));
     const preview = await screen.findByRole('region', { name: 'Relay setup' });
     expect(within(preview).getByText('Alex')).toBeVisible();
     expect(within(preview).queryByText('Jo')).not.toBeInTheDocument();
     const prepare = within(preview).getByRole('button', { name: 'Prepare relay' });
     fireEvent.click(prepare);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    answerConfirmation('Cancel');
     expect(mqttService.createCompetition).not.toHaveBeenCalled();
     fireEvent.click(prepare);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    const sighting = await screen.findByRole('button', { name: /Start sighting/ });
+    answerConfirmation('Confirm');
+    const sighting = await controlButton(/Start sighting/);
     await waitFor(() => expect(sighting).toBeEnabled());
     expect(mqttService.createCompetition).toHaveBeenCalledWith({ competitionTypeId: 'BR60S', laneIds: ['a', 'b'] });
     expect(mqttService.joinCompetition).toHaveBeenCalledWith({ competitionId, laneIds: ['a', 'b'] });
@@ -193,7 +209,7 @@ describe('Single operator relay', () => {
     expect(store.getState().getResultContext(competitionId)).toEqual({ eventId, relayNumber: 2 });
     expect(mqttService.startSighting).not.toHaveBeenCalled();
     expect(mqttService.startMatch).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /EMERGENCY STOP · 3/ })).toBeEnabled();
+    expect(await controlButton(/EMERGENCY STOP · 3/)).toBeEnabled();
     expect(within(screen.getByRole('region', { name: 'Selected Lane status' })).getByText('Sam')).toBeVisible();
 
     current = { ...current, competitions: [{ ...competition, phase: 'MATCH' }] };
@@ -202,15 +218,15 @@ describe('Single operator relay', () => {
       current = initial;
       return ok({ ...done('a', 'finish-competition'), resultPublication: { savedCount: 2, errors: [] } });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Finish competition' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(await controlButton('Finish competition'));
+    answerConfirmation('Confirm');
     await waitFor(() =>
       expect(mqttService.finishCompetition).toHaveBeenCalledWith({
         competitionId,
         resultContext: { eventId, relayNumber: 2 },
       }),
     );
-    const results = await screen.findByRole('button', { name: 'View event results' });
+    const results = await controlButton('View event results');
     expect(store.getState().getResultContext(competitionId)).toBeNull();
     fireEvent.click(results);
     expect(useNavigationStore.getState()).toMatchObject({ activeScreen: 'tournament', resultsEventId: eventId });
@@ -220,20 +236,20 @@ describe('Single operator relay', () => {
     store.getState().setSingleOperator(true);
     vi.mocked(mqttService.assignAthlete).mockResolvedValueOnce(fail('No response'));
     const view = renderControl();
-    fireEvent.click(await screen.findByRole('button', { name: 'Prepare relay' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    expect(await screen.findByRole('button', { name: 'Retry relay setup' })).toBeEnabled();
+    fireEvent.click(await relayAction('Prepare relay'));
+    answerConfirmation('Confirm');
+    expect(await relayAction('Retry relay setup')).toBeEnabled();
     expect(store.getState().getResultContext(competitionId)).toBeNull();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Single operator' }));
-    expect(screen.getByRole('button', { name: /Start sighting/ })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Single operator'));
+    expect(await controlButton(/Start sighting/)).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Apply assignments' })).not.toBeInTheDocument();
     view.unmount();
     useChampionshipStore.getState().reset();
     await store.persist.rehydrate();
     renderControl();
-    fireEvent.click(await screen.findByRole('button', { name: 'Reload pending relay 2' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry relay setup' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(await controlButton('Reload pending relay 2'));
+    fireEvent.click(await relayAction('Retry relay setup'));
+    answerConfirmation('Confirm');
     await waitFor(() => expect(store.getState().pendingRelays[competitionId]).toBeUndefined());
     expect(mqttService.createCompetition).toHaveBeenCalledOnce();
     expect(mqttService.joinCompetition).toHaveBeenCalledOnce();
@@ -248,7 +264,7 @@ describe('Single operator relay', () => {
     renderControl();
     const name = await screen.findByLabelText('Athlete name');
     fireEvent.change(name, { target: { value: 'Alex' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Assign athlete' }));
+    fireEvent.click(await controlButton('Assign athlete'));
     await waitFor(() =>
       expect(mqttService.assignAthlete).toHaveBeenCalledWith({
         competitionId,
@@ -257,7 +273,7 @@ describe('Single operator relay', () => {
       }),
     );
     expect(store.getState().getResultContext(competitionId)).toBeNull();
-    expect(screen.getByRole('button', { name: /Start sighting/ })).toBeDisabled();
+    expect(await controlButton(/Start sighting/)).toBeDisabled();
   });
 
   it('stops before assignment on a missing join ACK and only rejoins the missing Lane', async () => {

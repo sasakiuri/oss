@@ -82,7 +82,7 @@ describe('IrregularShotCasesPanel case actions', () => {
     fireEvent.change(within(card).getByLabelText('Case action'), { target: { value: 'REFERRED' } });
     fillOfficialAndStatement(card, 'Referred to the Jury');
     fireEvent.click(within(card).getByRole('button', { name: 'Append case action' }));
-    await within(card).findByText(/^REFERRED/);
+    await within(card).findByText('REFERRED · publication held');
 
     expect(within(card).getByLabelText('Case action')).toHaveValue('NOTE');
     fireEvent.change(within(card).getByLabelText('Statement'), { target: { value: 'Jury is reviewing the video' } });
