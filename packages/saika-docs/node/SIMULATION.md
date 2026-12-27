@@ -156,9 +156,17 @@ node packages/saika-node/src/score-replay-desk.mjs venue-a venue-b
 2. `S` を押し、確認画面の「Venue」「Cell」「Run」「Step」を照合する。
 3. `Y` で確定する。取り消すには `Esc`、終了するには `Q` を押す。
 
-一時停止中（`PAUSED`）も同じ手順で再開します。会場を切り替えたときや「Selection expired. Prepare this tab again.」が出たときは `P` からやり直します。
+一時停止中（`PAUSED`）も同じ手順で再開します。`P` を押してから 60 秒が経過する前に `Y` で確定してください。会場を切り替えたときや「Selection expired. Prepare this tab again.」が出たときは `P` からやり直します。
 
-連続して要求を処理する場合は `node packages/saika-node/src/score-replay.mjs serve venue-a` を実行します。`bootId` が表示された後、標準入力から 1 行に 1 件の JSON を渡します。原票の準備と承認は同じセッションで行います。
+### コマンドで原票の確認と承認を続ける
+
+連続して要求を処理する場合は `node packages/saika-node/src/score-replay.mjs serve venue-a` を実行します。`bootId` が表示された後、標準入力から 1 行に 1 件の JSON を渡します。原票の準備と承認は同じセッションで行います。`submit` を別々に起動すると `bootId` が変わります。
+
+`PrepareStep` の応答で `blockingConditions` が空であることを確認します。返された `readinessToken` を、初回は `AuthorizeStep`、停止後の再開時は `ResumeStep` に渡します。
+
+有効期限 `validUntil` は `PrepareStep` の `expiresAt` と同じ時刻です。小数秒を含めて比較し、期限と同時かそれ以降の要求を拒否します。`REPLAY_PREVIEW_EXPIRED` が表示された場合や区画の版が変わった場合は、再度 `PrepareStep` で確認してください。
+
+### 延期した模擬大会を翌日に続ける
 
 延期した模擬大会の翌日分を照合する場合は、署名付きの延期資料を保存先に `CELL_ID.day.json` として置きます。継続の場合は元の実施回が残ります。別の実施回を設ける場合は、元の記録を延期扱いで残し、新しい予定を `dayReview` に表示します。
 
