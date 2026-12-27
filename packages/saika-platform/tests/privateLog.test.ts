@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   chmodSync,
+  fstatSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -13,9 +16,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { appendPrivateLog, privateLogSize } from '../src/privateLog';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return { ...actual, openSync: vi.fn(actual.openSync) };
+});
 
 describe('private logs', () => {
   let root: string;
@@ -29,7 +37,32 @@ describe('private logs', () => {
     file = join(directory, 'sample.csv');
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.resetAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('closes a replacement without appending a record or changing its permissions', async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    appendPrivateLog(file, 'original');
+    const saved = file + '.previous';
+    let descriptor = -1;
+    let originalMode = 0;
+    vi.mocked(openSync).mockImplementationOnce((path, flags, permissions) => {
+      renameSync(file, saved);
+      writeFileSync(file, 'replacement');
+      chmodSync(file, 0o644);
+      originalMode = mode(file);
+      descriptor = fs.openSync(path, flags, permissions);
+      return descriptor;
+    });
+    expect(() => appendPrivateLog(file, 'new record')).toThrow('The log file changed while opening');
+    expect(descriptor).toBeGreaterThanOrEqual(0);
+    expect(() => fstatSync(descriptor)).toThrow(expect.objectContaining({ code: 'EBADF' }));
+    expect(mode(file)).toBe(originalMode);
+    expect(readFileSync(file, 'utf8')).toBe('replacement');
+    expect(readFileSync(saved, 'utf8')).toBe('original');
+  });
 
   it('writes the header once even if an empty file was prepared earlier', () => {
     expect(privateLogSize(file)).toBe(0);

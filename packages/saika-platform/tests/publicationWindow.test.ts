@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EventEmitter } from 'node:events';
-import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,6 +19,11 @@ const electron = vi.hoisted(() => {
     loadURL: (_url: string): Promise<void> => Promise.resolve(),
   };
   return { state };
+});
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, open: vi.fn(actual.open) };
 });
 
 vi.mock('node:crypto', async (importOriginal) => ({
@@ -103,6 +108,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.mocked(open).mockReset();
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -123,6 +129,7 @@ describe('openPublicationWindow', () => {
     ['a hidden control character', { ...enrolled, origin: 'https://res\nults.example.test' }],
     ['a trailing control character', { ...enrolled, origin: 'https://results.example.test\u0000' }],
     ['an empty port', { ...enrolled, origin: 'https://results.example.test:/' }],
+    ['a zero port', { ...enrolled, origin: 'https://results.example.test:0' }],
     ['credentials', { ...enrolled, origin: 'https://guest@results.example.test' }],
     ['an ambiguous origin', '{"orig\\u0069n":"https://other.example.test",' + JSON.stringify(enrolled).slice(1)],
     ['an oversized enrollment', JSON.stringify(enrolled) + ' '.repeat(64 * 1024)],
@@ -136,6 +143,29 @@ describe('openPublicationWindow', () => {
       expect.objectContaining({ type: 'error', title: 'Results Book', message: expect.any(String) }),
     );
   });
+
+  it.each(['grows', 'shrinks'])(
+    'rejects an enrollment that %s during the read even if both versions parse',
+    async (change) => {
+      const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+      const content = JSON.stringify(enrolled);
+      await configure(change === 'grows' ? content : content + ' ');
+      const file = electron.state.switchValue;
+      let opened: Awaited<ReturnType<typeof open>> | undefined;
+      vi.mocked(open).mockImplementationOnce(async (...args) => {
+        const handle = await fs.open(...args);
+        const stat = await handle.stat({ bigint: true });
+        vi.spyOn(handle, 'stat').mockResolvedValueOnce(stat);
+        opened = handle;
+        await writeFile(file, change === 'grows' ? content + ' ' : content);
+        return handle;
+      });
+      await openPublicationWindow(parentWindow());
+      expect(opened?.fd).toBe(-1);
+      expect(electron.state.windows).toEqual([]);
+      expect(dialog.showMessageBox).toHaveBeenCalledOnce();
+    },
+  );
 
   it('does not include enrollment contents in error dialogs', async () => {
     await configure('private-file-content');
