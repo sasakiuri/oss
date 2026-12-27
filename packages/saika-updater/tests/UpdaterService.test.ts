@@ -173,7 +173,7 @@ describe('UpdaterService', () => {
   });
 
   it('reports an inactive packaged updater as unsupported instead of leaving a pending check', async () => {
-    const { service, autoUpdater } = setup();
+    const { service, autoUpdater, onStateChange } = setup();
     autoUpdater.checkForUpdates.mockResolvedValueOnce(null);
 
     expect(await service.checkForUpdates()).toMatchObject({
@@ -181,7 +181,9 @@ describe('UpdaterService', () => {
       canCheckForUpdates: false,
       errorMessage: 'Auto-update is not available for this installation.',
     });
+    onStateChange.mockClear();
     await service.checkForUpdates();
+    expect(onStateChange).toHaveBeenCalledExactlyOnceWith(service.getState());
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledOnce();
   });
 
@@ -206,21 +208,45 @@ describe('UpdaterService', () => {
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
   });
 
-  it('reports the same check failure only once when the provider emits and rejects', async () => {
-    const log = vi.fn();
-    const { service, autoUpdater, onStateChange } = setup({ log });
+  it.each([
+    [Object.assign(new Error('feed unreachable'), { code: 'ECONNREFUSED' }), 'The update server could not be reached.'],
+    [new Error('private check details'), 'The update could not be completed.'],
+  ] as const)(
+    'reports the same check failure only once when the provider emits and rejects with %s',
+    async (error, message) => {
+      const log = vi.fn();
+      const { service, autoUpdater, onStateChange } = setup({ log });
+      autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+        onStateChange.mockClear();
+        autoUpdater.emit('error', error);
+        throw error;
+      });
+      expect(await service.checkForUpdates()).toMatchObject({
+        status: 'error',
+        errorMessage: message,
+      });
+      expect(onStateChange).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('reports a distinct check rejection after an earlier provider error', async () => {
+    const { service, autoUpdater, onStateChange } = setup();
     autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
-      const error = Object.assign(new Error('feed unreachable'), { code: 'ECONNREFUSED' });
       onStateChange.mockClear();
-      autoUpdater.emit('error', error);
-      throw error;
+      autoUpdater.emit('error', new Error('private provider details'));
+      throw Object.assign(new Error('private response'), { statusCode: 503 });
     });
+
     expect(await service.checkForUpdates()).toMatchObject({
       status: 'error',
-      errorMessage: 'The update server could not be reached.',
+      errorMessage: 'The update server returned HTTP 503.',
+      canCheckForUpdates: true,
     });
-    expect(onStateChange).toHaveBeenCalledOnce();
-    expect(log).toHaveBeenCalledOnce();
+    expect(onStateChange.mock.calls.map(([state]) => state.errorMessage)).toEqual([
+      'The update could not be completed.',
+      'The update server returned HTTP 503.',
+    ]);
   });
 
   it('allows retry after a cancelled download without an error event and clears obsolete release details', async () => {
@@ -293,7 +319,7 @@ describe('UpdaterService', () => {
   it.each([undefined, 'director', 'vista'] as const)(
     'keeps a stable build on the stable channel with namespace %s even if its metadata contains a hyphen',
     async (metadataNamespace) => {
-      const { service, autoUpdater } = setup({ currentVersion: '0.3.0+linux-x64', metadataNamespace });
+      const { service, autoUpdater } = setup({ currentVersion: '0.3.0+linux-x64.1.2.3-rc.1', metadataNamespace });
       await service.checkForUpdates();
 
       expect(autoUpdater.allowPrerelease).toBe(false);
@@ -397,6 +423,12 @@ describe('UpdaterService', () => {
         canInstallUpdate: true,
         canCheckForUpdates: false,
       }),
+    );
+    // A failure after preparation ends belongs to the service again.
+    onStateChange.mockClear();
+    autoUpdater.emit('error', Object.assign(new Error('cache full'), { code: 'ENOSPC' }));
+    expect(onStateChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ errorMessage: 'There is not enough space for the update.', canInstallUpdate: true }),
     );
     await service.quitAndInstall();
     expect(beforeInstall).toHaveBeenCalledTimes(2);
@@ -837,6 +869,28 @@ describe('update state transitions and metadata', () => {
       expect(await service.checkForUpdates()).toMatchObject({ status: 'checking', errorMessage: null });
     },
   );
+
+  it('returns an already downloaded update even while the initiating check is still pending', async () => {
+    const { service, autoUpdater } = setup();
+    let finish!: () => void;
+    autoUpdater.checkForUpdates.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    const initiating = service.checkForUpdates();
+    await vi.waitFor(() => expect(autoUpdater.checkForUpdates).toHaveBeenCalledOnce());
+    autoUpdater.emit('update-downloaded', { version: '0.4.0' });
+
+    const observed = vi.fn();
+    const followUp = service.checkForUpdates().then(observed);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    try {
+      expect(observed).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ status: 'downloaded', canInstallUpdate: true }),
+      );
+      expect(autoUpdater.checkForUpdates).toHaveBeenCalledOnce();
+    } finally {
+      finish();
+      await Promise.all([initiating, followUp]);
+    }
+  });
 
   it('coalesces pending checks and attaches event handlers only once after retries', async () => {
     const { service, autoUpdater, loadAutoUpdater } = setup();
