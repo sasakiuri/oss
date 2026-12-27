@@ -4,16 +4,26 @@ import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { type RedDotStreamEvent, RedDotStreamScanner } from '@/main/modules/target/adapters/disag/RedDotStreamScanner';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { type ProtocolTimerClock, SerializedProtocolTimer } from '../SerializedProtocolTimer';
 
-export const RED_DOT_ENQ = 0x05;
-export const RED_DOT_ACK = 0x06;
-export const RED_DOT_NAK = 0x15;
-export const RED_DOT_SET_TARGET_TYPE_COMMAND = [0x11, 0x00, 0x01] as const;
-export const RED_DOT_RIFLE_TARGET_TYPE = 0x01;
-export const RED_DOT_PISTOL_TARGET_TYPE = 0x00;
+import {
+  RED_DOT_PISTOL_TARGET_TYPE,
+  RED_DOT_RIFLE_TARGET_TYPE,
+  type RedDotCommand,
+  type RedDotSerialPort,
+  writeRedDotCommand,
+} from './RedDotPort';
+
+export {
+  RED_DOT_ACK,
+  RED_DOT_ENQ,
+  RED_DOT_NAK,
+  RED_DOT_PISTOL_TARGET_TYPE,
+  RED_DOT_RIFLE_TARGET_TYPE,
+  RED_DOT_SET_TARGET_TYPE_COMMAND,
+  type RedDotSerialPort,
+} from './RedDotPort';
 
 export type RedDotProtocolState =
   | 'STOPPED'
@@ -30,13 +40,6 @@ export type RedDotInitializationMode = 'FORMAL' | 'LEGACY_RIFLE_FALLBACK';
 
 /** The scoring face the target-type handshake selects. */
 export type RedDotTargetType = 'RIFLE' | 'PISTOL';
-
-export interface RedDotSerialPort {
-  on(event: 'data', listener: (chunk: Buffer) => void): unknown;
-  removeListener(event: 'data', listener: (chunk: Buffer) => void): unknown;
-  write(data: Buffer, callback: (error?: Error | null) => void): unknown;
-  drain(callback: (error?: Error | null) => void): unknown;
-}
 
 export interface RedDotProtocolClock extends ProtocolTimerClock {
   now(): Date;
@@ -82,7 +85,6 @@ export class RedDotProtocolSession {
   private readonly scanner: RedDotStreamScanner;
   private state: RedDotProtocolState = 'STOPPED';
   private running = false;
-  private initialized = false;
   private initializationMode: RedDotInitializationMode | null = null;
   private generation = 0;
   private invalidResponseCount = 0;
@@ -129,7 +131,6 @@ export class RedDotProtocolSession {
     const generation = this.generation;
     this.running = true;
     this.state = 'STOPPED';
-    this.initialized = false;
     this.initializationMode = null;
     this.invalidResponseCount = 0;
     this.receiptSequence = 0;
@@ -175,6 +176,10 @@ export class RedDotProtocolSession {
     return this.initializationMode;
   }
 
+  private get initialized(): boolean {
+    return this.initializationMode !== null;
+  }
+
   private createReadiness(): Readiness {
     let resolvePromise!: () => void;
     let rejectPromise!: (error: Error) => void;
@@ -213,7 +218,7 @@ export class RedDotProtocolSession {
     this.pollTimer.cancel();
     this.responseTimer.cancel();
     this.state = 'PROBING';
-    await this.writeAndDrain(Buffer.from([RED_DOT_ENQ]), 'PROBE_ENQ', generation);
+    await this.send('PROBE_ENQ', generation);
 
     if (!this.isActive(generation)) {
       return;
@@ -232,7 +237,7 @@ export class RedDotProtocolSession {
     this.responseTimer.cancel();
     this.state = 'INITIALIZING_TARGET_TYPE';
     this.lastReceiptBeforeTargetTypeCommand = this.receiptSequence;
-    await this.writeAndDrain(Buffer.from(RED_DOT_SET_TARGET_TYPE_COMMAND), 'SET_TARGET_TYPE', generation);
+    await this.send('SET_TARGET_TYPE', generation);
 
     if (!this.isActive(generation)) {
       return;
@@ -253,7 +258,7 @@ export class RedDotProtocolSession {
     // If the command was accepted but its ACK was lost, the target may still be
     // waiting for this byte. Sending the expected Rifle value once closes that
     // state without risking a second DC1 command being consumed as the value.
-    await this.writeAndDrain(Buffer.from([RED_DOT_RIFLE_TARGET_TYPE]), 'RIFLE_FALLBACK_SYNC', generation);
+    await this.send('RIFLE_FALLBACK_SYNC', generation);
 
     if (!this.isActive(generation)) {
       return;
@@ -270,7 +275,7 @@ export class RedDotProtocolSession {
 
     this.pollTimer.cancel();
     this.responseTimer.cancel();
-    await this.writeAndDrain(Buffer.from([RED_DOT_ENQ]), 'ENQ', generation);
+    await this.send('ENQ', generation);
 
     if (!this.isActive(generation)) {
       return;
@@ -330,8 +335,7 @@ export class RedDotProtocolSession {
 
     this.responseTimer.cancel();
     this.state = 'INITIALIZING_TARGET_TYPE';
-    const targetTypeByte = this.options.targetType === 'RIFLE' ? RED_DOT_RIFLE_TARGET_TYPE : RED_DOT_PISTOL_TARGET_TYPE;
-    await this.writeAndDrain(Buffer.from([targetTypeByte]), `TARGET_TYPE_${this.options.targetType}`, generation);
+    await this.send(`TARGET_TYPE_${this.options.targetType}`, generation);
 
     if (!this.isActive(generation)) {
       return;
@@ -352,20 +356,26 @@ export class RedDotProtocolSession {
     }
   }
 
+  private prepareReply(startedAtReceiptSequence: number) {
+    const previousState = this.state;
+    const wasInitialized = this.initialized && startedAtReceiptSequence > this.lastPreInitializationReceiptSequence;
+    this.pollTimer.cancel();
+    // An early frame must not cancel the pending target-type handshake or fallback timer.
+    if (wasInitialized || previousState === 'AWAITING_PROBE_RESPONSE') {
+      this.responseTimer.cancel();
+    }
+    return { previousState, wasInitialized };
+  }
+
   private async rejectFrame(
     event: Extract<RedDotStreamEvent, { type: 'invalid-structure' | 'invalid-frame' }>,
     generation: number,
   ): Promise<boolean> {
-    const previousState = this.state;
-    const wasInitialized = this.wasInitializedWhenCandidateStarted(event.startedAtReceiptSequence);
-    this.pollTimer.cancel();
-    if (wasInitialized || previousState === 'AWAITING_PROBE_RESPONSE') {
-      this.responseTimer.cancel();
-    }
+    const { previousState, wasInitialized } = this.prepareReply(event.startedAtReceiptSequence);
     this.invalidResponseCount += 1;
     this.warn(event.error.code, event.error.offset === undefined ? {} : { offset: event.error.offset });
     this.state = 'WRITING_REPLY';
-    await this.writeAndDrain(Buffer.from([RED_DOT_NAK]), 'NAK', generation);
+    await this.send('NAK', generation);
 
     if (!this.isActive(generation)) {
       return false;
@@ -397,14 +407,9 @@ export class RedDotProtocolSession {
   }
 
   private async acceptFrame(event: Extract<RedDotStreamEvent, { type: 'frame' }>, generation: number): Promise<void> {
-    const previousState = this.state;
-    const wasInitialized = this.wasInitializedWhenCandidateStarted(event.startedAtReceiptSequence);
-    this.pollTimer.cancel();
-    if (wasInitialized || previousState === 'AWAITING_PROBE_RESPONSE') {
-      this.responseTimer.cancel();
-    }
+    const { previousState, wasInitialized } = this.prepareReply(event.startedAtReceiptSequence);
     this.state = 'WRITING_REPLY';
-    await this.writeAndDrain(Buffer.from([RED_DOT_ACK]), 'ACK', generation);
+    await this.send('ACK', generation);
 
     if (!this.isActive(generation)) {
       return;
@@ -457,7 +462,6 @@ export class RedDotProtocolSession {
     // drained. Frames that started in any chunk received up to this point must
     // remain pre-initialization frames even when they are parsed later.
     this.lastPreInitializationReceiptSequence = this.receiptSequence;
-    this.initialized = true;
     this.initializationMode = mode;
     this.invalidResponseCount = 0;
 
@@ -473,10 +477,6 @@ export class RedDotProtocolSession {
 
     this.schedulePoll(generation);
     this.resolveReadiness();
-  }
-
-  private wasInitializedWhenCandidateStarted(startedAtReceiptSequence: number): boolean {
-    return this.initialized && startedAtReceiptSequence > this.lastPreInitializationReceiptSequence;
   }
 
   private schedulePoll(generation: number): void {
@@ -582,56 +582,8 @@ export class RedDotProtocolSession {
     this.rejectReadiness(error);
   }
 
-  private writeAndDrain(data: Buffer, command: string, generation: number): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (!this.isActive(generation)) {
-        resolve();
-        return;
-      }
-
-      try {
-        this.port.write(Buffer.from(data), (writeError) => {
-          if (!this.isActive(generation)) {
-            resolve();
-            return;
-          }
-          if (writeError) {
-            reject(this.createWriteError(command, 'write', writeError));
-            return;
-          }
-
-          try {
-            this.port.drain((drainError) => {
-              if (!this.isActive(generation)) {
-                resolve();
-                return;
-              }
-              if (drainError) {
-                reject(this.createWriteError(command, 'drain', drainError));
-                return;
-              }
-              resolve();
-            });
-          } catch (error) {
-            reject(this.createWriteError(command, 'drain', error));
-          }
-        });
-      } catch (error) {
-        reject(this.createWriteError(command, 'write', error));
-      }
-    });
-  }
-
-  private createWriteError(command: string, stage: string, cause: unknown): Error {
-    return ErrorCatalog.createError(
-      'USB_WRITE_FAILED',
-      {
-        command,
-        stage,
-        reason: errorMessage(cause),
-      },
-      cause instanceof Error ? cause : undefined,
-    );
+  private send(command: RedDotCommand, generation: number): Promise<void> {
+    return writeRedDotCommand(this.port, command, () => this.isActive(generation));
   }
 
   private handleConnectionFailure(error: unknown, generation: number): void {
@@ -680,7 +632,6 @@ export class RedDotProtocolSession {
     this.pollTimer.cancel();
     this.responseTimer.cancel();
     this.scanner.clear();
-    this.initialized = false;
     this.initializationMode = null;
     this.invalidResponseCount = 0;
     this.port.removeListener('data', this.dataListener);

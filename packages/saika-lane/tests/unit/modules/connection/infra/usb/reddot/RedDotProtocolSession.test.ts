@@ -704,6 +704,47 @@ describe('RedDotProtocolSession', () => {
     ]);
   });
 
+  it('ignores a failed probe drain from the previous port generation after a restart', async () => {
+    const port = new FakeRedDotPort();
+    const onConnectionError = vi.fn();
+    const session = createSession(port, { onConnectionError });
+    port.deferDrains = true;
+    const first = session.start().catch((error: unknown) => error);
+    await flushPromises();
+
+    port.deferDrains = false;
+    await startFormally(port, session);
+    expect(await first).toMatchObject({ code: 'CONNECTION_FAILED' });
+    port.completeNextDrain(new Error('old port disconnected'));
+    await flushPromises();
+
+    expect(onConnectionError).not.toHaveBeenCalled();
+    expect(session.getState()).toBe('POLL_SCHEDULED');
+    expect(session.getInitializationMode()).toBe('FORMAL');
+    expect(port.listenerCount()).toBe(1);
+  });
+
+  it.each(['write', 'drain'] as const)(
+    'reports a synchronous probe %s exception at its original stage',
+    async (stage) => {
+      const port = new FakeRedDotPort();
+      const cause = new Error('port closed');
+      vi.spyOn(port, stage).mockImplementationOnce(() => {
+        throw cause;
+      });
+      const session = createSession(port);
+
+      await expect(session.start()).rejects.toMatchObject({
+        code: 'USB_WRITE_FAILED',
+        metadata: { command: 'PROBE_ENQ', stage, reason: cause.message },
+        cause,
+      });
+      expect(session.getState()).toBe('STOPPED');
+      expect(session.getInitializationMode()).toBeNull();
+      expect(port.listenerCount()).toBe(0);
+    },
+  );
+
   it('does not emit a frame when ACK drain fails and reports an established connection error', async () => {
     const port = new FakeRedDotPort();
     const onFrame = vi.fn();
@@ -736,7 +777,10 @@ describe('RedDotProtocolSession', () => {
     port.emitData(Buffer.from([RED_DOT_ACK]));
     const error = await outcomePromise;
 
-    expect(error).toMatchObject({ code: 'USB_WRITE_FAILED' });
+    expect(error).toMatchObject({
+      code: 'USB_WRITE_FAILED',
+      metadata: { command: 'TARGET_TYPE_RIFLE', stage: 'write', reason: 'target type failed' },
+    });
     expect(onConnectionError).not.toHaveBeenCalled();
     expect(session.getState()).toBe('STOPPED');
   });
