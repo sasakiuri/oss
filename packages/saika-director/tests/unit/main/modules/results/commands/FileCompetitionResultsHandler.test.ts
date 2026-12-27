@@ -37,6 +37,18 @@ describe('FileCompetitionResultsHandler', () => {
     expect(Object.values(filings).filter((file) => file.execute.mock.calls.length > 0)).toHaveLength(1);
   });
 
+  it('refuses duplicate Lane snapshots before a Qualification filing', async () => {
+    const { handler, filings } = dispatch(BR60S);
+    const lane = { laneId: '33333333-3333-4333-8333-333333333333', assignment: null, score: null, shots: [] };
+    await expect(
+      handler.execute({ ...command, competitionTypeId: BR60S.id, lanes: [lane, { ...lane }] }),
+    ).resolves.toEqual({
+      savedCount: 0,
+      errors: ['Relay contains multiple snapshots for the same Lane'],
+    });
+    expect(filings.qualification.execute).not.toHaveBeenCalled();
+  });
+
   it('refuses an unknown event before any filing', async () => {
     const { handler, filings } = dispatch(null);
     await expect(handler.execute(command)).resolves.toEqual({

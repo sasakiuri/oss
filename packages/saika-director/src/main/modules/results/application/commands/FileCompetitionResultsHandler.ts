@@ -36,6 +36,9 @@ export class FileCompetitionResultsHandler {
         ),
       );
     }
+    if (new Set(command.lanes.map((lane) => lane.laneId)).size !== command.lanes.length) {
+      return Promise.resolve(failure('Relay contains multiple snapshots for the same Lane'));
+    }
     const filing =
       kind.scope !== 'FINAL'
         ? this.filings.qualification

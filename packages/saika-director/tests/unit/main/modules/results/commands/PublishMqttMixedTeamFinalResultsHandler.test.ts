@@ -217,6 +217,19 @@ describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
   const placings = () => [decision(4, 4, 18), decision(3, 3, 21), decision(2, 2, 24)];
   const firstLane = teams()[0]!;
 
+  it('requires distinct Lanes even for the two members of the team without a placing decision', async () => {
+    const lanes = teams();
+    const duplicate = lanes[1]!;
+    duplicate.laneId = lanes[0]!.laneId;
+    duplicate.assignment!.laneId = duplicate.laneId;
+    duplicate.score!.laneId = duplicate.laneId;
+
+    const { response, saved } = await file(lanes, placings());
+
+    expect(response).toEqual({ savedCount: 0, errors: ['Relay contains multiple snapshots for the same Lane'] });
+    expect(saved).toEqual([]);
+  });
+
   it.each(['assignment', 'score', 'participant'] as const)(
     'rejects a misplaced member %s before saving a team',
     async (part) => {

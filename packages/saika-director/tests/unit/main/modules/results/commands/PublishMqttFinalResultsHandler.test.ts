@@ -128,6 +128,21 @@ async function file(
 }
 
 describe('PublishMqttFinalResultsHandler', () => {
+  it('rejects two athletes reporting the same eliminated Lane even if the rank and shot count match', async () => {
+    const setup = field();
+    const duplicate = lane(7, afterShot(8));
+    duplicate.laneId = laneId(8);
+    duplicate.assignment!.laneId = duplicate.laneId;
+    duplicate.score!.laneId = duplicate.laneId;
+    setup.lanes[6] = duplicate;
+
+    const { response, saved, deleteByEventId } = await file(setup);
+
+    expect(response).toEqual({ savedCount: 0, errors: ['Relay contains multiple snapshots for the same Lane'] });
+    expect(deleteByEventId).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+  });
+
   it.each(['assignment', 'score'] as const)('refuses another Lane’s %s before filing any ranks', async (part) => {
     const setup = field();
     const last = setup.lanes.at(-1)!;
