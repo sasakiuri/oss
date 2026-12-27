@@ -15,7 +15,6 @@ import {
   rmSync,
   openSync,
   opendirSync,
-  readFileSync,
   readSync,
   renameSync,
   unlinkSync,
@@ -39,6 +38,7 @@ import { openSpectatorClock } from '../records/personal/spectator-clock.mjs';
 import { startVenueSync } from '../venue-sync/service.mjs';
 import { ApiError, problem, validateRecord } from '../wire.mjs';
 
+import { readAccessJson } from './access-json.mjs';
 import { NodeStore } from './node-store.mjs';
 
 function writeNewFile(filename, bytes) {
@@ -318,7 +318,7 @@ export function nextMeet(config, base, directory, requestedEdition) {
       timing,
       personId: config.person.personId,
     });
-    const { meetId, spectatorClock } = JSON.parse(readFileSync(enrolled.configuration, 'utf8'));
+    const { meetId, spectatorClock } = readAccessJson(enrolled.configuration);
     if (lstatSync(destination, { throwIfNoEntry: false })) throw new Error('The next meet directory already exists.');
     renameSync(fresh, destination);
     return {

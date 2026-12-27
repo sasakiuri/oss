@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { readAccessJson } from './app/access-json.mjs';
 import { runCli } from './app/cli.mjs';
 import { initialize, nextMeet, readReceipt, retryDelivery, submitOriginal } from './app/solo.mjs';
 import { inspect, readProfile } from './records/personal/solo-capture.mjs';
@@ -27,7 +27,7 @@ runCli(import.meta.main, async () => {
   let result;
   if (action === 'init') result = initialize(dir, values.person, values.device, undefined, values.shared);
   else {
-    const config = JSON.parse(readFileSync(join(dir, 'node.json'), 'utf8'));
+    const config = readAccessJson(join(dir, 'node.json'));
     readProfile(config);
     if (action === 'submit' || action === 'replace-source') {
       result = submitOriginal(config, dir, file, action === 'replace-source');

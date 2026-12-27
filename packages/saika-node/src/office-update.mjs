@@ -2,10 +2,11 @@
 // @ts-check
 import { createHash, createVerify, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, readFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { readAccessJson } from './app/access-json.mjs';
 import { runCli } from './app/cli.mjs';
 import { readLocalRecord } from './client/office-client.mjs';
 import { publishDirectory } from './ledger/private-directory.mjs';
@@ -21,7 +22,7 @@ export async function stageOfficeUpdate({ config, archive, signature, sha256, ou
     throw new Error(
       'Usage: office-update.mjs --config CURRENT_CONFIG --archive PACKAGE --signature DETACHED_SIGNATURE --sha256 APPROVED_SHA256 --output NEW_DIRECTORY',
     );
-  const { officeUpdateSigner: signer } = JSON.parse(await readFile(config, 'utf8'));
+  const { officeUpdateSigner: signer } = readAccessJson(config);
   if (
     !signer ||
     typeof signer.certificate !== 'string' ||

@@ -64,6 +64,9 @@ test('only an update with a valid signature from the pinned office signer reache
   signed('release');
   configure(null);
   await assert.rejects(stage(), /signer/i);
+  writeFileSync(config, '{"officeUpdateSigner":null,"officeUpdateSign\\u0065r":' + JSON.stringify(good) + '}');
+  await assert.rejects(stage(), /unique property names/);
+  assert.equal(existsSync(output), false);
   configure({ ...good, certificate: other.certificate });
   await assert.rejects(stage(), /fingerprint/i);
   configure(unrelated);

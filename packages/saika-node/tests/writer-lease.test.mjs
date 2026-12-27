@@ -111,6 +111,10 @@ test('retiring a stopped office writer seals its existing lock and keeps the ori
     store.close();
   }
   const bytes = readFileSync(database);
+  writeFileSync(profile, '{"database":"another.sqlite",' + JSON.stringify(config).slice(1));
+  const ambiguous = run('Archive the retired installation');
+  assert.equal(ambiguous.status, 1);
+  assert.match(ambiguous.stderr, /unique property names/);
   writeFileSync(profile, JSON.stringify({ ...config, database: 'old.sqlite', meetId: randomUUID() }));
   assert.match(run('Archive the retired installation').stderr, /workspace or meet/);
   writeFileSync(profile, JSON.stringify({ ...config, database: 'old.sqlite', profileId: randomUUID() }));

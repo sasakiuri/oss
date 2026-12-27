@@ -20,6 +20,9 @@ test('personal delivery keeps out-of-order samples, duplicate and refusal receip
     JSON.parse(execFileSync(process.execPath, [script, action, dir, ...args], { encoding: 'utf8', stdio: 'pipe' }));
   const { configuration, device } = cli('init', '--person', 'Athlete', '--device', 'Simulator');
   const config = JSON.parse(readFileSync(configuration, 'utf8'));
+  writeFileSync(configuration, '{"meetId":"another-meet",' + JSON.stringify(config).slice(1));
+  assert.throws(() => cli('history'), /unique property names/);
+  writeFileSync(configuration, JSON.stringify(config));
   const drain = () => startSolo(config, configuration).close();
   const sample = (sequence, value) =>
     JSON.stringify({ format: 'saika.solo.simulator.v1', ...device, sequence, eventId: randomUUID(), value });
