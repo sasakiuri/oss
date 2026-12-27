@@ -6,7 +6,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./local-beam": "./src/localBeam.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

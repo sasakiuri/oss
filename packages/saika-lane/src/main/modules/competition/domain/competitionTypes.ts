@@ -25,6 +25,7 @@ import {
   JRSF_2026_BR60S_FINAL,
   JRSF_2026_BP60_FINAL,
 } from '@sasakiuri/saika-rules';
+import { LOCAL_BEAM_QUALIFICATIONS, type LocalBeamEvent } from '@sasakiuri/saika-rules/local-beam';
 
 import type { CompetitionTypeDefinition } from './CompetitionTypeDefinition';
 import { competitionTypeFromRulePack } from './fromRulePack';
@@ -68,85 +69,38 @@ export const STDP: CompetitionTypeDefinition = competitionTypeFromRulePack(ISSF_
 export const RFPM_FINAL: CompetitionTypeDefinition = competitionTypeFromRulePack(ISSF_2026_RFPM_FINAL);
 export const P25_FINAL: CompetitionTypeDefinition = competitionTypeFromRulePack(ISSF_2026_P25_FINAL);
 
-/**
- * BR60S — 10m Beam Rifle 60 shots standing
- *
- * - Sighting stage: unlimited shots, 10-minute (600-second) series timer
- * - Match stage: 6 series × 10 shots, 45-minute (2700-second) stage timer
- */
-export const BR60S: CompetitionTypeDefinition = {
-  id: 'BR60S',
-  name: '10m Beam Rifle 60 shots standing',
-  discipline: 'BEAM_RIFLE_10M',
-  config: {
-    name: 'Qualification',
-    shotsPerSeries: 10,
-    acc: 'DECIMAL',
-    stages: [
-      {
-        name: 'Sighting',
-        scored: false,
-        series: [{ maxShots: 0 }],
-        timer: { durationSeconds: 600 },
-        requiresNewSession: false,
-      },
-      {
-        name: 'Match',
-        scored: true,
-        series: [
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-        ],
-        timer: { durationSeconds: 2700 },
-        requiresNewSession: true,
-      },
-    ],
-  },
-};
+function beamQualification(id: LocalBeamEvent, name: string): CompetitionTypeDefinition {
+  const course = LOCAL_BEAM_QUALIFICATIONS[id];
+  return {
+    id,
+    name,
+    discipline: course.discipline,
+    config: {
+      name: 'Qualification',
+      shotsPerSeries: course.shotsPerSeries,
+      acc: course.scoring,
+      stages: [
+        {
+          name: 'Sighting',
+          scored: false,
+          series: [{ maxShots: 0 }],
+          timer: { durationSeconds: course.sightingSeconds },
+          requiresNewSession: false,
+        },
+        {
+          name: 'Match',
+          scored: true,
+          series: Array.from({ length: course.seriesCount }, () => ({ maxShots: course.shotsPerSeries })),
+          timer: { durationSeconds: course.matchSeconds },
+          requiresNewSession: true,
+        },
+      ],
+    },
+  };
+}
 
-/**
- * BP60 — 10m Beam Pistol 60 shots
- *
- * - Sighting stage: unlimited shots, 10-minute (600-second) series timer
- * - Match stage: 6 series × 10 shots, 45-minute (2700-second) stage timer
- */
-export const BP60: CompetitionTypeDefinition = {
-  id: 'BP60',
-  name: '10m Beam Pistol 60 shots',
-  discipline: 'BEAM_PISTOL_10M',
-  config: {
-    name: 'Qualification',
-    shotsPerSeries: 10,
-    acc: 'RING',
-    stages: [
-      {
-        name: 'Sighting',
-        scored: false,
-        series: [{ maxShots: 0 }],
-        timer: { durationSeconds: 600 },
-        requiresNewSession: false,
-      },
-      {
-        name: 'Match',
-        scored: true,
-        series: [
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-          { maxShots: 10 },
-        ],
-        timer: { durationSeconds: 2700 },
-        requiresNewSession: true,
-      },
-    ],
-  },
-};
+export const BR60S = beamQualification('BR60S', '10m Beam Rifle 60 shots standing');
+export const BP60 = beamQualification('BP60', '10m Beam Pistol 60 shots');
 
 /** JRSF Beam Finals retain the same exact rule identity in Lane and Director. */
 export const BR60S_FINAL: CompetitionTypeDefinition = competitionTypeFromRulePack(JRSF_2026_BR60S_FINAL);

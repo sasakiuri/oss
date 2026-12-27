@@ -34,6 +34,12 @@ policies. See
 [shared competition rules](../../ARCHITECTURE.md#shared-competition-rules) for
 validation and fingerprint compatibility.
 
+The local `BR60S` and `BP60` qualifications share their discipline, scoring mode,
+shot counts and durations through `@sasakiuri/saika-rules/local-beam`. Lane and
+Director map these values to their own labels, clocks and session boundaries.
+These local courses have no Rule Pack identity. Only the versioned JRSF Finals
+belong to the JRSF Rule Pack catalog.
+
 `RulePackRegistry.register` validates and freezes the supplied definition in place.
 Stage IDs must be unique. Effective dates and the date passed to `findForEvent`
 use `YYYY-MM-DD` with inclusive boundaries. Omit `effectiveUntil` for an open-ended

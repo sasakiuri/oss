@@ -117,7 +117,7 @@ describe('CompetitionTypeRegistry', () => {
       );
     });
 
-    it('BR60S has 10m air rifle definition', () => {
+    it('BR60S has a 10m beam rifle definition', () => {
       expect(BR60S.id).toBe('BR60S');
       expect(BR60S.name).toBe('10m Beam Rifle 60 shots standing');
       expect(BR60S.config.shotsPerSeries).toBe(10);
@@ -181,17 +181,22 @@ describe('CompetitionTypeRegistry', () => {
       expect(BP60.config.acc).toBe('RING');
     });
 
-    it('BR60S sighting shot stage has unlimited shots and 10-minute timer', () => {
-      const prep = BR60S.config.stages[0]!;
+    it.each([BR60S, BP60])('$id has an unlimited 10-minute sighting stage in the existing session', (event) => {
+      expect(event).not.toHaveProperty('rulePackId');
+      expect(event).not.toHaveProperty('rulePackIdentity');
+      const prep = event.config.stages[0]!;
+      expect(prep.requiresNewSession).toBe(false);
       expect(prep.scored).toBe(false);
       expect(prep.series[0]!.maxShots).toBe(0);
       expect(prep.timer?.durationSeconds).toBe(600);
     });
 
-    it('BR60S match shot stage has 6 series × 10 shots and 45-minute timer', () => {
-      const match = BR60S.config.stages[1]!;
+    it.each([BR60S, BP60])('$id starts a new session for six series of ten shots in 45 minutes', (event) => {
+      const match = event.config.stages[1]!;
+      expect(match.requiresNewSession).toBe(true);
       expect(match.scored).toBe(true);
       expect(match.series).toHaveLength(6);
+      expect(new Set(match.series).size).toBe(6);
       expect(match.timer?.durationSeconds).toBe(2700);
       for (const series of match.series) {
         expect(series.maxShots).toBe(10);
