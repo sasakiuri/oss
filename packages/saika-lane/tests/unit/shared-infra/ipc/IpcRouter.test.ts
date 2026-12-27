@@ -65,6 +65,20 @@ describe('IpcRouter', () => {
     router = new IpcRouter(() => true);
   });
 
+  it('returns a denial when the calling window disappears during authorization', async () => {
+    const restricted = new IpcRouter(() => {
+      throw new Error('Window closed while reading print context');
+    });
+    const handler = vi.fn();
+    restricted.register(testQueryContract, { getData: handler, getAll: handler });
+    await expect(getRegisteredHandler('testQuery:getAll')({}, undefined)).resolves.toStrictEqual({
+      success: false,
+      data: null,
+      error: { code: 'IPC_FORBIDDEN', message: 'This window cannot perform this operation.' },
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('denies unauthorized callers before dispatch or payload validation, including void commands', async () => {
     const authorize = vi.fn(() => false);
     const restricted = new IpcRouter(authorize);

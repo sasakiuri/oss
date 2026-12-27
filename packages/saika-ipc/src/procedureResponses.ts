@@ -62,8 +62,15 @@ export function responseListener(
   }
 
   return async (event, payload) => {
-    const access = policy.authorize(operation, event, payload);
-    if (!access) {
+    // A window can close while the policy reads its context. Only an explicit grant
+    // or a result projection authorizes the operation, including commands without input.
+    let access: ReturnType<typeof policy.authorize>;
+    try {
+      access = policy.authorize(operation, event, payload);
+    } catch {
+      access = false;
+    }
+    if (access !== true && typeof access !== 'function') {
       return failedResponse(proc.kind, {
         code: 'IPC_FORBIDDEN',
         message: 'This window cannot perform this operation.',

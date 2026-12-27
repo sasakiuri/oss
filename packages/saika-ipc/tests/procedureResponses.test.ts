@@ -61,6 +61,26 @@ describe('procedure response envelopes', () => {
     expect(handlers.read).toHaveBeenCalledExactlyOnceWith({ id: 'A' }, event);
   });
 
+  it('denies a failed or invalid access decision before dispatch and without returning policy details', async () => {
+    const { registry, handlers, policy } = setup('parsed');
+    const authorize = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('Private window state');
+      })
+      .mockReturnValueOnce({ allowed: false })
+      .mockReturnValueOnce(true);
+    registry.registerResponses(procedures, handlers, { ...policy, authorize });
+    const error = { code: 'IPC_FORBIDDEN', message: 'This window cannot perform this operation.' };
+    await expect(invoke(0, { id: 'A' })).resolves.toStrictEqual({ success: false, data: null, error });
+    await expect(invoke(1)).resolves.toStrictEqual({ success: false, error });
+    expect(handlers.read).not.toHaveBeenCalled();
+    expect(handlers.reset).not.toHaveBeenCalled();
+    expect(policy.failed).not.toHaveBeenCalled();
+    await expect(invoke(1)).resolves.toMatchObject({ success: true });
+    expect(handlers.reset).toHaveBeenCalledOnce();
+  });
+
   it('keeps projections local to each overlapping read and validates the projected value', async () => {
     const { registry, handlers, policy } = setup('parsed');
     const project = vi.fn(() => ({ name: ' Public ' }));
