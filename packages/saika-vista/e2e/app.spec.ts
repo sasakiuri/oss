@@ -57,6 +57,9 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     application = await launch();
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: 'Audience screens' })).toBeVisible();
+    const csp = operator.locator('meta[http-equiv="Content-Security-Policy"]');
+    await expect(csp).toHaveAttribute('content', /(?:^|;\s*)connect-src 'self'(?:;|$)/);
+    await expect(csp).toHaveAttribute('content', /form-action 'none'/);
     await operator.screenshot({ path: join('test-results', 'vista-operator-empty.png'), fullPage: true });
     await operator.getByRole('button', { name: 'Data sources' }).click();
     await operator.getByLabel('Endpoint', { exact: true }).fill(`http://127.0.0.1:${server.port}`);

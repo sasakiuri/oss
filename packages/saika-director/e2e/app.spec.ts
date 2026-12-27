@@ -184,6 +184,10 @@ test.describe('Saika Director', () => {
     });
     const board = await opened;
     await board.waitForURL(/board\.html\?/);
+    for (const page of [mainWindow, board]) {
+      const csp = page.locator('meta[http-equiv="Content-Security-Policy"]');
+      await expect(csp).toHaveAttribute('content', /(?:^|;\s*)connect-src 'self'(?:;|$)/);
+    }
     const exposed = await board.evaluate(async () => {
       const api = window.electronAPI;
       const config = await api.board.getConfig();

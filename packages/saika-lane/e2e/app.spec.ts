@@ -25,6 +25,12 @@ test.describe('Saika Lane App', () => {
     expect(result.success).toBe(true);
     const preview = await opened;
     await preview.waitForURL(/print\.html\?/);
+    for (const screen of [page, preview]) {
+      const csp = screen.locator('meta[http-equiv="Content-Security-Policy"]');
+      await expect(csp).toHaveAttribute('content', /(?:^|;\s*)connect-src 'self'(?:;|$)/);
+      await expect(csp).toHaveAttribute('content', /form-action 'none'/);
+      await expect(csp).toHaveAttribute('content', /frame-src 'none'/);
+    }
     const access = await preview.evaluate(async () => {
       const api = window.electronAPI;
       const sessionId = new URLSearchParams(location.search).get('sessionId')!;
