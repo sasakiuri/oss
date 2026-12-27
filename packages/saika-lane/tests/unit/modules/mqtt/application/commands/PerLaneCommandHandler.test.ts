@@ -18,7 +18,8 @@ import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerServ
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
 import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
-import type { LaneAssignments } from '@/main/modules/lane-assignment';
+import { LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import type { IMalfunctionFiringControl, MalfunctionFiringRun } from '@/main/modules/malfunction-firing';
 import { CommandIdempotencyGuard } from '@/main/modules/mqtt/application/commands/CommandIdempotencyGuard';
 import { LaneCommandProcessor } from '@/main/modules/mqtt/application/commands/LaneCommandProcessor';
@@ -283,6 +284,37 @@ describe('PerLaneCommandHandler', () => {
   );
 
   describe('assign-athlete', () => {
+    it.each(['rejoin', 'transfer'])('rechecks the assignment after a %s during the session read', async (change) => {
+      const storage = createMockStorage();
+      const assignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => {
+        if (change === 'rejoin') {
+          await handler.unsubscribeFromCompetition();
+          await handler.subscribeToCompetition(COMPETITION_ID);
+        } else {
+          vi.mocked(reserveTransferControl.assertMutationAllowed).mockImplementation(() => {
+            throw new Error('Transfer pending');
+          });
+        }
+        return { id: SESSION_ID, startedAt: new Date(), empty: true };
+      });
+      const publish = vi.fn().mockResolvedValue(undefined);
+      assignments.publishWith({ publish });
+      vi.mocked(laneAssignments.assign).mockImplementationOnce(assignments.assign.bind(assignments));
+      await sendMessage(
+        'assign-athlete',
+        buildCommand({
+          athlete: { startNumber: 1, id: 'athlete-1', name: 'Initial entrant' },
+        }),
+      );
+      expect(assignments.current(COMPETITION_ID)).toBeNull();
+      expect(assignments.registeredSessionAssignment(COMPETITION_ID, SESSION_ID)).toBeUndefined();
+      expect(publish).not.toHaveBeenCalled();
+      expect(JSON.parse(mqttClient.publish.mock.calls.at(-1)![1])).toMatchObject({
+        status: 'error',
+        error: change === 'rejoin' ? { code: 'MQTT_NOT_IN_COMPETITION' } : { message: 'Transfer pending' },
+      });
+    });
+
     it('executes AssignAthlete command', async () => {
       const cmd = buildCommand({
         athlete: { startNumber: 1, id: 'athlete-1', name: 'Test Athlete' },
@@ -293,6 +325,7 @@ describe('PerLaneCommandHandler', () => {
       expect(laneAssignments.assign).toHaveBeenCalledWith(
         COMPETITION_ID,
         expect.objectContaining({ id: 'athlete-1', name: 'Test Athlete' }),
+        expect.any(Function),
       );
     });
 
@@ -301,7 +334,7 @@ describe('PerLaneCommandHandler', () => {
 
       await sendMessage('assign-athlete', cmd);
 
-      expect(laneAssignments.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
+      expect(laneAssignments.assign).toHaveBeenCalledWith(COMPETITION_ID, null, expect.any(Function));
     });
   });
 
@@ -1047,7 +1080,7 @@ describe('PerLaneCommandHandler', () => {
         status: 'PAUSED',
       } as ReturnType<ICompetitionInterruptionControl['get']>);
       await sendMessage('assign-athlete', buildCommand({ athlete: null }));
-      expect(laneAssignments.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
+      expect(laneAssignments.assign).toHaveBeenCalledWith(COMPETITION_ID, null, expect.any(Function));
     });
   });
 

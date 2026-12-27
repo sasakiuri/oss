@@ -42,13 +42,19 @@ export class LaneAssignments implements ILaneAssignmentReader {
   }
 
   /** Stores the assignment with its session registration in one write and resolves after its publication. */
-  async assign(competitionId: string, athlete: Athlete | null): Promise<LaneAssignmentSnapshot> {
+  async assign(
+    competitionId: string,
+    athlete: Athlete | null,
+    assertAllowed?: () => void,
+  ): Promise<LaneAssignmentSnapshot> {
     const assignment: LaneAssignmentSnapshot = {
       competitionId,
       athlete,
       assignedAt: athlete ? new Date().toISOString() : null,
     };
     const session = await this.sessionAtRegistration(competitionId);
+    // The Lane may have left the competition or entered a transfer during the lookup.
+    assertAllowed?.();
     if (!session) {
       this.store.write(assignment);
     } else {

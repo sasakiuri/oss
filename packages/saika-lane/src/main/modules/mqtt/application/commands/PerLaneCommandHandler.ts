@@ -228,7 +228,7 @@ export class PerLaneCommandHandler {
     assertStillJoined: () => void,
   ): Promise<Record<string, unknown> | undefined> {
     assertStillJoined();
-    const assertFiringAllowed = () => {
+    const assertActionAllowed = () => {
       assertStillJoined();
       this.deps.processor.assertNotBlocked(action, PER_LANE_COMMANDS[action]);
       assertAdmitted();
@@ -259,7 +259,7 @@ export class PerLaneCommandHandler {
         if (request.competitionId !== competitionId) throw new Error('Firing request has a different competition');
         return {
           evidence: MalfunctionFiringEvidenceSchema.parse(
-            await this.deps.malfunctionFiringControl.start(request, assertFiringAllowed),
+            await this.deps.malfunctionFiringControl.start(request, assertActionAllowed),
           ),
         };
       }
@@ -279,7 +279,7 @@ export class PerLaneCommandHandler {
       }
       case 'assign-athlete': {
         const athlete = command.athlete;
-        await this.deps.laneAssignments.assign(competitionId, athlete);
+        await this.deps.laneAssignments.assign(competitionId, athlete, assertActionAllowed);
         return undefined;
       }
 
@@ -327,7 +327,7 @@ export class PerLaneCommandHandler {
             authorizedRemainingSeconds: command.authorizedRemainingSeconds,
             unlimitedSightingShots: command.unlimitedSightingShots,
           },
-          assertFiringAllowed,
+          assertActionAllowed,
         );
         await this.deps.competitionStatePublisher.publishCurrentState(competitionId);
         return { interruptionId: record.interruptionId, status: record.status };
@@ -336,7 +336,7 @@ export class PerLaneCommandHandler {
       case 'resume-match': {
         const record = await this.deps.interruptionControl.resumeMatch(
           { competitionId, interruptionId: command.interruptionId },
-          assertFiringAllowed,
+          assertActionAllowed,
         );
         await this.deps.competitionStatePublisher.publishCurrentState(competitionId);
         return { interruptionId: record.interruptionId, status: record.status };
@@ -347,7 +347,7 @@ export class PerLaneCommandHandler {
           this.deps.qualificationRecoveryControl,
           competitionId,
           command,
-          assertFiringAllowed,
+          assertActionAllowed,
         );
         assertStillJoined();
         await this.deps.qualificationRecoveryStatePublisher.publishCurrentState(competitionId);
