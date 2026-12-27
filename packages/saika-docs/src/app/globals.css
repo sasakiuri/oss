@@ -301,10 +301,77 @@
 .print-book {
   max-width: 80ch;
   margin: auto;
+  overflow-wrap: anywhere;
+  counter-reset: chapter;
+}
+
+.print-book > h1 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+
+.print-book > p {
+  margin-top: 0.3rem;
+  color: var(--subtle);
+}
+
+.print-book > h2 {
+  padding-top: 1rem;
+  margin-top: 1.5rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+}
+
+.print-book > ol {
+  columns: 19rem 2;
+  column-gap: 2.5rem;
+  margin-top: 0.75rem;
+  list-style: decimal-leading-zero;
+}
+
+.print-book > ol li {
+  padding-inline-start: 0.25em;
+  margin-left: 2em;
+  break-inside: avoid;
+}
+
+.print-book > ol li::marker {
+  font-variant-numeric: tabular-nums;
+  color: var(--subtle);
+}
+
+.print-book > ol a {
+  display: block;
+  padding-block: 0.45rem;
+  color: var(--link);
+  text-wrap: balance;
+}
+
+.print-book > ol a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .print-chapter {
   margin-block: 3rem;
+  counter-increment: chapter;
+}
+
+.print-chapter :is(h5, h6) {
+  margin-block: 1.5em 0.5em;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.print-chapter h2::before {
+  margin-right: 0.7em;
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  color: var(--subtle);
+  content: counter(chapter, decimal-leading-zero);
 }
 
 @media print {
@@ -324,7 +391,37 @@
   }
 
   .print-book {
+    --subtle: #30302e;
+    --ink: #151513;
+    --muted: #f2f2ef;
+    --line: #d3d3cf;
+    --link: #1e456b;
+    --code: #612820;
+
     max-width: none;
+  }
+
+  .print-book > h1 {
+    font-size: 21pt;
+  }
+
+  .print-book > h2 {
+    padding-top: 10pt;
+    margin-top: 14pt;
+    font-size: 13pt;
+  }
+
+  .print-book > ol {
+    columns: 2;
+    column-gap: 20pt;
+    padding: 0;
+    margin-top: 8pt;
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+
+  .print-book > ol a {
+    padding-block: 3.5pt;
   }
 
   .docs-layout {
@@ -337,7 +434,25 @@
   }
 
   .print-chapter {
+    margin-block: 0;
     break-before: page;
+  }
+
+  .print-book .prose {
+    font-size: 10.5pt;
+    line-height: 1.7;
+  }
+
+  .print-book :is(h2, h3, h4, h5, h6) {
+    break-after: avoid;
+    break-inside: avoid;
+  }
+
+  .print-chapter h2 {
+    padding-bottom: 0.55em;
+    margin-top: 0;
+    font-size: 16pt;
+    border-bottom: 1px solid var(--line);
   }
 
   .print-book pre {
@@ -347,6 +462,21 @@
 
   .prose table {
     overflow-wrap: anywhere;
+  }
+
+  .print-book .table-scroll {
+    overflow: visible;
+    border: none;
+  }
+
+  .print-book table {
+    font-size: 9.5pt;
+    line-height: 1.5;
+  }
+
+  .print-book :is(td, th) {
+    padding: 0.5em 0.65em;
+    border: 1px solid var(--line);
   }
 
   .mermaid {
@@ -359,9 +489,7 @@
   }
 
   .print-book figure,
-  .print-book tr,
-  .print-book h2,
-  .print-book h3 {
+  .print-book tr {
     break-inside: avoid;
   }
 

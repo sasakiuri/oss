@@ -12,7 +12,8 @@ export default function Page() {
     <main id="main-content" className="print-book min-w-0">
       <h1>{site.name} マニュアル</h1>
       <p>Version {site.version}</p>
-      <ol aria-label="目次">
+      <h2 id="book-contents">目次</h2>
+      <ol aria-labelledby="book-contents">
         {documents.map(({ href, title }) => (
           <li key={href}>
             <a href={book.link(href, '')}>{title}</a>
@@ -28,6 +29,12 @@ export default function Page() {
         >
           {document.headings[0]?.depth !== 1 && <h2>{document.title}</h2>}
           <DocumentMarkdown document={document} book={book} />
+          <a
+            href="#book-contents"
+            className="text-subtle mt-6 inline-block text-sm underline underline-offset-4 print:hidden"
+          >
+            目次へ戻る
+          </a>
         </section>
       ))}
     </main>

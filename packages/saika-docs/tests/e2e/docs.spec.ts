@@ -206,7 +206,9 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
       };
     }),
   ).toEqual({ duplicates: 0, missing: [] });
-  await expect(book.locator('ol[aria-label="目次"] > li')).toHaveCount(await chapters.count());
+  const toc = book.getByRole('list', { name: '目次', exact: true });
+  await expect(toc.getByRole('listitem')).toHaveCount(await chapters.count());
+  await expect(chapters.first().getByRole('link', { name: '目次へ戻る' })).toHaveAttribute('href', '#book-contents');
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
 });
 test('keeps the documentation route within its JavaScript transfer budget', async ({ page }) => {
