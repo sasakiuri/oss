@@ -328,10 +328,10 @@ export class PerLaneCommandHandler {
       }
 
       case 'resume-match': {
-        const record = await this.deps.interruptionControl.resumeMatch({
-          competitionId,
-          interruptionId: command.interruptionId,
-        });
+        const record = await this.deps.interruptionControl.resumeMatch(
+          { competitionId, interruptionId: command.interruptionId },
+          assertFiringAllowed,
+        );
         await this.deps.competitionStatePublisher.publishCurrentState(competitionId);
         return { interruptionId: record.interruptionId, status: record.status };
       }

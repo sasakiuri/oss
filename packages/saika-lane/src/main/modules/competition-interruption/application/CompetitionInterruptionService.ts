@@ -141,7 +141,7 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     return applied;
   }
 
-  async resumeMatch(input: ResumeLaneMatchInput): Promise<LaneInterruptionRecord> {
+  async resumeMatch(input: ResumeLaneMatchInput, assertStillAllowed?: () => void): Promise<LaneInterruptionRecord> {
     const current = this.requireMatching(input.competitionId, input.interruptionId);
     if (current.restartHold) throw new Error('Apply an official Lane pause before resuming the saved run');
     if (current.status === 'RUNNING_MATCH') return current;
@@ -149,8 +149,10 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
 
     const applied = current.resumeMatch();
     const competition = await this.requireActiveCompetition(input.competitionId);
+    assertStillAllowed?.();
     this.assertCurrent(current);
     const mode = await this.resumedMode(competition, applied);
+    assertStillAllowed?.();
     this.assertCurrent(current);
     // ModeSwitched subscribers refresh from this record before execute returns.
     this.repository.save(applied);

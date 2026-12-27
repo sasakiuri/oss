@@ -43,6 +43,7 @@ import {
   createMockMqttClient,
   createMockSessionRepository,
   createMockStorage,
+  createMockTimerService,
 } from '../../../../../helpers/mockDependencies';
 
 const LANE_ID = 'a1111111-1111-4111-a111-111111111111';
@@ -412,10 +413,10 @@ describe('PerLaneCommandHandler', () => {
 
       guard.clear();
       await sendMessage('resume-match', buildCommand({ interruptionId: INTERRUPTION_ID }));
-      expect(interruptionControl.resumeMatch).toHaveBeenCalledWith({
-        competitionId: COMPETITION_ID,
-        interruptionId: INTERRUPTION_ID,
-      });
+      expect(interruptionControl.resumeMatch).toHaveBeenCalledWith(
+        { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID },
+        expect.any(Function),
+      );
     });
   });
 
@@ -897,6 +898,62 @@ describe('PerLaneCommandHandler', () => {
         { status: 'executing' },
         { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
       ]);
+    });
+
+    it.each([
+      ['leaving the competition', 'MQTT_NOT_IN_COMPETITION'],
+      ['stopping', 'MQTT_COMMAND_EXECUTION_FAILED'],
+      ['clearing a new STOP', 'LANE_TIMER_RUN_BLOCKED'],
+      ['starting a transfer', 'MQTT_COMMAND_EXECUTION_FAILED'],
+    ])('keeps authorized sighting when %s during the MATCH mode lookup', async (change, code) => {
+      const sessions = createMockSessionRepository();
+      const session = buildSession();
+      vi.mocked(sessions.findById).mockResolvedValue(session);
+      const active = buildCompetitionState({ id: COMPETITION_ID, sessionId: session.id })
+        .startStage()
+        .endStage()
+        .advanceToNextStage()
+        .startNextSeries();
+      vi.mocked(competitionRepo.findById).mockResolvedValue(active);
+      const timer = createMockTimerService();
+      vi.mocked(timer.pause).mockResolvedValue({ remainingSeconds: 240, totalSeconds: 600 });
+      const events = createMockEventBus();
+      const control = new CompetitionInterruptionService(
+        new LocalCompetitionInterruptionRepository(createMockStorage()),
+        competitionRepo,
+        timer,
+        commandBus,
+        events,
+        sessions,
+      );
+      const identity = { competitionId: COMPETITION_ID, interruptionId: INTERRUPTION_ID };
+      await control.pause({ ...identity, pausedAt: new Date() });
+      const sighting = await control.resume({
+        ...identity,
+        timerStartAt: new Date(),
+        authorizedRemainingSeconds: 240,
+        unlimitedSightingShots: true,
+      });
+      vi.mocked(interruptionControl.resumeMatch).mockImplementation(control.resumeMatch.bind(control));
+      vi.mocked(commandBus.execute).mockClear();
+      vi.mocked(events.emit).mockClear();
+      vi.mocked(sessions.findById).mockImplementationOnce(async () => {
+        if (change === 'leaving the competition') await handler.unsubscribeFromCompetition();
+        else if (change === 'stopping') safetyStopped = true;
+        else if (change === 'starting a transfer') pendTransfer();
+        else
+          lastStop = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as ReturnType<
+            ILaneSafetyStopControl['getState']
+          >;
+        return session;
+      });
+      await sendMessage('resume-match', buildCommand({ interruptionId: INTERRUPTION_ID }));
+
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(control.get(COMPETITION_ID)).toEqual(sighting);
+      expect(events.emit).not.toHaveBeenCalled();
+      expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+      expect(acknowledgements()).toMatchObject([{ status: 'executing' }, { status: 'error', error: { code } }]);
     });
 
     it('refuses a blocked action during a pending transfer before checking the safety stop', async () => {
