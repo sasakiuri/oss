@@ -68,4 +68,50 @@ describe('HTTP error and cancellation contracts', () => {
     expect(stream.locked).toBe(false);
     await expect(readLimitedBody(new ReadableStream(), 100, controller.signal)).rejects.toBe(reason);
   });
+
+  it('keeps the size error when the underlying stream rejects cancellation', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2));
+      },
+      cancel() {
+        throw new Error('transport already closed');
+      },
+    });
+    await expect(readLimitedBody(stream, 1)).rejects.toMatchObject({ status: 413, code: 'body_too_large' });
+    expect(stream.locked).toBe(false);
+  });
+
+  it('does not wait for transport cleanup to reject an oversized body', async () => {
+    const cleanup = Promise.withResolvers<void>();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2));
+      },
+      cancel: () => cleanup.promise,
+    });
+    try {
+      const result = readLimitedBody(stream, 1);
+      await expect(Promise.race([result, new Promise<void>((resolve) => setImmediate(resolve))])).rejects.toMatchObject(
+        {
+          status: 413,
+        },
+      );
+      expect(stream.locked).toBe(false);
+    } finally {
+      cleanup.resolve();
+    }
+  });
+
+  it('preserves the abort reason without leaking a rejected transport cancellation', async () => {
+    const cancel = vi.fn().mockRejectedValue(new Error('transport already closed'));
+    const controller = new AbortController();
+    const stream = new ReadableStream<Uint8Array>({ cancel });
+    const result = readLimitedBody(stream, 10, controller.signal);
+    const reason = new Error('timeout');
+    controller.abort(reason);
+    await expect(result).rejects.toBe(reason);
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(stream.locked).toBe(false);
+  });
 });

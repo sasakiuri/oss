@@ -19,9 +19,11 @@ export async function readLimitedBody(
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  const abort = () => {
-    void reader.cancel(signal?.reason);
+  const cancel = (reason?: unknown) => {
+    // Transport cleanup can stall or fail. Preserve the caller's abort reason or the size error.
+    void reader.cancel(reason).catch(() => undefined);
   };
+  const abort = () => cancel(signal?.reason);
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
@@ -31,7 +33,7 @@ export async function readLimitedBody(
       if (done) break;
       size += value.byteLength;
       if (size > limit) {
-        await reader.cancel();
+        cancel();
         throw new ApiError(413, 'The request or response is too large.', 'body_too_large');
       }
       chunks.push(value);
