@@ -156,7 +156,7 @@ Director の個人決勝は 2〜8 人で開始できます。三姿勢と 25m �
 | ----------------------------------- | --------------------------------------------------------- | ----------------- |
 | ISSF の 28 種別                     | 2025 年版（2026 年 7 月の第 2 刷）、2026 年 7 月 1 日から | `REQUIRED`        |
 | JRSF の `BR60S_FINAL`・`BP60_FINAL` | 2026 年 4 月 1 日版、同日から                             | `REQUIRED`        |
-| ビーム予選の `BR60S`・`BP60`        | Lane・Director のローカル定義。Rule Pack は使わない       | 既定は `ADVISORY` |
+| ビーム予選の `BR60S`・`BP60`        | `saika-rules` の共通定義。採用版や Rule Pack の ID はない | 既定は `ADVISORY` |
 
 種別 ID が同じでも、Rule Pack の ID、スキーマ版、定義全体の SHA-256 のすべてが一致しなければ同じ版とは扱われません。`REQUIRED` では未対応や不一致の Lane は参加できません。両アプリを同じリリースに揃え、[参加時の確認結果](../director/MQTT_CONTROL.md#競技参加)を見てください。
 
@@ -164,14 +164,15 @@ Director の個人決勝は 2〜8 人で開始できます。三姿勢と 25m �
 
 ## 実装の参照先
 
-| 確認する内容                        | 参照先                                                                                                                    |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Lane の登録一覧とビーム競技の定義   | [competitionTypes.ts](../../saika-lane/src/main/modules/competition/domain/competitionTypes.ts)                           |
-| Director の登録一覧                 | [registerBuiltinCompetitionTypes.ts](../../saika-director/src/shared/competitionTypes/registerBuiltinCompetitionTypes.ts) |
-| 型と各項目の制約                    | [CompetitionTypeDefinition.ts](../../saika-lane/src/main/modules/competition/domain/CompetitionTypeDefinition.ts)         |
-| ISSF 種別の版・射数・時間・裁定機能 | [共通 Rule Pack](../../saika-rules/src/issf-2026/)                                                                        |
-| ビーム個人決勝の射数・時間・採点    | [JRSF 2026](../../saika-rules/src/jrsf-2026/beam10m.ts)                                                                   |
-| Rule Pack から Lane への変換        | [fromRulePack.ts](../../saika-lane/src/main/modules/competition/domain/fromRulePack.ts)                                   |
+| 確認する内容                        | 参照先                                                                                                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lane の登録一覧                     | [competitionTypes.ts](../../saika-lane/src/main/modules/competition/domain/competitionTypes.ts)                                                                      |
+| Director の登録一覧                 | [registerBuiltinCompetitionTypes.ts](../../saika-director/src/shared/competitionTypes/registerBuiltinCompetitionTypes.ts)                                            |
+| 型と各項目の制約                    | [CompetitionTypeDefinition.ts](../../saika-lane/src/main/modules/competition/domain/CompetitionTypeDefinition.ts)                                                    |
+| ISSF 種別の版・射数・時間・裁定機能 | [共通 Rule Pack](../../saika-rules/src/issf-2026/)                                                                                                                   |
+| ビーム予選の射数・時間・採点        | [ローカル種別の共通定義](../../saika-rules/src/localBeam.ts)、[Director への変換](../../saika-director/src/shared/competitionTypes/definitions/beamQualification.ts) |
+| ビーム個人決勝の射数・時間・採点    | [JRSF 2026](../../saika-rules/src/jrsf-2026/beam10m.ts)                                                                                                              |
+| Rule Pack から Lane への変換        | [fromRulePack.ts](../../saika-lane/src/main/modules/competition/domain/fromRulePack.ts)                                                                              |
 
 - [規則の登録と日付検索](../../saika-rules/src/RulePackRegistry.ts)、[版の照合](../../saika-rules/src/RulePackIdentity.ts)
 - [結果への換算](../../saika-rules/src/ShotResultProjection.ts)、[順位判定の射数](../../saika-director/src/main/domain/roundConfig.ts)
