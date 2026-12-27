@@ -167,7 +167,7 @@ ACK は `commandId`、`laneId`、`acknowledgedAt` で操作と対象を特定し
 
 例えば安全 STOP 中や中断中の `timer-expired` は、時計を進めずに `done` を返します。ブローカーによる QoS 1 の受領確認と、Lane が操作に対して返す ACK も区別してください。
 
-`activate-safety-stop` だけは、検証と認可を通ると `executing` の送信完了を待たずに Lane 側の停止処理を始めます。最終応答の `done` または `error` は `executing` の送信処理が終わってから返します。解除の `clear-safety-stop` など、ほかの操作では `executing` の送信処理を待ってから実行に進みます。
+`activate-safety-stop` と `stop-shoot-off` は、検証と認可を通ると `executing` の送信完了を待たずに Lane 側の停止処理を始めます。最終応答の `done` または `error` は `executing` の送信処理が終わってから返します。解除の `clear-safety-stop` など、ほかの操作では `executing` の送信処理を待ってから実行に進みます。
 
 競技からの離脱や切断で購読が終了すると、旧購読で受けた競技別コマンドのうち、実行待ちの操作は中止されます。同じ競技に再参加した場合も、完了した操作は元に戻りません。競技への参加に依存しない安全 STOP は引き続き使用できます。
 
@@ -253,6 +253,10 @@ Lane は試射・本射の開始前に、安全停止がかかっていないか
 各コマンドの入力と、通常操作・例外操作の区別は [コマンド契約](../../saika-protocol/src/commands.ts) を参照してください。役員の判断記録だけで Lane を動かすことはできません。実行操作だけで結果の公式公表にもなりません。
 
 #### シュートオフの開始と再試行
+
+`stop-shoot-off` が受理されると、同じ競技・`runId`・`iteration` で先に受け付けた開始指示のうち、開始待ちのものが取り消されます。`executing` の送信中や開始時刻を待っている指示も対象です。`Shoot-off stopped before the scheduled start` と表示されたら、停止指示と各 Lane の状態を確認してください。
+
+停止後、同じ回をやり直すには新しい `commandId` で `start-shoot-off` を指示します。先の停止指示が同じ ID で重複排除の期間内に再配信されても、やり直しは取り消されません。
 
 時限標的を使わない決勝の `start-shoot-off` で開始時刻を待った場合は、同じセッション、ステージ、シリーズで `SERIES_COMPLETE` のままかを再確認します。次のシリーズに進んだ場合、古い指示でシュートオフは始まりません。
 
