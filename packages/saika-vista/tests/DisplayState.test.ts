@@ -327,6 +327,41 @@ describe('durable display state', () => {
     await expect(state.apply(screenConfig(2), monitors)).rejects.toThrow('managed remotely');
   });
 
+  it('advances empty frames without rewriting saved history and retries a failed save', async () => {
+    const { state, store } = await create();
+    const owner = { controllerId: 'operator', controllerGeneration: 1 };
+    await state.register(owner);
+    await state.apply(screenConfig(), monitors, owner);
+    const frame = { ...owner, configs: [{ id: 'screen-one', revision: 1 }], entries: [] };
+    const write = vi.spyOn(store, 'write');
+    await state.receiveFrame({ ...frame, sequence: 1 });
+    expect(write).not.toHaveBeenCalled();
+    const entries = [{ snapshot: snapshot(), state: 'live', receivedAt: Date.now(), error: null }];
+    await state.receiveFrame({ ...frame, sequence: 2, entries });
+    await state.receiveFrame({ ...frame, sequence: 3 });
+    await expect(state.receiveFrame({ ...frame, sequence: 3 })).rejects.toThrow('older display frame');
+    expect(write).toHaveBeenCalledOnce();
+
+    write.mockRejectedValueOnce(new Error('Disk full'));
+    await expect(state.receiveFrame({ ...frame, sequence: 4, entries })).rejects.toThrow('Disk full');
+    await state.receiveFrame({ ...frame, sequence: 4 });
+    await expect(state.flush()).resolves.toBeUndefined();
+    expect(write).toHaveBeenCalledTimes(3);
+    expect((await store.read(newDocument)).snapshots).toEqual(state.getEntries());
+  });
+
+  it('saves the restored state on the first empty frame after restarting', async () => {
+    const { state } = await create();
+    await state.updateEntry({ snapshot: snapshot(), state: 'live', receivedAt: Date.now(), error: null });
+    const owner = { controllerId: 'operator', controllerGeneration: 1 };
+    await state.register(owner);
+    const { state: restarted, store } = await create();
+    const write = vi.spyOn(store, 'write');
+    for (const sequence of [1, 2]) await restarted.receiveFrame({ ...owner, sequence, configs: [], entries: [] });
+    expect(write).toHaveBeenCalledOnce();
+    expect((await store.read(newDocument)).snapshots).toMatchObject([{ state: 'saved' }]);
+  });
+
   it('rejects a frame for another configuration and avoids silently moving to a replacement monitor', async () => {
     const { state } = await create();
     await expect(state.apply({ ...screenConfig(), monitorId: 'new-monitor' }, monitors)).rejects.toThrow(

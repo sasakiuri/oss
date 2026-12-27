@@ -188,7 +188,17 @@ export class DisplayState {
         )
           throw new Error('The display frame does not match the applied configuration');
         staged = stageFrame(this.entries, document.screens, frame.entries, receivedAt);
-        return this.withEntries(document, staged.entries);
+        const updated = this.withEntries(document, staged.entries);
+        // An empty frame only advances the in-memory sequence if every retained
+        // entry is already saved. A failed save still needs a real retry.
+        if (
+          !frame.entries.length &&
+          !this.writeFailure &&
+          updated.snapshots.length === document.snapshots.length &&
+          updated.snapshots.every((entry, index) => entry === document.snapshots[index])
+        )
+          return document;
+        return updated;
       },
       () => {
         // Keep the cache and frame sequence consistent with the replaced file, even if its sync failed.
