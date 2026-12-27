@@ -142,11 +142,26 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ### 公表した成績の配布を記録する
 
-予選は「Publication」、決勝は「Results final」で「Result distribution notices」を開きます。「Published edition」で公表した版、「Distribution channel」で連絡手段を選んでください。その経路での配布を大会が公式掲示と定めている場合は「Official posting on the designated channel」を選び、指定の根拠を入力します。選手への参考メールや観客に渡す控えには「Information copy」と表示されます。
+予選は「Publication」、決勝は「Results final」で「Result distribution notices」を開きます。Director で通知文を作成し、掲示や送付を終えてから実績を記録します。メールの送信や印刷は別に行います。
 
-「Download recipient notice」で通知文を保存できます。通知文には公表の目的、版番号、公表 ID、成績一覧の版、連絡手段、配布区分（公式掲示または参考配布）、確認時点の状態が入ります。メール本文や印刷物に使い、必要に応じて同じ版の成績一覧を添えてください。
+1. 「Published edition」で公表済みの版を選ぶ。「Distribution channel」で掲示板、メール、印刷物、その他から配布手段を選ぶ。
+2. 大会がその経路を公式掲示先に指定した場合は「Official posting on the designated channel」を選ぶ。「Channel designation reference」に根拠を入力する。参考配布は「Information copy」となる。
+3. 「Download recipient notice」で通知文を保存する。公表目的と版番号、公表 ID、成績一覧の版を確認する。配布区分と確認時点の状態も照合する。必要に応じて同じ版の成績一覧を添えて配布する。
+4. 「Notice file SHA-256」を確認する。今回保存した通知文の値は自動入力される。以前に Director で保存した場合はそのファイルの値を入力する。事務局が別途作成した通知では空欄にする。
+5. 「Recipients」「Delivered or posted at」「Delivery record reference」に受取人、配布日時、送信控えや掲示記録の参照を入力する。未サインインなら記録者も入力し、「Record completed delivery」を押す。
 
-Director で保存した通知文には「Notice file SHA-256」に照合用の値が入ります。別の時に保存した通知文は、そのファイルの SHA-256 を入力してください。事務局が別途作成した通知では空欄にします。実際に配布したら、受取人、配布日時、送信控えや掲示記録の参照を入力し、「Record completed delivery」を押します。古いメールを差し替えた場合は元の配布記録を開き、「Copy follow-up」で「Replacement sent」と差し替え先の版を選びます。回収できない印刷物には「Copy cannot be recovered」を選んでください。対応した日時と記録の参照を入力し、「Record follow-up」で保存します。
+新しい通知文は、掲示画面と一致する最新版でのみ作成できます。古い版の配布実績は元の版を選んで記録します。ファイルの照合には、作成時と同じ版・配布経路・掲示区分を使います。配布日時は公表以降、通知ファイルを使う場合はその作成以降で、現在までの時刻を指定します。
+
+#### 配布した旧版の扱いを記録する
+
+元の配布記録で「Copy follow-up」を選びます。元の配布以降に行った対応の日時と記録の参照を入力し、未サインインなら記録者も入力します。「Record follow-up」で保存します。
+
+| Copy follow-up           | 対応内容                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| Replacement sent         | 差し替えを送付した。「Replacement edition」で同じ種目の新しい版を選ぶ。日時はその版の公表以降 |
+| Recipient notified       | 受取人に連絡した                                                                              |
+| Copy recovered           | 配布した控えを回収した                                                                        |
+| Copy cannot be recovered | 配布した控えを回収できない                                                                    |
 
 ### RTS 照合と承認を記録する
 
