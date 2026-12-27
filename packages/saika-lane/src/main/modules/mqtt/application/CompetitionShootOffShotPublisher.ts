@@ -49,6 +49,7 @@ export class CompetitionShootOffShotPublisher {
     if (!laneId) return;
     const persisted = this.outbox.findByRound(state.runId, state.iteration, laneId);
     for (const shot of persisted) {
+      if (shot.competitionId !== state.competitionId) continue;
       try {
         this.control.recordShot(state.competitionId, shot.shotId, new Date(shot.firedAt));
       } catch (error) {
@@ -65,10 +66,18 @@ export class CompetitionShootOffShotPublisher {
   }
 
   private async capture(event: ShotRecordedEvent): Promise<void> {
-    const state = this.control.getState();
-    if (!state || !this.control.canAcceptShot(state.competitionId, event.shot.timestamp)) return;
-    const laneId = this.laneIdentity.laneId();
+    // Routing stores independent shoot-off shots as Sighting. A firing timestamp alone cannot
+    // distinguish them from practice, MATCH, or evidence recorded by another workflow.
     const shot = event.shot;
+    if (event.acquisitionContext || !shot.mode.isSighting() || !shot.competitionContext) return;
+    const state = this.control.getState();
+    if (
+      !state ||
+      state.competitionId !== shot.competitionContext.competitionId ||
+      !this.control.canAcceptShot(state.competitionId, shot.timestamp)
+    )
+      return;
+    const laneId = this.laneIdentity.laneId();
     const payload: CompetitionShootOffShotPayload = {
       schemaVersion: 1,
       competitionId: state.competitionId,
