@@ -286,7 +286,7 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 4. [UNLOAD の記録が必要な種目](../lane/MQTT_DESIGN.md#25m-予選の号令間隔) では、役員が実際に号令を出す。「Official recording UNLOAD」に担当者、「Actual UNLOAD time」に号令時刻を入力し、「Record UNLOAD」で実行 ID ごとに記録する。時刻を空欄にすると現在時刻を使う。
 5. 「UNLOAD pause」とプログラム所定の待機時間を確認して次のシリーズへ進む。UNLOAD の自動音声はない。
 
-「Awaiting current signal」は、次の切替時刻を過ぎても新しい通知が届かない場合や、通信が切れて進行中の信号を確認できない場合に表示されます。実行の完了や取消しは確定していません。各 Lane の通信と実際の信号を確認してください。「Safety STOP」は安全停止中です。「Pause unconfirmed」は UNLOAD 後の待機期限を確認できない状態です。必須の待機期限を確認できるまで次の LOAD には進めません。
+「Awaiting current signal」は、次の切替時刻を過ぎても新しい通知が届かない場合や、通信が切れて進行中の信号を確認できない場合に表示されます。実行の完了や取り消しは確定していません。各 Lane の通信と実際の信号を確認してください。「Safety STOP」は安全停止中です。「Pause unconfirmed」は UNLOAD 後の待機期限を確認できない状態です。必須の待機期限を確認できるまで次の LOAD には進めません。
 
 「Lanes are not at one common stage and series.」と出たら、各 Lane について本射のステージとシリーズを照合します。シリーズの開始待ちも解消してください。実行中のプログラムや必須の UNLOAD 記録の漏れも確認します。
 
@@ -459,7 +459,7 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 5. 移動完了後、予備射座の安全を確認してその射座の安全 STOP を解除する。ジュリーが許可した追加時間を秒で入力し、必要なら「Unlimited extra sighting before MATCH」を選ぶ。
 6. 「Resume with」の時間を照合し、「Apply or retry recorded resume grant」で再開する。追加試射を許可した場合は「End extra sighting and resume MATCH」で本射へ戻す。
 
-移動後も元の着弾 ID と停止時の残り時間を保持します。[無効弾などの資料](../lane/SPEC.md#中断射座移動再接続) は移動元でも保全してください。応答が不明なときは新規の申請を作らず、[同じ移動の再試行・取消し](./MQTT_CONTROL.md#予備射座への移動) を確認します。
+移動後も元の着弾 ID と停止時の残り時間を保持します。[無効弾などの資料](../lane/SPEC.md#中断射座移動再接続) は移動元でも保全してください。応答が不明なときは新規の申請を作らず、[同じ移動の再試行・取り消し](./MQTT_CONTROL.md#予備射座への移動) を確認します。
 
 ### 中断の記録と再開
 
@@ -724,21 +724,7 @@ node packages/saika-node/src/venue-recovery.mjs confirm --config sender.json --p
 
 両側の Node を起動すると、確認済みの最後の番号の次から配送が始まります。復旧時の控えは `recoveredPrefixes`、その後の配送に対する受領位置は `receipts` で確認できます。
 
-受付用 Node が認証済みの操作を権限、対象の参照範囲、または機能の提供状況により拒否したときは、サービスの標準エラーに `COMMAND_REFUSED` が記録されます。応答と同じ `correlationId` をログで探すと、要求元の ID、対象の ID、操作名と拒否理由を確認できます。
-
-担当者の登録中に事務端末が停止した場合は、管理者が配布物の展開先で次のコマンドを実行します。`issue.json` には、最初の発行に使った申請ファイルを指定してください。
-
-```sh
-node packages/saika-node/src/enrollment.mjs status --config node.json --request issue.json
-```
-
-`NOT_ISSUED` なら、同じ登録 ID で発行をやり直します。最初のトークンファイルが残っている場合は、新しいファイル名を指定してください。`ACTIVE` は有効、`SCHEDULED` は有効期間の開始前です。表示されたアカウントと権限を確かめ、元のトークンファイルを指定して発行コマンドを再実行すると、保存した登録内容と照合できます。初回の申請で指定した候補作成の権限や審査担当者の任命情報を省くと、照合に失敗します。`REVOKED` は失効済み、`EXPIRED` は期限切れです。引き続きアクセスが必要な場合は、新たな承認を受けて登録します。
-
-受付開始前に、管理者は受付用 Node の時計を大会の基準時刻と照合してください。Node で以下のコマンドを実行し、`--planned-end` に大会の終了予定時刻を UTC で指定します。`requiredUntil` は終了予定の24時間後です。`coversWindow` が `false` の場合は、`issues` で示された権限、端末証明書、サーバー証明書の登録内容と有効期間を確認してください。
-
-```sh
-node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
-```
+[担当者の登録と接続確認](../node/ENROLLMENT.md) で、権限と証明書が大会の終了予定の24時間後まで有効か確かめます。
 
 受付を翌日に延期した場合は、日程の担当者が、延期の決定 ID と使用予定の日程表を指定して照合します。`--planned-end` には、延期後の受付終了予定を UTC で指定してください。
 
@@ -747,8 +733,6 @@ node packages/saika-node/src/enrollment.mjs check-window --config node.json --re
 ```
 
 決定の通知・適用状況、日程表の版、採用規則、再開時点の任命、接続権限の有効期間を確認できます。`coversWindow` が `false` の場合は、`issues` に示された項目を確認してください。前日の申請と決定は保存し、追加の変更が必要なときは改訂後の版を指定して別の申請を提出します。
-
-通信復旧時に時計の照合結果を残すには、確認用の JSON に `clockReference` を追加します。`source` には大会の基準時計の名前を、`earliest` と `latest` には確認時に許容する時刻の下限と上限を UTC で指定してください。`clockComparison.checkedAt` は Node での確認時刻です。範囲外なら原本を保管し、基準時計とのずれを確認します。窓口を再開するときは、担当者の任命がその業務で有効かどうかも確認してください。
 
 自分が台帳に保存した2件の間隔を調べるには、案件 ID を受付順に指定します。Node はその間に同じ大会の別の担当者が受付をした時刻も照合します。レポートに載る案件は、指定した2件です。`--max-drift-ms` には、照合に使う許容差をミリ秒で指定してください。
 
@@ -759,8 +743,6 @@ node packages/saika-node/src/receipt-evidence.mjs clock-interval --clerk clerk.j
 `SAME_EPOCH` の場合は、台帳への保存間隔の下限と上限がナノ秒で表示されます。再起動をまたぐと `CLOCK_EPOCH_CHANGED`、途中の受付で時計のずれが許容差を超えると `WALL_CLOCK_REVIEW_REQUIRED` が表示されます。どちらの場合も間隔は算出できません。担当者は、申告の原本や当事者の受領控えと照合して期限を確認してください。
 
 受付画面と審理画面には、接続期限の5分前から期限の時刻が表示されます。入力途中の申告や投票があれば、担当者は送信状況を確認してください。期限を過ぎた場合はサインインして再接続し、受付控えや投票の記録を照合してください。サインイン中の担当者が替わると、受付画面と審理画面は接続を閉じ、前の担当者の受付一覧や審理内容を消します。サインアウトや期限切れも同じです。新しい担当者は再接続してください。ほかのアカウントの保存やサインイン必須の切り替えでは閉じません。
-
-オフラインの受付用 Node は会場に保存した登録情報で権限を確認します。別の窓口から権限取り消しの連絡を受けた管理者は、対象の登録 ID を照合し、会場の Node で権限を取り消してください。会場で取り消すか有効期限を迎えるまで、担当者は元の権限を使えます。再登録した担当者は受付控えを照合し、中断中に送信期限が切れた申告を出し直す前に、原本と受付状況を確認してください。
 
 個人で模擬入力を記録する場合は、次の手順で自分専用の保存先を作ります。外部回線やブローカーは使いません。
 
