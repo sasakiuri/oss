@@ -38,6 +38,11 @@ description: 競技規則、機器メーカーの資料、Saika 各アプリと�
 | [`saika-platform`](../saika-platform/) | [ファイルの置換](../saika-platform/src/replaceFile.ts)、[SQLite の関連ファイル](../saika-platform/src/sqliteFiles.ts)、[ログの保護](../saika-platform/src/privateLog.ts)、[公表資料の表示](../saika-platform/src/publicationWindow.ts)         |
 | [`saika-updater`](../saika-updater/)   | デスクトップアプリの[更新処理](../saika-updater/src/UpdaterService.ts)、[配信設定](../saika-updater/src/autoUpdater.ts)、[Windows の検査](../saika-updater/src/SafeNsisUpdater.ts)、[AppImage の置換](../saika-updater/src/installAppImage.ts) |
 
+### 画面ごとの権限とプロセス間通信
+
+- [IPC の呼び出しと応答](../saika-ipc/README.md)と[呼び出し元の検査](../saika-platform/src/protectWindow.ts)
+- [Lane の操作と印刷](../saika-lane/src/main/composition/laneIpcAccess.ts)、[Director のボードと帳票](../saika-director/src/main/infrastructure/window/boardAccess.ts)、[Vista の操作と観客表示](../saika-vista/src/main/ipcHandlers.ts)
+
 ### 大会の制御と表示
 
 - [Director MQTT 制御サービス](../saika-director/src/main/modules/mqtt/application/DirectorMqttService.ts)
