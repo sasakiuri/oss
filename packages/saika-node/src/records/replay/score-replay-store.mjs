@@ -11,6 +11,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 import { localLedgerPath } from '../../ledger/ledger-location.mjs';
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, readCommand, requireValue as check, validateRecord } from '../../wire.mjs';
+import { utcClockTick } from '../cases/utc-instant.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-cases.mjs';
@@ -356,7 +357,7 @@ const replayFormat = arrivingAs('replay'),
 
 function apply(db, archive, command, session) {
   const { operation, targetId, payload, expectedControlRevision } = command;
-  check(Date.parse(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
+  check(utcClockTick(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
   const { target, run } = replayOperations[operation];
   const venue = targetId === archive.venueId;
   const plan = archive.plans.find((p) => p.paper.cellId === targetId);

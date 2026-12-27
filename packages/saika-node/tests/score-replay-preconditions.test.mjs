@@ -116,6 +116,17 @@ function replay(t, { sheet = false, window = false, cases = false } = {}) {
   };
 }
 
+test('replay checks the full expiry instant before looking up a cell', (t) => {
+  const w = replay(t);
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const expiresAt = new Date(now).toISOString().replace('Z', '1Z');
+  const request = () => w.request('NextFrame', w.next(0), '1', { expiresAt });
+  assert.equal(w.refusal(request()), 'REPLAY_UNKNOWN_CELL');
+  t.mock.timers.setTime(now + 1);
+  assert.equal(w.refusal(request()), 'COMMAND_EXPIRED');
+});
+
 test('each operation is read in one request format, and a request outside both is refused unread', (t) => {
   const w = replay(t);
   const id = randomUUID;

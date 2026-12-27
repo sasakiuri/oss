@@ -10,6 +10,7 @@ import { bindServiceIdentity, checkLedgerFile, openLedger } from '../ledger/ledg
 import { localLedgerPath } from '../ledger/ledger-location.mjs';
 import { hasTable } from '../ledger/ledger-transaction.mjs';
 import { acquireWriterLease } from '../ledger/writer-lease.mjs';
+import { utcClockTick } from '../records/cases/utc-instant.mjs';
 import { servedRosterRuling } from '../records/procedures/office-roster-ruling.mjs';
 import { NativePublicationReader } from '../records/results/native-publication-reader.mjs';
 import { openVenueAuthorityFence } from '../venue-sync/venue-authority-fence.mjs';
@@ -195,7 +196,7 @@ export class NodeStore {
     if (prepare && (prepare.when?.(cmd) ?? true) && !this.commands.has(cmd.commandId)) {
       const hold = this.#authorityHold();
       if (hold) throw hold;
-      if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+      if (utcClockTick(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       return prepare.run(this, principal, cmd).then((prepared) => {
         const actor = currentPrincipal();
         if (
@@ -256,7 +257,7 @@ export class NodeStore {
         const hold = this.#authorityHold();
         if (hold) throw hold;
       }
-      if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+      if (utcClockTick(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       const ref = command.handle(this, principal, cmd, bytes, prepared);
       /** @satisfies {CommandResult} */
       const result = {

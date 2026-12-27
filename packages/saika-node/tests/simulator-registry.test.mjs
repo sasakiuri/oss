@@ -74,6 +74,27 @@ function pair(t) {
   return { registry, request, submit, apply, receive, command, db, claims };
 }
 
+test('checks the exact claim expiry at submission and at the independent reading', (t) => {
+  const { request, submit, apply, receive } = pair(t);
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  request.expiresAt = new Date(now).toISOString().replace('Z', '1Z');
+  const first = submit(request);
+  assert.equal(first.phase, 'CHECKING');
+  assert.equal(receive(apply(first.packet)).phase, 'AWAITING_CAPTURE');
+});
+
+test('refuses a reading received after the fractional expiry', (t) => {
+  const { request, submit, apply, receive } = pair(t);
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  request.expiresAt = new Date(now).toISOString().replace('Z', '1Z');
+  const first = submit(request);
+  assert.equal(first.phase, 'CHECKING');
+  t.mock.timers.setTime(now + 1);
+  assert.equal(receive(apply(first.packet)).code, 'COMMAND_EXPIRED');
+});
+
 test('a retry cannot replace the registered owner or use an unsigned receipt', (t) => {
   const { registry, request, submit, apply, receive, db } = pair(t);
   const first = submit(request);

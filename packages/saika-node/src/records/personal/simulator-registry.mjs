@@ -12,6 +12,7 @@ import { localLedgerPath } from '../../ledger/ledger-location.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { encodedKey, verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, readCommand, validateRecord } from '../../wire.mjs';
+import { utcClockTick } from '../cases/utc-instant.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 export const claimFormat = 'saika.solo.simulator-claim.v1';
@@ -89,7 +90,7 @@ function requestTransition(source, state, command) {
   const { operation, payload, targetId, commandId } = command;
   requireClaim(!state.hold, 'SIMULATOR_RECOVERY_HOLD');
   requireClaim(command.workspaceId === source.workspaceId, 'SIMULATOR_WORKSPACE_MISMATCH');
-  requireClaim(Date.parse(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
+  requireClaim(utcClockTick(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
   requireClaim(!state.pending, 'SIMULATOR_CLAIM_PENDING');
   const current = state.claim;
   if (operation === 'ClaimResource') {
@@ -157,7 +158,7 @@ function applyReceipt(source, state, pending, command, message) {
   const { head } = message;
   const previous = digest(state.head) === digest(head);
   if (pending.phase === 'CHECKING' && previous) {
-    if (Date.parse(command.expiresAt) <= Date.now()) return { phase: 'REJECTED', code: 'COMMAND_EXPIRED' };
+    if (utcClockTick(command.expiresAt) <= Date.now()) return { phase: 'REJECTED', code: 'COMMAND_EXPIRED' };
     const { ownerCellId, requestedGeneration, resourceId } = command.payload;
     state.claim = validateRecord('ResourceClaim', {
       claimId: randomUUID(),

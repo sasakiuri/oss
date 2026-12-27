@@ -101,13 +101,15 @@ export async function verifyOfflineDeskGrants(t, { dir, grant, call, filing, rec
   assert.equal((await get('/commands/' + pending.commandId, renewed)).status, 404);
   assert.equal((await submitPaper(renewed)).body.code, 'COMMAND_EXPIRED');
   assert.equal((await get('/resources/cases/' + outsideCase, renewed)).status, 404);
-  const reviewed = { ...pending, commandId: randomUUID(), expiresAt: new Date(shiftEnd + 60000).toISOString() };
+  const reviewed = { ...pending, commandId: randomUUID(), expiresAt: fractional(shiftEnd) };
   const recordReviewed = () =>
     call('POST', '/commands', JSON.stringify(reviewed), {
       ...renewed,
       'content-type': 'application/json',
     });
   assert.equal((await recordReviewed()).status, 200);
+  // A retry after the deadline returns the receipt of the timely original.
+  t.mock.timers.setTime(shiftEnd + 1);
   assert.equal((await recordReviewed()).body.replayed, true);
   const accepted = (await get('/resources/cases/' + outsideCase, renewed)).body;
   assert.equal(accepted.caseRevision, '1');
