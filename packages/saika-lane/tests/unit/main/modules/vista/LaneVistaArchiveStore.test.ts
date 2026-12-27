@@ -50,7 +50,7 @@ describe('LaneVistaArchiveStore', () => {
 
   it('restores each run by subject and selects the highest incarnation independent of filenames', async () => {
     const store = new LaneVistaArchiveStore(directory, 'lane');
-    const earlier = archive('初回', 1);
+    const earlier = archive('\u521D\u56DE', 1);
     const latest = { ...archive('A', 2), extension: 'retained' };
     await store.persist(earlier);
     await store.persist(latest);
@@ -58,7 +58,7 @@ describe('LaneVistaArchiveStore', () => {
 
     const restored = new LaneVistaArchiveStore(directory, 'lane');
     expect(restored.byCompetition.get('competition')).toEqual(latest);
-    expect(restored.bySubject.get('初回')).toEqual(earlier.snapshot);
+    expect(restored.bySubject.get('\u521D\u56DE')).toEqual(earlier.snapshot);
     expect(restored.bySubject.get('A')).toEqual(latest.snapshot);
     expect(restored.hasUnreadableFiles).toBe(false);
     expect(restored.unavailableSubjects.size).toBe(0);
@@ -84,11 +84,11 @@ describe('LaneVistaArchiveStore', () => {
   });
 
   it('retains a foreign source without making its snapshot current', async () => {
-    await new LaneVistaArchiveStore(directory, 'lane').persist(archive('大会'));
+    await new LaneVistaArchiveStore(directory, 'lane').persist(archive('\u5927\u4F1A'));
     const restored = new LaneVistaArchiveStore(directory, 'other');
     expect(restored.bySubject.size).toBe(0);
     expect(restored.byCompetition.size).toBe(0);
-    expect(restored.unavailableSubjects.get('大会')).toBeNull();
+    expect(restored.unavailableSubjects.get('\u5927\u4F1A')).toBeNull();
     expect(restored.isBlocked('competition')).toBe(true);
   });
 

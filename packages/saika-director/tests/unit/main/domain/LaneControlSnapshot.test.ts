@@ -7,7 +7,7 @@ import { buildFinalConfig } from '../../../helpers/testConfigs';
 function savedLane(): LaneControlSnapshot {
   return {
     ...LaneControl.create('lane-B', Channel.create(2), buildFinalConfig(8), 3).toSnapshot(),
-    player: { name: '伊藤', affiliation: 'Tokyo', participantId: 'p2', logoPath: 'club.svg' },
+    player: { name: '\u4F0A\u85E4', affiliation: 'Tokyo', participantId: 'p2', logoPath: 'club.svg' },
     phase: 'ACTIVE',
     stageIndex: 2,
     seriesIndex: 1,

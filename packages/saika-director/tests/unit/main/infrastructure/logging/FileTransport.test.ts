@@ -58,11 +58,11 @@ describe('FileTransport', () => {
 
   it('omits an oversized message and leaves room for the next entry', () => {
     const { file, transport } = fixture();
-    transport.write('info', '大'.repeat(400_000), []);
+    transport.write('info', '\u5927'.repeat(400_000), []);
     transport.write('info', 'subsequent', []);
     transport.flush();
     const contents = fs.readFileSync(file, 'utf8');
-    expect(contents).not.toContain('大');
+    expect(contents).not.toContain('\u5927');
     expect(contents).toContain('Oversized');
     expect(contents).toContain('subsequent');
   });
