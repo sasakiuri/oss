@@ -14,6 +14,12 @@ description: 窓口ごとに権限と端末証明書を登録し、有効期間�
 
 申請書、権限の登録簿、ローカルの承認記録にも、[`node.json` と同じ文字コードと項目名の条件](./README.md#nodejson-を作る)が適用されます。
 
+### 証明書の検証に使うツール
+
+発行と有効期間の確認には OpenSSL を使います。信頼できる場所にインストールし、実行ファイルのあるディレクトリを `PATH` に絶対パスで登録してください。空の項目と相対パスは無視されます。`OpenSSL is required on an absolute PATH entry` と表示されたら、登録に使う OS アカウントの環境と実行権限を確認します。
+
+Windows では `openssl.exe` のあるディレクトリをドライブ文字から始まる絶対パスで指定します。`SystemRoot` は Windows のシステムディレクトリに設定します。Node はそこから Windows PowerShell を起動し、台帳の保存先を検査したりトークンを保存したりします。
+
 ### 発行申請の項目
 
 | `issue.json` の項目              | 内容                                                                                      |
@@ -26,6 +32,8 @@ description: 窓口ごとに権限と端末証明書を登録し、有効期間�
 | `validFrom`、`validUntil`        | UTC の開始・終了時刻。証明書の有効期間内で最長 7 日間。開始時刻を含み、終了時刻を含まない |
 
 たとえば受付担当の `case-clerk` では、本人の UUID を確認できた場合は `personId` に指定できます。台帳には認証済みアカウントが記録され、登録時に指定した場合にだけ本人の ID も記録されます。原票を受領した役員と入力した担当者は異なる場合があります。
+
+発行時には、現在時刻・登録開始時・登録終了直前の各時点で、指定した CA による信頼関係とクライアント証明書としての用途を検査します。開始日が先でも、発行時点で無効な証明書は使えません。
 
 ```sh
 node packages/saika-node/src/enrollment.mjs issue --config node.json --request issue.json --certificate client.pem --token-file new-clerk.token

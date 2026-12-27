@@ -20,7 +20,7 @@ npm run pack:office --workspace=@sasakiuri/saika-node -- --output ./office-relea
 
 表示されたファイル名と SHA-256 を配布物とは別に控えます。同名のファイルは上書きされません。配布物にはサービス、管理用コマンド、ライブラリ、ライセンス、紙の[受付用紙](../../saika-node/deploy/paper-intake.html)などが含まれます。`distribution.json` でビルド時の Node.js、npm、ロックファイルと通信仕様のハッシュを確認できます。
 
-会場の OS と CPU に合う Node.js 24.16.0 を別に用意してください。担当者の登録には OpenSSL も必要です。
+会場の OS と CPU に合う Node.js 24.16.0 を別に用意してください。担当者の登録には [OpenSSL の設定](./ENROLLMENT.md#証明書の検証に使うツール)も必要です。
 
 ## 導入試験と展開
 
