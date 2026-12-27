@@ -21,6 +21,59 @@ function defineCourse(course: Partial<typeof courseOfFire>, totals: Partial<type
 }
 
 describe('course of fire validation', () => {
+  it('distinguishes an empty course from an empty stage', () => {
+    expect(() => defineCourse({ stages: [] })).toThrow('courseOfFire.stages must not be empty');
+    expect(() => defineCourse({ stages: [{ ...match, series: [] }] })).toThrow(
+      `Stage ${match.id} must contain a series`,
+    );
+  });
+
+  it('validates a stage gauge override independently of its scoring face', () => {
+    expect(() => defineCourse({ stages: [{ ...match, scoringGaugeProfileId: ' ' }] })).toThrow(
+      `Stage ${match.id} scoringGaugeProfileId is required`,
+    );
+  });
+
+  it('keeps the default elimination interval implicit', () => {
+    const elimination = { athletesPerCheckpoint: 1, checkpointUnit: 'series', tieResolution: 'shoot-off' } as const;
+    const course = defineCourse({ stages: [{ ...match, elimination }] }).capabilities.courseOfFire;
+    expect(course.stages[0]!.elimination).toEqual(elimination);
+  });
+
+  it('counts match series across stages without counting preparation or a change of position', () => {
+    const stages = [
+      { ...preparation[0]!, series: [{ shots: 5 }] },
+      {
+        ...match,
+        series: [{ shots: 4 }, { shots: 0, purpose: 'POSITION_CHANGE_AND_SIGHTING', position: 'STANDING' }],
+      },
+      { ...match, id: 'STANDING', series: [{ purpose: 'MATCH', shots: 3 }, { shots: 1 }] },
+    ] as const;
+    const totals = { totalShots: 8, totalSeries: 3 };
+    expect(defineCourse({ stages }, totals).capabilities.ranking).toMatchObject(totals);
+    expect(() => defineCourse({ stages }, { totalShots: 13, totalSeries: 5 })).toThrow(
+      'ranking.totalShots must equal the course of fire total (8)',
+    );
+    expect(() => defineCourse({ stages }, { ...totals, totalSeries: 4 })).toThrow(
+      'ranking.totalSeries must equal the course of fire total (3)',
+    );
+  });
+
+  it('validates stage identity before its series and series before optional profiles', () => {
+    const invalid = { ...match, series: [{ shots: 0 }], targetProfileId: ' ' };
+    expect(() => defineCourse({ stages: [match, invalid] })).toThrow('courseOfFire.stages must have unique IDs');
+    expect(() => defineCourse({ stages: [invalid] })).toThrow('zero shots only for position change and sighting');
+  });
+
+  it.each([
+    { shots: 0, purpose: 'POSITION_CHANGE_AND_SIGHTING' },
+    { shots: 1, purpose: 'POSITION_CHANGE_AND_SIGHTING', position: 'STANDING' },
+  ] as const)('rejects an invalid change of position %j', (series) => {
+    expect(() => defineCourse({ stages: [{ ...match, series: [series] }] })).toThrow(
+      'position-change series requires a MATCH stage, zero shots, and position',
+    );
+  });
+
   it('requires a scored series even if the supplied totals agree with the empty match', () => {
     expect(() => defineCourse({ stages: preparation }, { totalShots: 0, totalSeries: 0 })).toThrow(
       'courseOfFire total match shots',

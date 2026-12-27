@@ -1,4 +1,5 @@
 import { defineBuiltInRulePack, type BuiltInStage } from '../BuiltInRulePack';
+import { courseTotals } from '../courseTotals';
 import {
   type FinalRankingCheckpoint,
   type RulePack,
@@ -43,11 +44,6 @@ const qualificationCommands = {
   preparationWarningsAtRemainingSeconds: [],
   matchWarningsAtRemainingSeconds: [],
 } as const;
-
-function courseTotals(stages: readonly BuiltInStage[]) {
-  const series = stages.filter((stage) => stage.phase === 'MATCH').flatMap((stage) => stage.series);
-  return { totalShots: series.reduce((total, entry) => total + entry.shots, 0), totalSeries: series.length };
-}
 
 function qualificationCourse(stages: readonly BuiltInStage[]) {
   return {

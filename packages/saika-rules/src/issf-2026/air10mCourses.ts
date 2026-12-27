@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { courseTotals } from '../courseTotals';
+
 import { type AirDiscipline, qualificationCourse } from './common';
 import { ISSF_2026_FINAL_EST_COMPLAINTS } from './estComplaint';
 
@@ -28,15 +30,13 @@ export function airQualificationCourse({ matchSeconds, seriesCount }: { matchSec
 /** Individual and Mixed Team qualifications use the same scoring per athlete. */
 export function airQualification(discipline: AirDiscipline, courseOfFire: ReturnType<typeof airQualificationCourse>) {
   const rifle = discipline === 'AIR_RIFLE_10M';
-  const match = courseOfFire.stages[1].series;
   return {
     target: airTarget(discipline),
     scoring: scoring(rifle ? 'DECIMAL' : 'RING'),
     courseOfFire,
     ranking: {
       strategy: rifle ? 'ISSF_6_15_1_DECIMAL_RIFLE' : 'ISSF_6_15_1_FULL_RING',
-      totalShots: match.reduce((total, series) => total + series.shots, 0),
-      totalSeries: match.length,
+      ...courseTotals(courseOfFire.stages),
     },
   } as const;
 }
@@ -91,7 +91,7 @@ export function airFinal(
   courseOfFire: ReturnType<typeof airFinalCourse>,
   finalRuleReference: string,
 ) {
-  const [, first, elimination] = courseOfFire.stages;
+  const [, first] = courseOfFire.stages;
   const stage1Shots = first.series.reduce((total, series) => total + series.shots, 0);
   return {
     estComplaints: ISSF_2026_FINAL_EST_COMPLAINTS,
@@ -100,8 +100,7 @@ export function airFinal(
     courseOfFire,
     ranking: {
       strategy: 'FINAL_SCORE',
-      totalShots: elimination.series.reduce((total, series) => total + series.shots, stage1Shots),
-      totalSeries: first.series.length + elimination.series.length,
+      ...courseTotals(courseOfFire.stages),
       stage1Shots,
       finalRuleReference,
     },
