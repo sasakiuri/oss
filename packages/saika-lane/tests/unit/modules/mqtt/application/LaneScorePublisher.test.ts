@@ -100,6 +100,27 @@ function setup(type: CompetitionTypeDefinition = BR60S) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('LaneScorePublisher', () => {
+  it.each(['offline', 'missing competition', 'disconnect during session read'])(
+    'rejects an unpublished finish score and permits retry after %s',
+    async (reason) => {
+      const app = setup();
+      const commandId = randomUUID();
+      const send = () => app.publisher.publishCurrentScore(app.competition.id, commandId);
+      if (reason === 'offline') app.mqtt.isConnected.mockReturnValueOnce(false);
+      if (reason === 'missing competition') vi.mocked(app.competitions.findById).mockResolvedValueOnce(null);
+      if (reason === 'disconnect during session read')
+        vi.mocked(app.sessions.findById).mockImplementationOnce(async () => {
+          app.mqtt.isConnected.mockReturnValue(false);
+          return app.session;
+        });
+      await expect(send()).rejects.toThrow('Final score snapshot');
+      expect(app.publish).not.toHaveBeenCalled();
+      app.mqtt.isConnected.mockReturnValue(true);
+      await send();
+      expect(JSON.parse(app.publish.mock.lastCall![1])).toMatchObject({ finalSnapshotCommandId: commandId });
+    },
+  );
+
   it('identifies the original entrant on a finished return and holds a later assignment', async () => {
     const app = setup();
     const started = app.session.startedAt.getTime();

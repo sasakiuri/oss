@@ -24,12 +24,12 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => mockLogger,
 }));
 
-function createMockCompetition(): CompetitionState {
+function createMockCompetition(currentStageIndex = 1): CompetitionState {
   return {
     id: 'comp-uuid-456',
     sessionId: 'session-uuid-789',
     phase: 'ACTIVE',
-    currentStageIndex: 1,
+    currentStageIndex,
     currentSeriesIndex: 0,
     seriesShotCount: 3,
     config: {
@@ -231,6 +231,28 @@ describe('LaneCompetitionStatePublisher', () => {
 
     await expect(publisher.publishCurrentState('comp-uuid-456')).rejects.toThrow('broker unavailable');
   });
+
+  it.each(['offline', 'missing competition', 'missing stage', 'disconnect during competition read'])(
+    'rejects an unpublished final state and permits retry after %s',
+    async (reason) => {
+      const commandId = 'c3333333-3333-4333-a333-333333333333';
+      const send = () => publisher.publishCurrentState(mockCompetition.id, commandId);
+      if (reason === 'offline') vi.mocked(mqttClient.isConnected).mockReturnValueOnce(false);
+      if (reason === 'missing competition') vi.mocked(competitionRepository.findById).mockResolvedValueOnce(null);
+      if (reason === 'missing stage')
+        vi.mocked(competitionRepository.findById).mockResolvedValueOnce(createMockCompetition(2));
+      if (reason === 'disconnect during competition read')
+        vi.mocked(competitionRepository.findById).mockImplementationOnce(async () => {
+          vi.mocked(mqttClient.isConnected).mockReturnValue(false);
+          return mockCompetition;
+        });
+      await expect(send()).rejects.toThrow('Final competition state snapshot');
+      expect(mqttClient.publish).not.toHaveBeenCalled();
+      vi.mocked(mqttClient.isConnected).mockReturnValue(true);
+      await send();
+      expect(mqttClient.publish).toHaveBeenCalledOnce();
+    },
+  );
 
   it('tags a final state snapshot with the finish command ID', async () => {
     const commandId = 'c3333333-3333-4333-a333-333333333333';

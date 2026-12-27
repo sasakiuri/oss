@@ -57,9 +57,12 @@ export class LaneScorePublisher {
   /**
    * Publishes the current score (for re-publishing Retain topics on reconnect).
    */
-  publishCurrentScore(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
+  async publishCurrentScore(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
     // Later publications still run after a transient failure; the rejection goes to this caller.
-    return this.publications.run(() => this.publishScoreInternal(competitionId, finalSnapshotCommandId));
+    const published = await this.publications.run(() =>
+      this.publishScoreInternal(competitionId, finalSnapshotCommandId),
+    );
+    if (finalSnapshotCommandId && !published) throw new Error('Final score snapshot was not published');
   }
 
   /** Removes the retained score after any publication already queued. */
@@ -93,17 +96,18 @@ export class LaneScorePublisher {
     };
   }
 
-  private async publishScoreInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
-    if (!this.mqttClient.isConnected() || !this.canPublish()) return;
+  private async publishScoreInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<boolean> {
+    if (!this.mqttClient.isConnected() || !this.canPublish()) return false;
 
     const competition = competitionId
       ? await this.competitionRepository.findById(competitionId)
       : await this.competitionRepository.findActive();
-    if (!competition) return;
+    if (!competition) return false;
 
     const laneId = this.laneIdentity.laneId();
 
     const session = await this.sessionRepository.findById(competition.sessionId);
+    if (!this.mqttClient.isConnected() || !this.canPublish()) return false;
     if (!session) throw new Error(`Session ${competition.sessionId} is unavailable for score publication`);
     const projection = competition.config.resultProjection;
     const builtScore = this.buildStages(session.allShots, competition, projection);
@@ -133,6 +137,7 @@ export class LaneScorePublisher {
     const topic = mqttTopics.laneScore(competition.id, laneId);
 
     await this.mqttClient.publish(topic, payload, { qos: 1, retain: true });
+    return true;
   }
 
   private logPublishError(error: unknown): void {

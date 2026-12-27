@@ -54,8 +54,11 @@ export class LaneCompetitionStatePublisher {
     eventBus.on('CompetitionInterruptionChanged', publishEventState);
   }
 
-  publishCurrentState(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
-    return this.publications.run(() => this.publishStateInternal(competitionId, finalSnapshotCommandId));
+  async publishCurrentState(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
+    const published = await this.publications.run(() =>
+      this.publishStateInternal(competitionId, finalSnapshotCommandId),
+    );
+    if (finalSnapshotCommandId && !published) throw new Error('Final competition state snapshot was not published');
   }
 
   /** Removes the retained state after any publication already queued. */
@@ -65,17 +68,17 @@ export class LaneCompetitionStatePublisher {
     );
   }
 
-  private async publishStateInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
-    if (!this.mqttClient.isConnected() || !this.canPublish()) return;
+  private async publishStateInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<boolean> {
+    if (!this.mqttClient.isConnected() || !this.canPublish()) return false;
 
     const competition = competitionId
       ? await this.competitionRepository.findById(competitionId)
       : await this.competitionRepository.findActive();
-    if (!competition) return;
+    if (!competition || !this.mqttClient.isConnected() || !this.canPublish()) return false;
 
     const laneId = this.laneIdentity.laneId();
     const currentStage = competition.config.stages[competition.currentStageIndex];
-    if (!currentStage) return;
+    if (!currentStage) return false;
 
     const currentSeries = currentStage.series[competition.currentSeriesIndex];
 
@@ -110,6 +113,7 @@ export class LaneCompetitionStatePublisher {
     const topic = mqttTopics.laneCompetitionState(competition.id, laneId);
 
     await this.mqttClient.publish(topic, payload, { qos: 1, retain: true });
+    return true;
   }
 
   private logPublishError(error: unknown): void {
