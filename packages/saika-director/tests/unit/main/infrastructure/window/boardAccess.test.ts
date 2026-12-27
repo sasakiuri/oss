@@ -3,6 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
 import { boardClock, directorWindowAccess } from '@/main/infrastructure/window/boardAccess';
+import * as boardChannels from '@/shared/ipc/boardChannels';
 import { directorBridgeContracts as contracts } from '@/shared/ipc/directorBridgeContracts';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 
@@ -108,6 +109,30 @@ describe('Director board access', () => {
     expect(boardClock(config, snapshot)).toEqual(expected);
   });
 
+  it('denies a newly listed query until the main process defines its record limits', () => {
+    const admitted = vi.spyOn(boardChannels, 'boardQueryAllowed').mockReturnValue(true);
+    try {
+      const future = 'future:read';
+      const eventId = 'assigned';
+      expect(accessFor({ type: 'target-board' })(future, {})).toBe(false);
+      expect(accessFor({ type: 'results-list-print', eventId })(future, { eventId })).toBe(false);
+    } finally {
+      admitted.mockRestore();
+    }
+  });
+
+  it('selects the first eight in-range channels in order without modifying the source', () => {
+    const channels = [12, 3, 1, 9, 2, 11, 10, 8, 4, 7, 5, 6];
+    const source = Object.freeze(channels.map((channel) => ({ channel })));
+    const query = (laneRange?: BoardWindowConfig['laneRange']) => {
+      const select = accessFor({ type: 'target-board', laneRange })(laneControl.channels.getAll);
+      if (typeof select !== 'function') throw new Error('Missing target projection');
+      return select(source);
+    };
+    expect(query()).toEqual([]);
+    expect(query({ from: 2, to: 10 })).toEqual([2, 3, 4, 5, 6, 7, 8, 9].map((channel) => ({ channel })));
+  });
+
   it('limits target, final and print reads to displayed rows and selected sheets', () => {
     const lanes = [
       { id: 'one', channel: 1 },
@@ -178,6 +203,7 @@ describe('Director board access', () => {
     });
     const all = accessFor({ type: 'results-list-print', eventId });
     expect(all(championship.channels.getParticipants, { eventId })).toBe(true);
+    expect(all(championship.channels.getFiringPointAssignments, { eventId })).toBe(true);
     const finalPrint = accessFor({ type: 'results-list-print', eventId, round: 'Final' });
     expect(finalPrint(championship.channels.getCompetitionTypes)).toBe(false);
     expect(finalPrint(championship.channels.getParticipants, { eventId })).toBe(false);
@@ -193,6 +219,8 @@ describe('Director board access', () => {
     expect(source(estBackupVerification.channels.getSource, { sourceId: 'assigned' })).toBe(true);
     expect(source(estBackupVerification.channels.getSource, { sourceId: 'other' })).toBe(false);
     expect(source(incidentReports.channels.getById, { reportId: 'assigned' })).toBe(false);
+    expect(accessFor({ type: 'protest-print' })(protests.channels.getById, { caseId: 'parent' })).toBe(false);
+    expect(appeal(protests.channels.getById, { caseId: 1 })).toBe(false);
     expect(appeal(protests.channels.getById, { caseId: 'appeal' })).toBe(true);
     expect(appeal(protests.channels.getById, { caseId: 'parent' })).toBe(true);
     expect(appeal(protests.channels.getById, { caseId: 'other' })).toBe(false);
