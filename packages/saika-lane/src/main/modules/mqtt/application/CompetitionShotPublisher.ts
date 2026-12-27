@@ -51,6 +51,8 @@ export class CompetitionShotPublisher {
     // dedicated transport. Raw hardware evidence remains available separately.
     if (event.acquisitionContext?.shotDisposition === 'ISOLATED' || event.shot.competitionContext?.shootOff) return;
 
+    const scope = this.mqttClient.connectionScope;
+    const laneId = this.laneIdentity.laneId();
     const competition = await this.competitionRepository.findActive();
     if (!competition) return;
 
@@ -58,9 +60,10 @@ export class CompetitionShotPublisher {
     // tie-break shot out of Director's MATCH evidence and firing-window detection.
     if (this.ownedElsewhere(event.shot.id)) return;
 
-    const laneId = this.laneIdentity.laneId();
     const shot = event.shot;
     const session = await this.sessionRepository.findById(event.aggregateId);
+    // Only the reconnect workflow may replay history. Never report an earlier Lane's shot as live.
+    if (scope !== this.mqttClient.connectionScope || laneId !== this.laneIdentity.laneId()) return;
     if (!session) throw new Error(`Session ${event.aggregateId} is unavailable for shot publication`);
     const placement = resolveCompetitionShotPlacement(shot, session.allShots, competition);
 

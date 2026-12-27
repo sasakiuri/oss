@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { CompetitionShotPublisher } from '@/main/modules/mqtt/application/CompetitionShotPublisher';
-import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';
@@ -14,6 +13,7 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
+import { flushPromises } from '../../../../helpers/flushPromises';
 import {
   createMockCompetitionRepository,
   createMockSessionRepository,
@@ -83,7 +83,7 @@ function createSightingShot(shootOff?: { runId: string; iteration: number }): Sh
 }
 
 describe('CompetitionShotPublisher', () => {
-  let mqttClient: IMqttClientService;
+  let mqttClient: ReturnType<typeof createMockMqttClient>;
   let eventBus: IEventBus;
   let laneIdentity: Pick<LaneIdentity, 'laneId'>;
   let competitionRepository: ICompetitionRepository;
@@ -139,6 +139,29 @@ describe('CompetitionShotPublisher', () => {
       expect.any(String),
       { qos: 1, retain: false },
     );
+  });
+
+  it.each(['client', 'lane'])('does not send a live shot if the %s changes during the session read', async (change) => {
+    const shot = createMatchShot();
+    vi.mocked(sessionRepository.findById).mockImplementationOnce(async () => {
+      if (change === 'client') mqttClient.connectionScope = Symbol();
+      else laneIdentity.laneId = () => 'replacement-lane';
+      return { allShots: [shot] } as never;
+    });
+    const event: ShotRecordedEvent = {
+      type: 'ShotRecorded',
+      timestamp: Date.now(),
+      aggregateId: 'session-uuid',
+      shot,
+      scoringMode: 'DECIMAL',
+    };
+    eventBus.emit(event);
+    await flushPromises();
+    expect(sessionRepository.findById).toHaveBeenCalledOnce();
+    expect(mqttClient.publish).not.toHaveBeenCalled();
+    eventBus.emit({ ...event, shot: createMatchShot() });
+    await flushPromises();
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
   });
 
   it('leaves an isolated acquisition to its owning publisher', async () => {
