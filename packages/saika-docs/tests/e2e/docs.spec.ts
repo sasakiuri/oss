@@ -150,6 +150,26 @@ test('@a11y supports accessible reading and search', async ({ page }) => {
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
 });
 
+for (const [path, selector] of [
+  ['/node/submissions/', '.hljs-name'],
+  ['/node/enrollment/', '.hljs-variable'],
+] as const) {
+  test(`@a11y keeps example code readable on ${path} in both themes`, async ({ page }) => {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    const token = page.locator(`main pre ${selector}`).first();
+    // Shell variables can start beyond the visible edge of a long command.
+    await token.scrollIntoViewIfNeeded();
+    await expect(token).toBeInViewport();
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+      const scan = await new AxeBuilder({ page }).include('main pre').withRules(['color-contrast']).analyze();
+      expect(scan.violations).toEqual([]);
+    }
+  });
+}
+
 test('@visual home page', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('main h1')).toBeVisible();

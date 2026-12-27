@@ -270,7 +270,8 @@
 }
 
 .prose .hljs-keyword,
-.prose .hljs-built_in {
+.prose .hljs-built_in,
+.prose .hljs-name {
   color: var(--code);
 }
 
@@ -280,7 +281,8 @@
 }
 
 .dark .hljs-string,
-.dark .hljs-attr {
+.dark .hljs-attr,
+.dark .hljs-variable {
   color: #a6d5ff;
 }
 
