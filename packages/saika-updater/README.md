@@ -10,7 +10,9 @@ Electron update service for Lane, Director, and Vista.
   update event and the read, check and install calls). The hook subscribes before reading. A new request or state
   notification supersedes older replies and failures. The busy flag stays set until every check and installation
   for this source finishes. Switching sources clears the previous state, permissions and failure. The hook shows
-  the latest request failure or the error of an `error` state. React is a peer dependency of this subpath only.
+  the latest request failure or the error of an `error` state. Only the renderer hook imports React.
+  The host provides React as a peer dependency. The hook tests also use it as a development dependency.
+  The dependency check requires the peer declaration and rejects direct, optional or bundled React dependencies.
 - Import `UpdaterService` and its configuration types from `@sasakiuri/saika-updater/main` in the main process.
   The service owns provider events, pending requests, timestamps and notifications. Keep the rules for
   release metadata, progress and retry permissions in `src/updateTransitions.ts`. Each transition returns

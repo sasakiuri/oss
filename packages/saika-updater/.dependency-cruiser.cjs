@@ -1,3 +1,7 @@
+// The renderer hook shares the React instance supplied by its host application.
+const react = '(^|/)node_modules/react/';
+const renderer = '^src/renderer\\.ts$';
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
@@ -26,12 +30,37 @@ module.exports = {
       to: { pathNot: ['^src/state\\.ts$', '^\\.\\./saika-ipc/src/index\\.ts$'] },
     },
     {
+      name: 'no-duplicate-dep-types',
+      comment: 'Check React separately because the renderer tests also need it as a development dependency.',
+      severity: 'warn',
+      from: {},
+      to: { moreThanOneDependencyType: true, dependencyTypesNot: ['type-only'], pathNot: react },
+    },
+    {
+      name: 'react-only-in-renderer',
+      severity: 'error',
+      from: { pathNot: renderer },
+      to: { path: react },
+    },
+    {
+      name: 'renderer-requires-react-peer',
+      severity: 'error',
+      from: { path: renderer },
+      to: { path: react, dependencyTypesNot: ['npm-peer'] },
+    },
+    {
+      name: 'renderer-must-not-install-react',
+      severity: 'error',
+      from: { path: renderer },
+      to: { path: react, dependencyTypes: ['npm', 'npm-optional', 'npm-bundled'] },
+    },
+    {
       name: 'renderer-hook',
       comment:
         'The renderer export runs in renderers: it uses React and the update state only, never Electron, ' +
         'electron-updater, Node builtins or the main-process service.',
       severity: 'error',
-      from: { path: '^src/renderer\\.ts$' },
+      from: { path: renderer },
       to: { pathNot: ['^src/state\\.ts$', '(^|/)node_modules/(react|zod)/'] },
     },
   ],
