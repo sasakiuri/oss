@@ -6,6 +6,7 @@ import { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHan
 import { GetSessionScoreToken, GetShotHistoryToken } from '@/main/modules/session';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 
+import { flushPromises } from '../../../../helpers/flushPromises';
 import { createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
@@ -143,6 +144,50 @@ describe('RpcRequestHandler', () => {
         JSON.stringify({ requestId: REQUEST_ID, method: 'get-shot-list', params: { sessionId: SESSION_ID } }),
       );
 
+    it('ignores a query from another competition and topics that cannot carry a valid response ID', async () => {
+      await handler.subscribe(COMPETITION_ID);
+      mockMqttClient.emitMessage(createRequestTopic().replace(COMPETITION_ID, SESSION_ID), request());
+      mockMqttClient.emitMessage(createRequestTopic('invalid'), request());
+      await flushPromises();
+      expect(mockQueryBus.execute).not.toHaveBeenCalled();
+      expect(mockMqttClient.publish).not.toHaveBeenCalled();
+    });
+
+    it('rejects mismatched request IDs on the response topic before reading the session', async () => {
+      await handler.subscribe(COMPETITION_ID);
+      mockMqttClient.emitMessage(createRequestTopic(SESSION_ID), request());
+      await flushPromises();
+      expect(mockQueryBus.execute).not.toHaveBeenCalled();
+      const [topic, response] = mockMqttClient.publish.mock.calls[0]!;
+      expect(topic).toBe(createResponseTopic(SESSION_ID));
+      expect(JSON.parse(response)).toMatchObject({
+        requestId: SESSION_ID,
+        ok: false,
+        method: 'unknown',
+        error: { code: 'INVALID_REQUEST' },
+      });
+    });
+
+    it.each(['client', 'subscription', 'error'])(
+      'discards the old result after a change during a query (%s)',
+      async (change) => {
+        if (change === 'error') vi.mocked(mockQueryBus.execute).mockRejectedValueOnce(new Error('old result'));
+        else
+          vi.mocked(mockQueryBus.execute).mockResolvedValueOnce({
+            sessionId: SESSION_ID,
+            shots: [],
+            nullifiedExtras: [],
+          });
+        await handler.subscribe(COMPETITION_ID);
+        mockMqttClient.emitMessage(createRequestTopic(), request());
+        expect(mockQueryBus.execute).toHaveBeenCalledOnce();
+        if (change === 'subscription') await handler.subscribe(COMPETITION_ID);
+        else mockMqttClient.connectionScope = Symbol();
+        await flushPromises();
+        expect(mockMqttClient.publish).not.toHaveBeenCalled();
+      },
+    );
+
     it('publishes only the fields the protocol result lists, whatever else the query returns', async () => {
       vi.mocked(mockQueryBus.execute).mockResolvedValue({
         nullifiedExtras: [],
@@ -215,6 +260,22 @@ describe('RpcRequestHandler', () => {
   });
 
   describe('error handling', () => {
+    it.each([null, { code: 5 }])('keeps error codes valid for an untyped rejection (%j)', async (failure) => {
+      vi.mocked(mockQueryBus.execute).mockRejectedValueOnce(failure);
+      await handler.subscribe(COMPETITION_ID);
+      mockMqttClient.emitMessage(
+        createRequestTopic(),
+        Buffer.from(JSON.stringify({ requestId: REQUEST_ID, method: 'get-competition-state', params: {} })),
+      );
+      await flushPromises();
+      expect(JSON.parse(mockMqttClient.publish.mock.calls[0]![1])).toMatchObject({
+        requestId: REQUEST_ID,
+        method: 'get-competition-state',
+        ok: false,
+        error: { code: 'INTERNAL_ERROR' },
+      });
+    });
+
     it('returns error response for invalid JSON', async () => {
       await handler.subscribe(COMPETITION_ID);
       const payload = Buffer.from('invalid json{{{');

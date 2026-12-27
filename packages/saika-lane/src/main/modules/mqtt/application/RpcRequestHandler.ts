@@ -3,6 +3,7 @@
 
 import {
   LANE_QUERY_RESULT_SCHEMAS,
+  LaneQueryErrorResponseSchema,
   LaneQueryRequestSchema,
   type LaneQueryErrorResponse,
   type LaneQueryMethod,
@@ -47,15 +48,18 @@ export class RpcRequestHandler {
     await this.unsubscribe();
 
     const laneId = this.laneIdentity.laneId();
+    const scope = this.mqttClient.connectionScope;
+    const { isCurrent } = this.subscription.competitionGuard();
+    const isSubscribed = () =>
+      isCurrent() && scope === this.mqttClient.connectionScope && laneId === this.laneIdentity.laneId();
     await this.subscription.open(mqttTopicFilters.laneQueryRequests(competitionId, laneId), (msgTopic, payload) => {
       const parsed = parseMqttTopic(msgTopic);
-      if (parsed?.kind !== 'laneQueryRequest') return;
+      if (parsed?.kind !== 'laneQueryRequest' || parsed.competitionId !== competitionId || parsed.laneId !== laneId)
+        return;
+      // Even an error response needs a usable request ID on its topic.
+      if (!isSubscribed() || !LaneQueryErrorResponseSchema.shape.requestId.safeParse(parsed.requestId).success) return;
 
-      // Verify the target laneId matches this lane's laneId
-      const currentLaneId = this.laneIdentity.laneId();
-      if (parsed.laneId !== currentLaneId) return;
-
-      void this.handleRequest(parsed, payload);
+      void this.handleRequest(parsed, payload, isSubscribed);
     });
   }
 
@@ -69,7 +73,7 @@ export class RpcRequestHandler {
   /**
    * Processes an RPC request
    */
-  private async handleRequest(parsed: RpcRequestTopic, payload: Buffer): Promise<void> {
+  private async handleRequest(parsed: RpcRequestTopic, payload: Buffer, isSubscribed: () => boolean): Promise<void> {
     const logger = getLogger();
     const responseTopic = mqttTopics.laneQueryResponse(parsed.competitionId, parsed.laneId, parsed.requestId);
 
@@ -90,14 +94,29 @@ export class RpcRequestHandler {
     }
 
     const request = decoded.data;
+    if (request.requestId !== parsed.requestId) {
+      await this.publishError(
+        responseTopic,
+        parsed.requestId,
+        'INVALID_REQUEST',
+        'Request ID does not match topic',
+        'unknown',
+      );
+      return;
+    }
 
     try {
       // The protocol schema of the method decides the result's keys and their order, not the IPC DTO.
       const result = LANE_QUERY_RESULT_SCHEMAS[request.method].parse(await this.query(request, parsed.competitionId));
+      if (!isSubscribed()) return;
       await this.publishSuccess(responseTopic, parsed.requestId, request.method, result);
     } catch (error) {
+      if (!isSubscribed()) return;
       const message = errorMessage(error);
-      const errorCode = (error as { code?: string }).code ?? 'INTERNAL_ERROR';
+      const errorCode =
+        error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+          ? error.code
+          : 'INTERNAL_ERROR';
       logger.error(`[RpcRequestHandler] Failed to handle RPC request: ${request.method}`, 'mqtt', {
         error: message,
         requestId: parsed.requestId,
