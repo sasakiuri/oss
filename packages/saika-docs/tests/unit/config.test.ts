@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { parseEnvironment, publicEnvSchema, serverEnvSchema } from '@/shared/config/env';
 import { createQueryClient } from '@/shared/config/query';
@@ -22,30 +22,33 @@ describe('configuration and shared policies', () => {
     }
   });
 
-  it('creates Vista and Node manuals without overwriting files or allowing nested paths', () => {
+  function manualWorkspace() {
     const cwd = mkdtempSync(join(tmpdir(), 'saika-manual-'));
-    try {
-      // Use the content:new runner even when Stryker places this project under node_modules.
-      const cli = fileURLToPath(import.meta.resolve('tsx/cli'));
-      const create = (slug: string, title = 'Display settings') =>
-        spawnSync(process.execPath, [cli, resolve('scripts/create-document.ts'), slug, title], {
-          cwd,
-          encoding: 'utf8',
-        });
-      expect(create('node/enrollment', '受付登録').status).toBe(0);
-      expect(readFileSync(join(cwd, 'node', 'enrollment.md'), 'utf8')).toContain('# 受付登録');
-      const first = create('vista/settings');
-      expect(first.status).toBe(0);
-      const filename = join(cwd, 'vista', 'settings.md');
-      const original = readFileSync(filename, 'utf8');
-      expect(original).toContain('# Display settings');
-      expect(create('vista/settings', 'Replacement').status).not.toBe(0);
-      expect(readFileSync(filename, 'utf8')).toEqual(original);
-      expect(create('vista/../settings').status).not.toBe(0);
-      expect(existsSync(join(cwd, 'settings.md'))).toBe(false);
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
+    onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+    // Use the content:new runner even when Stryker places this project under node_modules.
+    const cli = fileURLToPath(import.meta.resolve('tsx/cli'));
+    const create = (slug: string, title: string) =>
+      spawnSync(process.execPath, [cli, resolve('scripts/create-document.ts'), slug, title], { cwd, encoding: 'utf8' });
+    return { cwd, create };
+  }
+
+  it.each([
+    ['vista/settings', 'Display settings'],
+    ['node/enrollment', '受付登録'],
+  ])('creates %s and refuses to overwrite it', (slug, title) => {
+    const { cwd, create } = manualWorkspace();
+    expect(create(slug, title).status).toBe(0);
+    const filename = join(cwd, `${slug}.md`);
+    const original = readFileSync(filename, 'utf8');
+    expect(original).toContain(`# ${title}`);
+    expect(create(slug, 'Replacement').status).not.toBe(0);
+    expect(readFileSync(filename, 'utf8')).toEqual(original);
+  });
+
+  it('rejects nested paths when creating manuals', () => {
+    const { cwd, create } = manualWorkspace();
+    expect(create('vista/../settings', 'Settings').status).not.toBe(0);
+    expect(existsSync(join(cwd, 'settings.md'))).toBe(false);
   });
 
   it('rejects invalid or inconsistent settings without exposing secret values', () => {
