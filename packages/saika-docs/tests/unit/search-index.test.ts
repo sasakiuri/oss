@@ -202,3 +202,14 @@ it('places snippets around a phrase or the most specific matching term and keeps
   expect(searchExcerpt(before + ' 固有の説明 ', '台帳 固有の説明')).toContain('固有の説明');
   expect(searchExcerpt(before, 'なし')).toBe('𠮷'.repeat(160));
 });
+
+it.each([
+  ['NFKC expansion', '㍿'.repeat(60), 'か\u3099'.repeat(180)],
+  ['combining marks', 'か\u3099'.repeat(180), '㍿'.repeat(60)],
+  ['case conversion', 'İ'.repeat(180), '後'.repeat(180)],
+])('finds the original excerpt after a change in prefix length from %s', (_, before, after) => {
+  const context = '𠮷'.repeat(14);
+  const snippet = searchExcerpt(before + context + 'ＭＱＴＴ 接続' + after + '後'.repeat(160), 'mqtt 接続');
+  expect(snippet.startsWith('…' + context + 'ＭＱＴＴ 接続')).toBe(true);
+  expect(Array.from(snippet)).toHaveLength(160);
+});

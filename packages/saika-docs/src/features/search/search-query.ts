@@ -50,6 +50,19 @@ export function rankSearchMatch({ phrase, terms, literals }: SearchQuery, match:
   return match.id.startsWith('/changelog/') && !terms.includes(title) ? bodyRank + 2 : bodyRank;
 }
 
+// NFKC and lowercasing can change the length of a prefix even if the whole string
+// keeps its length. Find the first source character that reaches the match.
+function sourceOffset(text: string, normalizedOffset: number): number {
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (normalize(text.slice(0, middle + 1)).length > normalizedOffset) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
 /** Show nearby text even when the hit occurs at the end of a long paragraph or table. */
 export function searchExcerpt(text: string, query: string): string {
   const compact = text.trim().replace(/\s+/gu, ' ');
@@ -59,8 +72,9 @@ export function searchExcerpt(text: string, query: string): string {
   const phrase = normalize(query);
   const terms = [phrase, ...phrase.split(' ').sort((a, b) => b.length - a.length)];
   const position = terms.map((term) => body.indexOf(term)).find((i) => i >= 0) ?? 0;
+  const offset = position === 0 || body === compact ? position : sourceOffset(compact, position);
   // Count code points so a cut never splits a supplementary Han character.
   const characters = Array.from(compact);
-  const start = Math.max(0, Array.from(compact.slice(0, position)).length - 14);
+  const start = Math.max(0, Array.from(compact.slice(0, offset)).length - 14);
   return start === 0 ? characters.slice(0, 160).join('') : '…' + characters.slice(start, start + 159).join('');
 }
