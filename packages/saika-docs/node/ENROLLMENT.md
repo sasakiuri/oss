@@ -79,6 +79,8 @@ node packages/saika-node/src/enrollment.mjs status --config node.json --request 
 node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
 ```
 
+[受付を延期した場合](./SCHEDULE.md#延期後の受付を再開する前に)は、決定と改訂版の日程表も照合してください。
+
 確認の対象は現在から `requiredUntil` までの権限と、端末・サーバー双方の証明書チェーンです。終了コードは `0` が期間を満たす、`2` が確認項目の不一致、`1` が確認処理のエラーです。権限が早く切れる場合は再承認を受けます。証明書の問題は対象・用途・発行元を確認して更新してください。
 
 通信復旧時に時計の照合結果を残すには、確認用の JSON に `clockReference` を追加します。`source` には大会の基準時計の名前を、`earliest` と `latest` には確認時に許容する時刻の下限と上限を UTC で指定してください。`clockComparison.checkedAt` は Node での確認時刻です。範囲外なら原本を保管し、基準時計とのずれを確認します。窓口を再開するときは、担当者の任命がその業務で有効かどうかも確認してください。
