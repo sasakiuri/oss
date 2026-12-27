@@ -131,6 +131,24 @@ describe('sessionStore', () => {
       expect(shots[1]).toEqual(shot2);
     });
 
+    it('keeps equal numbers in arrival order and repositions a corrected shot without duplicating it', () => {
+      const { addShot } = useSessionStore.getState();
+      const first = rendererShot({ id: 'first', shotNumber: 2 });
+      const second = rendererShot({ id: 'second', shotNumber: 2 });
+      const late = rendererShot({ id: 'late', shotNumber: 1 });
+      addShot(first);
+      addShot(second);
+      const before = useSessionStore.getState().shots;
+      addShot(late);
+      expect(useSessionStore.getState().shots).toEqual([late, first, second]);
+      const corrected = { ...first, shotNumber: 3, score: 98 };
+      addShot(corrected);
+      expect(useSessionStore.getState().shots).toEqual([late, second, corrected]);
+      addShot({ ...corrected, score: 99 });
+      expect(useSessionStore.getState().shots).toEqual([late, second, { ...corrected, score: 99 }]);
+      expect(before).toEqual([first, second]);
+    });
+
     it('does not mutate existing shots array when adding (immutability)', () => {
       const { addShot, shots: initialShots } = useSessionStore.getState();
       const shot: ShotDto = rendererShot({ x: 1.5, y: 2.0 });

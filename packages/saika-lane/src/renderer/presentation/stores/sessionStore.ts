@@ -6,9 +6,10 @@ import type { Discipline, SessionMode, ShotDto, NullifiedExtraDto } from '@/shar
 
 /** Merge a history reply with live deliveries without duplicating shot IDs. */
 export function mergeShots(history: readonly ShotDto[], live: readonly ShotDto[]): ShotDto[] {
-  return [...new Map([...history, ...live].map((shot) => [shot.id, shot])).values()].sort(
-    (left, right) => left.shotNumber - right.shotNumber,
-  );
+  const byId = new Map<string, ShotDto>();
+  for (const shot of history) byId.set(shot.id, shot);
+  for (const shot of live) byId.set(shot.id, shot);
+  return [...byId.values()].sort((left, right) => left.shotNumber - right.shotNumber);
 }
 
 interface SessionState {
@@ -114,9 +115,12 @@ export const useSessionStore = create<SessionState & SessionActions>((set, get) 
   },
 
   addShot: (shot) => {
-    set((state) => ({
-      shots: mergeShots(state.shots, [shot]),
-    }));
+    set(({ shots }) => {
+      // History and restore already keep shots ordered and unique. Replays and late shots still need a merge.
+      const last = shots.at(-1);
+      const append = !last || (last.shotNumber <= shot.shotNumber && !shots.some((item) => item.id === shot.id));
+      return { shots: append ? [...shots, shot] : mergeShots(shots, [shot]) };
+    });
   },
 
   setCurrentSeriesStartIndex: (currentSeriesStartIndex) => set({ currentSeriesStartIndex }),
