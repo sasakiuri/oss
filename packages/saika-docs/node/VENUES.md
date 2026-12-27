@@ -123,6 +123,20 @@ node packages/saika-node/src/venue-sync/status.mjs --config node.json --peer PEE
 - `batchCaseRegister: true` で連続する記録を一括送信する。受信側は個別に署名を照合し、まとめて保存してから受領を返す。
 - さらに `liveCaseNotices: true` で回収中にも新着を確認できる。未送信の通知は新しいものに置き換わる。元の記録は連番で残る。
 
+### Linux の受付専用端末でメモリ使用量を確認する
+
+受付専用の Node では、[通常の起動](./README.md)に代えて次の設定を試せます。会場間の同期を指定した `node.json` を使います。
+
+```sh
+MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 \
+  node --optimize-for-size --max-semi-space-size=1 --max-old-space-size=32 \
+  packages/saika-node/src/main.mjs --config node.json
+```
+
+`32 MiB` の上限は V8 のヒープのうち、古い世代の領域にだけ適用されます。本番と同じ TLS 接続数、窓口数と記録件数で、プロセス全体の常駐メモリ量を測ってから採用してください。
+
+会場間の同期を有効にして新しい台帳を作る場合、SQLite のページサイズは `1 KiB` です。既存の台帳のページサイズは変わりません。受付が落ち着くと、Node はバックグラウンドで WAL の内容を台帳に反映します。読み取りの完了までは、SQLite が WAL 内の古いページを保持する場合もあります。
+
 ## 接続が切れたとき
 
 両側はローカルに記録を残します。再接続の待ち時間は最初が 1〜2 秒で、失敗が続くと最大 30 秒まで延びます。購読に成功すると初期値に戻ります。送信枠が空くと待機中の要求を送り、送信済みで応答がない場合は 2 秒以上空けて再送します。受領を確認した位置から続きを送信します。
