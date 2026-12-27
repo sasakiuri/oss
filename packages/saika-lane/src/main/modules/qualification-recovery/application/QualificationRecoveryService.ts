@@ -13,7 +13,7 @@ import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { IQualificationRecoveryControl } from '../domain/IQualificationRecoveryControl';
 import type { IQualificationRecoveryRepository } from '../domain/IQualificationRecoveryRepository';
-import { buildQualificationRecoveryProgram } from '../domain/QualificationRecoveryProgram';
+import { assertCompletedSighting, planQualificationRecovery } from '../domain/QualificationRecoveryPlan';
 import {
   createQualificationRecoveryRunStart,
   QUALIFICATION_RECOVERY_ACQUISITION_OWNER,
@@ -47,97 +47,8 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
     // Another start or a resume can finish during the lookup. Keep all admission checks and the append synchronous.
     const concurrent = this.findAuthorizedRun(input);
     if (concurrent) return concurrent;
-    const latest = this.repository.findLatest(input.competitionId);
-    if (latest?.status === 'RUNNING') {
-      throw new Error(`Qualification recovery run ${latest.runId} is still active`);
-    }
-    if (input.authorization.phase === 'SERIES_RECOVERY' && input.authorization.sightingPrerequisite) {
-      const prerequisite = input.authorization.sightingPrerequisite;
-      const sighting = this.repository.findByRunId(prerequisite.runId);
-      if (!Number.isInteger(prerequisite.minimumPauseSeconds) || prerequisite.minimumPauseSeconds < 0) {
-        throw new Error('The sighting pause must be a non-negative integer');
-      }
-      if (
-        !sighting ||
-        sighting.status !== 'COMPLETED' ||
-        sighting.authorization.phase !== 'EXTRA_SIGHTING' ||
-        sighting.decisionId !== input.decisionId ||
-        sighting.interruptionId !== input.interruptionId ||
-        sighting.competitionId !== input.competitionId ||
-        sighting.stageIndex !== input.stageIndex ||
-        sighting.seriesIndex !== input.seriesIndex ||
-        !sighting.terminalAt
-      ) {
-        throw new Error('The authorized sighting prerequisite has no matching completed Lane evidence');
-      }
-      if (input.loadAt.getTime() < sighting.terminalAt.getTime() + prerequisite.minimumPauseSeconds * 1000) {
-        throw new Error('Recovery LOAD must wait until the pause after sighting ends');
-      }
-    }
-
-    const interruption = this.interruptionControl.get(input.competitionId);
-    if (!interruption) throw new Error(`Competition ${input.competitionId} has no paused interruption`);
-    if (interruption.interruptionId !== input.interruptionId) {
-      throw new Error(
-        `Interruption ${input.interruptionId} does not match the Lane record ${interruption.interruptionId}`,
-      );
-    }
-    if (interruption.status !== 'PAUSED') {
-      throw new Error(
-        `Qualification recovery requires a PAUSED interruption; current status is ${interruption.status}`,
-      );
-    }
-
-    if (!competition) throw new Error(`Competition not found: ${input.competitionId}`);
-    if (competition.phase !== 'ACTIVE' && competition.phase !== 'SERIES_COMPLETE') {
-      throw new Error(`Qualification recovery cannot run from competition phase ${competition.phase}`);
-    }
-    if (!competition.isQualification()) {
-      throw new Error('Qualification recovery requires a Qualification competition');
-    }
-    if (competition.currentStageIndex !== input.stageIndex || competition.currentSeriesIndex !== input.seriesIndex) {
-      throw new Error(
-        `Recovery context ${input.stageIndex}:${input.seriesIndex} does not match Lane ${competition.currentStageIndex}:${competition.currentSeriesIndex}`,
-      );
-    }
-
-    const stage = competition.currentStageConfig;
-    const series = competition.currentSeriesConfig;
-    if (!stage.scored) throw new Error('Qualification recovery requires a scored stage');
-    if (series.timedTargetProgramId !== input.expectedMatchProgramId) {
-      throw new Error(
-        `Recovery program ${input.expectedMatchProgramId} does not match Lane ${series.timedTargetProgramId ?? 'none'}`,
-      );
-    }
-    if (series.maxShots !== input.expectedSeriesShotLimit) {
-      throw new Error(`Recovery shot limit ${input.expectedSeriesShotLimit} does not match Lane ${series.maxShots}`);
-    }
-    if (competition.seriesShotCount !== input.expectedRecordedShots) {
-      throw new Error(
-        `Recovery recorded-shot count ${input.expectedRecordedShots} does not match Lane ${competition.seriesShotCount}`,
-      );
-    }
-
-    const timedTarget = competition.config.timedTarget;
-    if (timedTarget?.recovery.procedure !== 'QUALIFICATION') {
-      throw new Error('The Lane Rule Pack has no Qualification timed-target recovery capability');
-    }
-    const matchProgram = competition.timedTargetProgram(input.expectedMatchProgramId);
-    if (!matchProgram) throw new Error(`MATCH timed-target program not found: ${input.expectedMatchProgramId}`);
-    const sightingProgram = stage.sightingTimedTargetProgramId
-      ? competition.timedTargetProgram(stage.sightingTimedTargetProgramId)
-      : undefined;
-    this.validateAuthorizedShotCount(input, series.maxShots, competition.seriesShotCount);
-    const executionProgram = buildQualificationRecoveryProgram({
-      authorization: input.authorization,
-      matchProgram,
-      ...(sightingProgram ? { sightingProgram } : {}),
-    });
-    const targetProfileId = competition.effectiveTargetProfileId;
-    if (!targetProfileId) throw new Error('Qualification recovery stage has no target scoring profile');
-    if (input.decidedAt.getTime() > input.loadAt.getTime()) {
-      throw new Error('Qualification recovery LOAD cannot precede the official decision');
-    }
+    this.assertRecoveryWindow(input);
+    const { executionProgram, targetProfileId } = planQualificationRecovery(input, competition);
 
     const startedAt = this.now();
     const start = createQualificationRecoveryRunStart({
@@ -231,18 +142,27 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
     return restored;
   }
 
-  private validateAuthorizedShotCount(
-    input: StartQualificationRecoveryRunInput,
-    seriesShotLimit: number,
-    recordedShots: number,
-  ): void {
-    if (input.authorization.phase !== 'SERIES_RECOVERY') return;
-    const recovery = input.authorization.seriesRecovery;
-    if (recovery.treatment === 'COMPLETE_REMAINING_SHOTS') {
-      const remaining = seriesShotLimit - recordedShots;
-      if (recovery.shotsToFire !== remaining) {
-        throw new Error(`Series completion must fire the ${remaining} remaining shot(s)`);
-      }
+  private assertRecoveryWindow(input: StartQualificationRecoveryRunInput): void {
+    const latest = this.repository.findLatest(input.competitionId);
+    if (latest?.status === 'RUNNING') {
+      throw new Error(`Qualification recovery run ${latest.runId} is still active`);
+    }
+    if (input.authorization.phase === 'SERIES_RECOVERY' && input.authorization.sightingPrerequisite) {
+      const prerequisite = input.authorization.sightingPrerequisite;
+      assertCompletedSighting(input, this.repository.findByRunId(prerequisite.runId), prerequisite.minimumPauseSeconds);
+    }
+
+    const interruption = this.interruptionControl.get(input.competitionId);
+    if (!interruption) throw new Error(`Competition ${input.competitionId} has no paused interruption`);
+    if (interruption.interruptionId !== input.interruptionId) {
+      throw new Error(
+        `Interruption ${input.interruptionId} does not match the Lane record ${interruption.interruptionId}`,
+      );
+    }
+    if (interruption.status !== 'PAUSED') {
+      throw new Error(
+        `Qualification recovery requires a PAUSED interruption; current status is ${interruption.status}`,
+      );
     }
   }
 

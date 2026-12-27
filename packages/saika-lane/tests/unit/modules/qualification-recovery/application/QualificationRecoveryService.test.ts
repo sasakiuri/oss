@@ -357,11 +357,79 @@ describe('QualificationRecoveryService', () => {
     expect(timedTarget.getState()).toBeNull();
   });
 
-  it('rejects stale Lane facts before it creates an audit run', async () => {
-    await expect(recovery.start({ ...precisionCompletionInput(), expectedRecordedShots: 2 })).rejects.toThrow(
-      'does not match Lane 3',
-    );
+  it.each([
+    { change: { interruptionId: 'earlier' }, reason: 'does not match the Lane record' },
+    { change: { stageIndex: 0 }, reason: 'Recovery context 0:0 does not match Lane 1:0' },
+    { change: { seriesIndex: 1 }, reason: 'Recovery context 1:1 does not match Lane 1:0' },
+    { change: { expectedMatchProgramId: 'other' }, reason: 'Recovery program other does not match Lane' },
+    { change: { expectedSeriesShotLimit: 6 }, reason: 'Recovery shot limit 6 does not match Lane 5' },
+    { change: { expectedRecordedShots: 2 }, reason: 'Recovery recorded-shot count 2 does not match Lane 3' },
+    { change: { loadAt: new Date('2026-09-02T23:59:59.999Z') }, reason: 'LOAD cannot precede the official decision' },
+  ])('keeps the audit log and timer untouched when $reason', async ({ change, reason }) => {
+    await expect(recovery.start({ ...precisionCompletionInput(), ...change })).rejects.toThrow(reason);
     expect(recovery.get('run-1')).toBeNull();
+    expect(timedTarget.getState()).toBeNull();
+  });
+
+  it('checks sighting evidence, interruption and competition in that order after a lookup', async () => {
+    vi.mocked(competitionRepository.findById).mockResolvedValue(null);
+    const input = precisionCompletionInput();
+    const missing = { ...input, interruptionId: 'earlier' };
+    const withPause = (minimumPauseSeconds: number) => ({
+      ...missing,
+      authorization: {
+        ...input.authorization,
+        sightingPrerequisite: { runId: 'unrecorded', minimumPauseSeconds },
+      },
+    });
+    await expect(recovery.start(withPause(-1))).rejects.toThrow('sighting pause must be a non-negative integer');
+    await expect(recovery.start(withPause(0))).rejects.toThrow('no matching completed Lane evidence');
+    await expect(recovery.start(missing)).rejects.toThrow('does not match the Lane record');
+    await expect(recovery.start(input)).rejects.toThrow('Competition not found');
+    expect(recovery.get(input.runId)).toBeNull();
+    expect(timedTarget.getState()).toBeNull();
+  });
+
+  it('requires a scored qualification series, its timing program and its target profile', async () => {
+    const { config } = competition;
+    const input = precisionCompletionInput();
+    const reject = async (state: CompetitionState, reason: string) => {
+      vi.mocked(competitionRepository.findById).mockResolvedValueOnce(state);
+      await expect(recovery.start(input)).rejects.toThrow(reason);
+    };
+    const withConfig = (changes: Partial<typeof config>) =>
+      CompetitionState.reconstruct({ ...competition, config: { ...config, ...changes } });
+    await reject(CompetitionState.create(competition.id, competition.sessionId, config), 'competition phase IDLE');
+    await reject(withConfig({ round: 'FINAL' }), 'requires a Qualification competition');
+    await reject(
+      withConfig({ stages: config.stages.map((stage) => ({ ...stage, scored: false })) }),
+      'requires a scored stage',
+    );
+    await reject(withConfig({ timedTarget: undefined }), 'no Qualification timed-target recovery capability');
+    await reject(withConfig({ timedTarget: { ...config.timedTarget!, programs: [] } }), 'program not found');
+    await reject(
+      withConfig({
+        targetProfileId: undefined,
+        stages: config.stages.map((stage) => ({ ...stage, targetProfileId: undefined })),
+      }),
+      'no target scoring profile',
+    );
+    expect(recovery.get(input.runId)).toBeNull();
+    expect(timedTarget.getState()).toBeNull();
+  });
+
+  it('checks the remaining shot count before preparing the timing sequence', async () => {
+    const input = precisionCompletionInput();
+    const authorization = {
+      phase: 'SERIES_RECOVERY',
+      seriesRecovery: {
+        treatment: 'COMPLETE_REMAINING_SHOTS',
+        shotsToFire: 3,
+        execution: { mode: 'SECONDS_PER_SHOT', secondsPerShot: 48, totalSeconds: 144 },
+      },
+    } as const;
+    await expect(recovery.start({ ...input, authorization })).rejects.toThrow('must fire the 2 remaining shot(s)');
+    expect(recovery.get(input.runId)).toBeNull();
     expect(timedTarget.getState()).toBeNull();
   });
 
