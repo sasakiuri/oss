@@ -350,7 +350,13 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 2. 「Resolve shoot-off round」で各 Lane の必要射数と得点を確認する。「Official name」と「Resolution note」を入力し、「Calculate and return to checkpoint」を押す。同点が残れば対象を絞って繰り返す。
 3. 順位判定に戻り、退場する選手・組を確認する。「Tie resolution」が出たらシュートオフまたはジュリーの裁定を選び、根拠を記入する。「Record and retire rank …」で順位を記録し、対象 Lane の完了応答を確認する。
 
-応答が未完了なら順位判定側の「Retry」を使います。個人の「Void pending decision」は応答を待っている間は使えません。取り消した判断や完了済みの判断では指示を再送しません。
+応答が未完了なら順位判定側の「Retry」を使います。個人決勝の「Void pending decision」は退場指示の応答待ちと完了後には使えません。取り消した判断や完了済みの判断では指示を再送しません。
+
+個人決勝で「INCONSISTENT」と出たら、表示された理由と「Checkpoint audit」の履歴を確認します。
+
+- 「after shot」「rank」を見て、判定に必要な射数と残っている選手数を照合する
+- 「Lane completed」の射座が一覧で「retired」と表示されているか確認する。退場した人数が合っていても、別の射座が退場していれば次の順位を記録できない
+- 取り消していない判定がある場合は、最初の参加人数と競技種別を維持する。履歴が大会の種目に関連付いていれば、今回も同じ種目を選ぶ
 
 ビームライフル決勝では `JRSF 2026 6.17.5-2`、ビームピストル決勝では `JRSF 2026 6.17.5-3` が順位判定の根拠に記録されます。過去の記録に `ISSF JRSF` と併記されている場合も、参照先は JRSF の条項です。
 
