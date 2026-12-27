@@ -25,6 +25,7 @@ export class LocalStorageAdapter implements ILocalStorage {
     this.store = new Store({
       name: options.name,
       encryptionKey: options.encryptionKey,
+      configFileMode: 0o600,
       clearInvalidConfig: true,
     });
 

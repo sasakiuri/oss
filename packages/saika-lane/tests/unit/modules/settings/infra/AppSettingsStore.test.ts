@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  linkSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { PrintSettingsSchema } from '@/shared/ipc/contracts';
 
 import { createMockStorage } from '../../../../helpers/mockDependencies';
+
+const logError = vi.hoisted(() => vi.fn());
+vi.mock('@/main/shared-infra/logging', () => ({ getLogger: () => ({ error: logError, warn: vi.fn() }) }));
 
 describe('AppSettingsStore', () => {
   let tempDir: string;
@@ -22,6 +35,8 @@ describe('AppSettingsStore', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    logError.mockClear();
     rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -397,6 +412,61 @@ describe('AppSettingsStore', () => {
     });
   });
 
+  it('preserves earlier backups and keeps invalid JSON out of diagnostics', () => {
+    const time = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(time);
+    const collision = `${filePath}.corrupted-${time}.json`;
+    writeFileSync(collision, 'earlier backup');
+    const store = new AppSettingsStore({ filePath, storage });
+    for (const raw of ['private-config-one', 'private-config-two']) {
+      writeFileSync(filePath, raw);
+      store.getAll();
+    }
+    const contents = readdirSync(tempDir)
+      .filter((name) => name.startsWith('settings.json.corrupted-'))
+      .map((name) => readFileSync(join(tempDir, name), 'utf8'));
+    expect(contents.sort()).toEqual(['earlier backup', 'private-config-one', 'private-config-two']);
+    expect(logError).toHaveBeenCalledTimes(2);
+    for (const [, , details] of logError.mock.calls) expect(details).not.toHaveProperty('error');
+  });
+
+  it.skipIf(process.platform === 'win32')('recovers settings into owner-only files and private backups', () => {
+    writeFileSync(filePath, '{');
+    chmodSync(filePath, 0o644);
+    new AppSettingsStore({ filePath, storage }).getAll();
+    expect(readdirSync(tempDir)).toHaveLength(2);
+    for (const file of readdirSync(tempDir)) expect(statSync(join(tempDir, file)).mode & 0o777).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === 'win32')('protects unchanged settings created by an earlier release', () => {
+    const store = new AppSettingsStore({ filePath, storage });
+    const settings = store.getAll();
+    chmodSync(filePath, 0o644);
+    expect(store.getAll()).toEqual(settings);
+    expect(statSync(filePath).mode & 0o777).toBe(0o600);
+  });
+
+  it('does not use a settings file with another hard link', () => {
+    const store = new AppSettingsStore({ filePath, storage });
+    store.getAll();
+    const other = join(tempDir, 'another.json');
+    linkSync(filePath, other);
+    const original = readFileSync(other);
+    expect(() => store.getAll()).toThrow(expect.objectContaining({ code: 'STORAGE_DATA_CORRUPTED' }));
+    expect(readFileSync(other)).toEqual(original);
+  });
+
+  it.skipIf(process.platform === 'win32')('does not copy another file through a settings symlink', () => {
+    const other = join(tempDir, 'other.txt');
+    writeFileSync(other, 'unrelated');
+    symlinkSync(other, filePath);
+    expect(() => new AppSettingsStore({ filePath, storage }).getAll()).toThrow(
+      expect.objectContaining({ code: 'STORAGE_DATA_CORRUPTED' }),
+    );
+    expect(readdirSync(tempDir).sort()).toEqual(['other.txt', 'settings.json']);
+    expect(readFileSync(filePath, 'utf8')).toBe('unrelated');
+  });
+
   it('backs up and restores settings when settings.json is corrupted', () => {
     storage.set('userPreferences', {
       laneNumber: 4,
@@ -420,6 +490,15 @@ describe('AppSettingsStore', () => {
     const backupFiles = readdirSync(tempDir).filter((name) => name.startsWith('settings.json.corrupted-'));
     expect(backupFiles).toHaveLength(1);
     expect(readFileSync(join(tempDir, backupFiles[0]!), 'utf8')).toBe('{"broken": ');
+  });
+
+  it('preserves the original bytes of a settings document with malformed UTF-8', () => {
+    const bytes = Buffer.concat([Buffer.from('{"value":"'), Buffer.from([0xff]), Buffer.from('"}')]);
+    writeFileSync(filePath, bytes);
+    new AppSettingsStore({ filePath, storage }).getAll();
+    const backup = readdirSync(tempDir).find((name) => name.startsWith('settings.json.corrupted-'));
+    expect(backup).toBeDefined();
+    expect(readFileSync(join(tempDir, backup!))).toEqual(bytes);
   });
 
   it('backs up and restores settings when settings.json has a non-object root', () => {

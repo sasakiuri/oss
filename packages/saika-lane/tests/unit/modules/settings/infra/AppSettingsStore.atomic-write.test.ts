@@ -79,6 +79,15 @@ describe('AppSettingsStore atomic writes', () => {
     expect(JSON.parse(readFileSync(filePath, 'utf8')).userPreferences.laneNumber).toBe(5);
   });
 
+  it('keeps damaged settings intact when the recovery copy cannot be written', () => {
+    const damaged = '{"entry":"damaged settings';
+    writeFileSync(filePath, damaged);
+    const store = new AppSettingsStore({ filePath, storage: createMockStorage() });
+    fsControl.crashNextWrite = true;
+    expect(() => store.getAll()).toThrow(expect.objectContaining({ code: 'STORAGE_DATA_CORRUPTED' }));
+    expect(readFileSync(filePath, 'utf8')).toBe(damaged);
+  });
+
   it('retains a partial settings document when saving its normalized contents fails during a read', () => {
     const partial = JSON.stringify({ userPreferences: { audioVolume: 75 } });
     writeFileSync(filePath, partial);

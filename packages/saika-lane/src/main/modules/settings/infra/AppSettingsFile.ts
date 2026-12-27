@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { replaceFileSync } from '@sasakiuri/saika-platform/files';
 
@@ -28,7 +28,7 @@ export class AppSettingsFile {
   constructor(readonly path: string) {}
 
   exists(): boolean {
-    return existsSync(this.path);
+    return lstatSync(this.path, { throwIfNoEntry: false }) !== undefined;
   }
 
   read(
@@ -40,30 +40,30 @@ export class AppSettingsFile {
       this.write(settings);
       return settings;
     };
-    if (!this.exists()) return initialize();
-
     try {
-      const raw = readFileSync(this.path, 'utf8');
-      if (!raw.trim()) return initialize();
-
+      if (!this.exists()) return initialize();
+      const { bytes, needsPrivateMode } = this.readDocument();
+      let raw: string;
       let document: Record<string, unknown>;
       try {
-        const parsed: unknown = JSON.parse(raw);
+        raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
         if (!isRecord(parsed)) throw new Error('settings.json root must be an object');
         document = parsed;
-      } catch (error) {
-        const backupPath = this.backup(raw);
+      } catch {
+        const backupPath = this.backup(bytes);
         const recovered = initialize();
+        // JSON.parse may quote the private document in its diagnostic.
         tryLog('error', '[AppSettingsStore] Recovered from corrupted settings.json', {
           path: this.path,
           backupPath,
-          error,
         });
         return recovered;
       }
 
+      if (!raw.trim()) return initialize();
       const settings = normalize(document);
-      if (raw !== serialize(settings)) this.write(settings);
+      if (needsPrivateMode || raw !== serialize(settings)) this.write(settings);
       return settings;
     } catch (error) {
       tryLog('error', '[AppSettingsStore] Failed to load settings.json', { path: this.path, error });
@@ -72,10 +72,9 @@ export class AppSettingsFile {
   }
 
   write(settings: AppSettingsDto): void {
-    // Replace the file in one rename so a crash mid-write leaves the previous document intact. The new file keeps
-    // the permissions of the one it replaces.
+    // Keep even the temporary copy private, including when replacing older permissive settings.
     try {
-      replaceFileSync(this.path, serialize(settings));
+      replaceFileSync(this.path, serialize(settings), { mode: 0o600 });
     } catch (error) {
       tryLog('error', '[AppSettingsStore] Failed to write settings.json', {
         path: this.path,
@@ -85,11 +84,27 @@ export class AppSettingsFile {
     }
   }
 
-  private backup(raw: string): string | null {
-    const backupPath = `${this.path}.corrupted-${Date.now()}.json`;
+  private readDocument(): { bytes: Buffer; needsPrivateMode: boolean } {
+    const entry = lstatSync(this.path, { bigint: true });
+    if (!entry.isFile() || entry.nlink !== 1n) throw new Error('settings.json must be a single regular file');
+    const file = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
-      mkdirSync(dirname(backupPath), { recursive: true });
-      writeFileSync(backupPath, raw, 'utf8');
+      const opened = fstatSync(file, { bigint: true });
+      if (!opened.isFile() || opened.nlink !== 1n || opened.dev !== entry.dev || opened.ino !== entry.ino)
+        throw new Error('settings.json changed while opening it');
+      return {
+        bytes: readFileSync(file),
+        needsPrivateMode: process.platform !== 'win32' && (opened.mode & 0o077n) !== 0n,
+      };
+    } finally {
+      closeSync(file);
+    }
+  }
+
+  private backup(bytes: Buffer): string {
+    const backupPath = `${this.path}.corrupted-${Date.now()}-${randomUUID()}.json`;
+    try {
+      writeFileSync(backupPath, bytes, { flag: 'wx', mode: 0o600, flush: true });
       return backupPath;
     } catch (error) {
       tryLog('warn', '[AppSettingsStore] Failed to back up corrupted settings.json', {
@@ -97,7 +112,8 @@ export class AppSettingsFile {
         backupPath,
         error,
       });
-      return null;
+      // Preserve the original settings until a private recovery copy has been written.
+      throw error;
     }
   }
 }

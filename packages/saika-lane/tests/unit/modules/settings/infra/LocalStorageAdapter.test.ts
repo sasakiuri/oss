@@ -50,6 +50,12 @@ describe('LocalStorageAdapter', () => {
     vi.restoreAllMocks();
   });
 
+  it('requests owner-only permissions for the legacy settings store', async () => {
+    const Store = (await import('electron-store')).default;
+    new LocalStorageAdapter({ name: 'private-store' });
+    expect(Store).toHaveBeenCalledWith(expect.objectContaining({ name: 'private-store', configFileMode: 0o600 }));
+  });
+
   describe('get()', () => {
     it('should return the value when the key exists', () => {
       mockStore.get.mockReturnValue('test-value');
