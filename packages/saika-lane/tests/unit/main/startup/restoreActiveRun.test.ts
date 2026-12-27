@@ -77,17 +77,116 @@ async function fixture(joined = false, type = AR60) {
   return { ...deps, deps, storage, session, active, startup: new ActiveRunStartup(deps) };
 }
 
+function saveClock(
+  { active, storage }: Awaited<ReturnType<typeof fixture>>,
+  offsetMs: number,
+  clockEpoch: string = laneClockEpoch,
+) {
+  const clock = {
+    competitionId: active.id,
+    clockEpoch,
+    expiresAtMs: Date.now() + offsetMs,
+    totalSeconds: active.timer.totalSeconds,
+    stageTimerIndex: active.currentStageIndex,
+  };
+  storage.set('competitionClock', clock);
+  return clock;
+}
+
+function completeAR60(state: CompetitionState): CompetitionState {
+  let completed = state;
+  for (let series = 0; series < 6; series++) {
+    for (let shot = 0; shot < 10; shot++) completed = completed.recordShotInSeries();
+    if (series < 5) completed = completed.advanceToNextStage().startNextSeries();
+  }
+  return completed;
+}
+
 describe('active run startup', () => {
+  it.each([
+    [3001, 4],
+    [3000, 3],
+    [-1001, 0],
+  ])('holds the current Director deadline at %i ms with %i verified seconds', async (offsetMs, remaining) => {
+    const rig = await fixture(true);
+    saveClock(rig, offsetMs);
+    expect(await rig.startup.restore()).toMatchObject({ status: 'READY' });
+    expect(rig.interruptions.get(rig.active.id)).toMatchObject({
+      status: 'PAUSED',
+      restartHold: true,
+      capturedRemainingSeconds: remaining,
+      remainingTimeVerified: true,
+    });
+    expect(rig.timer.sample(rig.active.id)?.running ?? false).toBe(false);
+  });
+
+  it.each(['safety', 'transfer'] as const)(
+    'gives the %s stop priority over a previous process deadline',
+    async (owner) => {
+      const rig = await fixture(true);
+      saveClock(rig, 6000, 'prior-process');
+      const startup = new ActiveRunStartup({
+        ...rig.deps,
+        safetyStopped: () => owner === 'safety',
+        safetyCompetitionId: () => rig.active.id,
+        transferPending: () => owner === 'transfer',
+      });
+      expect(await startup.restore()).toMatchObject({ status: 'READY', canFinish: false });
+      expect(rig.interruptions.get(rig.active.id)).toBeNull();
+      expect(rig.storage.get('competitionClock')).toBeUndefined();
+      expect(rig.timer.sample(rig.active.id)).toBeNull();
+    },
+  );
+
+  it('preserves a clock continuity hold even at the end of a joined stage', async () => {
+    const rig = await fixture(true);
+    const completed = completeAR60(rig.active);
+    await rig.competitions.save(completed);
+    await rig.interruptions.holdAfterRestart(completed, 30, false, true);
+    const hold = rig.interruptions.get(completed.id)!;
+    expect(await rig.startup.restore()).toMatchObject({ status: 'READY' });
+    expect(rig.interruptions.get(completed.id)).toMatchObject({
+      interruptionId: hold.interruptionId,
+      clockContinuityLost: true,
+      restartHold: true,
+      capturedRemainingSeconds: 30,
+    });
+    expect(rig.startup.timingReady()).toBe(false);
+  });
+
+  it('rearms a standalone deadline only after the other workflows and context have been restored', async () => {
+    const rig = await fixture();
+    const clock = saveClock(rig, 5001);
+    const bootstrap = vi.spyOn(rig.context, 'bootstrap');
+    const resume = vi.spyOn(rig.timer, 'restore');
+    expect(await rig.startup.restore()).toMatchObject({ status: 'READY' });
+    expect(rig.restoreIndependentWorkflows).toHaveBeenCalledBefore(bootstrap);
+    expect(bootstrap).toHaveBeenCalledBefore(resume);
+    expect(resume).toHaveBeenCalledWith(clock);
+    expect(rig.timer.sample(rig.active.id)).toMatchObject({ running: true, remainingMs: 6000 });
+    rig.timer.stop();
+  });
+
+  it('stops a partially armed standalone clock on restore failure', async () => {
+    const rig = await fixture();
+    saveClock(rig, 5000);
+    const restore = rig.timer.restore.bind(rig.timer);
+    vi.spyOn(rig.timer, 'restore').mockImplementationOnce(async (clock) => {
+      await restore(clock);
+      throw new Error('failed after arming');
+    });
+    expect(await rig.startup.restore()).toMatchObject({
+      status: 'ERROR',
+      error: 'failed after arming',
+      canFinish: true,
+    });
+    expect(rig.timer.sample(rig.active.id)).toMatchObject({ running: false, remainingMs: 5000 });
+    expect(rig.stopIndependentWorkflows).toHaveBeenCalledOnce();
+  });
+
   it.each([false, true])('keeps a clock from a previous boot stopped (joined=%s)', async (joined) => {
     const rig = await fixture(joined);
-    const deadline = {
-      competitionId: rig.active.id,
-      clockEpoch: '7ea9084b-f14e-4739-92dd-c8bf5d7ec012',
-      expiresAtMs: Date.now() - 60_000,
-      totalSeconds: rig.active.timer.totalSeconds,
-      stageTimerIndex: rig.active.currentStageIndex,
-    };
-    rig.storage.set('competitionClock', deadline);
+    saveClock(rig, -60_000, '7ea9084b-f14e-4739-92dd-c8bf5d7ec012');
     const resume = vi.spyOn(rig.timer, 'restore').mockRejectedValue(new Error('Unexpected timer restore'));
     expect(await rig.startup.restore()).toMatchObject({ status: 'READY', competitionId: rig.active.id });
     expect(resume).not.toHaveBeenCalled();
@@ -106,11 +205,7 @@ describe('active run startup', () => {
     async (held) => {
       const rig = await fixture(true);
       if (held) await rig.interruptions.holdAfterRestart(rig.active, 4500, true);
-      let state = rig.active;
-      for (let series = 0; series < 6; series++) {
-        for (let shot = 0; shot < 10; shot++) state = state.recordShotInSeries();
-        if (series < 5) state = state.advanceToNextStage().startNextSeries();
-      }
+      const state = completeAR60(rig.active);
       await rig.competitions.save(state);
       rig.storage.set('competitionClock', {
         competitionId: state.id,
@@ -138,11 +233,7 @@ describe('active run startup', () => {
     'keeps an official %s case after the joined final series and accepts its resume',
     async (status) => {
       const rig = await fixture(true);
-      let completed = rig.active;
-      for (let series = 0; series < 6; series++) {
-        for (let shot = 0; shot < 10; shot++) completed = completed.recordShotInSeries();
-        if (series < 5) completed = completed.advanceToNextStage().startNextSeries();
-      }
+      const completed = completeAR60(rig.active);
       await rig.competitions.save(completed);
       const record = LaneInterruptionRecord.create({
         competitionId: completed.id,
@@ -232,14 +323,7 @@ describe('active run startup', () => {
 
   it.each(['workflow', 'context'])('does not arm a standalone clock if the later %s restore fails', async (step) => {
     const rig = await fixture();
-    const clock = {
-      clockEpoch: laneClockEpoch,
-      competitionId: rig.active.id,
-      expiresAtMs: Date.now() + 1000,
-      totalSeconds: 4500,
-      stageTimerIndex: 1,
-    };
-    rig.storage.set('competitionClock', clock);
+    const clock = saveClock(rig, 1000);
     if (step === 'workflow')
       rig.restoreIndependentWorkflows.mockImplementation(() => {
         throw new Error('restore failed');

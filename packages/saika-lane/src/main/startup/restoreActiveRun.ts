@@ -11,7 +11,8 @@ import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { StartupStateDto } from '@/shared/ipc/contracts/startup.contract';
-import { isInterruptionStopped } from '@/shared/types/LaneInterruptionStatus';
+
+import { planClockRecovery } from './clockRecovery';
 
 interface RestoreActiveRunDeps {
   competitions: ICompetitionRepository;
@@ -182,9 +183,19 @@ export class ActiveRunStartup {
     };
   }
 
+  private warnPreviousClock(active: CompetitionState, clock: SavedLaneClock): void {
+    getLogger().warn('Saved clock belongs to a different or unknown boot', 'main', {
+      competitionId: active.id,
+      previousClockEpoch: clock.clockEpoch ?? null,
+      previousSampleNs: clock.sampledMonotonicNs ?? null,
+      currentSampleNs: process.hrtime.bigint().toString(),
+      clockEpoch: laneClockEpoch,
+      savedRemainingSeconds: active.timer.remainingSeconds,
+    });
+  }
+
   private async restoreInternal(): Promise<StartupStateDto> {
     const { competitions, sessions, membership, timer, interruptions } = this.deps;
-    let clockToRestore: SavedLaneClock | null = null;
     let clockArmed = false;
     this.unknownCompetitionType = false;
     this.unreadableSavedRun = true;
@@ -230,51 +241,32 @@ export class ActiveRunStartup {
       resolveCompetitionTargetMode(active, session.allShots, interruption);
       const clock = timer.savedClock(active);
       const timedSeries = !!active.currentSeriesConfig.timedTargetProgramId;
-      const clockEligible = active.canUpdateTimer() && active.timer.totalSeconds > 0 && !active.timer.isExpired;
-      const stageComplete =
-        active.phase === 'SERIES_COMPLETE' && active.currentSeriesIndex + 1 >= active.currentStageConfig.series.length;
-      const officialPause = !interruption?.restartHold && isInterruptionStopped(interruption?.status);
-      if (this.deps.safetyStopped() || this.deps.transferPending()) {
+      const recovery = planClockRecovery({
+        active,
+        interruption,
+        clock,
+        timedSeries,
+        joined: !!joined,
+        externalStop: this.deps.safetyStopped() || this.deps.transferPending(),
+        clockEpoch: laneClockEpoch,
+        nowMs: Date.now(),
+      });
+      if (recovery.action === 'STOP') {
+        if (recovery.clearRestartHold) interruptions.clear(active.id);
         timer.stop();
-      } else if (
-        joined &&
-        stageComplete &&
-        !officialPause &&
-        !(interruption?.restartHold && interruption.clockContinuityLost)
-      ) {
-        if (interruption?.restartHold) interruptions.clear(active.id);
-        timer.stop();
-      } else if (!timedSeries && clockEligible && clock && clock.clockEpoch !== laneClockEpoch) {
-        await interruptions.holdAfterRestart(active, active.timer.remainingSeconds, false);
-        getLogger().warn('Saved clock belongs to a different or unknown boot', 'main', {
-          competitionId: active.id,
-          previousClockEpoch: clock.clockEpoch ?? null,
-          previousSampleNs: clock.sampledMonotonicNs ?? null,
-          currentSampleNs: process.hrtime.bigint().toString(),
-          clockEpoch: laneClockEpoch,
-          savedRemainingSeconds: active.timer.remainingSeconds,
-        });
-      } else if (joined && !timedSeries && active.canUpdateTimer() && (clockEligible || interruption)) {
-        const remaining = clock
-          ? Math.max(0, Math.ceil((clock.expiresAtMs - Date.now()) / 1000))
-          : active.timer.remainingSeconds;
-        await interruptions.holdAfterRestart(active, remaining, clock !== null);
-      } else if (isInterruptionStopped(interruption?.status)) {
-        // Membership loss leaves a stopped standalone run, never a local resume grant.
-        timer.stop();
-      } else if (clockEligible && !timedSeries && !joined) {
-        if (!clock)
-          throw new Error('The running standalone clock has no saved deadline. Finish the saved run to start again.');
-        clockToRestore = clock;
+      } else if (recovery.action === 'HOLD') {
+        await interruptions.holdAfterRestart(active, recovery.remainingSeconds, recovery.verified);
+        if (recovery.previousClock) this.warnPreviousClock(active, recovery.previousClock);
       }
+
       this.deps.restoreIndependentWorkflows();
       if (timedSeries) interruptions.restoreTimedPause(active.id);
       await this.deps.context.bootstrap(sessions, competitions, interruptions);
       this.state = await this.describe((await competitions.findById(active.id))!, null);
       // All reconstruction has completed before any standalone clock can run.
-      if (clockToRestore) {
+      if (recovery.action === 'RESTORE') {
         clockArmed = true;
-        await timer.restore(clockToRestore);
+        await timer.restore(recovery.clock);
       }
     } catch (error) {
       if (clockArmed) timer.stop();
