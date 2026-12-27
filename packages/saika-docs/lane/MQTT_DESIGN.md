@@ -65,6 +65,16 @@ Retain は全履歴の保管ではありません。競技終了時に消去す�
 | `command/{action}`                          | Director → 参加 Lane    | なし   | 試射・本射開始、シリーズ進行、競技終了など |
 | `command/{action}/acknowledgement/{laneId}` | Lane → Director         | なし   | 各 Lane の実行結果                         |
 
+#### 決勝の号令と対象射座
+
+`cue` は `CompetitionCuePayload`（`schemaVersion: 1`）を保持します。Director が発行した号令の表示用です。受信だけでは競技の進行状態は変わりません。
+
+- `competitionId` を購読中の競技と照合する。対象は `targetLaneIds` にある Lane で、省略時は全参加 Lane。対象外の号令や空のペイロードを受け取ると表示を消す。
+- `branch` は `MAIN` または `SHOOT_OFF`。`runId`、`iteration`、`stepId` と `cueId`、`confirmationEntryId` を使って Director の履歴と照合する。
+- `actor` は `OFFICIAL`、`CRO`、`ANNOUNCER`。`kind` は `CHECK`、`COMMAND`、`ANNOUNCEMENT`、`DECLARATION` のいずれか。`text` と `ruleReference` が表示内容を示す。
+
+安全 STOP を受けると表示中の号令を破棄します。解除後に保持された号令が再送された場合も、`publishedAt` が `clearedAt` より後であることを確認します。[Lane の表示と信号](./SPEC.md#決勝とシュートオフの号令)を参照してください。
+
 ### 競技内の Lane トピック
 
 以下は `saika/competition/{competitionId}/lane/{laneId}/` に続く名前です。
