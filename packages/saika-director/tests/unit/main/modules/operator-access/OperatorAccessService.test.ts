@@ -1,6 +1,9 @@
 import { scryptSync } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { describe, expect, it, vi } from 'vitest';
+import { operatorAccessModule } from '@/main/modules/operator-access/operatorAccess.module';
 import {
   OperatorAccessService,
   type IOperatorAccessStore,
@@ -12,7 +15,7 @@ import {
   ManualAttestationSanctionAuthorizationResolver,
   SessionSanctionAuthorizationResolver,
 } from '@/main/modules/athlete-sanctions';
-import type { OperatorAuditEntry } from '@/shared/ipc/contracts';
+import type { OperatorAuditEntry, operatorAccessContract } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
 import { directorProcedures } from '../../../../helpers/directorProcedures';
@@ -268,6 +271,79 @@ describe('Operator access', { timeout: 30_000 }, () => {
     expect(outcomes.filter((value) => value.status === 'fulfilled')).toHaveLength(1);
     expect(store.users).toHaveLength(1);
   });
+  it('admits one credential operation at a time and retains the failed attempt during contention', async () => {
+    const { service, advance } = await setup();
+    await Promise.all([
+      expect(service.signIn(2, administrator.name, 'wrong')).rejects.toThrow('Invalid'),
+      expect(service.signIn(2, administrator.name, administrator.password)).rejects.toThrow('in progress'),
+      expect(service.signIn(3, 'another name', 'wrong')).rejects.toThrow('in progress'),
+      expect(service.saveAccount(1, { ...administrator, name: 'Second' })).rejects.toThrow('in progress'),
+    ]);
+    for (let count = 0; count < 4; count++)
+      await expect(service.signIn(2, ' ADMINISTRATOR ', 'wrong')).rejects.toThrow('Invalid');
+    await expect(service.signIn(2, administrator.name, administrator.password)).rejects.toThrow('wait one minute');
+    advance();
+    expect((await service.signIn(2, administrator.name, administrator.password)).actor?.name).toBe(administrator.name);
+  });
+
+  it('uses one bounded failure counter for unknown names without blocking a registered operator', async () => {
+    const { service } = await setup();
+    for (let count = 0; count < 5; count++)
+      await expect(service.signIn(2, `unknown-${count}`, 'wrong')).rejects.toThrow('Invalid');
+    await expect(service.signIn(2, 'other', 'wrong')).rejects.toThrow('wait one minute');
+    expect((await service.signIn(2, administrator.name, administrator.password)).actor?.name).toBe(administrator.name);
+  });
+
+  it('never signs a window back in after it signed out during verification', async () => {
+    const { service } = await setup();
+    const pending = service.signIn(2, administrator.name, administrator.password);
+    expect(service.signOut(2).actor).toBeNull();
+    await expect(service.signIn(2, administrator.name, administrator.password)).rejects.toThrow('in progress');
+    await expect(pending).rejects.toThrow('cancelled');
+    expect(service.status(2).actor).toBeNull();
+    expect((await service.signIn(2, administrator.name, administrator.password)).actor?.name).toBe(administrator.name);
+  });
+
+  it('observes window destruction before awaiting its first credential request', async () => {
+    const { service } = await setup();
+    const register =
+      vi.fn<
+        (contract: typeof operatorAccessContract, handlers: InferHandlers<typeof operatorAccessContract>) => void
+      >();
+    operatorAccessModule.register({
+      ipcRouter: { register } as never,
+      operatorAccessService: service,
+      windowManager: { sendTo: vi.fn() } as never,
+    });
+    const handlers = register.mock.calls[0]![1];
+    const sender = Object.assign(new EventEmitter(), { id: 2, isDestroyed: vi.fn(() => false) });
+    const pending = handlers.signIn({ name: administrator.name, password: administrator.password }, { sender });
+    sender.isDestroyed.mockReturnValue(true);
+    sender.emit('destroyed');
+    await expect(pending).rejects.toThrow('cancelled');
+    expect(service.status(2).actor).toBeNull();
+    expect(service.status(1).actor?.name).toBe(administrator.name);
+  });
+
+  it('does not let two setup requests from the same window create two administrators', async () => {
+    const store = new MemoryStore();
+    const service = new OperatorAccessService(store, directorOperatorAccess, Date.now, testHashCost);
+    const first = service.saveAccount(1, administrator);
+    await expect(service.saveAccount(1, { ...administrator, name: 'Second' })).rejects.toThrow('in progress');
+    await first;
+    expect(store.users.map((entry) => entry.name)).toEqual([administrator.name]);
+  });
+
+  it('cancels initial setup on sign-out without persisting an account or restoring a session', async () => {
+    const store = new MemoryStore();
+    const service = new OperatorAccessService(store, directorOperatorAccess, Date.now, testHashCost);
+    const pending = service.saveAccount(1, administrator);
+    service.signOut(1);
+    await expect(pending).rejects.toThrow('cancelled');
+    expect(store.users).toEqual([]);
+    expect(service.status(1)).toMatchObject({ actor: null, setupRequired: true });
+  });
+
   it('keeps concurrent request identities separate and checks assigned sanction roles', async () => {
     const { service, store } = await setup();
     await service.saveAccount(1, {

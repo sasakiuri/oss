@@ -39,7 +39,9 @@ const passwordHashCost = 131072;
 
 export class OperatorAccessService implements IpcInvocationMiddleware {
   private readonly sessions = new Map<number, { accountId: string; expiresAt: number }>();
-  private readonly attempts = new Map<string, { count: number; until: number }>();
+  // Each account has one counter. Unknown names share a bucket instead of growing the map.
+  private readonly attempts = new Map<string | undefined, { count: number; until: number }>();
+  private pendingCredentials?: { senderId: number; controller: AbortController };
   private readonly context = new AsyncLocalStorage<OperatorAccount | null>();
   private readonly listeners = new Set<() => void>();
   constructor(
@@ -77,19 +79,31 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
       expiresAt: actor ? new Date(this.sessions.get(senderId)!.expiresAt).toISOString() : null,
     };
   }
-  async signIn(senderId: number, name: string, password: string) {
-    const key = name.trim().toLowerCase();
+  signIn(senderId: number, name: string, password: string) {
+    return this.credentialOperation(senderId, (signal) => this.authenticate(senderId, name, password, signal));
+  }
+  private async authenticate(senderId: number, name: string, password: string, signal: AbortSignal) {
+    const normalized = name.trim().toLowerCase();
+    const account = this.store.accounts().find((value) => value.name.toLowerCase() === normalized);
+    const key = account?.id;
     const attempt = this.attempts.get(key);
     if (attempt && attempt.count >= 5 && attempt.until > this.now())
       throw new Error('Too many sign-in attempts; wait one minute');
-    const account = this.store.accounts().find((value) => value.name.toLowerCase() === key);
     const hash = await hashPassword(password, account?.salt ?? '0'.repeat(32), this.hashCost);
+    signal.throwIfAborted();
     const valid =
       account &&
       !account.disabled &&
       timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(account.passwordHash, 'hex'));
     const latest = account && this.store.accounts().find((value) => value.id === account.id);
-    if (!valid || !latest || latest.disabled || latest.passwordHash !== account.passwordHash) {
+    if (
+      !valid ||
+      !latest ||
+      latest.disabled ||
+      latest.name !== account.name ||
+      latest.salt !== account.salt ||
+      latest.passwordHash !== account.passwordHash
+    ) {
       this.attempts.set(key, {
         count: attempt && attempt.until > this.now() ? attempt.count + 1 : 1,
         until: this.now() + 60_000,
@@ -102,9 +116,28 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     return this.status(senderId);
   }
   signOut(senderId: number) {
-    this.sessions.delete(senderId);
+    this.endSession(senderId);
     this.changed();
     return this.status(senderId);
+  }
+  /** A destroyed window needs no notification or status lookup against a closing database. */
+  endSession(senderId: number) {
+    if (this.pendingCredentials?.senderId === senderId)
+      this.pendingCredentials.controller.abort(new Error('Operator request cancelled'));
+    this.sessions.delete(senderId);
+  }
+
+  // The local console accepts one credential change at a time. Hold the slot until scrypt
+  // settles, even on sign-out. Safety commands and unrelated operations never wait for it.
+  private async credentialOperation<T>(senderId: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (this.pendingCredentials) throw new Error('An operator sign-in or account change is already in progress');
+    const controller = new AbortController();
+    this.pendingCredentials = { senderId, controller };
+    try {
+      return await run(controller.signal);
+    } finally {
+      this.pendingCredentials = undefined;
+    }
   }
   setEnabled(senderId: number, enabled: boolean) {
     this.assertAdmin(senderId);
@@ -126,11 +159,15 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     this.assertAdmin(senderId);
     return { accounts: this.store.accounts().map(publicAccount), audit: this.store.audit() };
   }
-  async saveAccount(senderId: number, data: z.infer<typeof saveOperatorAccountSchema>) {
+  saveAccount(senderId: number, data: z.infer<typeof saveOperatorAccountSchema>) {
+    return this.credentialOperation(senderId, (signal) => this.updateAccount(senderId, data, signal));
+  }
+  private async updateAccount(senderId: number, data: z.infer<typeof saveOperatorAccountSchema>, signal: AbortSignal) {
     if (this.store.accounts().length > 0) this.assertAdmin(senderId);
     // Hash before the final state check so another request cannot race initial administrator setup.
     const salt = data.password ? randomBytes(16).toString('hex') : null;
     const passwordHash = data.password && salt ? await hashPassword(data.password, salt, this.hashCost) : null;
+    signal.throwIfAborted();
     const accounts = this.store.accounts();
     const bootstrap = accounts.length === 0;
     if (!bootstrap) this.assertAdmin(senderId);

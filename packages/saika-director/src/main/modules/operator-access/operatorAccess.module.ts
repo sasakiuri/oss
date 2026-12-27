@@ -27,17 +27,24 @@ export const operatorAccessModule = defineModule({
       now: Date.now,
     });
     service.onChange(() => notifier.changed());
-    const sender = (event: unknown) => ipcInvokeEvent(event).sender.id;
     const observed = new WeakSet<Electron.WebContents>();
-    const followed = (event: unknown, status: OperatorAccessStatus) => {
+    // Watch before starting asynchronous credential work, including the window's very first call.
+    const sender = (event: unknown) => {
       const contents = ipcInvokeEvent(event).sender;
-      if (contents.isDestroyed()) return status;
+      if (contents.isDestroyed()) throw new Error('Operator window is closed');
       const id = contents.id;
       if (!observed.has(contents)) {
         observed.add(contents);
-        contents.once('destroyed', () => notifier.unfollow(id));
+        contents.once('destroyed', () => {
+          notifier.unfollow(id);
+          service.endSession(id);
+        });
       }
-      notifier.follow(id, status);
+      return id;
+    };
+    const followed = (event: unknown, status: OperatorAccessStatus) => {
+      const contents = ipcInvokeEvent(event).sender;
+      if (!contents.isDestroyed()) notifier.follow(contents.id, status);
       return status;
     };
     ipcRouter.register(operatorAccessContract, {
