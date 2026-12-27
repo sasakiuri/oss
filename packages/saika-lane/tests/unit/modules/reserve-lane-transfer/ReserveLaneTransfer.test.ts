@@ -139,6 +139,119 @@ async function lane(id: string, withShots: boolean, type: CompetitionTypeDefinit
 }
 
 describe('reserve Lane state transfer', () => {
+  it('serializes duplicate requests and stages a snapshot only once', async () => {
+    const source = await lane(sourceId, true);
+    const target = await lane(targetId, false);
+    const capture = vi.spyOn(source.port, 'capture');
+    const check = vi.spyOn(target.port, 'checkTarget');
+    const prepare = () => source.service.execute(competitionId, { operation: 'PREPARE_SOURCE', request });
+    const [bundle, replay] = await Promise.all([prepare(), prepare()]);
+    expect(replay).toEqual(bundle);
+    expect(capture).toHaveBeenCalledOnce();
+    const stage = () => target.service.execute(competitionId, { operation: 'STAGE_TARGET', bundle });
+    expect(await Promise.all([stage(), stage()])).toEqual([bundle, bundle]);
+    expect(check).toHaveBeenCalledOnce();
+    expect(source.journal.list(request.id).map(({ phase }) => phase)).toEqual(['SOURCE_PREPARED']);
+    expect(target.journal.list(request.id).map(({ phase }) => phase)).toEqual(['TARGET_STAGED']);
+    await expect(
+      source.service.execute(competitionId, {
+        operation: 'PREPARE_SOURCE',
+        request: { ...request, statement: 'Other instructions' },
+      }),
+    ).rejects.toThrow(/different instructions/);
+  });
+
+  it('keeps each instruction on the designated Lane and bound to the first snapshot', async () => {
+    const source = await lane(sourceId, true);
+    const target = await lane(targetId, false);
+    const other = await lane(sourceId, true);
+    const prepare = { operation: 'PREPARE_SOURCE' as const, request };
+    await expect(target.service.execute(competitionId, prepare)).rejects.toThrow(/Invalid source/);
+    const bundle = await source.service.execute(competitionId, prepare);
+    const replacement = await other.service.execute(competitionId, prepare);
+    const stage = { operation: 'STAGE_TARGET' as const, bundle };
+    await expect(source.service.execute(competitionId, stage)).rejects.toThrow(/another destination/);
+    await target.service.execute(competitionId, stage);
+    await expect(target.service.execute(competitionId, { ...stage, bundle: replacement })).rejects.toThrow(
+      /another snapshot/,
+    );
+    const retire = { operation: 'RETIRE_SOURCE' as const, id: request.id, digest: bundle.digest };
+    await expect(target.service.execute(competitionId, retire)).rejects.toThrow(/not the transfer source/);
+    await expect(source.service.execute(competitionId, { ...retire, digest: replacement.digest })).rejects.toThrow(
+      /Prepared transfer snapshot not found/,
+    );
+    await expect(
+      source.service.execute(competitionId, { ...retire, operation: 'ACTIVATE_TARGET', sourceRetired: true }),
+    ).rejects.toThrow(/Source retirement confirmation/);
+    expect(source.state().phase).toBe('ACTIVE');
+    expect(target.state().sessionId).toBe(target.original.id);
+    expect(target.journal.list(request.id)).toHaveLength(1);
+  });
+
+  it('cancels a staged transfer once on each Lane and refuses further changes', async () => {
+    const source = await lane(sourceId, true);
+    const target = await lane(targetId, false);
+    const bundle = await source.service.execute(competitionId, { operation: 'PREPARE_SOURCE', request });
+    await target.service.execute(competitionId, { operation: 'STAGE_TARGET', bundle });
+    const cancelSource = { operation: 'CANCEL_SOURCE' as const, id: request.id, digest: bundle.digest };
+    const cancelTarget = { operation: 'CANCEL_TARGET' as const, bundle };
+    await expect(source.service.execute(competitionId, cancelTarget)).rejects.toThrow(/another destination/);
+    await expect(target.service.execute(competitionId, cancelSource)).rejects.toThrow(/Source snapshot not found/);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await target.service.execute(competitionId, cancelTarget)).toEqual(bundle);
+      expect(await source.service.execute(competitionId, cancelSource)).toEqual(bundle);
+    }
+    expect(target.journal.pending()).toBe(false);
+    expect(target.journal.list(request.id).map(({ phase }) => phase)).toEqual(['TARGET_STAGED', 'CANCELLED']);
+    expect(source.journal.list(request.id).map(({ phase }) => phase)).toEqual(['SOURCE_PREPARED', 'CANCELLED']);
+    await expect(target.service.execute(competitionId, { operation: 'STAGE_TARGET', bundle })).rejects.toThrow(
+      /cancelled/,
+    );
+    expect(source.state().phase).toBe('ACTIVE');
+    expect(target.state().sessionId).toBe(target.original.id);
+  });
+
+  it('resumes a failed retirement and activation without duplicating the journal markers', async () => {
+    const source = await lane(sourceId, true);
+    const target = await lane(targetId, false);
+    const bundle = await source.service.execute(competitionId, { operation: 'PREPARE_SOURCE', request });
+    await target.service.execute(competitionId, { operation: 'STAGE_TARGET', bundle });
+    const ref = { id: request.id, digest: bundle.digest };
+    const retire = { operation: 'RETIRE_SOURCE' as const, ...ref };
+    const activate = { operation: 'ACTIVATE_TARGET' as const, sourceRetired: true as const, ...ref };
+    const retirement = vi.spyOn(source.port, 'retireSource').mockRejectedValueOnce(new Error('retirement interrupted'));
+    const activation = vi
+      .spyOn(target.port, 'activateTarget')
+      .mockRejectedValueOnce(new Error('activation interrupted'));
+    await expect(source.service.execute(competitionId, retire)).rejects.toThrow('retirement interrupted');
+    expect(source.journal.pending()).toBe(true);
+    await source.service.execute(competitionId, retire);
+    await source.service.execute(competitionId, retire);
+    expect(retirement.mock.calls.map(([, retry]) => retry)).toEqual([false, true]);
+    expect(source.journal.list(request.id).map(({ phase }) => phase)).toEqual([
+      'SOURCE_PREPARED',
+      'SOURCE_RETIRING',
+      'SOURCE_RETIRED',
+    ]);
+    await expect(source.service.execute(competitionId, { operation: 'CANCEL_SOURCE', ...ref })).rejects.toThrow(
+      /retirement has already completed/,
+    );
+    await expect(target.service.execute(competitionId, activate)).rejects.toThrow('activation interrupted');
+    await expect(target.service.execute(competitionId, { operation: 'CANCEL_TARGET', bundle })).rejects.toThrow(
+      /activation has already started/,
+    );
+    await target.service.execute(competitionId, activate);
+    expect(activation.mock.calls.map(([, retry]) => retry)).toEqual([false, true]);
+    expect(target.journal.list(request.id).map(({ phase }) => phase)).toEqual([
+      'TARGET_STAGED',
+      'TARGET_ACTIVATING',
+      'TARGET_ACTIVE',
+    ]);
+    expect(target.state().sessionId).toBe(source.original.id);
+    expect(target.journal.pending()).toBe(false);
+    expect(source.journal.pending()).toBe(false);
+  });
+
   it('stages before retiring, preserves every shot identity and the frozen timer, and retries without rewinding the target', async () => {
     const source = await lane(sourceId, true),
       target = await lane(targetId, false);
