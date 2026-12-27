@@ -2,7 +2,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it } from 'vitest';
 
-import { directorWindowAccess } from '@/main/infrastructure/window/boardAccess';
+import { boardClock, directorWindowAccess } from '@/main/infrastructure/window/boardAccess';
 import { directorBridgeContracts as contracts } from '@/shared/ipc/directorBridgeContracts';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 
@@ -54,6 +54,34 @@ describe('Director board access', () => {
         expect(allows(channels[name]!, undefined, 'command')).toBe(false);
       }
     }
+  });
+
+  it.each([
+    [undefined, 'active', [{ competitionId: 'active' }]],
+    ['selected', 'selected', [{ competitionId: 'selected' }]],
+    ['missing', 'missing', []],
+  ] as const)('uses the same public clock for queries and broadcasts when selecting %s', (selection, id, rows) => {
+    const config: BoardWindowConfig = { type: 'ranking-board', competitionId: selection };
+    const project = accessFor(config)(mqtt.channels.getControlState);
+    if (typeof project !== 'function') throw new Error('Missing clock projection');
+    const snapshot = {
+      activeCompetitionId: 'active',
+      connected: true,
+      competitions: [{ competitionId: 'active' }, { competitionId: 'selected' }],
+      brokerUrl: 'private',
+      lanes: [{ id: 'private' }],
+      lastCommand: 'private',
+    };
+    const expected = {
+      activeCompetitionId: id,
+      connected: true,
+      competitions: rows,
+      brokerUrl: null,
+      lanes: [],
+      lastCommand: null,
+    };
+    expect(project(snapshot)).toEqual(expected);
+    expect(boardClock(config, snapshot)).toEqual(expected);
   });
 
   it('limits target, final and print reads to displayed rows and selected sheets', () => {

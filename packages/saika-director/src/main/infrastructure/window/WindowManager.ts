@@ -7,7 +7,7 @@ import { BOARD_ARGUMENT, boardEventAllowed } from '@/shared/ipc/boardChannels';
 import { eventsContract, type IpcEvents } from '@/shared/ipc/contracts/events.contract';
 import { Logger } from '@/shared/logging';
 
-import { boardClock } from './boardAccess';
+import { boardClock } from './boardClock';
 import { hardenBrowserWindow } from './hardenBrowserWindow';
 import { resolveDevServerUrl } from './resolveDevServerUrl';
 

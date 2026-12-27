@@ -8,27 +8,15 @@ import type {
   ParticipantListResponse,
 } from '@/shared/ipc/contracts/championship.contract';
 import type { LaneControlDto } from '@/shared/ipc/contracts/laneControl.contract';
-import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts/mqtt.contract';
 import { directorBridgeContracts as contracts } from '@/shared/ipc/directorBridgeContracts';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 
+import { boardClock } from './boardClock';
 import type { WindowManager } from './WindowManager';
 
-type FindProtest = (id: string) => { parentProtestId: string | null; scopeType: string; scopeId: string } | null;
+export { boardClock } from './boardClock';
 
-/** The range clock uses only the selected competition, never the broker address, Lane evidence or operator commands. */
-export function boardClock(config: BoardWindowConfig, data: unknown): MqttControlSnapshotDto {
-  const snapshot = data as MqttControlSnapshotDto;
-  const activeCompetitionId = config.competitionId ?? snapshot.activeCompetitionId;
-  return {
-    activeCompetitionId,
-    connected: snapshot.connected,
-    competitions: snapshot.competitions.filter((entry) => entry.competitionId === activeCompetitionId),
-    brokerUrl: null,
-    lanes: [],
-    lastCommand: null,
-  };
-}
+type FindProtest = (id: string) => { parentProtestId: string | null; scopeType: string; scopeId: string } | null;
 
 function boardLanes(config: BoardWindowConfig, data: unknown): LaneControlDto[] {
   const lanes = data as LaneControlDto[];
