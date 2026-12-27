@@ -60,8 +60,11 @@ export class DirectorMqttConnection {
 
   async connect(brokerUrl: string): Promise<void> {
     if (this.connected && this.transport.isConnected() && this.currentBrokerUrl === brokerUrl) return;
-    if (this.transport.isConnected()) await this.disconnect();
-
+    const connectionEpoch = this.beginTransition();
+    if (this.transport.isConnected()) {
+      await this.closeTransport(connectionEpoch);
+      if (connectionEpoch !== this.transportConnectionEpoch) throw new Error('MQTT connection changed during switch');
+    }
     this.callbacks.onSessionReset();
     this.currentBrokerUrl = brokerUrl;
     try {
@@ -70,15 +73,20 @@ export class DirectorMqttConnection {
         `${this.options.directorId}-${crypto.randomUUID()}`,
         this.options.credentials,
       );
+      this.assertCurrentConnection(connectionEpoch);
       this.bindTransportEvents();
-      await this.subscribeAsDirector();
+      await this.subscribeAsDirector(connectionEpoch);
+      this.assertCurrentConnection(connectionEpoch);
       this.connected = true;
       this.callbacks.onReady();
       this.callbacks.onDebugLog(`Connected to ${sanitizeBrokerUrl(brokerUrl)}`);
       this.callbacks.onStateChanged();
     } catch (error) {
-      this.unsubscribeTransportEvents.splice(0).forEach((unsubscribe) => unsubscribe());
+      // A reconnect or an explicit replacement now owns the transport and its listeners.
+      if (connectionEpoch !== this.transportConnectionEpoch) throw error;
+      this.unbindTransportEvents();
       await this.transport.disconnect().catch(() => undefined);
+      if (connectionEpoch !== this.transportConnectionEpoch) throw error;
       this.connected = false;
       this.currentBrokerUrl = null;
       this.callbacks.onSessionReset();
@@ -86,24 +94,33 @@ export class DirectorMqttConnection {
     }
   }
 
-  async disconnect(): Promise<void> {
-    this.transportConnectionEpoch += 1;
+  disconnect(): Promise<void> {
+    return this.closeTransport(this.beginTransition());
+  }
+
+  private beginTransition(): number {
+    const connectionEpoch = ++this.transportConnectionEpoch;
+    this.connected = false;
     this.clearResubscribeRetryTimer();
+    this.unbindTransportEvents();
+    return connectionEpoch;
+  }
+
+  private async closeTransport(connectionEpoch: number): Promise<void> {
     this.callbacks.onDisconnecting();
-    this.unsubscribeTransportEvents.splice(0).forEach((unsubscribe) => unsubscribe());
     try {
       await this.transport.disconnect();
-      this.callbacks.onDebugLog('Disconnected from MQTT broker');
+      if (connectionEpoch === this.transportConnectionEpoch) this.callbacks.onDebugLog('Disconnected from MQTT broker');
     } finally {
-      // A failed graceful close still invalidates this service session. Keep
-      // readiness in sync so a later connect to the same broker is not skipped.
-      this.connected = false;
-      this.callbacks.onStateChanged();
+      if (connectionEpoch === this.transportConnectionEpoch) this.callbacks.onStateChanged();
     }
   }
 
-  private bindTransportEvents(): void {
+  private unbindTransportEvents(): void {
     this.unsubscribeTransportEvents.splice(0).forEach((unsubscribe) => unsubscribe());
+  }
+
+  private bindTransportEvents(): void {
     this.unsubscribeTransportEvents.push(
       this.transport.onMessage((topic, payload) => this.callbacks.onMessage(topic, payload)),
       this.transport.onConnected(() => {
@@ -126,7 +143,7 @@ export class DirectorMqttConnection {
 
   private async restoreSubscriptionsAfterReconnect(connectionEpoch: number, reportError = true): Promise<void> {
     try {
-      await this.subscribeAsDirector();
+      await this.subscribeAsDirector(connectionEpoch);
       if (connectionEpoch !== this.transportConnectionEpoch || !this.transport.isConnected()) return;
       this.connected = true;
       this.callbacks.onReady();
@@ -146,8 +163,15 @@ export class DirectorMqttConnection {
     }
   }
 
-  private async subscribeAsDirector(): Promise<void> {
+  private assertCurrentConnection(connectionEpoch: number): void {
+    if (connectionEpoch !== this.transportConnectionEpoch || !this.transport.isConnected()) {
+      throw new Error('MQTT connection changed while establishing subscriptions');
+    }
+  }
+
+  private async subscribeAsDirector(connectionEpoch: number): Promise<void> {
     for (const topic of DIRECTOR_SUBSCRIPTIONS) {
+      this.assertCurrentConnection(connectionEpoch);
       await this.transport.subscribe(topic, 1);
     }
   }
