@@ -96,7 +96,8 @@ export class MqttConnectionController {
       connecting && this.deps.mqttClient.isConnected()
         ? connecting.then(
             () => this.disconnectNow(),
-            () => this.disconnectNow(),
+            // A failed setup already closed the socket and announced its error.
+            () => undefined,
           )
         : this.disconnectNow();
     const promise = result.finally(() => {
@@ -106,23 +107,47 @@ export class MqttConnectionController {
     return promise;
   }
 
-  private async disconnectNow(): Promise<void> {
-    const { hardwarePublisher, tier1Handler, mqttClient, eventBus } = this.deps;
+  private async disconnectNow(announce = true): Promise<void> {
+    try {
+      await this.closeConnection();
+    } catch (error) {
+      this.lastConnectError = errorMessage(error);
+      this.emitDisconnected(this.lastConnectError);
+      throw error;
+    }
     this.lastConnectError = null;
-    hardwarePublisher.stopHeartbeat();
-    // A graceful MQTT DISCONNECT does not trigger the broker Will. Publish
-    // the same retained offline state explicitly before closing the socket.
-    await hardwarePublisher.publishOfflineState();
-    await tier1Handler.unsubscribe();
-    // The socket may have closed during unsubscribe. The registered destination still identifies the broker.
-    await this.deps.retainPublisher.recordManualDisconnect();
-    await mqttClient.disconnect();
+    if (announce) this.emitDisconnected();
+  }
 
-    // Emit MqttDisconnected event for ContractEventForwarder
-    eventBus.emit({
+  /** Complete every teardown step and report the first error to the operator. */
+  private async closeConnection(): Promise<void> {
+    const { hardwarePublisher, tier1Handler, mqttClient, retainPublisher } = this.deps;
+    const failures: unknown[] = [];
+    const attempt = async (step: () => void | Promise<void>) => {
+      try {
+        await step();
+        return true;
+      } catch (error) {
+        failures.push(error);
+        return false;
+      }
+    };
+    await attempt(() => hardwarePublisher.stopHeartbeat());
+    // A graceful MQTT DISCONNECT suppresses the Will. Fall back to the Will on a failed publish.
+    const offline = await attempt(() => hardwarePublisher.publishOfflineState());
+    await attempt(() => tier1Handler.unsubscribe());
+    // The socket may have closed during unsubscribe. The registered destination still identifies the broker.
+    await attempt(() => retainPublisher.recordManualDisconnect());
+    await attempt(() => mqttClient.disconnect(!offline));
+    if (failures.length > 0) throw failures[0];
+  }
+
+  private emitDisconnected(reason?: string): void {
+    this.deps.eventBus.emit({
       type: 'MqttDisconnected',
       timestamp: Date.now(),
       aggregateId: '',
+      ...(reason !== undefined ? { reason } : {}),
     });
   }
 
@@ -147,21 +172,15 @@ export class MqttConnectionController {
       retainedTopics,
       tier1Handler,
       retainPublisher,
-      eventBus,
     } = this.deps;
     const logger = getLogger();
     const currentLaneId = laneIdentity.laneId();
     const savedSettings = settingsStore.getMqttSettings();
     const laneAlias = input.laneAlias ?? savedSettings?.laneAlias ?? '';
 
-    try {
-      if (mqttClient.isConnected()) {
-        hardwarePublisher.stopHeartbeat();
-        await hardwarePublisher.publishOfflineState();
-        await tier1Handler.unsubscribe();
-        await mqttClient.disconnect();
-      }
+    if (mqttClient.isConnected()) await this.disconnectNow(false);
 
+    try {
       // Set Will message on MqttClientService before connecting; without a Lane ID there is no topic to leave it on.
       hardwarePublisher.setRuntimeLaneAlias(laneAlias);
       const willTopic = hardwarePublisher.getWillTopic();
@@ -214,16 +233,8 @@ export class MqttConnectionController {
     } catch (error) {
       if (error instanceof Error && error.cause instanceof MqttConnectCancelled) throw error;
       this.lastConnectError = errorMessage(error);
-      hardwarePublisher.stopHeartbeat();
-      await hardwarePublisher.publishOfflineState().catch(() => undefined);
-      await tier1Handler.unsubscribe().catch(() => undefined);
-      await mqttClient.disconnect().catch(() => undefined);
-      eventBus.emit({
-        type: 'MqttDisconnected',
-        timestamp: Date.now(),
-        aggregateId: '',
-        reason: this.lastConnectError,
-      });
+      await this.closeConnection().catch(() => undefined);
+      this.emitDisconnected(this.lastConnectError);
       throw error;
     }
   }

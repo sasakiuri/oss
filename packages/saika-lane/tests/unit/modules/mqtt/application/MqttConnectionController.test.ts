@@ -224,14 +224,73 @@ describe('MqttConnectionController', () => {
     expect(controller.status().status).toBe('connected');
   });
 
+  it.each(['offline', 'unsubscribe', 'record', 'close'] as const)(
+    'finishes disconnect after a failed %s step',
+    async (step) => {
+      const { controller, deps, eventBus } = setup();
+      const input = { brokerUrl: 'mqtt://broker' };
+      await controller.connect(input);
+      const failure = new Error(`${step} failed`);
+      const steps = {
+        offline: deps.hardwarePublisher.publishOfflineState,
+        unsubscribe: deps.tier1Handler.unsubscribe,
+        record: deps.retainPublisher.recordManualDisconnect,
+        close: deps.mqttClient.disconnect,
+      };
+      vi.mocked(steps[step]).mockRejectedValueOnce(failure);
+      const pending = controller.disconnect();
+      expect(controller.disconnect()).toBe(pending);
+      await expect(pending).rejects.toBe(failure);
+      for (const action of Object.values(steps)) expect(action).toHaveBeenCalledOnce();
+      expect(deps.mqttClient.disconnect).toHaveBeenCalledWith(step === 'offline');
+      expect(controller.status().error).toBe(failure.message);
+      expect(eventBus.emit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'MqttDisconnected', reason: failure.message }),
+      );
+      await controller.connect(input);
+      expect(controller.status().error).toBeUndefined();
+    },
+  );
+
+  it('keeps the first failure when a broker change cannot finish the old connection', async () => {
+    const { controller, deps, eventBus } = setup();
+    await controller.connect({ brokerUrl: 'mqtt://broker' });
+    const failure = new Error('offline refused');
+    vi.mocked(deps.hardwarePublisher.publishOfflineState).mockRejectedValueOnce(failure);
+    vi.mocked(deps.tier1Handler.unsubscribe).mockRejectedValueOnce(new Error('unsubscribe refused'));
+    await expect(controller.connect({ brokerUrl: 'mqtt://other' })).rejects.toBe(failure);
+    expect(deps.hardwarePublisher.publishOfflineState).toHaveBeenCalledOnce();
+    expect(deps.retainPublisher.recordManualDisconnect).toHaveBeenCalledOnce();
+    expect(deps.mqttClient.disconnect).toHaveBeenCalledExactlyOnceWith(true);
+    expect(deps.mqttClient.connect).toHaveBeenCalledOnce();
+    expect(controller.status()).toMatchObject({ status: 'disconnected', error: failure.message });
+    expect(eventBus.emit).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves the initial connection error and tears down once when a disconnect is waiting for it', async () => {
+    const { controller, deps, eventBus } = setup();
+    vi.mocked(deps.retainPublisher.republish).mockRejectedValueOnce(new Error('replay failed'));
+    vi.mocked(deps.hardwarePublisher.publishOfflineState).mockRejectedValueOnce(new Error('offline refused'));
+    const connecting = controller.connect({ brokerUrl: 'mqtt://broker' });
+    const closing = controller.disconnect();
+    await expect(connecting).rejects.toThrow('replay failed');
+    await closing;
+    expect(deps.mqttClient.disconnect).toHaveBeenCalledExactlyOnceWith(true);
+    expect(controller.status()).toMatchObject({ status: 'disconnected', error: 'replay failed' });
+    expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'MqttDisconnected', reason: 'replay failed' }),
+    );
+  });
+
   it('reports the last connection error until a later connection succeeds', async () => {
     const { controller, deps, calls } = setup();
     vi.mocked(deps.retainPublisher.republish).mockRejectedValueOnce(new Error('score replay failed'));
     await expect(controller.connect({ brokerUrl: 'mqtt://broker:1883' })).rejects.toThrow('score replay failed');
-    expect(calls.slice(-5)).toEqual([
+    expect(calls.slice(-6)).toEqual([
       'stop heartbeat',
       'hardware offline',
       'unsubscribe',
+      'manual disconnect',
       'disconnect',
       'event MqttDisconnected',
     ]);

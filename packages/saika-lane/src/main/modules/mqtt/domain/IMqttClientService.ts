@@ -18,7 +18,8 @@ export interface MqttPublishOptions {
 
 export interface IMqttClientService {
   connect(options: MqttConnectOptions): Promise<void>;
-  disconnect(): Promise<void>;
+  /** Force a socket close to trigger the broker Will if publishing the offline state failed. */
+  disconnect(force?: boolean): Promise<void>;
   publish(topic: string, payload: string, options?: MqttPublishOptions): Promise<void>;
   subscribe(topic: string, qos?: 0 | 1 | 2): Promise<void>;
   unsubscribe(topic: string): Promise<void>;
