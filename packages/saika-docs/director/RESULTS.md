@@ -334,15 +334,38 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ## 資料に基づいて得点を修正する
 
-個人成績の行にある天秤ボタンを押すと、「Scoring decisions — 選手名」が開きます。対象の選手と元得点「Source score」を確認します。裁定反映後の得点は「Projected score」に表示されます。
+「Results」で個人成績の行にある天秤ボタンを押すと「Scoring decisions — 選手名」が開きます。「Source score」は元得点、「Projected score」は反映後の得点または失格などの区分です。
 
-個人決勝の成績一覧では、裁定や修正による合計点の増減が 0.1 点単位で計算され、「Adjustment」に表示されます。増減がない場合や、得点単位の誤りで成績が保留されている場合は「—」と表示されます。
+予選と個人決勝の一覧では「Adjustment」に増減を小数第 1 位まで表示します。増減がない場合や、得点単位の誤りで決勝成績が保留されている場合は「—」と表示されます。
 
-減点やミスなどの裁定は「Append official decision」で種類と対象を選び、規則の参照、公開備考、担当者を入力して「Append decision」で記録します。記録後は「Decision history」と、同じ画面で更新される「Projected score」を確認してください。
+### 採点の裁定を追記する
 
-競技後の減点は、裁定書で指定された対象を「Application」で選びます。「Series total」では「Series #」に指定のシリーズ番号を入力します。そのシリーズと個人合計から減点されます。「Result total」では個人合計だけが変わります。どちらの場合も各射の得点は元のままです。「Points」に減点数を、規則欄に裁定の根拠を入力してください。
+「Append official decision」の「Decision」で裁定を選びます。失格は [選手の失格判定](#失格判定と撤回を記録する) から記録します。
 
-誤った裁定は「Revoke」で対象を選び、担当者・規則の参照・撤回理由を入力して「Append revocation」で撤回します。
+| Decision                         | 成績への反映                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| Point deduction                  | 「Application」で指定した対象から減点する。元の各射の得点は維持する                  |
+| Annul shot、Mark miss            | 指定した射を 0 点として集計する。同じ射を複数回指定しても元の得点は 1 回だけ差し引く |
+| Warning、Malfunction、Extra time | 警告、故障、時間追加の記録。得点やタイマーは変わらない                               |
+| Repeated shot、Repeated series   | 再射の記録。射撃を開始したり、記録済みの射を置き換えたりしない                       |
+| Remark only                      | 備考のみを記録する                                                                   |
+
+「ISSF rule reference」「Public result-list remark」「Official / jury member」に根拠条項、公開備考と担当者を入力します。「Remark only」以外は [事故報告](#事故報告を記録する) の番号を「Incident report #」に記録します。内部向けの補足は「Internal note」に分けます。
+
+### 減点の対象を指定する
+
+| Application                    | 指定する番号                | 反映先                                                                               |
+| ------------------------------ | --------------------------- | ------------------------------------------------------------------------------------ |
+| Lowest shot in selected series | Series #                    | シリーズ内の最低点の射を対象にして、シリーズと個人合計から減点。同じ最低点なら先の射 |
+| Specific shot                  | Series # と Absolute shot # | 指定した射を対象にして、シリーズと個人合計から減点                                   |
+| Series total                   | Series #                    | 個々の射を指定せずシリーズと個人合計から減点                                         |
+| Result total                   | なし                        | 個人合計のみから減点                                                                 |
+
+番号は 1 から数えます。「Absolute shot #」は全体の通し番号です。5 発ずつの第 2 シリーズの 2 発目なら「Series #」は `2`、「Absolute shot #」は `7` です。「Annul shot」「Mark miss」も両方の番号を指定します。
+
+「Series total」「Result total」は完了した成績が対象です。適用先の変更時に、既定の減点数や条項が空欄になる場合があります。「Points」に正の数を 0.1 単位で入力し、根拠条項と対象を再確認してください。
+
+「Append decision」を押して「Decision history」と「Projected score」を確認します。誤った裁定は「Revoke」を選び、担当者、根拠条項と撤回理由を入力して「Append revocation」で撤回します。撤回した裁定を再び使うには、新しい裁定を追記します。
 
 着弾の得点や射順を修正する場合は、裁定済みの調査資料を関連付け、次の順で操作します。
 
