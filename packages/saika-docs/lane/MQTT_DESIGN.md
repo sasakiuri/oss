@@ -12,7 +12,7 @@ Lane と Director の間で扱うメッセージ、状態遷移、失敗・再�
 
 ## 通信の前提
 
-Director と各 Lane は同じブローカーへ接続します。内蔵ブローカーの既定ポートは TCP `1883` です。Lane ID と競技 ID は UUID で、射座番号や表示名とは別です。1つの Lane が同時に参加する競技は1つです。Director は、参加 Lane が重複しない複数の競技を並行して管理できます。
+Director と各 Lane は同じブローカーへ接続します。内蔵ブローカーの既定ポートは TCP `1883` です。Lane ID と競技 ID は UUID で、射座番号や表示名とは別です。1 つの Lane が同時に参加する競技は 1 つです。Director は、参加 Lane が重複しない複数の競技を並行して管理できます。
 
 メッセージは JSON で、通常は QoS 1 を使います。再配信に備え、受信側は識別子で重複を確認します。最新状態は Retain 付き、コマンド・ACK・着弾イベントは Retain なしで配信します。保持データの削除は空のペイロードで通知します。
 
@@ -337,6 +337,8 @@ Director は `probe-clock` の往復から時計差と不確かさを検査し�
 成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。JSON を読めない場合は `INVALID_JSON`、要求形式が合わない場合は `INVALID_REQUEST` です。この場合の `method` は `unknown` です。取得結果の項目は [LaneQuery.ts](../../saika-protocol/src/LaneQuery.ts)、処理は [RpcRequestHandler.ts](../../saika-lane/src/main/modules/mqtt/application/RpcRequestHandler.ts) を参照してください。
 
 ## 接続の認証とアクセス範囲
+
+接続先は [Broker URL の書き方](../GETTING_STARTED.md#broker-url-の書き方)に従います。Director と Lane は[共通の検証処理](../../saika-protocol/src/mqtt-endpoint.ts)でプロトコル、ホスト、ポートを取り出します。URL のオプションでクライアント ID や認証設定は変更できません。
 
 ブローカーへのログインと、Lane が行うコマンド発行元の確認は別々に設定します。環境変数は起動前に設定してください。
 
