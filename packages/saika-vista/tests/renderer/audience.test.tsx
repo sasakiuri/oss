@@ -205,3 +205,49 @@ it('keeps the standby screen when the first refresh fails', async () => {
   expect(screen.getByRole('heading', { name: 'Preparing the display' })).toBeInTheDocument();
   expect(window.vista.rendered).not.toHaveBeenCalled();
 });
+
+function pendingRead() {
+  let finish!: (state: AudienceState) => void;
+  vi.mocked(window.vista.getAudience).mockReturnValueOnce(
+    new Promise<AudienceState>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  return finish;
+}
+
+it('shows a slow refresh and coalesces polls and source notifications into one follow-up', async () => {
+  vi.mocked(performance.now).mockImplementation(() => Date.now());
+  const first = pendingRead();
+  const second = pendingRead();
+  const third = pendingRead();
+  await act(async () => {
+    render(<Audience />);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2100);
+    for (let i = 0; i < 20; i++) changed();
+  });
+  expect(window.vista.getAudience).toHaveBeenCalledTimes(1);
+  await act(async () => first(value));
+  expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
+  expect(window.vista.getAudience).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    second({ ...value, entries: [] });
+  });
+  expect(window.vista.getAudience).toHaveBeenCalledTimes(3);
+  expect(screen.getByText('Waiting for standings')).toBeInTheDocument();
+  await act(async () => third(value));
+  expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
+});
+
+it('discards queued notifications if the audience unmounts during a read', async () => {
+  const finish = pendingRead();
+  const view = await act(async () => render(<Audience />));
+  act(() => changed());
+  view.unmount();
+  await act(async () => finish(value));
+  expect(window.vista.getAudience).toHaveBeenCalledTimes(1);
+  expect(window.vista.rendered).not.toHaveBeenCalled();
+});
