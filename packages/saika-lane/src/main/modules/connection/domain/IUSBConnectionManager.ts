@@ -79,6 +79,9 @@ export interface IUSBConnectionManager {
    */
   disconnect(): Promise<void>;
 
+  /** A manual disconnect may cancel recovery of its own port until the replacement is established. */
+  isCurrentConnection(connectionId: string): boolean;
+
   /**
    * Reconnects using the saved configuration; rejects missing settings.
    * @throws CONNECTION_FAILED without a saved configuration, MAX_RECONNECT_EXCEEDED after too many attempts,

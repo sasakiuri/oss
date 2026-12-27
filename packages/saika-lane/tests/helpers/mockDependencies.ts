@@ -194,6 +194,7 @@ export function createMockUSBManager(reads: 'empty' | 'unconfigured' = 'empty') 
     disconnect: vi.fn(),
     reconnect: vi.fn(),
     getStatus: vi.fn(),
+    isCurrentConnection: vi.fn<IUSBConnectionManager['isCurrentConnection']>().mockReturnValue(true),
     listPorts: reads === 'empty' ? vi.fn().mockResolvedValue([]) : vi.fn(),
     on<E extends UsbEvent>(event: E, listener: (data: USBConnectionEvents[E]) => void) {
       const current = listeners[event];

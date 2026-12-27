@@ -39,6 +39,7 @@ export class USBConnectionManager implements IUSBConnectionManager {
   private readonly targetConnectionSupport: TargetConnectionSupport;
   private sessionContextProvider: SessionContextProvider | null = null;
   private activeSession: TargetProtocolSession | null = null;
+  private establishedId: string | null = null;
 
   constructor(
     target: {
@@ -50,6 +51,10 @@ export class USBConnectionManager implements IUSBConnectionManager {
   ) {
     this.targetConnectionSupport = new TargetConnectionSupport(target.adapters);
     this.emitter = new USBEventEmitter();
+    // An automatic retry still belongs to the old connection until the new handshake succeeds.
+    this.emitter.on('connected', (connection) => {
+      this.establishedId = connection.id;
+    });
     this.pipeline = new USBDataPipeline(target.dataConverter, this.emitter);
     this.lifecycle = new USBConnectionLifecycle(
       this.emitter,
@@ -60,13 +65,19 @@ export class USBConnectionManager implements IUSBConnectionManager {
 
   async connect(config: USBConnectionConfig): Promise<Connection> {
     this.validateConfig(config);
+    this.establishedId = null;
     this.detachProtocol();
     return this.lifecycle.connect(config);
   }
 
   async disconnect(): Promise<void> {
+    this.establishedId = null;
     this.detachProtocol();
     return this.lifecycle.disconnect();
+  }
+
+  isCurrentConnection(connectionId: string): boolean {
+    return this.establishedId === connectionId;
   }
 
   async reconnect(): Promise<void> {

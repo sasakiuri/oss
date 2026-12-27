@@ -620,6 +620,35 @@ describe('connection.module', () => {
         },
       );
 
+      it('keeps a pending loss when a stale disconnect names a connection in the history', async () => {
+        registerModule();
+        const params = { manufacturer: TargetManufacturer.kohto(), portPath: '/dev/ttyUSB0', baudRate: 9600 };
+        const active = Connection.create(params).connect();
+        const previous = Connection.create(params).connect();
+        vi.mocked(connectionRepository.findActive).mockResolvedValue(active);
+        vi.mocked(connectionRepository.findById).mockResolvedValue(previous);
+        usbManager.isCurrentConnection.mockImplementation((id) => id === active.id);
+        const disconnect = vi
+          .mocked(commandBus.register)
+          .mock.calls.find(([token]) => token === DisconnectFromTargetToken)?.[1] as (input: {
+          connectionId: string;
+        }) => Promise<void>;
+
+        await usbManager.emit('disconnected', undefined);
+        await expect(disconnect({ connectionId: previous.id })).rejects.toThrow('Connection not found');
+        expect(usbManager.disconnect).not.toHaveBeenCalled();
+        await usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
+        await vi.waitFor(() =>
+          expect(eventBus.emit).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: 'ConnectionLost',
+              aggregateId: active.id,
+              reason: 'USB device disconnected unexpectedly',
+            }),
+          ),
+        );
+      });
+
       it('does not emit an unexpected ConnectionLost after the user manually disconnects during reconnect recovery', async () => {
         registerModule();
 

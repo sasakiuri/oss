@@ -91,7 +91,7 @@ export const connectionModule = defineModule({
     });
     const disconnectFromTarget = createDisconnectFromTargetHandler(connectionRepository, usbManager, eventBus);
     commandBus.register(DisconnectFromTargetToken, async (input) => {
-      await unexpectedDisconnects.discard();
+      if (usbManager.isCurrentConnection(input.connectionId)) await unexpectedDisconnects.discard();
       await disconnectFromTarget(input);
     });
 

@@ -544,6 +544,19 @@ describe('USBConnectionManager', () => {
   });
 
   describe('disconnect()', () => {
+    it('retires the previous connection ID before opening the replacement port', async () => {
+      const config = { portName: 'COM3', manufacturer: TargetManufacturer.kohto(), deviceId: 'MT201' };
+      const first = await manager.connect(config);
+      expect(manager.isCurrentConnection(first.id)).toBe(true);
+      const replacement = manager.connect({ ...config, portName: 'COM4' });
+      expect(manager.isCurrentConnection(first.id)).toBe(false);
+      const second = await replacement;
+      expect(manager.isCurrentConnection(second.id)).toBe(true);
+      expect(manager.isCurrentConnection(first.id)).toBe(false);
+      await manager.disconnect();
+      expect(manager.isCurrentConnection(second.id)).toBe(false);
+    });
+
     it('should disconnect successfully', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
@@ -639,6 +652,23 @@ describe('USBConnectionManager', () => {
         }
       });
     }
+
+    it('accepts the last established ID during automatic recovery only until its replacement connects', async () => {
+      const first = await manager.connect({
+        portName: 'COM3',
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
+      });
+      const connected = vi.fn();
+      manager.on('connected', connected);
+      const reconnected = nextConnection();
+      mockPortInstance._events.error(new Error('serial failure'));
+      expect(manager.isCurrentConnection(first.id)).toBe(true);
+      await reconnected;
+      const replacement = connected.mock.calls[0]![0];
+      expect(manager.isCurrentConnection(first.id)).toBe(false);
+      expect(manager.isCurrentConnection(replacement.id)).toBe(true);
+    });
 
     it('should stop RedDot protocol work and reconnect when error is not followed by close', async () => {
       const disconnected = vi.fn();

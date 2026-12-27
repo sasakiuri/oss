@@ -76,6 +76,17 @@ describe('createDisconnectFromTargetHandler', () => {
   });
 
   describe('Error cases', () => {
+    it('does not close a replacement port when the connection changed during the history lookup', async () => {
+      vi.mocked(mockConnectionRepository.findById).mockImplementation(async () => {
+        vi.mocked(mockUSBManager.isCurrentConnection).mockReturnValue(false);
+        return testConnection;
+      });
+      await expect(handler({ connectionId: testConnection.id })).rejects.toThrow('Connection not found');
+      expect(mockUSBManager.disconnect).not.toHaveBeenCalled();
+      expect(mockConnectionRepository.save).not.toHaveBeenCalled();
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
+    });
+
     it('should throw an error when connection is not found', async () => {
       // Arrange
       vi.mocked(mockConnectionRepository.findById).mockResolvedValue(null);

@@ -15,7 +15,8 @@ export function createDisconnectFromTargetHandler(
 ): CommandHandler<DisconnectFromTargetInput> {
   return async (input) => {
     const connection = await connectionRepository.findById(input.connectionId);
-    if (!connection) {
+    // A historical record may still be marked connected after the port has been replaced.
+    if (!connection || connection.id !== input.connectionId || !usbManager.isCurrentConnection(input.connectionId)) {
       throw ErrorCatalog.createError('CONNECTION_NOT_FOUND');
     }
 
