@@ -14,11 +14,19 @@ import { requireVenueLineage } from './venue-result-lineage.mjs';
 import { readVenueResultRegisters } from './venue-result-registers.mjs';
 import { readVenueResultSheets } from './venue-result-sheets.mjs';
 
+/**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').VenueSubmissionRecord} Edition
+ * @typedef {ReturnType<typeof readVenueResultSheets>['entries']} Entries
+ * @typedef {import('./venue-result-sheets.mjs').Submission['actor'] &
+ *   Pick<Edition, 'scopeDigest' | 'appointmentId' | 'appointmentGeneration' | 'resultOwner'> &
+ *   {permission: 'venue-result-submitter', personId: string}} Submitter
+ */
+
 export class VenueResults {
   /**
    * Runs in the filing transaction after a venue submission is recorded, with the edition, its entries and the
    * actor. The composition connects the stores that follow venue results.
-   * @type {((edition: any, entries: any, actor: any) => void) | undefined}
+   * @type {((edition: Edition, entries: Entries, actor: Submitter) => void) | undefined}
    */
   onSubmission;
 
@@ -272,6 +280,7 @@ export class VenueResults {
           .get(workspaceId, meetId, scopeId, venueId, sourceEpoch),
     });
     const meetRevision = (BigInt(expectedMeetRevision) + 1n).toString();
+    /** @type {Edition} */
     const record = validateRecord('VenueSubmissionRecord', {
       ...origin,
       ...(venue.resultOwner && { resultOwner: venue.resultOwner }),
@@ -291,6 +300,19 @@ export class VenueResults {
       keys.verifyEdition(proof, record);
       record.ownerAttestation = proof;
     } else if (keys?.isLocal(venue.resultOwner)) record.ownerAttestation = keys.attest(record);
+    this.#insertSubmission(record, venue.entryDigest, raw);
+    this.#fileEntries(record, plan, entries);
+    this.onSubmission?.(record, entries, actor);
+    return ref;
+  }
+
+  /**
+   * @param {Edition} record
+   * @param {string} entryDigest
+   * @param {Uint8Array} raw
+   */
+  #insertSubmission(record, entryDigest, raw) {
+    const { workspaceId, meetId, submissionId, scopeId, venueId, sourceEpoch, meetRevision } = record;
     this.db
       .prepare('INSERT INTO venue_result_submissions VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(
@@ -301,10 +323,21 @@ export class VenueResults {
         scopeId,
         venueId,
         sourceEpoch,
-        venue.entryDigest,
+        entryDigest,
         JSON.stringify(record),
         raw,
       );
+  }
+
+  /**
+   * A repeated version must still describe the same result and scheduled attempt.
+   * Each edition records its membership even when it reuses all of its versions.
+   * @param {Edition} record
+   * @param {import('./venue-result-registers.mjs').VenueResultPlan} plan
+   * @param {Entries} entries
+   */
+  #fileEntries(record, plan, entries) {
+    const { workspaceId, submissionId, venueId } = record;
     const insert = this.db.prepare(
       'INSERT INTO venue_result_versions VALUES(?,?,?,?,?) ON CONFLICT(workspace,version) DO NOTHING',
     );
@@ -338,9 +371,8 @@ export class VenueResults {
       }
       member.run(workspaceId, submissionId, entryId, resultRevisionId);
     }
-    this.onSubmission?.(record, entries, actor);
-    return ref;
   }
+
   get(actor, id) {
     const row =
       this.available &&

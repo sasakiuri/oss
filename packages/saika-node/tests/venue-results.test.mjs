@@ -105,6 +105,15 @@ function venueMeet(t, sizes = [2, 1]) {
         Buffer.from('{}'),
       );
   }
+  const upload = (actor, value, mediaType) => {
+    const bytes = Buffer.from(JSON.stringify(value));
+    const hash = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+    const request = { uploadId: id(), expectedDigest: hash, expectedSize: String(bytes.length), mediaType, scope };
+    store.blobs.begin(workspaceId, actor.principalId, request, future);
+    store.blobs.put(workspaceId, actor.principalId, request.uploadId, 0, bytes.length, bytes);
+    store.blobs.complete(workspaceId, actor.principalId, request);
+    return { digest: hash, sizeBytes: String(bytes.length), mediaType, rendererDigest: digest('test renderer') };
+  };
   const cmd = (index, previous, sourceRevision, rows, adopted = rule) => {
     const actor = actors[index],
       venue = venues[index],
@@ -121,13 +130,7 @@ function venueMeet(t, sizes = [2, 1]) {
       registerDigest: overview(actor).registerDigest,
       entries: rows,
     };
-    const bytes = Buffer.from(JSON.stringify(sheet));
-    const hash = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-    const mediaType = 'application/vnd.saika.venue-results+json';
-    const upload = { uploadId: id(), expectedDigest: hash, expectedSize: String(bytes.length), mediaType, scope };
-    store.blobs.begin(workspaceId, actor.principalId, upload, future);
-    store.blobs.put(workspaceId, actor.principalId, upload.uploadId, 0, bytes.length, bytes);
-    store.blobs.complete(workspaceId, actor.principalId, upload);
+    const artifact = upload(actor, sheet, 'application/vnd.saika.venue-results+json');
     return {
       schemaVersion: '3.0',
       workspaceId,
@@ -145,9 +148,7 @@ function venueMeet(t, sizes = [2, 1]) {
           resultRevisionIds: rows.map((r) => r.resultRevisionId),
           dependencies: [adopted, engine],
           unresolvedCaseIds: [],
-          artifactRefs: [
-            { digest: hash, sizeBytes: String(bytes.length), mediaType, rendererDigest: digest('test renderer') },
-          ],
+          artifactRefs: [artifact],
         },
       },
     };
@@ -159,6 +160,7 @@ function venueMeet(t, sizes = [2, 1]) {
     register,
     issue,
     overview,
+    upload,
     cmd,
     row,
     get store() {
@@ -369,4 +371,52 @@ test('a venue page continues through a large roster and includes one row for an 
   assert.equal(empty.rows[0].state, 'NO_ENTRIES_EXPECTED');
   assert.equal(empty.rows[0].entryId, null);
   assert.equal(empty.rows[0].resultRevisionId, null);
+});
+
+test('a filed version keeps its assigned attempt across replays and later editions', (t) => {
+  const meet = venueMeet(t, [1]);
+  const {
+    actors: [actor],
+    register,
+    issue,
+    cmd,
+    row,
+  } = meet;
+  const { workspaceId, meetId, principalId } = actor;
+  const [entryId] = register.venues[0].entryIds;
+  const first = {
+    entryId,
+    personId: id(),
+    attemptId: id(),
+    eventId: id(),
+    startsAt: '2026-12-20T09:00:00Z',
+    endsAt: '2026-12-20T10:00:00Z',
+  };
+  const second = { ...first, attemptId: id(), startsAt: '2026-12-20T11:00:00Z', endsAt: '2026-12-20T12:00:00Z' };
+  const timetable = { meetId, scheduleRevision: '1', slots: [first, second] };
+  const documentDigest = meet.upload(actor, timetable, 'application/json').digest;
+  const caseId = id();
+  const receipt = {
+    scope: register.scope,
+    caseKind: 'SCHEDULE_VARIATION',
+    evidenceRefs: [{ kind: 'DOCUMENT', digest: documentDigest }],
+  };
+  meet.store.db
+    .prepare('INSERT INTO case_receipts(workspace,case_id,meet_id,owner,receipt_digest,record) VALUES(?,?,?,?,?,?)')
+    .run(workspaceId, caseId, meetId, principalId, digest(receipt), JSON.stringify(receipt));
+  const attemptTimetable = { caseId, documentDigest };
+  meet.reopen({ venueResultRegisters: [{ ...register, attemptTimetable }] });
+
+  const result = { ...row(entryId, '620.0'), attemptId: first.attemptId };
+  const original = cmd(0, null, '1', [result]);
+  issue(actor, original);
+  assert.equal(issue(actor, original).replayed, true);
+  const readAttempt = (submission) => meet.store.venueResults.entry(actor, submission.targetId, entryId).result.attempt;
+  assert.deepEqual(readAttempt(original), { caseId, documentDigest, scheduleRevision: '1', slot: first });
+
+  const changed = cmd(0, original.targetId, '2', [{ ...result, attemptId: second.attemptId }]);
+  assert.throws(() => issue(actor, changed), { code: 'RESULT_VERSION_CONFLICT' });
+  const same = cmd(0, original.targetId, '2', [result]);
+  issue(actor, same);
+  assert.deepEqual(readAttempt(same), readAttempt(original));
 });
