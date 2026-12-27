@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
 import type { CompetitionStartScope } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import { CompetitionCuePayloadSchema, type CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 import {
@@ -135,10 +136,12 @@ export class CompetitionStateRegistry {
 
   updateCompetitionState(state: CompetitionStatePayload, patch: CompetitionStatePatch): CompetitionStatePayload {
     this.assertCurrent(state.competitionId, state);
+    const now = new Date().toISOString();
     return CompetitionStatePayloadSchema.parse({
       ...state,
       ...patch,
-      publishedAt: new Date().toISOString(),
+      // A clock correction must not make our next publication look stale to other subscribers.
+      publishedAt: compareUtcInstants(now, state.publishedAt) < 0 ? state.publishedAt : now,
     });
   }
 
@@ -194,14 +197,12 @@ export class CompetitionStateRegistry {
 
   /** Records a retained competition state delivered by the broker; the latest publication becomes active. */
   observe(state: CompetitionStatePayload): void {
+    const previous = this.dependencies.state.getCompetition(state.competitionId);
+    // Different updates can have equal timestamps. Only a strictly older state is obsolete.
+    if (previous && compareUtcInstants(state.publishedAt, previous.publishedAt) < 0) return;
     this.dependencies.state.setCompetition(state);
     if (this.dependencies.connection.ready) this.dependencies.expiry.restore(state);
-    if (
-      !this.activeId ||
-      Date.parse(state.publishedAt) >=
-        Date.parse(this.dependencies.state.getCompetition(this.activeId)?.publishedAt ?? '1970-01-01')
-    )
-      this.activeId = state.competitionId;
+    this.activeId = this.dependencies.state.getMostRecentCompetitionId();
     this.refreshProjection();
   }
 

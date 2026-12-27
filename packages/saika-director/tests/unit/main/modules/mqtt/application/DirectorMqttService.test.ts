@@ -458,7 +458,7 @@ describe('DirectorMqttService', () => {
   });
 
   it('projects Lane timed state and uses the latest one-minute boundary as one common LOAD time', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-03T00:00:00.000Z'));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-03T00:00:00.000Z') });
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');
     const created = await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', [LANE_ID, SECOND_LANE_ID]);
@@ -507,7 +507,6 @@ describe('DirectorMqttService', () => {
       acknowledgeCompetitionCommand(transport, 'start-timed-target', command.commandId, laneId);
 
     await expect(starting).resolves.toMatchObject({ success: true });
-    now.mockRestore();
   });
 
   it('emits exact START and STOP boundaries when firing commands reach the broker', async () => {

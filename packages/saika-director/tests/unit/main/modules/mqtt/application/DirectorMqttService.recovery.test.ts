@@ -34,7 +34,7 @@ describe('DirectorMqttService', () => {
   });
 
   it('starts an isolated Qualification recovery only from the matching paused Lane snapshot', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-03T00:00:00.000Z'));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-03T00:00:00.000Z') });
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');
     const created = await createCompetition(service);
@@ -92,7 +92,6 @@ describe('DirectorMqttService', () => {
     });
 
     await expect(starting).resolves.toMatchObject({ success: true, action: 'start-qualification-recovery' });
-    now.mockRestore();
   });
 
   it('rejects a Qualification recovery when the decision snapshot no longer matches Lane shots', async () => {

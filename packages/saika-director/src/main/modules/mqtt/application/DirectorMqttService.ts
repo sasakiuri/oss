@@ -391,7 +391,7 @@ export class DirectorMqttService {
       brokerUrl: this.connection.brokerUrl,
       activeCompetitionId: this.competitions.activeCompetitionId,
       lanes: this.state.getLanes().sort((a, b) => laneOrder.compare(a.laneAlias || a.laneId, b.laneAlias || b.laneId)),
-      competitions: this.state.getCompetitions().sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)),
+      competitions: this.state.getCompetitions(),
       lastCommand: this.lastCommand,
     };
   }

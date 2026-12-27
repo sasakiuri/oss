@@ -5,6 +5,7 @@ import { FakeMqttTransport } from '../../../../../helpers/FakeMqttTransport';
 import {
   COMPETITION_ID,
   LANE_ID,
+  SECOND_COMPETITION_ID,
   SECOND_LANE_ID,
   acknowledgeCompetitionCommand,
   acknowledgeLaneCommand,
@@ -49,6 +50,80 @@ function holdPublication(transport: FakeMqttTransport, target = stateTopic) {
 }
 
 describe('DirectorMqttService retained competition state', () => {
+  it.each(['a millisecond', 'a fraction of a millisecond'])('ignores membership older by %s', async (gap) => {
+    const { transport, service } = await setup();
+    const created = await createCompetition(service);
+    const publishedAt =
+      gap === 'a millisecond'
+        ? new Date(Date.parse(created.publishedAt) + 1).toISOString()
+        : created.publishedAt.replace('Z', '0001Z');
+    const current = { ...created, laneIds: [SECOND_LANE_ID], publishedAt };
+    transport.emitMessage(stateTopic, current);
+    transport.emitMessage(stateTopic, created);
+
+    expect(service.getCompetition(COMPETITION_ID)).toEqual(current);
+    expect(service.getSnapshot().competitions).toEqual([current]);
+    await service.disconnect();
+  });
+
+  it('resolves equivalent timestamps on two retained competitions by the same ID order as Lane ownership', async () => {
+    const { transport, service } = await setup();
+    const first = await createCompetition(service);
+    const second = {
+      ...first,
+      competitionId: SECOND_COMPETITION_ID,
+      publishedAt: first.publishedAt.replace('Z', '0000Z'),
+    };
+    transport.emitMessage(`saika/competition/${SECOND_COMPETITION_ID}/state`, second);
+    expect(service.getSnapshot()).toMatchObject({
+      activeCompetitionId: COMPETITION_ID,
+      competitions: [first, second],
+    });
+    await service.disconnect();
+  });
+
+  it('does not backdate local timer updates when the Director clock has moved backwards', async () => {
+    const { transport, service } = await setup();
+    const created = await createCompetition(service);
+    const publishedAt = new Date(Date.parse(created.publishedAt) + 60_000).toISOString();
+    transport.emitMessage(stateTopic, { ...created, publishedAt });
+
+    const starting = service.startSighting(sighting);
+    const { command } = await waitForPublication(transport, competitionCommandTopic('start-sighting'));
+    const intent = service.getCompetition(COMPETITION_ID)!;
+    acknowledgeCompetitionCommand(transport, 'start-sighting', command.commandId);
+    await expect(starting).resolves.toMatchObject({ success: true });
+    expect(intent.publishedAt).toBe(publishedAt);
+    expect(service.getCompetition(COMPETITION_ID)).toMatchObject({ phase: 'SIGHTING', publishedAt });
+    await service.disconnect();
+  });
+
+  it('keeps the latest competition active, first in the list and in control of its Lane within a millisecond', async () => {
+    const { transport, service } = await setup();
+    const first = await createCompetition(service);
+    const second = {
+      ...first,
+      competitionId: SECOND_COMPETITION_ID,
+      publishedAt: first.publishedAt.replace('Z', '1Z'),
+    };
+    transport.emitMessage(`saika/competition/${SECOND_COMPETITION_ID}/state`, second);
+    transport.emitMessage(`saika/competition/${SECOND_COMPETITION_ID}/lane/${LANE_ID}/assignment`, {
+      competitionId: SECOND_COMPETITION_ID,
+      laneId: LANE_ID,
+      athlete: { startNumber: 3, id: 'entrant', name: 'Current athlete' },
+      assignedAt: second.publishedAt,
+      publishedAt: second.publishedAt,
+    });
+    transport.emitMessage(stateTopic, first);
+
+    expect(service.getSnapshot()).toMatchObject({
+      activeCompetitionId: SECOND_COMPETITION_ID,
+      competitions: [second, first],
+      lanes: [{ assignment: { athlete: { id: 'entrant' } } }],
+    });
+    await service.disconnect();
+  });
+
   it('does not release a changed membership after the data-clear check, and retries with the new Lanes', async () => {
     const { transport, service, completed } = await completedCompetition();
     const beforeDataClear = () => transport.emitMessage(stateTopic, { ...completed, laneIds: [SECOND_LANE_ID] });
