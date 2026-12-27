@@ -135,6 +135,8 @@ node packages/saika-node/src/score-replay.mjs view venue-a
 
 `import` で計画を読み込んだら、`submit` で `CreateCell` の要求を送り、対象の区画を作ります。`view` は読み取り専用です。処理には [v3 のコマンド](../../saika-protocol/contracts/v3/openapi.yaml) と[再生専用の要求](../../saika-node/src/records/replay/score-replay-store.mjs)があります。
 
+`submit` は 1 回に 1 件の要求を処理します。ファイル名を省くと標準入力を終端まで読みます。入力は複数行にわたっても構いません。ファイル、標準入力ともに、空白や改行を含む全体で `256 KiB` までです。`wire size limit` と表示されたら、送信する JSON のバイト数を確認してください。
+
 `REPLAY_DATABASE_REQUIRED` と表示されたら、取り込み先に `score-replay.sqlite` があるか確認してください。`submit`・`view`・`serve` で空のデータベースが作られることはありません。
 
 | 操作                                         | 確認すること                                                                                                         |
