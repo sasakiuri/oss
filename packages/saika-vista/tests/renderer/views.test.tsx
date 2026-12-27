@@ -140,6 +140,24 @@ describe('audience presentation integrity', () => {
     config.selections[0]!.participantIds = ['athlete-one'];
     expect(selectedSlots(config, [moved])[0]!.participant?.laneId).toBe('lane-two');
   });
+  it('keeps source order by default and respects repeated, missing and reordered athlete selections', () => {
+    const current = entry();
+    const first = current.snapshot.participants[0]!;
+    const second = { ...first, id: 'athlete-two', laneId: 'lane-two' };
+    current.snapshot.participants.push(second);
+    const config = screenConfig();
+    expect(selectedSlots(config, [current]).map((s) => [s.requestedId, s.participant])).toEqual([
+      [first.laneId, first],
+      [second.laneId, second],
+    ]);
+    expect(selectedSlots(config, []).map((s) => s.key)).toEqual(['0:waiting']);
+    const selection = config.selections[0]!;
+    selection.follow = 'athlete';
+    selection.participantIds = [second.id, 'absent', first.id, second.id];
+    const slots = selectedSlots(config, [current]);
+    expect(slots.map((s) => s.requestedId)).toEqual(selection.participantIds);
+    expect(slots.map((s) => s.participant)).toEqual([second, undefined, first, second]);
+  });
   it('selects current stage, series and mode without changing authoritative totals', () => {
     const p = snapshot().participants[0]!;
     const shot = p.shots[0]!;

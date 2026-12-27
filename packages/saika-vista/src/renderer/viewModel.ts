@@ -59,17 +59,27 @@ export function selectedSlots(config: ScreenConfig, entries: SnapshotEntry[]): D
   return config.selections.flatMap((selection, index) => {
     const entry = findEntry(entries, selection);
     const participants = entry?.snapshot.participants ?? [];
-    const keys = selection.participantIds.length
-      ? selection.participantIds
-      : participants.map((p) => participantKey(selection.follow, p));
-    if (!keys.length) return [{ key: `${index}:waiting`, selection, entry }];
-    return keys.map((id) => ({
+    const { follow, participantIds } = selection;
+    const slot = (id: string, participant: VistaParticipant | undefined): DisplaySlot => ({
       key: `${index}:${id}`,
       selection,
       entry,
       requestedId: id,
-      participant: participants.find((p) => participantKey(selection.follow, p) === id),
-    }));
+      participant,
+    });
+    // Both lane and athlete IDs are unique in a validated snapshot.
+    if (!participantIds.length) {
+      if (!participants.length) return [{ key: `${index}:waiting`, selection, entry }];
+      return participants.map((p) => slot(participantKey(follow, p), p));
+    }
+    if (participantIds.length === 1) {
+      const id = participantIds[0]!;
+      const participant = participants.find((p) => participantKey(follow, p) === id);
+      return [slot(id, participant)];
+    }
+    const byId = new Map<string, VistaParticipant>();
+    for (const p of participants) byId.set(participantKey(follow, p), p);
+    return participantIds.map((id) => slot(id, byId.get(id)));
   });
 }
 /** What the screen editor can tell about a draft from the sources and snapshots on this PC. */
@@ -118,16 +128,14 @@ export function editorSummary(
   return { rankView, rankAllowed, valid, resultRows, count, pages };
 }
 export function filteredShots(participant: VistaParticipant, config: ScreenConfig): VistaParticipant['shots'] {
+  const currentSeriesOnly = config.shotFilter === 'series';
   const shots = participant.shots
-    .filter((shot) => shot.mode === participant.mode)
-    .sort((a, b) => a.sequence - b.sequence);
-  if (config.shotFilter === 'series')
-    return shots.filter(
+    .filter(
       (shot) =>
-        shot.stage === participant.currentStage &&
-        shot.series === participant.currentSeries &&
-        shot.mode === participant.mode,
-    );
+        shot.mode === participant.mode &&
+        (!currentSeriesOnly || (shot.stage === participant.currentStage && shot.series === participant.currentSeries)),
+    )
+    .sort((a, b) => a.sequence - b.sequence);
   if (config.shotFilter === 'recent') return shots.slice(-config.recentShots);
   return shots;
 }
