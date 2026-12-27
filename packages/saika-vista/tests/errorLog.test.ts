@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,6 +11,30 @@ import { cleanUp, temporaryDirectory } from './applicationFixtures';
 afterEach(cleanUp);
 
 describe('Vista error log', () => {
+  it.for(['hard', 'symbolic'])('never appends failures to a %s link', async (kind, context) => {
+    if (kind === 'symbolic' && process.platform === 'win32') context.skip();
+    const directory = await temporaryDirectory('vista-log-');
+    const target = join(directory, 'original');
+    await writeFile(target, 'untouched');
+    await mkdir(join(directory, 'logs'));
+    await (kind === 'hard' ? link : symlink)(target, join(directory, 'logs', 'error.log'));
+    errorLog(directory)('Startup', 'Private detail');
+    expect(await readFile(target, 'utf8')).toBe('untouched');
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps failures private after rotation', async () => {
+    const directory = await temporaryDirectory('vista-log-');
+    const log = errorLog(directory);
+    log('Startup', 'First');
+    const file = join(directory, 'logs', 'error.log');
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    await writeFile(file, 'x'.repeat(5 * 1024 * 1024 + 1));
+    await chmod(file, 0o644);
+    log('Restart', 'Second');
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await stat(join(directory, 'logs', 'error.1.log'))).mode & 0o777).toBe(0o600);
+  });
+
   it('appends each failure with its time and stack to logs/error.log in the data directory', async () => {
     const directory = await temporaryDirectory('vista-log-');
     const log = errorLog(directory);

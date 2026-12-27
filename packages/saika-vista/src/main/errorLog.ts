@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 
-const MAX_BYTES = 5 * 1024 * 1024;
+import { appendPrivateLog, privateLogSize } from '@sasakiuri/saika-platform/private-log';
 
-const sizeOf = (file: string): number => {
-  try {
-    return statSync(file).size;
-  } catch {
-    return 0;
-  }
-};
+const MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * Append a timestamped failure to `logs/error.log` in Vista's data directory.
@@ -23,10 +17,9 @@ export function errorLog(dataDirectory: string): (message: string, error: unknow
   const file = join(directory, 'error.log');
   return (message, error) => {
     try {
-      mkdirSync(directory, { recursive: true });
-      if (sizeOf(file) > MAX_BYTES) renameSync(file, join(directory, 'error.1.log'));
+      if (privateLogSize(file) > MAX_BYTES) renameSync(file, join(directory, 'error.1.log'));
       const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
-      appendFileSync(file, `${new Date().toISOString()} ${message}: ${detail}\n`);
+      appendPrivateLog(file, `${new Date().toISOString()} ${message}: ${detail}\n`);
     } catch {
       // The log only helps a later analysis; it must not add a failure of its own.
     }

@@ -56,7 +56,7 @@ When the primary monitor restores an audience screen, Vista keeps the operator w
 
 Vista saves settings, pairing and selected display data in `vista.json` in the application's data directory. Back up this directory with Vista stopped; it contains pairing secrets and athlete data.
 
-Vista records unexpected main-process failures and failed starts with a timestamp in `logs/error.log` in the same directory. A stack trace may span several lines. Before the next write, a log over 5 MiB moves to `logs/error.1.log`. Attach the relevant log when reporting a display PC problem.
+Vista records unexpected main-process failures and failed starts with a timestamp in `logs/error.log` in the same directory. A stack trace may span several lines. Before the next write, a log over 5 MiB moves to `logs/error.1.log`. Restrict this directory to the display PC account. Vista skips logging if the destination is a link. Remove sensitive details from excerpts before sharing them.
 
 If `vista.json` cannot be replaced, Vista keeps the previous data and tries to restore any changed login startup setting. If that restoration fails, check the operating system setting as directed by the error message. If Vista reports **Storage unconfirmed** or **Save not confirmed** after replacing the file, the new settings remain in use. Resolve the storage problem and save again before restarting.
 
@@ -81,6 +81,10 @@ Open **Display PCs → This PC → Application updates** to check the installed 
 Save edits and stop audience operations before installing. Restarting closes this PC's audience windows and interrupts its display connections. Update each PC locally, including managed display PCs, to the same release. Development builds do not support updates. Retry a failed check after restoring internet access; an installation failure after shutdown displays an error and restarts the application.
 
 ## Validation scope
+
+Run Electron automation with the development build. The release executable disables the Node.js inspector,
+which Playwright needs to control the main process. Use `VISTA_E2E_EXECUTABLE` only with a diagnostic build that
+supports the inspector. Keep the release settings enabled when packaging for a venue.
 
 The fixtures in `tests/vista-v1.json` pin saved documents, screen requests and frames from v0.4.3. Automated tests cover source and display PC communication, access control, data updates and recovery, screen settings, target rendering, paging and publication labels. Electron end-to-end tests check source connections, audience windows and display confirmation, standby, shutdown during window loading and offline restart.
 
