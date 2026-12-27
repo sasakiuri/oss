@@ -32,7 +32,7 @@ function publicationState({ bookId, viewId }, revision, data = revision) {
   return state;
 }
 
-export function readSnapshot(target, message) {
+export function readSnapshot(target, message, current = null) {
   if (
     message.schemaVersion !== '3.0' ||
     message.viewId !== target.viewId ||
@@ -41,12 +41,23 @@ export function readSnapshot(target, message) {
     !counter(message.resultRevision)
   )
     throw new Error();
-  return {
+  const snapshot = {
     generation: message.generation,
     cursor: message.cursor,
     resultRevision: message.resultRevision,
     ...publicationState(target, message, message.data),
   };
+  if (current?.generation === snapshot.generation) {
+    if (
+      snapshot.resultRevision !== current.resultRevision ||
+      BigInt(snapshot.cursor) < BigInt(current.cursor) ||
+      (snapshot.cursor === current.cursor &&
+        (snapshot.publicationRevision !== current.publicationRevision || snapshot.freshness !== current.freshness))
+    )
+      throw new Error();
+    checkPublicationUpdate(current, snapshot);
+  }
+  return snapshot;
 }
 
 // A confirmed heartbeat returns the unchanged state. Only the connection owns the heartbeat clock.
@@ -73,9 +84,14 @@ export function readUpdate(target, current, message) {
   )
     throw new Error();
   const state = publicationState(target, change.data);
+  checkPublicationUpdate(current, state);
+  return { ...current, cursor: message.toCursor, ...state };
+}
+
+function checkPublicationUpdate(current, state) {
   // The assignment is fixed for this edition. A change of status can hide the certified total.
   if (
-    bookId !== viewId &&
+    current.attempt &&
     (['cellId', 'eventId', 'participantId', 'resultId'].some((key) => state.attempt[key] !== current.attempt[key]) ||
       (state.currentPublicationStatus === 'CURRENT' &&
         current.currentPublicationStatus === 'CURRENT' &&
@@ -89,7 +105,6 @@ export function readUpdate(target, current, message) {
         state.headPublicationId !== current.headPublicationId))
   )
     throw new Error();
-  return { ...current, cursor: message.toCursor, ...state };
 }
 
 function startReader() {
@@ -147,7 +162,7 @@ function startReader() {
           if (attempt !== connection) return;
           if ([403, 404].includes(response.status)) current = null;
           if (!response.ok) throw new Error();
-          const initial = readSnapshot(target, await response.json());
+          const initial = readSnapshot(target, await response.json(), current);
           if (attempt !== connection) return;
           current = initial;
           draw('Checking for later revisions…');
@@ -204,7 +219,8 @@ function startReader() {
                 // A background tab may resume drawing before its overdue timer runs.
                 if (!expireConnection()) draw();
               } catch {
-                retry(100, false, 'Revision missing · rechecking the publication register');
+                // Resuming from the same cursor would request the unusable delta again.
+                retry(100, false, 'Revision missing · rechecking the publication register', true);
               }
               pending = [];
               queuedBytes = 0;

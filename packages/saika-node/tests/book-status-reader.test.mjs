@@ -137,6 +137,43 @@ for (const individual of [false, true])
     assert.equal(text('connection'), 'Revision missing · rechecking the publication register');
   });
 
+for (const fault of ['missing revision', 'unusable delta'])
+  test(`the reader obtains a new snapshot instead of replaying the same cursor (${fault})`, async (t) => {
+    const { view, sockets, connect, frame, text } = await openReader(t, true);
+    frame(view.heartbeat());
+    assert.equal(text('total'), 523);
+    const delta = view.update(withdrawn);
+    if (fault === 'missing revision') frame(view.heartbeat());
+    else frame({ ...delta, changes: [] });
+    assert.equal(text('publication'), 'CURRENT (last known)');
+
+    await connect();
+    sockets.at(-1).onopen();
+    assert.equal(text('publication'), 'WITHDRAWN (last known)');
+    assert.equal(text('total'), '—');
+    frame(view.heartbeat());
+    assert.equal(text('publication'), 'WITHDRAWN');
+  });
+
+test('refreshing a subscription cannot replace the accepted assignment or go back within a generation', () => {
+  const target = publication(true);
+  const old = target.view.snapshot();
+  target.view.update(null);
+  const latest = target.view.snapshot();
+  const current = readSnapshot(target, latest);
+  assert.deepEqual(readSnapshot(target, latest, current), current);
+  assert.throws(() => readSnapshot(target, old, current));
+  assert.throws(() => readSnapshot(target, { ...latest, freshness: 'LIVE' }, current));
+  assert.throws(() => readSnapshot(target, { ...latest, resultRevision: '2' }, current));
+  assert.throws(() => readSnapshot(target, { ...latest, publicationRevision: '2' }, current));
+  const replacement = structuredClone(latest);
+  replacement.cursor = '2';
+  replacement.data.attempt.participantId = randomUUID();
+  assert.throws(() => readSnapshot(target, replacement, current));
+  target.view.newGeneration();
+  assert.equal(readSnapshot(target, target.view.snapshot(), current).cursor, '0');
+});
+
 test('a queued heartbeat cannot confirm the display after fifteen seconds without a new message', async (t) => {
   const { view, sockets, connect, frame, text, clock, paint } = await openReader(t, true);
   frame(view.heartbeat(), true);
