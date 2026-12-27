@@ -45,23 +45,32 @@ export class VistaSourceHistory implements VistaProjectionReaders {
   /** A reset may keep the Lane session ID, so its acknowledged publication boundary scopes the journal. */
   observations(source: SavedSource): CompetitionShotObservation[] {
     const observations = this.journal.findByCompetition(source.competition.competitionId);
-    const firstPublications = new Map<string, number>();
-    for (const shot of observations)
-      firstPublications.set(
-        shot.shotId,
-        Math.min(firstPublications.get(shot.shotId) ?? Infinity, shot.publishedAt.getTime()),
-      );
+    // Most live subjects have no reset boundaries. A window still needs the
+    // first publication across the whole journal, including later replays.
+    let firstPublications: Map<string, number> | undefined;
+    const timestamps = new Map<string, number>();
+    const timestamp = (value: string | null): number | null => {
+      if (value === null) return null;
+      let time = timestamps.get(value);
+      if (time === undefined) {
+        time = Date.parse(value);
+        timestamps.set(value, time);
+      }
+      return time;
+    };
     const frozen = source.frozenShotIds ? new Set(source.frozenShotIds) : null;
     return observations.filter((shot) => {
       if (frozen && !frozen.has(shot.shotId)) return false;
       const window = source.shotWindows?.[shot.laneId];
       if (!window) return true;
+      firstPublications ??= firstPublicationTimes(observations);
       const publishedAt = firstPublications.get(shot.shotId)!;
+      const after = timestamp(window.after);
+      const before = timestamp(window.before);
       return (
         // Replays may first arrive after reset; their original firing time still belongs to the prior run.
-        (window.after === null ||
-          (publishedAt > Date.parse(window.after) && shot.firedAt.getTime() > Date.parse(window.after))) &&
-        (window.before === null || publishedAt <= Date.parse(window.before))
+        (after === null || (publishedAt > after && shot.firedAt.getTime() > after)) &&
+        (before === null || publishedAt <= before)
       );
     });
   }
@@ -110,4 +119,14 @@ export class VistaSourceHistory implements VistaProjectionReaders {
   transferRevision(): number {
     return this.sources.reserveTransfers.activationRevision();
   }
+}
+
+function firstPublicationTimes(observations: readonly CompetitionShotObservation[]): Map<string, number> {
+  const firstPublications = new Map<string, number>();
+  for (const shot of observations)
+    firstPublications.set(
+      shot.shotId,
+      Math.min(firstPublications.get(shot.shotId) ?? Infinity, shot.publishedAt.getTime()),
+    );
+  return firstPublications;
 }

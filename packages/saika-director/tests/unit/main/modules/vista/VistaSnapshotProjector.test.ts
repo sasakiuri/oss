@@ -631,6 +631,25 @@ describe('VistaSnapshotProjector', () => {
       expect(participant!.historyComplete).toBe(true);
     });
 
+    it('checks the first publication across late deliveries and refreshes the Lane boundaries on each read', () => {
+      const { definition, readers } = setup();
+      const source = savedSource(registry, 'BR60S', [vistaLane(definition, 1, [104, 98])]);
+      const start = new Date(at(10));
+      const end = new Date(at(12));
+      const replay = shotObservation(definition, 1, 1, { firedAt: end, publishedAt: end, isReplay: true });
+      const current = shotObservation(definition, 1, 2, { firedAt: end, publishedAt: end });
+      const original = shotObservation(definition, 1, 1, { firedAt: start, publishedAt: start });
+      readers.journal.push(replay, current, original);
+
+      expect(readers.observations(source)).toEqual([replay, current, original]);
+      const windowed = { ...source, shotWindows: { [laneId(1)]: { after: at(10), before: at(12) } } };
+      expect(readers.observations(windowed)).toEqual([current]);
+      expect(readers.observations({ ...windowed, frozenShotIds: [] })).toEqual([]);
+      expect(
+        readers.observations({ ...windowed, shotWindows: { [laneId(1)]: { after: null, before: at(10) } } }),
+      ).toEqual([replay, original]);
+    });
+
     it('projects a reset archive from its frozen shots and operations without reading current operations', () => {
       const { definition, readers, projector } = setup('BR60S_FINAL');
       const source = savedSource(registry, 'BR60S_FINAL', [vistaLane(definition, 1, [104, 98])], {
