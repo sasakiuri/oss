@@ -15,7 +15,7 @@ description: 操作ガイド、機器の受信互換仕様、競技・帳票の�
 - [Director 操作ガイド](./director/README.md)：大会登録、射座割、競技の開始から終了
 - [Director 運用ガイド](./director/OPERATIONS.md)：担当者と権限、射座の抽選、スタートリスト、開始条件と標的検査、25m・決勝、銃器故障、中断対応、標的調査
 - [Director で申告を受け付ける](./director/RECEIPTS.md)：接続、分類と範囲、紙の受付、追記、再送
-  - [外部機関への紹介について投票する](./director/OPERATIONS.md#外部機関への紹介について投票する)
+- [Director で申告を審理して投票する](./director/HEARINGS.md)：付託、委員の交代、採決、個人裁定
 - [Director 成績・データ保管ガイド](./director/RESULTS.md)：成績確認・印刷・修正・公表、事故報告、用具検査と失格判定、抗議台帳、原資料の自動取得、バックアップと復元
 - [用語集](./common/GLOSSARY.md)
 
