@@ -199,6 +199,28 @@ export class DisplayState {
     );
   }
 
+  /** Remove the connection and retire all its cached subjects in the same file replacement. */
+  disconnectSource(id: string): Promise<StoreWriteResult> {
+    const disconnected = new Set<string>();
+    let next: Map<string, SnapshotEntry>;
+    return this.transact(
+      (document) => {
+        const updated = { ...document, sources: document.sources.filter((source) => source.id !== id) };
+        next = new Map(this.entries);
+        let dirty = false;
+        for (const entry of this.getEntries()) {
+          if (entry.snapshot.sourceId !== id) continue;
+          const key = snapshotKey(entry.snapshot);
+          disconnected.add(key);
+          dirty ||= entry.state !== 'saved';
+          next.set(key, { ...entry, state: 'saved', error: 'The source was disconnected by the operator' });
+        }
+        return dirty ? this.withEntries(updated, next) : updated;
+      },
+      () => this.acceptEntries(next, disconnected),
+    );
+  }
+
   updateEntry(entry: SnapshotEntry, isCurrent: () => boolean = () => true): Promise<StoreWriteResult> {
     return this.writes.enqueue(entry, isCurrent);
   }
@@ -228,12 +250,14 @@ export class DisplayState {
         }
         return dirty ? this.withEntries(document, next) : document;
       },
-      () => {
-        this.entries = next;
-        this.frameErrors = this.frameErrors.filter((failure) => failure.key === null || !acceptedKeys.has(failure.key));
-      },
+      () => this.acceptEntries(next, acceptedKeys),
     );
     for (const update of accepted) update.resolve(result);
+  }
+
+  private acceptEntries(next: Map<string, SnapshotEntry>, acceptedKeys: ReadonlySet<string>): void {
+    this.entries = next;
+    this.frameErrors = this.frameErrors.filter((failure) => failure.key === null || !acceptedKeys.has(failure.key));
   }
 
   /** The document saving these entries, followed by the retained invalid originals. */

@@ -65,17 +65,7 @@ export class SourceAcquisition {
   }
 
   async remove(id: string): Promise<void> {
-    await this.state.transact((document) => ({
-      ...document,
-      sources: document.sources.filter((source) => source.id !== id),
-    }));
-    for (const entry of this.state.getEntries())
-      if (entry.snapshot.sourceId === id)
-        await this.state.updateEntry({
-          ...entry,
-          state: 'saved',
-          error: 'The source was disconnected by the operator',
-        });
+    await this.state.disconnectSource(id);
     this.views.delete(id);
     this.lastCatalog.delete(id);
   }

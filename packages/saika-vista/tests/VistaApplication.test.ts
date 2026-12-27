@@ -845,6 +845,33 @@ it('retains the selected finished target when its source is removed', async () =
   expect(app.state.audience('screen-one').config.standby).toBe(false);
 });
 
+it('saves the disconnected source and all its subjects together, leaving other sources live', async () => {
+  const subjects = ['session-one', 'session-two'];
+  const server = await source(async (subjectId) => ({ ...snapshot(), subjectId }), 'director', subjects);
+  const app = await start();
+  await pausePolling(app);
+  await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  for (const subjectId of subjects) await app.command({ type: 'inspectSubject', sourceId: 'lane-one', subjectId });
+  await app.state.updateEntry({
+    snapshot: { ...snapshot(), sourceId: 'lane-two' },
+    state: 'live',
+    receivedAt: Date.now(),
+    error: null,
+  });
+
+  const write = vi.spyOn(AtomicStore.prototype, 'write').mockRejectedValueOnce(new Error('Disk full'));
+  await expect(app.command({ type: 'removeSource', id: 'lane-one' })).rejects.toThrow('Disk full');
+  expect(app.view().sources).toHaveLength(1);
+  expect(app.state.getEntries().map(({ state }) => state)).toEqual(['live', 'live', 'live']);
+
+  write.mockClear();
+  await app.command({ type: 'removeSource', id: 'lane-one' });
+  expect(write).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ sources: [], snapshots: app.state.getEntries() }),
+  );
+  expect(app.state.getEntries().map(({ state }) => state)).toEqual(['saved', 'saved', 'live']);
+});
+
 it('keeps newly advertised subjects selectable after a failed catalog refresh', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const now = Date.now();
