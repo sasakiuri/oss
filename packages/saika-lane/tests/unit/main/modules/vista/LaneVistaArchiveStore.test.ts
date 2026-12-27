@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -90,6 +90,62 @@ describe('LaneVistaArchiveStore', () => {
     expect(restored.byCompetition.size).toBe(0);
     expect(restored.unavailableSubjects.get('大会')).toBeNull();
     expect(restored.isBlocked('competition')).toBe(true);
+  });
+
+  it('does not restore a snapshot under a different subject than its filename', async () => {
+    const file = join(directory, '41.json');
+    const saved = JSON.stringify(archive('B'));
+    writeFileSync(file, saved);
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.bySubject.size).toBe(0);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
+    expect(restored.isBlocked('competition')).toBe(true);
+    await expect(restored.persist(archive('A'))).rejects.toThrow('protected for recovery');
+    expect(readFileSync(file, 'utf8')).toBe(saved);
+  });
+
+  it.for(['hard', 'symbolic'])('does not trust a %s link to an otherwise valid archive', async (kind, context) => {
+    if (kind === 'symbolic' && process.platform === 'win32') context.skip();
+    const file = join(directory, '41.json');
+    const original = join(directory, 'original');
+    const saved = JSON.stringify(archive('A'));
+    writeFileSync(original, saved);
+    (kind === 'hard' ? linkSync : symlinkSync)(original, file);
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.bySubject.size).toBe(0);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
+    await expect(restored.persist(archive('A'))).rejects.toThrow('protected for recovery');
+    expect(readFileSync(original, 'utf8')).toBe(saved);
+  });
+
+  it('rejects broken UTF-8 even if a substituted character would pass the schema', () => {
+    const saved = Buffer.from(JSON.stringify(archive('A')));
+    saved[saved.indexOf('"label":"A"') + 9] = 0xff;
+    writeFileSync(join(directory, '41.json'), saved);
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.bySubject.size).toBe(0);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
+  });
+
+  it.skipIf(process.platform === 'win32')('rejects a redirected archive directory at startup or on write', async () => {
+    const path = join(directory, 'snapshots');
+    const store = new LaneVistaArchiveStore(path, 'lane');
+    rmSync(path, { recursive: true });
+    symlinkSync(directory, path, 'dir');
+    expect(() => new LaneVistaArchiveStore(path, 'lane')).toThrow('directory');
+    await expect(store.persist(archive('A'))).rejects.toThrow('directory');
+    expect(store.bySubject.size).toBe(0);
+  });
+
+  it('protects oversized archives on disk and does not persist a file it cannot restore', async () => {
+    const oversized = { ...archive('A'), extension: ' '.repeat(32 * 1024 * 1024) };
+    const store = new LaneVistaArchiveStore(directory, 'lane');
+    await expect(store.persist(oversized)).rejects.toThrow('size limit');
+    expect(store.bySubject.size).toBe(0);
+    writeFileSync(join(directory, '41.json'), JSON.stringify(oversized));
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(restored.bySubject.size).toBe(0);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
   });
 
   it('publishes neither index entry when a replacement fails on disk', async () => {

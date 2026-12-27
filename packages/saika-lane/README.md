@@ -110,8 +110,14 @@ By default, Saika Lane stores persistent data under the OS-specific user data di
 | `logs/error.log`                         | Log    | Error-only log (rotated, 5 MB x 5 files)                                       |
 | `logs/score-discrepancy.csv`             | CSV    | Records of score mismatches between device and app calculation                 |
 | `ShotLog/<timestamp>_<discipline>.jsonl` | JSONL  | Shot coordinates, scores, and metadata for sessions started in this process    |
+| `vista/snapshots/<subject>.json`         | JSON   | Saved Vista snapshots and session history for each run                         |
 
 After a restart, shots in a restored session are saved to SQLite without appending to the session's JSONL file.
+
+Back up the entire user data directory with Lane stopped. Restrict access to the operator's account, including
+logs, settings and snapshots. Preserve each snapshot's original filename, which encodes its subject ID in hex.
+Lane requires a regular UTF-8 file of at most 32 MiB per snapshot. Linked, mismatched or unreadable archives
+require recovery from a known good copy. Retain the original files for diagnosis.
 
 ### Deleting all data
 
