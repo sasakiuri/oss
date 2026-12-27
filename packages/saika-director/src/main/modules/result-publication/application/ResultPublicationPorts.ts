@@ -6,6 +6,30 @@ import type {
   ResultVerificationStatusDto,
 } from '@/shared/ipc/contracts';
 
+import type { ResultPublicationStatus } from '../domain/ResultPublication';
+import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
+
+export interface ResultPublicationView {
+  readonly eventId: string;
+  readonly resultScope: ResultScope;
+  readonly status: ResultPublicationStatus;
+  readonly preliminaryId: string | null;
+  readonly publicationSnapshotRevision: string | null;
+  readonly currentSnapshotRevision: string | null;
+  readonly publicationCurrent: boolean;
+  readonly referenceOnly?: true;
+  readonly postedAt: Date | null;
+  readonly protestEndsAt: Date | null;
+  readonly openProtestReferences: readonly string[];
+  readonly officialPublishedAt: Date | null;
+  readonly approvalId: string | null;
+  readonly canRegisterProtest: boolean;
+  readonly canPublishOfficial: boolean;
+  readonly issues: readonly string[];
+  readonly currentRows: PublicationRow[];
+  readonly history: readonly ResultPublicationEntry[];
+}
+
 /** Executes a synchronous projection against one database snapshot. */
 export type ReadTransaction = <T>(read: () => T) => T;
 

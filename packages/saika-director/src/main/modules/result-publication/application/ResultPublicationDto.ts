@@ -2,7 +2,7 @@
 import type { ResultPublicationStatusDto } from '@/shared/ipc/contracts';
 
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
-import type { ResultPublicationView } from './ResultPublicationService';
+import type { ResultPublicationView } from './ResultPublicationPorts';
 
 export function toResultPublicationStatusDto(view: ResultPublicationView): ResultPublicationStatusDto {
   const posting = view.history.find(

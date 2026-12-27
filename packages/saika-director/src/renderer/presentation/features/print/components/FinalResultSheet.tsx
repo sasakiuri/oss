@@ -1,7 +1,9 @@
 import { finalLayout, type FinalResultData } from '../finalResultRows';
 import { FinalResultSheetHeader } from './FinalResultSheetHeader';
 import { FinalResultSheetRow } from './FinalResultSheetRow';
-import { FinalResultSheetShootoff } from './FinalResultSheetShootoff';
+import { FinalResultSheetShootoff, type ShootoffData } from './FinalResultSheetShootoff';
+
+export type { ShootoffData } from './FinalResultSheetShootoff';
 
 interface FinalResultSheetProps {
   championship: {
@@ -15,15 +17,6 @@ interface FinalResultSheetProps {
   };
   results: FinalResultData[];
   shootoffs?: ShootoffData[];
-}
-
-export interface ShootoffData {
-  contestedRank: number;
-  participants: Array<{
-    playerName: string;
-    scores: number[];
-    result: 'winner' | 'loser';
-  }>;
 }
 
 export function FinalResultSheet({ championship, event, results, shootoffs }: FinalResultSheetProps) {

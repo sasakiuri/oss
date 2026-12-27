@@ -7,8 +7,16 @@ import type {
   ResultScope,
 } from '@/shared/ipc/contracts';
 import type { RecordClaimEntryType } from '@/shared/recordClaimLifecycle';
-import type { ChampionshipOfficialRole, RecordCode, RecordResultBasis } from './ResultsBookPolicy';
+import type {
+  CHAMPIONSHIP_OFFICIAL_ROLES,
+  RECORD_CODES,
+  RECORD_RESULT_BASES,
+} from '@/shared/ipc/contracts/resultsBooks.contract';
 import type { OfficialSigningEvidence } from '../../official-signing';
+
+export type ChampionshipOfficialRole = (typeof CHAMPIONSHIP_OFFICIAL_ROLES)[number];
+export type RecordCode = (typeof RECORD_CODES)[number];
+export type RecordResultBasis = (typeof RECORD_RESULT_BASES)[number];
 
 export interface EligibleRecordMember {
   readonly participantId: string;

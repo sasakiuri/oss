@@ -4,21 +4,17 @@ import { withoutReversed } from '@/main/domain/withoutReversed';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type {
   ChampionshipOfficialEntry,
+  ChampionshipOfficialRole,
+  RecordCode,
+  RecordResultBasis,
   EligibleRecordResult,
   RecordClaim,
   RecordClaimEntry,
   ResultsBookVersion,
 } from './ResultsBookModels';
-import {
-  CHAMPIONSHIP_OFFICIAL_ROLES,
-  RECORD_CODES,
-  RECORD_RESULT_BASES,
-} from '@/shared/ipc/contracts/resultsBooks.contract';
 
-export type ChampionshipOfficialRole = (typeof CHAMPIONSHIP_OFFICIAL_ROLES)[number];
+export type { ChampionshipOfficialRole, RecordCode, RecordResultBasis } from './ResultsBookModels';
 
-export type RecordCode = (typeof RECORD_CODES)[number];
-export type RecordResultBasis = (typeof RECORD_RESULT_BASES)[number];
 export interface ActiveChampionshipOfficial {
   readonly appointmentId: string;
   readonly role: ChampionshipOfficialRole;

@@ -1,5 +1,13 @@
-import type { ShootoffData } from './FinalResultSheet';
 import { formatScore, formatOrdinal } from '../../shared/scoring';
+
+export interface ShootoffData {
+  contestedRank: number;
+  participants: Array<{
+    playerName: string;
+    scores: number[];
+    result: 'winner' | 'loser';
+  }>;
+}
 
 interface FinalResultSheetShootoffProps {
   shootoffs: ShootoffData[];

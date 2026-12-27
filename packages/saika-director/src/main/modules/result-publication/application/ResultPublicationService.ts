@@ -4,18 +4,12 @@ import { DomainError, ErrorCatalog } from '@/shared/errors';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { IOfficialSigningPolicy } from '../../official-signing';
 import type {
-  PublicationRow,
   PublishOfficialResultsPayload,
   PublishPreliminaryResultsPayload,
   RecordDeadlineRulingPayload,
 } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { IResultPublicationRepository, PublicationCommandResult } from '../domain/IResultPublicationRepository';
-import {
-  ResultPublication,
-  officialProtestHolds,
-  type ResultPublicationState,
-  type ResultPublicationStatus,
-} from '../domain/ResultPublication';
+import { ResultPublication, officialProtestHolds, type ResultPublicationState } from '../domain/ResultPublication';
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
 
 import { officialListState, type OfficialRecord } from './OfficialResultLists';
@@ -24,30 +18,12 @@ import type {
   PublicationReadinessSource,
   PublicationClock,
   ResultPublicationReadiness,
+  ResultPublicationView,
 } from './ResultPublicationPorts';
 
-type PublicationCommandIdentity = Pick<PublicationCommandResult, 'key' | 'digest'>;
+export type { ResultPublicationView } from './ResultPublicationPorts';
 
-export interface ResultPublicationView {
-  readonly eventId: string;
-  readonly resultScope: ResultScope;
-  readonly status: ResultPublicationStatus;
-  readonly preliminaryId: string | null;
-  readonly publicationSnapshotRevision: string | null;
-  readonly currentSnapshotRevision: string | null;
-  readonly publicationCurrent: boolean;
-  readonly referenceOnly?: true;
-  readonly postedAt: Date | null;
-  readonly protestEndsAt: Date | null;
-  readonly openProtestReferences: readonly string[];
-  readonly officialPublishedAt: Date | null;
-  readonly approvalId: string | null;
-  readonly canRegisterProtest: boolean;
-  readonly canPublishOfficial: boolean;
-  readonly issues: readonly string[];
-  readonly currentRows: PublicationRow[];
-  readonly history: readonly ResultPublicationEntry[];
-}
+type PublicationCommandIdentity = Pick<PublicationCommandResult, 'key' | 'digest'>;
 
 export class ResultPublicationService {
   constructor(
