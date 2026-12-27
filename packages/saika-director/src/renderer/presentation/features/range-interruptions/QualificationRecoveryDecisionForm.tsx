@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react';
 
-import type {
-  QualificationTimedTargetInterruptionRecommendationDto,
-  QualificationTimedTargetRecoveryDecisionDto,
-} from '@/shared/ipc/contracts';
+import type { QualificationTimedTargetRecoveryDecisionDto } from '@/shared/ipc/contracts';
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
 import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
+import { OfficialDecisionFields, useOfficialDecision } from './OfficialDecisionFields';
+import { authorizedRecoveryFrom, qualificationRecoveryInput } from './qualificationRecoveryInput';
 import { type FormProps } from './interruptionPresentationTypes';
 import { lowerCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 
@@ -62,29 +61,10 @@ export function QualificationRecoveryDecisionForm({
     throw new Error('Qualification timed-target recommendation is unavailable');
   }
   const latest = interruption.qualificationTimedTargetRecoveryDecisions.at(-1) ?? null;
-  const suggested = latest?.authorizedRecovery ?? authorizedRecoveryFrom(recommendation);
-  const [sightingPauseSeconds, setSightingPauseSeconds] = useState(
-    String(suggested.minimumPauseAfterSightingSeconds ?? 0),
-  );
-  const [extraSightingShots, setExtraSightingShots] = useState(String(suggested.extraSightingSeriesShots));
-  const [treatment, setTreatment] = useState(suggested.seriesRecovery.treatment);
-  const [shotsToFire, setShotsToFire] = useState(String(suggested.seriesRecovery.shotsToFire));
-  const [completionMode, setCompletionMode] = useState<'SECONDS_PER_SHOT' | 'FIRST_EXPOSURE_OF_NEXT_SERIES'>(
-    suggested.seriesRecovery.execution?.mode === 'SECONDS_PER_SHOT'
-      ? 'SECONDS_PER_SHOT'
-      : 'FIRST_EXPOSURE_OF_NEXT_SERIES',
-  );
-  const [secondsPerShot, setSecondsPerShot] = useState(
-    String(
-      suggested.seriesRecovery.execution?.mode === 'SECONDS_PER_SHOT'
-        ? suggested.seriesRecovery.execution.secondsPerShot
-        : 48,
-    ),
-  );
-  const [statement, setStatement] = useState('');
-  const [officialName, setOfficialName] = useState('');
-  const [incidentReportReference, setIncidentReportReference] = useState('');
-  const [ruleReference, setRuleReference] = useState(recommendation.ruleReferences.join('; '));
+  const suggested = latest?.authorizedRecovery ?? recommendation;
+  const [recovery, setRecovery] = useState(() => qualificationRecoveryInput(suggested));
+  const { treatment, completionMode } = recovery;
+  const [decision, setDecision] = useOfficialDecision(recommendation.ruleReferences.join('; '));
   const [confirmed, setConfirmed] = useState(false);
 
   return (
@@ -92,46 +72,12 @@ export function QualificationRecoveryDecisionForm({
       className={spacedPanelClass}
       onSubmit={(event) => {
         event.preventDefault();
-        const recoveryShots = Number(shotsToFire);
-        const seriesRecovery =
-          treatment === 'KEEP_RECORDED_SERIES'
-            ? ({ treatment, shotsToFire: 0, execution: null } as const)
-            : treatment === 'ANNUL_AND_REPEAT'
-              ? ({
-                  treatment,
-                  shotsToFire: recoveryShots,
-                  execution: { mode: 'SAME_TIMED_TARGET_PROGRAM' },
-                } as const)
-              : completionMode === 'SECONDS_PER_SHOT'
-                ? ({
-                    treatment,
-                    shotsToFire: recoveryShots,
-                    execution: {
-                      mode: completionMode,
-                      secondsPerShot: Number(secondsPerShot),
-                      totalSeconds: Number(secondsPerShot) * recoveryShots,
-                    },
-                  } as const)
-                : ({
-                    treatment,
-                    shotsToFire: recoveryShots,
-                    execution: { mode: completionMode },
-                  } as const);
         void onSubmitCommand({
           id: crypto.randomUUID(),
           caseId: interruption.id,
           ...(latest ? { supersedesDecisionId: latest.id } : {}),
-          authorizedRecovery: {
-            extraSightingSeriesShots: Number(extraSightingShots),
-            ...(suggested.minimumPauseAfterSightingSeconds !== undefined || Number(sightingPauseSeconds) > 0
-              ? { minimumPauseAfterSightingSeconds: Number(sightingPauseSeconds) }
-              : {}),
-            seriesRecovery,
-          },
-          statement,
-          officialName,
-          incidentReportReference,
-          ruleReference,
+          authorizedRecovery: authorizedRecoveryFrom(recovery, suggested),
+          ...decision,
           decidedAt: new Date().toISOString(),
         }).then((succeeded) => {
           if (succeeded) onCancel();
@@ -145,15 +91,15 @@ export function QualificationRecoveryDecisionForm({
         Check the suggested values before saving. Changes are recorded as an official deviation. Saving does not operate
         a Lane or change a score.
       </p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <OfficialDecisionFields value={decision} onChange={setDecision} statementRows={3}>
         <CaseField label="Extra sighting series shots">
           <input
             required
             type="number"
             min={0}
             step={1}
-            value={extraSightingShots}
-            onChange={(event) => setExtraSightingShots(event.target.value)}
+            value={recovery.extraSightingShots}
+            onChange={(event) => setRecovery({ ...recovery, extraSightingShots: event.target.value })}
             className={caseInputClass}
           />
         </CaseField>
@@ -162,8 +108,8 @@ export function QualificationRecoveryDecisionForm({
             type="number"
             min="0"
             step="1"
-            value={sightingPauseSeconds}
-            onChange={(event) => setSightingPauseSeconds(event.target.value)}
+            value={recovery.sightingPauseSeconds}
+            onChange={(event) => setRecovery({ ...recovery, sightingPauseSeconds: event.target.value })}
             className={caseInputClass}
             required
           />
@@ -171,11 +117,7 @@ export function QualificationRecoveryDecisionForm({
         <CaseField label="Series treatment">
           <select
             value={treatment}
-            onChange={(event) =>
-              setTreatment(
-                event.target.value as 'KEEP_RECORDED_SERIES' | 'ANNUL_AND_REPEAT' | 'COMPLETE_REMAINING_SHOTS',
-              )
-            }
+            onChange={(event) => setRecovery({ ...recovery, treatment: event.target.value as typeof treatment })}
             className={caseInputClass}
           >
             <option value="KEEP_RECORDED_SERIES">Keep recorded series</option>
@@ -190,8 +132,8 @@ export function QualificationRecoveryDecisionForm({
               type="number"
               min={treatment === 'ANNUL_AND_REPEAT' ? 1 : 0}
               step={1}
-              value={shotsToFire}
-              onChange={(event) => setShotsToFire(event.target.value)}
+              value={recovery.shotsToFire}
+              onChange={(event) => setRecovery({ ...recovery, shotsToFire: event.target.value })}
               className={caseInputClass}
             />
           </CaseField>
@@ -201,7 +143,7 @@ export function QualificationRecoveryDecisionForm({
             <select
               value={completionMode}
               onChange={(event) =>
-                setCompletionMode(event.target.value as 'SECONDS_PER_SHOT' | 'FIRST_EXPOSURE_OF_NEXT_SERIES')
+                setRecovery({ ...recovery, completionMode: event.target.value as typeof completionMode })
               }
               className={caseInputClass}
             >
@@ -217,46 +159,13 @@ export function QualificationRecoveryDecisionForm({
               type="number"
               min={1}
               step={1}
-              value={secondsPerShot}
-              onChange={(event) => setSecondsPerShot(event.target.value)}
+              value={recovery.secondsPerShot}
+              onChange={(event) => setRecovery({ ...recovery, secondsPerShot: event.target.value })}
               className={caseInputClass}
             />
           </CaseField>
         )}
-        <CaseField label="Range Incident Report reference">
-          <input
-            required
-            value={incidentReportReference}
-            onChange={(event) => setIncidentReportReference(event.target.value)}
-            className={caseInputClass}
-          />
-        </CaseField>
-        <CaseField label="Official name">
-          <input
-            required
-            value={officialName}
-            onChange={(event) => setOfficialName(event.target.value)}
-            className={caseInputClass}
-          />
-        </CaseField>
-      </div>
-      <CaseField label="Rule reference">
-        <input
-          required
-          value={ruleReference}
-          onChange={(event) => setRuleReference(event.target.value)}
-          className={caseInputClass}
-        />
-      </CaseField>
-      <CaseField label="Decision statement">
-        <textarea
-          required
-          rows={3}
-          value={statement}
-          onChange={(event) => setStatement(event.target.value)}
-          className={caseInputClass}
-        />
-      </CaseField>
+      </OfficialDecisionFields>
       <label className="flex items-start gap-2 text-xs text-vscode-warning">
         <input
           required
@@ -275,14 +184,4 @@ export function QualificationRecoveryDecisionForm({
       />
     </form>
   );
-}
-
-function authorizedRecoveryFrom(recommendation: QualificationTimedTargetInterruptionRecommendationDto) {
-  return {
-    extraSightingSeriesShots: recommendation.extraSighting.shots,
-    ...(recommendation.minimumPauseAfterSightingSeconds !== undefined
-      ? { minimumPauseAfterSightingSeconds: recommendation.minimumPauseAfterSightingSeconds }
-      : {}),
-    seriesRecovery: recommendation.seriesRecovery,
-  };
 }

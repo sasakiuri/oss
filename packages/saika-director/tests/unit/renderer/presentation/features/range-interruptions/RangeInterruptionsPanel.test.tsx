@@ -407,6 +407,9 @@ describe('RangeInterruptionsPanel', () => {
     expect(await screen.findByText(/not yet an authorization/i)).toBeInTheDocument();
     expect(appendEntry).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Record official grant' }));
+    expect(screen.getByLabelText('Decision statement')).toHaveAttribute('rows', '2');
+    expect(screen.getByLabelText('Rule reference')).toHaveValue('ISSF 6.11.3.1-2');
+    fireEvent.change(screen.getByLabelText('Rule reference'), { target: { value: 'ISSF 6.11.3.1' } });
     fireEvent.change(screen.getByLabelText('Range Incident Report reference'), { target: { value: 'RIR-42' } });
     fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Jury Member C' } });
     fireEvent.change(screen.getByLabelText('Decision statement'), {
@@ -425,6 +428,8 @@ describe('RangeInterruptionsPanel', () => {
           unlimitedSightingShots: true,
           incidentReportReference: 'RIR-42',
           officialName: 'Jury Member C',
+          statement: 'The Jury grants the recorded remedy.',
+          ruleReference: 'ISSF 6.11.3.1',
         }),
       ),
     );
@@ -582,10 +587,14 @@ describe('RangeInterruptionsPanel', () => {
 
     expect(await screen.findByText(/not an authorization/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Record official recovery decision' }));
+    expect(screen.getByLabelText('Decision statement')).toHaveAttribute('rows', '3');
+    expect(screen.getByLabelText('Rule reference')).toHaveValue('8.8.1(a); 8.8.1(c-d)');
+    expect(screen.getByLabelText('Seconds per shot')).toHaveValue(48);
+    fireEvent.change(screen.getByLabelText('Seconds per shot'), { target: { value: '49' } });
     fireEvent.change(screen.getByLabelText('Range Incident Report reference'), { target: { value: 'RIR-25M-001' } });
     fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Jury Member C' } });
     fireEvent.change(screen.getByLabelText('Decision statement'), {
-      target: { value: 'The Jury authorizes the recommended recovery.' },
+      target: { value: 'The Jury authorizes adjusted timing.' },
     });
     fireEvent.click(screen.getByLabelText(/I confirm this is an official recovery decision/i));
     fireEvent.click(screen.getByRole('button', { name: 'Record recovery decision' }));
@@ -599,11 +608,62 @@ describe('RangeInterruptionsPanel', () => {
             seriesRecovery: {
               treatment: 'COMPLETE_REMAINING_SHOTS',
               shotsToFire: 3,
-              execution: { mode: 'SECONDS_PER_SHOT', secondsPerShot: 48, totalSeconds: 144 },
+              execution: { mode: 'SECONDS_PER_SHOT', secondsPerShot: 49, totalSeconds: 147 },
             },
           },
           incidentReportReference: 'RIR-25M-001',
           officialName: 'Jury Member C',
+          statement: 'The Jury authorizes adjusted timing.',
+          ruleReference: '8.8.1(a); 8.8.1(c-d)',
+        }),
+      ),
+    );
+    expect(applyLaneCommand).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { treatment: 'KEEP_RECORDED_SERIES', shotsToFire: 0, execution: null },
+    { treatment: 'ANNUL_AND_REPEAT', shotsToFire: 5, execution: { mode: 'SAME_TIMED_TARGET_PROGRAM' } },
+    { treatment: 'COMPLETE_REMAINING_SHOTS', shotsToFire: 2, execution: { mode: 'FIRST_EXPOSURE_OF_NEXT_SERIES' } },
+  ])('supersedes the previous decision using only the timing required by $treatment', async (seriesRecovery) => {
+    const previous = qualificationFixture();
+    previous.qualificationTimedTargetRecoveryDecisions[0]!.authorizedRecovery.minimumPauseAfterSightingSeconds = 12;
+    listByScope.mockResolvedValue(ok([previous]));
+    render(
+      <RangeInterruptionsPanel
+        primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+        competitionId={COMPETITION_ID}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Supersede recovery decision' }));
+    expect(screen.getByRole('button', { name: 'Supersede decision' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Series treatment'), { target: { value: seriesRecovery.treatment } });
+    if (seriesRecovery.shotsToFire) {
+      fireEvent.change(screen.getByLabelText('Authorized recovery shots'), {
+        target: { value: String(seriesRecovery.shotsToFire) },
+      });
+    }
+    if (seriesRecovery.treatment === 'COMPLETE_REMAINING_SHOTS') {
+      fireEvent.change(screen.getByLabelText('Completion timing'), {
+        target: { value: 'FIRST_EXPOSURE_OF_NEXT_SERIES' },
+      });
+    }
+    expect(screen.getByLabelText('Pause after sighting (seconds)')).toHaveValue(12);
+    fireEvent.change(screen.getByLabelText('Pause after sighting (seconds)'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Extra sighting series shots'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Range Incident Report reference'), { target: { value: 'RIR-25M-002' } });
+    fireEvent.change(screen.getByLabelText('Official name'), { target: { value: 'Jury Member C' } });
+    fireEvent.change(screen.getByLabelText('Decision statement'), { target: { value: 'Revised by the Jury.' } });
+    fireEvent.click(screen.getByLabelText(/I confirm this is an official recovery decision/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Supersede decision' }));
+
+    await waitFor(() =>
+      expect(recordQualificationTimedTargetRecoveryDecision).toHaveBeenCalledWith(
+        expect.objectContaining({
+          caseId: INTERRUPTION_ID,
+          supersedesDecisionId: DECISION_ID,
+          authorizedRecovery: { extraSightingSeriesShots: 0, minimumPauseAfterSightingSeconds: 0, seriesRecovery },
         }),
       ),
     );
@@ -894,6 +954,8 @@ describe('RangeInterruptionsPanel', () => {
     fireEvent.click(screen.getByLabelText(/I confirm this is an official grant/i));
     fireEvent.click(screen.getAllByRole('button', { name: 'Record official grant' }).at(-1)!);
     expect(await screen.findByText('The grant exceeds the recorded lost time')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rule reference')).toHaveValue('ISSF 6.11.3');
+    expect(screen.getByLabelText('Decision statement')).toHaveValue('The Jury grants time.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Record target recovery' }));
     fireEvent.change(screen.getByLabelText('Observed recovery facts'), { target: { value: 'Target replaced.' } });
@@ -919,6 +981,7 @@ describe('RangeInterruptionsPanel', () => {
     fireEvent.click(screen.getByLabelText(/I confirm this is an official recovery decision/i));
     fireEvent.click(screen.getByRole('button', { name: 'Supersede decision' }));
     expect(await screen.findByText('The decision was superseded')).toBeInTheDocument();
+    expect(screen.getByLabelText('Decision statement')).toHaveValue('The Jury revises it.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Start series recovery' }));
     fireEvent.click(screen.getByLabelText(/I confirm the Lane is paused, clear and ready/i));

@@ -6,6 +6,7 @@ import { spacedPanelClass } from '../shared/common/formClasses';
 import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
+import { OfficialDecisionFields, useOfficialDecision } from './OfficialDecisionFields';
 import { type FormProps } from './interruptionPresentationTypes';
 
 export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: FormProps<'appendEntry'>) {
@@ -15,10 +16,7 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
     String(recommendation?.suggestedAuthorizedRemainingSeconds ?? interruption.remainingSecondsAtStart),
   );
   const [unlimitedSightingShots, setUnlimitedSightingShots] = useState(recommendation?.unlimitedSightingShots ?? false);
-  const [incidentReportReference, setIncidentReportReference] = useState('');
-  const [ruleReference, setRuleReference] = useState(recommendation?.ruleReferences ?? 'ISSF 6.11.3');
-  const [officialName, setOfficialName] = useState('');
-  const [statement, setStatement] = useState('');
+  const [decision, setDecision] = useOfficialDecision(recommendation?.ruleReferences ?? 'ISSF 6.11.3');
   const [confirmed, setConfirmed] = useState(false);
   return (
     <form
@@ -29,13 +27,13 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
           caseId: interruption.id,
           type: 'TIME_GRANTED',
           occurredAt: new Date().toISOString(),
-          statement,
-          officialName,
+          statement: decision.statement,
+          officialName: decision.officialName,
           extensionSeconds: Number(extensionSeconds),
           authorizedRemainingSeconds: Number(authorizedRemainingSeconds),
           unlimitedSightingShots,
-          incidentReportReference,
-          ruleReference,
+          incidentReportReference: decision.incidentReportReference,
+          ruleReference: decision.ruleReference,
         }).then((succeeded) => {
           if (succeeded) onCancel();
         });
@@ -45,7 +43,7 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
       <p className="text-xs leading-5 text-vscode-warning">
         Check the suggested values against the Jury / Range Officer decision before saving the time grant.
       </p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <OfficialDecisionFields value={decision} onChange={setDecision} statementRows={2}>
         <CaseField label="Addition beyond preserved timer (seconds)">
           <input
             required
@@ -68,40 +66,7 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
             className={caseInputClass}
           />
         </CaseField>
-        <CaseField label="Range Incident Report reference">
-          <input
-            required
-            value={incidentReportReference}
-            onChange={(event) => setIncidentReportReference(event.target.value)}
-            className={caseInputClass}
-          />
-        </CaseField>
-        <CaseField label="Official name">
-          <input
-            required
-            value={officialName}
-            onChange={(event) => setOfficialName(event.target.value)}
-            className={caseInputClass}
-          />
-        </CaseField>
-      </div>
-      <CaseField label="Rule reference">
-        <input
-          required
-          value={ruleReference}
-          onChange={(event) => setRuleReference(event.target.value)}
-          className={caseInputClass}
-        />
-      </CaseField>
-      <CaseField label="Decision statement">
-        <textarea
-          required
-          rows={2}
-          value={statement}
-          onChange={(event) => setStatement(event.target.value)}
-          className={caseInputClass}
-        />
-      </CaseField>
+      </OfficialDecisionFields>
       <label className="flex items-start gap-2 text-xs text-vscode-text">
         <input
           type="checkbox"
