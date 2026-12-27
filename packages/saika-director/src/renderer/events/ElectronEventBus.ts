@@ -3,6 +3,9 @@ import { Logger } from '@/shared/logging';
 
 const logger = Logger.create('ElectronEventBus');
 
+/** Keep each subscription paired with its own event payload when indexing the preload bridge. */
+type Subscriptions = { [E in EventName]: (handler: EventHandler<E>) => () => void };
+
 /** Subscribes through the preload bridge; each returned unsubscribe releases its listener once. */
 export class ElectronEventBus implements EventBus {
   private nextId = 0;
@@ -10,8 +13,8 @@ export class ElectronEventBus implements EventBus {
   subscribe<E extends EventName>(event: E, handler: EventHandler<E>): () => void {
     const subscriptionKey = `${event}:${this.nextId++}`;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const ipcUnsubscribe = window.electronAPI.on[event](handler as any);
+    const subscriptions: Subscriptions = window.electronAPI.on;
+    const ipcUnsubscribe = subscriptions[event](handler);
 
     logger.debug(`Subscribed to "${event}" (key=${subscriptionKey})`);
 

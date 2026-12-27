@@ -1,112 +1,85 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ElectronEventBus } from '@/renderer/events/ElectronEventBus';
+// SPDX-License-Identifier: Apache-2.0
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
-// Suppress Logger output in tests
+import { ElectronEventBus } from '@/renderer/events/ElectronEventBus';
+import type { EventBus } from '@/renderer/events/EventBus';
+import type { IpcEvents } from '@/shared/ipc/contracts';
+import type { ElectronAPI } from '@/shared/types/ElectronAPI';
+
 vi.mock('@/shared/logging', () => ({
-  Logger: {
-    create: () => ({
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    }),
-  },
+  Logger: { create: () => ({ debug: vi.fn() }) },
 }));
 
-// ---------------------------------------------------------------------------
-// Mock window.electronAPI.on
-// ---------------------------------------------------------------------------
-
-/**
- * Creates a mock for window.electronAPI.on where each event name
- * returns a subscribe function that returns an unsubscribe stub.
- */
-function createMockElectronOn() {
-  const ipcUnsubscribes: Array<ReturnType<typeof vi.fn>> = [];
-
-  const handler = {
-    get(_target: unknown, _eventName: string) {
-      return () => {
-        const unsub = vi.fn();
-        ipcUnsubscribes.push(unsub);
-        return unsub;
-      };
-    },
+function setup() {
+  const on = {
+    laneTimerTick: vi.fn<ElectronAPI['on']['laneTimerTick']>(() => vi.fn()),
+    laneTimerExpired: vi.fn<ElectronAPI['on']['laneTimerExpired']>(() => vi.fn()),
   };
-
-  return {
-    on: new Proxy({}, handler),
-    ipcUnsubscribes,
-  };
+  vi.stubGlobal('electronAPI', { on });
+  const bus = new ElectronEventBus();
+  return { bus, on };
 }
 
 describe('ElectronEventBus', () => {
-  let bus: ElectronEventBus;
-  let mockOn: ReturnType<typeof createMockElectronOn>;
+  afterEach(() => vi.unstubAllGlobals());
 
-  beforeEach(() => {
-    bus = new ElectronEventBus();
-    mockOn = createMockElectronOn();
-
-    // Set up the global window.electronAPI mock
-    (globalThis as Record<string, unknown>).window = {
-      electronAPI: {
-        on: mockOn.on,
-      },
-    };
+  it('returns the unsubscribe function for the requested event', () => {
+    const { bus } = setup();
+    expect(bus.subscribe('laneTimerTick', vi.fn())).toBeTypeOf('function');
   });
 
-  describe('subscribe', () => {
-    it('should return an unsubscribe function', () => {
-      const unsubscribe = bus.subscribe('laneTimerTick', vi.fn());
-
-      expect(typeof unsubscribe).toBe('function');
-    });
-
-    it('should call window.electronAPI.on[event] with the handler', () => {
-      const onLaneTimerTick = vi.fn().mockReturnValue(vi.fn());
-      (globalThis as Record<string, unknown>).window = {
-        electronAPI: {
-          on: { laneTimerTick: onLaneTimerTick },
-        },
-      };
-
-      const handler = vi.fn();
-      bus.subscribe('laneTimerTick', handler);
-
-      expect(onLaneTimerTick).toHaveBeenCalledWith(handler);
-    });
+  it('passes the original handler to the matching preload subscription', () => {
+    const { bus, on } = setup();
+    const handler = vi.fn();
+    bus.subscribe('laneTimerTick', handler);
+    expect(on.laneTimerTick).toHaveBeenCalledExactlyOnceWith(handler);
+    expect(on.laneTimerExpired).not.toHaveBeenCalled();
   });
 
-  describe('unsubscribe (returned function)', () => {
-    it('should call the IPC unsubscribe function', () => {
-      const unsubscribe = bus.subscribe('laneTimerTick', vi.fn());
-
-      unsubscribe();
-
-      expect(mockOn.ipcUnsubscribes[0]).toHaveBeenCalledOnce();
+  it('preserves the inferred payload when subscribing through the event bus interface', () => {
+    const { bus, on } = setup();
+    const events: EventBus = bus;
+    const remaining: number[] = [];
+    events.subscribe('laneTimerTick', (tick) => {
+      expectTypeOf(tick).toEqualTypeOf<IpcEvents['laneTimerTick']>();
+      remaining.push(tick.remainingTime);
     });
+    on.laneTimerTick.mock.calls[0]![0]({ laneId: 'lane-2', phase: 'ACTIVE', remainingTime: 41 });
+    expect(remaining).toEqual([41]);
+  });
 
-    it('should be safe to call twice (double unsubscribe)', () => {
-      const unsubscribe = bus.subscribe('laneTimerTick', vi.fn());
+  it('calls the IPC unsubscribe function', () => {
+    const { bus, on } = setup();
+    const release = vi.fn();
+    on.laneTimerTick.mockReturnValueOnce(release);
+    const unsubscribe = bus.subscribe('laneTimerTick', vi.fn());
+    unsubscribe();
+    expect(release).toHaveBeenCalledOnce();
+  });
 
-      unsubscribe();
-      unsubscribe(); // second call should not throw
+  it('releases a listener only once even if unsubscribe is repeated', () => {
+    const { bus, on } = setup();
+    const release = vi.fn();
+    on.laneTimerTick.mockReturnValueOnce(release);
+    const unsubscribe = bus.subscribe('laneTimerTick', vi.fn());
+    unsubscribe();
+    unsubscribe();
+    expect(release).toHaveBeenCalledOnce();
+  });
 
-      // IPC unsubscribe should only be called once due to the `cleaned` guard
-      expect(mockOn.ipcUnsubscribes[0]).toHaveBeenCalledTimes(1);
-    });
-
-    it('should only release the listener of the subscription it belongs to', () => {
-      const unsub1 = bus.subscribe('laneTimerTick', vi.fn());
-      bus.subscribe('laneTimerTick', vi.fn());
-      bus.subscribe('laneTimerExpired', vi.fn());
-
-      unsub1();
-
-      expect(mockOn.ipcUnsubscribes[0]).toHaveBeenCalledOnce();
-      expect(mockOn.ipcUnsubscribes[1]).not.toHaveBeenCalled();
-      expect(mockOn.ipcUnsubscribes[2]).not.toHaveBeenCalled();
-    });
+  it('leaves other listeners for the same or different events subscribed', () => {
+    const { bus, on } = setup();
+    const first = vi.fn();
+    const second = vi.fn();
+    const expired = vi.fn();
+    on.laneTimerTick.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    on.laneTimerExpired.mockReturnValueOnce(expired);
+    const unsubscribe = bus.subscribe('laneTimerTick', vi.fn());
+    bus.subscribe('laneTimerTick', vi.fn());
+    bus.subscribe('laneTimerExpired', vi.fn());
+    unsubscribe();
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).not.toHaveBeenCalled();
+    expect(expired).not.toHaveBeenCalled();
   });
 });
