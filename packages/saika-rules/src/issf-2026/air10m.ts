@@ -1,6 +1,7 @@
 import { defineBuiltInRulePack } from '../BuiltInRulePack';
 import { type RulePack } from '../RulePack';
 
+import { airFinal, airFinalCourse, airQualification, airQualificationCourse } from './air10mCourses';
 import {
   type AirDiscipline,
   FINAL_VERIFICATION,
@@ -10,7 +11,6 @@ import {
   QUALIFICATION_FIRING_WINDOW_REVIEW,
   VERIFICATION,
 } from './common';
-import { ISSF_2026_FINAL_EST_COMPLAINTS } from './estComplaint';
 import { build10mFinalCommands } from './finalCommandScript';
 import { buildIssfGeneralQualificationMalfunction } from './qualificationMalfunction';
 
@@ -19,115 +19,36 @@ const authority = {
   ruleReferences: ['6.3.3.2', '6.11.1', '6.11.9.1', '6.14', '6.15.1', '6.16.5.1', '6.17.2'],
 } as const;
 
-const qualificationCourse = {
-  hasRelays: true,
-  stages: [
-    {
-      id: 'PREPARATION_AND_SIGHTING',
-      name: 'Preparation and Sighting',
-      phase: 'PREPARATION',
-      series: [{ shots: 0 }],
-      timer: { mode: 'stage', durationSeconds: 900 },
-      requiresNewSession: false,
-    },
-    {
-      id: 'MATCH',
-      name: 'Match',
-      phase: 'MATCH',
-      series: Array.from({ length: 6 }, () => ({ shots: 10 })),
-      timer: { mode: 'stage', durationSeconds: 4500 },
-      requiresNewSession: true,
-    },
-  ],
-} as const;
-
-const finalCourse = {
-  hasRelays: false,
+const qualificationCourse = airQualificationCourse({ matchSeconds: 4500, seriesCount: 6 });
+const finalCourse = airFinalCourse({
   minimumParticipants: 2,
-  maximumParticipants: 8,
-  stages: [
-    {
-      id: 'PREPARATION_AND_SIGHTING',
-      name: 'Preparation and Sighting',
-      phase: 'PREPARATION',
-      series: [{ shots: 0 }],
-      timer: { mode: 'series', durationSeconds: 300 },
-      requiresNewSession: false,
-    },
-    {
-      id: 'FIRST_STAGE',
-      name: 'First Stage',
-      phase: 'MATCH',
-      series: [{ shots: 5 }, { shots: 5 }],
-      timer: { mode: 'series', durationSeconds: 250 },
-      requiresNewSession: true,
-    },
-    {
-      id: 'ELIMINATION_STAGE',
-      name: 'Elimination Stage',
-      phase: 'MATCH',
-      // ISSF 6.17.2: fourteen single shots, each on a separate 50-second command.
-      // An elimination checkpoint follows every second single shot.
-      series: Array.from({ length: 14 }, () => ({ shots: 1 })),
-      timer: { mode: 'shot', durationSeconds: 50 },
-      requiresNewSession: false,
-      elimination: {
-        athletesPerCheckpoint: 1,
-        checkpointUnit: 'series',
-        checkpointEverySeries: 2,
-        tieResolution: 'shoot-off',
-      },
-    },
-  ],
-} as const;
-
-export const ISSF_2026_AR60: RulePack = defineBuiltInRulePack({
-  schemaVersion: 1,
-  id: 'ISSF:2026:AR60:QUALIFICATION',
-  eventCode: 'AR60',
-  displayName: '10m Air Rifle 60 shots',
-  discipline: 'AIR_RIFLE_10M',
-  round: 'QUALIFICATION',
-  authority,
-  capabilities: {
-    target: {
-      scoringProfileId: 'ISSF_AIR_RIFLE_10M_2026',
-      scoringGaugeProfileId: 'ISSF_AIR_4_50_2026',
-    },
-    scoring: { mode: 'DECIMAL', minimumShotScore: 0, maximumSeriesScore: 109, precision: 1 },
-    courseOfFire: qualificationCourse,
-    ranking: { strategy: 'ISSF_6_15_1_DECIMAL_RIFLE', totalShots: 60, totalSeries: 6 },
-    verification: VERIFICATION,
-    publication: PUBLICATION,
-    qualificationMalfunction: buildIssfGeneralQualificationMalfunction(['MATCH']),
-    firingWindowReview: QUALIFICATION_FIRING_WINDOW_REVIEW,
-    commands: QUALIFICATION_COMMANDS,
-  },
+  firstStage: { name: 'First Stage', fiveShotSeries: 2 },
+  // ISSF 6.17.2 calls each single shot separately and eliminates after every second shot.
+  elimination: { name: 'Elimination Stage', singleShots: 14, checkpointEverySeries: 2 },
 });
 
-export const ISSF_2026_AP60: RulePack = defineBuiltInRulePack({
-  schemaVersion: 1,
-  id: 'ISSF:2026:AP60:QUALIFICATION',
-  eventCode: 'AP60',
-  displayName: '10m Air Pistol 60 shots',
-  discipline: 'AIR_PISTOL_10M',
-  round: 'QUALIFICATION',
-  authority,
-  capabilities: {
-    target: {
-      scoringProfileId: 'ISSF_AIR_PISTOL_10M_2026',
-      scoringGaugeProfileId: 'ISSF_AIR_4_50_2026',
+function qualificationPack(eventCode: 'AR60' | 'AP60', discipline: AirDiscipline, displayName: string): RulePack {
+  return defineBuiltInRulePack({
+    schemaVersion: 1,
+    id: `ISSF:2026:${eventCode}:QUALIFICATION`,
+    eventCode,
+    displayName,
+    discipline,
+    round: 'QUALIFICATION',
+    authority,
+    capabilities: {
+      ...airQualification(discipline, qualificationCourse),
+      verification: VERIFICATION,
+      publication: PUBLICATION,
+      qualificationMalfunction: buildIssfGeneralQualificationMalfunction(['MATCH']),
+      firingWindowReview: QUALIFICATION_FIRING_WINDOW_REVIEW,
+      commands: QUALIFICATION_COMMANDS,
     },
-    scoring: { mode: 'RING', minimumShotScore: 0, maximumSeriesScore: 100, precision: 0 },
-    courseOfFire: qualificationCourse,
-    ranking: { strategy: 'ISSF_6_15_1_FULL_RING', totalShots: 60, totalSeries: 6 },
-    verification: VERIFICATION,
-    publication: PUBLICATION,
-    qualificationMalfunction: buildIssfGeneralQualificationMalfunction(['MATCH']),
-    firingWindowReview: QUALIFICATION_FIRING_WINDOW_REVIEW,
-    commands: QUALIFICATION_COMMANDS,
-  },
-});
+  });
+}
+
+export const ISSF_2026_AR60 = qualificationPack('AR60', 'AIR_RIFLE_10M', '10m Air Rifle 60 shots');
+export const ISSF_2026_AP60 = qualificationPack('AP60', 'AIR_PISTOL_10M', '10m Air Pistol 60 shots');
 
 function finalPack(eventCode: 'AR60_FINAL' | 'AP60_FINAL', discipline: AirDiscipline, displayName: string): RulePack {
   const rifle = discipline === 'AIR_RIFLE_10M';
@@ -140,20 +61,7 @@ function finalPack(eventCode: 'AR60_FINAL' | 'AP60_FINAL', discipline: AirDiscip
     round: 'FINAL',
     authority,
     capabilities: {
-      estComplaints: ISSF_2026_FINAL_EST_COMPLAINTS,
-      target: {
-        scoringProfileId: discipline === 'AIR_RIFLE_10M' ? 'ISSF_AIR_RIFLE_10M_2026' : 'ISSF_AIR_PISTOL_10M_2026',
-        scoringGaugeProfileId: 'ISSF_AIR_4_50_2026',
-      },
-      scoring: { mode: 'DECIMAL', minimumShotScore: 0, maximumSeriesScore: 109, precision: 1 },
-      courseOfFire: finalCourse,
-      ranking: {
-        strategy: 'FINAL_SCORE',
-        totalShots: 24,
-        totalSeries: 16,
-        stage1Shots: 10,
-        finalRuleReference: '6.17.2',
-      },
+      ...airFinal(discipline, finalCourse, '6.17.2'),
       verification: FINAL_VERIFICATION,
       commands: build10mFinalCommands({
         idPrefix: `issf.2026.${eventCode.toLowerCase()}`,

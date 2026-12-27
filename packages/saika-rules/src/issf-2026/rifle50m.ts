@@ -41,7 +41,11 @@ function threePositionsQualification(input: {
         scoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
       },
       scoring: { mode: 'RING', minimumShotScore: 0, maximumSeriesScore: 100, precision: 0 },
-      courseOfFire: qualificationCourse(input.matchSeconds, THREE_POSITION_SERIES),
+      courseOfFire: qualificationCourse({
+        matchSeconds: input.matchSeconds,
+        series: THREE_POSITION_SERIES,
+        seriesTransition: 'AUTOMATIC',
+      }),
       ranking: { strategy: 'ISSF_6_15_1_FULL_RING', totalShots: 60, totalSeries: 6 },
       verification: VERIFICATION,
       publication: PUBLICATION,
@@ -99,14 +103,15 @@ export const ISSF_2026_RPR60: RulePack = defineBuiltInRulePack({
       scoringGaugeProfileId: 'ISSF_SMALLBORE_5_60_2026',
     },
     scoring: { mode: 'DECIMAL', minimumShotScore: 0, maximumSeriesScore: 109, precision: 1 },
-    courseOfFire: qualificationCourse(
-      3000,
-      Array.from({ length: 6 }, (_, index) => ({
+    courseOfFire: qualificationCourse({
+      matchSeconds: 3000,
+      series: Array.from({ length: 6 }, (_, index) => ({
         shots: 10,
         label: `Prone ${index + 1}`,
         position: 'PRONE' as const,
       })),
-    ),
+      seriesTransition: 'AUTOMATIC',
+    }),
     ranking: { strategy: 'ISSF_6_15_1_DECIMAL_RIFLE', totalShots: 60, totalSeries: 6 },
     verification: VERIFICATION,
     publication: PUBLICATION,

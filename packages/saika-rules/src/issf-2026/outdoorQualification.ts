@@ -41,7 +41,11 @@ export function outdoorQualification(input: {
         scoringGaugeProfileId: input.scoringGaugeProfileId,
       },
       scoring: { mode: 'RING', minimumShotScore: 0, maximumSeriesScore: 100, precision: 0 },
-      courseOfFire: qualificationCourse(input.matchSeconds, input.series),
+      courseOfFire: qualificationCourse({
+        matchSeconds: input.matchSeconds,
+        series: input.series,
+        seriesTransition: 'AUTOMATIC',
+      }),
       ranking: { strategy: 'ISSF_6_15_1_FULL_RING', totalShots: 60, totalSeries: 6 },
       verification: VERIFICATION,
       publication: PUBLICATION,

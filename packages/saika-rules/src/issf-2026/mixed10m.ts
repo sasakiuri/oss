@@ -1,8 +1,8 @@
 import { defineBuiltInRulePack } from '../BuiltInRulePack';
 import { type RulePack } from '../RulePack';
 
+import { airFinal, airFinalCourse, airQualification, airQualificationCourse } from './air10mCourses';
 import { type AirDiscipline, ISSF_2026_AUTHORITY, PUBLICATION } from './common';
-import { ISSF_2026_FINAL_EST_COMPLAINTS } from './estComplaint';
 import { build10mFinalCommands } from './finalCommandScript';
 import { buildIssfGeneralQualificationMalfunction } from './qualificationMalfunction';
 
@@ -11,66 +11,13 @@ const authority = {
   ruleReferences: ['6.3.3.3', '6.6.6', '6.11.8', '6.18'],
 } as const;
 
-const qualificationCourse = {
-  hasRelays: true,
-  stages: [
-    {
-      id: 'PREPARATION_AND_SIGHTING',
-      name: 'Preparation and Sighting',
-      phase: 'PREPARATION',
-      series: [{ shots: 0 }],
-      timer: { mode: 'stage', durationSeconds: 900 },
-      requiresNewSession: false,
-    },
-    {
-      id: 'MATCH',
-      name: 'Match',
-      phase: 'MATCH',
-      series: Array.from({ length: 3 }, () => ({ shots: 10 })),
-      timer: { mode: 'stage', durationSeconds: 2400 },
-      requiresNewSession: true,
-    },
-  ],
-} as const;
-
-const finalCourse = {
-  hasRelays: false,
+const qualificationCourse = airQualificationCourse({ matchSeconds: 2400, seriesCount: 3 });
+const finalCourse = airFinalCourse({
   minimumParticipants: 8,
-  maximumParticipants: 8,
-  stages: [
-    {
-      id: 'PREPARATION_AND_SIGHTING',
-      name: 'Preparation and Sighting',
-      phase: 'PREPARATION',
-      series: [{ shots: 0 }],
-      timer: { mode: 'series', durationSeconds: 300 },
-      requiresNewSession: false,
-    },
-    {
-      id: 'FIRST_STAGE',
-      name: 'Three Five-Shot Series',
-      phase: 'MATCH',
-      series: Array.from({ length: 3 }, () => ({ shots: 5 })),
-      timer: { mode: 'series', durationSeconds: 250 },
-      requiresNewSession: true,
-    },
-    {
-      id: 'ELIMINATION_STAGE',
-      name: 'Nine Single Shots',
-      phase: 'MATCH',
-      series: Array.from({ length: 9 }, () => ({ shots: 1 })),
-      timer: { mode: 'shot', durationSeconds: 50 },
-      requiresNewSession: false,
-      // The checkpoints apply to four team aggregates, not eight Lane athletes.
-      elimination: {
-        athletesPerCheckpoint: 1,
-        checkpointUnit: 'series',
-        checkpointEverySeries: 3,
-        tieResolution: 'shoot-off',
-      },
-    },
-  ],
-} as const;
+  firstStage: { name: 'Three Five-Shot Series', fiveShotSeries: 3 },
+  // The checkpoints apply to four team aggregates.
+  elimination: { name: 'Nine Single Shots', singleShots: 9, checkpointEverySeries: 3 },
+});
 
 const mixedQualificationFiringWindowReview = {
   rules: [
@@ -102,7 +49,6 @@ function mixedQualification(
   eventCode: 'ARMIX30' | 'APMIX30',
   discipline: AirDiscipline,
   displayName: string,
-  scoringMode: 'RING' | 'DECIMAL',
 ): RulePack {
   return defineBuiltInRulePack({
     schemaVersion: 1,
@@ -113,22 +59,7 @@ function mixedQualification(
     round: 'QUALIFICATION',
     authority,
     capabilities: {
-      target: {
-        scoringProfileId: discipline === 'AIR_RIFLE_10M' ? 'ISSF_AIR_RIFLE_10M_2026' : 'ISSF_AIR_PISTOL_10M_2026',
-        scoringGaugeProfileId: 'ISSF_AIR_4_50_2026',
-      },
-      scoring: {
-        mode: scoringMode,
-        minimumShotScore: 0,
-        maximumSeriesScore: scoringMode === 'DECIMAL' ? 109 : 100,
-        precision: scoringMode === 'DECIMAL' ? 1 : 0,
-      },
-      courseOfFire: qualificationCourse,
-      ranking: {
-        strategy: scoringMode === 'DECIMAL' ? 'ISSF_6_15_1_DECIMAL_RIFLE' : 'ISSF_6_15_1_FULL_RING',
-        totalShots: 30,
-        totalSeries: 3,
-      },
+      ...airQualification(discipline, qualificationCourse),
       verification: { topIndividualResults: 0, topTeamResultsWhenPublished: 3 },
       team: { format: 'MIXED_PAIR', membersPerTeam: 2, maximumTeamsPerNation: 2, requiredGenders: ['F', 'M'] },
       publication: PUBLICATION,
@@ -161,20 +92,7 @@ function mixedFinal(
     round: 'FINAL',
     authority,
     capabilities: {
-      estComplaints: ISSF_2026_FINAL_EST_COMPLAINTS,
-      target: {
-        scoringProfileId: discipline === 'AIR_RIFLE_10M' ? 'ISSF_AIR_RIFLE_10M_2026' : 'ISSF_AIR_PISTOL_10M_2026',
-        scoringGaugeProfileId: 'ISSF_AIR_4_50_2026',
-      },
-      scoring: { mode: 'DECIMAL', minimumShotScore: 0, maximumSeriesScore: 109, precision: 1 },
-      courseOfFire: finalCourse,
-      ranking: {
-        strategy: 'FINAL_SCORE',
-        totalShots: 24,
-        totalSeries: 12,
-        stage1Shots: 15,
-        finalRuleReference: '6.18.3',
-      },
+      ...airFinal(discipline, finalCourse, '6.18.3'),
       verification: { topIndividualResults: 0, topTeamResultsWhenPublished: 3 },
       team: { format: 'MIXED_PAIR', membersPerTeam: 2, maximumTeamsPerNation: 2, requiredGenders: ['F', 'M'] },
       commands: build10mFinalCommands({
@@ -201,13 +119,11 @@ export const ISSF_2026_ARMIX30 = mixedQualification(
   'ARMIX30',
   'AIR_RIFLE_10M',
   '10m Air Rifle Mixed Team Qualification',
-  'DECIMAL',
 );
 export const ISSF_2026_APMIX30 = mixedQualification(
   'APMIX30',
   'AIR_PISTOL_10M',
   '10m Air Pistol Mixed Team Qualification',
-  'RING',
 );
 export const ISSF_2026_ARMIX_FINAL = mixedFinal('ARMIX_FINAL', 'AIR_RIFLE_10M', '10m Air Rifle Mixed Team Final');
 export const ISSF_2026_APMIX_FINAL = mixedFinal('APMIX_FINAL', 'AIR_PISTOL_10M', '10m Air Pistol Mixed Team Final');

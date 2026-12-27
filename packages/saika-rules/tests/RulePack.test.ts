@@ -7,7 +7,9 @@ import {
   defineRulePack,
   identifyRulePack,
   ISSF_2026_AP60,
+  ISSF_2026_AP60_FINAL,
   ISSF_2026_APMIX30,
+  ISSF_2026_APMIX_FINAL,
   ISSF_2026_ARMIX30,
   ISSF_2026_ARMIX_FINAL,
   ISSF_2026_AR60,
@@ -87,6 +89,35 @@ describe('ISSF 2026 10m Rule Packs', () => {
       }),
     ]);
   });
+
+  it.each([ISSF_2026_AR60, ISSF_2026_AP60, ISSF_2026_ARMIX30, ISSF_2026_APMIX30])(
+    'preserves the implicit 10m series transition in $eventCode',
+    (pack) => {
+      const { courseOfFire, ranking } = pack.capabilities;
+      const match = courseOfFire.stages[1]!;
+      expect(match).not.toHaveProperty('seriesTransition');
+      expect(match.series).toHaveLength(ranking.totalSeries);
+      expect(match.series.reduce((shots, series) => shots + series.shots, 0)).toBe(ranking.totalShots);
+    },
+  );
+
+  it.each([
+    { pack: ISSF_2026_AR60_FINAL, groups: 2, singles: 14, interval: 2, minimum: 2 },
+    { pack: ISSF_2026_AP60_FINAL, groups: 2, singles: 14, interval: 2, minimum: 2 },
+    { pack: ISSF_2026_ARMIX_FINAL, groups: 3, singles: 9, interval: 3, minimum: 8 },
+    { pack: ISSF_2026_APMIX_FINAL, groups: 3, singles: 9, interval: 3, minimum: 8 },
+  ])(
+    'keeps the course and ranking totals aligned for $pack.eventCode',
+    ({ pack, groups, singles, interval, minimum }) => {
+      const { courseOfFire, ranking } = pack.capabilities;
+      const [, first, elimination] = courseOfFire.stages;
+      expect(courseOfFire.minimumParticipants).toBe(minimum);
+      expect(first?.series.map((series) => series.shots)).toEqual(Array(groups).fill(5));
+      expect(elimination?.series.map((series) => series.shots)).toEqual(Array(singles).fill(1));
+      expect(elimination?.elimination?.checkpointEverySeries).toBe(interval);
+      expect(ranking).toMatchObject({ totalShots: 24, totalSeries: groups + singles, stage1Shots: groups * 5 });
+    },
+  );
 
   it('defines the 10m final as two five-shot series followed by fourteen single shots', () => {
     const stages = ISSF_2026_AR60_FINAL.capabilities.courseOfFire.stages;

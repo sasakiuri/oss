@@ -1,4 +1,4 @@
-import type { RuleSeries } from '../RulePack';
+import type { RuleSeries, RuleStage } from '../RulePack';
 import type { TargetDiscipline } from '../TargetScoringProfile';
 
 export type AirDiscipline = Extract<TargetDiscipline, 'AIR_RIFLE_10M' | 'AIR_PISTOL_10M'>;
@@ -58,7 +58,12 @@ export const THREE_POSITION_SERIES: readonly RuleSeries[] = [
   { shots: 10, label: 'Standing 2', position: 'STANDING' },
 ];
 
-export function qualificationCourse(matchSeconds: number, series: readonly RuleSeries[]) {
+export function qualificationCourse(options: {
+  matchSeconds: number;
+  series: readonly RuleSeries[];
+  seriesTransition?: RuleStage['seriesTransition'];
+}) {
+  const { matchSeconds, series, seriesTransition } = options;
   return {
     hasRelays: true,
     stages: [
@@ -77,7 +82,8 @@ export function qualificationCourse(matchSeconds: number, series: readonly RuleS
         series,
         timer: { mode: 'stage', durationSeconds: matchSeconds },
         requiresNewSession: true,
-        seriesTransition: 'AUTOMATIC',
+        // Released 10m packs omit this field. Its presence is part of the stored Rule Pack identity.
+        ...(seriesTransition && { seriesTransition }),
       },
     ],
   } as const;
