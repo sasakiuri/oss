@@ -429,6 +429,57 @@ describe('connection.module', () => {
     });
 
     describe('unexpected USB disconnect handling', () => {
+      it.each([1, 2])('closes an unregistered retry when history write %i fails', async (index) => {
+        registerModule();
+        const config = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM4', baudRate: 9600 };
+        const loss = Connection.create(config).connect().disconnect();
+        const retry = Connection.create(config).connect();
+        const save = vi.mocked(connectionRepository.save);
+        save.mockImplementation(async () => {
+          if (save.mock.calls.length === index) throw new Error('History unavailable');
+        });
+        usbManager.isCurrentConnection.mockImplementation(
+          (id, options) => id === retry.id && !!options?.requireConnected,
+        );
+
+        await usbManager.emit('disconnected', loss);
+        await usbManager.emit('connected', retry);
+
+        await vi.waitFor(() =>
+          expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ type: 'ConnectionLost', aggregateId: loss.id }),
+          ),
+        );
+        expect(usbManager.disconnect).toHaveBeenCalledTimes(1);
+        expect(usbManager.sendMode).not.toHaveBeenCalled();
+        expect(save.mock.calls).toEqual([[loss], [retry]].slice(0, index));
+      });
+
+      it('leaves a newer recovery alone when an earlier history write rejects', async () => {
+        registerModule();
+        const config = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM4', baudRate: 9600 };
+        const original = Connection.create(config).connect();
+        const stale = Connection.create(config).connect();
+        const current = Connection.create(config).connect();
+        let currentId = stale.id;
+        usbManager.isCurrentConnection.mockImplementation((id) => id === currentId);
+        vi.mocked(connectionRepository.save).mockImplementationOnce(async () => {
+          currentId = current.id;
+          await usbManager.emit('disconnected', stale.disconnect());
+          throw new Error('History unavailable');
+        });
+
+        await usbManager.emit('disconnected', original.disconnect());
+        await usbManager.emit('connected', stale);
+        await vi.waitFor(() => expect(currentId).toBe(current.id));
+        await usbManager.emit('connected', current);
+        await vi.waitFor(() => expect(usbManager.sendMode).toHaveBeenCalledTimes(1));
+        expect(usbManager.disconnect).not.toHaveBeenCalled();
+        expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ type: 'ConnectionEstablished', aggregateId: current.id }),
+        );
+      });
+
       it('leaves the latest loss for the live port when a previous reconnect finishes startup late', async () => {
         registerModule();
         const config = {

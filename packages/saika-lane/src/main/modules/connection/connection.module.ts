@@ -136,11 +136,17 @@ export const connectionModule = defineModule({
           if ((await startup.snapshot()).status !== 'READY')
             throw new Error('Restore the saved run before connecting the target');
           const isCurrent = () => usbManager.isCurrentConnection(reconnectedConnection.id, { requireConnected: true });
-          if (!(await unexpectedDisconnects.completeReconnect(reconnectedConnection, isCurrent))) {
-            return;
-          }
-
-          await modeSync.restoreAfterReconnect(isCurrent);
+          const recovered = await unexpectedDisconnects
+            .completeReconnect(reconnectedConnection, isCurrent)
+            .catch(async (err: unknown) => {
+              if (isCurrent()) {
+                // The renderer cannot stop a retry whose ID was never announced. Claim the loss
+                // before waiting for the port to close so a later connection keeps its own recovery.
+                await Promise.all([usbManager.disconnect(), unexpectedDisconnects.flushAfterReconnectFailure()]);
+              }
+              throw err;
+            });
+          if (recovered) await modeSync.restoreAfterReconnect(isCurrent);
         } catch (err: unknown) {
           getLogger().warn('Failed to propagate automatic USB reconnect', 'main', {
             err: errorMessage(err),
