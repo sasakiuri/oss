@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { containsScope, isAdoptedRuleRef } from '../../procedure-validation.mjs';
+import { containsScope, isAdoptedRuleRef, utcInstantKey } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 
 import { currentAuthorityRecord } from './authority-records.mjs';
@@ -51,7 +51,7 @@ export function checkDomesticAthleteReview(db, blobs, workspace, principal, appo
   if (
     snapshot.meetId !== principal.meetId ||
     snapshot.personId !== appointment.personId ||
-    Date.parse(snapshot.asOf) > now
+    utcInstantKey(snapshot.asOf) > utcInstantKey(new Date(now).toISOString())
   )
     throw new ApiError(403, 'ENTRY_SNAPSHOT_MISMATCH');
   if (scope.coverage === 'MEET' || scope.eventIds.some((id) => snapshot.enteredEventIds.includes(id)))

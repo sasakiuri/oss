@@ -10,7 +10,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
-import { procedureInvariants } from './procedure-validation.mjs';
+import { procedureInvariants, utcInstantKey } from './procedure-validation.mjs';
 
 /** @typedef {import('@sasakiuri/saika-protocol/v3').WireRecords} WireRecords */
 
@@ -113,7 +113,7 @@ const invariants = {
     return v.dependency?.kind === 'CASE_COVERAGE' && v.dependency.id === v.coverageId && v.dependency.revision !== '0';
   },
   ResourceRef: (v) => Object.hasOwn(resources, v.kind) && isDeepStrictEqual(resourceRef(v.kind, v.id), v),
-  Appointment: (v) => Date.parse(v.validFrom) < Date.parse(v.validUntil),
+  Appointment: (v) => utcInstantKey(v.validFrom) < utcInstantKey(v.validUntil),
   DecisionProposal(v) {
     const targets = new Map(v.affectedTargets.map((target) => [target.targetId, target]));
     const effectIds = new Set(v.effects.map((effect) => effect.effectId));

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-import { containsScope, isAdoptedRuleRef } from '../../procedure-validation.mjs';
+import { containsScope, isAdoptedRuleRef, utcInstantKey } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
-import { utcInstantKey } from '../cases/utc-instant.mjs';
 
 import { currentAuthorityRecord } from './authority-records.mjs';
 
@@ -44,15 +43,15 @@ function coversTerm(appointment, generation, record) {
   return (
     appointment?.generation === generation &&
     containsScope(appointment.scope, record.terms.scope) &&
-    Date.parse(appointment.validFrom) <= Date.parse(record.terms.validFrom) &&
-    Date.parse(record.validUntil) <= Date.parse(appointment.validUntil) &&
-    (!appointment.endedAt || Date.parse(record.validUntil) <= Date.parse(appointment.endedAt))
+    utcInstantKey(appointment.validFrom) <= utcInstantKey(record.terms.validFrom) &&
+    utcInstantKey(record.validUntil) <= utcInstantKey(appointment.validUntil) &&
+    (!appointment.endedAt || utcInstantKey(record.validUntil) <= utcInstantKey(appointment.endedAt))
   );
 }
 
 // Each link points to the particular instrument used by its issuer. An independent appointment
 // or another delegation to the same person cannot silently replace that instrument.
-function chainProblem(db, workspace, meet, first, now) {
+function chainProblem(db, workspace, meet, first, atKey) {
   const seen = new Set();
   let record = first;
   for (;;) {
@@ -63,13 +62,14 @@ function chainProblem(db, workspace, meet, first, now) {
       !coversTerm(parent, terms.parentGeneration, record) ||
       !coversTerm(delegate, terms.delegateGeneration, record) ||
       parent.personId !== terms.delegatingPersonId ||
-      [parent, delegate].some((a) => a.endedAt && Date.parse(a.endedAt) <= now)
+      [parent, delegate].some((a) => a.endedAt && utcInstantKey(a.endedAt) <= atKey)
     )
       return 'DELEGATION_APPOINTMENT_REQUIRED';
     if (record === first) seen.add(delegate.personId);
     if (seen.has(parent.personId)) return 'DELEGATION_CYCLE';
     seen.add(parent.personId);
-    if (now < Date.parse(terms.validFrom) || now >= Date.parse(record.validUntil)) return 'DELEGATION_OUTSIDE_TERM';
+    if (atKey < utcInstantKey(terms.validFrom) || atKey >= utcInstantKey(record.validUntil))
+      return 'DELEGATION_OUTSIDE_TERM';
     const manifest = currentAuthorityRecord(db, workspace, meet, 'rules', terms.manifestId);
     if (!adopted(manifest, record)) return 'DELEGATION_RULE_NOT_ADOPTED';
     if (!terms.sourceDelegationId)
@@ -82,8 +82,8 @@ function chainProblem(db, workspace, meet, first, now) {
       source.delegateAppointmentId !== record.parentAppointmentId ||
       source.terms.delegateGeneration !== terms.parentGeneration ||
       !containsScope(source.terms.scope, terms.scope) ||
-      Date.parse(source.terms.validFrom) > Date.parse(terms.validFrom) ||
-      Date.parse(source.validUntil) < Date.parse(record.validUntil) ||
+      utcInstantKey(source.terms.validFrom) > utcInstantKey(terms.validFrom) ||
+      utcInstantKey(source.validUntil) < utcInstantKey(record.validUntil) ||
       !record.permittedFunctions.every((op) => source.permittedFunctions.includes(op))
     )
       return 'REDELEGATION_NOT_AUTHORIZED';
@@ -102,11 +102,13 @@ export function delegationRecord(db, workspace, principal, command, approval, no
     recordedByPrincipalId: principal.principalId,
     recordedAt: new Date(now).toISOString(),
   });
-  if (terms.scope.meetId !== principal.meetId || Date.parse(terms.validFrom) >= Date.parse(record.validUntil))
+  const start = utcInstantKey(terms.validFrom);
+  if (terms.scope.meetId !== principal.meetId || start >= utcInstantKey(record.validUntil))
     throw new ApiError(422, 'INVALID_DELEGATION_INSTRUMENT');
   const manifest = currentAuthorityRecord(db, workspace, principal.meetId, 'rules', terms.manifestId);
   if (manifest?.revision !== terms.manifestRevision) throw new ApiError(409, 'DELEGATION_MANIFEST_STALE');
-  const error = chainProblem(db, workspace, principal.meetId, record, Math.max(now, Date.parse(terms.validFrom)));
+  const current = utcInstantKey(record.recordedAt);
+  const error = chainProblem(db, workspace, principal.meetId, record, current < start ? start : current);
   if (error)
     throw new ApiError(
       403,
@@ -126,10 +128,11 @@ export function delegationRecord(db, workspace, principal, command, approval, no
  * @param {number} now
  */
 export function appointmentInTerm(appointment, scope, now) {
+  const at = utcInstantKey(new Date(now).toISOString());
   return (
-    Date.parse(appointment.validFrom) <= now &&
-    now < Date.parse(appointment.validUntil) &&
-    (!appointment.endedAt || now < Date.parse(appointment.endedAt)) &&
+    utcInstantKey(appointment.validFrom) <= at &&
+    at < utcInstantKey(appointment.validUntil) &&
+    (!appointment.endedAt || at < utcInstantKey(appointment.endedAt)) &&
     containsScope(appointment.scope, scope)
   );
 }
@@ -144,13 +147,14 @@ export function effectiveAppointment(db, workspace, appointment, scope, now) {
     )
     .all(workspace, scope.meetId, appointment.appointmentId);
   if (!rows.length) return appointment;
+  const at = utcInstantKey(new Date(now).toISOString());
   const functions = new Set(appointment.eligibleFunctions);
   for (const { record } of rows) {
     const delegation = JSON.parse(record);
     if (
       delegation.terms.delegateGeneration === appointment.generation &&
       containsScope(delegation.terms.scope, scope) &&
-      !chainProblem(db, workspace, scope.meetId, delegation, now)
+      !chainProblem(db, workspace, scope.meetId, delegation, at)
     )
       for (const op of delegation.permittedFunctions) functions.add(op);
   }

@@ -10,8 +10,10 @@ import { composeStores } from '../src/app/composition.mjs';
 import { AuthorityRegistry } from '../src/authority-registry.mjs';
 import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
+import { appointmentInTerm } from '../src/records/authority/delegations.mjs';
 import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 import { resolvePublicationBasis } from '../src/rule-manifest.mjs';
+import { validateRecord } from '../src/wire.mjs';
 
 const now = Date.parse('2026-06-01T12:00:00Z');
 
@@ -112,6 +114,27 @@ function seal(bundle) {
   const { bundleDigest: _old, ...values } = bundle;
   bundle.bundleDigest = authorityPayloadDigest(values);
 }
+
+test('compares the exact start, expiry and early ending of an appointment with the office clock', (t) => {
+  const f = setup(t);
+  const appointment = {
+    ...f.cmd('RegisterOfficialAppointment').payload.appointment,
+    validFrom: '2026-06-01T12:00:00.0000Z',
+    validUntil: '2026-06-01T12:00:00.0001Z',
+  };
+  assert.equal(validateRecord('Appointment', appointment), appointment);
+  assert.throws(() => validateRecord('Appointment', { ...appointment, validUntil: '2026-06-01T12:00:00Z' }), {
+    code: 'INVALID_RECORD',
+  });
+  assert.equal(appointmentInTerm(appointment, f.scope, now), true);
+  assert.equal(appointmentInTerm(appointment, f.scope, now + 1), false);
+  const later = { ...appointment, validFrom: appointment.validUntil, validUntil: '2026-06-02T00:00:00Z' };
+  assert.equal(appointmentInTerm(later, f.scope, now), false);
+  assert.equal(appointmentInTerm(later, f.scope, now + 1), true);
+  const ended = { ...appointment, validUntil: later.validUntil, endedAt: appointment.validUntil };
+  assert.equal(appointmentInTerm(ended, f.scope, now), true);
+  assert.equal(appointmentInTerm(ended, f.scope, now + 1), false);
+});
 
 test('authority approvals and recorded timestamps follow the application clock', (t) => {
   const f = setup(t);
@@ -524,6 +547,7 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
     for (const [changedSnapshot, code] of [
       [{ ...snapshot, meetId: randomUUID() }, 'ENTRY_SNAPSHOT_MISMATCH'],
       [{ ...snapshot, asOf: '2027-01-01T00:00:00Z' }, 'ENTRY_SNAPSHOT_MISMATCH'],
+      [{ ...snapshot, asOf: '2026-06-01T12:00:00.0001Z' }, 'ENTRY_SNAPSHOT_MISMATCH'],
       [{ ...snapshot, enteredEventIds: [] }, 'INVALID_RECORD'],
       [{ ...snapshot, enteredEventIds: [entry, entry] }, 'INVALID_RECORD'],
     ])

@@ -96,6 +96,24 @@ export async function verifyDelegations({
     return { cmd, authorize };
   }
   assert.equal((await writeMinutes(deputy)).status, 403);
+  // Both appointments end on the millisecond. Even part of a millisecond beyond that is uncovered.
+  const overrun = instrument(parent, deputy, null, false);
+  overrun.cmd.payload.validUntil = grant.validUntil.replace('Z', '1Z');
+  overrun.authorize();
+  assert.equal((await send(overrun.cmd)).body.code, 'DELEGATION_APPOINTMENT_REQUIRED');
+
+  // Register a future instrument strictly inside a single millisecond and retain its exact boundaries.
+  const future = new Date(Date.parse(grant.validUntil) - 30000).toISOString().slice(0, -1);
+  const brief = instrument(parent, deputy, null, true);
+  brief.cmd.payload.validUntil = future + '5Z';
+  brief.authorize({ validFrom: future + '1Z' });
+  assert.equal((await send(brief.cmd)).status, 200);
+  const extended = instrument(deputy, successor, brief.cmd.targetId, false);
+  extended.cmd.payload.validUntil = future + '6Z';
+  extended.authorize({ validFrom: future + '1Z' });
+  assert.equal((await send(extended.cmd)).body.code, 'REDELEGATION_NOT_AUTHORIZED');
+  assert.equal((await writeMinutes(deputy)).status, 403);
+
   const first = instrument(parent, deputy, null, false);
   first.cmd.payload.evidenceRefs = []; // The registrar has retained the signed instrument with the approval.
   for (const [changes, code] of [

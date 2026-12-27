@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
-// Input is validated UTC. Dropping trailing zeroes preserves fractional precision across comparisons.
-export function utcInstantKey(value) {
-  const utc = value.slice(0, -1).toUpperCase().replace(' ', 'T');
-  const point = utc.indexOf('.');
-  if (point < 0) return utc;
-  let end = utc.length;
-  while (utc[end - 1] === '0') end--;
-  return utc.slice(0, end === point + 1 ? point : end);
-}
+import { utcInstantKey } from '../../procedure-validation.mjs';
+
+export { utcInstantKey };
 
 /** Compare a whole-millisecond margin without rounding either UTC instant. */
 export function elapsedAtLeast(earlier, later, milliseconds = 0n) {

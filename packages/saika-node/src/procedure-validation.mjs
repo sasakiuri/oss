@@ -8,6 +8,16 @@ import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 // The frozen decoder and engine modules import the wire digest from here under this name.
 export const authorityPayloadDigest = wireDigest;
 
+/** Order validated UTC timestamps without rounding fractional seconds to the office clock's precision. */
+export function utcInstantKey(value) {
+  const utc = value.slice(0, -1).toUpperCase().replace(' ', 'T');
+  const point = utc.indexOf('.');
+  if (point < 0) return utc;
+  let end = utc.length;
+  while (utc[end - 1] === '0') end--;
+  return utc.slice(0, end === point + 1 ? point : end);
+}
+
 export function receiptScopeKey(scope) {
   return authorityPayloadDigest({
     ...scope,
