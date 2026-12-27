@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { parseEnvironment, publicEnvSchema, serverEnvSchema } from '@/shared/config/env';
+import { pageMetadata } from '@/shared/config/metadata';
 import { createQueryClient } from '@/shared/config/query';
 import { contentSecurityPolicy, securityHeaders } from '@/shared/config/security';
 import { site } from '@/shared/config/site';
@@ -19,6 +20,22 @@ describe('configuration and shared policies', () => {
   it('names the desktop and office manuals in the site metadata', () => {
     for (const product of ['Saika Lane', 'Saika Director', 'Saika Vista', 'Saika Node']) {
       expect(site.description).toContain(product);
+    }
+  });
+
+  it('keeps the site name once and advertises the feed alongside each canonical URL', () => {
+    const home = pageMetadata(site.name, site.description, '/');
+    const chapter = pageMetadata('導入と接続', '接続の手順', '/getting-started/');
+    expect(home.title).toEqual({ absolute: site.name });
+    expect(chapter.title).toBe('導入と接続');
+    for (const [page, path] of [
+      [home, '/'],
+      [chapter, '/getting-started/'],
+    ] as const) {
+      expect(page.alternates).toEqual({
+        canonical: `${site.url}${path}`,
+        types: { 'application/rss+xml': `${site.url}/rss.xml` },
+      });
     }
   });
 

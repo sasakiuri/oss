@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 
 import { navigationGroups } from '@/entities/document/server/repository';
 import { Sidebar, SiteHeader } from '@/features/navigation/site-navigation';
-import { pageMetadata } from '@/shared/config/metadata';
+import { feedAlternates, pageMetadata } from '@/shared/config/metadata';
 import { site, withBasePath } from '@/shared/config/site';
 import { structuredData } from '@/shared/lib/structured-data';
 import { Telemetry } from '@/shared/telemetry/client';
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   title: { default: site.name, template: `%s | ${site.name}` },
   description: site.description,
   applicationName: site.name,
-  alternates: { types: { 'application/rss+xml': withBasePath('/rss.xml') } },
+  alternates: feedAlternates,
   appleWebApp: { capable: true, title: site.name, statusBarStyle: 'default' },
   icons: { apple: withBasePath('/apple-touch-icon.png') },
 };

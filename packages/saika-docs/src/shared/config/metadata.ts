@@ -3,11 +3,13 @@ import type { Metadata } from 'next';
 
 import { absoluteUrl, site } from './site';
 
+export const feedAlternates = { types: { 'application/rss+xml': absoluteUrl('/rss.xml') } };
+
 export function pageMetadata(title: string, description: string, path: string): Metadata {
   return {
-    title,
+    title: title === site.name ? { absolute: title } : title,
     description,
-    alternates: { canonical: absoluteUrl(path) },
+    alternates: { ...feedAlternates, canonical: absoluteUrl(path) },
     openGraph: {
       type: 'website',
       locale: 'ja_JP',

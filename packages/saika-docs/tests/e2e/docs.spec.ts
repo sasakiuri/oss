@@ -6,6 +6,8 @@ test('reads documents and follows nested links', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
+  await expect(page).toHaveTitle('Saika Docs');
+  await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Saika Docs');
   await page.locator('main').getByRole('link', { name: '導入と接続', exact: true }).click();
   await expect(page).toHaveURL(/\/getting-started\/$/);
@@ -186,7 +188,8 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   const rss = await request.get('/rss.xml', { maxRedirects: 0 });
   expect(rss.status()).toBe(200);
   expect((await rss.text()).split('<item>')[0]).toContain('Saika Node');
-  // Document pages set their own alternates; the print view keeps the site-wide feed link.
+  await expect(page).toHaveTitle('導入と接続 | Saika Docs');
+  await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
   await page.goto('/print/');
   const book = page.locator('.print-book');
   await expect(book.locator('h1')).toHaveCount(1);
