@@ -219,6 +219,8 @@ ACK は `commandId`、`laneId`、`acknowledgedAt` で操作と対象を特定し
 5. 必要なシリーズを進め、`finish-competition` で終了する。
 6. 最終スコアと大会の保存先を確認して成績を保存し、Lane を離脱させて保持データを消去する。
 
+Lane は `join-competition` と `leave-competition` を受け取った順に処理します。保存した参加先を復元している間の指示も順番に処理します。待っている間に購読や MQTT クライアント、Lane ID が変わった指示は実行されません。安全 STOP と時計差の測定（`probe-clock`）は参加・離脱の完了を待ちません。
+
 Lane は参加成功後、離脱成功後、および再接続時の参加復元失敗による解除後に参加状態の変更を画面へ通知します。同じ競技への重複参加では変更通知を発行しません。離脱時は保持データの消去と購読解除の成功後に参加状態を解除します。切断だけでは解除しません。
 
 参加未確定の Lane がある間は、試射を開始できません。通常の参加・離脱・選手割当は競技開始前に行います。一部の Lane だけ試射開始に失敗した場合は、未開始の対象と元の開始時刻を保持して再試行します。保存先の不整合、資料保全、未完了の中断、離脱失敗がある場合は、記録を残して終了処理を止めます。再試行する操作は [終了と成績保存](../director/MQTT_CONTROL.md#終了と成績保存) で確認してください。
@@ -369,16 +371,16 @@ Director は `probe-clock` の往復から時計差と不確かさを検査し�
 
 Lane の接続、発行、購読、購読解除はそれぞれ既定で 10 秒まで応答を待ちます。Director がコマンドの [ACK](#コマンドと応答) を待つ時間とは別です。
 
-| エラーの例                                            | 対象                                                                           |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `MQTT_PUBLISH_FAILED`                                 | 発行。該当トピックとブローカーの応答を確認する                                 |
-| `MQTT connection changed during retained publication` | 得点・競技状態の発行中に接続が入れ替わった。現在の接続先と両側の表示を確認する |
-| `MQTT_SUBSCRIBE_FAILED`                               | 購読。接続先と購読権限を確認する                                               |
-| `MQTT unsubscribe timed out after 10000ms`            | 購読解除。再接続後に参加先を確認する                                           |
+| エラーの例                                            | 対象                                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- |
+| `MQTT_PUBLISH_FAILED`                                 | 発行。該当トピックとブローカーの応答を確認する                             |
+| `MQTT connection changed during retained publication` | 保持データの発行中に接続が入れ替わった。現在の接続先と両側の表示を確認する |
+| `MQTT_SUBSCRIBE_FAILED`                               | 購読。接続先と購読権限を確認する                                           |
+| `MQTT unsubscribe timed out after 10000ms`            | 購読解除。再接続後に参加先を確認する                                       |
 
 タイムアウト後に応答が届くこともあります。送信中のメッセージが残ったまま切断すると、Lane は応答を待たずに接続を閉じます。再試行前に Director と Lane の状態を照合してください。
 
-Lane は、発行待ちの得点・競技状態や削除の指示を別の MQTT クライアントに引き継ぎません。接続先の URL が同じでも、クライアントが入れ替わると旧接続の応答で発行完了とは判定しません。同じクライアントによる自動再接続では、この切り替えは起こりません。
+Lane は、発行待ちの得点・競技状態・時限標的の信号・予選復旧射の状態を別の MQTT クライアントに引き継ぎません。これらの削除も同じ扱いです。接続先の URL が同じでも、クライアントが入れ替わると旧接続の応答で発行完了とは判定しません。同じクライアントによる自動再接続では、この切り替えは起こりません。
 
 ### 「Disconnect」でエラーが出たとき
 
@@ -469,7 +471,17 @@ Lane はハートビートを止め、`offline` の発行、購読解除、手�
 
 `get-competition-state` の `phase` には Lane 内部の進行状態が返されます。例えば開始前の待機は、配信される `state` では `READY`、照会結果では `IDLE` です。`effectiveMode` には、現在のシリーズで照会時点に有効なモードが返されます。試射は `SIGHTING`、本射は `MATCH` です。
 
-成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。JSON を読めない場合は `INVALID_JSON`、要求形式が合わない場合は `INVALID_REQUEST` です。この場合の `method` は `unknown` です。取得結果の項目は [LaneQuery.ts](../../saika-protocol/src/LaneQuery.ts)、処理は [RpcRequestHandler.ts](../../saika-lane/src/main/modules/mqtt/application/RpcRequestHandler.ts) を参照してください。
+成功応答は `ok: true` と `result`、失敗応答は `ok: false` と `error.code`・`error.message` を持ちます。どちらも `requestId`、`method`、`respondedAt` を含みます。
+
+| 症状              | 確認すること                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `INVALID_JSON`    | 本文を JSON として読み取れない。`method` は `unknown`                                                                  |
+| `INVALID_REQUEST` | 照会の形式が不正。`method` は `unknown`。`Request ID does not match topic` なら、トピックと本文の `requestId` を揃える |
+| 応答がない        | 競技 ID と Lane ID、トピックの `requestId` を確認する。宛先の不一致やトピックの不正な UUID にはエラーも返さない        |
+
+照会の処理中に購読・MQTT クライアント・Lane ID が変わった場合も、切り替え先には結果やエラーを送りません。参加先と購読を確認してから再度照会します。
+
+取得結果の項目は [LaneQuery.ts](../../saika-protocol/src/LaneQuery.ts)、処理は [RpcRequestHandler.ts](../../saika-lane/src/main/modules/mqtt/application/RpcRequestHandler.ts) を参照してください。
 
 ## 接続の認証とアクセス範囲
 
