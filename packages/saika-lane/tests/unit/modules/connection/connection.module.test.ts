@@ -18,10 +18,11 @@ import { createStartStageHandler } from '@/main/modules/competition/application/
 import { SessionLifecycleService } from '@/main/modules/competition/application/SessionLifecycleService';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { BR60S, R3P_FINAL } from '@/main/modules/competition/domain/competitionTypes';
-import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
+import { ConnectSavedTargetToken, ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
 import { connectionEventForwarding } from '@/main/modules/connection/application/connectionEventForwarding';
 import { connectionModule } from '@/main/modules/connection/connection.module';
 import { Connection } from '@/main/modules/connection/domain/Connection';
+import type { USBPortInfo } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { RecordShotToken } from '@/main/modules/session';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
@@ -29,7 +30,9 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
+import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+import { scheduleAutoConnect } from '@/main/startup/scheduleAutoConnect';
 import { connectionContract, eventsContract } from '@/shared/ipc/contracts';
 
 import { athleteCompetition } from '../../../helpers/athleteCompetition';
@@ -42,6 +45,7 @@ import {
   createMockEventBus,
   createMockIpcRouter,
   createMockSessionRepository,
+  createMockSettingsStore,
   createMockUSBManager,
 } from '../../../helpers/mockDependencies';
 
@@ -192,16 +196,112 @@ describe('connection.module', () => {
       expect(registerModule()).toEqual({ eventForwarding: connectionEventForwarding });
     });
 
-    it('should register 2 command handlers', () => {
+    it('registers a separate handler for the saved device at startup', () => {
       registerModule();
 
-      expect(commandBus.register).toHaveBeenCalledTimes(2);
+      expect(commandBus.register).toHaveBeenCalledTimes(3);
+      expect(commandBus.register).toHaveBeenCalledWith(ConnectSavedTargetToken, expect.any(Function));
     });
 
     it('should register ConnectToTarget command handler', () => {
       registerModule();
 
       expect(commandBus.register).toHaveBeenCalledWith(ConnectToTargetToken, expect.any(Function));
+    });
+
+    describe('startup device discovery', () => {
+      const saved = { portName: 'COM1', manufacturer: 'KOHTO', deviceId: 'MT201', serialNumber: 'KNOWN' } as const;
+      const moved = { ...saved, portName: 'COM2' };
+      const ready = Promise.resolve({
+        status: 'READY' as const,
+        error: null,
+        competitionId: null,
+        sessionId: null,
+        currentSeriesStartIndex: 0,
+        canFinish: false,
+      });
+
+      function discover() {
+        commandBus = new CommandBus();
+        registerModule();
+        const settings = createMockSettingsStore();
+        vi.mocked(settings.getConnectionSettings).mockReturnValue(saved);
+        let finishScan!: () => void;
+        const ports = new Promise<USBPortInfo[]>((resolve) => {
+          finishScan = () => resolve([{ path: moved.portName, serialNumber: moved.serialNumber }]);
+        });
+        usbManager.listPorts.mockReturnValue(ports);
+        const completed = scheduleAutoConnect(settings, usbManager, commandBus, ready);
+        return { settings, finishScan, completed };
+      }
+
+      it.each([false, true])('keeps a manual choice made during a port scan (then disconnected=%s)', async (close) => {
+        const { settings, finishScan, completed } = discover();
+        await vi.waitFor(() => expect(usbManager.listPorts).toHaveBeenCalledOnce());
+        const manufacturer = TargetManufacturer.kohto();
+        const manual = Connection.create({ manufacturer, portPath: 'COM3', baudRate: 9600 }).connect();
+        usbManager.connect.mockResolvedValue(manual);
+        await commandBus.execute(ConnectToTargetToken, { manufacturer, portName: 'COM3' });
+        if (close) {
+          vi.mocked(connectionRepository.findById).mockResolvedValue(manual);
+          await commandBus.execute(DisconnectFromTargetToken, { connectionId: manual.id });
+        }
+
+        finishScan();
+        await completed;
+
+        expect(settings.saveConnectionSettings).not.toHaveBeenCalled();
+        expect(usbManager.connect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ portName: 'COM3' }));
+        expect(usbManager.sendMode).toHaveBeenCalledOnce();
+      });
+
+      it('yields if a manual connection starts during the saved run check', async () => {
+        commandBus = new CommandBus();
+        registerModule();
+        const manufacturer = TargetManufacturer.kohto();
+        const manual = Connection.create({ manufacturer, portPath: 'COM3', baudRate: 9600 }).connect();
+        usbManager.connect.mockResolvedValue(manual);
+
+        const automatic = commandBus.execute(ConnectSavedTargetToken, { manufacturer, portName: 'COM2' });
+        const selected = commandBus.execute(ConnectToTargetToken, { manufacturer, portName: 'COM3' });
+
+        await expect(automatic).resolves.toBeNull();
+        await expect(selected).resolves.toEqual({ connectionId: manual.id });
+        expect(usbManager.connect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ portName: 'COM3' }));
+      });
+
+      it.each(['connected', 'failed', 'replaced', 'unwritable'])(
+        'refreshes only a live saved port (%s)',
+        async (outcome) => {
+          const { settings, finishScan, completed } = discover();
+          if (outcome === 'failed') usbManager.connect.mockRejectedValue(new Error('port unavailable'));
+          else
+            usbManager.connect.mockResolvedValue(
+              Connection.create({
+                manufacturer: TargetManufacturer.kohto(),
+                portPath: 'COM2',
+                baudRate: 9600,
+              }).connect(),
+            );
+          if (outcome === 'replaced') {
+            vi.mocked(eventBus.emit).mockImplementation((event) => {
+              if (event.type === 'ConnectionEstablished') usbManager.isCurrentConnection.mockReturnValue(false);
+            });
+          }
+          if (outcome === 'unwritable') {
+            vi.mocked(settings.saveConnectionSettings).mockImplementation(() => {
+              throw new Error('settings unavailable');
+            });
+          }
+          finishScan();
+          await expect(completed).resolves.toBeUndefined();
+
+          expect(usbManager.connect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ portName: 'COM2' }));
+          const refreshed = outcome === 'connected' || outcome === 'unwritable';
+          expect(vi.mocked(settings.saveConnectionSettings).mock.calls).toEqual(refreshed ? [[moved]] : []);
+          expect(usbManager.disconnect).not.toHaveBeenCalled();
+        },
+      );
     });
 
     it('should use the cached competition mode for an initial connection', async () => {
@@ -1294,8 +1394,8 @@ describe('connection.module', () => {
         expect(vi.mocked(usbManager.sendMode).mock.calls.map(([mode]) => mode.value)).toEqual(['MATCH', 'MATCH']);
       });
 
-      it.each(['RECOVERY_REQUIRED', 'unreadable'])(
-        'closes a retry if the saved run cannot be restored (%s)',
+      it.each(['ERROR', 'unreadable'])(
+        'closes a USB retry when the saved run cannot be restored after reconnecting (%s)',
         async (result) => {
           registerModule(false, () => {
             if (result === 'unreadable') throw new Error('Saved run unavailable');

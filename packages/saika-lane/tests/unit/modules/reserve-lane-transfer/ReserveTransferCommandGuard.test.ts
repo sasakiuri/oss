@@ -10,7 +10,7 @@ import {
   StartNextSeriesToken,
   StartStageToken,
 } from '@/main/modules/competition';
-import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
+import { ConnectSavedTargetToken, ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
 import { OpenPrintWindowToken } from '@/main/modules/report';
 import { ReserveTransferCommandGuard } from '@/main/modules/reserve-lane-transfer/infra/ReserveTransferCommandGuard';
 import { RecordShotToken, ResetSessionToken, SwitchModeToken } from '@/main/modules/session';
@@ -35,6 +35,7 @@ const COMMANDS: readonly [token: CommandToken<object, unknown>, input: object, h
   // Printing reads the session; decision #15 lets it run during a transfer.
   [OpenPrintWindowToken, { sessionId }, false],
   [ConnectToTargetToken, { portName: 'COM1', manufacturer: 'KOHTO' }, false],
+  [ConnectSavedTargetToken, { portName: 'COM1', manufacturer: 'KOHTO' }, false],
   [DisconnectFromTargetToken, { connectionId: 'connection-1' }, false],
 ];
 

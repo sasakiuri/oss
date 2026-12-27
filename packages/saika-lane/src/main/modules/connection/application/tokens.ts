@@ -26,6 +26,12 @@ export const ConnectToTargetToken = defineCommand<ConnectToTargetInput, ConnectT
   changesRun: false,
 });
 
+/** Startup yields to an operator selection. A skipped automatic connection has no connection ID. */
+export const ConnectSavedTargetToken = defineCommand<ConnectToTargetInput, ConnectToTargetResult | null>(
+  'ConnectSavedTarget',
+  { changesRun: false },
+);
+
 export const DisconnectFromTargetToken = defineCommand<DisconnectFromTargetInput>('DisconnectFromTarget', {
   changesRun: false,
 });

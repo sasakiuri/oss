@@ -38,7 +38,7 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   });
   startup.afterReady(async () => {
     await rendererReady;
-    scheduleAutoConnect(settingsStore, usbManager, commandBus, Promise.resolve(await startup.snapshot()));
+    await scheduleAutoConnect(settingsStore, usbManager, commandBus, startup.snapshot());
   });
   const initialize = () => startup.restore();
   const ready = initialize();

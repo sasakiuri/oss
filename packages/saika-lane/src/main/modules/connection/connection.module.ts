@@ -9,7 +9,7 @@ import { connectionEventForwarding } from './application/connectionEventForwardi
 import { createConnectToTargetHandler } from './application/handlers/ConnectToTargetHandler';
 import { createDisconnectFromTargetHandler } from './application/handlers/DisconnectFromTargetHandler';
 import { TargetModeSynchronizer } from './application/TargetModeSynchronizer';
-import { ConnectToTargetToken, DisconnectFromTargetToken } from './application/tokens';
+import { ConnectSavedTargetToken, ConnectToTargetToken, DisconnectFromTargetToken } from './application/tokens';
 import { UnexpectedDisconnectRecorder } from './application/UnexpectedDisconnectRecorder';
 import { createConnectionIpcHandlers } from './infra/ConnectionIpcHandlers';
 import { createShotIngestionHandler } from './infra/ShotIngestionHandler';
@@ -83,12 +83,23 @@ export const connectionModule = defineModule({
       modeSync.currentMode(),
     );
 
-    // Register CQRS handlers
-    commandBus.register(ConnectToTargetToken, async (input) => {
+    const prepareConnection = async (): Promise<void> => {
       // The first connection after an app restart must not send the Session
       // row's stale SIGHTING mode before competition recovery has completed.
       await requireRunReady();
       await modeSync.settled();
+    };
+
+    // The saved-device scan may finish after the operator has connected and even disconnected again.
+    let manualSelection = false;
+    commandBus.register(ConnectSavedTargetToken, async (input) => {
+      if (manualSelection) return null;
+      await prepareConnection();
+      return manualSelection ? null : connectToTarget(input);
+    });
+    commandBus.register(ConnectToTargetToken, async (input) => {
+      manualSelection = true;
+      await prepareConnection();
       await unexpectedDisconnects.flushBeforeConnect();
       return connectToTarget(input);
     });

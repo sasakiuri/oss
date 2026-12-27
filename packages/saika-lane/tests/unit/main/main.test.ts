@@ -85,7 +85,7 @@ function setupMainHarness({
   }));
   vi.doMock('@/main/shared-infra/compat/setupCjsCompat', () => ({}));
   vi.doMock('@/main/modules/connection', () => ({
-    ConnectToTargetToken: { name: 'ConnectToTarget' },
+    ConnectSavedTargetToken: { name: 'ConnectSavedTarget' },
   }));
   vi.doMock('@/main/modules/connection/infra/usb/USBConnectionManager', () => ({
     USBConnectionManager: class {
@@ -201,7 +201,7 @@ async function finishRendererLoad(): Promise<void> {
 
 async function expectAutoConnect(connection: Record<string, unknown>): Promise<void> {
   await vi.waitFor(() =>
-    expect(commandExecute).toHaveBeenCalledWith({ name: 'ConnectToTarget' }, expect.objectContaining(connection)),
+    expect(commandExecute).toHaveBeenCalledWith({ name: 'ConnectSavedTarget' }, expect.objectContaining(connection)),
   );
 }
 
@@ -213,7 +213,7 @@ beforeEach(() => {
   loadedRegistry = undefined;
   commandExecute.mockReset();
   disposeModules.mockReset();
-  commandExecute.mockResolvedValue(undefined);
+  commandExecute.mockResolvedValue({ connectionId: 'startup-connection' });
   Object.values(logger).forEach((mockFn) => mockFn.mockReset());
 });
 
