@@ -12,6 +12,13 @@ import { resourceOf, roleOf } from '../app/roles.mjs';
 import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.mjs';
 
 import { json, readBody, readUploadChunk, sendBytes, sendFile } from './messages.mjs';
+import {
+  candidateQuery,
+  expectedCoverageId,
+  recordingIntervalQuery,
+  reportScope,
+  resourcePageQuery,
+} from './queries.mjs';
 
 export { json, readBody };
 
@@ -64,18 +71,6 @@ async function publication({ req, res, params, principal, store }, suffix) {
   return json(res, 200, value, 'private, no-cache');
 }
 
-/** @param {RouteContext} ctx */
-function candidateQuery({ url, params }) {
-  const query = url.searchParams;
-  if (query.size !== 2 || !query.has('purpose') || !query.has('caseCoverageId'))
-    throw new ApiError(400, 'INVALID_CANDIDATE_SOURCE_QUERY');
-  return {
-    scopeId: validateRecord('Id', params.scopeId),
-    purpose: validateRecord('PublicationPurpose', query.get('purpose')),
-    coverageId: validateRecord('Id', query.get('caseCoverageId')),
-  };
-}
-
 /** @type {readonly Route[]} */
 export const routes = [
   {
@@ -118,7 +113,7 @@ export const routes = [
     path: '/result-scopes/{scopeId}/candidate-sources',
     permissions: ['candidate-preparer'],
     handle(ctx) {
-      const { scopeId, purpose, coverageId } = candidateQuery(ctx);
+      const { scopeId, purpose, coverageId } = candidateQuery(ctx.url.searchParams, ctx.params.scopeId);
       return json(ctx.res, 200, ctx.store.candidates.sources(ctx.principal, scopeId, purpose, coverageId));
     },
   },
@@ -127,7 +122,7 @@ export const routes = [
     path: '/result-scopes/{scopeId}/candidate-input',
     permissions: ['candidate-preparer'],
     handle(ctx) {
-      const { scopeId, purpose, coverageId } = candidateQuery(ctx);
+      const { scopeId, purpose, coverageId } = candidateQuery(ctx.url.searchParams, ctx.params.scopeId);
       const { cut, dependencyRevision } = ctx.store.candidates.input(ctx.principal, scopeId, purpose, coverageId);
       return json(ctx.res, 200, {
         scopeId,
@@ -179,10 +174,7 @@ export const routes = [
     path: '/result-scopes/{scopeId}/receipt-coverage',
     permissions: ['candidate-preparer'],
     handle({ res, url, params, principal, store }) {
-      const values = url.searchParams.getAll('caseCoverageId');
-      if (values.length > 1 || [...url.searchParams.keys()].some((key) => key !== 'caseCoverageId'))
-        throw new ApiError(400, 'INVALID_COVERAGE_QUERY');
-      const expectedId = values.length ? validateRecord('Id', values[0]) : undefined;
+      const expectedId = expectedCoverageId(url.searchParams);
       return json(res, 200, store.coverage.candidateInput(principal, validateRecord('Id', params.scopeId), expectedId));
     },
   },
@@ -205,15 +197,7 @@ export const routes = [
     path: '/report-inputs/{id}',
     permissions: ['report-official'],
     handle({ res, url, params, principal, store }) {
-      let scope;
-      if (url.searchParams.has('scope')) {
-        try {
-          scope = JSON.parse(url.searchParams.get('scope'));
-        } catch {
-          throw new ApiError(400, 'INVALID_SCOPE');
-        }
-        validateRecord('Scope', scope);
-      }
+      const scope = reportScope(url.searchParams);
       return json(res, 200, store.reports.preview(principal, validateRecord('Id', params.id), scope));
     },
   },
@@ -284,11 +268,9 @@ export const routes = [
     handle({ res, url, params, principal, store }) {
       const from = validateRecord('Id', params.id);
       const { workspaceId } = principal;
-      if (!url.searchParams.size) return json(res, 200, store.cases.recordingClock(workspaceId, principal, from));
-      if (url.searchParams.size !== 2 || !url.searchParams.has('until') || !url.searchParams.has('maxDriftMs'))
-        throw new ApiError(400, 'INVALID_RECEIPT_CLOCK_QUERY');
-      const until = validateRecord('Id', url.searchParams.get('until'));
-      const drift = validateRecord('Counter', url.searchParams.get('maxDriftMs'));
+      const interval = recordingIntervalQuery(url.searchParams);
+      if (!interval) return json(res, 200, store.cases.recordingClock(workspaceId, principal, from));
+      const { until, drift } = interval;
       return json(res, 200, store.cases.recordingInterval(workspaceId, principal, from, until, drift));
     },
   },
@@ -324,17 +306,7 @@ export const routes = [
     path: '/resources/{kind}',
     handle({ res, url, params, principal, store }) {
       const resource = visibleResource(principal, params.kind);
-      if (url.searchParams.has('deskActions')) throw new ApiError(400, 'INVALID_CASE_DESK_QUERY');
-      if (url.searchParams.get('revision') !== null) throw new ApiError(400, 'INVALID_REVISION');
-      const query = url.searchParams;
-      const rawLimit = query.get('limit') ?? '64';
-      if (!/^([1-9]\d{0,2})$/.test(rawLimit) || Number(rawLimit) > 128) throw new ApiError(400, 'INVALID_LIMIT');
-      const after = query.get('after');
-      if (after !== null) validateRecord('Id', after);
-      const limit = Number(rawLimit);
-      const caseId = query.get('caseId');
-      if (caseId !== null && !resource.caseFilter) throw new ApiError(400, 'INVALID_CASE_FILTER');
-      if (caseId !== null) validateRecord('Id', caseId);
+      const { after, limit, caseId } = resourcePageQuery(url.searchParams, resource.caseFilter);
       const ids = resource.list(store, principal, after, limit + 1, caseId);
       return json(res, 200, {
         items: ids.slice(0, limit).map((id) => resourceRef(params.kind, id)),
