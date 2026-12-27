@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
+// Configure Zod before constructing any browser schema. Even its caught
+// capability check for dynamic code reports a violation under our script policy.
+if (typeof window !== 'undefined') z.config({ jitless: true });
+
 const optionalText = z.preprocess((value) => (value === '' ? undefined : value), z.string().optional());
 const hostname = z.hostname();
 function webUrl(value: string): URL | undefined {
