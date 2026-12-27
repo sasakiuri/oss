@@ -11,10 +11,19 @@ import {
   missingResetOperations,
   type CanonicalSnapshot,
   type DirectorVistaResultProjection,
-  type SavedSource,
 } from './VistaSourceModel';
 import type { VistaSourceRecorder } from './VistaSourceRecorder';
 import type { IVistaSourceStore, VistaSourceRow } from './VistaSourceStore';
+
+function savedSnapshot(row: VistaSourceRow): CanonicalSnapshot | null {
+  return row.snapshot_json ? CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json)) : null;
+}
+
+// Both operands have been parsed into the same fixed schema order. Only the
+// top-level sampling time and revision are incidental to this local comparison.
+function snapshotContent(snapshot: CanonicalSnapshot): string {
+  return JSON.stringify({ ...snapshot, capturedAt: 0, revision: 0 });
+}
 
 export interface DirectorVistaBoards {
   read(
@@ -40,16 +49,19 @@ export class VistaSnapshotAssembler {
   /** The board and the displayed shots come from one verification of the result list. */
   canonicalSnapshot(subjectId: string): CanonicalSnapshot {
     this.recorder.refreshCompletedTransfers();
-    const source = this.load(subjectId);
-    if (!source) throw new Error('Unknown Vista competition');
+    const row = this.store.row(subjectId);
+    if (!row) throw new Error('Unknown Vista competition');
+    const { source } = row;
     if (!source.definition || source.reason) throw new Error(source.reason ?? 'Unsupported competition definition');
     if (
       directorVistaDefinition(source.competition, this.history.registry).fingerprint !== source.definition.fingerprint
     ) {
       throw new Error('The stored competition definition is unavailable; preserve the last display snapshot');
     }
+    let previous: CanonicalSnapshot | null = null;
     if (source.frozenShotIds !== null) {
-      const archived = this.archivedPublishedSnapshot(subjectId);
+      previous = savedSnapshot(row);
+      const archived = this.archivedPublishedSnapshot(row, previous);
       if (archived) return archived;
       if (!source.frozenOperations) throw new Error(missingResetOperations);
     }
@@ -71,8 +83,7 @@ export class VistaSnapshotAssembler {
       (link) =>
         currentParticipantIds.has(link.participantId) && link.sourceCompetitionId !== source.competition.competitionId,
     );
-    const row = this.store.row(subjectId)!;
-    const previous = row.snapshot_json ? CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json)) : null;
+    previous ??= savedSnapshot(row);
     // A deleted result cannot revoke corrections already acquired for this
     // finished subject. Partial result acquisition can still add new rows.
     const missingResults =
@@ -90,7 +101,7 @@ export class VistaSnapshotAssembler {
       ),
     );
     if (replacedResults || missingResults) {
-      const archived = this.archivedPublishedSnapshot(subjectId);
+      const archived = this.archivedPublishedSnapshot(row, previous);
       if (archived) return archived;
     }
     if (usePublishedResults && board)
@@ -127,26 +138,19 @@ export class VistaSnapshotAssembler {
         eventRanking: board && board.results.length ? this.projector.ranking(board, source, eventResults) : null,
       }),
     );
-    if (previous) {
-      const semantic = (value: CanonicalSnapshot) => ({ ...value, capturedAt: 0, revision: 0 });
-      if (vistaDigest(semantic(previous)) === vistaDigest(semantic(next))) return { ...previous, capturedAt };
-    }
+    if (previous && snapshotContent(previous) === snapshotContent(next)) return { ...previous, capturedAt };
     this.store.saveSnapshot(subjectId, JSON.stringify(next), next.revision);
     return next;
   }
 
   /** A later run cannot re-certify an earlier run's last coherent published scores. */
   hasPublishedArchive(row: VistaSourceRow): boolean {
-    if (!row.snapshot_json) return false;
-    const previous = CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json));
-    return previous.finished && previous.eventRanking != null && previous.eventRanking.kind !== 'live';
+    const previous = savedSnapshot(row);
+    return !!previous?.finished && previous.eventRanking != null && previous.eventRanking.kind !== 'live';
   }
 
-  private archivedPublishedSnapshot(subjectId: string): CanonicalSnapshot | null {
-    const row = this.store.row(subjectId)!;
-    if (!row.snapshot_json) return null;
-    const previous = CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json));
-    if (!previous.finished || !previous.eventRanking || previous.eventRanking.kind === 'live') return null;
+  private archivedPublishedSnapshot(row: VistaSourceRow, previous: CanonicalSnapshot | null): CanonicalSnapshot | null {
+    if (!previous?.finished || !previous.eventRanking || previous.eventRanking.kind === 'live') return null;
     const archived = this.projector.publicScores({
       ...previous,
       capturedAt: this.history.now(),
@@ -155,14 +159,10 @@ export class VistaSnapshotAssembler {
       ranking: previous.ranking ? { ...previous.ranking, state: 'UNVERIFIED' } : null,
       eventRanking: { ...previous.eventRanking, state: 'UNVERIFIED' },
     });
-    if (vistaDigest({ ...archived, capturedAt: 0 }) !== vistaDigest({ ...previous, capturedAt: 0 })) {
+    if (snapshotContent(archived) !== snapshotContent(previous)) {
       archived.revision = row.revision + 1;
-      this.store.saveSnapshot(subjectId, JSON.stringify(archived), archived.revision);
+      this.store.saveSnapshot(row.id, JSON.stringify(archived), archived.revision);
     }
     return archived;
-  }
-
-  private load(id: string): SavedSource | null {
-    return this.store.row(id)?.source ?? null;
   }
 }

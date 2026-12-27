@@ -91,6 +91,28 @@ describe('Director Vista source', () => {
     expect(second.clock).toEqual(first.clock);
   });
 
+  it('ignores stored key order but detects changes to nested ranking revisions', async () => {
+    vista.source.observe(control(vista.registry));
+    const subject = `${competitionId}:relay`;
+    const first = await vista.source.snapshot(subject);
+    const stored = vista.db
+      .prepare('SELECT snapshot_json FROM vista_competition_sources WHERE id = ?')
+      .get(competitionId) as {
+      snapshot_json: string;
+    };
+    const save = vista.db.prepare('UPDATE vista_competition_sources SET snapshot_json = ? WHERE id = ?');
+    const reordered = JSON.parse(stored.snapshot_json, (_, value: unknown) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).reverse())
+        : value,
+    );
+    save.run(JSON.stringify(reordered), competitionId);
+    expect((await vista.source.snapshot(subject)).revision).toBe(first.revision);
+    reordered.ranking.revision = 'old-ranking';
+    save.run(JSON.stringify(reordered), competitionId);
+    expect((await vista.source.snapshot(subject)).revision).toBe(first.revision + 1);
+  });
+
   it('detects missing/reordered upstream history instead of certifying a fabricated target', async () => {
     const snapshot = control(vista.registry);
     vista.source.observe(snapshot);

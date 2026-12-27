@@ -25,6 +25,23 @@ exports[`Director Vista source > exports the eight exact standard definitions an
 ]
 `;
 
+exports[`Director Vista source > ignores stored key order but detects changes to nested ranking revisions 1`] = `
+[
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "snapshot": "faf96be33c94bf51ffac913a492cdde5f66563a021ffe001e8ba13615f113c8f",
+  },
+  {
+    "rows": "df72526ca06764e24de942a7fcf6b24f42f0a1c1339664a49e80ca037b017fa5",
+  },
+]
+`;
+
 exports[`Director Vista source > pins the exact catalog and snapshot JSON, digests included, for a competition with fixed IDs 1`] = `
 {
   "catalog": {
