@@ -73,7 +73,7 @@ describe('UnexpectedDisconnectRecorder', () => {
       expect(connectionRepository.save).toHaveBeenCalledTimes(1);
     });
 
-    it('logs a failed save', async () => {
+    it('reports the lost port even if its history cannot be saved before a manual connect', async () => {
       vi.mocked(connectionRepository.save).mockRejectedValueOnce(new Error('disk full'));
       recorder.record(active.disconnect());
 
@@ -83,7 +83,9 @@ describe('UnexpectedDisconnectRecorder', () => {
         'main',
         { err: 'disk full' },
       );
-      expect(eventBus.emit).not.toHaveBeenCalled();
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: 'ConnectionLost', aggregateId: active.id }),
+      );
     });
   });
 
@@ -132,12 +134,20 @@ describe('UnexpectedDisconnectRecorder', () => {
       expect(emittedTypes()).toEqual(['ConnectionLost']);
     });
 
-    it('logs a failed save', async () => {
+    it('reports failed recovery once and still attempts later history writes after a save error', async () => {
       vi.mocked(connectionRepository.save).mockRejectedValueOnce(new Error('disk full'));
-      recorder.record(active.disconnect());
+      const loss = active.disconnect();
+      const laterLoss = connection('/dev/ttyUSB1').disconnect();
+      recorder.record(loss);
+      recorder.record(laterLoss);
 
       await expect(recorder.flushAfterReconnectFailure()).resolves.toBeUndefined();
+      await recorder.flushBeforeConnect();
       expect(warn).toHaveBeenCalledWith('Failed to finalize unexpected USB disconnect', 'main', { err: 'disk full' });
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: 'ConnectionLost', aggregateId: active.id }),
+      );
+      expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([[loss], [laterLoss]]);
     });
   });
 

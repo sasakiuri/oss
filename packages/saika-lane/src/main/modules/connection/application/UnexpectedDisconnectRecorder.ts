@@ -93,7 +93,16 @@ export class UnexpectedDisconnectRecorder {
 
   private async saveLosses(pending: PendingRecovery): Promise<void> {
     // A new loss while saving starts a separate batch with the same original ID.
-    for (const connection of pending.unsaved.splice(0)) await this.connectionRepository.save(connection);
+    const failures: unknown[] = [];
+    for (const connection of pending.unsaved.splice(0)) {
+      try {
+        await this.connectionRepository.save(connection);
+      } catch (err) {
+        // Each closed port has its own history entry. Still try to persist the rest.
+        failures.push(err);
+      }
+    }
+    if (failures.length) throw failures[0];
   }
 
   private async finalize(): Promise<void> {
@@ -101,12 +110,16 @@ export class UnexpectedDisconnectRecorder {
     if (!pending) return;
     this.pending = null;
 
-    await this.saveLosses(pending);
-    this.eventBus.emit({
-      type: 'ConnectionLost',
-      timestamp: Date.now(),
-      aggregateId: pending.originalId,
-      reason: 'USB device disconnected unexpectedly',
-    });
+    try {
+      await this.saveLosses(pending);
+    } finally {
+      // Even without writable history, the renderer and broker must stop showing this port as live.
+      this.eventBus.emit({
+        type: 'ConnectionLost',
+        timestamp: Date.now(),
+        aggregateId: pending.originalId,
+        reason: 'USB device disconnected unexpectedly',
+      });
+    }
   }
 }
