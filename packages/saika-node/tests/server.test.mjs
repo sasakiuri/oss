@@ -75,6 +75,34 @@ test('an office extension request is declined before a ledger is created', async
   }
 });
 
+test('authentication rejects an ambiguous or invalid grant registry until it is repaired', async (t) => {
+  const node = await startTestNode(t);
+  const grant = { ...node.grant, grantId: randomUUID() };
+  const other = { ...grant, principalId: randomUUID(), grantId: randomUUID(), permission: 'case-clerk' };
+  const independent = { ...other, tokenSha256: sha(randomUUID()) };
+  const capabilities = () => node.call('GET', '/capabilities');
+  for (const rows of [
+    [grant, other],
+    [other, grant],
+    [grant, { ...independent, grantId: grant.grantId }],
+    [{ ...grant, revokedAt: null }],
+    [{ ...grant, revokedTokenSha256: grant.tokenSha256 }],
+    [{ ...grant, principalId: 'invalid' }],
+    [{ ...grant, validFrom: '2020-01-01' }],
+    [grant, { ...independent, permission: 'unknown' }],
+  ]) {
+    node.saveGrants(...rows);
+    const denied = await capabilities();
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.code, 'ACCESS_DENIED');
+    assert.equal(denied.body.message, 'ACCESS_DENIED');
+  }
+  node.saveGrants(independent, grant);
+  const recovered = await capabilities();
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.principalId, grant.principalId);
+});
+
 test('the server logs a publication reader’s refused command and target', async (t) => {
   const node = await startTestNode(t);
   const { grant, saveGrants, call, send } = node;

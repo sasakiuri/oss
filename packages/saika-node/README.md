@@ -172,8 +172,11 @@ to drain requests and close the ledger.
 A grant binds a workspace, meet, account UUID, client certificate fingerprint, SHA-256
 of a bearer token, permission and validity interval. Requests require the corresponding
 client certificate and bearer token. The service reads the current grants for every
-request. An empty grants array denies access. The account that enters a receipt and the
-official who received the original filing may be different people.
+request. An empty or invalid registry denies access to all desks. Each grant ID and bearer
+hash must be unique across active and revoked entries. If validation fails, reconcile the
+registry with the enrollment and revocation records before replacing it. The next request
+reads the corrected file. The account that enters a receipt and the official who received
+the original filing may be different people.
 
 ### Enroll or revoke an operator
 

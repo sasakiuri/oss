@@ -7,7 +7,17 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { validateRecord } from '../wire.mjs';
 
-import { grantTerms, permissions } from './auth.mjs';
+import { roleOf, roles } from './roles.mjs';
+
+export const permissions = new Set(Object.keys(roles));
+
+/**
+ * The assignment a grant binds. Enrollment and request authentication must bind the same person and assignment.
+ * @returns {Record<string, any>}
+ */
+export function grantTerms(grant) {
+  return roleOf(grant.permission)?.terms(grant) ?? {};
+}
 
 export const fingerprint = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;
 export const tokenHash = /^[a-f\d]{64}$/;
@@ -34,8 +44,8 @@ export function readGrants(path) {
       throw new Error('Invalid stored grant');
     }
     grantTerms(item);
-    for (const key of ['workspaceId', 'meetId']) validateRecord('Id', item[key]);
-    requiredText(item.principalId, 'stored principal');
+    for (const key of ['workspaceId', 'meetId', 'principalId']) validateRecord('Id', item[key]);
+    for (const key of ['validFrom', 'validUntil']) validateRecord('Timestamp', item[key]);
     if ('grantId' in item) {
       validateRecord('Id', item.grantId);
       if (ids.has(item.grantId)) throw new Error('Duplicate grant ID');

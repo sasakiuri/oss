@@ -6,17 +6,10 @@ import { readFileSync } from 'node:fs';
 import { authorityPayloadDigest } from '../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../wire.mjs';
 
-import { roleOf, roles } from './roles.mjs';
+import { grantTerms, readGrants } from './grant-file.mjs';
+import { roleOf } from './roles.mjs';
 
-export const permissions = new Set(Object.keys(roles));
-
-/**
- * The assignment a grant binds. Enrollment and request authentication must bind the same person and assignment.
- * @returns {Record<string, any>}
- */
-export function grantTerms(grant) {
-  return roleOf(grant.permission)?.terms(grant) ?? {};
-}
+export { grantTerms, permissions } from './grant-file.mjs';
 
 export function resultGrantDigest(grant) {
   const { grantId, workspaceId, meetId, principalId, permission, certificateFingerprint256, validFrom, validUntil } =
@@ -55,20 +48,26 @@ export function identify(req, config) {
   const peer = match && req.socket.authorized && req.socket.getPeerX509Certificate()?.fingerprint256;
   if (!peer) throw new ApiError(401, 'AUTHENTICATION_REQUIRED');
   const token = createHash('sha256').update(match[1]).digest();
-  const grants = JSON.parse(readFileSync(config.grants, 'utf8'));
+  let grants;
+  try {
+    // Apply the enrollment checks to the entire registry before selecting a credential by value.
+    grants = readGrants(config.grants);
+  } catch (error) {
+    if (error.syscall) throw error;
+    throw new ApiError(403, 'ACCESS_DENIED');
+  }
   const now = Date.now();
   const grant = grants.find(
     (item) =>
-      !item.revokedAt &&
+      !('revokedAt' in item) &&
       item.workspaceId === config.workspaceId &&
       item.meetId === config.meetId &&
       item.certificateFingerprint256 === peer &&
-      /^[a-f0-9]{64}$/.test(item.tokenSha256) &&
       timingSafeEqual(token, Buffer.from(item.tokenSha256, 'hex')) &&
       Date.parse(item.validFrom) <= now &&
       now < Date.parse(item.validUntil),
   );
-  if (!grant || !grant.principalId || !permissions.has(grant.permission)) throw new ApiError(403, 'ACCESS_DENIED');
+  if (!grant) throw new ApiError(403, 'ACCESS_DENIED');
   const terms = grantTerms(grant);
   if (req.headers['if-saika-profile'] !== undefined && req.headers['if-saika-profile'] !== config.profileId)
     throw new ApiError(412, 'PROFILE_CHANGED');
