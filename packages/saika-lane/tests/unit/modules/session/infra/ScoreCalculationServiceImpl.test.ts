@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
+import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
 
 describe('ScoreCalculationServiceImpl', () => {
   describe('instance creation', () => {
@@ -545,14 +546,15 @@ describe('ScoreCalculationServiceImpl', () => {
     });
   });
 
-  describe('Performance tests', () => {
-    it('should work correctly with a large number of calculations (1000 times)', () => {
+  describe('Repeated scoring', () => {
+    it('keeps scores in range across 1000 impact points', () => {
       const service = new ScoreCalculationServiceImpl();
       const discipline = Discipline.airRifle10m();
 
       for (let i = 0; i < 1000; i++) {
-        const x = Math.random() * 10 - 5; // -5 to 5mm
-        const y = Math.random() * 10 - 5;
+        // A repeatable 40 by 25 grid around the centre, in millimetres.
+        const x = (i % 40) / 4 - 5;
+        const y = (Math.floor(i / 40) - 12) * 0.4;
         const impactPoint = new ImpactPoint(x, y);
 
         const score = service.getTargetDesign(discipline).calculateScore(impactPoint);
@@ -563,18 +565,29 @@ describe('ScoreCalculationServiceImpl', () => {
       }
     });
 
-    it('should be fast for getTargetDesign calls (cache effect)', () => {
+    it('builds each design once across 1000 lookups with implicit and explicit defaults', () => {
       const service = new ScoreCalculationServiceImpl();
-      const discipline = Discipline.airRifle10m();
+      const discipline = Discipline.pistol25m();
+      const factory = vi.spyOn(TargetDesign, 'forDiscipline');
 
-      const startTime = performance.now();
-      for (let i = 0; i < 1000; i++) {
-        service.getTargetDesign(discipline);
+      try {
+        const design = service.getTargetDesign(discipline);
+        for (let i = 0; i < 1000; i++) {
+          const cached =
+            i % 2 === 0
+              ? service.getTargetDesign(discipline)
+              : service.getTargetDesign(Discipline.pistol25m(), design.profileId, design.scoringGaugeProfileId);
+          expect(cached).toBe(design);
+        }
+        expect(factory).toHaveBeenCalledOnce();
+        const rapid = service.getTargetDesign(discipline, 'ISSF_PISTOL_25M_RAPID_FIRE_2026');
+        expect(rapid).not.toBe(design);
+        expect(service.getTargetDesign(discipline, rapid.profileId)).toBe(rapid);
+        expect(service.getTargetDesign(discipline)).toBe(design);
+        expect(factory).toHaveBeenCalledTimes(2);
+      } finally {
+        factory.mockRestore();
       }
-      const endTime = performance.now();
-
-      // 1000 calls should be within 10ms (cache is working)
-      expect(endTime - startTime).toBeLessThan(10);
     });
   });
 
