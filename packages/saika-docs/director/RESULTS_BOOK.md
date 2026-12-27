@@ -125,3 +125,34 @@ description: Director の Results Book で役員の任命、版の作成、署�
 受領と採用では、先方の証跡に記載された配布ファイルの SHA-256 を使います。「SHA-256 from receiver evidence」には小文字の 16 進数 64 桁で入力します。受領証そのもののハッシュ値を入力すると一致しません。
 
 一致しない場合は送付 ID、出力形式、送ったファイルと先方の証跡を照合します。履歴には記録時点の公開状態とその版、現行版があればその冊子 ID が残ります。
+
+## 表彰と訂正後の対応を記録する
+
+### 授与した内容を残す
+
+当時の成績を載せた認証済みの版で「Award records」を開きます。
+
+1. 「Presentation」で「New presentation」を選び、「Award recipient」に受取人、「Award presented」に実際に渡した賞を入力する。
+2. 成績を特定できれば同じ版の JSON で `finalResults[].results[].resultId` を確認する。「Result ID from the certified edition」にその ID を入力する。この版に 1 回だけ現れる ID を使う。
+3. 「Award event time」に授与日時、「Award evidence reference」に表彰台帳や受領書の参照を入力する。未サインインなら記録者を入力し「Record award event」を押す。
+
+### 後の版と比較する
+
+元の授与記録の「Compare with edition」で後の版を選び「Compare award records」を押します。「Draft」の版とも比較できます。同じ種目・ラウンド、参加者、個人や団体の区分を使って行を探します。
+
+| 表示の一部                                | 確認すること                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| Check the presentation register           | 元の成績を一意に特定できない。ID を記録しなかった場合も表彰台帳で確認する |
+| no matching result、Several results match | 後の版に該当行がない、または複数ある。氏名と出場登録を確認する            |
+| different result ID                       | 後の版が別の成績 ID を参照している                                        |
+| result differs                            | 成績行の内容が変わった。氏名、順位、得点などを両方の版で確認する          |
+| different source revision                 | 成績行の内容は同じで、元の成績の版が異なる                                |
+| result agrees                             | 成績 ID、行の内容、元の成績の版が一致する                                 |
+
+「Result correction」には関連する案件 ID と判断 ID が表示されます。撤回済みは「Withdrawn」で識別します。「Team roster request」では [団体名簿の変更申請](./RESULTS.md#団体名簿の版と変更申請) の案件 ID と名簿の版を確認します。
+
+### 授与後の対応を追記する
+
+訂正版を認証した後、元の版の「Presentation」で対象の授与記録を選びます。「Revised edition」で後の認証済みの版を選び、「Action taken」に賞状の交換など実際の対応を記入します。
+
+対応日時は、授与日時と訂正版の認証日時のうち遅い方から、現在までの範囲で指定します。資料の参照を入力し「Record award event」で保存してください。元の授与記録と後日の対応がそれぞれ履歴に残ります。
