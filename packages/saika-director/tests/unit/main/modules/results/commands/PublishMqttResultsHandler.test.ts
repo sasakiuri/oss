@@ -248,6 +248,45 @@ describe('PublishMqttResultsHandler', () => {
     expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['.12340001', '.12340002', '.12340002', false, 1],
+    ['.12', '.12000001', '.1200000100', false, 1],
+    ['.12000001', '.12', '.12000002', false, 0],
+    ['.1200', '.12', '.12', false, 0],
+    ['.12340002', '.12340001', '.123400010', true, 0],
+    ['.12340001', '.12340002', '.12340001', true, 0],
+    ['.12340001', '.12340002', '.123400015', false, 0],
+    ['.12340002', '.12340001', '.1234000200', true, 1],
+    ['', '.0000', '', true, 1],
+    ['.12', '.130', '.129', false, 0],
+  ] as const)(
+    'compares source assignment %s, start %s and publication %s at wire precision (registered %s)',
+    async (assigned, started, published, registered, expected) => {
+      const lane = createLaneResultData();
+      const at = (fraction: string) => `2026-08-26T00:00:00${fraction}Z`;
+      lane.score = LaneScorePayloadSchema.parse({
+        ...lane.score!,
+        sourceAssignment: {
+          participantId: PARTICIPANT_ID,
+          assignedAt: at(assigned),
+          sessionStartedAt: at(started),
+          ...(registered ? { registeredSessionId: SESSION_ID } : {}),
+        },
+        publishedAt: at(published),
+      });
+      const result = await handler.execute({
+        competitionId: COMPETITION_ID,
+        competitionTypeId: 'BR60S',
+        eventId: EVENT_ID,
+        relayNumber: 2,
+        lanes: [lane],
+      });
+      expect(result.savedCount).toBe(expected);
+      expect(result.errors).toHaveLength(1 - expected);
+      expect(repository.replaceByCompetitionId).toHaveBeenCalledTimes(expected);
+    },
+  );
+
   it('saves a tournament result from the final MQTT assignment and score', async () => {
     const response = await handler.execute({
       competitionId: COMPETITION_ID,

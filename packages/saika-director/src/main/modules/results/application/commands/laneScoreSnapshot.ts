@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
@@ -25,14 +26,12 @@ export function laneSourceRefusal(
   if (!source) return null;
   const sessionMatches =
     source.registeredSessionId === undefined
-      ? Date.parse(source.assignedAt) < Date.parse(source.sessionStartedAt)
+      ? compareUtcInstants(source.assignedAt, source.sessionStartedAt) < 0
       : source.registeredSessionId === score.sessionId;
-  if (
-    source.participantId !== participantId ||
-    !sessionMatches ||
-    Date.parse(source.assignedAt) > Date.parse(score.publishedAt) ||
-    Date.parse(source.sessionStartedAt) > Date.parse(score.publishedAt)
-  ) {
+  const existedAtPublication =
+    compareUtcInstants(source.assignedAt, score.publishedAt) <= 0 &&
+    compareUtcInstants(source.sessionStartedAt, score.publishedAt) <= 0;
+  if (source.participantId !== participantId || !sessionMatches || !existedAtPublication) {
     return `Original session ${score.sessionId} does not identify participant ${participantId} for this return`;
   }
   return null;
