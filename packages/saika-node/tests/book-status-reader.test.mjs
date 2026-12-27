@@ -25,6 +25,34 @@ function publication(individual) {
 
 const withdrawn = { edition: '1', statusRevision: '2', currentStatus: 'WITHDRAWN', headPublicationId: null };
 
+for (const field of ['cellId', 'eventId', 'participantId', 'resultId', 'totalScore'])
+  test(`an individual reader rejects a change of ${field} within the same certified edition`, () => {
+    const target = publication(true);
+    const current = readSnapshot(target, target.view.snapshot());
+    const stale = target.view.update(null);
+    const update = structuredClone(stale);
+    update.changes[0].data.attempt[field] = field === 'totalScore' ? 521 : randomUUID();
+    assert.throws(() => readUpdate(target, current, update));
+    update.changes[0].data.publicationRevision = '2';
+    assert.throws(() => readUpdate(target, current, update));
+    const previous = readUpdate(target, current, stale);
+    const next = readUpdate(target, previous, target.view.update(withdrawn));
+    assert.deepEqual(next.attempt, { ...current.attempt, totalScore: null });
+  });
+
+test('a book reader refuses individual result data and unknown control frames in the delta stream', () => {
+  const target = publication(false);
+  const snapshot = target.view.snapshot();
+  const current = readSnapshot(target, snapshot);
+  const delta = target.view.update(null);
+  assert.throws(() => readUpdate(target, current, { ...delta, type: 'UNKNOWN' }));
+  const attempt = publication(true).view.snapshot().data.attempt;
+  snapshot.data.attempt = attempt;
+  assert.throws(() => readSnapshot(target, snapshot));
+  delta.changes[0].data.attempt = attempt;
+  assert.throws(() => readUpdate(target, current, delta));
+});
+
 for (const individual of [false, true])
   test(`publication reader waits for confirmation on reconnect and renders withdrawal (individual=${individual})`, async (t) => {
     const { bookId, view, viewId } = publication(individual);

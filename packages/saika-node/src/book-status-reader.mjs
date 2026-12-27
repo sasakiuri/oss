@@ -17,6 +17,7 @@ function publicationState({ bookId, viewId }, revision, data = revision) {
     !['CURRENT', 'REVIEW_REQUIRED', 'WITHDRAWN', 'SUPERSEDED'].includes(state.currentPublicationStatus) ||
     !['LIVE', 'STALE'].includes(state.freshness) ||
     state.publicationId !== bookId ||
+    (bookId === viewId && state.attempt !== undefined) ||
     (bookId !== viewId &&
       (state.attempt?.attemptId !== viewId ||
         !uuid(state.attempt.cellId) ||
@@ -58,11 +59,13 @@ export function readUpdate(target, current, message) {
   }
   const change = message.changes?.[0];
   if (
+    message.type !== undefined ||
     message.schemaVersion !== '3.0' ||
     message.fromCursor !== current.cursor ||
     !counter(message.toCursor) ||
     BigInt(message.toCursor) !== BigInt(current.cursor) + 1n ||
     message.resultRevision !== current.resultRevision ||
+    !Array.isArray(message.changes) ||
     message.changes.length !== 1 ||
     change.operation !== 'UPSERT' ||
     change.entityType !== (bookId !== viewId ? 'CERTIFIED_ATTEMPT_RESULT' : 'RESULTS_BOOK_STATUS') ||
@@ -70,6 +73,15 @@ export function readUpdate(target, current, message) {
   )
     throw new Error();
   const state = publicationState(target, change.data);
+  // The assignment is fixed for this edition. A change of status can hide the certified total.
+  if (
+    bookId !== viewId &&
+    (['cellId', 'eventId', 'participantId', 'resultId'].some((key) => state.attempt[key] !== current.attempt[key]) ||
+      (state.currentPublicationStatus === 'CURRENT' &&
+        current.currentPublicationStatus === 'CURRENT' &&
+        state.attempt.totalScore !== current.attempt.totalScore))
+  )
+    throw new Error();
   if (
     BigInt(state.publicationRevision) < BigInt(current.publicationRevision) ||
     (state.publicationRevision === current.publicationRevision &&
