@@ -3,8 +3,8 @@ import { toString } from 'hast-util-to-string';
 import Image from 'next/image';
 import Link from 'next/link';
 import Markdown, { type Components } from 'react-markdown';
-import { defaultSchema } from 'rehype-sanitize';
 
+import type { bookAnchors } from '@/entities/document/book-anchors';
 import { diagramFormats } from '@/entities/document/code-meta';
 import type { DocumentRecord } from '@/entities/document/model';
 import { readServerEnv } from '@/shared/config/env';
@@ -25,24 +25,16 @@ const components: Components = {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={image} alt={alt ?? ''} loading="lazy" decoding="async" />;
   },
-  a({ node, href, children, ...props }) {
+  a({ node: _node, href, children, ...props }) {
     if (href?.startsWith('/'))
       return (
         <Link prefetch={false} href={href} {...props}>
           {children}
         </Link>
       );
-    const footnote =
-      node?.properties.dataFootnoteRef !== undefined || node?.properties.dataFootnoteBackref !== undefined;
     const external = /^https?:\/\//.test(href ?? '');
     return (
-      <a
-        {...props}
-        // Footnote links point at the ids that rehype-sanitize prefixed.
-        href={footnote && href?.startsWith('#') ? `#${defaultSchema.clobberPrefix}${href.slice(1)}` : href}
-        target={external ? '_blank' : undefined}
-        rel={external ? 'noreferrer' : undefined}
-      >
+      <a {...props} href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>
         {children}
       </a>
     );
@@ -78,13 +70,19 @@ const components: Components = {
   },
 };
 
-export function DocumentMarkdown({ document, chapter = false }: { document: DocumentRecord; chapter?: boolean }) {
+export function DocumentMarkdown({
+  document,
+  book,
+}: {
+  document: DocumentRecord;
+  book?: ReturnType<typeof bookAnchors>;
+}) {
   const { DOCS_SOURCE_REF, DOCS_SOFT_BREAKS } = readServerEnv();
   const plugins = markdownPlugins({
     sourcePath: document.sourcePath,
     sourceRef: DOCS_SOURCE_REF,
     softBreaks: DOCS_SOFT_BREAKS,
-    chapter,
+    book,
   });
   return (
     <div className="prose max-w-none">

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Root as HtmlRoot } from 'hast';
 import type { Root } from 'mdast';
 import type { Options } from 'react-markdown';
 import rehypeAutolinkHeadings from 'rehype-autolink-headings';
@@ -11,7 +12,9 @@ import remarkBreaks from 'remark-breaks';
 import remarkGithubBlockquoteAlert from 'remark-github-blockquote-alert';
 import { visit } from 'unist-util-visit';
 
+import type { bookAnchors } from '@/entities/document/book-anchors';
 import { diagramFormats, remarkCodeMeta } from '@/entities/document/code-meta';
+import { documentHref, siteLinkUrl } from '@/entities/document/links';
 import { documentSyntax, remarkDocumentLinks } from '@/entities/document/markdown';
 
 const diagramLanguages = [...diagramFormats.keys()];
@@ -60,27 +63,51 @@ interface DocumentOptions {
   sourcePath: string;
   sourceRef: string;
   softBreaks: boolean;
-  chapter?: boolean;
+  book?: ReturnType<typeof bookAnchors>;
+}
+
+function rehypeDocumentAnchors({ sourcePath, book }: Pick<DocumentOptions, 'sourcePath' | 'book'>) {
+  const from = documentHref(sourcePath);
+  const chapter = book?.chapter(from);
+  return (tree: HtmlRoot) => {
+    visit(tree, 'element', ({ properties, tagName }) => {
+      if (book && chapter) {
+        const { id, ariaDescribedBy } = properties;
+        if (typeof id === 'string') properties.id = book.heading(chapter, id);
+        if (Array.isArray(ariaDescribedBy))
+          properties.ariaDescribedBy = ariaDescribedBy.map((ref) => book.heading(chapter, String(ref)));
+      }
+      const { href } = properties;
+      if (tagName !== 'a' || typeof href !== 'string' || href.startsWith('//')) return;
+
+      // The sanitizer prefixes footnote IDs, but leaves fragment URLs unchanged.
+      const note = properties.dataFootnoteRef !== undefined || properties.dataFootnoteBackref !== undefined;
+      const resolved = note && href.startsWith('#') ? `#${defaultSchema.clobberPrefix}${href.slice(1)}` : href;
+      const url = book && siteLinkUrl(resolved, from);
+      properties.href = (url && book?.link(url.pathname, url.hash)) ?? resolved;
+    });
+  };
 }
 
 export function markdownPlugins({
   sourcePath,
   sourceRef,
   softBreaks,
-  chapter = false,
+  book,
 }: DocumentOptions): Pick<Options, 'remarkPlugins' | 'rehypePlugins' | 'remarkRehypeOptions'> {
   return {
     remarkPlugins: [
       ...documentSyntax,
       remarkCodeMeta,
-      ...(chapter ? [remarkChapterHeadings] : []),
+      ...(book ? [remarkChapterHeadings] : []),
       ...(softBreaks ? [remarkBreaks] : []),
       remarkGithubBlockquoteAlert,
       [remarkDocumentLinks, { sourcePath, sourceRef }],
     ],
     rehypePlugins: [
       ...rehypePlugins,
-      ...(chapter ? [] : headingLinks),
+      [rehypeDocumentAnchors, { sourcePath, book }],
+      ...(book ? [] : headingLinks),
       rehypeKatex,
       [rehypeHighlight, { detect: false, ignoreMissing: true, plainText: diagramLanguages }],
     ],

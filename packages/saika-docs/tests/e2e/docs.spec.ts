@@ -194,6 +194,19 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   expect(
     await chapters.evaluateAll((sections) => sections.every((section) => section.querySelectorAll('h2').length === 1)),
   ).toBe(true);
+  expect(
+    await book.evaluate((node) => {
+      const ids = [...node.querySelectorAll('[id]')].filter((el) => !el.closest('svg')).map((el) => el.id);
+      const links = [...node.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
+      return {
+        duplicates: ids.length - new Set(ids).size,
+        missing: links
+          .filter((link) => !document.getElementById(decodeURIComponent(link.hash.slice(1))))
+          .map((link) => link.hash),
+      };
+    }),
+  ).toEqual({ duplicates: 0, missing: [] });
+  await expect(book.locator('ol[aria-label="目次"] > li')).toHaveCount(await chapters.count());
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
 });
 test('keeps the documentation route within its JavaScript transfer budget', async ({ page }) => {

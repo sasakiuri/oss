@@ -5,9 +5,8 @@ import { rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 
 import { sourceIdentity } from './lib/artifact.mjs';
-import { readDocumentCatalog } from './lib/document-catalog';
 import { offlineBookHtml, saveDiagrams, waitForDiagrams } from './lib/print-assets';
-import { compactPdfDestinations, linkPrintedChapters } from './lib/print-chapters';
+import { compactPdfDestinations } from './lib/print-chapters';
 import { startServer } from './server.mjs';
 
 const htmlOnly = process.argv.includes('--html');
@@ -29,12 +28,6 @@ try {
   await waitForDiagrams(page);
   await page.emulateMedia({ media: 'print' });
   const diagrams = await saveDiagrams(page, output);
-  const documents = await readDocumentCatalog();
-  await linkPrintedChapters(
-    page,
-    server.url,
-    documents.map((doc) => doc.href),
-  );
 
   const html = await offlineBookHtml(page, server, output, diagrams);
   await writeFile(`${output}/saika-manual.html`, html);
