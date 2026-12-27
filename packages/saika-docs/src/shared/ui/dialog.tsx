@@ -3,7 +3,7 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { cn } from '@/shared/lib/classes';
 import { Button } from '@/shared/ui/button';
@@ -16,15 +16,22 @@ interface DialogProps {
   description: string;
   children: ReactNode;
   side?: boolean;
+  initialFocus?: RefObject<HTMLElement | null>;
 }
 
-export function Dialog({ open, onOpenChange, trigger, title, description, children, side }: DialogProps) {
+export function Dialog({ open, onOpenChange, trigger, title, description, children, side, initialFocus }: DialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" />
         <DialogPrimitive.Content
+          onOpenAutoFocus={(event) => {
+            if (initialFocus?.current) {
+              event.preventDefault();
+              initialFocus.current.focus();
+            }
+          }}
           className={cn(
             'border-line bg-surface fixed z-50 overflow-y-auto border p-5 shadow-xl focus:outline-none',
             side

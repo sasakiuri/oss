@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { docsRoot, documentHref, repositoryFileUrl, resolveDocLink, siteLinkUrl } from '@/entities/document/links';
 import { createNavigation } from '@/entities/document/navigation';
 import { parseDocument } from '@/entities/document/parse';
-import { createSearchIndex, createSearchIndexAsync, searchManuals } from '@/features/search/search-index';
+import {
+  createSearchIndex,
+  createSearchIndexAsync,
+  searchExcerpt,
+  searchManuals,
+} from '@/features/search/search-index';
 
 describe('document URLs', () => {
   it('keeps README and INDEX distinct on case-insensitive hosts', () => {
@@ -247,4 +252,16 @@ describe('manual search relevance', () => {
     expect(ids('確認').slice(0, 2).sort()).toEqual(['/guide/#resume', '/guide/#verify']);
     expect(ids('再開')[0]).toBe('/guide/#resume');
   });
+});
+
+it('places snippets around a phrase or the most specific matching term and keeps whole characters', () => {
+  expect(searchExcerpt('点数\n  検査', '検査')).toBe('点数 検査');
+  const before = '𠮷'.repeat(230);
+  const text = before + ' ＭＱＴＴ 接続を確認。' + before;
+  const snippet = searchExcerpt(text, 'mqtt 接続');
+  expect(snippet).toContain('ＭＱＴＴ 接続');
+  expect(Array.from(snippet)).toHaveLength(160);
+  expect(snippet).not.toMatch(/[\ud800-\udfff]/u);
+  expect(searchExcerpt(before + ' 固有の説明 ', '台帳 固有の説明')).toContain('固有の説明');
+  expect(searchExcerpt(before, 'なし')).toBe('𠮷'.repeat(160));
 });

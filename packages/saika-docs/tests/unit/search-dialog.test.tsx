@@ -44,6 +44,7 @@ describe('document search', () => {
     const dialog = screen.getByRole('dialog', { name: '文書を検索' });
     expect(await within(dialog).findByText('キーワードを入力してください。')).toBeInTheDocument();
     expect(fetch.mock.calls[0]?.[0]).toBe('/search-index.json');
+    expect(within(dialog).getByRole('searchbox')).toHaveFocus();
 
     await user.type(within(dialog).getByRole('searchbox', { name: '検索キーワード' }), '射座');
     expect(await within(dialog).findByText('2 件の検索結果')).toBeInTheDocument();
@@ -64,6 +65,44 @@ describe('document search', () => {
     await user.click(director!);
     window.removeEventListener('click', blockNavigation);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows the actual number of hits, reveals more links and resets on the next query', async () => {
+    const user = userEvent.setup();
+    fetch.mockResolvedValueOnce(
+      Response.json(
+        Array.from({ length: 43 }, (_, i) => ({
+          id: `/settings/#${i}`,
+          title: '設定',
+          section: `接続 ${i}`,
+          text: longText + ' 復旧の手順',
+        })),
+      ),
+    );
+    renderDialog();
+    await user.click(screen.getByRole('button', { name: '文書を検索' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const input = dialog.getByRole('searchbox');
+    await user.type(input, '設定 復旧');
+    expect(await dialog.findByText('43 件の検索結果（20 件を表示）')).toBeInTheDocument();
+    const matches = within(dialog.getByRole('list', { name: '検索結果' }));
+    const links = () => matches.getAllByRole('link');
+    expect(links()).toHaveLength(20);
+    expect(links()[0]).toHaveTextContent('復旧の手順');
+    await user.click(dialog.getByRole('button', { name: '次の 20 件を表示' }));
+    expect(links()).toHaveLength(40);
+    expect(links()[20]).toHaveFocus();
+    await user.click(dialog.getByRole('button', { name: '次の 3 件を表示' }));
+    expect(links()).toHaveLength(43);
+    expect(links()[40]).toHaveFocus();
+    expect(dialog.getByRole('status')).toHaveTextContent('43 件の検索結果');
+    expect(dialog.queryByRole('button', { name: /次の/ })).not.toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, '接続');
+    expect(links()).toHaveLength(20);
+    await user.type(input, ' 該当なし');
+    expect(await dialog.findByText(/見つかりませんでした/)).toBeInTheDocument();
+    expect(matches.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it.each([

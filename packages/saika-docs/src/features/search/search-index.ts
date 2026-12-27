@@ -99,3 +99,18 @@ export function searchManuals(index: MiniSearch<SearchDocument>, query: string):
   // Stable sort keeps the index relevance score within each group.
   return matches.sort((a, b) => a.rank - b.rank).map(({ match }) => match);
 }
+
+/** Show nearby text even when the hit occurs at the end of a long paragraph or table. */
+export function searchExcerpt(text: string, query: string): string {
+  const compact = text.trim().replace(/\s+/gu, ' ');
+  if (compact.length <= 160) return compact;
+
+  const body = normalize(compact);
+  const phrase = normalize(query);
+  const terms = [phrase, ...phrase.split(' ').sort((a, b) => b.length - a.length)];
+  const position = terms.map((term) => body.indexOf(term)).find((i) => i >= 0) ?? 0;
+  // Count code points so a cut never splits a supplementary Han character.
+  const characters = Array.from(compact);
+  const start = Math.max(0, Array.from(compact.slice(0, position)).length - 14);
+  return start === 0 ? characters.slice(0, 160).join('') : '…' + characters.slice(start, start + 159).join('');
+}

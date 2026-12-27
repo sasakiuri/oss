@@ -24,11 +24,16 @@ test('searches Japanese text and closes with Escape', async ({ page }) => {
   await page.getByLabel('検索キーワード').fill('射座');
   const results = page.getByRole('list', { name: '検索結果' }).getByRole('link');
   await expect(results.first()).toBeVisible();
+  await page.getByRole('button', { name: '次の 20 件を表示' }).click();
+  await expect(results.nth(20)).toBeFocused();
+  await page.getByLabel('検索キーワード').fill('resume-match');
+  await expect(results.first()).toHaveAttribute('href', /\/lane\/mqtt-design\/#/);
+  await expect(results.first()).toContainText('resume-match');
   await results.first().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('main h1')).toBeVisible();
   await page.keyboard.press('Control+k');
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByLabel('検索キーワード')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
