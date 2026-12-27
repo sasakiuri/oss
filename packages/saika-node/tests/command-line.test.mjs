@@ -33,15 +33,10 @@ test('every command-line tool reports an incomplete command line as a message wi
   assert.equal(tools.length, 26);
   await Promise.all(
     tools.map(async (tool) => {
-      const child = spawn(process.execPath, ['--no-warnings', fileURLToPath(new URL(tool, src))], {
-        stdio: ['ignore', 'ignore', 'pipe'],
-      });
-      let stderr = '';
-      child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
-      const [code] = await once(child, 'exit');
+      const { code, stderr } = await stderrOf(tool, []);
       assert.equal(code, 1, tool);
-      assert.equal(stderr.trim().split('\n').length, 1, `${tool}: ${stderr}`);
-      assert.doesNotMatch(stderr, /^\s+at /m, tool);
+      assert.match(stderr, /^[^\r\n]+$/, tool);
+      assert.doesNotMatch(stderr, /^at /, tool);
     }),
   );
 });
@@ -124,7 +119,8 @@ async function stderrOf(tool, args) {
   });
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
-  const [code] = await once(child, 'exit');
+  // The process can exit before its last diagnostic has reached the parent.
+  const [code] = await once(child, 'close');
   return { code, stderr: stderr.trim() };
 }
 

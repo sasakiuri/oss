@@ -30,7 +30,7 @@ async function spawnArchive(/** @type {string[]} */ args) {
     stderr = '';
   child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
   child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
-  const [status] = await once(child, 'exit');
+  const [status] = await once(child, 'close');
   return { status, stdout, stderr: stderr.trim() };
 }
 
