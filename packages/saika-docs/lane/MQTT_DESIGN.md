@@ -12,6 +12,8 @@ Lane と Director の間で扱うメッセージ、状態遷移、失敗・再�
 
 ## 通信の前提
 
+[事務局の Node 同士の同期](../node/VENUES.md#ブローカーとトピック)は別の通信仕様を使います。
+
 Director と各 Lane は同じブローカーへ接続します。内蔵ブローカーの既定ポートは TCP `1883` です。Lane ID と競技 ID は UUID で、射座番号や表示名とは別です。1 つの Lane が同時に参加する競技は 1 つです。Director は、参加 Lane が重複しない複数の競技を並行して管理できます。
 
 メッセージは JSON で、通常は QoS 1 を使います。再配信に備え、受信側は識別子で重複を確認します。最新状態は Retain 付き、コマンド・ACK・着弾イベントは Retain なしで配信します。保持データの削除は空のペイロードで通知します。
@@ -221,6 +223,24 @@ Lane は試射・本射の開始前に、安全停止がかかっていないか
 役員が許可した試射からの復帰に失敗した場合は、中断 ID を変えずに `resume-match` を再試行できます。25m で完了済みの開始指示を再受信しても、現在のプログラムの進行は止まりません。
 
 各コマンドの入力と、通常操作・例外操作の区別は [コマンド契約](../../saika-protocol/src/commands.ts) を参照してください。役員の判断記録だけで Lane を動かすことはできません。実行操作だけで結果の公式公表にもなりません。
+
+#### 時限標的の状態と次の切替時刻
+
+[共通の状態定義](../../saika-protocol/src/TimedTargetState.ts)により IPC と MQTT の両方で、信号、記録の可否、標的の露出番号と次の切替時刻を照合します。MQTT の `timed-target/state` には `schemaVersion: 1`、`laneId`、`enforcementMode`、`publishedAt` も含まれます。
+
+| `phase`                 | `signal` | `shotWindowOpen` | `nextTransitionAt`   |
+| ----------------------- | -------- | ---------------- | -------------------- |
+| `ARMED`                 | `RED`    | `false`          | `loadAt`             |
+| `LOAD`                  | `RED`    | `false`          | `attentionAt`        |
+| `ATTENTION`             | `RED`    | `false`          | 最初の緑信号の開始   |
+| `FIRING`                | `GREEN`  | `true`           | 赤信号への切替       |
+| `AFTER_TIME`            | `RED`    | `true`           | 記録の猶予時間の終了 |
+| `BETWEEN_EXPOSURES`     | `RED`    | `false`          | 次の緑信号の開始     |
+| `COMPLETE`、`CANCELLED` | `RED`    | `false`          | `null`               |
+
+`AFTER_TIME` は、信号が赤に変わった後も標的が着弾を記録する時間です。射撃の許可時間は延びません。記録時間内だけ `exposureIndex` が 0 以上 `exposureCount` 未満の整数になります。時間外は `null` で、`acceptedShotsInExposure` は 0 です。
+
+`loadAt` は `attentionAt` 以前、`attentionAt` は `completesAt` より前です。`ATTENTION` から最後の記録時間までは、次の切替が `attentionAt` より後かつ `completesAt` 以前になります。矛盾する状態は受理されません。表示が「Awaiting current signal」の間は、通信状態と実際の信号を確認してください。
 
 ### 25m 予選の号令間隔
 
