@@ -6,12 +6,12 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable, readSnapshot, writeTransaction } from '../../ledger/ledger-transaction.mjs';
-import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { bindAttemptTimetables } from './venue-attempt-timetable.mjs';
 import { requireVenueLineage } from './venue-result-lineage.mjs';
-import { readVenueResultRegisters } from './venue-result-registers.mjs';
+import { readVenueResultRegisters, registeredEntryVenues } from './venue-result-registers.mjs';
 import { readVenueResultSheets } from './venue-result-sheets.mjs';
 
 /**
@@ -140,50 +140,41 @@ export class VenueResults {
       .prepare('SELECT version FROM venue_result_members WHERE workspace=? AND submission=? AND entry=?')
       .get(workspace, submissionId, entryId)?.version;
   }
-  // Resolve the cut on the authenticated venue edition, including the owner registered when it was filed.
+  /**
+   * Resolve the cut on the authenticated venue edition, including the owner registered when it was filed.
+   * @param {Pick<import('@sasakiuri/saika-protocol/v3').DecisionProposal,
+   *   'scope' | 'ruleManifestDigest' | 'effects' | 'affectedTargets'>} proposal
+   */
   decisionInputs(proposal) {
     const { workspaceId } = this.config,
       inputs = [];
     if (!this.available || proposal.effects.length !== proposal.affectedTargets.length) return null;
     for (const effect of proposal.effects) {
-      const { target, payload } = effect;
+      const { target } = effect;
       if (
         effect.kind !== 'SET_ENTRY_STATUS' ||
         target.targetKind !== 'ENTRY' ||
-        payload.entryId !== target.targetId ||
-        !['DNS', 'DNF', 'DSQ'].includes(payload.status)
+        effect.payload.entryId !== target.targetId ||
+        !['DNS', 'DNF', 'DSQ'].includes(effect.payload.status)
       )
         return null;
       let input;
-      for (const plan of this.plans.values()) {
-        if (
-          !containsScope(proposal.scope, plan.scope) ||
-          !plan.basis.some((dep) => dep.kind === 'RULE' && dep.digest === proposal.ruleManifestDigest)
-        )
-          continue;
-        for (const venue of plan.byVenue.values()) {
-          if (
-            !venue.entries.has(target.targetId) ||
-            venue.resultOwner?.nodeId !== target.ownerNodeId ||
-            venue.resultOwner.epoch !== target.ownerEpoch
-          )
-            continue;
-          if (input) return null;
-          const { current, record, ruleStatus } = this.currentHead(this.config, plan, venue);
-          if (!current || ruleStatus !== 'MATCHED' || record.sourceRevision !== target.expectedRevision) return null;
-          const version = this.entryVersion(workspaceId, record.submissionId, target.targetId);
-          input = {
-            effectId: effect.effectId,
-            entryId: target.targetId,
-            scopeId: plan.scopeId,
-            venueId: venue.venueId,
-            sourceEpoch: venue.sourceEpoch,
-            resultOwner: venue.resultOwner,
-            submissionId: record.submissionId,
-            resultRevisionId: version ?? null,
-            ruleManifestDigest: proposal.ruleManifestDigest,
-          };
-        }
+      for (const { plan, venue } of registeredEntryVenues(this.plans.values(), proposal, target)) {
+        if (input) return null;
+        const { current, record, ruleStatus } = this.currentHead(this.config, plan, venue);
+        if (!current || ruleStatus !== 'MATCHED' || record.sourceRevision !== target.expectedRevision) return null;
+        const version = this.entryVersion(workspaceId, record.submissionId, target.targetId);
+        input = {
+          effectId: effect.effectId,
+          entryId: target.targetId,
+          scopeId: plan.scopeId,
+          venueId: venue.venueId,
+          sourceEpoch: venue.sourceEpoch,
+          resultOwner: venue.resultOwner,
+          submissionId: record.submissionId,
+          resultRevisionId: version ?? null,
+          ruleManifestDigest: proposal.ruleManifestDigest,
+        };
       }
       if (!input) return null;
       inputs.push(input);

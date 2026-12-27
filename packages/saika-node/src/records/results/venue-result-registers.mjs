@@ -2,7 +2,7 @@
 // @ts-check
 import { createHash } from 'node:crypto';
 
-import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { requireValue, validateRecord } from '../../wire.mjs';
 
 import { registeredExport } from './official-result-xml.mjs';
@@ -70,7 +70,25 @@ function prepareRegister(db, blobs, config, register) {
       return { venueId, sourceEpoch, entryDigest, ...(resultOwner && { resultOwner }) };
     }),
   });
-  return { scopeId, scope, scopeDigest, basis, byVenue, orderedVenues, registerDigest, timetable, filing };
+  // Index the venues, not the potentially much larger set of individual entries.
+  const byOwner = Map.groupBy(byVenue.values(), (venue) => venue.resultOwner?.nodeId);
+  return { scopeId, scope, scopeDigest, basis, byVenue, byOwner, orderedVenues, registerDigest, timetable, filing };
+}
+
+/**
+ * Entry IDs are unique within a register. Multiple scopes may still match the same decision.
+ * @param {Iterable<VenueResultPlan>} plans
+ * @param {Pick<import('@sasakiuri/saika-protocol/v3').DecisionProposal, 'scope' | 'ruleManifestDigest'>} proposal
+ * @param {import('@sasakiuri/saika-protocol/v3').AffectedTarget} target
+ */
+export function* registeredEntryVenues(plans, proposal, target) {
+  for (const plan of plans) {
+    if (!containsScope(proposal.scope, plan.scope)) continue;
+    if (!plan.basis.some((dep) => dep.kind === 'RULE' && dep.digest === proposal.ruleManifestDigest)) continue;
+    for (const venue of plan.byOwner.get(target.ownerNodeId) ?? []) {
+      if (venue.entries.has(target.targetId) && venue.resultOwner.epoch === target.ownerEpoch) yield { plan, venue };
+    }
+  }
 }
 
 /** Validate every scope before the caller binds any assignments to the ledger. */

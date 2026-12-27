@@ -69,6 +69,70 @@ test('registers preserve the filed digest across entry, venue and dependency ord
   });
 });
 
+test('an entry decision must resolve to exactly one registered owner, epoch and scope', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  migrateLedger(db);
+  const workspaceId = randomUUID();
+  const resultOwner = { nodeId: randomUUID(), epoch: randomUUID() };
+  const entryId = randomUUID();
+  const selected = { ...venue(entryId), resultOwner };
+  const source = register(venue(randomUUID()), { ...venue(randomUUID()), resultOwner }, selected);
+  const { scope, scopeId } = source;
+  const load = (...others) =>
+    new VenueResults(db, {
+      config: { workspaceId, meetId: scope.meetId, venueResultRegisters: [source, ...others] },
+      blobs: {},
+    });
+  /** @type {import('@sasakiuri/saika-protocol/v3').AffectedTarget} */
+  const target = {
+    targetKind: 'ENTRY',
+    targetId: entryId,
+    ownerNodeId: resultOwner.nodeId,
+    ownerEpoch: resultOwner.epoch,
+    expectedRevision: '1',
+  };
+  const effectId = randomUUID();
+  const ruleManifestDigest = source.ruleDependencies[0].digest;
+  function resolve(store, changes = {}, bounds = scope, rule = ruleManifestDigest) {
+    const subject = { ...target, ...changes };
+    return store.decisionInputs({
+      scope: bounds,
+      ruleManifestDigest: rule,
+      affectedTargets: [subject],
+      effects: [{ effectId, target: subject, kind: 'SET_ENTRY_STATUS', payload: { entryId, status: 'DNS' } }],
+    });
+  }
+  const submissionId = randomUUID();
+  const head = () => ({ current: true, ruleStatus: 'MATCHED', record: { submissionId, sourceRevision: '1' } });
+  const store = load();
+  const reads = t.mock.method(store, 'currentHead', head);
+  assert.equal(resolve(store, { ownerNodeId: randomUUID() }), null);
+  assert.equal(resolve(store, { ownerEpoch: randomUUID() }), null);
+  assert.equal(resolve(store, {}, { ...scope, meetId: randomUUID() }), null);
+  assert.equal(resolve(store, {}, scope, source.ruleDependencies[1].digest), null);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.equal(resolve(store, { expectedRevision: '2' }), null);
+  assert.deepEqual(resolve(store), [
+    {
+      effectId,
+      entryId,
+      scopeId,
+      venueId: selected.venueId,
+      sourceEpoch: selected.sourceEpoch,
+      resultOwner,
+      submissionId,
+      resultRevisionId: null,
+      ruleManifestDigest,
+    },
+  ]);
+
+  const ambiguous = load({ ...source, scopeId: randomUUID() });
+  const duplicateReads = t.mock.method(ambiguous, 'currentHead', head);
+  assert.equal(resolve(ambiguous), null);
+  assert.equal(duplicateReads.mock.callCount(), 1);
+});
+
 test('only an active register records attempt identities and advances the filed timetable', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
