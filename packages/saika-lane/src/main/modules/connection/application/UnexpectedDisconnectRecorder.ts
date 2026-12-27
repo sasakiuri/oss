@@ -5,6 +5,14 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
+interface PendingRecovery {
+  /** The port the renderer and MQTT still know until a replacement is announced. */
+  readonly originalId: string;
+  /** Only a disconnect of the most recent port may cancel this recovery. */
+  readonly latestId: string;
+  readonly unsaved: Connection[];
+}
+
 /**
  * Holds the disconnected state of a target whose port closed unexpectedly.
  *
@@ -14,7 +22,7 @@ import { errorMessage } from '@/shared/errors/errorMessage';
  * disconnect discards it.
  */
 export class UnexpectedDisconnectRecorder {
-  private pending: Connection | null = null;
+  private pending: PendingRecovery | null = null;
 
   constructor(
     private readonly connectionRepository: IConnectionRepository,
@@ -23,23 +31,28 @@ export class UnexpectedDisconnectRecorder {
 
   /** The port can close during the initial mode write, before it appears in storage. */
   record(connection: Connection): void {
-    if (connection.isDisconnected) this.pending = connection;
+    if (!connection.isDisconnected) return;
+    const unsaved = this.pending?.unsaved ?? [];
+    unsaved.push(connection);
+    this.pending = {
+      originalId: this.pending?.originalId ?? connection.id,
+      latestId: connection.id,
+      unsaved,
+    };
   }
 
   /** Only the live port may consume a pending loss and announce its recovery. */
   async completeReconnect(reconnectedConnection: Connection, isCurrent: () => boolean): Promise<boolean> {
     // Another disconnection may have arrived while startup or a repository write was pending.
-    if (!isCurrent()) return false;
-    const disconnectedConnection = this.take();
-    if (!disconnectedConnection) {
-      return false;
-    }
+    const pending = this.pending;
+    if (!pending?.unsaved.length || !isCurrent()) return false;
 
-    await this.connectionRepository.save(disconnectedConnection);
-    if (!isCurrent()) return false;
+    await this.saveLosses(pending);
+    if (this.pending !== pending || !isCurrent()) return false;
     await this.connectionRepository.save(reconnectedConnection);
-    if (!isCurrent()) return false;
+    if (this.pending !== pending || !isCurrent()) return false;
 
+    this.pending = null;
     this.eventBus.emit({
       type: 'ConnectionEstablished',
       timestamp: Date.now(),
@@ -75,26 +88,24 @@ export class UnexpectedDisconnectRecorder {
 
   /** A manual disconnect cancels only its own pending loss. */
   discard(connectionId: string): void {
-    if (this.pending?.id === connectionId) this.pending = null;
+    if (this.pending?.latestId === connectionId) this.pending = null;
   }
 
-  private take(): Connection | null {
-    const pending = this.pending;
-    this.pending = null;
-    return pending;
+  private async saveLosses(pending: PendingRecovery): Promise<void> {
+    // A new loss while saving starts a separate batch with the same original ID.
+    for (const connection of pending.unsaved.splice(0)) await this.connectionRepository.save(connection);
   }
 
   private async finalize(): Promise<void> {
-    const disconnectedConnection = this.take();
-    if (!disconnectedConnection) {
-      return;
-    }
+    const pending = this.pending;
+    if (!pending) return;
+    this.pending = null;
 
-    await this.connectionRepository.save(disconnectedConnection);
+    await this.saveLosses(pending);
     this.eventBus.emit({
       type: 'ConnectionLost',
       timestamp: Date.now(),
-      aggregateId: disconnectedConnection.id,
+      aggregateId: pending.originalId,
       reason: 'USB device disconnected unexpectedly',
     });
   }

@@ -108,6 +108,20 @@ describe('UnexpectedDisconnectRecorder', () => {
   });
 
   describe('flushAfterReconnectFailure()', () => {
+    it('stores every closed port but announces the one the renderer and broker still display', async () => {
+      const original = active.disconnect();
+      const shortLived = connection('/dev/ttyUSB1').setError('closed during startup').disconnect();
+      recorder.record(original);
+      recorder.record(shortLived);
+      recorder.discard(original.id);
+      await recorder.flushAfterReconnectFailure();
+
+      expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([[original], [shortLived]]);
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: 'ConnectionLost', aggregateId: original.id }),
+      );
+    });
+
     it('persists the captured state and announces ConnectionLost', async () => {
       recorder.record(active.disconnect());
       await recorder.flushAfterReconnectFailure();
@@ -147,6 +161,16 @@ describe('UnexpectedDisconnectRecorder', () => {
   });
 
   describe('completeReconnect()', () => {
+    it.each([1, 2])('does not announce a replacement cancelled during save %i', async (index) => {
+      const recovered = connection('/dev/ttyUSB1');
+      const loss = active.disconnect();
+      recorder.record(loss);
+      const save = vi.mocked(connectionRepository.save);
+      await expect(recorder.completeReconnect(recovered, () => save.mock.calls.length < index)).resolves.toBe(false);
+      expect(save.mock.calls).toEqual([[loss], [recovered]].slice(0, index));
+      expect(eventBus.emit).not.toHaveBeenCalled();
+    });
+
     it.each([1, 2])('stops when the port closes during save %i and keeps its new loss', async (index) => {
       const recovered = connection('/dev/ttyUSB1');
       const firstLoss = active.disconnect();
@@ -167,7 +191,23 @@ describe('UnexpectedDisconnectRecorder', () => {
 
       await recorder.flushAfterReconnectFailure();
       expect(save).toHaveBeenLastCalledWith(nextLoss);
-      expect(emittedTypes()).toEqual(['ConnectionLost']);
+      expect(save).toHaveBeenCalledTimes(index + 1);
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: 'ConnectionLost', aggregateId: active.id }),
+      );
+    });
+
+    it('starts a new loss after a recovery was actually announced', async () => {
+      const recovered = connection('/dev/ttyUSB1');
+      recorder.record(active.disconnect());
+      await recorder.completeReconnect(recovered, () => true);
+      recorder.record(recovered.disconnect());
+      await recorder.flushAfterReconnectFailure();
+
+      expect(emittedTypes()).toEqual(['ConnectionEstablished', 'ConnectionLost']);
+      expect(eventBus.emit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'ConnectionLost', aggregateId: recovered.id }),
+      );
     });
 
     it('persists the disconnected state, then the new connection, and re-announces ConnectionEstablished', async () => {

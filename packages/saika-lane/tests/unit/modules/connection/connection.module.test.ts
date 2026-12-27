@@ -560,23 +560,25 @@ describe('connection.module', () => {
         await usbManager.emit('disconnected', activeConnection.disconnect());
 
         expect(connectionRepository.save).not.toHaveBeenCalled();
+        expect(eventBus.emit).not.toHaveBeenCalled();
 
         void usbManager.emit('reconnectFailed', { attempts: 3, lastError: new Error('Reconnect failed') });
 
         await vi.waitFor(() => {
-          expect(connectionRepository.save).toHaveBeenCalledWith(
+          expect(eventBus.emit).toHaveBeenCalledWith(
             expect.objectContaining({
-              id: activeConnection.id,
-              status: expect.objectContaining({ value: 'DISCONNECTED' }),
+              type: 'ConnectionLost',
+              aggregateId: activeConnection.id,
+              reason: 'USB device disconnected unexpectedly',
             }),
           );
         });
 
-        expect(eventBus.emit).toHaveBeenCalledWith(
+        expect(connectionRepository.save).toHaveBeenCalledBefore(vi.mocked(eventBus.emit));
+        expect(connectionRepository.save).toHaveBeenCalledWith(
           expect.objectContaining({
-            type: 'ConnectionLost',
-            aggregateId: activeConnection.id,
-            reason: 'USB device disconnected unexpectedly',
+            id: activeConnection.id,
+            status: expect.objectContaining({ value: 'DISCONNECTED' }),
           }),
         );
       });
