@@ -130,6 +130,27 @@ test('replay checks the full expiry instant before looking up a cell', (t) => {
   assert.equal(w.refusal(request()), 'COMMAND_EXPIRED');
 });
 
+test('a prepared score sheet keeps the exact exclusive expiry of the command that prepared it', (t) => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  for (const [fraction, delay, expected] of /** @type {const} */ ([
+    ['1', 1, 'OPENED_SCORE_REVIEW'],
+    ['000', 1, 'REPLAY_PREVIEW_EXPIRED'],
+    ['1', 2, 'REPLAY_PREVIEW_EXPIRED'],
+  ])) {
+    t.mock.timers.setTime(now);
+    const expiresAt = new Date(now + 1).toISOString().replace('Z', fraction + 'Z');
+    const w = replay(t, { sheet: true });
+    w.create();
+    w.writeSheet();
+    const preview = w.send(w.command('PrepareStep', w.open, '1', { expiresAt })).saved;
+    assert.equal(preview.validUntil, expiresAt);
+    t.mock.timers.setTime(now + delay);
+    const result = w.send(w.command('AuthorizeStep', { ...w.open, readinessToken: preview.readinessToken }, '1'));
+    assert.equal(result.saved?.action ?? result.code, expected);
+  }
+});
+
 test('each operation is read in one request format, and a request outside both is refused unread', (t) => {
   const w = replay(t);
   const id = randomUUID;

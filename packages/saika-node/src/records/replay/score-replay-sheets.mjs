@@ -9,6 +9,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, requireValue as check, validateRecord } from '../../wire.mjs';
+import { utcClockTick } from '../cases/utc-instant.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 /** The entries of a plan paper or score sheet by observation ID. */
@@ -213,7 +214,7 @@ export function openScoreSheet(db, paper, cell, step, command, session, status) 
   const preview = row && JSON.parse(row.record);
   check(
     preview &&
-      Date.parse(preview.validUntil) > Date.now() &&
+      utcClockTick(preview.validUntil) > Date.now() &&
       Object.entries(identity).every(([key, value]) => preview[key] === value),
     'REPLAY_PREVIEW_EXPIRED',
   );
