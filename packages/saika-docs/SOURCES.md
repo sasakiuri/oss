@@ -32,7 +32,7 @@ description: 競技規則、機器メーカーの資料、Saika 各アプリと�
 | [`saika-director`](../saika-director/) | 大会の設定、射座の制御、裁定、成績と帳票                                                                                                                                                                                   |
 | [`saika-vista`](../saika-vista/)       | 観客画面の設定、競技データの受信と表示                                                                                                                                                                                     |
 | [`saika-node`](../saika-node/)         | [実行手順と提出データの形式](../saika-node/README.md)、台帳の管理、証拠資料の保管、公表                                                                                                                                    |
-| [`saika-rules`](../saika-rules/)       | [競技規則の定義](../saika-rules/src/RulePack.ts)、[ISSF 種別一覧](../saika-rules/src/issf-2026/catalog.ts)、[JRSF ビーム個人決勝](../saika-rules/src/jrsf-2026/beam10m.ts)                                                 |
+| [`saika-rules`](../saika-rules/)       | [競技規則の定義](../saika-rules/src/RulePackDefinition.ts)、[ISSF 種別一覧](../saika-rules/src/issf-2026/catalog.ts)、[JRSF ビーム個人決勝](../saika-rules/src/jrsf-2026/beam10m.ts)                                       |
 | [`saika-protocol`](../saika-protocol/) | [MQTT トピック](../saika-protocol/src/topics.ts)、[コマンド](../saika-protocol/src/commands.ts)、[Vista の通信形式](../saika-protocol/src/Vista.ts)、[API v3 の OpenAPI 定義](../saika-protocol/contracts/v3/openapi.yaml) |
 | [`saika-ipc`](../saika-ipc/)           | Electron の[プロセス間通信](../saika-ipc/src/index.ts)、[応答とエラーの形式](../saika-ipc/src/procedureResponses.ts)                                                                                                       |
 | [`saika-platform`](../saika-platform/) | [ファイルの置換](../saika-platform/src/replaceFile.ts)、[SQLite の関連ファイル](../saika-platform/src/sqliteFiles.ts)、[公表資料の表示](../saika-platform/src/publicationWindow.ts)                                        |
@@ -41,11 +41,15 @@ description: 競技規則、機器メーカーの資料、Saika 各アプリと�
 ### 大会の制御と表示
 
 - [Director MQTT 制御サービス](../saika-director/src/main/modules/mqtt/application/DirectorMqttService.ts)
+- [Director の開始時刻と送信前の検査](../saika-director/src/main/modules/mqtt/application/CompetitionTimerCommands.ts)
 - [Director MQTT IPC モジュール](../saika-director/src/main/modules/mqtt/mqtt.module.ts)
 - [共通 MQTT ペイロードの定義](../saika-protocol/src/index.ts)
+- [電子標的への申告手順の定義](../saika-rules/src/EstComplaintPolicy.ts)と[申告時の情報](../saika-protocol/src/EstComplaintSignal.ts)
 - [Vista の表示対象とデータの取得](../saika-vista/src/main/SourceAcquisition.ts)
 - [Vista の表示対象の絞り込み・時計・公表状態](../saika-vista/src/renderer/viewModel.ts)
+- [Vista の受信記録の保存](../saika-vista/src/main/DisplayState.ts)と[書き込みの順序](../saika-vista/src/main/SnapshotWriteQueue.ts)
 - [Saika Node の HTTP API](../saika-node/src/http/routes.mjs)
+- [Node の担当者登録](../saika-node/src/enrollment.mjs)と[検証ツールの検索](../saika-node/src/ledger/system-tools.mjs)
 
 ### Lane の帳票と標的装置
 
