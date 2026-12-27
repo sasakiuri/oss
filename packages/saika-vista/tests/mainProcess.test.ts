@@ -598,6 +598,34 @@ describe('Vista update shutdown', () => {
     mocks.updater!.onStateChange!(failure);
     await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledOnce());
   });
+
+  it('permits recovery to quit even when both cleanup and the error dialog fail', async () => {
+    mocks.application.stop.mockRejectedValueOnce(new Error('Storage failed'));
+    await expect(mocks.updater!.beforeInstall!()).rejects.toThrow('Storage failed');
+    mocks.error.mockImplementationOnce(() => {
+      throw new Error('Dialog unavailable');
+    });
+    mocks.updater!.onStateChange!({ ...updateState, status: 'error', errorMessage: 'Storage failed' });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.relaunch).toHaveBeenCalledOnce();
+    expect(mocks.quit).toHaveBeenCalledOnce();
+    const event = { preventDefault: vi.fn() };
+    beforeQuit()(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('recovers even if the operator renderer is no longer accepting update notifications', async () => {
+    await mocks.updater!.beforeInstall!();
+    operatorWindow().webContents.send.mockImplementationOnce(() => {
+      throw new Error('Renderer closed');
+    });
+    const failure = { ...updateState, status: 'error' as const, errorMessage: 'Installer failed' };
+    expect(() => mocks.updater!.onStateChange!(failure)).not.toThrow();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.relaunch).toHaveBeenCalledOnce();
+    expect(mocks.quit).toHaveBeenCalledOnce();
+  });
+
   it('refuses audience and child-frame update requests', async () => {
     const refused = { success: false, error: { message: 'This operation requires the local operator window' } };
     for (const name of ['vista:updates-state', 'vista:updates-check', 'vista:updates-install']) {

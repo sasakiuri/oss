@@ -307,6 +307,39 @@ describe('UpdaterService', () => {
     await expect(service.quitAndInstall()).resolves.toBeUndefined();
   });
 
+  it('still reports the original installation failure when logging fails during shutdown', async () => {
+    const log = vi.fn();
+    const { service, autoUpdater, onStateChange } = setup({ log });
+    await downloadUpdate(service, autoUpdater);
+    const failure = new Error('Installer failed');
+    autoUpdater.quitAndInstall.mockRejectedValueOnce(failure);
+    log.mockImplementationOnce(() => {
+      throw new Error('Logger stopped');
+    });
+    onStateChange.mockClear();
+
+    await expect(service.quitAndInstall()).rejects.toBe(failure);
+    expect(onStateChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 'error', errorMessage: failure.message, canInstallUpdate: true }),
+    );
+  });
+
+  it('completes state transitions even when an informational log cannot be written', async () => {
+    const log = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Write failed'))
+      .mockImplementation(() => {
+        throw new Error('Log closed');
+      });
+    const { service, autoUpdater } = setup({ log });
+    await service.checkForUpdates();
+    autoUpdater.emit('checking-for-update');
+    autoUpdater.emit('update-available', { version: '0.4.0' });
+    expect(service.getState().status).toBe('available');
+    autoUpdater.emit('update-downloaded', { version: '0.4.0' });
+    expect(service.getState().canInstallUpdate).toBe(true);
+  });
+
   it('rejects an emitted installer error even when the native install call returns normally', async () => {
     const log = vi.fn();
     const { service, autoUpdater, onStateChange } = setup({ log });

@@ -118,6 +118,30 @@ describe('InstallLifecycle', () => {
     );
   });
 
+  it.each(['logger', 'dialog'])('still restarts once if the failure %s throws', async (source) => {
+    const events: string[] = [];
+    const lifecycle = new InstallLifecycle({
+      stop: async () => {
+        throw new Error('Stop failed');
+      },
+      logStopFailure: () => {
+        events.push('logger');
+        if (source === 'logger') throw new Error('Log unavailable');
+      },
+      reportFailure: () => {
+        events.push('dialog');
+        if (source === 'dialog') throw new Error('Dialog unavailable');
+      },
+    });
+    await expect(lifecycle.prepare()).rejects.toThrow('Stop failed');
+    lifecycle.recover('Stop failed');
+    lifecycle.recover('Repeated error');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(events).toEqual(['logger', 'dialog']);
+    expect(electron.app.relaunch).toHaveBeenCalledOnce();
+    expect(electron.app.quit).toHaveBeenCalledOnce();
+  });
+
   it('restarts without a stop logger', async () => {
     const lifecycle = new InstallLifecycle({
       stop: async () => Promise.reject(new Error('Cleanup failed')),

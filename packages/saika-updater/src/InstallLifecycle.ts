@@ -44,10 +44,14 @@ export class InstallLifecycle {
     this.recovering = true;
     // Let a pending IPC reply and the error state reach the renderer before the dialog blocks the main process.
     setImmediate(() => {
+      // Both reports are best effort. A broken logger must not suppress the dialog, and neither failure
+      // should strand an application whose services have already stopped.
       void stopping
         .catch((error: unknown) => this.options.logStopFailure?.(error))
+        .catch(() => undefined)
+        .then(() => this.options.reportFailure(message))
+        .catch(() => undefined)
         .then(() => {
-          this.options.reportFailure(message);
           app.relaunch();
           app.quit();
         });

@@ -171,19 +171,27 @@ export class UpdaterService {
     return autoUpdater;
   }
 
+  private async log(...args: Parameters<NonNullable<UpdaterServiceOptions['log']>>): Promise<void> {
+    try {
+      await this.options.log?.(...args);
+    } catch {
+      // Logging may already be unavailable during shutdown. State changes still drive install recovery.
+    }
+  }
+
   private attachEventHandlers(updater: AutoUpdaterLike): void {
     updater.on('checking-for-update', () => {
-      this.options.log?.('info', 'Updater: checking for updates.');
+      void this.log('info', 'Updater: checking for updates.');
       this.setState(updates.checking(this.state));
     });
 
     updater.on('update-available', (info) => {
-      this.options.log?.('info', `Updater: update available (${info.version}).`);
+      void this.log('info', `Updater: update available (${info.version}).`);
       this.setState(updates.available(this.state, info, new Date().toISOString()));
     });
 
     updater.on('update-not-available', () => {
-      this.options.log?.('info', 'Updater: application is up to date.');
+      void this.log('info', 'Updater: application is up to date.');
       this.setState(updates.upToDate(this.currentVersion, new Date().toISOString()));
     });
 
@@ -193,7 +201,7 @@ export class UpdaterService {
     });
 
     updater.on('update-downloaded', (info) => {
-      this.options.log?.('info', `Updater: update downloaded (${info.version}).`);
+      void this.log('info', `Updater: update downloaded (${info.version}).`);
       this.setState(updates.downloaded(this.state, info, new Date().toISOString()));
     });
 
@@ -206,7 +214,7 @@ export class UpdaterService {
   private handleError(error: unknown): void {
     const message = toErrorMessage(error);
     const canRetryInstall = this.state.canInstallUpdate;
-    this.options.log?.('warn', 'Updater: failed to complete update operation.', {
+    void this.log('warn', 'Updater: failed to complete update operation.', {
       error: message,
     });
 

@@ -29,11 +29,11 @@ export function createUpdater({
   const install = new InstallLifecycle({
     stop,
     reportFailure: (message) => {
+      shutdown.quitting = true;
       dialog.showErrorBox(
         'Vista update could not be installed',
         `${message}\nVista will restart with the current version.`,
       );
-      shutdown.quitting = true;
     },
   });
   const updater = new UpdaterService({
@@ -42,9 +42,14 @@ export function createUpdater({
     metadataNamespace: 'vista',
     autoInstallOnAppQuit: false,
     onStateChange: (state) => {
-      const window = operator();
-      if (window && !window.isDestroyed()) window.webContents.send(vistaEvents.channels.updateStateChanged, state);
       if (state.status === 'error') install.recover(state.errorMessage ?? 'Installation failed.');
+      const window = operator();
+      if (!window || window.isDestroyed()) return;
+      try {
+        window.webContents.send(vistaEvents.channels.updateStateChanged, state);
+      } catch {
+        // The operator renderer can close between the window check and the notification.
+      }
     },
     beforeInstall: async () => {
       const window = operator();
