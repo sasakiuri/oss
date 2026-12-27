@@ -165,16 +165,27 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ### RTS 照合と承認を記録する
 
-ISSF 規則 6.14.8 では、個人の上位 10 件と団体の上位 3 件を照合し、事故報告や故障記録に基づく手動修正も確認します。予選の個人 EST 照合には、種目ごとに RTS 審査と同じ件数・順位順が使われます。混合団体予選では団体成績を照合します。
+「Results」→「RTS verification」を開きます。対象は ISSF 6.14.8 に基づく [照合件数の表](./EST_BACKUP.md#照合対象の件数) と照らし合わせます。選手全員の予選成績の確定や決勝の完了も、承認の条件です。
 
-予選・決勝とも、種目の「Results」→「RTS verification」を開きます。表示された対象成績を、標的の印刷物や独立した記憶元の記録と照合します。
+| 対象                 | 照合する場所                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 個人の予選・決勝     | 「Required individual checks」で順位の付いた対象者を確認し、各行の「Review」で照合する                                                            |
+| 団体・混合団体の予選 | 「Independent team checks」を確認し、[EST backup](#独立バックアップを保存印刷照合する) で現在の団体成績を照合する。混合団体の予選は個人照合が不要 |
+| 混合団体の決勝       | 上位 3 組の合計を成績行ごとに「Review」で照合する。件数は「Required individual checks」に表示される                                               |
 
-1. 対象選手の「Review」を押し、「Independent source」で資料の種類を選ぶ。「Source reference / printout ID」に、その資料を特定できる参照番号を入力する。
-2. 「Score comparison」で一致、不一致、比較不能の結果を選ぶ。手動修正がある場合は内容を確認し、「Reviewed all … manual intervention(s)」にチェックを付ける。
-3. 「RTS Jury member」に確認者を入力し、「Append verification check」で記録する。対象を順に確認し、「Required individual checks」の件数と「Approval requirements」を確認する。
-4. 必須の確認が完了したら、「Approving RTS Jury member」と「Accuracy statement」に承認者と確認内容を入力する。下記の署名方法を選んで「Approve this result-list revision」を押し、「RTS Jury approval」が「Current」になったことを確認する。
+`BR60S_FINAL` と `BP60_FINAL` は、照合件数の定義がありません。「No result verification policy is configured for this competition type」が表示されます。この 2 種目は Director の RTS 承認と、それを前提とする決勝の最終宣言を記録できません。大会の責任者に確認してください。
 
-「Other evidence (audit only)」、不一致、比較不能は確認記録として保存されますが、承認に必要な一致確認にはなりません。資料や得点を確認・修正してから照合し直します。成績変更で「Stale」になった場合も再照合が必要です。団体の照合が必要な場合は、[EST backup](#独立バックアップを保存印刷照合する) で現在の団体成績を照合します。
+#### 原資料と照合する
+
+1. 対象の成績行で「Review」を押し、「Independent source」で「Target printout」または「Independent memory」を選ぶ。「Source reference / printout ID」に実際に照合した資料の参照を入力する。
+2. 「Score comparison」で一致は「Matched」、不一致は「Mismatch found」、比較不能は「Unable to compare」を選ぶ。手動修正があれば事故報告や故障記録と照合し、「Reviewed all … manual intervention(s)」を選ぶ。
+3. 「RTS Jury member」に確認者を入力し、「Append verification check」で記録する。対象分の確認を終えたら件数と「Approval requirements」を確認する。
+
+「Stored evidence」の MQTT 記録は調査の参考資料です。「Other evidence (audit only)」、不一致、比較不能は履歴に残りますが、承認に必要な一致確認には使えません。資料や得点を確認し、必要な訂正後に照合し直します。
+
+#### 現在の版を承認する
+
+「Approving RTS Jury member」と「Accuracy statement」に承認者と確認内容を入力します。下記の署名方法を選んで「Approve this result-list revision」を押し、「RTS Jury approval」が「Current」になったことを確認します。「Stale」なら版が変わっているため、対象の照合を見直して再承認します。
 
 個人決勝では、失格などで順位が付かず個別の照合対象に入らない選手についても、未解決の問題が「Approval requirements」に表示されます。順位の再確認が必要な場合や、Jury の得点修正が失効している場合、裁定の対象や保存済みの得点単位に誤りがある場合は、問題を解消するまで成績一覧を承認できません。
 
@@ -186,6 +197,8 @@ ISSF 規則 6.14.8 では、個人の上位 10 件と団体の上位 3 件を照
 - 「Record an external signature」：外部で取得した署名を記録する。署名済み資料の参照を入力し、未サインインなら記録者も入力する。
 
 サインインが必須の運用では、どちらの方法も先にサインインします。
+
+承認を取り消す場合は「Revoke approval」を押します。署名方法を確認し、「Revoking RTS Jury member」と撤回理由を入力して「Append revocation」を押します。「Approval audit history」で承認と撤回の両方を確認し、公表の状態を再確認してください。
 
 ### 種目ごとの公表条件を設定する
 

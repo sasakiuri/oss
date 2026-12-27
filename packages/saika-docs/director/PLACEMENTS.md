@@ -83,6 +83,8 @@ description: Final placement review での順位の確認、同点者の追加�
 
 ## 最終宣言を記録する
 
+ビームの個人決勝は [RTS の承認条件](./RESULTS.md#rts-照合と承認を記録する) を満たせないため、以下の宣言を記録できません。
+
 1. [RTS 照合と承認](./RESULTS.md#rts-照合と承認を記録する) を済ませる。決勝結果と同じ版への承認が必要。
 2. 「Results final」で「Declaration blockers」を確認する。決勝の即時抗議に対するジュリーの裁定と、成績処理・順位・表示名・国名を確認し、両方の項目にチェックを入れる。
 3. 「CRO / responsible official」と「Declaration statement」に担当者と宣言内容を入力し、「Declare RESULTS ARE FINAL」を押す。
