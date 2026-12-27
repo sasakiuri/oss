@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { latestOf, subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { timedTargetService } from '@/renderer/services/timedTargetService';
@@ -21,44 +21,69 @@ const ACTIVE_PHASES = new Set<TimedTargetStateDto['phase']>([
  * is the competition's: main starts every sequence on the face of the stage it runs in.
  */
 export function useTimedTargetSequence() {
-  const [state, setState] = useState<TimedTargetStateDto | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [display, setDisplay] = useState<{ sequence: TimedTargetStateDto; remaining: number | null } | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const cancellation = useRef(0);
   useEffect(() => {
+    let timer: number | undefined;
+    let sequenceId: string | undefined;
+    let offset = 0;
     const receive = (next: TimedTargetStateDto | null) => {
-      setState(next);
-      setNow(Date.now());
+      window.clearTimeout(timer);
+      if (!next || !ACTIVE_PHASES.has(next.phase)) {
+        setDisplay(null);
+        return;
+      }
+      // Keep the same time base across shot updates. Moving the wall clock
+      // backwards must not prolong or reopen a signal that already expired.
+      if (sequenceId !== next.sequenceId) {
+        sequenceId = next.sequenceId;
+        offset = Date.now() - performance.now();
+      }
+      const deadline = next.nextTransitionAt ? Date.parse(next.nextTransitionAt) : NaN;
+      const tick = () => {
+        const elapsed = performance.now();
+        offset = Math.max(offset, Date.now() - elapsed);
+        const remaining = Number.isFinite(deadline) ? Math.max(0, Math.ceil(deadline - (offset + elapsed))) : null;
+        setDisplay({ sequence: next, remaining });
+        // The last wake-up is at the edge, even between regular display ticks.
+        if (remaining) timer = window.setTimeout(tick, Math.min(50, remaining));
+      };
+      tick();
     };
     const { onReply, onError } = latestOf(receive, () => undefined);
-    return subscribeThenQuery(window.electronAPI.on.timedTargetSequenceChanged, timedTargetService.getState, {
-      onEvent: (next) => {
-        receive(next);
-        setCancelError(null);
+    const unsubscribe = subscribeThenQuery(
+      window.electronAPI.on.timedTargetSequenceChanged,
+      timedTargetService.getState,
+      {
+        onEvent: (next) => {
+          cancellation.current++;
+          receive(next);
+          setCancelError(null);
+        },
+        onReply,
+        onError,
       },
-      onReply,
-      onError,
-    });
+    );
+    return () => {
+      cancellation.current++;
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
   }, []);
 
-  useEffect(() => {
-    if (!state || !ACTIVE_PHASES.has(state.phase)) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 50);
-    return () => window.clearInterval(timer);
-  }, [state]);
-
-  const remaining = useMemo(() => {
-    if (!state?.nextTransitionAt) return null;
-    return Math.max(0, Date.parse(state.nextTransitionAt) - now);
-  }, [now, state]);
-
-  const sequence = state && ACTIVE_PHASES.has(state.phase) ? state : null;
+  const sequence = display?.sequence ?? null;
+  const remaining = display?.remaining ?? null;
 
   const cancel = (): void => {
     if (!sequence) return;
+    const request = ++cancellation.current;
     setCancelError(null);
     void timedTargetService
       .cancel({ sequenceId: sequence.sequenceId, reason: 'Emergency local cancellation' })
-      .catch((error: unknown) => setCancelError(errorMessage(error)));
+      .catch((error: unknown) => {
+        if (request === cancellation.current) setCancelError(errorMessage(error));
+      });
   };
 
   return { sequence, remaining, cancel, cancelError };

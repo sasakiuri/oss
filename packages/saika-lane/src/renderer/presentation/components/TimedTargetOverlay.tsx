@@ -5,12 +5,19 @@ export function TimedTargetOverlay() {
   const { sequence, remaining, cancel, cancelError } = useTimedTargetSequence();
 
   if (!sequence) return null;
-  const firing = sequence.phase === 'FIRING';
-  const tone = firing
-    ? 'border-emerald-200 bg-emerald-700 text-white'
-    : sequence.phase === 'LOAD'
-      ? 'border-sky-200 bg-sky-950/95 text-white'
-      : 'border-red-200 bg-red-950/95 text-white';
+  const current =
+    remaining !== null &&
+    remaining > 0 &&
+    (sequence.signal === 'GREEN') === (sequence.phase === 'FIRING') &&
+    sequence.shotWindowOpen === (sequence.phase === 'FIRING' || sequence.phase === 'AFTER_TIME');
+  const firing = current && sequence.phase === 'FIRING';
+  const tone = !current
+    ? 'border-amber-200 bg-slate-950 text-white'
+    : firing
+      ? 'border-emerald-200 bg-emerald-700 text-white'
+      : sequence.phase === 'LOAD'
+        ? 'border-sky-200 bg-sky-950/95 text-white'
+        : 'border-red-200 bg-red-950/95 text-white';
   const instruction = {
     ARMED: 'Stand by for LOAD',
     LOAD: 'LOAD',
@@ -33,9 +40,11 @@ export function TimedTargetOverlay() {
         <div className="text-xs font-bold uppercase tracking-[0.24em] opacity-80">
           {sequence.programLabel} · {sequence.purpose}
         </div>
-        <div className="mt-1 text-5xl font-black tracking-wider">{instruction}</div>
+        <div className="mt-1 text-5xl font-black tracking-wider">
+          {current ? instruction : 'Awaiting current signal'}
+        </div>
         <div className="mt-2 font-mono text-xl font-bold">
-          {remaining === null ? '--' : `${(remaining / 1_000).toFixed(1)} s`}
+          {!current ? '--' : `${(Math.ceil(remaining / 100) / 10).toFixed(1)} s`}
           {sequence.exposureIndex === null ? '' : ` · exposure ${sequence.exposureIndex + 1}/${sequence.exposureCount}`}
         </div>
         <div className="mt-1 text-xs opacity-80">ISSF {sequence.ruleReference}</div>

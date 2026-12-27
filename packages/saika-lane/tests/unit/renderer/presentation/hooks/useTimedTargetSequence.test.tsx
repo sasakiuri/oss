@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
+import { TimedTargetOverlay } from '@/renderer/presentation/components/TimedTargetOverlay';
 import { useTimedTargetSequence } from '@/renderer/presentation/hooks/useTimedTargetSequence';
 import { timedTargetService } from '@/renderer/services/timedTargetService';
 import type { TimedTargetStateDto } from '@/shared/ipc/contracts';
@@ -81,6 +82,65 @@ it('keeps a sequence pushed while the initial query is still pending', async () 
   expect(result.current.sequence).toEqual(firing);
 });
 
+it('withdraws the fire instruction at the deadline and still permits emergency cancellation', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(Date.parse(firing.nextTransitionAt!) - 125);
+    vi.mocked(timedTargetService.getState).mockResolvedValue(firing);
+    vi.mocked(timedTargetService.cancel).mockResolvedValue({ ...firing, phase: 'CANCELLED' });
+    await act(async () => {
+      render(<TimedTargetOverlay />);
+    });
+    expect(screen.getByText('GREEN — FIRE')).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(124));
+    expect(screen.getByText('GREEN — FIRE')).toBeInTheDocument();
+    expect(screen.getByText(/0\.1 s/)).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByText('GREEN — FIRE')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Awaiting current signal');
+
+    vi.setSystemTime(Date.now() - 1000);
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    act(() => emit('timedTargetSequenceChanged', { ...firing, acceptedShotsInExposure: 1 }));
+    expect(screen.queryByText('GREEN — FIRE')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel sequence' }));
+    expect(timedTargetService.cancel).toHaveBeenCalledOnce();
+
+    act(() =>
+      emit('timedTargetSequenceChanged', {
+        ...firing,
+        phase: 'AFTER_TIME',
+        signal: 'RED',
+        nextTransitionAt: '2026-09-01T00:01:15.300Z',
+        completesAt: '2026-09-01T00:01:15.300Z',
+      }),
+    );
+    expect(screen.getByText('RED — recording after-time')).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(screen.getByRole('alert')).toHaveTextContent('Awaiting current signal');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([{ signal: 'RED' }, { shotWindowOpen: false }, { nextTransitionAt: null }] as const)(
+  'withholds green for incomplete or contradictory firing telemetry %o',
+  async (fields) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse(firing.nextTransitionAt!) - 1000);
+      vi.mocked(timedTargetService.getState).mockResolvedValue({ ...firing, ...fields });
+      await act(async () => {
+        render(<TimedTargetOverlay />);
+      });
+      expect(screen.queryByText('GREEN — FIRE')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('Awaiting current signal');
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 it('shows no sequence when the initial query fails', async () => {
   vi.mocked(timedTargetService.getState).mockRejectedValue(new Error('Main process is restarting'));
   const { result } = renderHook(() => useTimedTargetSequence());
@@ -111,6 +171,25 @@ it('cancels the running sequence for an emergency and clears the failure on the 
 
   expect(result.current.cancelError).toBeNull();
   expect(result.current.sequence).toBeNull();
+});
+
+it('does not report a late cancellation failure against a different sequence', async () => {
+  vi.mocked(timedTargetService.getState).mockResolvedValue(firing);
+  let rejectCancel!: (error: Error) => void;
+  vi.mocked(timedTargetService.cancel).mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectCancel = reject;
+      }),
+  );
+  const { result } = renderHook(() => useTimedTargetSequence());
+  await act(async () => {});
+  act(() => result.current.cancel());
+  const next = { ...firing, sequenceId: '33333333-3333-4333-8333-333333333333' };
+  act(() => emit('timedTargetSequenceChanged', next));
+  await act(async () => rejectCancel(new Error('Previous sequence has ended')));
+  expect(result.current.sequence).toEqual(next);
+  expect(result.current.cancelError).toBeNull();
 });
 
 it('does not cancel when no sequence is running', async () => {
