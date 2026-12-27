@@ -35,6 +35,11 @@ Stage IDs must be unique. Effective dates and the date passed to `findForEvent`
 use `YYYY-MM-DD` with inclusive boundaries. Omit `effectiveUntil` for an open-ended
 definition. An invalid lookup date returns `null`.
 
+Final countback criteria must refer to scored series completed by the checkpoint.
+Series indices include position changes and sighting periods, which have no
+countback score. The number of tied athletes cannot exceed the number still
+competing for that rank.
+
 The ISSF 10m Air Rifle and Air Pistol Qualification and Final definitions use
 Edition 2025, Second Print 07/2026, effective 1 July 2026. Qualification includes
 the ten-minute score-protest window; Final uses its own score-protest rules.

@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 
-import { defineRulePack, ISSF_2026_AR60, JRSF_2026_BR60S_FINAL, RulePackRegistry, type RulePack } from '../src';
+import {
+  defineRulePack,
+  ISSF_2026_AR60,
+  ISSF_2026_R3P_FINAL,
+  JRSF_2026_BR60S_FINAL,
+  RulePackRegistry,
+  type RulePack,
+} from '../src';
 
 function pack(id: string, effectiveFrom: string, effectiveUntil?: string): RulePack {
   return {
@@ -12,6 +19,34 @@ function pack(id: string, effectiveFrom: string, effectiveUntil?: string): RuleP
 }
 
 describe('Rule Pack selection', () => {
+  it.each([
+    ['PREPARATION_AND_SIGHTING', 0, 30],
+    ['KNEELING_PRONE_CHANGEOVER', 2, 30],
+    ['STANDING_SINGLE_SHOTS', 0, 30],
+    ['STANDING_SERIES', 1, 29],
+  ] as const)('rejects an unavailable countback series %s/%i after shot %i', (stageId, seriesIndex, afterMatchShot) => {
+    const incoming = structuredClone(ISSF_2026_R3P_FINAL);
+    const checkpoint = incoming.capabilities.ranking.finalCheckpoints![0]!;
+    Object.assign(checkpoint, { afterMatchShot });
+    Object.assign(checkpoint.tieResolution!, { criteria: [{ type: 'SERIES_TOTAL', stageId, seriesIndex }] });
+    const registry = new RulePackRegistry();
+    expect(() => registry.register(incoming)).toThrow(`unavailable series ${stageId}/${seriesIndex}`);
+    expect(registry.getAll()).toEqual([]);
+    expect(Object.isFrozen(incoming)).toBe(false);
+  });
+
+  it.each([
+    { type: 'FINAL_START_NUMBER', lowerNumberRanksHigher: false },
+    { type: 'UNKNOWN' },
+    { otherwise: 'FINAL_START_NUMBER' },
+    { criteria: [{ type: 'UNKNOWN', stageId: 'STANDING_SERIES', seriesIndex: 1 }] },
+    { athleteCount: 9 },
+  ])('rejects unsupported or unreachable imported Final tie settings %j', (change) => {
+    const incoming = structuredClone(ISSF_2026_R3P_FINAL);
+    Object.assign(incoming.capabilities.ranking.finalCheckpoints![0]!.tieResolution!, change);
+    expect(() => defineRulePack(incoming)).toThrow(/Final (tie|countback)/);
+  });
+
   it('rejects a null Final script before registering an imported definition', () => {
     const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
     Object.assign(incoming.capabilities.commands!, { finalScript: null });

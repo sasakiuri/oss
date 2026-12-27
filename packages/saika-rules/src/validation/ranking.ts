@@ -8,6 +8,7 @@ export function validateFinalRankingCheckpoints(pack: RulePack): void {
   if (pack.round !== 'FINAL' || pack.capabilities.ranking.strategy !== 'FINAL_SCORE') {
     throw new Error('ranking.finalCheckpoints is only valid for Finals');
   }
+  const seriesEnds = matchSeriesEnds(pack);
   const ranks = new Set<number>();
   let previousShot = 0;
   for (const checkpoint of checkpoints) {
@@ -22,24 +23,56 @@ export function validateFinalRankingCheckpoints(pack: RulePack): void {
       throw new Error('ranking.finalCheckpoints.rank must be an integer of at least two');
     }
     if (ranks.has(checkpoint.rank)) throw new Error('ranking.finalCheckpoints ranks must be unique');
-    validateFinalTieResolution(pack, checkpoint);
+    validateFinalTieResolution(seriesEnds, checkpoint);
     ranks.add(checkpoint.rank);
     previousShot = checkpoint.afterMatchShot;
   }
 }
 
-function validateFinalTieResolution(pack: RulePack, checkpoint: FinalRankingCheckpoint): void {
+/** Keep the original series indices, including the gaps left by changeover and sighting periods. */
+function matchSeriesEnds(pack: RulePack) {
+  const ends = new Map<string, (number | undefined)[]>();
+  let shots = 0;
+  for (const stage of pack.capabilities.courseOfFire.stages) {
+    if (stage.phase !== 'MATCH') continue;
+    ends.set(
+      stage.id,
+      stage.series.map((series) => {
+        if ((series.purpose ?? 'MATCH') !== 'MATCH' || series.shots === 0) return undefined;
+        shots += series.shots;
+        return shots;
+      }),
+    );
+  }
+  return ends;
+}
+
+function validateFinalTieResolution(
+  seriesEnds: ReturnType<typeof matchSeriesEnds>,
+  checkpoint: FinalRankingCheckpoint,
+): void {
   const resolution = checkpoint.tieResolution;
-  if (!resolution || resolution.type === 'SHOOT_OFF' || resolution.type === 'FINAL_START_NUMBER') return;
-  if (!Number.isInteger(resolution.athleteCount) || resolution.athleteCount < 2) {
-    throw new Error('Final countback athleteCount must be an integer of at least two');
+  if (resolution === undefined || resolution?.type === 'SHOOT_OFF') return;
+  if (resolution?.type === 'FINAL_START_NUMBER' && resolution.lowerNumberRanksHigher === true) return;
+  if (resolution?.type !== 'COUNTBACK_FOR_EXACT_TIE' || resolution.otherwise !== 'SHOOT_OFF') {
+    throw new Error('Unsupported Final tie resolution');
+  }
+  if (
+    !Number.isInteger(resolution.athleteCount) ||
+    resolution.athleteCount < 2 ||
+    resolution.athleteCount > checkpoint.rank
+  ) {
+    throw new Error('Final countback athleteCount must be an integer between two and the checkpoint rank');
   }
   if (resolution.criteria.length === 0) throw new Error('Final countback criteria must not be empty');
   for (const criterion of resolution.criteria) {
+    if (criterion.type !== 'SERIES_TOTAL' && criterion.type !== 'REVERSE_SHOTS') {
+      throw new Error('Unsupported Final countback criterion');
+    }
     validateText(criterion.stageId, 'Final countback stageId');
     validateNonNegativeInteger(criterion.seriesIndex, 'Final countback seriesIndex');
-    const stage = pack.capabilities.courseOfFire.stages.find((candidate) => candidate.id === criterion.stageId);
-    if (!stage?.series[criterion.seriesIndex] || stage.phase !== 'MATCH') {
+    const lastShot = seriesEnds.get(criterion.stageId)?.[criterion.seriesIndex];
+    if (lastShot === undefined || lastShot > checkpoint.afterMatchShot) {
       throw new Error(`Final countback references unavailable series ${criterion.stageId}/${criterion.seriesIndex}`);
     }
   }
