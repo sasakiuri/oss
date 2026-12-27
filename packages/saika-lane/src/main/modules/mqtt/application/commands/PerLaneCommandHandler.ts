@@ -217,7 +217,7 @@ export class PerLaneCommandHandler {
    * Executes an action
    */
   private async executeAction(
-    [action, command]: ReceivedPerLaneCommand,
+    [action, command, , assertAdmitted]: ReceivedPerLaneCommand,
     competitionId: string,
     assertStillJoined: () => void,
   ): Promise<Record<string, unknown> | undefined> {
@@ -225,6 +225,7 @@ export class PerLaneCommandHandler {
     const assertFiringAllowed = () => {
       assertStillJoined();
       this.deps.processor.assertNotBlocked(action, PER_LANE_COMMANDS[action]);
+      assertAdmitted();
     };
     switch (action) {
       case 'reserve-lane-transfer': {
@@ -320,7 +321,7 @@ export class PerLaneCommandHandler {
             authorizedRemainingSeconds: command.authorizedRemainingSeconds,
             unlimitedSightingShots: command.unlimitedSightingShots,
           },
-          assertStillJoined,
+          assertFiringAllowed,
         );
         await this.deps.competitionStatePublisher.publishCurrentState(competitionId);
         return { interruptionId: record.interruptionId, status: record.status };

@@ -32,6 +32,7 @@ import type {
   IQualificationRecoverySettlementControl,
 } from '@/main/modules/qualification-recovery';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
+import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 
 import { buildCompetitionState, buildSession } from '../../../../../helpers/factories';
 import { flushPromises } from '../../../../../helpers/flushPromises';
@@ -86,6 +87,7 @@ describe('PerLaneCommandHandler', () => {
   let reserveTransferControl: IReserveLaneTransferControl;
   let replayTransferredSession: Mock<(competitionId: string) => Promise<void>>;
   let safetyStopped: boolean;
+  let lastStop: ReturnType<ILaneSafetyStopControl['getState']>;
   let startupReady: boolean;
   let handler: PerLaneCommandHandler;
 
@@ -168,6 +170,7 @@ describe('PerLaneCommandHandler', () => {
       }),
     } as unknown as IQualificationRecoverySettlementControl;
     safetyStopped = false;
+    lastStop = null;
     malfunctionFiringControl = {
       start: vi.fn().mockImplementation(async (request) => firingEvidence(request)),
       read: vi.fn().mockImplementation(() => firingEvidence(firingRequest())),
@@ -187,7 +190,7 @@ describe('PerLaneCommandHandler', () => {
         laneIdentity: { laneId: () => LANE_ID },
         isReady: () => startupReady,
         latches: {
-          safetyStop: { isStopped: () => safetyStopped, getState: () => null },
+          safetyStop: { isStopped: () => safetyStopped, getState: () => lastStop },
           interruptions: interruptionControl,
           reserveTransfer: reserveTransferControl,
         },
@@ -441,6 +444,20 @@ describe('PerLaneCommandHandler', () => {
         decidedAt: '2026-09-03T00:59:00.000Z',
       });
     }
+
+    it('does not reinstate a recovery grant if STOP has already cleared during validation', async () => {
+      vi.mocked(qualificationRecoveryControl.start).mockImplementationOnce(async (_request, assertStillAllowed) => {
+        lastStop = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as ReturnType<
+          ILaneSafetyStopControl['getState']
+        >;
+        assertStillAllowed?.();
+        throw new Error('Missing firing guard');
+      });
+      await sendMessage('start-qualification-recovery', startCommand());
+      const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
+      expect(ack).toMatchObject({ status: 'error', error: { code: 'LANE_TIMER_RUN_BLOCKED' } });
+      expect(qualificationRecoveryStatePublisher.publishCurrentState).not.toHaveBeenCalled();
+    });
 
     it('blocks recovery if STOP arrives during Lane validation', async () => {
       vi.mocked(qualificationRecoveryControl.start).mockImplementationOnce(async (_request, assertStillAllowed) => {
@@ -801,7 +818,10 @@ describe('PerLaneCommandHandler', () => {
       ]);
     });
 
-    it('keeps a scheduled resume pending when the Lane rejoins before the authorized start', async () => {
+    it.each([
+      ['rejoining', 'MQTT_NOT_IN_COMPETITION'],
+      ['safety clearance', 'LANE_TIMER_RUN_BLOCKED'],
+    ])('keeps a scheduled resume pending after %s before the authorized start', async (action, code) => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
       try {
         const storage = createMockStorage();
@@ -829,17 +849,20 @@ describe('PerLaneCommandHandler', () => {
         });
         expect(acknowledgements()).toMatchObject([{ status: 'executing' }]);
         expect(control.get(COMPETITION_ID)?.status).toBe('RESUME_PENDING');
-        await handler.unsubscribeFromCompetition();
-        await handler.subscribeToCompetition(COMPETITION_ID);
+        if (action === 'rejoining') {
+          await handler.unsubscribeFromCompetition();
+          await handler.subscribeToCompetition(COMPETITION_ID);
+        } else {
+          lastStop = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as ReturnType<
+            ILaneSafetyStopControl['getState']
+          >;
+        }
         await vi.advanceTimersByTimeAsync(2_000);
 
         expect(clock.sample(COMPETITION_ID)).toBeNull();
         expect(control.get(COMPETITION_ID)?.status).toBe('RESUME_PENDING');
         expect(competitionStatePublisher.publishCurrentState).not.toHaveBeenCalled();
-        expect(acknowledgements()).toMatchObject([
-          { status: 'executing' },
-          { status: 'error', error: { code: 'MQTT_NOT_IN_COMPETITION' } },
-        ]);
+        expect(acknowledgements()).toMatchObject([{ status: 'executing' }, { status: 'error', error: { code } }]);
       } finally {
         vi.useRealTimers();
       }

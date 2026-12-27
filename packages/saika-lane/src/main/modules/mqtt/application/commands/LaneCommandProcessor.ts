@@ -174,12 +174,17 @@ export class LaneCommandProcessor {
         return;
       }
       const warning = [authorization.warning, preparation?.warning].filter(Boolean).join('; ') || undefined;
+      const checkStop = descriptor.whileSafetyStopped === 'block' ? this.stopGuard(action) : undefined;
       const executing = this.publishAck(logContext, topic, { commandId, status: 'executing' });
       if (!descriptor.executeWhileAcknowledging) await executing;
       let data: Record<string, unknown> | void = undefined;
       try {
-        const assertAdmitted = await this.admit(descriptor, request, received);
-        if (assertAdmitted) {
+        const checkInterruption = await this.admit(descriptor, request, received);
+        if (checkInterruption) {
+          const assertAdmitted = () => {
+            checkStop?.();
+            checkInterruption();
+          };
           assertAdmitted();
           data = await request.execute(
             ...([...received, receivedAt, assertAdmitted] as ReceivedLaneCommandArgs<Table>),
@@ -207,6 +212,27 @@ export class LaneCommandProcessor {
   private assertReady(policy: LaneCommandPolicy): void {
     if (policy.requiresReady && !this.deps.isReady())
       throw new Error('Lane startup is not READY. Recover the saved run before issuing competition commands.');
+  }
+
+  /** Clearance permits a fresh command. It cannot reinstate one received before or during the STOP. */
+  private stopGuard(action: string): () => void {
+    const { safetyStop } = this.deps.latches;
+    const stopped = safetyStop.isStopped();
+    const previous = safetyStop.getState();
+    return () => {
+      assertSafetyStopCleared(safetyStop, action);
+      const current = safetyStop.getState();
+      if (
+        stopped ||
+        current?.safetyStopId !== previous?.safetyStopId ||
+        current?.clearedAt?.getTime() !== previous?.clearedAt?.getTime()
+      ) {
+        throw codedError(
+          'LANE_TIMER_RUN_BLOCKED',
+          `Safety stop invalidated ${action}. Issue a new command after clearance.`,
+        );
+      }
+    };
   }
 
   /** Recheck the synchronous gates after an action awaits its own authorization or competition lookup. */

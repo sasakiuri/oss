@@ -27,6 +27,7 @@ const UNGATED = { whileSafetyStopped: 'run', whileInterrupted: 'run', whileTrans
 function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) {
   const latches = {
     stopped: false,
+    lastStop: null as LaneSafetyStopState | null,
     interruption: null as LaneInterruptionRecord | null,
     transferPending: false,
   };
@@ -46,7 +47,7 @@ function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) 
     latches: {
       safetyStop: {
         isStopped: () => latches.stopped,
-        getState: () => (latches.stopped ? ({ safetyStopId: 'stop-1' } as LaneSafetyStopState) : null),
+        getState: () => (latches.stopped ? ({ safetyStopId: 'stop-1' } as LaneSafetyStopState) : latches.lastStop),
       },
       interruptions: { get: () => latches.interruption },
       reserveTransfer: {
@@ -251,6 +252,40 @@ describe('LaneCommandProcessor', () => {
       return { ...context, request };
     }
     const paused = { interruptionId: 'interruption-1', status: 'PAUSED' } as LaneInterruptionRecord;
+
+    it.each([true, false])(
+      'refuses a start after STOP clears during the executing ACK (stopped at receipt: %s)',
+      async (stopped) => {
+        const { processor, request, latches, publications, mqtt, execute } = gated({ whileSafetyStopped: 'block' });
+        latches.stopped = stopped;
+        mqtt.publish.mockImplementationOnce(async (_topic, payload) => {
+          publications.push(JSON.parse(payload));
+          latches.stopped = false;
+          latches.lastStop = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as LaneSafetyStopState;
+        });
+        await processor.handle(request);
+        expect(execute).not.toHaveBeenCalled();
+        expect(publications).toMatchObject([
+          { status: 'executing' },
+          { status: 'error', error: { code: 'LANE_TIMER_RUN_BLOCKED' } },
+        ]);
+      },
+    );
+
+    it('permits a fresh start after clearance but invalidates it on another clearance of the same STOP ID', async () => {
+      const { processor, request, latches, execute } = gated({ whileSafetyStopped: 'block' });
+      latches.lastStop = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as LaneSafetyStopState;
+      await processor.handle(request);
+      expect(execute).toHaveBeenCalledOnce();
+      const check = execute.mock.calls[0]![3] as () => void;
+      expect(() => check()).not.toThrow();
+      latches.lastStop = {
+        safetyStopId: 'stop-1',
+        status: 'CLEAR',
+        clearedAt: new Date(Date.now() + 1),
+      } as LaneSafetyStopState;
+      expect(() => check()).toThrow('Safety stop');
+    });
 
     it('acknowledges an ignored action without effect during a safety stop, before any other latch', async () => {
       const { processor, request, publications, execute, latches } = gated({

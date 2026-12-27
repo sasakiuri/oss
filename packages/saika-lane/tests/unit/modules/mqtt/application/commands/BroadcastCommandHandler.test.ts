@@ -1045,6 +1045,18 @@ describe('BroadcastCommandHandler', () => {
       expectExecutionFailure(`Safety stop stop-1 is active; ${action} is blocked`);
     });
 
+    it.each(actions)('does not reinstate a pending %s on safety clearance', async (action) => {
+      let cleared: ReturnType<ILaneSafetyStopControl['getState']> = null;
+      handler = createHandler({ safetyStopControl: { isStopped: () => false, getState: () => cleared } });
+      await receiveWaitingStart(action);
+      cleared = { safetyStopId: 'stop-1', status: 'CLEAR', clearedAt: new Date() } as ReturnType<
+        ILaneSafetyStopControl['getState']
+      >;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expectNothingStarted();
+      expect(lastAcknowledgement()).toMatchObject({ status: 'error', error: { code: 'LANE_TIMER_RUN_BLOCKED' } });
+    });
+
     it.each(actions)('refuses a pending %s when an interruption arrives during the wait', async (action) => {
       await receiveWaitingStart(action);
 
