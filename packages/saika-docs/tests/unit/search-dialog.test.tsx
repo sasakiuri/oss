@@ -23,6 +23,29 @@ function renderDialog() {
   );
 }
 
+async function searchSettings(total: number) {
+  const user = userEvent.setup();
+  fetch.mockResolvedValueOnce(
+    Response.json(
+      Array.from({ length: total }, (_, i) => ({
+        id: `/settings/#${i}`,
+        title: '設定',
+        section: `接続 ${i}`,
+        text: longText + ' 復旧の手順',
+      })),
+    ),
+  );
+  renderDialog();
+  await user.click(screen.getByRole('button', { name: '文書を検索' }));
+  const dialog = within(screen.getByRole('dialog'));
+  const input = dialog.getByRole('searchbox');
+  expect(input).toHaveFocus();
+  await user.paste('設定 復旧');
+  expect(await dialog.findByText(`${total} 件の検索結果（20 件を表示）`)).toBeInTheDocument();
+  const matches = within(dialog.getByRole('list', { name: '検索結果' }));
+  return { user, dialog, input, matches };
+}
+
 beforeEach(() => {
   // Next embeds `trailingSlash: true` from next.config.ts at build time; links keep the configured form.
   vi.stubEnv('__NEXT_TRAILING_SLASH', 'true');
@@ -67,40 +90,35 @@ describe('document search', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('shows the actual number of hits, reveals more links and resets on the next query', async () => {
-    const user = userEvent.setup();
-    fetch.mockResolvedValueOnce(
-      Response.json(
-        Array.from({ length: 43 }, (_, i) => ({
-          id: `/settings/#${i}`,
-          title: '設定',
-          section: `接続 ${i}`,
-          text: longText + ' 復旧の手順',
-        })),
-      ),
-    );
-    renderDialog();
-    await user.click(screen.getByRole('button', { name: '文書を検索' }));
-    const dialog = within(screen.getByRole('dialog'));
-    const input = dialog.getByRole('searchbox');
-    await user.type(input, '設定 復旧');
-    expect(await dialog.findByText('43 件の検索結果（20 件を表示）')).toBeInTheDocument();
-    const matches = within(dialog.getByRole('list', { name: '検索結果' }));
-    const links = () => matches.getAllByRole('link');
-    expect(links()).toHaveLength(20);
-    expect(links()[0]).toHaveTextContent('復旧の手順');
+  it('shows the full hit count and focuses the first link in each new page', async () => {
+    const { user, dialog, matches } = await searchSettings(43);
+    const initial = matches.getAllByRole('link');
+    expect(initial).toHaveLength(20);
+    expect(initial[0]).toHaveTextContent('復旧の手順');
+
     await user.click(dialog.getByRole('button', { name: '次の 20 件を表示' }));
-    expect(links()).toHaveLength(40);
-    expect(links()[20]).toHaveFocus();
+    const expanded = matches.getAllByRole('link');
+    expect(expanded).toHaveLength(40);
+    expect(expanded[20]).toHaveFocus();
+
     await user.click(dialog.getByRole('button', { name: '次の 3 件を表示' }));
-    expect(links()).toHaveLength(43);
-    expect(links()[40]).toHaveFocus();
+    const all = matches.getAllByRole('link');
+    expect(all).toHaveLength(43);
+    expect(all[40]).toHaveFocus();
     expect(dialog.getByRole('status')).toHaveTextContent('43 件の検索結果');
     expect(dialog.queryByRole('button', { name: /次の/ })).not.toBeInTheDocument();
+  });
+
+  it('resets the result limit on a new query and removes links when nothing matches', async () => {
+    const { user, dialog, input, matches } = await searchSettings(21);
+    await user.click(dialog.getByRole('button', { name: '次の 1 件を表示' }));
+    expect(matches.getAllByRole('link')).toHaveLength(21);
+
     await user.clear(input);
-    await user.type(input, '接続');
-    expect(links()).toHaveLength(20);
-    await user.type(input, ' 該当なし');
+    await user.paste('接続');
+    expect(await dialog.findByText('21 件の検索結果（20 件を表示）')).toBeInTheDocument();
+    expect(matches.getAllByRole('link')).toHaveLength(20);
+    await user.paste(' 該当なし');
     expect(await dialog.findByText(/見つかりませんでした/)).toHaveTextContent('空白で区切ってください');
     expect(matches.queryByRole('link')).not.toBeInTheDocument();
   });
