@@ -20,6 +20,24 @@ function lanes(
   }));
 }
 
+// Keep the overall score at 300.0 while varying the final standing series.
+const rifleBreakdown = (last: number) => [
+  {
+    stageIndex: 1,
+    series: [
+      { seriesIndex: 0, shotsX10: [200 - last, ...Array(9).fill(100)], seriesTotalX10: 1100 - last },
+      { seriesIndex: 1, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
+    ],
+  },
+  {
+    stageIndex: 2,
+    series: [
+      { seriesIndex: 0, shotsX10: Array(5).fill(100), seriesTotalX10: 500 },
+      { seriesIndex: 1, shotsX10: [100, 100, 100, 100, last], seriesTotalX10: 400 + last },
+    ],
+  },
+];
+
 describe('FinalCheckpointPolicy', () => {
   it('waits until shot 12 and identifies the clear rank-eight candidate', () => {
     expect(
@@ -96,30 +114,7 @@ describe('FinalCheckpointPolicy', () => {
     const rifle50m = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
     const tied = lanes(30, [3000, 3000, 3020, 3030, 3040, 3050, 3060, 3070]).map((lane, index) => ({
       ...lane,
-      ...(index < 2
-        ? {
-            scoreBreakdown: [
-              {
-                stageIndex: 1,
-                series: [
-                  { seriesIndex: 0, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
-                  { seriesIndex: 1, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
-                ],
-              },
-              {
-                stageIndex: 2,
-                series: [
-                  { seriesIndex: 0, shotsX10: Array(5).fill(100), seriesTotalX10: 500 },
-                  {
-                    seriesIndex: 1,
-                    shotsX10: index === 0 ? [100, 100, 100, 100, 100] : [100, 100, 100, 100, 101],
-                    seriesTotalX10: index === 0 ? 500 : 501,
-                  },
-                ],
-              },
-            ],
-          }
-        : {}),
+      ...(index < 2 ? { scoreBreakdown: rifleBreakdown(100 + index) } : {}),
     }));
 
     expect(policy.assess(rifle50m, { participantCount: 8, lanes: tied, completedRanks: new Set() })).toMatchObject({
@@ -129,6 +124,72 @@ describe('FinalCheckpointPolicy', () => {
       resolutionRequirement: 'COUNTBACK',
       ruleReference: 'ISSF 6.17.3',
     });
+  });
+
+  it('withholds a placement when a shot is in a later series despite matching totals', () => {
+    const rifle50m = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
+    const tied = lanes(30, [3000, 3000, 3020, 3030, 3040, 3050, 3060, 3070]);
+    const shifted = rifleBreakdown(100);
+    const standing = shifted[1]!.series[1]!;
+    standing.shotsX10.pop();
+    standing.seriesTotalX10 -= 100;
+    shifted.push({ stageIndex: 3, series: [{ seriesIndex: 0, shotsX10: [100], seriesTotalX10: 100 }] });
+    tied[0]!.scoreBreakdown = shifted;
+    tied[1]!.scoreBreakdown = rifleBreakdown(101);
+    const assessment = policy.assess(rifle50m, { participantCount: 8, lanes: tied, completedRanks: new Set() });
+    expect(assessment).toMatchObject({
+      status: 'INCONSISTENT',
+      expectedRank: 8,
+      candidateLaneIds: [],
+      resolutionRequirement: null,
+    });
+    expect(assessment.guidance).toContain(tied[0]!.laneId);
+  });
+
+  it('uses the last prone shot first when both standing series tie, regardless of delivery order', () => {
+    const rifle50m = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
+    const tied = lanes(30, [3000, 3000, 3020, 3030, 3040, 3050, 3060, 3070]);
+    const breakdown = rifleBreakdown(100);
+    const prone = breakdown[0]!.series[1]!;
+    prone.shotsX10[0] = 99;
+    prone.shotsX10[9] = 101;
+    breakdown[0]!.series.reverse();
+    tied[0]!.scoreBreakdown = breakdown.reverse();
+    tied[1]!.scoreBreakdown = rifleBreakdown(100);
+    expect(policy.assess(rifle50m, { participantCount: 8, lanes: tied, completedRanks: new Set() })).toMatchObject({
+      status: 'READY',
+      candidateLaneIds: [tied[1]!.laneId],
+      resolutionRequirement: 'COUNTBACK',
+    });
+  });
+
+  it('checks each supplied breakdown before selecting a clear lowest score', () => {
+    const rifle50m = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
+    const finalists = lanes(30, [3000, 3010, 3020, 3030, 3040, 3050, 3060, 3070]);
+    const breakdown = rifleBreakdown(100);
+    const assess = () => policy.assess(rifle50m, { participantCount: 8, lanes: finalists, completedRanks: new Set() });
+    const first = finalists[0]!;
+    first.scoreBreakdown = [
+      { stageIndex: 3, series: [{ seriesIndex: 0, shotsX10: [], seriesTotalX10: 0 }] },
+      ...breakdown,
+    ];
+    expect(assess().status).toBe('READY');
+    first.totalScoreX10--;
+    expect(assess().status).toBe('INCONSISTENT');
+    first.totalScoreX10++;
+    const series = breakdown[0]!.series[0]!;
+    series.shotsX10[0]--;
+    expect(assess().status).toBe('INCONSISTENT');
+    series.shotsX10.splice(0, 2, 110, 90);
+    expect(assess().status).toBe('INCONSISTENT');
+    series.shotsX10.splice(0, 2, 100, 100);
+    series.seriesIndex = 1;
+    expect(assess().status).toBe('INCONSISTENT');
+    series.seriesIndex = 0;
+    first.scoreBreakdown.push({ stageIndex: 3, series: [] });
+    expect(assess().status).toBe('INCONSISTENT');
+    first.scoreBreakdown = [breakdown[0]!];
+    expect(assess().status).toBe('INCONSISTENT');
   });
 
   it('names the rank of the checkpoint the countback decides', () => {
@@ -145,26 +206,14 @@ describe('FinalCheckpointPolicy', () => {
         ],
       },
     };
-    const breakdown = (last: number) => [
-      {
-        stageIndex: 1,
-        series: [
-          { seriesIndex: 0, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
-          { seriesIndex: 1, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
-        ],
-      },
-      {
-        stageIndex: 2,
-        series: [
-          { seriesIndex: 0, shotsX10: Array(5).fill(100), seriesTotalX10: 500 },
-          { seriesIndex: 1, shotsX10: [100, 100, 100, 100, last], seriesTotalX10: 400 + last },
-        ],
-      },
-    ];
     const tied = lanes(30, [2990, 3000, 3000, 3030, 3040, 3050, 3060, 3070]).map((lane, index) => ({
       ...lane,
       finished: index === 0,
-      ...(index === 1 ? { scoreBreakdown: breakdown(100) } : index === 2 ? { scoreBreakdown: breakdown(101) } : {}),
+      ...(index === 1
+        ? { scoreBreakdown: rifleBreakdown(100) }
+        : index === 2
+          ? { scoreBreakdown: rifleBreakdown(101) }
+          : {}),
     }));
 
     expect(

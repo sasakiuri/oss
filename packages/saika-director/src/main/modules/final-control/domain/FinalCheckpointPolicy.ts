@@ -86,6 +86,17 @@ export class FinalCheckpointPolicy {
         next.rank,
       );
     }
+    const expected = checkpointSeriesLengths(definition, next.afterShot);
+    const invalid = active.find((lane) => !matchesCheckpoint(lane, expected));
+    if (invalid) {
+      return inconsistent(
+        input.lanes,
+        `Lane ${invalid.laneId} has a score breakdown inconsistent with the course through shot ${next.afterShot}. Verify the series and totals before placing a finalist.`,
+        ruleReference,
+        next.afterShot,
+        next.rank,
+      );
+    }
     const lowestScore = Math.min(...active.map((lane) => lane.totalScoreX10));
     const candidateLaneIds = active.filter((lane) => lane.totalScoreX10 === lowestScore).map((lane) => lane.laneId);
     const tied = candidateLaneIds.length > 1;
@@ -192,6 +203,42 @@ function resolveCountback(
     status: 'STILL_TIED',
     guidance: 'The two finalists remain tied after every configured countback criterion; conduct a shoot-off.',
   };
+}
+
+/** Lane sends the original stage and series indices, with empty series for shots still to come. */
+function checkpointSeriesLengths(definition: CompetitionTypeDefinition, shotCount: number): number[][] {
+  let remaining = shotCount;
+  return definition.config.stages.map((stage) =>
+    stage.series.map((series) => {
+      if (stage.type !== 'match' || series.purpose === 'POSITION_CHANGE_AND_SIGHTING') return 0;
+      const expected = Math.min(remaining, series.shots);
+      remaining -= expected;
+      return expected;
+    }),
+  );
+}
+
+function matchesCheckpoint(lane: FinalControlLaneSnapshotDto, expected: number[][]): boolean {
+  // Older snapshots can still resolve a clear placing. A countback always needs its detailed evidence.
+  if (!lane.scoreBreakdown) return true;
+  let count = 0;
+  let total = 0;
+  const stages = new Set<number>();
+  for (const stage of lane.scoreBreakdown) {
+    const lengths = expected[stage.stageIndex];
+    if (!lengths || stages.has(stage.stageIndex)) return false;
+    stages.add(stage.stageIndex);
+    const seriesIndices = new Set<number>();
+    for (const { seriesIndex, shotsX10, seriesTotalX10 } of stage.series) {
+      if (seriesIndices.has(seriesIndex) || shotsX10.length !== lengths[seriesIndex]) return false;
+      seriesIndices.add(seriesIndex);
+      if (shotsX10.some((score) => score > 109) || shotsX10.reduce((sum, score) => sum + score, 0) !== seriesTotalX10)
+        return false;
+      count += shotsX10.length;
+      total += seriesTotalX10;
+    }
+  }
+  return count === lane.totalShotCount && total === lane.totalScoreX10;
 }
 
 function countbackVector(
