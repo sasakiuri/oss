@@ -7,12 +7,13 @@ import type {
   RangeInterruptionCaseDto,
 } from '@/shared/ipc/contracts';
 
-import { authorizedRecoveryShotCount, retryableRecoveryStart } from '@/shared/rangeInterruptionLifecycle';
+import { authorizedRecoveryShotCount } from '@/shared/rangeInterruptionLifecycle';
 
 import { Button } from '../shared/common/Button';
 
 import { FormButtons } from './InterruptionFields';
-import { activeRecoveryFiring, canAdjudicateRecoveryRun, cancellableRecoveryRun } from './interruptionRecoveryState';
+import { canAdjudicateRecoveryRun, cancellableRecoveryRun } from './interruptionRecoveryState';
+import { qualificationFiringControls } from './qualificationFiringControls';
 import { readOnlyMutedInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { titleCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 
@@ -50,26 +51,22 @@ export function QualificationRecoveryExecutionPanel({
   onAdjudicate,
 }: QualificationRecoveryExecutionPanelProps) {
   const [action, setAction] = useState<RecoveryAction>(null);
-  const decision = interruption.qualificationTimedTargetRecoveryDecisions.at(-1);
-  if (!decision) return null;
+  const controls = qualificationFiringControls(interruption, competitionId);
+  if (!controls) return null;
+  const { decision, operationAvailable, sighting, series } = controls;
 
-  const currentExecutions = interruption.qualificationRecoveryExecutions.filter(
-    (execution) => execution.decisionId === decision.id,
-  );
-  const sighting = currentExecutions.find((execution) => execution.phase === 'EXTRA_SIGHTING') ?? null;
-  const series = currentExecutions.find((execution) => execution.phase === 'SERIES_RECOVERY') ?? null;
-  const seriesRecovery = decision.authorizedRecovery.seriesRecovery;
-  const hasFiringOperation =
-    decision.authorizedRecovery.extraSightingSeriesShots > 0 ||
-    (seriesRecovery.treatment !== 'KEEP_RECORDED_SERIES' && seriesRecovery.shotsToFire > 0);
-  if (!hasFiringOperation) return null;
-  const operationAvailable = Boolean(competitionId && interruption.status === 'ENDED');
-  const sightingBlockedByOtherRun = currentExecutions.some(
-    (execution) => execution.phase !== 'EXTRA_SIGHTING' && activeRecoveryFiring(execution.status),
-  );
-  const seriesBlockedByOtherRun = currentExecutions.some(
-    (execution) => execution.phase !== 'SERIES_RECOVERY' && activeRecoveryFiring(execution.status),
-  );
+  function startHandler(phase: RecoveryPhase | null) {
+    return phase ? () => setAction({ kind: 'START', phase }) : undefined;
+  }
+
+  function cancelHandler(execution: QualificationRecoveryExecutionDto | null) {
+    return cancellableRecoveryRun(execution) ? () => setAction({ kind: 'CANCEL', execution }) : undefined;
+  }
+
+  function adjudicateHandler(execution: QualificationRecoveryExecutionDto | null) {
+    if (!canAdjudicateRecoveryRun(execution)) return undefined;
+    return () => setAction({ kind: 'ADJUDICATE', execution, priorRequest: execution.priorRequest });
+  }
 
   return (
     <section className="rounded-[3px] border border-vscode-border bg-vscode-bg p-3">
@@ -85,45 +82,28 @@ export function QualificationRecoveryExecutionPanel({
       </div>
 
       <div className="mt-3 grid gap-3 md:grid-cols-2">
-        {decision.authorizedRecovery.extraSightingSeriesShots > 0 && (
+        {sighting && (
           <RecoveryPhaseCard
             title="Extra sighting series"
             description={`${decision.authorizedRecovery.extraSightingSeriesShots} shots · never scored`}
-            execution={sighting}
+            execution={sighting.execution}
             saving={saving}
-            startDisabled={!operationAvailable || sightingBlockedByOtherRun}
-            startLabel={sighting ? 'Retry extra sighting start' : 'Start extra sighting'}
-            onStart={
-              !sighting || retryableRecoveryStart(sighting.status)
-                ? () => setAction({ kind: 'START', phase: 'EXTRA_SIGHTING' })
-                : undefined
-            }
-            onCancel={
-              cancellableRecoveryRun(sighting) ? () => setAction({ kind: 'CANCEL', execution: sighting }) : undefined
-            }
+            startDisabled={sighting.startDisabled}
+            startLabel={sighting.execution ? 'Retry extra sighting start' : 'Start extra sighting'}
+            onStart={startHandler(sighting.startPhase)}
+            onCancel={cancelHandler(sighting.execution)}
           />
         )}
-        {seriesRecovery.treatment !== 'KEEP_RECORDED_SERIES' && seriesRecovery.shotsToFire > 0 && (
+        {series && (
           <SeriesRecoveryCard
             decision={decision}
-            execution={series}
+            execution={series.execution}
             saving={saving}
             operationAvailable={operationAvailable}
-            anotherRunActive={seriesBlockedByOtherRun}
-            onStart={() => setAction({ kind: 'START', phase: 'SERIES_RECOVERY' })}
-            onCancel={
-              cancellableRecoveryRun(series) ? () => setAction({ kind: 'CANCEL', execution: series }) : undefined
-            }
-            onAdjudicate={
-              canAdjudicateRecoveryRun(series)
-                ? () =>
-                    setAction({
-                      kind: 'ADJUDICATE',
-                      execution: series,
-                      priorRequest: series.priorRequest,
-                    })
-                : undefined
-            }
+            startDisabled={series.startDisabled}
+            onStart={startHandler(series.startPhase)}
+            onCancel={cancelHandler(series.execution)}
+            onAdjudicate={adjudicateHandler(series.execution)}
           />
         )}
       </div>
@@ -270,7 +250,7 @@ function SeriesRecoveryCard({
   execution,
   saving,
   operationAvailable,
-  anotherRunActive,
+  startDisabled,
   onStart,
   onCancel,
   onAdjudicate,
@@ -279,13 +259,12 @@ function SeriesRecoveryCard({
   execution: QualificationRecoveryExecutionDto | null;
   saving: boolean;
   operationAvailable: boolean;
-  anotherRunActive: boolean;
-  onStart: () => void;
+  startDisabled: boolean;
+  onStart?: () => void;
   onCancel?: () => void;
   onAdjudicate?: () => void;
 }) {
   const recovery = decision.authorizedRecovery.seriesRecovery;
-  const startAllowed = !execution || retryableRecoveryStart(execution.status);
   return (
     <div className="rounded-[3px] border border-vscode-border px-3 py-2.5">
       <PhaseCardHeader
@@ -300,8 +279,8 @@ function SeriesRecoveryCard({
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
-        {startAllowed && (
-          <Button size="sm" disabled={saving || !operationAvailable || anotherRunActive} onClick={onStart}>
+        {onStart && (
+          <Button size="sm" disabled={saving || startDisabled} onClick={onStart}>
             <Play size={13} aria-hidden="true" /> {execution ? 'Retry series recovery start' : 'Start series recovery'}
           </Button>
         )}

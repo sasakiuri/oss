@@ -30,6 +30,24 @@ describe('Qualification recovery execution', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
+  it('shows only the phase authorized by the Jury when it differs from the recommendation', () => {
+    const seriesOnly = qualificationFixture();
+    const seriesDecision = seriesOnly.qualificationTimedTargetRecoveryDecisions[0]!;
+    seriesDecision.authorizedRecovery.extraSightingSeriesShots = 0;
+    seriesDecision.followsRecommendation = false;
+    const view = render(panel(seriesOnly, COMPETITION_ID));
+    expect(button('Start series recovery')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Start extra sighting' })).toBeNull();
+
+    const sightingOnly = retainSeriesFixture();
+    const sightingDecision = sightingOnly.qualificationTimedTargetRecoveryDecisions[0]!;
+    sightingDecision.authorizedRecovery.extraSightingSeriesShots = 5;
+    sightingDecision.followsRecommendation = false;
+    view.rerender(panel(sightingOnly, COMPETITION_ID));
+    expect(button('Start extra sighting')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Start series recovery' })).toBeNull();
+  });
+
   it('keeps superseded executions in the history without using them for the current controls', () => {
     const record = qualificationFixture('CANCELLED');
     const original = record.qualificationTimedTargetRecoveryDecisions[0]!;
