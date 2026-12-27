@@ -266,6 +266,45 @@ describe('LaneTimerService', () => {
       expect(vi.getTimerCount()).toBe(1);
     });
 
+    it('preserves a running timer if its replacement has an invalid start time', async () => {
+      timerService.start('comp-1', 30, 60);
+      await expect(timerService.startAt('comp-1', 'invalid', 60)).rejects.toThrow('Invalid timer deadline');
+      expect(timerService.sample('comp-1')).toMatchObject({ running: true, remainingMs: 30_000 });
+    });
+
+    it('checks the absolute start again if the wall clock rolls back during a wait', async () => {
+      vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(buildCompetitionState().startStage());
+      const startAt = new Date(Date.now() + 5_000);
+      const start = timerService.startAt('comp-1', startAt.toISOString(), 60);
+      vi.setSystemTime(Date.now() - 20_000);
+      await vi.advanceTimersByTimeAsync(24_999);
+      expect(mockCompetitionRepo.findById).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await start;
+      expect(timerService.sample('comp-1')).toMatchObject({ running: true, remainingMs: 60_000 });
+    });
+
+    it('waits in bounded steps for a start beyond the maximum Node timer delay', async () => {
+      vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(buildCompetitionState().startStage());
+      const startAt = new Date(Date.now() + 2_147_483_647 + 500);
+      const start = timerService.startAt('comp-1', startAt.toISOString(), 60);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockCompetitionRepo.findById).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_147_483_647);
+      expect(mockCompetitionRepo.findById).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(499);
+      await start;
+      expect(timerService.sample('comp-1')).toMatchObject({ running: true, remainingMs: 60_000 });
+    });
+
+    it.each(['stop', 'dispose'] as const)('releases the pending absolute start immediately on %s', async (action) => {
+      const start = timerService.startAt('comp-1', new Date(Date.now() + 60_000).toISOString(), 60);
+      timerService[action]();
+      expect(vi.getTimerCount()).toBe(0);
+      await start;
+      expect(mockCompetitionRepo.findById).not.toHaveBeenCalled();
+    });
+
     it('cancels a pending absolute start when stopped', async () => {
       const fiveSecondsLater = new Date(Date.now() + 5_000).toISOString();
       const startPromise = timerService.startAt('comp-1', fiveSecondsLater, 60);

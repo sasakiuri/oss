@@ -184,6 +184,27 @@ describe('TimedTargetSequenceService', () => {
     },
   );
 
+  it('does not spin every millisecond for a LOAD beyond the maximum Node timeout', async () => {
+    const service = createService();
+    const loadAt = new Date(Date.now() + 2_147_483_647 + 500);
+    service.start({
+      sequenceId: 'long-wait',
+      competitionId: 'competition',
+      program,
+      stageIndex: 1,
+      seriesIndex: 0,
+      targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+      loadAt,
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(states.map((state) => state.phase)).toEqual(['ARMED']);
+    await vi.advanceTimersByTimeAsync(2_147_483_647);
+    expect(states.at(-1)?.phase).toBe('ARMED');
+    await vi.advanceTimersByTimeAsync(499);
+    expect(states.at(-1)?.phase).toBe('LOAD');
+    service.dispose();
+  });
+
   it('does not arm a new timeout after a listener cancels the initial signal', () => {
     const service = new TimedTargetSequenceService(new SqliteTimedTargetSequenceRepository(db), {
       publish(state) {

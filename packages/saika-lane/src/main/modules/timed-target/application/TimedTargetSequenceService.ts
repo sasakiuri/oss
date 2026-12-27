@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { timeoutDelay } from '@/main/shared-infra/timeoutDelay';
 import { requiredText } from '@/main/shared-infra/validation';
 
 import { evaluateTimedTargetShot } from '../domain/evaluateTimedTargetShot';
@@ -178,7 +179,7 @@ export class TimedTargetSequenceService implements ITimedTargetControl {
     this.clearTransitionTimer();
     const state = this.toState(record, now);
     if (state.nextTransitionAt) {
-      const delay = Math.max(0, state.nextTransitionAt.getTime() - this.clock.now().getTime());
+      const delay = timeoutDelay(state.nextTransitionAt.getTime(), this.clock.now().getTime());
       this.transitionTimer = this.clock.setTimeout(() => {
         this.transitionTimer = null;
         const current = this.repository.findBySequenceId(record.schedule.sequenceId);

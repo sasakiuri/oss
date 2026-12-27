@@ -8,6 +8,7 @@ import { codedError } from '@/main/shared-infra/errors/codedError';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
+import { timeoutDelay } from '@/main/shared-infra/timeoutDelay';
 
 export interface SavedLaneClock {
   clockEpoch?: string;
@@ -22,6 +23,7 @@ export interface SavedLaneClock {
 export class LaneTimerService implements ICompetitionTimer {
   private static readonly CLOCK_KEY = 'competitionClock';
   private intervalId: ReturnType<typeof setInterval> | null = null;
+  private cancelStartWait: (() => void) | null = null;
   private expiresAtMs: number = 0;
   private competitionId: string | null = null;
   private stageTimerIndex: number | null = null;
@@ -116,10 +118,11 @@ export class LaneTimerService implements ICompetitionTimer {
     assertStartAllowed?: () => void,
   ): Promise<void> {
     assertStartAllowed?.();
+    const startMs = new Date(absoluteTime).getTime();
+    let delayMs = timeoutDelay(startMs, Date.now());
     this.stop();
     this.assertRunPermitted();
 
-    const startMs = new Date(absoluteTime).getTime();
     const generation = this.startGeneration;
     const proceed = () => {
       // Only the pending start belongs to the command. Never stop a later clock on cancellation.
@@ -133,11 +136,11 @@ export class LaneTimerService implements ICompetitionTimer {
       this.assertRunPermitted();
       return true;
     };
-    const delayMs = startMs - Date.now();
-    if (delayMs > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    while (delayMs > 0) {
+      await this.waitForStart(delayMs);
+      if (!proceed()) return;
+      delayMs = timeoutDelay(startMs, Date.now());
     }
-    if (!proceed()) return;
 
     const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
     const remainingSeconds = durationSeconds - elapsedSeconds;
@@ -226,11 +229,7 @@ export class LaneTimerService implements ICompetitionTimer {
         generation: this.startGeneration,
       };
     }
-    this.startGeneration += 1;
-    if (this.intervalId !== null) {
-      clearInterval(this.intervalId);
-      this.intervalId = null;
-    }
+    this.clearTimers();
     this.competitionId = null;
     this.stageTimerIndex = null;
     this.expiresAtMs = 0;
@@ -242,7 +241,26 @@ export class LaneTimerService implements ICompetitionTimer {
 
   /** Stops the in-memory countdown interval on shutdown without discarding the saved deadline. */
   dispose(): void {
+    this.clearTimers();
+  }
+
+  private waitForStart(delayMs: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const wake = () => {
+        this.cancelStartWait = null;
+        resolve();
+      };
+      const timer = setTimeout(wake, delayMs);
+      this.cancelStartWait = () => {
+        clearTimeout(timer);
+        wake();
+      };
+    });
+  }
+
+  private clearTimers(): void {
     this.startGeneration += 1;
+    this.cancelStartWait?.();
     if (this.intervalId !== null) {
       clearInterval(this.intervalId);
       this.intervalId = null;

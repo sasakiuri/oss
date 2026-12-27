@@ -18,6 +18,7 @@ import { laneCommandSchemas } from '@/main/modules/mqtt/domain/MqttCommandSchema
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { timeoutDelay } from '@/main/shared-infra/timeoutDelay';
 
 import {
   laneCommandTable,
@@ -335,8 +336,9 @@ export class BroadcastCommandHandler {
    */
   private async waitUntil(absoluteTime: string, assertStillJoined: () => void): Promise<() => void> {
     assertStillJoined();
-    const delayMs = new Date(absoluteTime).getTime() - Date.now();
-    if (delayMs > 0) {
+    const deadlineMs = new Date(absoluteTime).getTime();
+    let delayMs = timeoutDelay(deadlineMs, Date.now());
+    while (delayMs > 0) {
       await new Promise<void>((resolve, reject) => {
         const wait = {
           timer: setTimeout(() => {
@@ -348,6 +350,7 @@ export class BroadcastCommandHandler {
         this.pendingWaits.add(wait);
       });
       assertStillJoined();
+      delayMs = timeoutDelay(deadlineMs, Date.now());
     }
     return assertStillJoined;
   }

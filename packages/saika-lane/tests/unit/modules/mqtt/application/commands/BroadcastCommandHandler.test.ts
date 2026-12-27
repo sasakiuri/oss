@@ -889,6 +889,17 @@ describe('BroadcastCommandHandler', () => {
       ]);
     }
 
+    it.each(actions)('does not run %s early if the wall clock rolls back while waiting', async (action) => {
+      await receiveWaitingStart(action);
+      vi.setSystemTime(Date.now() - 10_000);
+      await vi.advanceTimersByTimeAsync(11_999);
+      expectNothingStarted();
+      await vi.advanceTimersByTimeAsync(1);
+      const starts =
+        vi.mocked(commandBus.execute).mock.calls.length + vi.mocked(shootOffControl.open).mock.calls.length;
+      expect(starts).toBeGreaterThan(0);
+    });
+
     it.each(actions)('runs %s at its start time while the Lane stays in the competition', async (action) => {
       await receiveWaitingStart(action);
       expectNothingStarted();
