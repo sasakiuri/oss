@@ -283,6 +283,51 @@ describe('audience presentation integrity', () => {
       expect(screen.getByText('10.9', { selector: '.shot-summary > strong' })).toBeInTheDocument();
     },
   );
+  it('shows a stage total only when every series in that stage is known, including zero scores', () => {
+    const source = entry();
+    source.snapshot.participants[0]!.series = [
+      { stage: 0, index: 0, total: 0 },
+      { stage: 0, index: 1, total: null },
+      { stage: 1, index: 0, total: 98.3 },
+    ];
+    const config = screenConfig();
+    const show = (data: SnapshotEntry) => <AudienceView state={{ config, entries: [data], identifyUntil: 0 }} />;
+    const { rerender } = render(show(source));
+    const stage = screen.getByText('Match sum').parentElement!;
+    const series = screen.getByText('Series 1').parentElement!;
+    expect(stage).toHaveTextContent('—');
+    expect(series).toHaveTextContent('0.0');
+    const next = structuredClone(source);
+    next.snapshot.participants[0]!.series[1]!.total = 52.4;
+    rerender(show(next));
+    expect(stage).toHaveTextContent('52.4');
+    expect(series).toHaveTextContent('0.0');
+  });
+  it('updates the Final rank independently of the participant and removes it in target view', () => {
+    const source = entry();
+    const config = { ...screenConfig(), view: 'final' as const };
+    const standing = (rank: number): SnapshotEntry => ({
+      ...source,
+      snapshot: {
+        ...source.snapshot,
+        ranking: {
+          scope: 'Current competition',
+          kind: 'live',
+          revision: String(rank),
+          state: 'DRAFT',
+          rows: [{ id: 'athlete-one', rank, name: 'Athlete', affiliation: null, total: 10.2, classification: 'RPO' }],
+        },
+      },
+    });
+    const value = { config, entries: [standing(3)], identifyUntil: 0 };
+    const { rerender } = render(<AudienceView state={value} />);
+    expect(screen.getByText('Rank').parentElement).toHaveTextContent('3 RPO');
+    const updated = { ...value, entries: [standing(2)] };
+    rerender(<AudienceView state={updated} />);
+    expect(screen.getByText('Rank').parentElement).toHaveTextContent('2 RPO');
+    rerender(<AudienceView state={{ ...updated, config: screenConfig() }} />);
+    expect(screen.queryByText('Rank')).not.toBeInTheDocument();
+  });
   it('keeps an initial sighting count distinct from confirmed match totals', () => {
     const e = entry();
     e.snapshot.definition.stages[0]!.scored = false;

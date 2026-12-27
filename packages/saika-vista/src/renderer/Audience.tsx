@@ -1,158 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
-import { useMemo } from 'react';
-
 import appIcon from '../../resources/appIcon.png';
 import { findEntry, sameSubject, type AudienceState, type ScreenConfig, type SnapshotEntry } from '../shared/model';
 
-import { Target } from './Target';
+import { Clock } from './audience/Clock';
+import { TargetCard } from './audience/TargetCard';
 import { useAudienceDisplay } from './useAudienceDisplay';
-import {
-  clockDisplay,
-  displayedEntry,
-  filteredShots,
-  pageAt,
-  publicationLabel,
-  scoreText,
-  selectedSlots,
-  stateLabel,
-  usesRankingRows,
-} from './viewModel';
-import type { DisplaySlot } from './viewModel';
+import { displayedEntry, pageAt, publicationLabel, scoreText, selectedSlots, usesRankingRows } from './viewModel';
 
-function Clock({ clock, entry, now }: { clock: VistaParticipant['clock']; entry: SnapshotEntry; now: number }) {
-  const value = clockDisplay(clock, entry, now);
-  return value ? (
-    <div className={`audience-clock ${value.confirmed ? 'confirmed' : ''}`}>
-      <strong>{value.value}</strong>
-      <span>{value.label}</span>
-    </div>
-  ) : (
-    <div className="audience-clock">
-      <span>Clock unavailable</span>
-    </div>
-  );
-}
-function TargetCard({
-  slot,
-  config,
-  now,
-  final,
-}: {
-  slot: DisplaySlot;
-  config: ScreenConfig;
-  now: number;
-  final: boolean;
-}) {
-  const { participant: p, entry, selection } = slot;
-  // Keep the target stable across clock ticks until the data or display settings change.
-  const shots = useMemo(() => (p ? filteredShots(p, config) : []), [p, config]);
-  if (!p || !entry)
-    return (
-      <article className="athlete-card empty-athlete">
-        <span className="eyebrow">
-          {selection.label || (selection.follow === 'lane' ? 'Selected lane' : 'Selected athlete')}
-        </span>
-        <h2>{selection.label || slot.requestedId || 'Awaiting selection'}</h2>
-        <p>{entry ? 'Selected target unavailable' : 'Waiting for source'}</p>
-        <span className="muted">Position reserved</span>
-      </article>
-    );
-  const participantEntry: SnapshotEntry =
-    entry.state === 'live' && p.dataState !== 'live' ? { ...entry, state: p.dataState } : entry;
-  const definition = entry.snapshot.definition;
-  const latest = shots.at(-1);
-  // Source series totals describe match fire. Shoot-off iterations and resumed
-  // sighting may reuse the same positions without sharing those match totals.
-  const series =
-    p.mode === 'match' ? p.series.find((s) => s.stage === p.currentStage && s.index === p.currentSeries) : undefined;
-  const stageSeries = p.series.filter((s) => s.stage === p.currentStage);
-  const stageTotal =
-    stageSeries.length && stageSeries.every((s) => s.total !== null)
-      ? stageSeries.reduce((sum, s) => sum + (s.total ?? 0), 0)
-      : null;
-  const rankingRow = final ? entry.snapshot.ranking?.rows.find((r) => r.id === p.id) : undefined;
-  return (
-    <article className={`athlete-card mode-${p.mode}`}>
-      <div className="athlete-heading">
-        <div>
-          <span className="eyebrow">
-            {p.laneName}{' '}
-            <span className="mode-label">
-              {p.mode === 'sighting' ? 'SIGHTING' : p.mode === 'shoot-off' ? 'SHOOT-OFF' : 'MATCH'}
-            </span>
-          </span>
-          <h2 title={p.name || selection.label || p.laneName}>{p.name || selection.label || p.laneName}</h2>
-          <p className="affiliation">{p.affiliation || ' '}</p>
-        </div>
-        <div className="athlete-total">
-          <strong>{scoreText(p.total, definition)}</strong>
-          <span>
-            {p.total === null ? 'Total' : 'Match total'} · {p.shotCount ?? '—'} {p.shotCount === 1 ? 'shot' : 'shots'}
-          </span>
-        </div>
-      </div>
-      <div className="athlete-target">
-        <Target definition={definition} shots={shots} zoom={config.zoom} />
-        <div className="shot-summary">
-          <span className="eyebrow">Latest shot</span>
-          <strong>{scoreText(latest?.score, definition)}</strong>
-          <span>{latest ? `Shot ${latest.sequence}` : 'No shots'}</span>
-          {latest?.corrected && <span className="correction">Corrected</span>}
-          {latest && !latest.recorded && <span>Not recorded</span>}
-          <Clock clock={p.clock} entry={participantEntry} now={now} />
-        </div>
-      </div>
-      <div className="series-details">
-        <div>
-          <span>
-            {p.mode !== 'match' && 'Match · '}
-            {definition.stages[p.currentStage]?.name || `Stage ${p.currentStage + 1}`} sum
-          </span>
-          <strong>{scoreText(stageTotal, definition)}</strong>
-        </div>
-        <div>
-          <span>
-            {p.mode === 'shoot-off' ? 'Shoot-off series' : p.mode === 'sighting' ? 'Sighting series' : 'Series'}{' '}
-            {p.currentSeries + 1}
-          </span>
-          <strong>{scoreText(series?.total, definition)}</strong>
-        </div>
-        <div>
-          <span>State</span>
-          <strong>{p.status || '—'}</strong>
-        </div>
-        {rankingRow && (
-          <div>
-            <span>Rank</span>
-            <strong>
-              {rankingRow.rank ?? '—'} {rankingRow.classification}
-            </strong>
-          </div>
-        )}
-      </div>
-      <div className="shot-strip" aria-label="Recent scores">
-        {shots.slice(-10).map((s) => (
-          <span
-            key={s.id}
-            className={`${s.corrected ? 'corrected' : ''} ${!s.recorded ? 'unrecorded' : ''}`}
-            title={`Shot ${s.sequence}${s.corrected ? ' · corrected' : ''}${!s.recorded ? ' · not recorded' : ''}`}
-          >
-            <small>{s.sequence}</small>
-            {scoreText(s.score, definition)}
-          </span>
-        ))}
-      </div>
-      <div className="athlete-footer">
-        <span>{selection.label || entry.snapshot.label}</span>
-        <span>
-          {stateLabel[participantEntry.state]}
-          {!p.historyComplete && ' · Partial history'}
-        </span>
-      </div>
-    </article>
-  );
-}
 function Ranking({
   entries,
   config,
@@ -281,7 +135,7 @@ export function AudienceView({
               style={{ '--columns': String(columns), '--rows': String(rows) } as React.CSSProperties}
             >
               {visible.map((slot) => (
-                <TargetCard key={slot.key} slot={slot} config={config} now={now} final={config.view === 'final'} />
+                <TargetCard key={slot.key} slot={slot} config={config} now={now} />
               ))}
             </section>
           ) : (
