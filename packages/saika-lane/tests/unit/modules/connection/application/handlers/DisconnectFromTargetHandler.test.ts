@@ -22,8 +22,10 @@ describe('createDisconnectFromTargetHandler', () => {
   let mockEventBus: IEventBus;
   let mockUSBManager: IUSBConnectionManager;
   let testConnection: Connection;
+  const onPortClosed = vi.fn<(connectionId: string) => void>();
 
   beforeEach(() => {
+    onPortClosed.mockClear();
     mockConnectionRepository = createMockConnectionRepository('unconfigured');
     mockEventBus = createMockEventBus();
     mockUSBManager = createMockUSBManager('unconfigured');
@@ -36,7 +38,7 @@ describe('createDisconnectFromTargetHandler', () => {
     }).connect();
 
     // Create handler
-    handler = createDisconnectFromTargetHandler(mockConnectionRepository, mockUSBManager, mockEventBus);
+    handler = createDisconnectFromTargetHandler(mockConnectionRepository, mockUSBManager, mockEventBus, onPortClosed);
   });
 
   describe('Success cases', () => {
@@ -50,6 +52,9 @@ describe('createDisconnectFromTargetHandler', () => {
       // Assert
       expect(mockConnectionRepository.findById).toHaveBeenCalledWith(testConnection.id);
       expect(mockUSBManager.disconnect).toHaveBeenCalledTimes(1);
+      expect(onPortClosed).toHaveBeenCalledExactlyOnceWith(testConnection.id);
+      expect(onPortClosed).toHaveBeenCalledAfter(vi.mocked(mockUSBManager.disconnect));
+      expect(onPortClosed).toHaveBeenCalledBefore(vi.mocked(mockConnectionRepository.save));
       expect(mockConnectionRepository.save).toHaveBeenCalledTimes(1);
 
       const savedConnection = vi.mocked(mockConnectionRepository.save).mock.calls[0]![0];
@@ -83,6 +88,7 @@ describe('createDisconnectFromTargetHandler', () => {
       });
       await expect(handler({ connectionId: testConnection.id })).rejects.toThrow('Connection not found');
       expect(mockUSBManager.disconnect).not.toHaveBeenCalled();
+      expect(onPortClosed).not.toHaveBeenCalled();
       expect(mockConnectionRepository.save).not.toHaveBeenCalled();
       expect(mockEventBus.emit).not.toHaveBeenCalled();
     });
@@ -102,15 +108,25 @@ describe('createDisconnectFromTargetHandler', () => {
 
       // Act & Assert
       await expect(handler({ connectionId: testConnection.id })).rejects.toThrow('USB disconnection failed');
+      expect(onPortClosed).not.toHaveBeenCalled();
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
     });
 
-    it('should throw an error when repository save fails', async () => {
+    it('reports a closed port and cancels recovery even if saving the history fails', async () => {
       // Arrange
       vi.mocked(mockConnectionRepository.findById).mockResolvedValue(testConnection);
       vi.mocked(mockConnectionRepository.save).mockRejectedValue(new Error('Repository save failed'));
 
       // Act & Assert
       await expect(handler({ connectionId: testConnection.id })).rejects.toThrow('Repository save failed');
+      expect(mockEventBus.emit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: 'ConnectionLost',
+          aggregateId: testConnection.id,
+          reason: 'User requested disconnection',
+        }),
+      );
+      expect(onPortClosed).toHaveBeenCalledExactlyOnceWith(testConnection.id);
     });
 
     it('should throw an error when event bus emit fails', async () => {

@@ -12,6 +12,7 @@ export function createDisconnectFromTargetHandler(
   connectionRepository: IConnectionRepository,
   usbManager: IUSBConnectionManager,
   eventBus: IEventBus,
+  onPortClosed: (connectionId: string) => void,
 ): CommandHandler<DisconnectFromTargetInput> {
   return async (input) => {
     const connection = await connectionRepository.findById(input.connectionId);
@@ -21,16 +22,18 @@ export function createDisconnectFromTargetHandler(
     }
 
     await usbManager.disconnect();
+    onPortClosed(connection.id);
 
-    const disconnectedConnection = connection.disconnect();
-
-    await connectionRepository.save(disconnectedConnection);
-
-    eventBus.emit({
-      type: 'ConnectionLost',
-      timestamp: Date.now(),
-      aggregateId: disconnectedConnection.id,
-      reason: USER_DISCONNECT_REASON,
-    });
+    // A history write can fail after the port has already stopped receiving shots.
+    try {
+      await connectionRepository.save(connection.disconnect());
+    } finally {
+      eventBus.emit({
+        type: 'ConnectionLost',
+        timestamp: Date.now(),
+        aggregateId: connection.id,
+        reason: USER_DISCONNECT_REASON,
+      });
+    }
   };
 }

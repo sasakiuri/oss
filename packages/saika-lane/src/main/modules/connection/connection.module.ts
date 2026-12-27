@@ -89,12 +89,12 @@ export const connectionModule = defineModule({
       await unexpectedDisconnects.flushBeforeConnect();
       return connectToTarget(input);
     });
-    const disconnectFromTarget = createDisconnectFromTargetHandler(connectionRepository, usbManager, eventBus);
-    commandBus.register(DisconnectFromTargetToken, async (input) => {
-      await disconnectFromTarget(input);
-      // A failed lookup or a replaced port leaves automatic recovery responsible for the loss.
-      unexpectedDisconnects.discard(input.connectionId);
-    });
+    commandBus.register(
+      DisconnectFromTargetToken,
+      createDisconnectFromTargetHandler(connectionRepository, usbManager, eventBus, (id) =>
+        unexpectedDisconnects.discard(id),
+      ),
+    );
 
     // Register IPC handlers via IpcRouter
     const connectionHandlers = createConnectionIpcHandlers({
