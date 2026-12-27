@@ -27,7 +27,7 @@ export function CodeBlock({
     }
   }
   return (
-    <div className="border-line my-6 overflow-hidden rounded-lg border">
+    <div className="border-line my-6 overflow-hidden rounded-lg border print:break-inside-avoid">
       <div className="border-line bg-muted text-subtle flex items-center justify-between border-b px-4 text-xs">
         <span>{filename || language || 'text'}</span>
         <Button variant="ghost" onClick={copy} aria-label="コードをコピー">
