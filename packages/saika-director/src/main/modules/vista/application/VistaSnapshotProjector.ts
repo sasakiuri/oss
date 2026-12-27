@@ -11,6 +11,7 @@ import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import { projectLaneClock, projectRangeClock } from './VistaClocks';
 import { createParticipantShotReader, indexShotDeliveries } from './VistaParticipantShots';
 import { vistaResultLayout } from './VistaResultLayout';
+import { reconcileResultShots } from './VistaResultShots';
 import { vistaDigest } from './directorVistaDefinition';
 import {
   missingResetOperations,
@@ -67,90 +68,8 @@ export class VistaSnapshotProjector {
     observations: Map<string, CompetitionShotObservation>,
     layout = vistaResultLayout(source),
   ): void {
-    const byId = new Map(participant.shots.filter((shot) => shot.mode === 'match').map((shot) => [shot.id, shot]));
-    const byOriginalPosition = new Map<number, VistaParticipant['shots'][number]>();
-    const ambiguousPositions = new Set<number>();
-    // Unidentified original Final shots can be linked only to the acknowledged finish snapshot.
-    if (participant.dataState === 'saved')
-      for (const shot of byId.values()) {
-        const observation = observations.get(shot.id);
-        const slot = observation ? layout.slot(observation.stageIndex, observation.seriesIndex) : null;
-        if (shot.recorded && slot && observation && observation.shotNumberInSeries <= slot.shots) {
-          const index = slot.shotOffset + observation.shotNumberInSeries - 1;
-          if (byOriginalPosition.has(index)) ambiguousPositions.add(index);
-          byOriginalPosition.set(index, shot);
-        }
-      }
-    for (const index of ambiguousPositions) byOriginalPosition.delete(index);
-    const laneScore = source.lanes.find((lane) => lane.laneId === participant.laneId)?.score;
-    const recordedPositions = new Set<number>();
-    if (participant.dataState === 'saved' && laneScore)
-      for (const stage of laneScore.stages)
-        for (const series of stage.series) {
-          const slot = layout.slot(stage.stageIndex, series.seriesIndex);
-          if (slot) series.shots.forEach((_, index) => recordedPositions.add(slot.shotOffset + index));
-        }
-    // Stored results may pad positions not fired with zero. Only actual finish slots or an
-    // explicit corrected shot establish a shot count; unknown coverage stays unknown.
-    const unidentifiedShots = projection.shots.some(
-      (shot) => shot.sourceShotId === null && shot.sourceShotIndex === null && !shot.corrected,
-    );
-    if (unidentifiedShots) participant.historyComplete = false;
-    participant.shotCount =
-      !unidentifiedShots &&
-      participant.dataState === 'saved' &&
-      laneScore &&
-      recordedPositions.size === laneScore.totalShotCount
-        ? projection.shots.filter(
-            (shot) =>
-              shot.sourceShotId !== null ||
-              shot.corrected ||
-              (shot.sourceShotIndex !== null && recordedPositions.has(shot.sourceShotIndex)),
-          ).length
-        : null;
-    const projected: VistaParticipant['shots'] = [];
-    const used = new Set<string>();
-    for (const [index, correction] of projection.shots.entries()) {
-      const position = layout.positions[index];
-      if (!position) throw new Error('Result shots exceed the selected competition definition');
-      const original =
-        correction.sourceShotId !== null
-          ? byId.get(correction.sourceShotId)
-          : correction.sourceShotIndex !== null
-            ? byOriginalPosition.get(correction.sourceShotIndex)
-            : undefined;
-      if (!original && correction.sourceShotId === null && !correction.corrected) continue;
-      const id = original?.id ?? correction.sourceShotId ?? `${projection.resultId}:corrected:${index}`;
-      if (used.has(id)) throw new Error('A corrected source shot cannot be counted twice');
-      used.add(id);
-      if (!original) participant.historyComplete = false;
-      projected.push({
-        id,
-        sequence: 0,
-        x: original?.x ?? null,
-        y: original?.y ?? null,
-        score: correction.score,
-        mode: 'match',
-        ...position,
-        recorded: true,
-        corrected: correction.corrected || (original !== undefined && original.score !== correction.score),
-      });
-    }
-    // Retain physical observations that the corrected result excludes, without counting them twice.
-    const originalIds = new Set([...byOriginalPosition.values()].map((shot) => shot.id));
-    const remaining = participant.shots
-      .filter((shot) => !used.has(shot.id))
-      .map((shot) => {
-        if (shot.mode !== 'match' || !shot.recorded) return shot;
-        if (originalIds.has(shot.id)) return { ...shot, recorded: false, corrected: true };
-        participant.historyComplete = false;
-        return shot;
-      });
-    participant.shots = [
-      ...remaining.filter((shot) => shot.mode === 'sighting'),
-      ...projected,
-      ...remaining.filter((shot) => shot.mode !== 'sighting'),
-    ].map((shot, index) => ({ ...shot, sequence: index + 1 }));
+    const lane = source.lanes.find((candidate) => candidate.laneId === participant.laneId);
+    reconcileResultShots(participant, projection, lane?.score ?? null, observations, layout);
   }
 
   readInputs(source: SavedSource): VistaInputs {

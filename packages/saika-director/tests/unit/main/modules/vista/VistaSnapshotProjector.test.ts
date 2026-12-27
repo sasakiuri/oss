@@ -1363,6 +1363,46 @@ describe('VistaSnapshotProjector', () => {
       expect(participant).toEqual(before);
     });
 
+    it('keeps both observations when two recorded shots claim the same original position', () => {
+      const { projector, source, participants, observations } = publishedSetup();
+      const participant = participants[0]!;
+      const second = observations.get(shotId(1, 2))!;
+      observations.set(second.shotId, { ...second, shotNumberInSeries: 1 });
+      projector.applyResultShots(
+        participant,
+        resultProjection(
+          1,
+          [{ score: 9.9, sourceShotId: null, sourceShotIndex: 0, corrected: true }, sourceShot(1, 3, 10.1)],
+          [20],
+        ),
+        source,
+        observations,
+      );
+      expect(participant).toMatchObject({ shotCount: 2, historyComplete: false });
+      expect(participant.shots).toEqual([
+        sighting,
+        matchShot('result-1:corrected:0', 2, 9.9, { x: null, y: null, corrected: true }),
+        matchShot(shotId(1, 3), 3, 10.1),
+        matchShot(shotId(1, 1), 4, 10.4),
+        matchShot(shotId(1, 2), 5, 9.8),
+      ]);
+    });
+
+    it('does not infer an official shot count when the saved score covers fewer positions than it claims', () => {
+      const { projector, source, participants, observations } = publishedSetup();
+      const participant = participants[0]!;
+      const lane = source.lanes[0]!;
+      const incomplete = { ...lane, score: { ...lane.score!, totalShotCount: 4 } };
+      const original = structuredClone(participant);
+      projector.applyResultShots(
+        participant,
+        resultProjection(1, [sourceShot(1, 1, 10.4), sourceShot(1, 2, 9.8), sourceShot(1, 3, 10.1)], [30.3]),
+        { ...source, lanes: [incomplete] },
+        observations,
+      );
+      expect(participant).toEqual({ ...original, shotCount: null });
+    });
+
     it('cannot link result shots by position without the Lane finish snapshot', () => {
       const { projector, source, participants, observations } = publishedSetup((saved) => {
         delete saved.lanes[0]!.score!.finalSnapshotCommandId;
