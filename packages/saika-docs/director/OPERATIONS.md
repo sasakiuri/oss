@@ -362,29 +362,65 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 
 ## 予選の銃器故障を記録する
 
-「Competition Control」で大会・種目・射群を関連付けた予選を選び、「Qualification malfunction cases」を開きます。銃器故障の扱いを定義した競技で表示されます。先に「Apply assignments」で登録選手を Lane に割り当ててください。
+「Competition Control」で大会・種目・射群を関連付け、「Apply assignments」で選手を Lane に割り当てます。「Shot incidents & malfunctions」→「Qualification malfunction cases」は銃器故障の扱いを定義した種目で使えます。決勝は [決勝の復旧](#決勝の復旧) を参照してください。
 
-現行画面には、終了処理が完了した競技の案件を開き直す一覧がありません。必要な記録と計算書の保存は「Finish competition」の前に行います。
+**「Finish competition」の前に記録と計算書の保存を済ませてください。** 現行画面には終了処理を完了した競技の案件を開き直す一覧がありません。計算書から [Director の成績に反映する](#計算書を-director-の成績に反映する) には、対応する成績がすでに取り込まれている必要があります。
 
-1. Lane から申告を受けた場合は「Lane declarations」の「Use Lane declaration」を押す。直接受けた申告は「Athlete / firing point」で対象を選ぶ。
-2. 射座、ステージ、シリーズ、記録済み射数を確認する。手入力の「Stage index」と「Series index」は0始まりである。「Record mode」で申告の「Claim」または記録のみの「Documentation only」を選び、観察した事実と担当者を入力して「Open malfunction case」を押す。Lane の申告から開く場合、Lane の現在の射座、割り当てた選手、ステージ、シリーズ、記録済み射数が申告と一致しないと、理由を表示して案件を開かない。
-3. 対象案件の「Append an official entry」で「Entry type」を選び、役割、担当者、確認内容を入力して「Append entry」で追記する。検査は「Inspection recorded」、権限者の判定は「Classified」を使い、判定と原因を選ぶ。
-4. 修理が必要なら「Repair started」と「Repair completed」で開始・終了を記録する。「Remedy authorized」で表示された措置と射数を確認して許可を記録する。実際の措置を終えた後、「Execution recorded」で実施資料の参照を残す。
-5. RTS 担当者または Jury が採点を確認した後、「Score settled」で資料の参照を記録する。[計算書](#銃器故障の計算書を保存する) が必要なら、この記録の前に作成する。最後に「Completed」を追記し、履歴と状態を確認する。
+### 申告の受付と回数
 
-台帳に記録しても Lane に射撃指示を送りません。射撃や停止は権限者の指示と対応する操作が必要です。[中断の復旧](#25m-予選の復旧) を、銃器故障の再射・補射や最低点比較の代わりに使わないでください。
+1. [Lane からの申告](../lane/README.md#役員へ連絡し対応後に通知を解除する) は「Lane declarations」の「Use Lane declaration」で選ぶ。選手と射撃状況は固定される。現在の射座、割り当てた選手、ステージ・シリーズ、記録済み射数と一致しない場合は、申告と Lane の状態を照合する。
+2. 直接受けた申告は「Athlete / firing point」で対象を選び、「Firing point」と「Shots already recorded」を確認する。過去の事象を記録するときは「Stage index」「Series index」を 0 始まりで指定する。
+3. 「Record mode」で申告なら「Claim」、記録だけなら「Documentation only」を選ぶ。観察した事実と担当者を入力し、「Open malfunction case」を押す。「Claim assessment」と対象選手を確認する。
 
-記録を追記できない場合は、直前までの状態、担当者の役割、必須の資料参照を確認します。未完了の案件は予選成績の公式公表を止めます。「Completed」は台帳の処理完了であり、得点の変更や公式公表は行いません。
+25m では試射の申告は認められません。本射では同じ種目の選手ごとに次の上限があります。無効にした案件と「Documentation only」は回数に含みません。「Documentation only」では再射・補射を許可できません。
+
+| 種別         | 申告の上限                                     | 許容故障の措置と計算                                                                      |
+| ------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `RFPM`       | 30 発のステージごとに 1 回                     | 5 発を再射し、原射と再射の低い点を標的ごとに採用する                                      |
+| `STDP`       | 60 発で計 2 回。例外の 2 部制では各部 1 回まで | 5 発を再射し、原射と再射を合わせて低い順に 5 発を採用する                                 |
+| `P25`・`CFP` | 30 発のステージごとに 1 回                     | 未発射分だけ補う。精密は残り 1 発につき 48 秒、速射は次のシリーズの最初の提示から開始する |
+
+例として原射を 9・7、再射を 8・10・6・10・9 とします。`RFPM` で原射が標的 1・2 の順なら、標的ごとの 8・7・6・10・9 で計 40 点です。`STDP` では低い順に 6・7・8・9・9 を採用し、計 39 点です。
+
+`STDP` の「Exceptional match part」は通常「Not split」です。例外の 2 部制のときだけ「Part 1」か「Part 2」を選びます。申告が上限に達した後も、事実は「Documentation only」で記録できます。
+
+### 判定・修理・採点の履歴
+
+「Append an official entry」で「Entry type」「Official role」、担当者、確認内容を入力し、「Append entry」で順に追記します。
+
+1. 「Inspection recorded」で検査を記録する。「Classified」で「Official classification」と「Inspected cause」を選ぶ。25m の判定は射場役員または CRO が行う。一般の予選ではジュリーも判定できる。
+2. 「Allowable」で修理が必要な場合は「Repair started」「Repair completed」で開始と終了を記録する。25m の修理時間は原則 15 分以内。延長を認める場合はジュリーが「Repair extended」で秒数を記録する。
+3. 「Remedy authorized」で「Rule-required remedy」と射数を確認し、許可を記録する。「Non-allowable」の申告では再射せず未発射分をミスとする。一般の予選で許容故障のときは元の持ち時間内で続行する。
+4. 実施後に「Execution recorded」で「Saved evidence reference」に資料の参照を残す。必要なら [計算書](#銃器故障の計算書を保存する) を作成してから採点を確認する。
+5. 外部の資料で採点を確認した場合は RTS 担当者またはジュリーが「Score settled」で資料の参照を記録する。計算書を Director の成績に適用済みなら、この記録は自動で残る。
+6. 「Completed」で処理を完了し、履歴を確認する。未完了の案件は予選成績の公式公表を止める。
+
+25m の修理・交換後は 5 発の追加試射を確認し、ジュリーが指定した時間と場所で競技を続けます。交換時は同じ種類・口径・機構の銃を使い、該当する検査を受けます。
+
+台帳の追記では Lane に射撃指示を送りません。実際の措置は権限者の判断と指示に従い、射場の記録簿や所定の報告書にも残してください。銃器故障による再射・補射を [中断からの復旧](#25m-予選の復旧) で処理しないでください。
 
 ### 銃器故障の計算書を保存する
 
-5発の本射を対象とする「Claim」では、実施記録後に「Malfunction score calculation」を使えます。
+5 発の本射を対象とする「Claim」で、実施記録を残してから採点を確認するまでの間に「Malfunction score calculation」を使えます。
 
-1. 「Original」と、表示される場合は「Recovery」に、確認した原射・復旧射の記録 ID、0〜10の整数点、結果区分、資料参照を入力する。標的別に比較する場合は、記録に基づく標的番号も指定する。
-2. 担当者、役割、資料の確認内容を入力し、「Preview calculation」で採用する各射と合計を確認する。
-3. 「Confirm and save calculation」で版を保存する。「Export printable calculation」で印刷用 HTML を保存し、資料と計算結果を確認する。
+1. 「Original」に申告時点で記録済みの各射を入力する。「Recovery」があれば再射・補射の資料を入力する。各射の記録 ID は両方の欄を通して一意にする。`RFPM` の再射では機器の記録や公式調査に基づく標的番号（1〜5）も指定する。
+2. 命中は「Hit」と 1〜10 の整数点を入力する。0 点はミス「Miss」、時間外「Late」、復旧射の未発射「Unfired」を区別する。必要な射数を満たし、使わない枠は空欄にする。
+3. `RFPM`・`STDP` で再射中に再び故障した場合は、発射した分だけ入力する。「Second malfunction zero-fill row」で記録射数が多い方の行を選び、資料の参照を入力する。不足分の 0 点は計算時に加わる。
+4. RTS 担当者またはジュリーが氏名、役割、資料の確認内容を入力し、「Preview calculation」で採用する各射と合計を確認する。
+5. 「Confirm and save calculation」で版を保存する。「Export printable calculation」で印刷用 HTML を保存し、版番号と資料を照合する。
 
-使わない入力枠は空欄にし、ミス、時間外、復旧時の未発射を区別します。計算書の保存・出力だけでは得点や台帳の採点確認状態は変わりません。採点への反映を確認してから、前節の「Score settled」へ進みます。
+計算書の保存・出力だけでは得点と案件の状態は変わりません。
+
+### 計算書を Director の成績に反映する
+
+「Review score applications」は保存済みの計算書があるときに使えます。対象は採点確認前の案件の最新の計算書です。競技、種目、射群、選手が一致する取り込み済みの Lane 成績が 1 件必要です。
+
+1. 案件と種目の Rule Pack、全シリーズの射数、合計点を照合する。該当シリーズは原射の点が一致し、残りの枠がすべて 0 点であることを確認する。
+2. 「Applying official」「Applying role」と反映理由を入力する。理由は公開備考に使われる。採用する 10 点はすべて「Ordinary ten」か「Inner ten」を選ぶ。
+3. 「Preview Director score change」で元の 5 発と反映後の 5 発、成績 ID、計算書 ID を照合する。成績や計算書が変わった場合は再度プレビューする。
+4. 「Confirm evidence and apply to Director result」で適用し、履歴の「Applied」と採点確認の記録を確認する。Lane の得点は変わらない。最後に案件を「Completed」にする。
+
+同じシリーズに別の計算書を適用する場合は、先に担当者・役割・理由を入力し、「Withdraw and reopen scoring」で適用を撤回します。「Withdrawn」を確認し、採点確認前に戻った案件を再処理してください。
 
 ## 中断と安全 STOP
 
