@@ -107,7 +107,14 @@ node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/mee
 - `mode` は `RECOVERY`。作業領域と大会の ID は元の台帳に合わせる。
 - `profileId`、TLS 鍵、証明書、端末の接続権限は照会端末用に別に用意する。
 
-元のサービスの識別情報が台帳に残っていない旧版では `recoverySourceIdentity` に元の `profileId` と `publicKeySha256` を指定します。[保管していた公開証明書からの取得方法](../../saika-node/README.md#back-up-and-restore)を参照してください。識別情報が不明な場合も、ローカルでバックアップの検証はできます。
+`RECOVERY` と `REPLAY` では、台帳に記録された受付用サービスの `profileId` と TLS 公開鍵のどちらか一方でも再利用すると起動できません。証明書を更新した場合も鍵の使い回しに注意してください。
+
+元のサービスの識別情報が台帳に残っていない旧版では、別に保管した次の値を `recoverySourceIdentity` に指定します。
+
+- `profileId` は元のサービスの UUID
+- `publicKeySha256` は元のサーバー証明書から取り出した公開鍵（DER 形式の SPKI）の SHA-256。小文字の 16 進数 64 桁で、区切り記号は付けない
+
+[端末の登録で使う証明書の指紋](./ENROLLMENT.md#発行申請の項目)とは対象と表記が異なります。[保管していた公開証明書からの取得方法](../../saika-node/README.md#back-up-and-restore)を参照してください。識別情報が不明な場合も、ローカルでバックアップの検証はできます。
 
 ### 通信仕様と SDK の照合
 
