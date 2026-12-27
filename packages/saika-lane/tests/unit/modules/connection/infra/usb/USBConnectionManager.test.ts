@@ -622,6 +622,7 @@ describe('USBConnectionManager', () => {
       ]);
     });
 
+    // Port creation precedes the open callback and target handshake. Wait for either terminal event.
     function nextConnection(): Promise<void> {
       return new Promise((resolve, reject) => {
         const offConnected = manager.on('connected', () => {
@@ -708,10 +709,8 @@ describe('USBConnectionManager', () => {
       manager.setSessionContextProvider(() => ({ discipline, mode: Mode.sighting() }));
       const data = vi.fn();
       const disconnected = vi.fn();
-      const reconnectFailed = vi.fn();
       manager.on('data', data);
       manager.on('disconnected', disconnected);
-      manager.on('reconnectFailed', reconnectFailed);
 
       await manager.connect({
         portName: 'COM3',
@@ -721,14 +720,9 @@ describe('USBConnectionManager', () => {
       const firstPort = mockPortInstance;
       discipline = Discipline.beamRifle10m();
 
+      const reconnected = nextConnection();
       firstPort._events.data(validRedDotFrame());
-      await vi.waitFor(() =>
-        expect(reconnectFailed).toHaveBeenCalledWith(
-          expect.objectContaining({
-            lastError: expect.objectContaining({ code: 'INCOMPATIBLE_TARGET_DISCIPLINE' }),
-          }),
-        ),
-      );
+      await expect(reconnected).rejects.toMatchObject({ code: 'INCOMPATIBLE_TARGET_DISCIPLINE' });
 
       expect(data).not.toHaveBeenCalled();
       expect(disconnected).toHaveBeenCalledTimes(1);
