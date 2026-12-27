@@ -210,6 +210,35 @@ it('keeps the pinned definition when only the fingerprint changes on a newer rev
   expect(state.getEntries()[0]?.snapshot).toEqual(original.snapshot);
 });
 
+it.each(['first', 'last'] as const)(
+  'keeps a damaged subject stale when the malformed entry is %s in the same frame',
+  async (order) => {
+    const { state } = await restore();
+    const owner = { controllerId: 'controller', controllerGeneration: 1 };
+    await state.register(owner);
+    await state.apply(config(), monitors, owner);
+    const frame = { ...owner, configs: [{ id: 'screen-one', revision: 1 }] };
+    await state.receiveFrame({ ...frame, sequence: 1, entries: [entry(), healthy()] });
+    const latest = entry(3);
+    const repeated = [invalidEntry('missing'), latest];
+    if (order === 'last') repeated.reverse();
+
+    await state.receiveFrame({ ...frame, sequence: 2, entries: [repeated[0], healthy(2), repeated[1]] });
+    expect(state.getEntries()[0]).toMatchObject({
+      snapshot: latest.snapshot,
+      state: 'stale',
+      error: expect.stringContaining('is invalid'),
+    });
+    expect(state.getEntries()[1]).toMatchObject({ snapshot: { revision: 2 }, state: 'live' });
+    expect(state.snapshotErrors()).toContain('lane-one / session-one');
+    expect((await restore()).state.getEntries()[0]?.snapshot).toEqual(latest.snapshot);
+
+    await state.receiveFrame({ ...frame, sequence: 3, entries: [entry(4), healthy(3)] });
+    expect(state.getEntries()[0]).toMatchObject({ snapshot: { revision: 4 }, state: 'live', error: null });
+    expect(state.snapshotErrors()).toBeNull();
+  },
+);
+
 it.each(['omitted', 'duplicate'] as const)(
   'rejects a frame with %s screen metadata before refreshing any subject or consuming its sequence',
   async (fault) => {

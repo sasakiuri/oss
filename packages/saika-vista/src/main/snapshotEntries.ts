@@ -87,7 +87,6 @@ export function stageFrame(
     if ('failure' in decoded) {
       const { failure } = decoded;
       errors.push(failure);
-      markStale(next, failure.key, failure.error);
       continue;
     }
     // A replacement controller can have an older cache for just one source.
@@ -97,6 +96,8 @@ export function stageFrame(
     else next.set(key, { ...entry, receivedAt });
   }
 
+  // Keep the latest valid revision, but a second entry in this frame cannot clear its subject's error.
+  for (const { key, error } of errors) markStale(next, key, error);
   return { entries: next, errors };
 }
 
