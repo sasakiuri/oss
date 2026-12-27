@@ -162,8 +162,19 @@ export class VistaSnapshotProjector {
   } {
     const { completedTransfers: completed, decisions, shootOff, shootOffShots } = operations;
     const retired = new Set(completed.map((request) => request.sourceLaneId));
+    const joined = new Set(source.competition.laneIds);
+    const observedFromStart = new Set(source.observedFromStart);
+    const confirmed = new Set(source.confirmedLaneIds);
+    const byLane = source.lanes.length > 1 ? groupBy(observations, (shot) => shot.laneId) : null;
+    const countsBySession = groupBy(
+      Object.entries(source.observedSeriesCounts ?? {}).map(([key, expected]) => {
+        const [session = '', stage, series] = key.split(':');
+        return { session, stage: Number(stage), series: Number(series), expected };
+      }),
+      (count) => count.session,
+    );
     const participants: VistaParticipant[] = source.lanes
-      .filter((lane) => source.competition.laneIds.includes(lane.laneId) && !retired.has(lane.laneId))
+      .filter((lane) => joined.has(lane.laneId) && !retired.has(lane.laneId))
       .map((lane) => {
         const state = lane.competitionState!;
         const score =
@@ -184,7 +195,9 @@ export class VistaSnapshotProjector {
         }
         const sessions = new Set(source.sessionHistory?.[state.sessionId] ?? [state.sessionId]);
         const unique = new Map<string, CompetitionShotObservation>();
-        for (const shot of observations) {
+        // Across a transfer, keep the original journal order to break equal publication times.
+        const deliveries = byLane && originLanes.size === 1 ? (byLane.get(lane.laneId) ?? []) : observations;
+        for (const shot of deliveries) {
           if (!originLanes.has(shot.laneId) || !sessions.has(shot.sessionId)) continue;
           const old = unique.get(shot.shotId);
           if (!old || old.publishedAt <= shot.publishedAt) unique.set(shot.shotId, shot);
@@ -209,43 +222,10 @@ export class VistaSnapshotProjector {
             recorded: shot.isRecorded,
             corrected: false,
           }));
-        let historyComplete = source.observedFromStart.includes(state.sessionId) && score !== null;
-        for (const [key, expected] of Object.entries(source.observedSeriesCounts ?? {})) {
-          const [recordedSession, stage, series] = key.split(':');
-          if (!recordedSession || !sessions.has(recordedSession)) continue;
-          const actual = [...unique.values()].filter(
-            (shot) =>
-              shot.sessionId === recordedSession &&
-              shot.stageIndex === Number(stage) &&
-              shot.seriesIndex === Number(series) &&
-              (shot.isRecorded || (!shot.scored && shot.mode === 'SIGHTING')),
-          ).length;
-          if (actual !== expected) historyComplete = false;
-        }
-        const recorded = [...unique.values()].filter(
-          (shot) => shot.scored && shot.isRecorded && shot.sessionId === state.sessionId,
-        );
-        if (score) {
-          historyComplete &&= recorded.length === score.totalShotCount;
-          for (const stage of score.stages)
-            for (const series of stage.series)
-              for (const [index, value] of series.shots.entries()) {
-                const slot = recorded.filter(
-                  (shot) =>
-                    shot.stageIndex === stage.stageIndex &&
-                    shot.seriesIndex === series.seriesIndex &&
-                    shot.shotNumberInSeries === index + 1,
-                );
-                if (slot.length !== 1 || slot[0]!.effectiveScoreX10 !== value) historyComplete = false;
-              }
-        }
-        const currentShots = [...unique.values()].filter(
-          (shot) =>
-            shot.stageIndex === state.currentStage.index &&
-            shot.seriesIndex === state.currentSeries.index &&
-            (shot.isRecorded || (!shot.scored && shot.mode === 'SIGHTING')),
-        );
-        if (currentShots.length !== state.currentSeries.shotsRecorded) historyComplete = false;
+        const historyComplete =
+          observedFromStart.has(state.sessionId) &&
+          score !== null &&
+          matchesHistory(unique.values(), sessions, countsBySession, state, score);
         const decision = laneDecision(decisions, lane.laneId);
         const inShootOff = shootOff?.eligibleLaneIds.includes(lane.laneId) === true;
         const finalBoundary =
@@ -257,7 +237,7 @@ export class VistaSnapshotProjector {
             ? 'saved'
             : 'stale'
           : !source.upstreamConnected ||
-              !source.confirmedLaneIds?.includes(lane.laneId) ||
+              !confirmed.has(lane.laneId) ||
               (lane.hardware && lane.hardware.connection.status !== 'connected')
             ? 'stale'
             : 'live';
@@ -595,6 +575,58 @@ export class VistaSnapshotProjector {
   label(source: SavedSource): string {
     return `${source.eventName ?? source.competition.competitionTypeName} · ${source.competition.roundName}${source.relay ? ` · Relay ${source.relay}` : ''} · ${source.competition.competitionId.slice(0, 8)}${source.resetCommandId ? ` · Reset ${source.resetCommandId.slice(0, 8)}` : ''}`;
   }
+}
+
+function groupBy<T>(values: Iterable<T>, keyOf: (value: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const value of values) {
+    const key = keyOf(value);
+    const group = groups.get(key);
+    if (group) group.push(value);
+    else groups.set(key, [value]);
+  }
+  return groups;
+}
+
+/** Compare each recorded score slot once. An ambiguous slot cannot confirm a score. */
+function matchesHistory(
+  shots: Iterable<CompetitionShotObservation>,
+  sessions: Set<string>,
+  countsBySession: Map<string, { stage: number; series: number; expected: number }[]>,
+  state: NonNullable<Lane['competitionState']>,
+  score: NonNullable<Lane['score']>,
+): boolean {
+  const visible: CompetitionShotObservation[] = [];
+  const recorded = new Map<string, Map<number, number | null>>();
+  let recordedCount = 0;
+  for (const shot of shots) {
+    if (shot.isRecorded || (!shot.scored && shot.mode === 'SIGHTING')) visible.push(shot);
+    if (shot.scored && shot.isRecorded && shot.sessionId === state.sessionId) {
+      recordedCount++;
+      const key = `${shot.stageIndex}:${shot.seriesIndex}`;
+      const slots = recorded.get(key) ?? new Map<number, number | null>();
+      const position = shot.shotNumberInSeries;
+      slots.set(position, slots.has(position) ? null : shot.effectiveScoreX10);
+      recorded.set(key, slots);
+    }
+  }
+  const bySeries = groupBy(visible, (shot) => `${shot.stageIndex}:${shot.seriesIndex}`);
+  const current = bySeries.get(`${state.currentStage.index}:${state.currentSeries.index}`);
+  if (recordedCount !== score.totalShotCount || (current?.length ?? 0) !== state.currentSeries.shotsRecorded)
+    return false;
+  for (const session of sessions) {
+    if (!session) continue;
+    for (const { stage, series, expected } of countsBySession.get(session) ?? []) {
+      const group = bySeries.get(`${stage}:${series}`) ?? [];
+      if (group.filter((shot) => shot.sessionId === session).length !== expected) return false;
+    }
+  }
+  for (const stage of score.stages)
+    for (const series of stage.series) {
+      const slots = recorded.get(`${stage.stageIndex}:${series.seriesIndex}`);
+      for (const [index, value] of series.shots.entries()) if (slots?.get(index + 1) !== value) return false;
+    }
+  return true;
 }
 
 /** The latest Final checkpoint decision that selected the Lane. */

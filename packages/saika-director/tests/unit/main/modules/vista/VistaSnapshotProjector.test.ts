@@ -325,6 +325,12 @@ describe('VistaSnapshotProjector', () => {
         },
       ],
       [
+        'two shots occupy the same position even though the shot count matches',
+        ({ journal }) => {
+          journal[1] = { ...journal[1]!, shotNumberInSeries: 1 };
+        },
+      ],
+      [
         'the session was not observed from its start',
         ({ source }) => {
           source.observedFromStart = [];
@@ -571,6 +577,27 @@ describe('VistaSnapshotProjector', () => {
         [`${laneId(2)}:${sessionId(1)}`, [shotId(2, 2)], false],
         [athleteId(1), [shotId(3, 3)], false],
         [athleteId(4), [shotId(4, 1)], true],
+      ]);
+    });
+
+    it('keeps the last delivery in journal order at equal publication times across a transfer', () => {
+      const { definition, readers, projector } = setup();
+      const moved = vistaLane(definition, 2, [104]);
+      moved.competitionState!.sessionId = sessionId(1);
+      moved.score!.sessionId = sessionId(1);
+      const source = savedSource(registry, 'BR60S', [moved, vistaLane(definition, 3, [100])], {
+        observedSeriesCounts: { [`${sessionId(1)}:1:0`]: 1, [`${sessionId(3)}:1:0`]: 2 },
+      });
+      readers.currentOperations.completedTransfers = [completedTransfer(1, 2, 1)];
+      readers.journal.push(
+        shotObservation(definition, 1, 1, { effectiveScoreX10: 98 }),
+        shotObservation(definition, 3, 1),
+        shotObservation(definition, 2, 1, { sessionId: sessionId(1), shotId: shotId(1, 1), effectiveScoreX10: 104 }),
+      );
+
+      expect(project(projector, source)).toMatchObject([
+        { historyComplete: true, shots: [{ id: shotId(1, 1), score: 10.4 }] },
+        { historyComplete: false, shots: [{ id: shotId(3, 1), score: 10 }] },
       ]);
     });
 
