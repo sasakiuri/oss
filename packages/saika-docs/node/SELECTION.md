@@ -138,4 +138,4 @@ node packages/saika-node/src/archive.mjs eligibility-reviews ARCHIVE DECISION_ID
 
 結果には、判断に使った規則、担当役員の任命、帳票ごとの受付番号と審査状況が表示されます。終了コードが 2 の場合は、未受付の帳票、判断や原本と一致しない案件、判断自体の再審査や効力停止を確認してください。3 件の受付が済んだ後も、各帳票を訂正するかどうかは担当役員が判断します。
 
-`REVIEW_CASES_FILED` は失格に関する 3 種類の帳票の審査が受付済みの状態です。[参加区分の訂正](../director/RESULTS.md#団体成績を確認する)では、3 種類すべての裁定を送達し、適用を確認した時点で `PAPER_REVIEWS_CONFIRMED` と表示されます。
+`REVIEW_CASES_FILED` は失格に関する 3 種類の帳票の審査が受付済みの状態です。[参加区分の訂正](../director/RESULTS.md#参加区分の確認と訂正)では、3 種類すべての裁定を送達し、適用を確認した時点で `PAPER_REVIEWS_CONFIRMED` と表示されます。
