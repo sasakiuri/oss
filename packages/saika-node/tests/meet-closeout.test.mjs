@@ -59,7 +59,16 @@ test('a closeout cut compares ledger rows with the signed statement by value, no
 
 /** A records office whose custodian is approved to close the meet with `unresolvedDispositionIds`. */
 function closeoutOffice(t, unresolvedDispositionIds = []) {
-  const office = procedureOffice(t);
+  const office = procedureOffice(t, {
+    config: {
+      meetCloseout: {
+        archiveDirectory: 'verified-archive',
+        statementFile: 'signed-closeout.json',
+        custodianPublicKeyFile: 'custodian.pem',
+        originalFiles: [],
+      },
+    },
+  });
   const { workspaceId, meetId } = office.config;
   const custodian = office.appoint({ role: 'TECHNICAL_DELEGATE', eligibleFunctions: ['CloseMeet'] });
   const actor = office.as('meet-custodian', {
@@ -100,6 +109,31 @@ function closeoutOffice(t, unresolvedDispositionIds = []) {
   const cmd = office.command('CloseMeet', payload, meetId);
   return { office, actor, fieldRegister, cmd };
 }
+
+test('closeout checks the exclusive expiry before preparing the archive and again before committing', async (t) => {
+  const { office, actor, fieldRegister, cmd } = closeoutOffice(t);
+  const { store } = office;
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const prepare = t.mock.method(store.meetCloseout, 'prepare', async () => {
+    const statement = archivedOfficeInventory(store.db, actor, fieldRegister, []);
+    const approval = store.meetCloseout.authorize(actor, cmd);
+    t.mock.timers.setTime(now + 1);
+    return { bytes: Buffer.from('{}'), statement, approval };
+  });
+  const submit = (/** @type {string} */ expiresAt) =>
+    store.submit(actor, Buffer.from(JSON.stringify({ ...cmd, expiresAt })));
+  const exact = new Date(now).toISOString();
+  const expired = { status: 410, code: 'COMMAND_EXPIRED' };
+
+  assert.throws(() => submit(exact), expired);
+  assert.equal(prepare.mock.callCount(), 0);
+
+  // The remaining tenth of a millisecond admits preparation, but is gone when it finishes.
+  await assert.rejects(async () => submit(exact.replace('Z', '1Z')), expired);
+  assert.equal(prepare.mock.callCount(), 1);
+  assert.throws(() => store.meetCloseout.get(actor, office.config.meetId), { status: 404 });
+});
 
 test('a closeout whose signed cut matches the ledger records the meet closure', (t) => {
   const { office, actor, fieldRegister, cmd } = closeoutOffice(t);
