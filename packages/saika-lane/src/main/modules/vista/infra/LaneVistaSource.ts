@@ -131,23 +131,28 @@ export class LaneVistaSource {
   }
 
   catalog(): VistaCatalog {
-    return {
-      identity: this.options.identity,
-      subjects: [
-        ...[...this.archives.bySubject.values()]
-          .filter((snapshot) => !this.unsupported.has(snapshot.subjectId))
-          .map((snapshot) => ({
-            id: snapshot.subjectId,
-            label: snapshot.label,
-            eventCode: snapshot.definition.eventCode,
-            competition: snapshot.definition.name,
-            relay: null,
-            availability: 'available' as const,
-            reason: null,
-          })),
-        ...this.unsupported.values(),
-      ],
-    };
+    // Vista initially selects the first available subject. Run numbers restart
+    // for each competition, and a reset gives the active run a new subject ID.
+    const activeId = this.options.catalog.activeId();
+    const active = activeId ? this.archives.byCompetition.get(activeId)?.snapshot : undefined;
+    const subjects: VistaCatalog['subjects'] = [];
+    for (const snapshot of this.archives.bySubject.values()) {
+      if (this.unsupported.has(snapshot.subjectId)) continue;
+      const current =
+        snapshot === active && snapshot.participants.some((participant) => participant.dataState === 'live');
+      const subject: VistaCatalog['subjects'][number] = {
+        id: snapshot.subjectId,
+        label: current ? `Current · ${snapshot.label}` : snapshot.label,
+        eventCode: snapshot.definition.eventCode,
+        competition: snapshot.definition.name,
+        relay: null,
+        availability: 'available',
+        reason: null,
+      };
+      if (current) subjects.unshift(subject);
+      else subjects.push(subject);
+    }
+    return { identity: this.options.identity, subjects: [...subjects, ...this.unsupported.values()] };
   }
 
   private async capture(requestedIds: Set<string> | null): Promise<void> {

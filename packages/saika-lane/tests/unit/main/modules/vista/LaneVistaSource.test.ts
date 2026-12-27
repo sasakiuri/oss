@@ -142,6 +142,33 @@ const shot = (session: Session) =>
   session.recordShot(new ImpactPoint(2, -3), new Score(104), new Date(), undefined, false, Mode.match());
 
 describe('Lane spectator source', () => {
+  it('offers the current competition before an identically named saved run, including after restart', async () => {
+    const { source, options, competitions, sessions } = fixture();
+    const first = Session.create(Discipline.beamRifle10m());
+    const next = Session.create(Discipline.beamRifle10m());
+    sessions.set(first.id, first);
+    sessions.set(next.id, next);
+    const previous = CompetitionState.create('first', first.id, BR60S.config);
+    await competitions.save(previous.finish());
+    const saved = await read(source, previous.id);
+    const current = CompetitionState.create('second', next.id, BR60S.config);
+    await competitions.save(current);
+
+    for (const provider of [source, new LaneVistaSource(options)]) {
+      const { subjects } = VistaCatalogSchema.parse(await provider.handle('GET', VISTA_CATALOG_PATH));
+      expect(subjects).toMatchObject([
+        { id: current.id, label: `Current · ${saved.label}`, availability: 'available' },
+        { id: previous.id, label: saved.label, availability: 'available' },
+      ]);
+      expect((await read(provider, current.id)).label).toBe(saved.label);
+      expect((await read(provider, previous.id)).revision).toBe(saved.revision);
+    }
+
+    await competitions.save(current.finish());
+    await source.refresh();
+    expect(source.catalog().subjects.every(({ label }) => !label.startsWith('Current · '))).toBe(true);
+  });
+
   it('refreshes only the changed competition and retains unrelated catalog errors', async () => {
     const { source, options, competitions, sessions, storage } = fixture();
     for (const id of ['live', 'history', 'invalid']) {
@@ -672,6 +699,10 @@ describe('Lane spectator source', () => {
     await restored.refresh();
     const resetId = restored.catalog().subjects.find((subject) => subject.id !== 'first')!.id;
     const reset = await read(restored, resetId);
+    expect(restored.catalog().subjects).toMatchObject([
+      { id: resetId, label: `Current · ${reset.label}` },
+      { id: first.subjectId, label: first.label },
+    ]);
     expect(reset.subjectId).toContain(reset.generation);
     expect((await read(restored, 'first')).participants[0]?.shots).toEqual(first.participants[0]?.shots);
     expect((await read(restored, 'first')).generation).toBe(first.generation);
