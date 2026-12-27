@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventBusProvider } from '@/renderer/events/EventBusProvider';
 import { FinalBoardScreen } from '@/renderer/presentation/features/boards/FinalBoardScreen';
 import { RankingBoardScreen } from '@/renderer/presentation/features/boards/RankingBoardScreen';
 import { TargetBoardScreen } from '@/renderer/presentation/features/boards/TargetBoardScreen';
+import { useFinalBoardLanes } from '@/renderer/presentation/features/boards/useBoardLanes';
 import { boardService, laneControlService, mqttService } from '@/renderer/services';
 import type { SpectatorClockReading } from '@/shared/ipc/contracts/board.contract';
 
@@ -73,6 +74,28 @@ describe('Live boards', () => {
     act(() => bus.emit('laneTimerTick', { laneId: '1', remainingTime: 30, phase: 'ACTIVE' }));
     expect(screen.getByText('ACTIVE')).toBeInTheDocument();
     expect(screen.getAllByText('IDLE')).toHaveLength(7);
+    expect(getAll).toHaveBeenCalledOnce();
+  });
+
+  it('applies a tick and an expiry to their own finalists without reloading the board', async () => {
+    const bus = new TestEventBus();
+    const first = lane({ id: 'left', roundType: 'Final', unifiedPhase: 'SHOOTOFF', remainingTime: 12 });
+    getAll.mockResolvedValue(ok([first, { ...first, id: 'right', channel: 2, remainingTime: 30 }]));
+    const { result } = renderHook(useFinalBoardLanes, {
+      wrapper: ({ children }) => <EventBusProvider bus={bus}>{children}</EventBusProvider>,
+    });
+    await advance();
+    expect(result.current.laneControls.map((entry) => entry.remainingTime)).toEqual([12, 30]);
+
+    act(() => {
+      bus.emit('laneTimerTick', { laneId: 'right', phase: 'ACTIVE', remainingTime: 29 });
+      bus.emit('laneTimerExpired', { laneId: 'left', phase: 'ACTIVE' });
+    });
+    await advance(300);
+    expect(result.current.laneControls).toMatchObject([
+      { id: 'left', remainingTime: 0 },
+      { id: 'right', remainingTime: 29 },
+    ]);
     expect(getAll).toHaveBeenCalledOnce();
   });
 
