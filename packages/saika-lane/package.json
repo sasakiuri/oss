@@ -94,7 +94,7 @@
     "conf": "^13.1.0",
     "cross-env": "^7.0.3",
     "dependency-cruiser": "17.4.3",
-    "electron": "43.8.3",
+    "electron": "43.10.1",
     "electron-builder": "26.15.3",
     "electron-playwright-helpers": "^2.1.0",
     "jsdom": "25.0.1",
