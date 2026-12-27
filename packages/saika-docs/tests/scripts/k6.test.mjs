@@ -58,3 +58,17 @@ test('preview Basic authentication uses the existing environment contract', () =
     `Basic ${Buffer.from('preview-test:test-only-password').toString('base64')}`,
   );
 });
+
+test('sends usable preview credentials only to HTTPS or loopback targets', () => {
+  const auth = { ...targeted, DOCS_PREVIEW_AUTH: '1', PREVIEW_AUTH_USER: 'preview', PREVIEW_AUTH_PASSWORD: 'fixture' };
+  for (const url of ['http://preview.example.test', 'http://localhost.example.test']) {
+    assert.throws(() => loadConfiguration('load', { ...auth, DOCS_LOAD_BASE_URL: url }), /HTTPS/);
+  }
+  for (const url of ['http://127.0.0.1:5100', 'http://[::1]:5100', targeted.DOCS_LOAD_BASE_URL]) {
+    assert.match(loadConfiguration('load', { ...auth, DOCS_LOAD_BASE_URL: url }).authorization, /^Basic /);
+  }
+  for (const value of [' ', 'name:extra', 'name\n']) {
+    assert.throws(() => loadConfiguration('load', { ...auth, PREVIEW_AUTH_USER: value }), /PREVIEW_AUTH_USER/);
+  }
+  assert.throws(() => loadConfiguration('smoke', { ...auth, PREVIEW_AUTH_PASSWORD: '\t' }), /PREVIEW_AUTH_PASSWORD/);
+});

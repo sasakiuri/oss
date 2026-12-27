@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { startServer } from './server.mjs';
+import { previewAuthentication, startServer } from './server.mjs';
 
 const image = 'grafana/k6:1.4.1@sha256:200d24a0770ad12761569993c723fd7d48b29fc7983ff5f976bf8b8dba4c7d21';
 
@@ -26,12 +26,8 @@ export function loadConfiguration(mode, env) {
       throw new Error('DOCS_LOAD_BASE_URL must be an HTTP(S) URL without credentials, query or fragment.');
     baseUrl = url.href.replace(/\/$/, '');
   }
-  let authorization = '';
-  if (env.DOCS_PREVIEW_AUTH === '1') {
-    if (!env.PREVIEW_AUTH_USER || !env.PREVIEW_AUTH_PASSWORD)
-      throw new Error('Preview authentication requires PREVIEW_AUTH_USER and PREVIEW_AUTH_PASSWORD.');
-    authorization = `Basic ${Buffer.from(`${env.PREVIEW_AUTH_USER}:${env.PREVIEW_AUTH_PASSWORD}`).toString('base64')}`;
-  }
+  const { headers } = previewAuthentication(baseUrl ?? 'http://127.0.0.1', env);
+  const authorization = headers.Authorization ?? '';
   const thresholds = { checks: ['rate==1'], http_req_failed: ['rate==0'] };
   if (smoke) thresholds.iterations = ['count==5'];
   else {
