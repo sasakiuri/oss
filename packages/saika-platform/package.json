@@ -10,6 +10,7 @@
     "./event-bus": "./src/SynchronousEventBus.ts",
     "./files": "./src/replaceFile.ts",
     "./module-catalog": "./src/moduleCatalog.ts",
+    "./private-log": "./src/privateLog.ts",
     "./publication-window": "./src/publicationWindow.ts",
     "./record-crashes": "./src/recordCrashes.ts",
     "./serial-queue": "./src/SerialQueue.ts",

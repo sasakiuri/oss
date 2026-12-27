@@ -6,13 +6,25 @@ must not import it.
 
 | Import                                         | Contents                                                          |
 | ---------------------------------------------- | ----------------------------------------------------------------- |
+| `@sasakiuri/saika-platform/dev-server`         | `resolveDevServerUrl` checks the local development origin         |
 | `@sasakiuri/saika-platform/event-bus`          | `SynchronousEventBus` delivers typed events in registration order |
 | `@sasakiuri/saika-platform/files`              | `replaceFile`, `replaceFileSync`: durable replacement of one file |
 | `@sasakiuri/saika-platform/module-catalog`     | `moduleFactory`, `prepareModules`: checked service injection      |
-| `@sasakiuri/saika-platform/window`             | `protectWindow` and `isCurrentMainFrame` for Electron windows      |
+| `@sasakiuri/saika-platform/window`             | `protectWindow` and `isCurrentMainFrame` for Electron windows     |
 | `@sasakiuri/saika-platform/publication-window` | `openPublicationWindow`: the enrolled Results Book display viewer |
 | `@sasakiuri/saika-platform/record-crashes`     | `recordCrashes`: logs main-process crashes without handling them  |
 | `@sasakiuri/saika-platform/serial-queue`       | `SerialQueue`: runs operations one at a time in call order        |
+| `@sasakiuri/saika-platform/sqlite-files`       | `prepareSqliteFiles` checks a database and its SQLite sidecars    |
+| `@sasakiuri/saika-platform/private-log`        | `appendPrivateLog`, `openPrivateLog` and `privateLogSize`         |
+
+Packaged applications always load the bundled renderer. In development, `resolveDevServerUrl` accepts an HTTP or
+HTTPS root on `localhost`, `127.0.0.1` or `[::1]`, with an optional port.
+
+Keep the entire user data directory private to the operating system account running the app. On Windows, check the
+inherited ACL before use. Call `prepareSqliteFiles` before the first database connection. It refuses orphaned SQLite
+sidecars and linked files. The log helpers check the destination on each open, including after rotation. New logs
+and databases use mode `0600` on POSIX. Existing files lose group and other permissions when opened by these helpers.
+Close the descriptor returned by `openPrivateLog` when the stream finishes.
 
 `SynchronousEventBus` uses each application's event registry. A subscription receives the payload whose
 `type` matches its name. Registering the same function twice for one name produces one call. Unsubscribing a
