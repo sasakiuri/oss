@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { hasVoidInput } from '@sasakiuri/saika-ipc';
 import type { InferHandlers, ProcedureDef } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { updaterContract, vistaContract } from '../shared/ipc';
 
@@ -102,7 +103,7 @@ async function invoke(
   event: IpcMainInvokeEvent,
   payload: unknown,
 ): Promise<unknown> {
-  return proc.input instanceof z.ZodVoid ? handler(event) : handler(proc.input.parse(payload), event);
+  return hasVoidInput(proc) ? handler(event) : handler(proc.input.parse(payload), event);
 }
 
 /** Vista has no domain error codes: every failure is sent as `UNKNOWN_ERROR` with its message. */

@@ -64,6 +64,11 @@ export interface ProcedureDef<I extends z.ZodTypeAny = z.ZodTypeAny, O extends z
   readonly channelOverride?: string;
 }
 
+/** A void procedure omits the payload argument on both sides of the Electron bridge. */
+export function hasVoidInput(procedure: ProcedureDef): boolean {
+  return procedure.input instanceof z.ZodVoid;
+}
+
 interface ChannelOptions {
   /** Override the auto-generated channel name. */
   channel?: string;

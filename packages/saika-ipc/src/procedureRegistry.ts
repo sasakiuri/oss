@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain } from 'electron';
 
-import type { Contract, InferHandlers, ProcedureDef, ProcedureMap } from './index';
+import {
+  responseListener,
+  type Listener,
+  type ProcedureBinding,
+  type ProcedureResponsePolicy,
+} from './procedureResponses';
 
-interface ProcedureBinding {
-  key: string;
-  channel: string;
-  proc: ProcedureDef;
-  handler: (...args: unknown[]) => Promise<unknown>;
-}
-
-type Listener = (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>;
+import type { Contract, InferHandlers, ProcedureMap } from './index';
 
 interface RegistrationErrors {
   missingHandler(namespace: string, key: string): Error;
@@ -22,6 +20,15 @@ export class IpcProcedureRegistry<Payload extends 'received' | 'parsed' = 'parse
   private readonly channels = new Set<string>();
 
   constructor(private readonly errors: RegistrationErrors) {}
+
+  /** For applications whose procedures return command and query response envelopes. */
+  registerResponses<C extends Contract<string, ProcedureMap>>(
+    contract: C,
+    handlers: InferHandlers<C, Payload>,
+    policy: ProcedureResponsePolicy<Payload>,
+  ): void {
+    this.register(contract, handlers, (binding) => responseListener(binding, policy));
+  }
 
   register<C extends Contract<string, ProcedureMap>>(
     contract: C,

@@ -35,11 +35,21 @@ requires data assignable to both sides of the schema when the router forwards th
 Event subscriptions
 validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
 Director selects the parsed value, including schema transformations. The main-process registry checks each contract before installing its channels and removes any
-channels installed by that attempt if Electron rejects a registration. Each application's router owns its error
-catalog and logging. Director also applies its invocation middleware before calling a handler. Vista has no router:
-it installs its contracts with `IpcProcedureRegistry` directly, its operator and audience procedures answer without a
-response envelope, and its preload validates each response with a validating `IpcInvoker` passed to
-`createProcedureBridge`.
+channels installed by that attempt if Electron rejects a registration.
+
+Lane and Director call `registerResponses` with a `ProcedureResponsePolicy`. Both check the calling window
+and raw payload first. A denied request returns `IPC_FORBIDDEN` immediately, even on a void command.
+For admitted requests, the listener validates input before invocation middleware runs, wraps the handler
+result, and validates both success and failure responses. Invalid queries
+carry `data: null` and failed commands omit data. A response that fails validation is replaced once, even if
+the schema rejects the error envelope itself. The output mode matches the handler type. Lane selects
+`received` and Director selects `parsed`. Each application's router owns its error catalog and logging.
+Director applies invocation middleware before calling a handler. For a restricted read, the access
+check supplies a projection for that invocation. The listener applies it after middleware completes
+and validates the projected value before returning it to the window.
+
+Vista uses `register` directly. Its operator and audience procedures return values without a response
+envelope. Vista passes an `IpcInvoker` to `createProcedureBridge` to validate those responses in preload.
 
 From the repository root:
 

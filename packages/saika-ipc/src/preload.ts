@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Preload bridges. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
-import { z } from 'zod';
-
+import { hasVoidInput } from './index';
 import type {
   Contract,
   EventContract,
@@ -34,8 +33,7 @@ export function createProcedureBridge<C extends Contract<string, ProcedureMap>>(
     const channel = (contract.channels as Record<string, string>)[key]!;
     const proc = contract.procedures[key]!;
 
-    // Zod v4: use instanceof z.ZodVoid (NOT _def.typeName)
-    if (proc.input instanceof z.ZodVoid) {
+    if (hasVoidInput(proc)) {
       bridge[key] = () => ipcRenderer.invoke(channel);
     } else {
       bridge[key] = (payload: unknown) => ipcRenderer.invoke(channel, payload);
