@@ -946,6 +946,28 @@ describe('BroadcastCommandHandler', () => {
       },
     );
 
+    it.each(['start-sighting', 'start-match', 'advance-series'] as const)(
+      'does not arm the %s timer when the Lane leaves during its final clock lookup',
+      async (action) => {
+        const clockRepository = createMockCompetitionRepository();
+        const active = buildCompetitionState({ id: COMPETITION_ID }).startStage();
+        vi.mocked(clockRepository.findById).mockImplementationOnce(async () => {
+          await handler.unsubscribeFromCompetition();
+          return active;
+        });
+        const storage = createMockStorage();
+        timerService = new LaneTimerService(clockRepository, createMockEventBus(), storage);
+        handler = createHandler();
+        await receiveWaitingStart(action);
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(clockRepository.findById).toHaveBeenCalledOnce();
+        expect(timerService.sample(COMPETITION_ID)).toBeNull();
+        expect(storage.has('competitionClock')).toBe(false);
+        expectCancelledAcknowledgements();
+      },
+    );
+
     it('does not open the first match series if the Lane leaves while advancing the stage', async () => {
       await receiveWaitingStart('start-match');
       vi.mocked(commandBus.execute).mockImplementationOnce(() => handler.unsubscribeFromCompetition());
@@ -1229,7 +1251,12 @@ describe('BroadcastCommandHandler', () => {
       mqttClient.emitMessage(topic, Buffer.from(JSON.stringify(cmd)));
       await fakeFlush();
 
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, '2026-02-24T10:00:00.000Z', 900);
+      expect(timerService.startAt).toHaveBeenCalledWith(
+        COMPETITION_ID,
+        '2026-02-24T10:00:00.000Z',
+        900,
+        expect.any(Function),
+      );
       const publishCalls = (mqttClient.publish as ReturnType<typeof vi.fn>).mock.calls;
       const ackCalls = publishCalls.filter((call: unknown[]) => (call[0] as string).includes('/acknowledgement/'));
       expect(JSON.parse(ackCalls.at(-1)![1] as string)).toMatchObject({ status: 'done' });

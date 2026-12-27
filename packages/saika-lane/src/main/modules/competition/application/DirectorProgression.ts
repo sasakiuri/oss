@@ -61,7 +61,7 @@ export class DirectorProgression {
     if (state.phase === 'IDLE') {
       await this.deps.commandBus.execute(StartStageToken, { competitionId });
       assertStillJoined();
-      await this.startTimer(command, competitionId);
+      await this.startTimer(command, competitionId, assertStillJoined);
       return;
     }
 
@@ -70,7 +70,7 @@ export class DirectorProgression {
     // Restart the shared sighting timer only while the Lane is still in the
     // sighting stage; later states mean this operation has been superseded.
     if (state.isSightingStage() && state.phase === 'ACTIVE') {
-      await this.startTimer(command, competitionId);
+      await this.startTimer(command, competitionId, assertStillJoined);
     }
   }
 
@@ -123,7 +123,7 @@ export class DirectorProgression {
       assertSafetyStopCleared(this.deps.safetyStopControl, 'start-match');
       await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
       assertStillJoined();
-      await this.startTimer(command, competitionId);
+      await this.startTimer(command, competitionId, assertStillJoined);
       return;
     }
 
@@ -136,12 +136,12 @@ export class DirectorProgression {
       // missing half of the transition.
       await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
       assertStillJoined();
-      await this.startTimer(command, competitionId);
+      await this.startTimer(command, competitionId, assertStillJoined);
       return;
     }
 
     if (state.currentStageIndex === matchStageIndex && state.currentSeriesIndex === 0 && state.phase === 'ACTIVE') {
-      await this.startTimer(command, competitionId);
+      await this.startTimer(command, competitionId, assertStillJoined);
     }
     // A Lane already beyond the first match series has also completed this
     // operation; do not rewind it or restart its timer.
@@ -264,11 +264,11 @@ export class DirectorProgression {
     );
   }
 
-  private startTimer(command: DirectorTimer, competitionId: string): Promise<void> {
+  private startTimer(command: DirectorTimer, competitionId: string, assertStartAllowed: () => void): Promise<void> {
     const durationSeconds = command.timerDurationSeconds;
     if (durationSeconds === undefined) return Promise.resolve();
     assertSafetyStopCleared(this.deps.safetyStopControl, 'timer-started');
-    return this.deps.timerService.startAt(competitionId, command.timerStartAt, durationSeconds);
+    return this.deps.timerService.startAt(competitionId, command.timerStartAt, durationSeconds, assertStartAllowed);
   }
 
   private async startNextSeries(
@@ -278,14 +278,14 @@ export class DirectorProgression {
     assertStillJoined?: () => void,
   ): Promise<void> {
     const { timerStartAt } = command;
-    if (timerStartAt) await waitUntil(timerStartAt);
-    assertStillJoined?.();
+    const assertStartAllowed = timerStartAt ? await waitUntil(timerStartAt) : assertStillJoined;
+    assertStartAllowed?.();
     assertSafetyStopCleared(this.deps.safetyStopControl, 'advance-series');
     await this.deps.commandBus.execute(StartNextSeriesToken, { competitionId });
     const { timerDurationSeconds } = command;
     if (timerStartAt && timerDurationSeconds) {
-      assertStillJoined?.();
-      await this.deps.timerService.startAt(competitionId, timerStartAt, timerDurationSeconds);
+      assertStartAllowed?.();
+      await this.deps.timerService.startAt(competitionId, timerStartAt, timerDurationSeconds, assertStartAllowed);
     }
   }
 }

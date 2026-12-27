@@ -118,7 +118,7 @@ describe('DirectorProgression', () => {
 
       expect(commandBus.execute).toHaveBeenCalledOnce();
       expect(executed()).toEqual(['StartStage']);
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 900);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 900, assertStillJoined);
     });
 
     it('only restarts the timer of a Lane already in the sighting stage, for a retried command', async () => {
@@ -240,7 +240,7 @@ describe('DirectorProgression', () => {
 
       expect(commandBus.execute).toHaveBeenCalledTimes(2);
       expect(executed()).toEqual(['AdvanceStage', 'StartNextSeries']);
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600, assertStillJoined);
     });
 
     it('resumes only StartNextSeries when AdvanceStage already succeeded', async () => {
@@ -258,7 +258,7 @@ describe('DirectorProgression', () => {
       await progression.startMatch(COMPETITION_ID, { timerStartAt: now, timerDurationSeconds: 3600 }, waitUntil);
 
       expect(executed()).toEqual(['StartNextSeries']);
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600, assertStillJoined);
     });
 
     it('restarts only the match timer of a Lane already firing the first match series', async () => {
@@ -267,7 +267,7 @@ describe('DirectorProgression', () => {
       await progression.startMatch(COMPETITION_ID, { timerStartAt: now, timerDurationSeconds: 3600 }, waitUntil);
 
       expect(commandBus.execute).not.toHaveBeenCalled();
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, now, 3600, assertStillJoined);
     });
 
     it.each([
@@ -479,7 +479,7 @@ describe('DirectorProgression', () => {
       );
 
       expect(executed()).toEqual(['AdvanceStage', 'StartNextSeries']);
-      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, timerStartAt, 300);
+      expect(timerService.startAt).toHaveBeenCalledWith(COMPETITION_ID, timerStartAt, 300, assertStillJoined);
       const [, startNextSeriesAt] = vi.mocked(commandBus.execute).mock.invocationCallOrder;
       expect(vi.mocked(waitUntil).mock.invocationCallOrder[0]).toBeLessThan(startNextSeriesAt!);
       expect(vi.mocked(timerService.startAt).mock.invocationCallOrder[0]).toBeGreaterThan(startNextSeriesAt!);
