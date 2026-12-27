@@ -348,6 +348,23 @@ describe('Lane spectator source', () => {
     expect(rebooted.catalog().subjects).toHaveLength(2);
   });
 
+  it('rechecks the competition phase after reading the session before saving a snapshot', async () => {
+    const { source, options, competitions, sessions } = fixture();
+    const session = Session.create(Discipline.airRifle10m());
+    sessions.set(session.id, session);
+    const competition = CompetitionState.create('phase-change', session.id, AR60.config);
+    await competitions.save(competition);
+    vi.mocked(options.sessions.findById).mockImplementationOnce(async () => {
+      await competitions.save(competition.startStage());
+      return session;
+    });
+
+    await source.refresh(competition.id);
+    expect(source.catalog().subjects).toEqual([]);
+    await source.refresh(competition.id);
+    expect(source.catalog().subjects).toMatchObject([{ id: competition.id, availability: 'available' }]);
+  });
+
   it('rejects a capture whose session read spans the reset boundary', async () => {
     const { source, options, competitions, sessions } = fixture();
     const session = Session.create(Discipline.airRifle10m());

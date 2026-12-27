@@ -24,7 +24,12 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { nextVistaRun, changedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
-import { laneVistaDefinition, projectLaneVista, type LaneVistaShotContext } from '../application/LaneVistaProjection';
+import {
+  laneVistaDefinition,
+  projectLaneVista,
+  sameVistaInput,
+  type LaneVistaShotContext,
+} from '../application/LaneVistaProjection';
 import { readVistaLaneAlias } from '../application/readVistaLaneAlias';
 import { selectVistaClock } from '../application/selectVistaClock';
 
@@ -279,8 +284,8 @@ export class LaneVistaSource {
     const current = await competitions.findById(id);
     const currentEpochs = await Promise.all(links.map((link) => sessions.readResetEpoch(link.sessionId)));
     if (
-      canonicalJson(current) !== canonicalJson(competition) ||
-      canonicalJson(this.options.shootOffs.getState()) !== canonicalJson(shootOffWindow) ||
+      !sameVistaInput(current, competition) ||
+      !sameVistaInput(this.options.shootOffs.getState(), shootOffWindow) ||
       currentEpochs.some((epoch, index) => epoch !== sessionEpochs[index])
     )
       return null;

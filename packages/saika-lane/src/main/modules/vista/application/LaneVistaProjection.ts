@@ -19,6 +19,11 @@ import type { LaneInterruptionRecord } from '@/main/modules/competition-interrup
 import type { Session } from '@/main/modules/session/domain/Session';
 import { competitionSeriesTotals } from '@/shared/scoring/competitionSeriesTotals';
 
+// The same input may omit an optional field on one read and include it as undefined on the next.
+export function sameVistaInput(left: object | null, right: object | null): boolean {
+  return isDeepStrictEqual(left, right) || canonicalJson(left) === canonicalJson(right);
+}
+
 /** Exact standard configuration matching prevents custom rules from masquerading as a supported event. */
 export function laneVistaDefinition(competition: CompetitionState, session: Session): VistaDefinition | null {
   const { config } = competition;
@@ -26,8 +31,7 @@ export function laneVistaDefinition(competition: CompetitionState, session: Sess
     (candidate) =>
       candidate.discipline === session.discipline.value &&
       candidate.config.name === config.name &&
-      // An absent optional field and an explicit undefined can still have identical canonical JSON.
-      (isDeepStrictEqual(candidate.config, config) || canonicalJson(candidate.config) === canonicalJson(config)),
+      sameVistaInput(candidate.config, config),
   );
   if (!standard || !(VISTA_EVENT_CODES as readonly string[]).includes(standard.id)) return null;
   const target = targetFaceGeometry(getDefaultTargetScoringProfile(session.discipline.value).id);
