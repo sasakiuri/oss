@@ -169,6 +169,7 @@ export function CompetitionControlScreen() {
                 definition={activeCompetitionDefinition}
                 phase={activeCompetition.phase}
                 lanes={competitionLanes}
+                connected={snapshot.connected}
                 disabled={baseControlsDisabled}
                 onStart={startTimedTarget}
                 onCancel={cancelTimedTarget}

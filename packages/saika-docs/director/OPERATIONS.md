@@ -286,6 +286,8 @@ Director 起動時の環境変数 `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` がこの
 4. [UNLOAD の記録が必要な種目](../lane/MQTT_DESIGN.md#25m-予選の号令間隔) では、役員が実際に号令を出す。「Official recording UNLOAD」に担当者、「Actual UNLOAD time」に号令時刻を入力し、「Record UNLOAD」で実行 ID ごとに記録する。時刻を空欄にすると現在時刻を使う。
 5. 「UNLOAD pause」とプログラム所定の待機時間を確認して次のシリーズへ進む。UNLOAD の自動音声はない。
 
+「Awaiting current signal」は、次の切替時刻を過ぎても新しい通知が届かない場合や、通信が切れて進行中の信号を確認できない場合に表示されます。実行の完了や取消しは確定していません。各 Lane の通信と実際の信号を確認してください。「Safety STOP」は安全停止中です。「Pause unconfirmed」は UNLOAD 後の待機期限を確認できない状態です。必須の待機期限を確認できるまで次の LOAD には進めません。
+
 「Lanes are not at one common stage and series.」と出たら、各 Lane について本射のステージとシリーズを照合します。シリーズの開始待ちも解消してください。実行中のプログラムや必須の UNLOAD 記録の漏れも確認します。
 
 「Cancel」は表示された実行 ID に属する Lane のプログラムを取り消します。危険があれば [緊急の安全停止](#緊急の安全停止) を指示します。中断後の再射・補射は [25m 予選の復旧](#25m-予選の復旧) を参照してください。

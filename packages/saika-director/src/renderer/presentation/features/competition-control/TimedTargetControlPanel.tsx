@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
@@ -11,6 +11,7 @@ interface Props {
   definition: CompetitionTypeDefinition;
   phase: string;
   lanes: DirectorLaneSnapshotDto[];
+  connected: boolean;
   disabled: boolean;
   onStart(input: {
     programId: string;
@@ -24,16 +25,67 @@ interface Props {
 
 const TERMINAL_PHASES = new Set(['COMPLETE', 'CANCELLED']);
 
+/** One timer for the panel. A wall-clock correction must not reopen an expired signal. */
+function usePanelClock(lanes: DirectorLaneSnapshotDto[]) {
+  const offset = useRef(-Infinity);
+  const [clock, setClock] = useState(() => ({ wall: Date.now(), signal: Date.now() }));
+  useLayoutEffect(() => {
+    const transitions: number[] = [];
+    const pauses: number[] = [];
+    for (const { timedTargetState: state } of lanes) {
+      if (state?.nextTransitionAt) transitions.push(Date.parse(state.nextTransitionAt));
+      if (state?.commandPause?.nextLoadAllowedAt) pauses.push(Date.parse(state.commandPause.nextLoadAllowedAt));
+    }
+    if (!transitions.length) offset.current = -Infinity;
+    if (!transitions.length && !pauses.length) return;
+    let timer: number | undefined;
+    const tick = () => {
+      const wall = Date.now();
+      const elapsed = performance.now();
+      if (transitions.length) offset.current = Math.max(offset.current, wall - elapsed);
+      const signal = Math.max(wall, offset.current + elapsed);
+      setClock({ wall, signal });
+      let delay = Infinity;
+      for (const edge of transitions) if (edge > signal) delay = Math.min(delay, edge - signal, 100);
+      for (const end of pauses) if (end > wall) delay = Math.min(delay, end - wall, 1000);
+      if (Number.isFinite(delay)) timer = window.setTimeout(tick, Math.ceil(delay));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [lanes]);
+  return clock;
+}
+
+function signalReading(lane: DirectorLaneSnapshotDto, connected: boolean, now: number) {
+  const state = lane.timedTargetState;
+  if (lane.safetyState?.status === 'STOPPED') return { label: 'Safety STOP', green: false, remaining: null };
+  if (!state) return { label: '—', green: false, remaining: null };
+  const label = `${state.signal} · ${state.phase.replaceAll('_', ' ')}`;
+  const green = state.phase === 'FIRING';
+  const recording = green || state.phase === 'AFTER_TIME';
+  const terminal = TERMINAL_PHASES.has(state.phase);
+  const remaining = state.nextTransitionAt ? Date.parse(state.nextTransitionAt) - now : 0;
+  if (
+    (state.signal === 'GREEN') !== green ||
+    state.shotWindowOpen !== recording ||
+    (!terminal && (!connected || !(remaining > 0)))
+  ) {
+    return { label: 'Awaiting current signal', green: false, remaining: null };
+  }
+  return { label, green, remaining: terminal ? null : remaining };
+}
+
 export function TimedTargetControlPanel({
   definition,
   phase,
   lanes,
+  connected,
   disabled,
   onStart,
   onCancel,
   onRecordUnload,
 }: Props) {
-  const [now, setNow] = useState(Date.now());
+  const clock = usePanelClock(lanes);
   const [officialName, setOfficialName] = useState('');
   const unloadGroups = new Map<string, string[]>();
   for (const lane of lanes) {
@@ -70,11 +122,6 @@ export function TimedTargetControlPanel({
     return [...groups.entries()];
   }, [lanes]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 100);
-    return () => window.clearInterval(timer);
-  }, []);
-
   if (!definition.timedTarget) return null;
   const stage = position ? definition.config.stages[position.stageIndex] : undefined;
   const series = position && stage ? stage.series[position.seriesIndex] : undefined;
@@ -89,10 +136,13 @@ export function TimedTargetControlPanel({
     !!matchProgramId &&
     allCurrent &&
     contextStates.every((state) => state.programId === matchProgramId && state.phase === 'COMPLETE');
-  const missingRequiredUnload = lanes.some(
-    (lane) => lane.timedTargetState?.commandPause?.mode === 'REQUIRED' && !lane.timedTargetState.commandPause.unloadAt,
-  );
-  const ready = !missingRequiredUnload && phase === 'MATCH' && !!position && activeGroups.length === 0;
+  const missingRequiredUnload = lanes.some(({ timedTargetState }) => {
+    const pause = timedTargetState?.commandPause;
+    return pause?.mode === 'REQUIRED' && (!pause.unloadAt || !pause.nextLoadAllowedAt);
+  });
+  const stopped = lanes.some((lane) => lane.safetyState?.status === 'STOPPED');
+  const ready =
+    connected && !stopped && !missingRequiredUnload && phase === 'MATCH' && !!position && activeGroups.length === 0;
   const matchReady = ready && !!matchProgramId && !matchAlreadyComplete;
 
   return (
@@ -144,7 +194,7 @@ export function TimedTargetControlPanel({
           <tbody>
             {lanes.map((lane) => {
               const state = lane.timedTargetState;
-              const remaining = state?.nextTransitionAt ? Math.max(0, Date.parse(state.nextTransitionAt) - now) : null;
+              const { label, green, remaining } = signalReading(lane, connected, clock.signal);
               return (
                 <tr key={lane.laneId} className="border-t border-vscode-border">
                   <td className="px-3 py-2 text-vscode-text">{firingPointLabel(lane)}</td>
@@ -159,15 +209,11 @@ export function TimedTargetControlPanel({
                   </td>
                   <td className="px-3 py-2 text-vscode-text-muted">{shotTimingLabel(lane)}</td>
                   <td className="px-3 py-2 text-vscode-text-muted">{state?.programLabel ?? 'Not run'}</td>
-                  <td
-                    className={`px-3 py-2 font-semibold ${
-                      state?.signal === 'GREEN' ? 'text-vscode-success' : 'text-vscode-warning'
-                    }`}
-                  >
-                    {state ? `${state.signal} · ${state.phase.replaceAll('_', ' ')}` : '—'}
+                  <td className={`px-3 py-2 font-semibold ${green ? 'text-vscode-success' : 'text-vscode-warning'}`}>
+                    {label}
                   </td>
                   <td className="px-3 py-2 text-right font-mono text-vscode-text-muted">
-                    {remaining === null ? '—' : `${(remaining / 1_000).toFixed(1)} s`}
+                    {remaining === null ? '—' : `${(Math.ceil(remaining / 100) / 10).toFixed(1)} s`}
                   </td>
                   <td className="px-3 py-2 text-vscode-text-muted">
                     {!state?.commandPause ? (
@@ -176,12 +222,17 @@ export function TimedTargetControlPanel({
                       'Disabled'
                     ) : !state.commandPause.unloadAt ? (
                       `Awaiting UNLOAD (${state.commandPause.mode.toLowerCase()})`
+                    ) : !state.commandPause.nextLoadAllowedAt ? (
+                      'Pause unconfirmed'
                     ) : (
                       <span
                         title={`UNLOAD ${new Date(state.commandPause.unloadAt).toLocaleTimeString()} by ${state.commandPause.officialName}`}
                       >
-                        {Math.max(0, Math.ceil((Date.parse(state.commandPause.nextLoadAllowedAt!) - now) / 1_000))} s ·{' '}
-                        {state.commandPause.mode.toLowerCase()}
+                        {Math.max(
+                          0,
+                          Math.ceil((Date.parse(state.commandPause.nextLoadAllowedAt) - clock.wall) / 1_000),
+                        )}{' '}
+                        s · {state.commandPause.mode.toLowerCase()}
                       </span>
                     )}
                   </td>

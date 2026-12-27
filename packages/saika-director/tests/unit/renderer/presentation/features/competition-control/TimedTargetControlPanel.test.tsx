@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { directorLane } from '../../../../../helpers/renderer/laneSnapshot';
 import { ISSF_2026_P25 } from '@sasakiuri/saika-rules';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TimedTargetControlPanel } from '@/renderer/presentation/features/competition-control/TimedTargetControlPanel';
@@ -50,7 +50,7 @@ function createLane(hardware: DirectorLaneSnapshotDto['hardware'] = null): Direc
       acceptedShotsInExposure: 0,
       loadAt: AT,
       attentionAt: AT,
-      completesAt: AT,
+      completesAt: '2026-09-03T00:04:07.300Z',
       nextLoadAllowedAt: AT,
       nextTransitionAt: null,
       terminalReason: 'Range interruption',
@@ -62,6 +62,131 @@ function createLane(hardware: DirectorLaneSnapshotDto['hardware'] = null): Direc
 }
 
 describe('TimedTargetControlPanel', () => {
+  it('withdraws each firing signal at its edge without assuming the sequence ended', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse(AT) + 8000);
+      const lane = createLane();
+      const firing = {
+        ...lane.timedTargetState!,
+        phase: 'FIRING' as const,
+        signal: 'GREEN' as const,
+        shotWindowOpen: true,
+        exposureIndex: 0,
+        terminalReason: null,
+        nextTransitionAt: '2026-09-03T00:00:08.125Z',
+      };
+      const onCancel = vi.fn().mockResolvedValue(undefined);
+      const props = {
+        definition: competitionTypeFromRulePack(ISSF_2026_P25),
+        phase: 'MATCH',
+        lanes: [{ ...lane, timedTargetState: firing }],
+        connected: true,
+        disabled: false,
+        onStart: vi.fn(),
+        onCancel,
+      };
+      const view = render(<TimedTargetControlPanel {...props} />);
+      await act(async () => vi.advanceTimersByTimeAsync(124));
+      expect(screen.getByText('GREEN · FIRING')).toBeVisible();
+      expect(screen.getByText('0.1 s')).toBeVisible();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(screen.queryByText('GREEN · FIRING')).not.toBeInTheDocument();
+      expect(screen.getByText('Awaiting current signal')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'LOAD / run match series' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: /Cancel 44444444/ }));
+      expect(onCancel).toHaveBeenCalledWith(SEQUENCE_ID, [LANE_ID]);
+
+      vi.setSystemTime(Date.now() - 1000);
+      view.rerender(<TimedTargetControlPanel {...props} lanes={structuredClone(props.lanes)} />);
+      await act(async () => vi.advanceTimersByTimeAsync(100));
+      expect(screen.getByText('Awaiting current signal')).toBeVisible();
+      const afterTime = {
+        ...firing,
+        phase: 'AFTER_TIME' as const,
+        signal: 'RED' as const,
+        nextTransitionAt: '2026-09-03T00:00:08.425Z',
+      };
+      view.rerender(<TimedTargetControlPanel {...props} lanes={[{ ...lane, timedTargetState: afterTime }]} />);
+      expect(screen.getByText('RED · AFTER TIME')).toBeVisible();
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      expect(screen.getByText('Awaiting current signal')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['disconnected', 'stopped', 'closed window', 'missing deadline'])(
+    'withholds a green signal with %s telemetry',
+    (condition) => {
+      const lane = createLane();
+      lane.timedTargetState = {
+        ...lane.timedTargetState!,
+        phase: 'FIRING',
+        signal: 'GREEN',
+        shotWindowOpen: condition !== 'closed window',
+        exposureIndex: 0,
+        terminalReason: null,
+        completesAt: new Date(Date.now() + 12000).toISOString(),
+        nextTransitionAt: condition === 'missing deadline' ? null : new Date(Date.now() + 10000).toISOString(),
+      };
+      if (condition === 'stopped') {
+        lane.safetyState = {
+          status: 'STOPPED',
+          laneId: LANE_ID,
+          safetyStopId: SEQUENCE_ID,
+          stoppedBy: 'CRO',
+          stoppedAt: AT,
+          reason: 'Range stop',
+          timerSnapshot: null,
+          clearedAt: null,
+          clearedBy: null,
+          clearanceReason: null,
+          publishedAt: AT,
+        };
+      }
+      render(
+        <TimedTargetControlPanel
+          connected={condition !== 'disconnected'}
+          definition={competitionTypeFromRulePack(ISSF_2026_P25)}
+          phase="MATCH"
+          lanes={[lane]}
+          disabled={false}
+          onStart={vi.fn()}
+          onCancel={vi.fn()}
+        />,
+      );
+      expect(screen.queryByText('GREEN · FIRING')).not.toBeInTheDocument();
+      expect(screen.getByText(condition === 'stopped' ? 'Safety STOP' : 'Awaiting current signal')).toBeVisible();
+    },
+  );
+
+  it('keeps LOAD unavailable if an UNLOAD receipt lacks the required pause deadline', () => {
+    const lane = createLane();
+    lane.timedTargetState!.commandPause = {
+      mode: 'REQUIRED',
+      ruleReference: '8.7.6.4(d)',
+      minimumSeconds: 60,
+      unloadAt: AT,
+      officialName: 'CRO',
+      nextLoadAllowedAt: null,
+      blocked: true,
+    };
+    render(
+      <TimedTargetControlPanel
+        connected
+        definition={competitionTypeFromRulePack(ISSF_2026_P25)}
+        phase="MATCH"
+        lanes={[lane]}
+        disabled={false}
+        onStart={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Pause unconfirmed')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'LOAD / run match series' })).toBeDisabled();
+  });
+
   it('shows reported policy settings before any target sequence has run', () => {
     const lane = createLane({
       laneId: LANE_ID,
@@ -81,6 +206,7 @@ describe('TimedTargetControlPanel', () => {
     lane.timedTargetState = undefined;
     render(
       <TimedTargetControlPanel
+        connected
         definition={competitionTypeFromRulePack(ISSF_2026_P25)}
         phase="MATCH"
         lanes={[lane]}
@@ -99,6 +225,7 @@ describe('TimedTargetControlPanel', () => {
     const onStart = vi.fn().mockResolvedValue(undefined);
     render(
       <TimedTargetControlPanel
+        connected
         definition={competitionTypeFromRulePack(ISSF_2026_P25)}
         phase="MATCH"
         lanes={[createLane()]}
@@ -124,6 +251,7 @@ describe('TimedTargetControlPanel', () => {
   it('requires external actuation verification when Lane reports no physical integration', () => {
     render(
       <TimedTargetControlPanel
+        connected
         definition={competitionTypeFromRulePack(ISSF_2026_P25)}
         phase="MATCH"
         lanes={[
@@ -178,7 +306,7 @@ describe('TimedTargetControlPanel', () => {
       acceptedShotsInExposure: 0,
       loadAt: AT,
       attentionAt: AT,
-      completesAt: AT,
+      completesAt: '2026-09-03T00:04:07.300Z',
       nextLoadAllowedAt: AT,
       nextTransitionAt: null,
       terminalReason: null,
@@ -197,6 +325,7 @@ describe('TimedTargetControlPanel', () => {
     const onRecord = vi.fn().mockResolvedValue(undefined);
     render(
       <TimedTargetControlPanel
+        connected
         definition={competitionTypeFromRulePack(ISSF_2026_P25)}
         phase="MATCH"
         lanes={[lane]}
@@ -239,6 +368,7 @@ describe('TimedTargetControlPanel', () => {
 
     render(
       <TimedTargetControlPanel
+        connected
         definition={competitionTypeFromRulePack(ISSF_2026_P25)}
         phase="MATCH"
         lanes={[lane]}
