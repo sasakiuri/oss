@@ -176,6 +176,15 @@ test('an independent officer verifies the original paper ruling and its historic
   assert.equal(audit.documentDigest, doc.expectedDigest);
   assert.equal(audit.review.sourceRecorderPersonId, clerk.personId);
   assert.equal(audit.verifiedByPersonId, verifier.personId);
+  const readAudit = (actor) => f.store.get(workspace, actor, 'external-verifications', audit.verificationId);
+  assert.deepEqual(readAudit(two), audit);
+  assert.throws(() => readAudit({ ...verifier, principalId: randomUUID() }), {
+    code: 'MANDATE_REQUIRED',
+    status: 403,
+  });
+  f.register({ ...f.appointments[0], generation: '2', role: 'CLERK', eligibleFunctions: ['RecordDecisionNotice'] });
+  assert.deepEqual(f.store.get(workspace, one, 'decisions', result.id), decision);
+  assert.throws(() => readAudit(one), { code: 'MANDATE_REQUIRED', status: 403 });
   assert.equal(f.store.get(workspace, verifier, 'decision-status', result.id).effectStatus, 'PENDING');
   assert.equal(f.entries.get(workspace, clerk, entry.id).state, 'UNVERIFIED_EXTERNAL_FACT');
 });

@@ -757,6 +757,13 @@ test('individual issuance binds the authenticated person and current generation 
   );
 });
 
+test('a casting vote mandate cannot authorize reading an individual decision without a ballot cut', (t) => {
+  const { f, issue } = individualReview(t);
+  const decision = issue();
+  f.register({ ...f.appointments[1], generation: '2', eligibleFunctions: ['RecordCastingVote'] });
+  assert.throws(() => f.get(decision, f.officials[1]), { code: 'MANDATE_REQUIRED', status: 403 });
+});
+
 test('an individual decision includes all required advice, and a received submission makes the reviewed proposal stale', (t) => {
   const { f, cut, p, issue } = individualReview(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] });
   const review = () => f.store.get(f.workspace, f.officials[0], 'individual-reviews', p.proposalId);

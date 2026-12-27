@@ -2,7 +2,6 @@
 // @ts-check
 // Reading procedure records and the case desk: which records an official may read, and the actions the desk
 // offers on a case.
-import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, requireValue, validateRecord } from '../../wire.mjs';
 import { procedureRecord, publicProcedureKinds as publicKinds } from '../cases/procedure-records.mjs';
@@ -12,7 +11,7 @@ import { appealBasis, appealInformation, confirmedAdmission } from './appeal-jur
 import { routedCaseActions } from './case-desk-actions.mjs';
 import { routingPin } from './case-routing.mjs';
 import { decisionEffect } from './decision-effects.mjs';
-import { copyCorrectionAuthority, noticeContext } from './decision-notices.mjs';
+import { noticeContext } from './decision-notices.mjs';
 import { advancementState } from './filed-advancement.mjs';
 import { officeCopyDeliveryState, officeCopyInspectionTime } from './office-copy-delivery.mjs';
 import {
@@ -27,6 +26,7 @@ import {
 import { hearingEligible, procedureContext } from './procedure-context.mjs';
 import { activeAppointment, individualMandates, mandated, officialAppointments } from './procedure-mandates.mjs';
 import { consultations } from './proposals.mjs';
+import { canReadByNotice, readBallotRecord, readVerifiedRecord } from './record-visibility.mjs';
 import { deliberationViewer } from './voting.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
@@ -280,16 +280,6 @@ export function caseDesk(store, w, actor, id) {
 }
 
 /** @param {DeliberationStore} store */
-function canReadByNotice(store, w, actor, caseId, current, decisionId) {
-  const context = noticeContext(store, w, actor, caseId, decisionId);
-  return (
-    context.recorders.length > 0 ||
-    context.canReview ||
-    copyCorrectionAuthority(store, w, actor, current, context.decision).mandates.length > 0
-  );
-}
-
-/** @param {DeliberationStore} store */
 function readCase(store, w, actor, id) {
   const { current: assigned } = assignedCase(store, w, actor, id);
   const decisionId = assigned.decisionHeadId;
@@ -355,28 +345,7 @@ export function readRecord(store, w, actor, kind, id, revision) {
     kind === 'external-verifications' ||
     (kind === 'decisions' && item.value.recordOrigin === 'VERIFIED_EXTERNAL_FACT')
   ) {
-    const audit =
-      kind === 'external-verifications'
-        ? item
-        : requireRecord(store, w, 'external-verifications', item.value.authority.externalVerificationId);
-    requireValue(audit.caseId === item.caseId, 'NOT_FOUND', 404);
-    const { current, canReview, recorders } = noticeContext(store, w, actor, item.caseId, audit.value.decisionId);
-    if (canReview || (kind === 'decisions' && recorders.length)) return item.value;
-    requireValue(
-      audit.value.verifiedByPersonId === actor.personId && audit.value.verifiedByPrincipalId === actor.principalId,
-      'MANDATE_REQUIRED',
-      403,
-    );
-    const pin = audit.value.review.verifierAppointment;
-    requireAppointment(
-      store.db,
-      { ...actor, appointmentId: pin.appointmentId, appointmentGeneration: pin.generation },
-      current.scope,
-      'VerifyExternalDecision',
-      store.clock(),
-      'MANDATE_REQUIRED',
-    );
-    return item.value;
+    return readVerifiedRecord(store, w, actor, { kind, caseId: item.caseId, value: item.value });
   }
   if (['notices', 'decision-status', 'decisions'].includes(kind)) {
     const { current } = assignedCase(store, w, actor, item.caseId);
@@ -397,26 +366,8 @@ export function readRecord(store, w, actor, kind, id, revision) {
       'MANDATE_REQUIRED',
       403,
     );
-  if (kind === 'decisions' && !item.value.authority.ballotCutId) throw new ApiError(403, 'MANDATE_REQUIRED');
-  if (kind === 'ballot-cuts' || kind === 'decisions') {
-    const seal =
-      kind === 'ballot-cuts'
-        ? item.value
-        : requireRecord(store, w, 'ballot-cuts', item.value.authority.ballotCutId).value;
-    const panel = requireRecord(store, w, 'panels', seal.panelId, BigInt(seal.panelRevision)).value;
-    const allowed = (op) => mandated(store, w, actor.personId, current.scope, policy, op);
-    const mayAudit =
-      allowed('IssueDecision') || (panel.chairPersonId === actor.personId && allowed('RecordCastingVote'));
-    if (!mayAudit) {
-      requireValue(
-        kind === 'ballot-cuts' && seal.closedByPersonId === actor.personId && allowed('CloseBallot'),
-        'MANDATE_REQUIRED',
-        403,
-      );
-      const { ballots, outstandingPersonIds: _persons, outstandingReason: _reason, ...summary } = seal;
-      return { ...summary, closedBallotIds: ballots.map((ballot) => ballot.ballotId).sort() };
-    }
-  }
+  if (kind === 'ballot-cuts' || kind === 'decisions')
+    return readBallotRecord(store, w, actor, context, { kind, value: item.value });
   return item.value;
 }
 
