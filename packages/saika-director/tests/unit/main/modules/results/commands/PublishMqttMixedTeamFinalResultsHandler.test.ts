@@ -217,6 +217,30 @@ describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
   const placings = () => [decision(4, 4, 18), decision(3, 3, 21), decision(2, 2, 24)];
   const firstLane = teams()[0]!;
 
+  it.each(['assignment', 'score', 'participant'] as const)(
+    'rejects a misplaced member %s before saving a team',
+    async (part) => {
+      const lanes = teams();
+      const last = lanes.at(-1)!;
+      const score = last.score!;
+      if (part === 'participant') {
+        score.sourceAssignment = {
+          participantId: firstLane.assignment!.athlete!.id,
+          assignedAt: score.publishedAt,
+          sessionStartedAt: score.publishedAt,
+          registeredSessionId: score.sessionId,
+        };
+      } else last[part]!.laneId = firstLane.laneId;
+      const { response, saved } = await file(lanes, placings());
+      const message =
+        part === 'participant'
+          ? `Original session ${score.sessionId} does not identify participant ${last.assignment!.athlete!.id} for this return`
+          : `Source Lane does not match the return for Lane ${last.laneId}`;
+      expect(response).toEqual({ savedCount: 0, errors: [message] });
+      expect(saved).toEqual([]);
+    },
+  );
+
   it.each<[string, () => [PublishMqttResultLane[], MixedTeamFinalDecisionDto[]], string]>([
     [
       'a rank without a completed checkpoint',

@@ -13,6 +13,7 @@ import {
   expectedScoreMode,
   flattenShots,
   laneSnapshotFor,
+  laneSourceRefusal,
   matchesResultProjection,
   sumShots,
 } from './laneScoreSnapshot';
@@ -168,6 +169,8 @@ function prepareMember(
   const { athlete, score } = laneSnapshotFor(lane, competitionId);
   if (!athlete) return `Lane ${lane.laneId} has no tournament athlete assigned`;
   if (!score) return `Lane ${lane.laneId} has no final score snapshot`;
+  const refusal = laneSourceRefusal(lane, score, athlete.id);
+  if (refusal) return refusal;
   if (!athlete.teamId || !athlete.teamName) return `Lane ${lane.laneId} athlete has no official Mixed Team identity`;
   if (!athlete.nationCode) return `Lane ${lane.laneId} athlete has no official nation code`;
   if (!athlete.gender) return `Lane ${lane.laneId} athlete has no official gender`;

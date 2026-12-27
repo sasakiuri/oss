@@ -128,6 +128,62 @@ async function file(
 }
 
 describe('PublishMqttFinalResultsHandler', () => {
+  it.each(['assignment', 'score'] as const)('refuses another Lane’s %s before filing any ranks', async (part) => {
+    const setup = field();
+    const last = setup.lanes.at(-1)!;
+    last[part]!.laneId = laneId(1);
+    const { response, saved } = await file(setup);
+    expect(response).toEqual({
+      savedCount: 0,
+      errors: [`Source Lane does not match the return for Lane ${last.laneId}`],
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it.each(['participant', 'session', 'late assignment', 'late start', 'unregistered'] as const)(
+    'refuses conflicting original session evidence (%s)',
+    async (conflict) => {
+      const setup = field();
+      const score = setup.lanes[0]!.score!;
+      score.publishedAt = '2026-10-02T12:00:00.000Z';
+      const later = '2026-10-02T12:00:01.000Z';
+      score.sourceAssignment = {
+        participantId: conflict === 'participant' ? 'participant-2' : 'participant-1',
+        assignedAt: conflict === 'late assignment' ? later : score.publishedAt,
+        sessionStartedAt: conflict === 'late start' ? later : score.publishedAt,
+        registeredSessionId:
+          conflict === 'unregistered'
+            ? undefined
+            : conflict === 'session'
+              ? setup.lanes[1]!.score!.sessionId
+              : score.sessionId,
+      };
+      const { response, saved } = await file(setup);
+      expect(response).toEqual({
+        savedCount: 0,
+        errors: [`Original session ${score.sessionId} does not identify participant participant-1 for this return`],
+      });
+      expect(saved).toEqual([]);
+    },
+  );
+
+  it('allows a registered session assigned at its start and a legacy assignment made before the start', async () => {
+    const setup = field();
+    const [first, second] = setup.lanes;
+    const at = '2026-10-02T12:00:00.000Z';
+    for (const entry of [first!, second!]) {
+      const score = entry.score!;
+      score.publishedAt = at;
+      score.sourceAssignment = {
+        participantId: entry.assignment!.athlete!.id,
+        sessionStartedAt: at,
+        assignedAt: entry === first ? at : '2026-10-02T11:59:59.000Z',
+        ...(entry === first ? { registeredSessionId: score.sessionId } : {}),
+      };
+    }
+    expect((await file(setup)).response).toEqual({ savedCount: 8, errors: [] });
+  });
+
   it('files each Lane at the rank its completed checkpoint placed it', async () => {
     const { response, saved } = await file(field());
     expect(response).toEqual({ savedCount: 8, errors: [] });

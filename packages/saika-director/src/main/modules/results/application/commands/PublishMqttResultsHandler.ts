@@ -18,7 +18,7 @@ import {
   type PublishMqttResultsCommand,
   type PublishResultsResponse,
 } from './PublishMqttResults';
-import { expectedScoreMode, laneSnapshotFor, matchesResultProjection } from './laneScoreSnapshot';
+import { expectedScoreMode, laneSnapshotFor, laneSourceRefusal, matchesResultProjection } from './laneScoreSnapshot';
 import { assembleRankingEvidence, type RankingShotSourceEvidence } from '../../domain/RankingEvidenceAssembler';
 
 function scoreFromX10(value: number): number {
@@ -176,23 +176,12 @@ export class PublishMqttResultsHandler {
         errors.push(`Participant ${athlete.id} is assigned to multiple Lanes: ${previousLaneId} and ${lane.laneId}`);
         continue;
       }
-      if (lane.assignment?.laneId !== lane.laneId || score.laneId !== lane.laneId) {
-        errors.push(`Source Lane does not match the return for Lane ${lane.laneId}`);
+      const refusal = laneSourceRefusal(lane, score, athlete.id);
+      if (refusal) {
+        errors.push(refusal);
         continue;
       }
       const source = score.sourceAssignment;
-      if (
-        source &&
-        (source.participantId !== athlete.id ||
-          (source.registeredSessionId === undefined
-            ? !(Date.parse(source.assignedAt) < Date.parse(source.sessionStartedAt))
-            : source.registeredSessionId !== score.sessionId) ||
-          Date.parse(source.assignedAt) > Date.parse(score.publishedAt) ||
-          Date.parse(source.sessionStartedAt) > Date.parse(score.publishedAt))
-      ) {
-        errors.push(`Original session ${score.sessionId} does not identify participant ${athlete.id} for this return`);
-        continue;
-      }
       laneIdByParticipantId.set(athlete.id, lane.laneId);
       submittedSessions.set(athlete.id, { id: score.sessionId, assignment: source });
 

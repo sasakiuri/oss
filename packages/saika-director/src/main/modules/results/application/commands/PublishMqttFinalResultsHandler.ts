@@ -10,6 +10,7 @@ import {
   expectedScoreMode,
   flattenShots,
   laneSnapshotFor,
+  laneSourceRefusal,
   matchesResultProjection,
   sumShots,
 } from './laneScoreSnapshot';
@@ -56,6 +57,8 @@ export class PublishMqttFinalResultsHandler {
       const { athlete, score } = laneSnapshotFor(lane, command.competitionId);
       if (!athlete) return failure(`Lane ${lane.laneId} has no tournament athlete assigned`);
       if (!score) return failure(`Lane ${lane.laneId} has no final score snapshot`);
+      const refusal = laneSourceRefusal(lane, score, athlete.id);
+      if (refusal) return failure(refusal);
       if (score.acc !== expectedAcc) return failure(`Lane ${lane.laneId} scoring mode does not match ${definition.id}`);
       if (!matchesResultProjection(definition, score))
         return failure(`Lane ${lane.laneId} result projection does not match ${definition.id}`);

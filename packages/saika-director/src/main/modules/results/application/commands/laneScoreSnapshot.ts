@@ -12,6 +12,32 @@ export function laneSnapshotFor(lane: PublishMqttResultLane, competitionId: stri
   };
 }
 
+/** A Lane's assignment and score must describe one return, including any original session evidence. */
+export function laneSourceRefusal(
+  lane: PublishMqttResultLane,
+  score: LaneScorePayload,
+  participantId: string,
+): string | null {
+  if (lane.assignment?.laneId !== lane.laneId || score.laneId !== lane.laneId) {
+    return `Source Lane does not match the return for Lane ${lane.laneId}`;
+  }
+  const source = score.sourceAssignment;
+  if (!source) return null;
+  const sessionMatches =
+    source.registeredSessionId === undefined
+      ? Date.parse(source.assignedAt) < Date.parse(source.sessionStartedAt)
+      : source.registeredSessionId === score.sessionId;
+  if (
+    source.participantId !== participantId ||
+    !sessionMatches ||
+    Date.parse(source.assignedAt) > Date.parse(score.publishedAt) ||
+    Date.parse(source.sessionStartedAt) > Date.parse(score.publishedAt)
+  ) {
+    return `Original session ${score.sessionId} does not identify participant ${participantId} for this return`;
+  }
+  return null;
+}
+
 /** Returns the Lane scoring mode that the competition type's precision requires. */
 export function expectedScoreMode(definition: CompetitionTypeDefinition): LaneScorePayload['acc'] {
   return definition.scoring.precision === 0 ? 'RING' : 'DECIMAL';
