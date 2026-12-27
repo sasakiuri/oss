@@ -41,7 +41,8 @@ export function startListCsvFileName(version: StartListVersionDto): string {
 
 function csvCell(value: string | number): string {
   let text = String(value);
-  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  // Check full-width signs and leading invisible characters without modifying the original text.
+  if (/^[\p{Z}\p{Cc}\p{Cf}]*[=+@-]/u.test(text.normalize('NFKC'))) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
 

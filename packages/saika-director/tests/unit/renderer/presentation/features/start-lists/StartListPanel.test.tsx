@@ -422,6 +422,13 @@ describe('StartListPanel', () => {
           entryStatus: 'DNS',
           teamId: '@team',
         }),
+        row({
+          participantId: 'padded',
+          athleteName: ' \t=1',
+          familyName: '\u200B+2',
+          affiliation: '\r\n-3',
+          teamName: '\u3000＠team',
+        }),
         row({ participantId: 'blank', athleteName: 'Line\nBreak', familyName: 'TAB\t', affiliation: '' }),
       ],
     });
@@ -454,6 +461,7 @@ describe('StartListPanel', () => {
         '"Relay","Firing point","Bib","ISSF ID","Athlete","Family name","Nation","Affiliation","Status","Team"',
         '"1","12","101","SHMUSA0101","Zoë Müller","MÜLLER","GER","Club ""Adler"", Berlin","COMPETING","Germany 1"',
         '"","","","","\'=HYPERLINK(""x"")","\'+SUM","","\'-1","DNS","\'@team"',
+        '"","","","","\' \t=1","\'\u200B+2","","\'\r\n-3","COMPETING","\'\u3000＠team"',
         '"","","","","Line\nBreak","TAB\t","","","COMPETING",""',
       ].join('\r\n');
     const bytes = await readBlobBytes(blob!);
