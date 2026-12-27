@@ -327,12 +327,15 @@ describe('ResultsView markup', () => {
       render(<ResultsWorkspace eventId="event-1" />);
       await screen.findByText('Fourth Athlete');
       fireEvent.change(screen.getByLabelText('Relay:'), { target: { value: '2' } });
-      await waitFor(() => expect(screen.queryByText('Fourth Athlete')).not.toBeInTheDocument());
+      // The previous relay also disappears while the selected results are loading.
+      const decisions = await screen.findByRole('button', { name: 'Scoring decisions for Second Athlete' });
+      expect(screen.queryByText('Fourth Athlete')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Scoring decisions for Second Athlete' }));
+      fireEvent.click(decisions);
       fireEvent.click(screen.getByRole('button', { name: 'Changed ScoringDecisionPanel' }));
 
       await waitFor(() => expect(getByRelay).toHaveBeenCalledTimes(2));
+      await screen.findByRole('button', { name: 'Changed ScoringDecisionPanel' });
       expect(getByRelay).toHaveBeenLastCalledWith({ eventId: 'event-1', relayNumber: 2 });
       expect(getByEvent).toHaveBeenCalledTimes(1);
     });
