@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type Database from 'better-sqlite3';
 import { connectAsync, type MqttClient } from 'mqtt';
-import { createConnection, type Socket } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createConnection, Server, type Socket } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EmbeddedMqttBroker } from '@/main/modules/mqtt/infra/EmbeddedMqttBroker';
 import { SqliteMqttRetainedMessageStore } from '@/main/modules/mqtt/infra/SqliteMqttRetainedMessageStore';
@@ -17,6 +17,7 @@ describe('EmbeddedMqttBroker', () => {
   const mqttClients: MqttClient[] = [];
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     socket?.destroy();
     await Promise.all(mqttClients.splice(0).map((client) => client.endAsync().catch(() => undefined)));
     if (secondBroker) await secondBroker.stop();
@@ -24,6 +25,17 @@ describe('EmbeddedMqttBroker', () => {
     database?.close();
     database = null;
   });
+
+  it.each([undefined, { mode: 'DISABLED' } as const])(
+    'binds an anonymous broker only to loopback (%o)',
+    async (security) => {
+      const listen = vi.spyOn(Server.prototype, 'listen');
+      broker = new EmbeddedMqttBroker({ port: 0, security });
+      await broker.start();
+
+      expect((listen.mock.contexts[0] as Server).address()).toMatchObject({ address: '127.0.0.1', port: broker.port });
+    },
+  );
 
   it('accepts MQTT clients after asynchronous Aedes initialization', async () => {
     broker = new EmbeddedMqttBroker({ port: 0 });
@@ -53,6 +65,7 @@ describe('EmbeddedMqttBroker', () => {
   });
 
   it('enforces configured credentials at the broker connection boundary', async () => {
+    const listen = vi.spyOn(Server.prototype, 'listen');
     broker = new EmbeddedMqttBroker({
       port: 0,
       security: {
@@ -64,6 +77,9 @@ describe('EmbeddedMqttBroker', () => {
       },
     });
     await broker.start();
+    expect((listen.mock.contexts[0] as Server).address()).toMatchObject({
+      address: expect.stringMatching(/^(::|0\.0\.0\.0)$/),
+    });
     const brokerUrl = `mqtt://127.0.0.1:${broker.port}`;
 
     await expect(

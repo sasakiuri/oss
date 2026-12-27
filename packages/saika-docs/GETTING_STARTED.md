@@ -51,6 +51,10 @@ Lane 単独なら、そのまま同ガイドの試射・本射の手順へ進み
 
 ### 1. Director で接続先を確認する
 
+既定の内蔵ブローカーは同じ PC の Lane からのみ接続できます。接続先は `mqtt://127.0.0.1:1883` です。
+
+別の PC から接続する場合は、起動前に [内蔵ブローカーの認証](./director/MQTT_CONTROL.md#接続構成) を設定してください。以前の版から更新した場合も同じです。
+
 1. Director を起動し、「Settings」を開く。
 2. 「Embedded」を選ぶ。既定のポートは TCP `1883` である。
 3. 「Broker service」が `Running`、「Director client」が `Connected` であることを確認する。
@@ -95,8 +99,7 @@ Director の射座割には「Lanes」一覧の射座番号を使います。実
 | MQTT は接続済みだが着弾しない | Lane の「Connection」で標的装置の電源・ケーブル・ポート・機種を確認する           |
 | Director に Lane が現れない   | 両アプリの接続先を確認し、「Competition Control」の「Refresh」を押す              |
 
-内蔵ブローカーの認証は既定で無効です。平文の `mqtt://` 接続は信頼できる隔離ネットワークで使用してください。
-認証や暗号化を必要とする構成は、管理担当者向けの [MQTT 接続構成](./director/MQTT_CONTROL.md#接続構成) を参照してください。
+「This PC only」と表示されている場合は、ファイアウォールの受信を許可しても別の PC から接続できません。管理担当者向けの [MQTT 接続構成](./director/MQTT_CONTROL.md#接続構成) を確認してください。
 
 ### Director 側のファイアウォールを確認する（Windows）
 

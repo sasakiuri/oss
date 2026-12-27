@@ -107,7 +107,11 @@ export function NetworkSettingsPanel({ loading, network }: NetworkSettingsPanelP
         <div className="grid gap-4 border-b border-vscode-border py-4 md:grid-cols-[15rem_minmax(0,1fr)]">
           <div>
             <h4 className="text-[13px] font-medium text-vscode-text">Lane connection URLs</h4>
-            <p className="mt-1 text-xs leading-5 text-vscode-text-muted">Use one on each Saika Lane device.</p>
+            <p className="mt-1 text-xs leading-5 text-vscode-text-muted">
+              {brokerStatus.localAddresses.includes('127.0.0.1')
+                ? 'This PC only. To connect other PCs, set SAIKA_MQTT_BROKER_AUTH_MODE to REQUIRED, configure both accounts and restart Director.'
+                : 'Use one on each Saika Lane device on the isolated venue network.'}
+            </p>
           </div>
           <div className="grid max-w-xl gap-1.5">
             {brokerStatus.localAddresses.map((addr) => {

@@ -3,7 +3,7 @@ import { networkInterfaces } from 'node:os';
 
 import { Logger } from '@/shared/logging';
 
-import type { EmbeddedMqttSecurityConfig } from '../domain/EmbeddedMqttAccessPolicy';
+import { EMBEDDED_BROKER_LOOPBACK, type EmbeddedMqttSecurityConfig } from '../domain/EmbeddedMqttAccessPolicy';
 import { EmbeddedMqttBroker } from './EmbeddedMqttBroker';
 import type { MqttRetainedMessageStore } from './SqliteMqttRetainedMessageStore';
 
@@ -77,7 +77,7 @@ export class BrokerRuntime {
       brokerRunning: this.embeddedBroker.running,
       clientConnected: this.deps.client.getSnapshot().connected,
       brokerPort: this.embeddedBroker.port,
-      localAddresses: getLocalIpv4Addresses(),
+      localAddresses: this.deps.security.mode === 'REQUIRED' ? getLocalIpv4Addresses() : [EMBEDDED_BROKER_LOOPBACK],
     };
   }
 
@@ -121,7 +121,7 @@ export class BrokerRuntime {
 }
 
 function brokerUrl(config: RuntimeBrokerConfig): string {
-  return config.mode === 'embedded' ? `mqtt://localhost:${config.port}` : config.url;
+  return config.mode === 'embedded' ? `mqtt://${EMBEDDED_BROKER_LOOPBACK}:${config.port}` : config.url;
 }
 
 function getLocalIpv4Addresses(): string[] {

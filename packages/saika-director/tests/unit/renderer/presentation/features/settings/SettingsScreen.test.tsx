@@ -96,6 +96,16 @@ describe('SettingsScreen', () => {
     expect(externalButton).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('explains when the embedded broker is restricted to the local PC', async () => {
+    getBrokerStatus.mockResolvedValue(
+      ok({ brokerRunning: true, clientConnected: true, brokerPort: 1883, localAddresses: ['127.0.0.1'] }),
+    );
+    render(<SettingsScreen />);
+
+    expect(await screen.findByText(/This PC only/)).toHaveTextContent('SAIKA_MQTT_BROKER_AUTH_MODE');
+    expect(screen.getByRole('button', { name: 'Copy mqtt://127.0.0.1:1883' })).toBeEnabled();
+  });
+
   it('copies a Lane connection URL', async () => {
     render(<SettingsScreen />);
 

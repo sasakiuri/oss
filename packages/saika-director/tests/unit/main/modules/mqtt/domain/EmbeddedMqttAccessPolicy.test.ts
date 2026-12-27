@@ -182,9 +182,21 @@ describe('EmbeddedMqttAccessPolicy', () => {
     ).toThrow('SAIKA_MQTT_LANE_USERNAME/SAIKA_MQTT_LANE_PASSWORD');
   });
 
-  it('rejects an invalid broker authentication mode instead of disabling security', () => {
-    expect(() => embeddedMqttSecurityFromEnvironment({ SAIKA_MQTT_BROKER_AUTH_MODE: 'REQUIERD' })).toThrow(
+  it.each(['', '  ', 'REQUIERD'])('rejects invalid broker authentication mode %j', (mode) => {
+    expect(() => embeddedMqttSecurityFromEnvironment({ SAIKA_MQTT_BROKER_AUTH_MODE: mode })).toThrow(
       'SAIKA_MQTT_BROKER_AUTH_MODE must be DISABLED or REQUIRED',
     );
+  });
+
+  it('rejects a blank password before opening a network listener', () => {
+    expect(() =>
+      embeddedMqttSecurityFromEnvironment({
+        SAIKA_MQTT_BROKER_AUTH_MODE: 'REQUIRED',
+        SAIKA_MQTT_DIRECTOR_USERNAME: 'director',
+        SAIKA_MQTT_DIRECTOR_PASSWORD: '   ',
+        SAIKA_MQTT_LANE_USERNAME: 'lane',
+        SAIKA_MQTT_LANE_PASSWORD: 'l-secret',
+      }),
+    ).toThrow('SAIKA_MQTT_DIRECTOR_PASSWORD');
   });
 });

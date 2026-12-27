@@ -3,6 +3,8 @@ import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopic } fr
 
 export type MqttPrincipalRole = 'DIRECTOR' | 'LANE';
 
+export const EMBEDDED_BROKER_LOOPBACK = '127.0.0.1';
+
 export interface EmbeddedMqttAccount {
   readonly username: string;
   readonly password: string;
@@ -66,7 +68,7 @@ export function embeddedMqttSecurityFromEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
 ): EmbeddedMqttSecurityConfig {
   const configuredMode = environment.SAIKA_MQTT_BROKER_AUTH_MODE?.trim().toUpperCase();
-  if (!configuredMode || configuredMode === 'DISABLED') return { mode: 'DISABLED' };
+  if (configuredMode === undefined || configuredMode === 'DISABLED') return { mode: 'DISABLED' };
   if (configuredMode !== 'REQUIRED') {
     throw new Error('SAIKA_MQTT_BROKER_AUTH_MODE must be DISABLED or REQUIRED');
   }
@@ -85,7 +87,8 @@ function account(
 ): EmbeddedMqttAccount {
   const username = environment[usernameKey]?.trim();
   const password = environment[passwordKey];
-  if (!username || !password) throw new Error(`Required MQTT authentication is missing ${usernameKey}/${passwordKey}`);
+  if (!username || !password?.trim())
+    throw new Error(`Required MQTT authentication is missing ${usernameKey}/${passwordKey}`);
   return { username, password, role };
 }
 

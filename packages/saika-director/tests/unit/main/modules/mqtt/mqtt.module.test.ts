@@ -937,15 +937,17 @@ describe('mqttModule wiring', () => {
     expect(transportCommands.resumeRangeMatch).toHaveBeenCalledWith(range);
   });
 
-  it('reports broker status', async () => {
+  it('advertises and connects to loopback only when broker authentication is disabled', async () => {
     const { handlers } = registerModule('BR60S');
 
     await expect(handlers.getBrokerStatus()).resolves.toEqual({
       brokerRunning: false,
       clientConnected: true,
       brokerPort: 1883,
-      localAddresses: expect.any(Array),
+      localAddresses: ['127.0.0.1'],
     });
+    await handlers.setBrokerConfig({ mode: 'embedded' });
+    expect(connectDirector).toHaveBeenCalledWith('mqtt://127.0.0.1:1883');
   });
 
   it('starts the embedded broker and reports a failed first connection one second later', async () => {

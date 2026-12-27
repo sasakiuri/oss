@@ -128,8 +128,15 @@ Use Settings → Network to switch to an external `mqtt://` or `mqtts://` broker
 | `SAIKA_MQTT_LANE_USERNAME`     | Non-empty string       | —                               | Lane-role account on the embedded broker                       |
 | `SAIKA_MQTT_LANE_PASSWORD`     | Non-empty string       | —                               | Lane-role password on the embedded broker                      |
 
-`REQUIRED` needs both complete accounts. Director and Lane credentials are also accepted when connecting to an
-external broker, whose authentication and ACL remain broker-managed. Configure each Lane's
+With authentication disabled (the default), the embedded broker listens only on `127.0.0.1`.
+Use `mqtt://127.0.0.1:1883` for a Lane on this PC. Other local processes can also access that port.
+For other PCs, set `SAIKA_MQTT_BROKER_AUTH_MODE=REQUIRED`, configure both accounts with distinct
+usernames and nonblank passwords, and restart Director. Give each Lane only the Lane credentials.
+The embedded broker sends credentials and data in cleartext. Use an isolated venue network and
+restrict inbound access to Lane PCs. Use an external `mqtts://` broker for encrypted connections.
+
+Director and Lane credentials are also accepted when connecting to an external broker, whose
+authentication and ACL remain broker-managed. Configure each Lane's
 `SAIKA_TRUSTED_DIRECTOR_IDS` with the same stable Director ID and use `SAIKA_COMMAND_AUTHORIZATION_MODE=REQUIRED`
 when unverified command issuers must be rejected.
 

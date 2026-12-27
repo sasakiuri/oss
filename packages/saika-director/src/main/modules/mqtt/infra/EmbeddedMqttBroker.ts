@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:net';
 import { Logger } from '@/shared/logging';
 import type { Client } from 'aedes';
 import {
+  EMBEDDED_BROKER_LOOPBACK,
   EmbeddedMqttAccessPolicy,
   type EmbeddedMqttSecurityConfig,
   type MqttPrincipal,
@@ -97,7 +98,9 @@ export class EmbeddedMqttBroker {
 
         this.server!.once('error', onStartupError);
 
-        this.server!.listen(this.config.port, () => {
+        // The anonymous broker is for a Director and Lane on the same computer only.
+        const host = access.enabled ? undefined : EMBEDDED_BROKER_LOOPBACK;
+        this.server!.listen({ port: this.config.port, host }, () => {
           this.server!.removeListener('error', onStartupError);
 
           // Persistent error handler to prevent unhandled 'error' events

@@ -349,7 +349,7 @@ Director は `probe-clock` の往復から時計差と不確かさを検査し�
 | `REQUIRED`        | `MQTT_COMMAND_UNAUTHORIZED` を返す。起動には信頼する ID が 1 件以上必要     |
 | `DISABLED`        | 発行元の ID を検査しない                                                    |
 
-内蔵認証では Director と Lane に異なるユーザー名を設定します。Lane のアカウントは全射座で共通です。トピックの制限にはクライアント ID（`saika-lane-{laneId}`）の Lane ID を使います。端末単位の認証や TLS が必要な場合は外部ブローカーを使い、接続先でアクセス権を設定してください。Lane と Director の `mqtts://` 接続には OS が信頼するサーバー証明書を使います。独自の CA ファイルやクライアント証明書は指定できません。
+認証が `DISABLED` の内蔵ブローカーは `127.0.0.1` でのみ接続を受け付けます。別の PC から接続する場合は `REQUIRED` に設定し、Director と Lane に異なるユーザー名とパスワードを使ってください。Lane のアカウントは全射座で共通です。トピックの制限にはクライアント ID（`saika-lane-{laneId}`）の Lane ID を使います。端末単位の認証や TLS が必要な場合は外部ブローカーを使い、接続先でアクセス権を設定してください。Lane と Director の `mqtts://` 接続には OS が信頼するサーバー証明書を使います。独自の CA ファイルやクライアント証明書は指定できません。
 
 参照先は [内蔵ブローカーのアクセス制御](../../saika-director/src/main/modules/mqtt/domain/EmbeddedMqttAccessPolicy.ts) と [Lane のコマンド認可](../../saika-lane/src/main/modules/mqtt/domain/CommandAuthorizationPolicy.ts) です。
 
