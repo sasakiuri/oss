@@ -91,9 +91,7 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 ### 決勝の順位と最終宣言
 
-決勝の同点について追加成績の原票を受け取ったら、対象種目の案件に JSON 原票（`saika-final-placing-return-v1`）を添付します。「Results」→「Review placements」で担当者を入力します。「Supplementary returns」で原票を選んで「File supplementary return」を押してください。選手ごとの追加成績、順位、採用条項、原票の SHA-256 を照合し、「Record placement review」で順位を確定します。通常合計は元の値を保ちます。再確認するときは順位審査の履歴から原票に対応する記録番号を確認できます。
-
-決勝は「Results final」を開きます。順位、RTS 承認、即時抗議の裁定、氏名・国名などを確認し、「Declare RESULTS ARE FINAL」で宣言を記録します。予選の暫定掲示・受付期間とは別の手順です。
+決勝は [順位審査と最終宣言](./PLACEMENTS.md) を参照してください。「Review placements」で追加原票と順位を確認し、「Results final」で宣言を記録します。
 
 抗議の受付詳細、書面・上訴、裁定履歴は [抗議・上訴台帳](#抗議上訴の受付と裁定を記録する) で管理します。
 
