@@ -20,6 +20,35 @@ test('reads documents and follows nested links', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('uses the preloaded Japanese font for headings even when it arrives late', async ({ page }) => {
+  const fonts = Promise.withResolvers<void>();
+  await page.route('**/*.woff2', async (route) => {
+    await fonts.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto('/getting-started/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main h1')).toBeVisible();
+  } finally {
+    fonts.resolve();
+  }
+  const styles = await page.locator('main .prose :is(h1, h2, h3)').evaluateAll(async (headings) => {
+    await document.fonts.ready;
+    const body = getComputedStyle(document.body);
+    const subset = body.getPropertyValue('--font-reading').split(',')[0]?.trim().replaceAll('"', '');
+    const font = [...document.fonts].find((face) => face.family.replaceAll('"', '') === subset);
+    return {
+      body: body.fontFamily,
+      headings: [...new Set(headings.map((heading) => getComputedStyle(heading).fontFamily))],
+      display: font?.display,
+      status: font?.status,
+    };
+  });
+  expect(styles.headings).toEqual([styles.body]);
+  expect(styles.display).toBe('swap');
+  expect(styles.status).toBe('loaded');
+});
+
 test('searches Japanese text and closes with Escape', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '文書を検索', exact: true }).click();

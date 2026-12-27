@@ -20,7 +20,8 @@ import { Providers } from './providers';
 
 const readingFont = localFont({
   src: '../../assets/fonts/NotoSansJP-Docs.woff2',
-  display: 'optional',
+  // Use the subset even on a slow connection, before falling through to the full Japanese family.
+  display: 'swap',
   variable: '--font-reading',
 });
 
@@ -37,8 +38,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ja" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className={`${readingFont.variable} font-sans antialiased`}>
+    // Tailwind resolves --font-sans on :root, including the family used by document headings.
+    <html lang="ja" className={readingFont.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
+      <body className="font-sans antialiased">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
