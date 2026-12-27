@@ -91,8 +91,9 @@ export const connectionModule = defineModule({
     });
     const disconnectFromTarget = createDisconnectFromTargetHandler(connectionRepository, usbManager, eventBus);
     commandBus.register(DisconnectFromTargetToken, async (input) => {
-      if (usbManager.isCurrentConnection(input.connectionId)) unexpectedDisconnects.discard(input.connectionId);
       await disconnectFromTarget(input);
+      // A failed lookup or a replaced port leaves automatic recovery responsible for the loss.
+      unexpectedDisconnects.discard(input.connectionId);
     });
 
     // Register IPC handlers via IpcRouter

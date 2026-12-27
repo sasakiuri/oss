@@ -664,6 +664,43 @@ describe('connection.module', () => {
         },
       );
 
+      it.each(['failed lookup', 'replacement during lookup'] as const)(
+        'still records the recovered port after a rejected manual disconnect (%s)',
+        async (reason) => {
+          registerModule();
+          const config = { manufacturer: TargetManufacturer.kohto(), portPath: 'COM4', baudRate: 9600 };
+          const active = Connection.create(config).connect();
+          const loss = active.disconnect();
+          const replacement = Connection.create(config).connect();
+          let currentId = active.id;
+          usbManager.isCurrentConnection.mockImplementation((id) => id === currentId);
+          vi.mocked(connectionRepository.findById).mockImplementation(async () => {
+            if (reason === 'failed lookup') throw new Error('History unavailable');
+            currentId = replacement.id;
+            return active;
+          });
+          const disconnect = vi
+            .mocked(commandBus.register)
+            .mock.calls.find(([token]) => token === DisconnectFromTargetToken)?.[1] as (input: {
+            connectionId: string;
+          }) => Promise<void>;
+
+          await usbManager.emit('disconnected', loss);
+          await expect(disconnect({ connectionId: active.id })).rejects.toThrow(
+            reason === 'failed lookup' ? 'History unavailable' : 'Connection not found',
+          );
+          expect(usbManager.disconnect).not.toHaveBeenCalled();
+          currentId = replacement.id;
+          await usbManager.emit('connected', replacement);
+          await vi.waitFor(() =>
+            expect(vi.mocked(connectionRepository.save).mock.calls).toEqual([[loss], [replacement]]),
+          );
+          expect(eventBus.emit).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'ConnectionEstablished', aggregateId: replacement.id }),
+          );
+        },
+      );
+
       it('keeps a pending loss when a stale disconnect names a connection in the history', async () => {
         registerModule();
         const params = { manufacturer: TargetManufacturer.kohto(), portPath: '/dev/ttyUSB0', baudRate: 9600 };
