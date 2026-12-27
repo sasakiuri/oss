@@ -8,6 +8,23 @@ import { validateRecord } from '../src/wire.mjs';
 
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
+// Read-side fixtures include records the current command handlers would never write.
+function insertStoredRecord(f, kind, recordId, record) {
+  f.db
+    .prepare(
+      'INSERT INTO procedure_records (workspace,case_id,kind,id,version,actor,entered_at,record) VALUES (?,?,?,?,1,?,?,?)',
+    )
+    .run(
+      f.workspace,
+      f.caseId,
+      kind,
+      recordId,
+      f.officials[0].personId,
+      new Date(fixtureTime).toISOString(),
+      JSON.stringify(record),
+    );
+}
+
 test('routing may defer admission but evidence cannot be frozen yet', (t) => {
   const f = setup(t);
   f.apply('RouteCase', {
@@ -58,6 +75,50 @@ test('assigned officials route a private receipt, replace one ordinary vote, clo
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM procedure_records WHERE kind='ballots'").get().n, 3);
   assert.equal(f.cases.get(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
 });
+test('the panel checks attendance before stale votes and requires a sealed cut before casting or issuing', (t) => {
+  const f = setup(t);
+  const meeting = f.open();
+  const [first, second, closer] = f.officials;
+  const stale = {
+    ballot: {
+      ballotId: id(),
+      panelId: id(),
+      panelRevision: meeting.snapshot.panelRevision,
+      evidenceCutDigest: meeting.cut.cutDigest,
+      decisionProposalDigest: meeting.p.proposalDigest,
+      choice: 'YES',
+      comment: null,
+      replacesBallotId: null,
+    },
+  };
+  assert.throws(() => f.apply('RecordBallot', stale, closer), { code: 'NOT_PRESENT_ELIGIBLE', status: 403 });
+  assert.throws(() => f.apply('RecordBallot', stale, first), { code: 'BALLOT_CUT_STALE', status: 409 });
+
+  const votes = [meeting.vote(second, 'NO'), meeting.vote(first, 'YES')];
+  const unsealed = { cutId: id(), cutDigest: meeting.cut.cutDigest };
+  assert.throws(() => meeting.casting(unsealed), { code: 'BALLOT_NOT_CLOSED' });
+  assert.throws(() => meeting.issue(unsealed, votes), { code: 'BALLOT_NOT_CLOSED' });
+
+  const { cutDigest, ...cut } = meeting.close(2);
+  assert.equal(cutDigest, digest(cut));
+  assert.deepEqual(
+    cut.ballots.map((ballot) => ballot.personId),
+    [first.personId, second.personId].sort(),
+  );
+  assert.deepEqual(cut.ballots.map((ballot) => ballot.ballotId).sort(), votes.sort());
+});
+
+test('the desk reports a missing proposal when checking voting eligibility', (t) => {
+  const f = setup(t);
+  const { viewer: _viewer, ...meeting } = f.open().d;
+  const proposalId = id();
+  insertStoredRecord(f, 'deliberations', proposalId, { ...meeting, proposalId });
+  assert.throws(() => f.store.get(f.workspace, f.officials[0], 'deliberations', proposalId), {
+    code: 'NOT_FOUND',
+    status: 404,
+  });
+});
+
 test('opening and sealing a ballot only exposes the authenticated voter’s choice to the desk', (t) => {
   const f = setup(t);
   const [first, second, closer] = f.officials;
@@ -633,19 +694,7 @@ test('an incomplete proposal recorded by an earlier version stays readable and c
   const { f, p, issue } = individualReview(t);
   const { proposalDigest: _proposalDigest, ...facts } = { ...p, proposalId: id(), reasoning: '　' };
   const legacy = { ...facts, proposalDigest: digest(facts) };
-  f.db
-    .prepare(
-      'INSERT INTO procedure_records (workspace,case_id,kind,id,version,actor,entered_at,record) VALUES (?,?,?,?,1,?,?,?)',
-    )
-    .run(
-      f.workspace,
-      f.caseId,
-      'decision-proposals',
-      legacy.proposalId,
-      f.officials[0].personId,
-      new Date(fixtureTime).toISOString(),
-      JSON.stringify(legacy),
-    );
+  insertStoredRecord(f, 'decision-proposals', legacy.proposalId, legacy);
   const read = (kind) => f.store.get(f.workspace, f.officials[0], kind, legacy.proposalId);
   assert.deepEqual(read('decision-proposals'), legacy);
   assert.equal(read('individual-reviews').state, 'CASE_STALE');
@@ -653,6 +702,26 @@ test('an incomplete proposal recorded by an earlier version stays readable and c
   assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
   assert.ok(issue().id);
   assert.deepEqual(read('decision-proposals'), legacy);
+});
+
+test('opening an individual review binds the evidence and returns the proposal without a panel ballot', (t) => {
+  const { f, cut, p } = individualReview(t);
+  const request = {
+    caseId: f.caseId,
+    panelId: null,
+    authorityPolicyId: f.policy.policyId,
+    evidenceCutDigest: cut.cutDigest,
+    proposalId: p.proposalId,
+  };
+  for (const changes of [{ panelId: id() }, { authorityPolicyId: id() }, { evidenceCutDigest: p.proposalDigest }]) {
+    assert.throws(() => f.apply('OpenDeliberation', { ...request, ...changes }), {
+      code: 'INDIVIDUAL_MANDATE_REQUIRED',
+    });
+  }
+  const ref = f.apply('OpenDeliberation', request);
+  assert.equal(ref.kind, 'decision-proposals');
+  assert.equal(ref.id, p.proposalId);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM procedure_records WHERE kind='deliberations'").get().n, 0);
 });
 
 test('individual issuance binds the authenticated person and current generation without any panel or proxy votes', (t) => {

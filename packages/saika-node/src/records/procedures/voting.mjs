@@ -15,7 +15,13 @@ import { hearingEligible } from './procedure-context.mjs';
 import { individualMandates, mandated } from './procedure-mandates.mjs';
 import { requiredAdvice } from './proposals.mjs';
 
-/** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
+/**
+ * @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore
+ * @typedef {import('@sasakiuri/saika-protocol/v3').Appointment} Appointment
+ * @typedef {import('@sasakiuri/saika-protocol/v3').SealedBallotCut} SealedBallotCut
+ * @typedef {ReturnType<typeof votingContext>} VotingContext
+ * @typedef {ReadonlyMap<string, SealedBallotCut['ballots'][number]>} Votes
+ */
 
 /**
  * OpenDeliberation and IssueDecision under an individual policy.
@@ -95,6 +101,7 @@ export function openPanelDeliberation(store, c) {
 }
 
 /**
+ * @param {Appointment[]} present
  * @param {'RecordBallot'|'RecordCastingVote'} operation
  */
 function votingAppointment(present, personId, operation) {
@@ -129,85 +136,121 @@ function outstandingVoters(present, votes) {
  * @param {import('./procedure-operations.mjs').CaseCommand<'RecordBallot'|'CloseBallot'|'RecordCastingVote'|'IssueDecision'>} c
  */
 export function panelVote(store, c) {
-  const { w, actor, cmd, x, op, commandId, id, ctx, save, saveStatus, get } = c;
-  const { policy } = ctx;
-  let { deliberation } = c;
-  if (op === 'IssueDecision') deliberation = get('deliberations', x.proposalId);
-  const { panel, proposal, present, eligible, advice } = votingContext(store, w, ctx, deliberation);
+  const { w, actor, x, op, ctx, get } = c;
+  const deliberation = op === 'IssueDecision' ? get('deliberations', x.proposalId) : c.deliberation;
+  const context = votingContext(store, w, ctx, deliberation);
+  const { panel, proposal, present } = context;
   const voting = op === 'RecordBallot' || op === 'RecordCastingVote';
-  const active = voting && votingAppointment(present, actor.personId, op);
+  const active = voting ? votingAppointment(present, actor.personId, op) : undefined;
   if (voting) requireValue(active, 'NOT_PRESENT_ELIGIBLE', 403);
   if (op !== 'IssueDecision') {
-    const b = op === 'RecordBallot' ? x.ballot : op === 'RecordCastingVote' ? x.castingVote : x;
+    const request = op === 'RecordBallot' ? x.ballot : op === 'RecordCastingVote' ? x.castingVote : x;
     requireValue(
-      b.panelId === panel.panelId &&
-        b.panelRevision === panel.panelRevision &&
-        ('decisionProposalDigest' in b ? b.decisionProposalDigest : b.proposalDigest) === proposal.proposalDigest &&
-        b.evidenceCutDigest === panel.evidenceCutDigest,
+      request.panelId === panel.panelId &&
+        request.panelRevision === panel.panelRevision &&
+        ('decisionProposalDigest' in request ? request.decisionProposalDigest : request.proposalDigest) ===
+          proposal.proposalDigest &&
+        request.evidenceCutDigest === panel.evidenceCutDigest,
       'BALLOT_CUT_STALE',
     );
   }
   const votes = ballotsOf(store, w, deliberation);
-  if (op === 'RecordBallot') {
-    const b = x.ballot;
-    requireValue(!deliberation.closedCutId, 'VOTING_CLOSED');
-    const previous = votes.get(actor.personId);
-    requireValue(
-      (previous?.ballotId ?? null) === b.replacesBallotId && canSubmitBallot(policy, previous),
-      'BALLOT_REPLACEMENT_DENIED',
-    );
-    requireValue(b.choice !== 'ABSTAIN' || allowsAbstention(policy), 'ABSTENTION_DENIED');
-    save('ballots', b.ballotId, 1, {
-      ...b,
-      proposalDigest: proposal.proposalDigest,
-      personId: actor.personId,
-      appointmentId: active.appointmentId,
-      appointmentGeneration: active.generation,
-    });
-    const next = String(BigInt(deliberation.ballotRevision) + 1n);
-    return save('deliberations', proposal.proposalId, next, { ...deliberation, ballotRevision: next });
-  }
-  if (op === 'CloseBallot') {
-    requireValue(
-      !deliberation.closedCutId && x.expectedBallotRevision === deliberation.ballotRevision,
-      'BALLOT_REVISION_STALE',
-    );
-    const outstanding = outstandingVoters(present, votes).sort();
-    if (outstanding.length) {
-      requireValue(allowsDocumentedClose(policy) && x.outstandingReason, 'BALLOTS_OUTSTANDING');
-    } else requireValue(x.outstandingReason === undefined, 'NO_OUTSTANDING_BALLOTS');
-    const records = [...votes.values()]
-      .sort((a, b) => (a.personId < b.personId ? -1 : 1))
-      .map(({ ballotId, personId, appointmentId, appointmentGeneration, choice }) => ({
-        ballotId,
-        personId,
-        appointmentId,
-        appointmentGeneration,
-        choice,
-      }));
-    const cut = {
-      cutId: commandId,
-      caseId: id,
-      proposalId: proposal.proposalId,
-      panelId: panel.panelId,
-      panelRevision: panel.panelRevision,
-      proposalDigest: proposal.proposalDigest,
-      evidenceCutDigest: panel.evidenceCutDigest,
-      ballotRevision: deliberation.ballotRevision,
-      ballots: records,
-      outstandingPersonIds: outstanding,
-      outstandingReason: x.outstandingReason ?? null,
-      closedAt: new Date(store.clock()).toISOString(),
-      closedByPersonId: actor.personId,
-    };
-    const ref = save('ballot-cuts', commandId, 1, { ...cut, cutDigest: digest(cut) });
-    save('deliberations', proposal.proposalId, BigInt(deliberation.ballotRevision) + 1n, {
-      ...deliberation,
-      closedCutId: commandId,
-    });
-    return ref;
-  }
+  if (op === 'RecordBallot') return recordPanelBallot(c, context, active, votes);
+  if (op === 'CloseBallot') return closePanelBallot(store, c, context, votes);
+
+  const sealed = verifiedBallotCut(get, deliberation, context);
+  if (op === 'RecordCastingVote') return recordCastingVote(c, panel, sealed);
+  requireValue(op === 'IssueDecision', 'CAPABILITY_UNAVAILABLE', 503);
+  return issuePanelDecision(store, c, context, sealed);
+}
+
+/**
+ * @param {import('./procedure-operations.mjs').CaseCommand<'RecordBallot'>} c
+ * @param {VotingContext} context
+ * @param {Appointment} active
+ * @param {Votes} votes
+ */
+function recordPanelBallot(c, { proposal }, active, votes) {
+  const { actor, x, deliberation, ctx, save } = c;
+  const { policy } = ctx;
+  const ballot = x.ballot;
+  requireValue(!deliberation.closedCutId, 'VOTING_CLOSED');
+  const previous = votes.get(actor.personId);
+  requireValue(
+    (previous?.ballotId ?? null) === ballot.replacesBallotId && canSubmitBallot(policy, previous),
+    'BALLOT_REPLACEMENT_DENIED',
+  );
+  requireValue(ballot.choice !== 'ABSTAIN' || allowsAbstention(policy), 'ABSTENTION_DENIED');
+  save('ballots', ballot.ballotId, 1, {
+    ...ballot,
+    proposalDigest: proposal.proposalDigest,
+    personId: actor.personId,
+    appointmentId: active.appointmentId,
+    appointmentGeneration: active.generation,
+  });
+  const next = String(BigInt(deliberation.ballotRevision) + 1n);
+  return save('deliberations', proposal.proposalId, next, { ...deliberation, ballotRevision: next });
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand<'CloseBallot'>} c
+ * @param {VotingContext} context
+ * @param {Votes} votes
+ */
+function closePanelBallot(store, c, { panel, proposal, present }, votes) {
+  const { actor, x, commandId, id, deliberation, ctx, save } = c;
+  const { policy } = ctx;
+  requireValue(
+    !deliberation.closedCutId && x.expectedBallotRevision === deliberation.ballotRevision,
+    'BALLOT_REVISION_STALE',
+  );
+  const outstanding = outstandingVoters(present, votes).sort();
+  if (outstanding.length) {
+    requireValue(allowsDocumentedClose(policy) && x.outstandingReason, 'BALLOTS_OUTSTANDING');
+  } else requireValue(x.outstandingReason === undefined, 'NO_OUTSTANDING_BALLOTS');
+  const records = [...votes.values()]
+    .sort((a, b) => (a.personId < b.personId ? -1 : 1))
+    .map(({ ballotId, personId, appointmentId, appointmentGeneration, choice }) => ({
+      ballotId,
+      personId,
+      appointmentId,
+      appointmentGeneration,
+      choice,
+    }));
+  /** @satisfies {Omit<SealedBallotCut, 'cutDigest'>} */
+  const cut = {
+    cutId: commandId,
+    caseId: id,
+    proposalId: proposal.proposalId,
+    panelId: panel.panelId,
+    panelRevision: panel.panelRevision,
+    proposalDigest: proposal.proposalDigest,
+    evidenceCutDigest: panel.evidenceCutDigest,
+    ballotRevision: deliberation.ballotRevision,
+    ballots: records,
+    outstandingPersonIds: outstanding,
+    outstandingReason: x.outstandingReason ?? null,
+    closedAt: new Date(store.clock()).toISOString(),
+    closedByPersonId: actor.personId,
+  };
+  const ref = save('ballot-cuts', commandId, 1, { ...cut, cutDigest: digest(cut) });
+  save('deliberations', proposal.proposalId, BigInt(deliberation.ballotRevision) + 1n, {
+    ...deliberation,
+    closedCutId: commandId,
+  });
+  return ref;
+}
+
+/**
+ * Both a casting vote and a decision require the same signed snapshot of the ordinary ballots.
+ * @param {import('./procedure-operations.mjs').CheckedCase['get']} get
+ * @param {import('@sasakiuri/saika-protocol/v3').DeliberationRecord} deliberation
+ * @param {VotingContext} context
+ */
+function verifiedBallotCut(get, deliberation, { panel, proposal, present }) {
   requireValue(deliberation.closedCutId, 'BALLOT_NOT_CLOSED');
+  /** @type {SealedBallotCut} */
   const cut = get('ballot-cuts', deliberation.closedCutId);
   const tally = tallyBallots(cut.ballots);
   const signed = cut.ballots.every((v) =>
@@ -220,20 +263,39 @@ export function panelVote(store, c) {
     signed && cut.proposalDigest === proposal.proposalDigest && cut.evidenceCutDigest === panel.evidenceCutDigest,
     'BALLOT_CUT_STALE',
   );
-  if (op === 'RecordCastingVote') {
-    const b = x.castingVote;
-    requireValue(
-      b.ballotCutId === cut.cutId &&
-        b.ballotCutDigest === cut.cutDigest &&
-        permitsCastingVote(policy, tally, cut.outstandingPersonIds) &&
-        panel.chairPersonId === actor.personId &&
-        policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, b.ruleBasis)),
-      'CASTING_VOTE_DENIED',
-    );
-    save('casting-votes', cut.cutId, 1, b);
-    return resourceRef('ballot-cuts', cut.cutId);
-  }
-  requireValue(op === 'IssueDecision', 'CAPABILITY_UNAVAILABLE', 503);
+  return { cut, tally };
+}
+
+/**
+ * @param {import('./procedure-operations.mjs').CaseCommand<'RecordCastingVote'>} c
+ * @param {import('@sasakiuri/saika-protocol/v3').PanelSnapshot} panel
+ * @param {ReturnType<typeof verifiedBallotCut>} sealed
+ */
+function recordCastingVote(c, panel, { cut, tally }) {
+  const { actor, x, ctx, save } = c;
+  const { policy } = ctx;
+  const vote = x.castingVote;
+  requireValue(
+    vote.ballotCutId === cut.cutId &&
+      vote.ballotCutDigest === cut.cutDigest &&
+      permitsCastingVote(policy, tally, cut.outstandingPersonIds) &&
+      panel.chairPersonId === actor.personId &&
+      policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, vote.ruleBasis)),
+    'CASTING_VOTE_DENIED',
+  );
+  save('casting-votes', cut.cutId, 1, vote);
+  return resourceRef('ballot-cuts', cut.cutId);
+}
+
+/**
+ * @param {DeliberationStore} store
+ * @param {import('./procedure-operations.mjs').CaseCommand<'IssueDecision'>} c
+ * @param {VotingContext} context
+ * @param {ReturnType<typeof verifiedBallotCut>} sealed
+ */
+function issuePanelDecision(store, c, { panel, proposal, present, eligible, advice }, { cut, tally }) {
+  const { w, actor, cmd, x, ctx, save, saveStatus } = c;
+  const { policy } = ctx;
   const auth = x.authority;
   requireValue(
     auth.individualAppointmentGeneration === undefined &&
