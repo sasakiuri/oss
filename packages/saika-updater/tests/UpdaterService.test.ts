@@ -391,6 +391,49 @@ describe('update state transitions and metadata', () => {
     expect(onStateChange).toHaveBeenCalledExactlyOnceWith(state);
   });
 
+  it.each(['unsupported', 'no-update', 'error', 'downloaded', 'install failure'])(
+    'ignores late progress after %s without changing permissions or notifying observers',
+    async (result) => {
+      const { service, autoUpdater, onStateChange } = setup();
+      if (result === 'unsupported') autoUpdater.checkForUpdates.mockResolvedValueOnce(null);
+      await service.checkForUpdates();
+      if (result === 'no-update') autoUpdater.emit('update-not-available');
+      if (result === 'downloaded' || result === 'install failure')
+        autoUpdater.emit('update-downloaded', { version: '0.4.0' });
+      if (result === 'error' || result === 'install failure') autoUpdater.emit('error', new Error('offline'));
+      const settled = service.getState();
+      expect(settled.status).toBe(result === 'install failure' ? 'error' : result);
+
+      onStateChange.mockClear();
+      autoUpdater.emit('download-progress', { percent: 33, transferred: 1, total: 3, bytesPerSecond: 2 });
+
+      expect(service.getState()).toBe(settled);
+      expect(onStateChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps metadata and transfer measurements tied to the downloaded version', async () => {
+    const { service, autoUpdater } = setup();
+    await service.checkForUpdates();
+    autoUpdater.emit('update-available', {
+      version: '0.4.0',
+      releaseName: 'First',
+      releaseDate: '2026-01-02',
+      releaseNotes: 'Old release notes',
+    });
+    autoUpdater.emit('download-progress', { percent: 30, transferred: 3, total: 10, bytesPerSecond: 2 });
+    autoUpdater.emit('update-downloaded', { version: '0.5.0', releaseName: 'Second' });
+
+    expect(service.getState()).toMatchObject({
+      ...emptyMetadata,
+      status: 'downloaded',
+      targetVersion: '0.5.0',
+      releaseName: 'Second',
+      downloadPercent: 100,
+      canInstallUpdate: true,
+    });
+  });
+
   it('keeps every published snapshot intact when a new release supersedes progress', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-02T03:04:05Z'));

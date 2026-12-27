@@ -14,7 +14,8 @@ Electron update service for Lane, Director, and Vista.
 - Import `UpdaterService` and its configuration types from `@sasakiuri/saika-updater/main` in the main process.
   The service owns provider events, pending requests, timestamps and notifications. Keep the rules for
   release metadata, progress and retry permissions in `src/updateTransitions.ts`. Each transition returns
-  a fresh snapshot so an observer can retain an earlier one.
+  a fresh snapshot so an observer can retain an earlier one. Late progress reports cannot undo a completed
+  check, download or error. A downloaded release never inherits notes or byte counts from another version.
 - Each application supplies its update metadata namespace and the checks required before installation.
   If the updater reports an error while confirmation or shutdown is pending, the service lets preparation
   settle, reports the failure and rejects all callers without starting the native installer.

@@ -88,6 +88,11 @@ export function upToDate(currentVersion: string, lastCheckedAt: string): AppUpda
   return { ...initial(currentVersion, true), status: 'no-update', lastCheckedAt };
 }
 
+/** A late progress report or rejection cannot restart a settled download. */
+export function isDownloadPending({ status }: AppUpdateStateDto): boolean {
+  return status === 'checking' || status === 'available' || status === 'downloading';
+}
+
 export function downloading(state: AppUpdateStateDto, progress: ProgressInfoLike): AppUpdateStateDto {
   return phase(state, 'downloading', {
     downloadPercent: Number.isFinite(progress.percent) ? Math.min(100, Math.max(0, progress.percent)) : null,
@@ -98,10 +103,14 @@ export function downloading(state: AppUpdateStateDto, progress: ProgressInfoLike
 }
 
 export function downloaded(state: AppUpdateStateDto, info: UpdateInfoLike, lastCheckedAt: string): AppUpdateStateDto {
+  // A provider can report progress before announcing a version.
+  const previous = state.targetVersion === null || state.targetVersion === info.version ? state : undefined;
   return phase(state, 'downloaded', {
-    ...releaseMetadata(info, state),
+    ...releaseMetadata(info, previous),
     downloadPercent: 100,
-    transferredBytes: state.totalBytes ?? state.transferredBytes,
+    transferredBytes: previous?.totalBytes ?? previous?.transferredBytes ?? null,
+    totalBytes: previous?.totalBytes ?? null,
+    bytesPerSecond: previous?.bytesPerSecond ?? null,
     lastCheckedAt,
   });
 }

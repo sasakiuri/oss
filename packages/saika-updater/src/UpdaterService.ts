@@ -120,11 +120,7 @@ export class UpdaterService {
         // A cancelled download can reject without an error event. A previous
         // attempt can also settle after an error event has allowed a retry.
         void result?.downloadPromise?.catch((error: unknown) => {
-          const { status } = this.state;
-          if (
-            generation === this.checkGeneration &&
-            (status === 'available' || status === 'downloading' || status === 'checking')
-          ) {
+          if (generation === this.checkGeneration && updates.isDownloadPending(this.state)) {
             this.handleError(error);
           }
         });
@@ -192,6 +188,7 @@ export class UpdaterService {
     });
 
     updater.on('download-progress', (progress) => {
+      if (!updates.isDownloadPending(this.state)) return;
       this.setState(updates.downloading(this.state, progress));
     });
 
