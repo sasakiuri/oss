@@ -22,6 +22,14 @@ describe('Director database files', () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
+  it('loads a native SQLite build with the 3.54 security fixes', () => {
+    manager = new DatabaseManager(path);
+    const db = manager.getDatabase();
+    const version = db.prepare<[], { version: string }>('SELECT sqlite_version() AS version').get()?.version ?? '';
+    const [major = 0, minor = 0] = version.split('.').map(Number);
+    expect(major > 3 || (major === 3 && minor >= 54), `SQLite ${version}`).toBe(true);
+  });
+
   it('opens the current schema with untrusted schema features disabled', () => {
     manager = new DatabaseManager(path);
     const database = manager.getDatabase();

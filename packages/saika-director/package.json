@@ -59,7 +59,7 @@
     "@sasakiuri/saika-rules": "*",
     "@sasakiuri/saika-updater": "*",
     "aedes": "^1.1.1",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "lucide-react": "^0.484.0",
     "mqtt": "^5.15.2",
     "pdf-lib": "^1.17.1",

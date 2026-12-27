@@ -33,6 +33,13 @@ describe('Lane SQLite initialization', () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
+  it('loads a native SQLite build with the 3.54 security fixes', () => {
+    const db = track(createSqliteDb(file));
+    const version = db.prepare<[], { version: string }>('SELECT sqlite_version() AS version').get()?.version ?? '';
+    const [major = 0, minor = 0] = version.split('.').map(Number);
+    expect(major > 3 || (major === 3 && minor >= 54), `SQLite ${version}`).toBe(true);
+  });
+
   it('opens a fresh database with the existing schema and connection policies', () => {
     const db = track(createSqliteDb(file));
     expect(db.pragma('user_version', { simple: true })).toBe(22);
