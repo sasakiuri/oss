@@ -129,6 +129,27 @@ describe('EmbeddedMqttBroker', () => {
     expect(secondBroker.running).toBe(true);
   });
 
+  it('refuses an oversized retained cache before listening and can recover after maintenance', async () => {
+    database = migratedDatabase();
+    database.exec(`
+      WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 65537)
+      INSERT INTO mqtt_retained_messages(topic, payload, qos)
+      SELECT 'saika/test/' || n, zeroblob(1), 1 FROM seq
+    `);
+    const store = new SqliteMqttRetainedMessageStore(database);
+    broker = new EmbeddedMqttBroker({ port: 0 }, store);
+    const listen = vi.spyOn(Server.prototype, 'listen');
+    await expect(broker.start()).rejects.toThrow(/cache is full/);
+    expect(listen).not.toHaveBeenCalled();
+    expect(broker.running).toBe(false);
+    expect(database.prepare('SELECT count(*) AS records FROM mqtt_retained_messages').get()).toEqual({
+      records: 65_537,
+    });
+    database.exec("DELETE FROM mqtt_retained_messages WHERE topic <> 'saika/test/1'");
+    await broker.start();
+    expect(broker.running).toBe(true);
+  });
+
   it('restores retained messages from SQLite after the embedded broker restarts', async () => {
     database = migratedDatabase();
     const store = new SqliteMqttRetainedMessageStore(database);

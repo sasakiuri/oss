@@ -147,6 +147,12 @@ use a `saika-lane-<UUID>` client ID, and every Lane connection must use this for
 The embedded broker sends credentials and data in cleartext. Use an isolated venue network and
 restrict inbound access to Lane PCs. Use an external `mqtts://` broker for encrypted connections.
 
+The embedded broker retains up to 65,536 topics and 64 MiB of UTF-8 topic names and payloads
+combined. A retained payload can be up to 4 MiB. New messages that exceed a limit are rejected.
+An empty retained publication still clears its topic. On startup Director checks the SQLite cache
+before replay and refuses to load an invalid or oversized cache. Preserve a database backup before
+maintenance. Review obsolete topics with the operator and clear only those no longer needed.
+
 Director and Lane credentials are also accepted when connecting to an external broker, whose
 authentication and ACL remain broker-managed. Configure each Lane's
 `SAIKA_TRUSTED_DIRECTOR_IDS` with the same stable Director ID and use `SAIKA_COMMAND_AUTHORIZATION_MODE=REQUIRED`

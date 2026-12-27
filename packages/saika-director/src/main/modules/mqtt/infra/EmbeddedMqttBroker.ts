@@ -9,6 +9,7 @@ import {
   type MqttPrincipal,
 } from '../domain/EmbeddedMqttAccessPolicy';
 
+import { RetainedMessageBudget } from './RetainedMessageBudget';
 import type { MqttRetainedMessageStore } from './SqliteMqttRetainedMessageStore';
 
 const logger = Logger.create('EmbeddedMqttBroker');
@@ -48,6 +49,7 @@ export class EmbeddedMqttBroker {
 
     try {
       const access = new EmbeddedMqttAccessPolicy(this.config.security ?? { mode: 'DISABLED' });
+      const budget = new RetainedMessageBudget();
       this.aedes = await Aedes.createBroker({
         ...(access.enabled
           ? {
@@ -78,19 +80,23 @@ export class EmbeddedMqttBroker {
               callback(new Error('MQTT publication is not authorized'));
               return;
             }
-            this.retainedMessageStore?.apply({
-              topic: packet.topic,
-              payload: Buffer.from(packet.payload),
-              qos: packet.qos,
-              retain: packet.retain,
-            });
+            if (packet.retain) {
+              budget.apply(packet.topic, Buffer.byteLength(packet.payload), () => {
+                this.retainedMessageStore?.apply({
+                  topic: packet.topic,
+                  payload: Buffer.from(packet.payload),
+                  qos: packet.qos,
+                  retain: true,
+                });
+              });
+            }
             callback(null);
           } catch (error) {
             callback(error instanceof Error ? error : new Error(String(error)));
           }
         },
       });
-      await this.restoreRetainedMessages(this.aedes);
+      await this.restoreRetainedMessages(this.aedes, budget);
 
       this.server = createServer(this.aedes.handle);
       this.server.maxConnections = this.config.maxConnections ?? 100;
@@ -157,9 +163,10 @@ export class EmbeddedMqttBroker {
     ]);
   }
 
-  private async restoreRetainedMessages(aedes: Aedes): Promise<void> {
+  private async restoreRetainedMessages(aedes: Aedes, budget: RetainedMessageBudget): Promise<void> {
     const retainedMessages = this.retainedMessageStore?.loadAll() ?? [];
     for (const message of retainedMessages) {
+      budget.apply(message.topic, message.payload.length);
       await new Promise<void>((resolve, reject) => {
         aedes.publish(
           {
