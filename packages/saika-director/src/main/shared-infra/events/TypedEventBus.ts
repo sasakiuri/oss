@@ -1,5 +1,5 @@
-/** Infers event payload types from EventRegistry. */
-
+// SPDX-License-Identifier: Apache-2.0
+import { SynchronousEventBus } from '@sasakiuri/saika-platform/event-bus';
 import type { AnyDomainEvent, EventMap, EventName } from './EventBus';
 import { Logger } from '@/shared/logging';
 
@@ -10,33 +10,10 @@ export interface IEventBus {
 
 const logger = Logger.create('EventBus');
 
-export class TypedEventBus implements IEventBus {
-  private listeners = new Map<EventName, Set<(event: AnyDomainEvent) => void>>();
-
-  emit(event: AnyDomainEvent): void {
-    const handlers = this.listeners.get(event.type);
-    if (handlers) {
-      for (const handler of handlers) {
-        try {
-          handler(event);
-        } catch (err) {
-          logger.logError('Error in event handler', err, { eventType: event.type });
-        }
-      }
-    }
-  }
-
-  /**
-   * Type-safe subscription with payload inference from the event name.
-   */
-  on<N extends EventName>(eventType: N, handler: (event: EventMap[N]) => void): () => void;
-  on(eventType: EventName, handler: (event: AnyDomainEvent) => void): () => void {
-    if (!this.listeners.has(eventType)) {
-      this.listeners.set(eventType, new Set());
-    }
-    this.listeners.get(eventType)!.add(handler);
-    return () => {
-      this.listeners.get(eventType)?.delete(handler);
-    };
+export class TypedEventBus extends SynchronousEventBus<EventMap> implements IEventBus {
+  constructor() {
+    super((error, event) => {
+      logger.logError('Error in event handler', error, { eventType: event.type });
+    });
   }
 }

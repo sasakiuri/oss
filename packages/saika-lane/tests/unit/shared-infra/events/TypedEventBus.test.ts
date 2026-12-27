@@ -148,8 +148,19 @@ describe('TypedEventBus', () => {
         bus.emit(createTestEvent());
       }).not.toThrow();
 
-      // Verify the error is logged
-      expect(mockLoggerError).toHaveBeenCalled();
+      expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith('Error in event handler for TestEvent', 'domain', {
+        error: error.stack,
+      });
+    });
+
+    it('logs a non-Error failure with the same event name and domain', () => {
+      bus.on('TestEvent', () => {
+        throw 'listener refused the event';
+      });
+      bus.emit(createTestEvent());
+      expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith('Error in event handler for TestEvent', 'domain', {
+        error: 'listener refused the event',
+      });
     });
 
     it('executes other handlers even when one handler throws an error', () => {

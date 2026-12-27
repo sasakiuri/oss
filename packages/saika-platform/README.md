@@ -6,12 +6,18 @@ must not import it.
 
 | Import                                         | Contents                                                          |
 | ---------------------------------------------- | ----------------------------------------------------------------- |
+| `@sasakiuri/saika-platform/event-bus`          | `SynchronousEventBus` delivers typed events in registration order |
 | `@sasakiuri/saika-platform/files`              | `replaceFile`, `replaceFileSync`: durable replacement of one file |
 | `@sasakiuri/saika-platform/module-catalog`     | `moduleFactory`, `prepareModules`: checked service injection      |
 | `@sasakiuri/saika-platform/window`             | `protectWindow` and `isCurrentMainFrame` for Electron windows      |
 | `@sasakiuri/saika-platform/publication-window` | `openPublicationWindow`: the enrolled Results Book display viewer |
 | `@sasakiuri/saika-platform/record-crashes`     | `recordCrashes`: logs main-process crashes without handling them  |
 | `@sasakiuri/saika-platform/serial-queue`       | `SerialQueue`: runs operations one at a time in call order        |
+
+`SynchronousEventBus` uses each application's event registry. A subscription receives the payload whose
+`type` matches its name. Registering the same function twice for one name produces one call. Unsubscribing a
+listener before its turn skips it even during delivery. When a listener throws, the bus reports the error to
+the application's logger and continues with the next listener.
 
 Lane and Director bind `moduleFactory` to their own service registry and module output. The resulting
 `defineModule` infers the registration context from each module's `deps`. The loader calls `prepareModules` once

@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
+    "./event-bus": "./src/SynchronousEventBus.ts",
     "./files": "./src/replaceFile.ts",
     "./module-catalog": "./src/moduleCatalog.ts",
     "./publication-window": "./src/publicationWindow.ts",
