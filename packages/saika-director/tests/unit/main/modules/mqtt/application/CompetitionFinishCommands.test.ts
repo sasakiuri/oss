@@ -44,7 +44,8 @@ function setup(state: CompetitionStatePayload) {
     publishCompetitionState: vi.fn(async (next: CompetitionStatePayload) => {
       published.push(next);
     }),
-    getCleanupLaneIds: vi.fn(() => [LANE_A, LANE_B]),
+    sessionGeneration: 1,
+    isPublicationCurrent: vi.fn(() => true),
     clearRetainedState: vi.fn(async () => undefined),
   };
   const context = {
@@ -75,6 +76,18 @@ function setup(state: CompetitionStatePayload) {
 }
 
 describe('CompetitionFinishCommands', () => {
+  it('keeps the original failure without restoring an obsolete timer', async () => {
+    const { finish, competitions, context } = setup(competitionState());
+    competitions.isPublicationCurrent.mockReturnValue(false);
+    const failure = new Error('Offline');
+    context.timers.publishBroadcast.mockRejectedValueOnce(failure);
+    await expect(finish.finishCompetition({ competitionId: COMPETITION_ID })).rejects.toBe(failure);
+    const result = finishResult(false, []);
+    context.timers.publishBroadcast.mockResolvedValueOnce(result);
+    await expect(finish.finishCompetition({ competitionId: COMPETITION_ID })).resolves.toEqual(result);
+    expect(context.deadlines.restore).not.toHaveBeenCalled();
+  });
+
   it('restores the timer deadlines and rethrows when the finish broadcast cannot be published', async () => {
     const state = competitionState();
     const { finish, competitions, context } = setup(state);

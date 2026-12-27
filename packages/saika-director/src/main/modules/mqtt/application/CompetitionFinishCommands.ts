@@ -14,7 +14,8 @@ export type CompetitionFinishState = Pick<
   | 'requireCompetition'
   | 'updateCompetitionState'
   | 'publishCompetitionState'
-  | 'getCleanupLaneIds'
+  | 'sessionGeneration'
+  | 'isPublicationCurrent'
   | 'clearRetainedState'
 >;
 
@@ -67,6 +68,11 @@ export class CompetitionFinishCommands {
     const { deadlines, snapshots } = this.context;
     this.context.callbacks.assertCompetitionFinishAllowed?.(competitionId);
     let state = this.competitions.requireCompetition(competitionId);
+    const session = this.competitions.sessionGeneration;
+    const isCurrent = () => this.competitions.isPublicationCurrent(session, state);
+    const assertCurrent = () => {
+      if (!isCurrent()) throw new Error(`Competition state changed during cleanup: ${competitionId}`);
+    };
     // A retained membership may repeat a Lane. Match the unique targets used for ACKs and cleanup.
     const finishLaneIds = [...new Set(state.laneIds)];
     deadlines.clear(competitionId);
@@ -81,10 +87,11 @@ export class CompetitionFinishCommands {
           ? this.completedFinishResult(finishLaneIds)
           : await this.context.timers.publishBroadcast(competitionId, 'finish-competition', {});
     } catch (error) {
-      deadlines.restore(state);
+      if (isCurrent()) deadlines.restore(state);
       throw error;
     }
     if (result.success) {
+      assertCurrent();
       let resultLanes: CompetitionResultLane[] = [];
       if (beforeCleanup && !state.cleanupPreparedAt) {
         const { errors: snapshotErrors, lanes } = await snapshots.waitForFreshFinalLaneSnapshots(
@@ -111,6 +118,7 @@ export class CompetitionFinishCommands {
           this.context.onResult(failedResult);
           return failedResult;
         }
+        assertCurrent();
         resultLanes = lanes;
       }
 
@@ -128,13 +136,19 @@ export class CompetitionFinishCommands {
           ...(beforeCleanup || beforeDataClear ? {} : { cleanupPreparedAt: finishedAt }),
         });
         await this.competitions.publishCompetitionState(state);
+        assertCurrent();
       }
 
-      const laneIds = this.competitions.getCleanupLaneIds(competitionId);
-      await beforeDataClear?.();
+      if (beforeDataClear) {
+        await beforeDataClear();
+        assertCurrent();
+      }
       if (!state.cleanupPreparedAt) {
-        const cleanupAllowed = await beforeCleanup?.(resultLanes);
-        if (cleanupAllowed === false) return result;
+        if (beforeCleanup) {
+          const cleanupAllowed = await beforeCleanup(resultLanes);
+          assertCurrent();
+          if (cleanupAllowed === false) return result;
+        }
 
         // Lane clears its retained assignment and score before acknowledging
         // leave-competition. Persist completion of result publication (or any
@@ -144,13 +158,14 @@ export class CompetitionFinishCommands {
           cleanupPreparedAt: new Date().toISOString(),
         });
         await this.competitions.publishCompetitionState(state);
+        assertCurrent();
       }
 
       // Keep the retained membership unchanged until every cleanup operation
       // succeeds. Already-left Lanes return an idempotent done result on retry.
       const leaveResult = await this.context.membership.publishMembershipCommands(
         competitionId,
-        laneIds,
+        finishLaneIds,
         'leave-competition',
       );
       if (!leaveResult.success) {
@@ -163,9 +178,9 @@ export class CompetitionFinishCommands {
         return failedResult;
       }
 
-      await this.competitions.clearRetainedState(competitionId, laneIds);
+      await this.competitions.clearRetainedState(session, state);
       this.context.onResult(result);
-    } else {
+    } else if (isCurrent()) {
       deadlines.restore(state);
     }
     return result;

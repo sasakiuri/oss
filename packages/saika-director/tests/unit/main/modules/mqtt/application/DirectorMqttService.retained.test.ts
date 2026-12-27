@@ -4,11 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeMqttTransport } from '../../../../../helpers/FakeMqttTransport';
 import {
   COMPETITION_ID,
+  LANE_ID,
   SECOND_LANE_ID,
   acknowledgeCompetitionCommand,
+  acknowledgeLaneCommand,
   competitionCommandTopic,
   createCompetition,
   createService,
+  laneCommandTopic,
   waitForPublication,
 } from '../../../../../helpers/mqtt/directorMqttFixtures';
 
@@ -22,17 +25,104 @@ async function setup() {
   return { transport, service };
 }
 
-function holdPublication(transport: FakeMqttTransport) {
+async function completedCompetition() {
+  const { transport, service } = await setup();
+  const created = await createCompetition(service);
+  const completed = {
+    ...created,
+    phase: 'MATCH_COMPLETE',
+    finishedAt: created.publishedAt,
+    cleanupPreparedAt: created.publishedAt,
+  };
+  transport.emitMessage(stateTopic, completed);
+  return { transport, service, completed };
+}
+
+function holdPublication(transport: FakeMqttTransport, target = stateTopic) {
   let release!: () => void;
   const waiting = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const held = vi.fn((topic: string) => (topic === stateTopic ? waiting : null));
+  const held = vi.fn((topic: string) => (topic === target ? waiting : null));
   transport.publishBarrierForTopic = held;
-  return { release, entered: () => vi.waitFor(() => expect(held).toHaveBeenCalledWith(stateTopic), { interval: 1 }) };
+  return { release, entered: () => vi.waitFor(() => expect(held).toHaveBeenCalledWith(target), { interval: 1 }) };
 }
 
 describe('DirectorMqttService retained competition state', () => {
+  it('does not release a changed membership after the data-clear check, and retries with the new Lanes', async () => {
+    const { transport, service, completed } = await completedCompetition();
+    const beforeDataClear = () => transport.emitMessage(stateTopic, { ...completed, laneIds: [SECOND_LANE_ID] });
+    const leave = laneCommandTopic(LANE_ID, 'leave-competition');
+    transport.publishErrorForTopic = (topic) => (topic === leave ? new Error('A stale leave was sent') : null);
+    await expect(service.finishCompetition({ competitionId: COMPETITION_ID, beforeDataClear })).rejects.toThrow(
+      /competition state changed/i,
+    );
+    transport.publishErrorForTopic = null;
+    const retry = service.finishCompetition({ competitionId: COMPETITION_ID });
+    const { command } = await waitForPublication(transport, laneCommandTopic(SECOND_LANE_ID, 'leave-competition'));
+    acknowledgeLaneCommand(transport, SECOND_LANE_ID, 'leave-competition', command.commandId);
+    await expect(retry).resolves.toMatchObject({ success: true });
+    expect(transport.publications.map(({ topic }) => topic)).not.toContain(leave);
+    await service.disconnect();
+  });
+
+  it.each(['leave', 'lane topics', 'competition state'] as const)(
+    'keeps a replacement observed during cleanup of %s',
+    async (stage) => {
+      const { transport, service, completed } = await completedCompetition();
+      const scoreTopic = `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/score`;
+      const hold =
+        stage === 'leave' ? null : holdPublication(transport, stage === 'lane topics' ? scoreTopic : stateTopic);
+      const finishing = service.finishCompetition({ competitionId: COMPETITION_ID });
+      const { command } = await waitForPublication(transport, laneCommandTopic(LANE_ID, 'leave-competition'));
+      const acknowledge = () => acknowledgeLaneCommand(transport, LANE_ID, 'leave-competition', command.commandId);
+      if (hold) {
+        acknowledge();
+        await hold.entered();
+      }
+      transport.emitMessage(stateTopic, { ...completed, laneIds: [SECOND_LANE_ID] });
+      if (hold) hold.release();
+      else acknowledge();
+      await expect(finishing).rejects.toThrow(/competition state changed/i);
+      expect(service.getCompetition(COMPETITION_ID)?.laneIds).toEqual([SECOND_LANE_ID]);
+      const cleared = transport.publications.filter(({ payload }) => payload === '').map(({ topic }) => topic);
+      expect(cleared.includes(scoreTopic)).toBe(stage !== 'leave');
+      expect(cleared.includes(stateTopic)).toBe(stage === 'competition state');
+      await service.disconnect();
+    },
+  );
+
+  it('does not forget identical state restored on another connection while the final deletion is pending', async () => {
+    const { transport, service, completed } = await completedCompetition();
+    const hold = holdPublication(transport);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID });
+    const { command } = await waitForPublication(transport, laneCommandTopic(LANE_ID, 'leave-competition'));
+    acknowledgeLaneCommand(transport, LANE_ID, 'leave-competition', command.commandId);
+    await hold.entered();
+    transport.emitDisconnected();
+    transport.emitConnected();
+    await vi.waitFor(() => expect(service.getSnapshot().connected).toBe(true), { interval: 1 });
+    transport.emitMessage(stateTopic, completed);
+    hold.release();
+    await expect(finishing).rejects.toThrow(/session changed/i);
+    expect(service.getCompetition(COMPETITION_ID)).toMatchObject(completed);
+    await service.disconnect();
+  });
+
+  it('accepts a retained deletion echoed before the final cleanup acknowledgement', async () => {
+    const { transport, service } = await completedCompetition();
+    const hold = holdPublication(transport);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID });
+    const { command } = await waitForPublication(transport, laneCommandTopic(LANE_ID, 'leave-competition'));
+    acknowledgeLaneCommand(transport, LANE_ID, 'leave-competition', command.commandId);
+    await hold.entered();
+    transport.emitRawMessage(stateTopic, Buffer.alloc(0));
+    hold.release();
+    await expect(finishing).resolves.toMatchObject({ success: true });
+    expect(service.getCompetition(COMPETITION_ID)).toBeUndefined();
+    await service.disconnect();
+  });
+
   it('accepts its own state echo even when it arrives before the publication acknowledgement', async () => {
     const { transport, service } = await setup();
     const publish = transport.publish.bind(transport);

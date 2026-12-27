@@ -38,7 +38,7 @@ interface CompetitionStateRegistryDependencies {
   readonly state: DirectorMqttState;
   readonly readiness: Pick<DirectorLaneReadiness, 'assertTimedCommandReadiness' | 'assertTimedTargetReadiness'>;
   readonly expiry: Pick<CompetitionExpiryScheduler, 'restore' | 'clear'>;
-  readonly connection: Pick<DirectorMqttConnection, 'assertConnected' | 'ready'>;
+  readonly connection: Pick<DirectorMqttConnection, 'assertConnected' | 'isConnected' | 'ready'>;
   readonly transport: Pick<IMqttTransport, 'publish'>;
   readonly callbacks: Pick<DirectorMqttCallbacks, 'assertPhaseStartAllowed'>;
   onStateChanged(): void;
@@ -65,7 +65,6 @@ function samePublication(
 export class CompetitionStateRegistry {
   private activeId: string | null = null;
   private session = 0;
-  private readonly cleanupLaneIdsByCompetition = new Map<string, string[]>();
 
   constructor(private readonly dependencies: CompetitionStateRegistryDependencies) {}
 
@@ -206,19 +205,29 @@ export class CompetitionStateRegistry {
     this.refreshProjection();
   }
 
-  /** The Lanes to release when the competition is finished, fixed by the first cleanup attempt. */
-  getCleanupLaneIds(competitionId: string): string[] {
-    const state = this.requireCompetition(competitionId);
-    const existing = this.cleanupLaneIdsByCompetition.get(competitionId);
-    if (existing) return [...existing];
+  /** A retry may see the same retained payload in a different broker session. */
+  get sessionGeneration(): number {
+    return this.session;
+  }
 
-    const laneIds = [...new Set(state.laneIds)];
-    this.cleanupLaneIdsByCompetition.set(competitionId, laneIds);
-    return [...laneIds];
+  isPublicationCurrent(session: number, state: CompetitionStatePayload): boolean {
+    return (
+      this.session === session &&
+      this.dependencies.connection.isConnected() &&
+      samePublication(this.dependencies.state.getCompetition(state.competitionId), state)
+    );
+  }
+
+  private assertPublicationCurrent(session: number, state: CompetitionStatePayload): void {
+    this.assertSession(session);
+    this.assertCurrent(state.competitionId, state);
   }
 
   /** Clears every retained topic of a finished competition, then forgets it. */
-  async clearRetainedState(competitionId: string, laneIds: readonly string[]): Promise<void> {
+  async clearRetainedState(session: number, state: CompetitionStatePayload): Promise<void> {
+    this.assertPublicationCurrent(session, state);
+    const { competitionId } = state;
+    const laneIds = [...new Set(state.laneIds)];
     const { transport } = this.dependencies;
     const retainedTopics = laneIds.flatMap((laneId) => laneRetainedCompetitionTopics(competitionId, laneId));
     retainedTopics.push(mqttTopics.competitionCue(competitionId));
@@ -231,19 +240,23 @@ export class CompetitionStateRegistry {
       throw new Error(`Failed to clear ${rejected.length} retained MQTT competition topic(s)`);
     }
 
+    this.assertPublicationCurrent(session, state);
     try {
       await transport.publish(mqttTopics.competitionState(competitionId), '', { qos: 1, retain: true });
     } catch {
       throw new Error('Failed to clear 1 retained MQTT competition topic(s)');
     }
 
+    // The broker may echo our deletion before acknowledging it.
+    this.assertSession(session);
+    if (!this.dependencies.state.getCompetition(competitionId)) return;
+    this.assertCurrent(competitionId, state);
     this.forget(competitionId);
   }
 
   /** Drops a cleared competition from the read model, its expiry timer and its cleanup Lanes. */
   forget(competitionId: string): void {
     this.dependencies.state.removeCompetition(competitionId);
-    this.cleanupLaneIdsByCompetition.delete(competitionId);
     this.dependencies.expiry.clear(competitionId);
     if (this.activeId === competitionId) this.activeId = this.dependencies.state.getMostRecentCompetitionId();
     this.refreshProjection();
@@ -252,7 +265,11 @@ export class CompetitionStateRegistry {
   reset(): void {
     this.session += 1;
     this.activeId = null;
-    this.cleanupLaneIdsByCompetition.clear();
+  }
+
+  private assertSession(session: number): void {
+    if (this.session !== session) throw new Error('MQTT session changed while finishing competition');
+    this.assertConnected();
   }
 
   private assertCurrent(
