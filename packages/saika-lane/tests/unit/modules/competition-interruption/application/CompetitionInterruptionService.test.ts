@@ -287,6 +287,55 @@ describe('CompetitionInterruptionService', () => {
       vi.mocked(eventBus.emit).mockClear();
     });
 
+    it('applies identical overlapping timer grants only once', async () => {
+      const [first, second] = await Promise.all([service.resume(grant), service.resume(structuredClone(grant))]);
+      expect(first.status).toBe('SIGHTING');
+      expect(second).toEqual(first);
+      expect(commandBus.execute).toHaveBeenCalledOnce();
+      expect(timerService.resumeAt).toHaveBeenCalledOnce();
+      expect(eventBus.emit).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a failed shared timer grant retryable', async () => {
+      const failure = new Error('timer failed');
+      vi.mocked(timerService.resumeAt).mockRejectedValueOnce(failure);
+      const results = await Promise.allSettled([service.resume(grant), service.resume(grant)]);
+      expect(results).toEqual([
+        { status: 'rejected', reason: failure },
+        { status: 'rejected', reason: failure },
+      ]);
+      expect(service.get(COMPETITION_ID)?.status).toBe('RESUME_PENDING');
+      expect((await service.resume(grant)).status).toBe('SIGHTING');
+      expect(timerService.resumeAt).toHaveBeenCalledTimes(2);
+    });
+
+    it('allows a different grant to supersede an in-flight timer resume', async () => {
+      const first = service.resume(grant);
+      const next = service.resume({ ...grant, authorizedRemainingSeconds: 120 });
+      await expect(first).rejects.toMatchObject({ code: 'LANE_TIMER_RUN_BLOCKED' });
+      await expect(next).resolves.toMatchObject({ status: 'SIGHTING', authorizedRemainingSeconds: 120 });
+      expect(timerService.resumeAt).toHaveBeenCalledExactlyOnceWith(
+        COMPETITION_ID,
+        grant.timerStartAt.toISOString(),
+        120,
+        expect.any(Function),
+      );
+    });
+
+    it('runs the saved grant even if the caller changes its request while the competition loads', async () => {
+      const request = structuredClone(grant);
+      const result = service.resume(request);
+      request.timerStartAt.setUTCSeconds(59);
+      request.authorizedRemainingSeconds = 120;
+      await result;
+      expect(timerService.resumeAt).toHaveBeenCalledExactlyOnceWith(
+        COMPETITION_ID,
+        grant.timerStartAt.toISOString(),
+        240,
+        expect.any(Function),
+      );
+    });
+
     it('shares a single mode switch and notification between concurrent match resumptions', async () => {
       await service.resume(grant);
       vi.mocked(eventBus.emit).mockClear();

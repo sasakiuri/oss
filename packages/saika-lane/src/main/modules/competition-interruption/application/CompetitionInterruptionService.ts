@@ -27,6 +27,15 @@ import { LaneInterruptionRecord } from '../domain/LaneInterruptionRecord';
 
 /** Applies already-authorized interruption commands without deciding the ISSF remedy. */
 export class CompetitionInterruptionService implements ICompetitionInterruptionControl {
+  private readonly timerResumes = new Map<
+    string,
+    {
+      input: ResumeLaneCompetitionInput;
+      pending: LaneInterruptionRecord;
+      result: Promise<LaneInterruptionRecord>;
+    }
+  >();
+
   private readonly matchResumes = new Map<
     string,
     {
@@ -106,8 +115,29 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       throw new Error(`Cannot resume an interruption in status ${current.status}`);
     }
 
-    const pending = current.prepareResume(input);
+    const active = this.timerResumes.get(input.competitionId);
+    if (active && isDeepStrictEqual(current, active.pending) && isDeepStrictEqual(input, active.input)) {
+      return this.confirmResume(active.result, assertStillJoined);
+    }
+
+    // A different grant supersedes this one. Snapshot the values before the first asynchronous lookup.
+    const grant = { ...input, timerStartAt: new Date(input.timerStartAt) };
+    const pending = current.prepareResume(grant);
     this.repository.save(pending);
+    const result = this.applyTimerGrant(grant, pending, assertStillJoined);
+    this.timerResumes.set(grant.competitionId, { input: grant, pending, result });
+    try {
+      return await result;
+    } finally {
+      if (this.timerResumes.get(grant.competitionId)?.result === result) this.timerResumes.delete(grant.competitionId);
+    }
+  }
+
+  private async applyTimerGrant(
+    input: ResumeLaneCompetitionInput,
+    pending: LaneInterruptionRecord,
+    assertStillJoined?: () => void,
+  ): Promise<LaneInterruptionRecord> {
     const assertPending = () => {
       assertStillJoined?.();
       this.assertCurrent(pending);
@@ -174,11 +204,14 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
     const pending = this.matchResumes.get(current.competitionId);
     if (!pending || (!isDeepStrictEqual(current, pending.sighting) && !isDeepStrictEqual(current, pending.match)))
       return;
-    return pending.result.then((result) => {
-      assertStillAllowed?.();
-      this.assertCurrent(result);
-      return result;
-    });
+    return this.confirmResume(pending.result, assertStillAllowed);
+  }
+
+  private async confirmResume(operation: Promise<LaneInterruptionRecord>, assertStillAllowed?: () => void) {
+    const result = await operation;
+    assertStillAllowed?.();
+    this.assertCurrent(result);
+    return result;
   }
 
   private async switchToMatch(
