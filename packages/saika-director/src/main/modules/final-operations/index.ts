@@ -19,4 +19,3 @@ export {
   FinalCompetitionTypeToken,
   type FinalScriptStepTransportInput,
 } from './domain/IFinalOperationMqttPorts';
-export { finalOperationsModule } from './finalOperations.module';

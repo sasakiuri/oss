@@ -1,4 +1,3 @@
-export { mixedTeamFinalControlModule } from './mixedTeamFinalControl.module';
 export type {
   IMixedTeamFinalControlRepository,
   MixedTeamFinalEntryInput,

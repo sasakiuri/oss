@@ -9,7 +9,6 @@ export * from './domain/IQualificationMalfunctionRepository';
 export * from './domain/IQualificationMalfunctionSignalSource';
 export * from './domain/IQualificationMalfunctionSubjectResolver';
 export * from './domain/QualificationMalfunctionCase';
-export * from './qualificationMalfunctions.module';
 
 export * from './domain/MalfunctionScoreSheet';
 export * from './application/MalfunctionScoreSheetPorts';

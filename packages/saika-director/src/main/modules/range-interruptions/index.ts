@@ -19,4 +19,3 @@ export * from './domain/RangeInterruptionCase';
 export * from './domain/RangeInterruptionEntry';
 export * from './domain/TargetRecoveryAssessment';
 export * from './domain/RangeInterruptionCommandBatch';
-export * from './rangeInterruptions.module';

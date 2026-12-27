@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { rangeInterruptionsModule } from '@/main/modules/range-interruptions';
+import { rangeInterruptionsModule } from '@/main/modules/range-interruptions/rangeInterruptions.module';
 import { SqliteRangeInterruptionRepository } from '@/main/modules/range-interruptions/infra/SqliteRangeInterruptionRepository';
 import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes';

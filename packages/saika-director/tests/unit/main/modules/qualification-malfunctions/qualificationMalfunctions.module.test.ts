@@ -7,11 +7,11 @@ import { EventId } from '@/main/modules/championship/domain/EventId';
 import { EventType } from '@/main/modules/championship/domain/EventType';
 import { Participant, ParticipantId } from '@/main/modules/championship';
 import { Round } from '@/main/modules/lane-control';
-import {
-  qualificationMalfunctionsModule,
-  type IQualificationMalfunctionRepository,
-  type QualificationMalfunctionCase,
+import type {
+  IQualificationMalfunctionRepository,
+  QualificationMalfunctionCase,
 } from '@/main/modules/qualification-malfunctions';
+import { qualificationMalfunctionsModule } from '@/main/modules/qualification-malfunctions/qualificationMalfunctions.module';
 import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';

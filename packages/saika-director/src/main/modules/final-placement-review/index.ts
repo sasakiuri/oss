@@ -1,4 +1,3 @@
-export { finalPlacementReviewModule } from './finalPlacementReview.module';
 export type { IFinalPlacementReviewRepository } from './domain/IFinalPlacementReviewRepository';
 export {
   FinalPlacementReviewEntry,
