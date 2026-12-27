@@ -1,4 +1,4 @@
-import type { FinalBoardLaneData } from '../types';
+import type { FinalBoardLaneData, ShootoffState } from '../types';
 import { Trophy } from 'lucide-react';
 import { calculateCurrentRanks } from '../../shared/scoring';
 import { FinalBoardTableHeader } from './FinalBoardTableHeader';
@@ -7,10 +7,7 @@ import { FinalBoardTableRow } from './FinalBoardTableRow';
 interface FinalBoardTableProps {
   laneControls: FinalBoardLaneData[];
   currentStageName: string;
-  shootoff?: {
-    targetLaneIds: string[];
-    currentRound: number;
-  };
+  shootoff?: ShootoffState;
 }
 
 function findLowestRankedLaneIds(laneControls: FinalBoardLaneData[], ranks: Map<string, number>): string[] {

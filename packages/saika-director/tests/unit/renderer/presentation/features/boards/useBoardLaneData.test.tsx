@@ -3,22 +3,16 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EventBusProvider } from '@/renderer/events/EventBusProvider';
-import { TestEventBus } from '../../../../helpers/renderer/TestEventBus';
-import { useBoardLaneData } from '@/renderer/presentation/hooks/useBoardLaneData';
+import { TestEventBus } from '../../../../../helpers/renderer/TestEventBus';
+import { useBoardLaneData } from '@/renderer/presentation/features/boards/useBoardLaneData';
+
+import { deferred } from './fixtures';
 
 vi.mock('@/shared/logging', () => ({
   Logger: {
     create: () => ({ error: vi.fn() }),
   },
 }));
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
-}
 
 describe('useBoardLaneData', () => {
   it('does not let an older request overwrite newer board data', async () => {

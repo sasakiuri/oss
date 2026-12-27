@@ -1,3 +1,4 @@
+import type { SpectatorClockReading } from '@/shared/ipc/contracts/board.contract';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 export type RangeClockStatus =
@@ -105,5 +106,38 @@ export function projectAuthoritativeRangeClock(
     remainingSeconds,
     startsInSeconds: status === 'SCHEDULED' ? startsInSeconds : null,
     timerScope: timer.timerScope,
+  };
+}
+
+/** Project one observation of the Node register. An earlier run cannot supply this run's countdown. */
+export function projectSpectatorClock(
+  reading: SpectatorClockReading | null,
+  runId: string,
+  now: number,
+): RangeClockProjection {
+  const clock = reading?.runId === runId ? reading : null;
+  let status: RangeClockStatus = 'UNAVAILABLE';
+  let remaining: number | null = null;
+  if (clock) {
+    if (clock.finishedAt) status = 'FINISHED';
+    else if (!clock.startedAt) status = 'IDLE';
+    else {
+      const elapsed = Math.max(0, now - Date.parse(clock.startedAt));
+      remaining = Math.max(0, Math.ceil(clock.durationSeconds - elapsed / 1000));
+      status = remaining === 0 ? 'AWAITING_CONFIRMATION' : 'RUNNING';
+    }
+  }
+  return {
+    source: 'NODE_SPECTATOR_CLOCK',
+    ruleReference: null,
+    status,
+    competitionId: runId,
+    competitionName: null,
+    phase: null,
+    remainingSeconds: remaining,
+    startsInSeconds: null,
+    timerScope: null,
+    synchronized: clock !== null,
+    observedAtMs: now,
   };
 }

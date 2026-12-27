@@ -1,9 +1,7 @@
 // Renderer feature files by path shape: a component (capitalized .tsx, also the window roots directly under
 // presentation/), a module (lower-case .ts; hooks are use*.ts, barrels index.ts) and a container (a *Panel, *Screen,
 // *View or *Workspace component). Feature subfolders (such as components/) follow the same shapes. Rule modules may use all of
-// src/shared, which `no-shared-to-process-specific-code` keeps free of main and renderer code. Known violations are
-// listed in .dependency-cruiser-known-violations.json (refresh with `npx depcruise-baseline src --config
-// .dependency-cruiser.cjs` only when it shrinks).
+// src/shared, which `no-shared-to-process-specific-code` keeps free of main and renderer code.
 const featureView = '^src/renderer/presentation/(?:[A-Z][^/]*|features/.+/[A-Z][^/]*)\\.tsx$';
 const featureModule = '^src/renderer/presentation/features/.+/[a-z][^/]*\\.ts$';
 const hookOrBarrel = '/(use[A-Z][^/]*|index)\\.ts$';

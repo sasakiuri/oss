@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { useEvent } from './useEvent';
+import { useEvent } from '../../hooks/useEvent';
+import type { IpcEvents } from '@/shared/ipc/contracts';
 import { Logger } from '@/shared/logging';
 
 const logger = Logger.create('useBoardLaneData');
@@ -7,16 +8,15 @@ const logger = Logger.create('useBoardLaneData');
 export interface UseBoardLaneDataOptions<T> {
   loadFn: () => Promise<T[]>;
   debounceMs?: number;
-  filterPatchFields?: string[];
-  onTimerTick?: (data: { laneId: string; remainingTime: number; phase: string }) => void;
-  onTimerExpired?: (data: { laneId: string; phase: string }) => void;
+  filterPatchFields?: readonly (keyof IpcEvents['laneControlPatched']['patch'])[];
+  onTimerTick?: (lanes: T[], event: IpcEvents['laneTimerTick']) => T[];
+  onTimerExpired?: (lanes: T[], event: IpcEvents['laneTimerExpired']) => T[];
 }
 
 export interface UseBoardLaneDataResult<T> {
   data: T[];
   loading: boolean;
   refetch: () => void;
-  setData: React.Dispatch<React.SetStateAction<T[]>>;
 }
 
 export function useBoardLaneData<T>(options: UseBoardLaneDataOptions<T>): UseBoardLaneDataResult<T> {
@@ -81,36 +81,19 @@ export function useBoardLaneData<T>(options: UseBoardLaneDataOptions<T>): UseBoa
 
   useEvent('laneControlPatched', (eventData) => {
     if (filterPatchFields && filterPatchFields.length > 0) {
-      const patch = eventData.patch as Record<string, unknown>;
-      const hasRelevantChange = filterPatchFields.some((field) => patch[field] !== undefined);
+      const hasRelevantChange = filterPatchFields.some((field) => eventData.patch[field] !== undefined);
       if (!hasRelevantChange) return;
     }
     debouncedLoad();
   });
 
-  useEvent('laneTimerTick', (tickData) => {
-    if (onTimerTick) {
-      onTimerTick({
-        laneId: tickData.laneId,
-        remainingTime: tickData.remainingTime,
-        phase: tickData.phase,
-      });
-    }
+  useEvent('laneTimerTick', (event) => {
+    if (onTimerTick) setData((lanes) => onTimerTick(lanes, event));
   });
 
-  useEvent('laneTimerExpired', (expiredData) => {
-    if (onTimerExpired) {
-      onTimerExpired({
-        laneId: expiredData.laneId,
-        phase: expiredData.phase,
-      });
-    }
+  useEvent('laneTimerExpired', (event) => {
+    if (onTimerExpired) setData((lanes) => onTimerExpired(lanes, event));
   });
 
-  return {
-    data,
-    loading,
-    refetch: loadData,
-    setData,
-  };
+  return { data, loading, refetch: loadData };
 }

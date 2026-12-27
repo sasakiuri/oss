@@ -2,40 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   mapResponseToLaneControlDto,
   mapResponseToFinalBoardLaneData,
-  type LaneControlStateDto,
 } from '@/renderer/presentation/features/boards/laneControlMapper';
 
-/** A complete Lane state as main returns it; each case overrides the fields it reads. */
-function lane(overrides: Partial<LaneControlStateDto>): LaneControlStateDto {
-  return {
-    id: 'lane',
-    channel: 1,
-    player: null,
-    phase: 'IDLE',
-    unifiedPhase: 'IDLE',
-    stageIndex: 0,
-    seriesIndex: 0,
-    roundType: 'Qualification',
-    stageName: '',
-    timer: null,
-    preparationShots: [],
-    matchShots: [],
-    shootoffShots: [],
-    eliminated: false,
-    eliminationRank: null,
-    totalScore: 0,
-    stage1Total: 0,
-    stage2Total: 0,
-    seriesScores: [],
-    recentShots: [],
-    shotNumber: 0,
-    lastScore: null,
-    lastShotTime: null,
-    remainingTime: 0,
-    relayNumber: 1,
-    ...overrides,
-  };
-}
+import { lane } from './fixtures';
 
 describe('laneControlMapper', () => {
   describe('mapResponseToLaneControlDto', () => {

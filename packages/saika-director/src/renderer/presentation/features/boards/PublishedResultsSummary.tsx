@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { inputClass } from '../shared/common/formClasses';
-import { resultPublicationService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { usePublishedResultsSummary } from './usePublishedResultsSummary';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import { classificationSuppressesScore } from '@/shared/utils/resultClassification';
 
@@ -36,45 +35,7 @@ export function PublishedResultsSummary({
   resultScope: ResultBoardSnapshotDto['resultScope'];
 }) {
   const [order, setOrder] = useState('rank');
-  const [snapshot, setSnapshot] = useState<ResultBoardSnapshotDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    let refreshTimer: ReturnType<typeof setTimeout>;
-    let timeout: ReturnType<typeof setTimeout>;
-    setSnapshot(null);
-    setError(null);
-    const refresh = async () => {
-      try {
-        const response = await Promise.race([
-          resultPublicationService.getBoardSnapshot({ eventId, resultScope }),
-          new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error('The results update timed out')), 10_000);
-          }),
-        ]);
-        if (cancelled) return;
-        const latest = unwrap(response);
-        if (latest.eventId !== eventId || latest.resultScope !== resultScope) {
-          throw new Error('The results update belongs to another event');
-        }
-        setSnapshot(latest);
-        setError(null);
-      } catch (caught) {
-        if (!cancelled) setError(errorMessage(caught));
-      } finally {
-        clearTimeout(timeout);
-        if (!cancelled) refreshTimer = setTimeout(() => void refresh(), 2000);
-      }
-    };
-    void refresh();
-    return () => {
-      cancelled = true;
-      clearTimeout(refreshTimer);
-      clearTimeout(timeout);
-    };
-  }, [eventId, resultScope]);
-
-  const current = snapshot?.eventId === eventId && snapshot.resultScope === resultScope ? snapshot : null;
+  const { current, error } = usePublishedResultsSummary(eventId, resultScope);
   const rows = [...(current?.results ?? [])].sort((a, b) =>
     order === 'name' ? nameOrder.compare(a.playerName, b.playerName) : (a.rank || Infinity) - (b.rank || Infinity),
   );

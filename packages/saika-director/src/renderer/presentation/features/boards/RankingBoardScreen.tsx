@@ -1,9 +1,6 @@
-import { useCallback } from 'react';
-import type { LiveRankingDto } from '@/shared/types/LiveRankingDto';
 import { RankingTable } from './components/RankingTable';
-import { boardService } from '@/renderer/services';
-import { useBoardLaneData } from '@/renderer/presentation/hooks/useBoardLaneData';
-import { useAuthoritativeRangeClock } from '@/renderer/presentation/hooks/useAuthoritativeRangeClock';
+import { useRankingBoardLanes } from './useBoardLanes';
+import { useAuthoritativeRangeClock } from './useAuthoritativeRangeClock';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 import { SpectatorClockDisplay } from './components/SpectatorClockDisplay';
 import { RangeClockDisplay } from './components/RangeClockDisplay';
@@ -14,19 +11,7 @@ function DirectorClock({ competitionId }: { competitionId?: string }) {
 }
 
 export function RankingBoardScreen({ config }: { config?: BoardWindowConfig }) {
-  const loadFn = useCallback(async (): Promise<LiveRankingDto[]> => {
-    const response = await boardService.getLiveRanking();
-    if (response.success && Array.isArray(response.data)) {
-      return response.data as LiveRankingDto[];
-    }
-    return [];
-  }, []);
-
-  const { data: rankings, loading } = useBoardLaneData<LiveRankingDto>({
-    loadFn,
-  });
-
-  const isCompetitionActive = rankings.some((r) => r.phase !== 'IDLE' && r.phase !== 'FINISHED');
+  const { rankings, loading, isCompetitionActive } = useRankingBoardLanes();
 
   if (loading) {
     return (

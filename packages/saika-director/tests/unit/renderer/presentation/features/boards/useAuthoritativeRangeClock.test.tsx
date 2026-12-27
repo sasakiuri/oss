@@ -3,14 +3,18 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventBusProvider } from '@/renderer/events/EventBusProvider';
-import { useAuthoritativeRangeClock } from '@/renderer/presentation/hooks/useAuthoritativeRangeClock';
+import { useAuthoritativeRangeClock } from '@/renderer/presentation/features/boards/useAuthoritativeRangeClock';
 import { mqttService } from '@/renderer/services';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
-import { fail, ok } from '../../../../helpers/renderer/serviceResponses';
-import { TestEventBus } from '../../../../helpers/renderer/TestEventBus';
+import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
+import { TestEventBus } from '../../../../../helpers/renderer/TestEventBus';
 
-vi.mock('@/renderer/services', async () => (await import('../../../../helpers/renderer/mockServices')).mockServices());
+import { deferred } from './fixtures';
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
 const { getControlState } = vi.mocked(mqttService);
 
 const snapshot = (activeCompetitionId: string): MqttControlSnapshotDto => ({
@@ -21,14 +25,6 @@ const snapshot = (activeCompetitionId: string): MqttControlSnapshotDto => ({
   competitions: [],
   lastCommand: null,
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 function renderClock(bus = new TestEventBus()) {
   const wrapper = ({ children }: { children: ReactNode }) => <EventBusProvider bus={bus}>{children}</EventBusProvider>;

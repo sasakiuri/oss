@@ -1,10 +1,7 @@
-import { useCallback } from 'react';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 import { TargetBoardCard } from './components/TargetBoardCard';
-import { laneControlService } from '@/renderer/services';
-import { mapResponseToLaneControlDto, type LaneControlDto } from './laneControlMapper';
-import { useBoardLaneData } from '@/renderer/presentation/hooks/useBoardLaneData';
-import { useAuthoritativeRangeClock } from '@/renderer/presentation/hooks/useAuthoritativeRangeClock';
+import { useTargetBoardLanes } from './useBoardLanes';
+import { useAuthoritativeRangeClock } from './useAuthoritativeRangeClock';
 import { RangeClockDisplay } from './components/RangeClockDisplay';
 
 interface Props {
@@ -12,37 +9,8 @@ interface Props {
 }
 
 export function TargetBoardScreen({ config }: Props) {
-  const laneRange = config.laneRange ?? { from: 1, to: 6 };
   const rangeClock = useAuthoritativeRangeClock(config.competitionId);
-
-  const loadFn = useCallback(async (): Promise<LaneControlDto[]> => {
-    const response = await laneControlService.getAll();
-    if (response.success && Array.isArray(response.data)) {
-      return response.data.map(mapResponseToLaneControlDto);
-    }
-    return [];
-  }, []);
-
-  const {
-    data: lanes,
-    loading,
-    setData,
-  } = useBoardLaneData<LaneControlDto>({
-    loadFn,
-    onTimerTick: (data) => {
-      setData((prev) =>
-        prev.map((l) =>
-          l.id === data.laneId
-            ? { ...l, remainingTime: data.remainingTime, phase: data.phase as LaneControlDto['phase'] }
-            : l,
-        ),
-      );
-    },
-  });
-
-  const filteredLanes = lanes.filter((lane) => lane.channel >= laneRange.from && lane.channel <= laneRange.to);
-
-  const sortedLanes = [...filteredLanes].sort((a, b) => a.channel - b.channel);
+  const { laneRange, displayLanes, loading } = useTargetBoardLanes(config.laneRange);
 
   if (loading) {
     return (
@@ -52,7 +20,7 @@ export function TargetBoardScreen({ config }: Props) {
     );
   }
 
-  if (sortedLanes.length === 0) {
+  if (displayLanes.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-zinc-900">
         <div className="text-zinc-400 text-xl mb-2">No Lane data</div>
@@ -62,8 +30,6 @@ export function TargetBoardScreen({ config }: Props) {
       </div>
     );
   }
-
-  const displayLanes = sortedLanes.slice(0, 8);
 
   return (
     <div className="h-screen bg-zinc-900 p-4 flex flex-col">

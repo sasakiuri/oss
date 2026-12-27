@@ -1,84 +1,12 @@
-import { useCallback, useMemo, useEffect, useState } from 'react';
 import { FinalBoardTable } from './components/FinalBoardTable';
-import { laneControlService } from '@/renderer/services';
-import { mapResponseToFinalBoardLaneData } from './laneControlMapper';
-import { useBoardLaneData } from '@/renderer/presentation/hooks/useBoardLaneData';
-import { useAuthoritativeRangeClock } from '@/renderer/presentation/hooks/useAuthoritativeRangeClock';
+import { useAuthoritativeRangeClock } from './useAuthoritativeRangeClock';
+import { useFinalBoardLanes } from './useBoardLanes';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
-import type { FinalBoardLaneData, ShootoffState } from './types';
 import { RangeClockDisplay } from './components/RangeClockDisplay';
 
-const FINAL_BOARD_PATCH_FIELDS = [
-  'unifiedPhase',
-  'stageIndex',
-  'seriesIndex',
-  'eliminated',
-  'totalScore',
-  'stage1Total',
-  'stage2Total',
-  'shotNumber',
-  'lastScore',
-  'stageName',
-  'eliminationRank',
-];
-
 export function FinalBoardScreen({ config }: { config?: BoardWindowConfig }) {
-  const [shootoff, setShootoff] = useState<ShootoffState | null>(null);
   const rangeClock = useAuthoritativeRangeClock(config?.competitionId);
-
-  const loadFn = useCallback(async (): Promise<FinalBoardLaneData[]> => {
-    const response = await laneControlService.getAll();
-    if (response.success && Array.isArray(response.data)) {
-      return response.data
-        .filter((lane) => lane.roundType === 'Final')
-        .map(mapResponseToFinalBoardLaneData)
-        .filter((lane) => lane.unifiedPhase !== 'IDLE' || lane.playerName !== 'Unregistered');
-    }
-    return [];
-  }, []);
-
-  const {
-    data: laneControls,
-    loading,
-    setData,
-  } = useBoardLaneData<FinalBoardLaneData>({
-    loadFn,
-    filterPatchFields: FINAL_BOARD_PATCH_FIELDS,
-    onTimerTick: (data) => {
-      setData((prev) =>
-        prev.map((lane) => (lane.id === data.laneId ? { ...lane, remainingTime: data.remainingTime } : lane)),
-      );
-    },
-    onTimerExpired: (data) => {
-      setData((prev) => prev.map((lane) => (lane.id === data.laneId ? { ...lane, remainingTime: 0 } : lane)));
-    },
-  });
-
-  const currentStageName = useMemo(() => {
-    const activeLanes = laneControls.filter((lc) => !lc.eliminated);
-    if (activeLanes.length === 0) return 'Finished';
-    const firstLane = activeLanes[0];
-    if (!firstLane) return 'Idle';
-    if (firstLane.unifiedPhase === 'IDLE') return 'Idle';
-    if (firstLane.unifiedPhase === 'FINISHED') return 'Finished';
-    return firstLane.stageName || firstLane.unifiedPhase;
-  }, [laneControls]);
-
-  useEffect(() => {
-    const activeLanes = laneControls.filter((lc) => !lc.eliminated);
-    const shootoffLanes = activeLanes.filter((lc) => lc.unifiedPhase === 'SHOOTOFF');
-
-    if (shootoffLanes.length > 0) {
-      setShootoff({
-        targetLaneIds: shootoffLanes.map((lc) => lc.id),
-        currentRound: Math.max(...shootoffLanes.map((lc) => lc.shootoffShots.length), 1),
-      });
-    } else {
-      setShootoff(null);
-    }
-  }, [laneControls]);
-
-  const remainingPlayersCount = laneControls.filter((lc) => !lc.eliminated).length;
+  const { laneControls, loading, currentStageName, remainingPlayersCount, shootoff } = useFinalBoardLanes();
 
   if (loading) {
     return (
@@ -120,11 +48,7 @@ export function FinalBoardScreen({ config }: { config?: BoardWindowConfig }) {
 
       {/* Final Board Table */}
       <div className="flex-1 overflow-auto">
-        <FinalBoardTable
-          laneControls={laneControls}
-          currentStageName={currentStageName}
-          shootoff={shootoff ?? undefined}
-        />
+        <FinalBoardTable laneControls={laneControls} currentStageName={currentStageName} shootoff={shootoff} />
       </div>
     </div>
   );
