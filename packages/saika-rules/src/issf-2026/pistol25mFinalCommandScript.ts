@@ -200,15 +200,60 @@ export function buildIssf25mPistolWomenFinalCommandScript(
   );
 }
 
+const RAPID_FIRE = { prefix: 'issf.2026.rfpm-final', reference: '6.17.4' } as const;
+
+// Each group prepares together. Its two pairs sight in the same order as they fire the opening series.
+const RAPID_FIRE_GROUPS = [
+  {
+    id: '1-4',
+    finalists: '1, 2, 3 AND 4',
+    takePositions: -485,
+    preparationStart: -475,
+    preparationEnd: -415,
+    load: -400,
+    pairs: [
+      { startNumbers: [1, 3], ready: -370 },
+      { startNumbers: [2, 4], ready: -330 },
+    ],
+  },
+  {
+    id: '5-8',
+    finalists: '5, 6, 7 AND 8',
+    takePositions: -280,
+    preparationStart: -260,
+    preparationEnd: -200,
+    load: -185,
+    pairs: [
+      { startNumbers: [5, 7], ready: -155 },
+      { startNumbers: [6, 8], ready: -115 },
+    ],
+  },
+] as const;
+
+type TimedCourse = ReturnType<typeof timedCourse>;
+
 /** Official February 2026 command order for the 25m Rapid Fire Pistol Men Final. */
 export function buildIssf25mRapidFirePistolMenFinalCommandScript(
   stages: readonly RuleStage[],
   checkpoints: readonly FinalRankingCheckpoint[],
   programs: readonly TimedTargetProgram[],
 ): FinalCommandScriptCapability {
-  const { sighting, matches, shootOff, firstElimination } = timedCourse(stages, checkpoints, programs);
-  const prefix = 'issf.2026.rfpm-final';
-  const reference = '6.17.4';
+  const course = timedCourse(stages, checkpoints, programs);
+  return script(
+    'ISSF-2026-02-25m-rfpm-conformance-2',
+    'Commands and Announcements for Finals 2026 — 25m Rapid Fire Pistol Men',
+    [
+      ...rapidFireSightingSteps(course.sighting),
+      ...rapidFirePairSteps(course, checkpoints),
+      ...rapidFireIndividualSteps(course),
+      ...completionSteps(RAPID_FIRE.prefix, RAPID_FIRE.reference),
+    ],
+    rapidFireShootOffSteps(RAPID_FIRE.prefix, '6.17.4(k)', course.shootOff.id),
+  );
+}
+
+function rapidFireSightingSteps(sighting: TimedCourse['sighting']): RuleCommandScriptStep[] {
+  const { prefix, reference } = RAPID_FIRE;
   const main: RuleCommandScriptStep[] = [
     step(prefix, 'reporting', 'OFFICIAL', 'CHECK', 'Finalists must report to the Preparation Area.', '6.17.1.3', {
       mode: 'SCHEDULED_START_OFFSET',
@@ -227,83 +272,61 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
       reference,
       { mode: 'MANUAL' },
     ),
-    step(prefix, 'take-positions-1-4', 'CRO', 'COMMAND', 'FINALISTS 1, 2, 3 AND 4: TAKE YOUR POSITIONS', reference, {
-      mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: -485,
-    }),
-    step(prefix, 'preparation-1-4-start', 'CRO', 'COMMAND', 'PREPARATION BEGINS NOW', reference, {
-      mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: -475,
-    }),
-    step(prefix, 'preparation-1-4-end', 'CRO', 'COMMAND', 'END OF PREPARATION', reference, {
-      mode: 'SCHEDULED_START_OFFSET',
-      offsetSeconds: -415,
-    }),
-    withEffect(
-      step(prefix, 'sighting-load-1-4', 'CRO', 'COMMAND', 'FOR THE SIGHTING SERIES ... LOAD', reference, {
-        mode: 'SCHEDULED_START_OFFSET',
-        offsetSeconds: -400,
-      }),
-      { type: 'LOAD', purpose: 'SIGHTING', participantSelection: 'ALL_ACTIVE' },
-    ),
   ];
-
-  const sightingGroups = [
-    { label: 'Finalists with Start Numbers 1 and 3', suffix: '1-3', offsetSeconds: -370 },
-    { label: 'Finalists with Start Numbers 2 and 4', suffix: '2-4', offsetSeconds: -330 },
-    { label: 'Finalists with Start Numbers 5 and 7', suffix: '5-7', offsetSeconds: -155 },
-    { label: 'Finalists with Start Numbers 6 and 8', suffix: '6-8', offsetSeconds: -115 },
-  ] as const;
-  for (const [index, group] of sightingGroups.entries()) {
-    if (index === 2) {
+  for (const group of RAPID_FIRE_GROUPS) {
+    main.push(
+      step(
+        prefix,
+        `take-positions-${group.id}`,
+        'CRO',
+        'COMMAND',
+        `FINALISTS ${group.finalists}: TAKE YOUR POSITIONS`,
+        reference,
+        {
+          mode: 'SCHEDULED_START_OFFSET',
+          offsetSeconds: group.takePositions,
+        },
+      ),
+      step(prefix, `preparation-${group.id}-start`, 'CRO', 'COMMAND', 'PREPARATION BEGINS NOW', reference, {
+        mode: 'SCHEDULED_START_OFFSET',
+        offsetSeconds: group.preparationStart,
+      }),
+      step(prefix, `preparation-${group.id}-end`, 'CRO', 'COMMAND', 'END OF PREPARATION', reference, {
+        mode: 'SCHEDULED_START_OFFSET',
+        offsetSeconds: group.preparationEnd,
+      }),
+      withEffect(
+        step(prefix, `sighting-load-${group.id}`, 'CRO', 'COMMAND', 'FOR THE SIGHTING SERIES ... LOAD', reference, {
+          mode: 'SCHEDULED_START_OFFSET',
+          offsetSeconds: group.load,
+        }),
+        { type: 'LOAD', purpose: 'SIGHTING', participantSelection: 'ALL_ACTIVE' },
+      ),
+    );
+    for (const { startNumbers, ready } of group.pairs) {
+      const id = `sighting-${startNumbers.join('-')}`;
       main.push(
-        step(
+        selectedTimedStep({
           prefix,
-          'take-positions-5-8',
-          'CRO',
-          'COMMAND',
-          'FINALISTS 5, 6, 7 AND 8: TAKE YOUR POSITIONS',
-          reference,
-          { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -280 },
-        ),
-        step(prefix, 'preparation-5-8-start', 'CRO', 'COMMAND', 'PREPARATION BEGINS NOW', reference, {
-          mode: 'SCHEDULED_START_OFFSET',
-          offsetSeconds: -260,
+          suffix: `${id}-ready`,
+          text: `FINALISTS WITH START NUMBERS ${startNumbers.join(' AND ')} ... READY`,
+          ruleReference: reference,
+          timing: { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: ready },
+          purpose: 'SIGHTING',
+          ...sighting,
+          participantCount: 2,
         }),
-        step(prefix, 'preparation-5-8-end', 'CRO', 'COMMAND', 'END OF PREPARATION', reference, {
-          mode: 'SCHEDULED_START_OFFSET',
-          offsetSeconds: -200,
+        step(prefix, `${id}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
+          mode: 'AFTER_PREVIOUS',
+          delaySeconds: sighting.loadPreparationSeconds,
         }),
-        withEffect(
-          step(prefix, 'sighting-load-5-8', 'CRO', 'COMMAND', 'FOR THE SIGHTING SERIES ... LOAD', reference, {
-            mode: 'SCHEDULED_START_OFFSET',
-            offsetSeconds: -185,
-          }),
-          { type: 'LOAD', purpose: 'SIGHTING', participantSelection: 'ALL_ACTIVE' },
-        ),
+        step(prefix, `${id}-stop`, 'CRO', 'COMMAND', 'STOP', reference, {
+          mode: 'TIME_OR_ALL_SHOTS',
+          durationSeconds: 12,
+          shotsPerParticipant: sighting.shotsPerParticipant,
+        }),
       );
     }
-    main.push(
-      selectedTimedStep({
-        prefix,
-        suffix: `sighting-${group.suffix}-ready`,
-        text: `${group.label.toUpperCase()} ... READY`,
-        ruleReference: reference,
-        timing: { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: group.offsetSeconds },
-        purpose: 'SIGHTING',
-        ...sighting,
-        participantCount: 2,
-      }),
-      step(prefix, `sighting-${group.suffix}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
-        mode: 'AFTER_PREVIOUS',
-        delaySeconds: sighting.loadPreparationSeconds,
-      }),
-      step(prefix, `sighting-${group.suffix}-stop`, 'CRO', 'COMMAND', 'STOP', reference, {
-        mode: 'TIME_OR_ALL_SHOTS',
-        durationSeconds: 12,
-        shotsPerParticipant: sighting.shotsPerParticipant,
-      }),
-    );
   }
 
   main.push(
@@ -318,44 +341,30 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
     ),
   );
 
-  const pairLabels = [
-    'Start Numbers 1 and 3',
-    'Start Numbers 2 and 4',
-    'Start Numbers 5 and 7',
-    'Start Numbers 6 and 8',
-  ];
+  return main;
+}
+
+function rapidFirePairSteps(
+  { matches, firstElimination }: TimedCourse,
+  checkpoints: readonly FinalRankingCheckpoint[],
+): RuleCommandScriptStep[] {
+  const { prefix, reference } = RAPID_FIRE;
+  const main: RuleCommandScriptStep[] = [];
+  const pairs = RAPID_FIRE_GROUPS.flatMap((group) => group.pairs.map(({ startNumbers }) => startNumbers));
   for (let seriesIndex = 0; seriesIndex <= firstElimination; seriesIndex += 1) {
     const series = matches[seriesIndex]!;
-    for (let pairIndex = 0; pairIndex < pairLabels.length; pairIndex += 1) {
-      const seriesNumber = seriesIndex + 1;
-      const pairNumber = pairIndex + 1;
+    for (const [pairIndex, numbers] of pairs.entries()) {
       main.push(
-        selectedTimedStep({
-          prefix,
-          suffix: `series-${seriesNumber}-pair-${pairNumber}-ready`,
-          text: `${pairLabels[pairIndex]!.toUpperCase()} ... READY`,
-          ruleReference: reference,
+        ...rapidFireTurn(series, {
+          id: `series-${seriesIndex + 1}-pair-${pairIndex + 1}`,
+          ready: `START NUMBERS ${numbers.join(' AND ')} ... READY`,
+          report: `Report the hits for Start Numbers ${numbers.join(' and ')}.`,
+          participantCount: 2,
           timing:
             seriesIndex === 0 && pairIndex === 0
               ? { mode: 'SCHEDULED_START_OFFSET', offsetSeconds: -series.loadPreparationSeconds }
               : { mode: 'MANUAL' },
-          purpose: 'MATCH',
-          ...series,
-          participantCount: 2,
         }),
-        step(prefix, `series-${seriesNumber}-pair-${pairNumber}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
-          mode: 'AFTER_PREVIOUS',
-          delaySeconds: series.loadPreparationSeconds,
-        }),
-        step(
-          prefix,
-          `series-${seriesNumber}-pair-${pairNumber}-report`,
-          'CRO',
-          'ANNOUNCEMENT',
-          `Report the hits for ${pairLabels[pairIndex]}.`,
-          reference,
-          { mode: 'TIME_OR_ALL_SHOTS', durationSeconds: 12, shotsPerParticipant: series.shotsPerParticipant },
-        ),
       );
     }
     main.push(
@@ -401,6 +410,12 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
     ),
   );
 
+  return main;
+}
+
+function rapidFireIndividualSteps({ matches, firstElimination }: TimedCourse): RuleCommandScriptStep[] {
+  const { prefix, reference } = RAPID_FIRE;
+  const main: RuleCommandScriptStep[] = [];
   for (let seriesIndex = firstElimination + 1; seriesIndex < matches.length; seriesIndex += 1) {
     const seriesNumber = seriesIndex + 1;
     const series = matches[seriesIndex]!;
@@ -409,37 +424,13 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
     const last = seriesNumber === matches.length;
     for (let firingOrder = 1; firingOrder <= activeCount; firingOrder += 1) {
       main.push(
-        selectedTimedStep({
-          prefix,
-          suffix: `series-${seriesNumber}-individual-${firingOrder}-ready`,
-          text: `NEXT ACTIVE FINALIST IN FINALS START NUMBER ORDER (${firingOrder}/${activeCount}) ... READY`,
-          ruleReference: reference,
-          timing: { mode: 'MANUAL' },
-          purpose: 'MATCH',
-          ...series,
+        ...rapidFireTurn(series, {
+          id: `series-${seriesNumber}-individual-${firingOrder}`,
+          ready: `NEXT ACTIVE FINALIST IN FINALS START NUMBER ORDER (${firingOrder}/${activeCount}) ... READY`,
+          report: 'Report the finalist’s hits after the target system is ready.',
           participantCount: 1,
+          timing: { mode: 'MANUAL' },
         }),
-        step(
-          prefix,
-          `series-${seriesNumber}-individual-${firingOrder}-attention`,
-          'CRO',
-          'COMMAND',
-          'ATTENTION',
-          reference,
-          {
-            mode: 'AFTER_PREVIOUS',
-            delaySeconds: series.loadPreparationSeconds,
-          },
-        ),
-        step(
-          prefix,
-          `series-${seriesNumber}-individual-${firingOrder}-report`,
-          'CRO',
-          'ANNOUNCEMENT',
-          'Report the finalist’s hits after the target system is ready.',
-          reference,
-          { mode: 'TIME_OR_ALL_SHOTS', durationSeconds: 12, shotsPerParticipant: series.shotsPerParticipant },
-        ),
       );
     }
     main.push(
@@ -466,13 +457,41 @@ export function buildIssf25mRapidFirePistolMenFinalCommandScript(
     );
   }
 
-  main.push(...completionSteps(prefix, reference));
-  return script(
-    'ISSF-2026-02-25m-rfpm-conformance-2',
-    'Commands and Announcements for Finals 2026 — 25m Rapid Fire Pistol Men',
-    main,
-    rapidFireShootOffSteps(prefix, '6.17.4(k)', shootOff.id),
-  );
+  return main;
+}
+
+function rapidFireTurn(
+  series: TimedCourse['matches'][number],
+  turn: {
+    id: string;
+    ready: string;
+    report: string;
+    participantCount: 1 | 2;
+    timing: RuleCommandScriptStep['timing'];
+  },
+): RuleCommandScriptStep[] {
+  const { prefix, reference } = RAPID_FIRE;
+  return [
+    selectedTimedStep({
+      prefix,
+      suffix: `${turn.id}-ready`,
+      text: turn.ready,
+      ruleReference: reference,
+      timing: turn.timing,
+      purpose: 'MATCH',
+      ...series,
+      participantCount: turn.participantCount,
+    }),
+    step(prefix, `${turn.id}-attention`, 'CRO', 'COMMAND', 'ATTENTION', reference, {
+      mode: 'AFTER_PREVIOUS',
+      delaySeconds: series.loadPreparationSeconds,
+    }),
+    step(prefix, `${turn.id}-report`, 'CRO', 'ANNOUNCEMENT', turn.report, reference, {
+      mode: 'TIME_OR_ALL_SHOTS',
+      durationSeconds: 12,
+      shotsPerParticipant: series.shotsPerParticipant,
+    }),
+  ];
 }
 
 function womenShootOffSteps(prefix: string, ruleReference: string, programId: string): RuleCommandScriptStep[] {

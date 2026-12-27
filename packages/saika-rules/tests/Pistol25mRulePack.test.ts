@@ -198,6 +198,32 @@ describe('ISSF 2026 25m Pistol Rule Packs', () => {
     ).toMatchObject({ purpose: 'SHOOT_OFF', ruleReference: expect.stringContaining('6.17.4(i,k)') });
   });
 
+  it('keeps the sighting pairs in firing order through the first two eliminations of the Rapid Fire Final', () => {
+    const main = ISSF_2026_RFPM_FINAL.capabilities.commands?.finalScript?.main ?? [];
+    const ready = main.filter((step) => step.effect.type === 'RUN_TIMED_TARGET');
+    const pairs = ['1 AND 3', '2 AND 4', '5 AND 7', '6 AND 8'];
+    expect(ready.slice(0, 4).map((step) => step.text)).toEqual(
+      pairs.map((pair) => `FINALISTS WITH START NUMBERS ${pair} ... READY`),
+    );
+    expect(ready.slice(0, 4).map((step) => step.timing)).toEqual(
+      [-370, -330, -155, -115].map((offsetSeconds) => ({ mode: 'SCHEDULED_START_OFFSET', offsetSeconds })),
+    );
+    for (let series = 1; series <= 3; series++) {
+      expect(ready.slice(series * 4, (series + 1) * 4).map((step) => step.text)).toEqual(
+        pairs.map((pair) => `START NUMBERS ${pair} ... READY`),
+      );
+    }
+    const transition = main.findIndex(
+      ({ effect }) => effect.type === 'RUN_TIMED_TARGET' && effect.requiredParticipantCount === 1,
+    );
+    expect(main.slice(transition - 3, transition + 1).map((step) => step.id)).toEqual([
+      'issf.2026.rfpm-final.checkpoint-15-rank-8',
+      'issf.2026.rfpm-final.checkpoint-15-rank-7',
+      'issf.2026.rfpm-final.safety-15',
+      'issf.2026.rfpm-final.series-4-individual-1-ready',
+    ]);
+  });
+
   it('models Rapid Fire Pistol as two 30-shot stages with 8, 6 and 4 second pairs', () => {
     const matchStages = ISSF_2026_RFPM.capabilities.courseOfFire.stages.slice(1);
     expect(matchStages).toHaveLength(2);
