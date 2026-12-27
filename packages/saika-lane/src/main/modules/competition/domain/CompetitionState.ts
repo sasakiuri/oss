@@ -167,13 +167,16 @@ export class CompetitionState {
     return Boolean(this.currentStageConfig.timer && !series.timer && !series.shotTimer && !series.timedTargetProgramId);
   }
 
+  /** Only a scored stage clock can be carried across series and matched on restart. */
+  get scoredStageTimerIndex(): number | null {
+    return this.currentStageConfig.scored && this.usesStageTimer ? this.currentStageIndex : null;
+  }
+
   /** Timer controls also apply while a shared stage clock runs between series. */
   canUpdateTimer(): boolean {
     return (
       this.phase === 'ACTIVE' ||
-      (this.currentStageConfig.scored &&
-        this.usesStageTimer &&
-        (this.phase === 'SERIES_COMPLETE' || this.phase === 'SERIES_ENTERED'))
+      (this.scoredStageTimerIndex !== null && (this.phase === 'SERIES_COMPLETE' || this.phase === 'SERIES_ENTERED'))
     );
   }
 
@@ -256,12 +259,7 @@ export class CompetitionState {
 
     const stageConfig = this.currentStageConfig;
     const seriesConfig = stageConfig.series[this.currentSeriesIndex];
-    if (
-      this.phase !== 'STAGE_ENTERED' &&
-      this.currentStageConfig.scored &&
-      this.usesStageTimer &&
-      this.timer.isExpired
-    ) {
+    if (this.phase !== 'STAGE_ENTERED' && this.scoredStageTimerIndex !== null && this.timer.isExpired) {
       throw ErrorCatalog.createError('INVALID_PHASE_TRANSITION', { detail: 'The stage time has expired' });
     }
 

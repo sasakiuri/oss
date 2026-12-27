@@ -79,6 +79,58 @@ describe('LaneTimerService', () => {
     }
   });
 
+  it('round-trips only the scored stage index and keeps the armed deadline across shutdown', async () => {
+    const storage = createMockStorage();
+    timerService = new LaneTimerService(mockCompetitionRepo, mockEventBus, storage);
+    const sighting = buildCompetitionState().startStage();
+    const match = sighting.endStage().advanceToNextStage().startNextSeries();
+    for (const [state, stageTimerIndex] of [
+      [sighting, null],
+      [match, match.currentStageIndex],
+    ] as const) {
+      vi.mocked(mockCompetitionRepo.findById).mockResolvedValue(state);
+      await timerService.startAt(state.id, new Date().toISOString(), 60);
+      timerService.dispose();
+      expect(timerService.savedClock(state)).toMatchObject({
+        competitionId: state.id,
+        expiresAtMs: Date.now() + 60_000,
+        totalSeconds: 60,
+        stageTimerIndex,
+      });
+    }
+  });
+
+  it('accepts a saved deadline from before boot samples were recorded', () => {
+    const storage = createMockStorage();
+    timerService = new LaneTimerService(mockCompetitionRepo, mockEventBus, storage);
+    const state = buildCompetitionState().startStage().replaceTimer(60, 60);
+    const clock = { competitionId: state.id, expiresAtMs: Date.now() - 1, totalSeconds: 60, stageTimerIndex: null };
+    storage.set('competitionClock', clock);
+    expect(timerService.savedClock(state)).toEqual(clock);
+  });
+
+  it.each([{ expiresAtMs: NaN }, { totalSeconds: 0 }, { totalSeconds: 1.5 }])(
+    'preserves an invalid matching clock for recovery but drops a stale one (%o)',
+    (invalid) => {
+      const storage = createMockStorage();
+      timerService = new LaneTimerService(mockCompetitionRepo, mockEventBus, storage);
+      const state = buildCompetitionState().startStage().replaceTimer(60, 60);
+      const clock = {
+        competitionId: state.id,
+        expiresAtMs: Date.now(),
+        totalSeconds: 60,
+        stageTimerIndex: null,
+        ...invalid,
+      };
+      storage.set('competitionClock', clock);
+      expect(() => timerService.savedClock(state)).toThrow('The saved competition clock is invalid');
+      expect(storage.get('competitionClock')).toEqual(clock);
+      storage.set('competitionClock', { ...clock, competitionId: 'previous' });
+      expect(timerService.savedClock(state)).toBeNull();
+      expect(storage.has('competitionClock')).toBe(false);
+    },
+  );
+
   describe('start()', () => {
     it('timer is started', () => {
       timerService.start('comp-1', 600, 600);

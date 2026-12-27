@@ -92,7 +92,7 @@ export function createPhaseChangedHandler(deps: {
               event.aggregateId,
               state.timer.remainingSeconds,
               state.timer.totalSeconds,
-              state.currentStageConfig.scored && state.usesStageTimer ? state.currentStageIndex : null,
+              state.scoredStageTimerIndex,
             );
           } else {
             timerService.stop();

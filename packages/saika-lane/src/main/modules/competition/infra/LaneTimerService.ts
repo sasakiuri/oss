@@ -8,18 +8,19 @@ import type {
   SavedLaneClock,
   StoppedClockSample,
 } from '@/main/modules/competition/domain/ICompetitionTimer';
-import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { codedError } from '@/main/shared-infra/errors/codedError';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { timeoutDelay } from '@/main/shared-infra/timeoutDelay';
 
+import { LaneClockStore } from './LaneClockStore';
+
 export type { SavedLaneClock } from '@/main/modules/competition/domain/ICompetitionTimer';
 
 /** Ticks once per second with drift correction. Remaining time is kept in memory and persisted on expiry. */
 export class LaneTimerService implements ICompetitionTimer {
-  private static readonly CLOCK_KEY = 'competitionClock';
+  private readonly clocks: LaneClockStore;
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private cancelStartWait: (() => void) | null = null;
   private expiresAtMs: number = 0;
@@ -34,9 +35,11 @@ export class LaneTimerService implements ICompetitionTimer {
   constructor(
     private readonly competitionRepository: ICompetitionRepository,
     private readonly eventBus: IEventBus,
-    private readonly storage: Pick<ILocalStorage, 'get' | 'set' | 'delete'>,
+    storage: Pick<ILocalStorage, 'get' | 'set' | 'delete'>,
     private readonly isRunPermitted: () => boolean = () => true,
-  ) {}
+  ) {
+    this.clocks = new LaneClockStore(storage);
+  }
 
   /**
    * Starts the timer
@@ -67,14 +70,7 @@ export class LaneTimerService implements ICompetitionTimer {
   ): void {
     this.stop();
     this.assertRunPermitted();
-    this.storage.set(LaneTimerService.CLOCK_KEY, {
-      clockEpoch: laneClockEpoch,
-      sampledMonotonicNs: process.hrtime.bigint().toString(),
-      competitionId,
-      expiresAtMs,
-      totalSeconds,
-      stageTimerIndex,
-    });
+    this.clocks.save({ competitionId, expiresAtMs, totalSeconds, stageTimerIndex });
     this.competitionId = competitionId;
     this.stageTimerIndex = stageTimerIndex;
     this.expiresAtMs = expiresAtMs;
@@ -174,12 +170,7 @@ export class LaneTimerService implements ICompetitionTimer {
         if (!proceed()) return;
       }
 
-      this.startUntil(
-        competitionId,
-        startMs + durationSeconds * 1000,
-        durationSeconds,
-        state.currentStageConfig.scored && state.usesStageTimer ? state.currentStageIndex : null,
-      );
+      this.startUntil(competitionId, startMs + durationSeconds * 1000, durationSeconds, state.scoredStageTimerIndex);
       if (this.remainingSeconds === 0) await this.processTick();
     } catch (error) {
       if (isTimerRunBlockedError(error)) throw error;
@@ -236,7 +227,7 @@ export class LaneTimerService implements ICompetitionTimer {
     this.remainingSeconds = 0;
     this.totalSeconds = 0;
     // The recovery record must be durable before discarding the previous deadline.
-    if (!useLastTick) this.storage.delete(LaneTimerService.CLOCK_KEY);
+    if (!useLastTick) this.clocks.clear();
   }
 
   /** Stops the in-memory countdown interval on shutdown without discarding the saved deadline. */
@@ -267,26 +258,8 @@ export class LaneTimerService implements ICompetitionTimer {
     }
   }
 
-  /** The aggregate owns eligibility; a saved deadline never makes a finished clock runnable. */
   savedClock(state: CompetitionState | null): SavedLaneClock | null {
-    const clock = this.storage.get<SavedLaneClock>(LaneTimerService.CLOCK_KEY);
-    if (!clock) return null;
-    if (
-      !state ||
-      clock.competitionId !== state.id ||
-      !state.canUpdateTimer() ||
-      state.timer.totalSeconds <= 0 ||
-      state.timer.isExpired ||
-      clock.stageTimerIndex !==
-        (state.currentStageConfig.scored && state.usesStageTimer ? state.currentStageIndex : null)
-    ) {
-      this.storage.delete(LaneTimerService.CLOCK_KEY);
-      return null;
-    }
-    if (!Number.isFinite(clock.expiresAtMs) || !Number.isInteger(clock.totalSeconds) || clock.totalSeconds <= 0) {
-      throw new Error('The saved competition clock is invalid');
-    }
-    return clock;
+    return this.clocks.readFor(state);
   }
 
   /** Re-arm the original deadline without subtracting elapsed time from a stale snapshot. */
