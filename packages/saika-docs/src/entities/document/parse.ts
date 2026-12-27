@@ -10,6 +10,7 @@ import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
 
+import { codeMeta, diagramFormats } from './code-meta';
 import { documentHref, resolveDocLink } from './links';
 import type { DocumentRecord } from './model';
 
@@ -46,29 +47,43 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
   const headings: DocumentRecord['headings'] = [];
   let title = metadata.title;
   const links: string[] = [];
+  const href = documentHref(sourcePath);
+  let section = { id: href, section: '', text: '' };
+  const sections = [section];
   visit(tree, (node) => {
     if (node.type === 'link' || node.type === 'definition') links.push(resolveDocLink(node.url, sourcePath));
-    if (node.type !== 'heading') return;
-    const text = toString(node);
-    const id = slugger.slug(text);
-    if (node.depth === 1) title ??= text;
-    headings.push({ id, text, depth: node.depth });
+    if (node.type === 'heading') {
+      const text = toString(node);
+      const id = slugger.slug(text);
+      if (node.depth === 1) title ??= text;
+      headings.push({ id, text, depth: node.depth });
+      // The document entry already covers its title and opening paragraphs.
+      if (headings.length === 1 && node.depth === 1 && title === text) return;
+      section = { id: `${href}#${id}`, section: text, text: '' };
+      sections.push(section);
+    } else if (
+      node.type === 'paragraph' ||
+      node.type === 'tableCell' ||
+      node.type === 'math' ||
+      (node.type === 'code' && !diagramFormats.has(codeMeta(node).language))
+    ) {
+      // Keep adjacent cells and list items separate, including inside block quotes.
+      section.text += (section.text ? '\n' : '') + toString(node, { includeHtml: false });
+    }
   });
-  const paragraphs = tree.children.filter((node) => node.type !== 'html' && node.type !== 'code');
-  const text = paragraphs.map((node) => toString(node)).join('\n');
+  const documentTitle = title ?? sourcePath;
   const description =
     metadata.description ??
     toString(tree.children.find((node) => node.type === 'paragraph') ?? { type: 'text', value: '' });
-  const href = documentHref(sourcePath);
   const record = {
     ...metadata,
     sourcePath,
     slug: href.split('/').filter(Boolean),
     href,
-    title: title ?? sourcePath,
+    title: documentTitle,
     description: description.slice(0, 160),
     markdown: content,
-    text,
+    searchSections: sections.map((entry) => ({ ...entry, title: documentTitle })),
     headings,
   };
   return { record, links };

@@ -16,7 +16,7 @@ export interface DocumentRecord {
   title: string;
   description: string;
   markdown: string;
-  text: string;
+  searchSections: SearchDocument[];
   headings: Heading[];
 }
 

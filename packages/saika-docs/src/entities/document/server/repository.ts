@@ -17,13 +17,5 @@ export function getDocument(slug: string[]): DocumentRecord | undefined {
 }
 
 export function getSearchDocuments(): SearchDocument[] {
-  return getDocuments().flatMap((document) => [
-    { id: document.href, title: document.title, section: '', text: document.text },
-    ...document.headings.map((heading) => ({
-      id: `${document.href}#${heading.id}`,
-      title: document.title,
-      section: heading.text,
-      text: '',
-    })),
-  ]);
+  return getDocuments().flatMap((document) => document.searchSections);
 }

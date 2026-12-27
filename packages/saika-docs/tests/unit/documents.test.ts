@@ -70,6 +70,38 @@ describe('Markdown catalog', () => {
     expect(doc.markdown).not.toContain('description:');
     expect(() => parseDocument('TEST.md', '---\ntitle: 42\n---\n本文')).toThrow();
   });
+  it('links body matches to the exact section, without duplicating titles or indexing diagram source', () => {
+    const { record } = parseDocument(
+      'director/OPERATIONS.md',
+      [
+        '# 運用ガイド',
+        '冒頭',
+        '## 確認',
+        '| 表示 | 操作 |',
+        '| --- | --- |',
+        '| Offline | Reconnect |',
+        '## 確認',
+        '> - [受付番号](#確認)を照合する。',
+        '',
+        '```sh',
+        'node archive.mjs verify',
+        '```',
+        '```mermaid',
+        'flowchart TD',
+        '```',
+        '<!-- private -->',
+      ].join('\n'),
+    );
+    expect(record.searchSections.map(({ text }) => text)).toEqual([
+      '冒頭',
+      '表示\n操作\nOffline\nReconnect',
+      '受付番号を照合する。\nnode archive.mjs verify',
+    ]);
+    const index = createSearchIndex(record.searchSections);
+    expect(index.search('offline').map(({ id }) => id)).toEqual(['/director/operations/#確認']);
+    expect(index.search('受付番号')[0]?.id).toBe('/director/operations/#確認-1');
+    expect(index.search('verify')[0]?.id).toBe('/director/operations/#確認-1');
+  });
   it('supports documents without a title and extracts reference-style links', () => {
     const { record: doc, links } = parseDocument('TEST.md', '[手順][guide]\n\n[guide]: ./GETTING_STARTED.md');
     expect(doc.title).toBe('TEST.md');
