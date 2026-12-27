@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
-import yaml from 'js-yaml';
+import { openApi as api } from './read-openapi.mjs';
 
 const directory = new URL('../contracts/v3/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('wire.schema.json', directory), 'utf8'));
@@ -63,7 +63,6 @@ for (const [name, spec] of Object.entries(registry)) {
     throw new Error('Registry mismatch: ' + name);
 }
 if (commands.length !== Object.keys(registry).length) throw new Error('Registry command count mismatch');
-const api = yaml.load(readFileSync(new URL('openapi.yaml', directory), 'utf8'));
 const resources = JSON.parse(readFileSync(new URL('resource-registry.json', directory), 'utf8'));
 const responseType = (path) => api.paths[path].get.responses['200'].content['application/json'].schema;
 for (const [kind, type] of Object.entries(resources)) {
