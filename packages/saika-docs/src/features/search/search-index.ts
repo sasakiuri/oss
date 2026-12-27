@@ -21,7 +21,7 @@ export function createSearchIndex(documents: SearchDocument[]) {
     storeFields: ['title', 'section', 'text'],
     // Browser ICU dictionaries segment compound Japanese words differently.
     // Stable bigrams also find terms within compounds such as 「射座番号」.
-    tokenize: (text) =>
+    tokenize: (text, field) =>
       text
         .normalize('NFKC')
         // Capture Japanese runs before matching other letters, so IPv4アドレス keeps IPv4 intact.
@@ -29,11 +29,13 @@ export function createSearchIndex(documents: SearchDocument[]) {
         .flatMap((word, index) => {
           if (index % 2 === 0) return word.match(/[\p{L}\p{N}_]+/gu) ?? [];
           const characters = Array.from(word);
-          return characters.length < 2
-            ? characters.map((character) => japaneseKey(character))
-            : characters.slice(1).map((character, i) => japaneseKey(characters[i]!, character));
+          // A one-character prefix should also find the end of a Japanese word.
+          // Only index the trailing character. Query bigrams work inside longer words.
+          const initials = field || characters.length < 2 ? characters : characters.slice(0, -1);
+          return initials.map((character, i) => japaneseKey(character, characters[i + 1]));
         }),
     searchOptions: {
+      combineWith: 'AND',
       prefix: true,
       // The original Japanese bigrams were too short to allow a fuzzy edit.
       fuzzy: (term) => {
@@ -66,4 +68,34 @@ export async function createSearchIndexAsync(documents: SearchDocument[], signal
     index.add(document);
   }
   return index;
+}
+
+function normalize(text: string) {
+  return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
+}
+
+export function searchManuals(index: MiniSearch<SearchDocument>, query: string): SearchDocument[] {
+  const phrase = normalize(query);
+  if (!phrase) return [];
+  // Keep command names, shortcuts and addresses intact when MiniSearch splits punctuation.
+  const literals = phrase.match(/\[[a-f\d:]+\]|\w+(?:[-.+:]+\w+)+/gu) ?? [];
+  const matches: { rank: number; match: SearchDocument }[] = [];
+  for (const { id, title: name, section, text } of index.search(phrase)) {
+    const title = normalize(name);
+    const heading = normalize(section);
+    const body = normalize(text);
+    if (literals.some((term) => !title.includes(term) && !heading.includes(term) && !body.includes(term))) continue;
+    // A title is attached to every section. A title-only match needs one page link.
+    if (heading && title.includes(phrase) && !heading.includes(phrase) && !body.includes(phrase)) continue;
+
+    const label = heading || title;
+    let rank = 4;
+    if (label === phrase) rank = 0;
+    else if (label.startsWith(phrase)) rank = 1;
+    else if (label.includes(phrase)) rank = 2;
+    else if (body.includes(phrase)) rank = 3;
+    matches.push({ rank, match: { id, title: name, section, text } });
+  }
+  // Stable sort keeps the index relevance score within each group.
+  return matches.sort((a, b) => a.rank - b.rank).map(({ match }) => match);
 }

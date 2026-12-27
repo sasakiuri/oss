@@ -12,7 +12,7 @@ import { withBasePath } from '@/shared/config/site';
 import { Button } from '@/shared/ui/button';
 import { Dialog } from '@/shared/ui/dialog';
 
-import { createSearchIndexAsync } from './search-index';
+import { createSearchIndexAsync, searchManuals } from './search-index';
 
 const searchSchema: z.ZodType<SearchDocument[]> = z.array(
   z.object({ id: z.string(), title: z.string(), section: z.string(), text: z.string() }),
@@ -47,7 +47,10 @@ export function SearchDialog() {
       return createSearchIndexAsync(searchSchema.parse(await response.json()), signal);
     },
   });
-  const results = useMemo(() => index?.search(deferredQuery).slice(0, 20) ?? [], [index, deferredQuery]);
+  const results = useMemo(
+    () => (index ? searchManuals(index, deferredQuery).slice(0, 20) : []),
+    [index, deferredQuery],
+  );
   return (
     <Dialog
       open={open}

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { docsRoot, documentHref, repositoryFileUrl, resolveDocLink, siteLinkUrl } from '@/entities/document/links';
 import { createNavigation } from '@/entities/document/navigation';
 import { parseDocument } from '@/entities/document/parse';
-import { createSearchIndex, createSearchIndexAsync } from '@/features/search/search-index';
+import { createSearchIndex, createSearchIndexAsync, searchManuals } from '@/features/search/search-index';
 
 describe('document URLs', () => {
   it('keeps README and INDEX distinct on case-insensitive hosts', () => {
@@ -210,4 +210,41 @@ it('builds the same index across pauses and stops when a pending query is cancel
   } finally {
     clock.mockRestore();
   }
+});
+
+describe('manual search relevance', () => {
+  const index = createSearchIndex([
+    { id: '/guide/', title: '射座の手順', section: '', text: '選手確認と再開。' },
+    { id: '/guide/#setup', title: '射座の手順', section: '準備', text: '選手を登録します。' },
+    { id: '/guide/#verify', title: '射座の手順', section: '選手確認', text: '再開は resume-match を使います。' },
+    { id: '/guide/#resume', title: '射座の手順', section: '再開前の確認', text: 'Resume the match using CTRL+K.' },
+    { id: '/office/', title: '受付', section: '', text: '選手確認を行います。127.0.0.1' },
+  ]);
+  const ids = (query: string) => searchManuals(index, query).map(({ id }) => id);
+
+  it('requires every term, including Japanese bigrams and final characters', () => {
+    expect(ids('選手確認')[0]).toBe('/guide/#verify');
+    expect(ids('選手確認')).toHaveLength(3);
+    expect(ids('再開　選手確認').sort()).toEqual(['/guide/', '/guide/#verify']);
+    expect(ids('座　登録')).toEqual(['/guide/#setup']);
+    expect(ids('付')).toEqual(['/office/']);
+    expect(ids('選　確認　再開').sort()).toEqual(['/guide/', '/guide/#verify']);
+    expect(ids('選手確認 未登録')).toEqual([]);
+    expect(ids('  ')).toEqual([]);
+  });
+
+  it('matches complete commands, addresses and shortcuts across case and width variants', () => {
+    expect(ids('ＲＥＳＵＭＥ－ＭＡＴＣＨ')).toEqual(['/guide/#verify']);
+    expect(ids('Resume match').sort()).toEqual(['/guide/#resume', '/guide/#verify']);
+    expect(ids('Ctrl+K')).toEqual(['/guide/#resume']);
+    expect(ids('127.0.0.1')).toEqual(['/office/']);
+    expect(ids('127.1.0.0')).toEqual([]);
+  });
+
+  it('lists each title-only match once and ranks headings above body text', () => {
+    expect(ids('射座の手順')).toEqual(['/guide/']);
+    expect(ids('射座')).toEqual(['/guide/']);
+    expect(ids('確認').slice(0, 2).sort()).toEqual(['/guide/#resume', '/guide/#verify']);
+    expect(ids('再開')[0]).toBe('/guide/#resume');
+  });
 });
