@@ -301,6 +301,34 @@ describe('QualificationRecoveryService', () => {
     ).rejects.toThrow('different authorization');
   });
 
+  it('replays the winner of concurrent identical authorizations without starting timing twice', async () => {
+    const input = precisionCompletionInput();
+    const start = vi.spyOn(timedTarget, 'start');
+    const [first, retry] = await Promise.all([recovery.start(input), recovery.start(input)]);
+    expect(retry).toEqual(first);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a concurrent authorization from eclipsing the run that already started', async () => {
+    const input = precisionCompletionInput();
+    const first = recovery.start(input);
+    const second = recovery.start({ ...input, runId: 'run-2' });
+
+    await expect(first).resolves.toMatchObject({ status: 'RUNNING' });
+    await expect(second).rejects.toThrow('run-1 is still active');
+    expect(recovery.get('run-2')).toBeNull();
+    expect(recovery.getLatest(competition.id)).toMatchObject({ runId: 'run-1', status: 'RUNNING' });
+  });
+
+  it('rejects a resume during the competition lookup before recording a recovery run', async () => {
+    const pending = recovery.start(precisionCompletionInput());
+    interruption = interruption.resumeMatch();
+
+    await expect(pending).rejects.toThrow('requires a PAUSED interruption');
+    expect(recovery.get('run-1')).toBeNull();
+    expect(timedTarget.getState()).toBeNull();
+  });
+
   it('rejects stale Lane facts before it creates an audit run', async () => {
     await expect(recovery.start({ ...precisionCompletionInput(), expectedRecordedShots: 2 })).rejects.toThrow(
       'does not match Lane 3',

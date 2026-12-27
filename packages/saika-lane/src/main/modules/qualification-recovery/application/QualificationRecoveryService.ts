@@ -37,14 +37,13 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
   }
 
   async start(input: StartQualificationRecoveryRunInput): Promise<QualificationRecoveryRunRecord> {
-    const existing = this.repository.findByRunId(input.runId);
-    if (existing) {
-      if (!qualificationRecoveryRequestMatches(existing, input)) {
-        throw new Error(`Qualification recovery run ${input.runId} is bound to a different authorization`);
-      }
-      return existing;
-    }
+    const existing = this.findAuthorizedRun(input);
+    if (existing) return existing;
 
+    const competition = await this.competitionRepository.findById(input.competitionId);
+    // Another start or a resume can finish during the lookup. Keep all admission checks and the append synchronous.
+    const concurrent = this.findAuthorizedRun(input);
+    if (concurrent) return concurrent;
     const latest = this.repository.findLatest(input.competitionId);
     if (latest?.status === 'RUNNING') {
       throw new Error(`Qualification recovery run ${latest.runId} is still active`);
@@ -86,7 +85,6 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
       );
     }
 
-    const competition = await this.competitionRepository.findById(input.competitionId);
     if (!competition) throw new Error(`Competition not found: ${input.competitionId}`);
     if (competition.phase !== 'ACTIVE' && competition.phase !== 'SERIES_COMPLETE') {
       throw new Error(`Qualification recovery cannot run from competition phase ${competition.phase}`);
@@ -291,6 +289,14 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
     if (current.status !== 'RUNNING') return;
     this.repository.appendTerminal({ runId: current.runId, status, reason, occurredAt, recordedAt: this.now() });
     this.emit(this.requireRun(current.runId));
+  }
+
+  private findAuthorizedRun(input: StartQualificationRecoveryRunInput): QualificationRecoveryRunRecord | null {
+    const existing = this.repository.findByRunId(input.runId);
+    if (existing && !qualificationRecoveryRequestMatches(existing, input)) {
+      throw new Error(`Qualification recovery run ${input.runId} is bound to a different authorization`);
+    }
+    return existing;
   }
 
   private requireRun(runId: string): QualificationRecoveryRunRecord {
