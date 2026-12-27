@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { unlink } from 'node:fs/promises';
 
+import { replaceFile } from '@sasakiuri/saika-platform/files';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setLoginStart } from '../src/main/loginStart';
@@ -14,9 +15,10 @@ const app = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app }));
 vi.mock('node:os', () => ({ homedir: () => '/home/vista-test' }));
 vi.mock('node:fs/promises', () => ({
-  mkdir: vi.fn().mockResolvedValue(undefined),
   unlink: vi.fn().mockResolvedValue(undefined),
-  writeFile: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@sasakiuri/saika-platform/files', () => ({
+  replaceFile: vi.fn().mockResolvedValue({ durable: true }),
 }));
 
 beforeEach(() => {
@@ -30,8 +32,7 @@ it('rejects login startup in a development build without changing the OS setting
   app.isPackaged = false;
   await expect(setLoginStart(true)).rejects.toThrow('Login startup is available in the installed application');
   expect(app.setLoginItemSettings).not.toHaveBeenCalled();
-  expect(mkdir).not.toHaveBeenCalled();
-  expect(writeFile).not.toHaveBeenCalled();
+  expect(replaceFile).not.toHaveBeenCalled();
   expect(unlink).not.toHaveBeenCalled();
 });
 
@@ -42,8 +43,7 @@ describe.skipIf(process.platform === 'linux')('Native login startup setting', ()
     expect(app.setLoginItemSettings).toHaveBeenCalledWith({ openAtLogin: enabled, path: '/opt/saika-vista' });
     expect(app.getPath).toHaveBeenCalledWith('exe');
     expect(app.getLoginItemSettings).toHaveBeenCalledOnce();
-    expect(mkdir).not.toHaveBeenCalled();
-    expect(writeFile).not.toHaveBeenCalled();
+    expect(replaceFile).not.toHaveBeenCalled();
     expect(unlink).not.toHaveBeenCalled();
   });
 
@@ -65,8 +65,7 @@ describe.skipIf(process.platform !== 'linux')('Linux login startup location', ()
   ])('enables and disables login startup under XDG_CONFIG_HOME=%j', async (configured, expected) => {
     vi.stubEnv('XDG_CONFIG_HOME', configured);
     await setLoginStart(true);
-    expect(mkdir).toHaveBeenCalledWith(`${expected}/autostart`, { recursive: true });
-    expect(writeFile).toHaveBeenCalledWith(
+    expect(replaceFile).toHaveBeenCalledWith(
       `${expected}/autostart/saika-vista.desktop`,
       expect.stringContaining('[Desktop Entry]'),
       { mode: 0o600 },

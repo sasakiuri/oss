@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
+import { replaceFile } from '@sasakiuri/saika-platform/files';
 import { app } from 'electron';
 
 import { linuxAutostartEntry } from './linuxAutostart';
@@ -17,8 +18,8 @@ export async function setLoginStart(enabled: boolean): Promise<void> {
     if (enabled) {
       const executable = process.env.APPIMAGE ?? app.getPath('exe');
       const entry = linuxAutostartEntry(executable);
-      await mkdir(directory, { recursive: true });
-      await writeFile(file, entry, { mode: 0o600 });
+      // Replace the directory entry without following or modifying a previous link.
+      await replaceFile(file, entry, { mode: 0o600 });
     } else
       await unlink(file).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error;

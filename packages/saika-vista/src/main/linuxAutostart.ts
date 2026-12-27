@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { posix } from 'node:path';
+
 export function linuxAutostartEntry(executable: string): string {
-  if (/[\n\r]/.test(executable)) throw new Error('The application path is not supported for login startup');
+  if (!posix.isAbsolute(executable) || /[\p{Cc}\p{Cs}]/u.test(executable)) {
+    throw new Error('The application path is not supported for login startup');
+  }
   // Encode both Exec quoting and Desktop Entry string escaping in one pass.
   const quote = (argument: string) =>
     `"${argument.replace(/[\\"`$%]/g, (character) => {
