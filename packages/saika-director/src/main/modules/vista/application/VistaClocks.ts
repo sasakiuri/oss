@@ -6,15 +6,19 @@ type ClockSource = Pick<SavedSource, 'competition' | 'upstreamConnected'>;
 
 /** Unconfirmed active Lanes, individual interruptions and safety stops prevent a shared clock. */
 export function projectRangeClock(source: SavedSource, now: number): VistaSnapshot['clock'] {
+  // The retired Lane stays in history with the STOP required for the transfer.
+  const retired = new Set(source.competition.transferredSourceLaneIds);
   if (
     !source.competition.finishedAt &&
-    source.competition.laneIds.some(
-      (laneId) =>
-        !source.competition.transferredSourceLaneIds?.includes(laneId) && !source.confirmedLaneIds?.includes(laneId),
-    )
+    source.competition.laneIds.some((laneId) => !retired.has(laneId) && !source.confirmedLaneIds?.includes(laneId))
   )
     return null;
-  if (source.lanes.some((lane) => lane.competitionState?.interruption || lane.safetyState?.status === 'STOPPED'))
+  if (
+    source.lanes.some(
+      (lane) =>
+        !retired.has(lane.laneId) && (lane.competitionState?.interruption || lane.safetyState?.status === 'STOPPED'),
+    )
+  )
     return null;
   return competitionClock(source, now);
 }

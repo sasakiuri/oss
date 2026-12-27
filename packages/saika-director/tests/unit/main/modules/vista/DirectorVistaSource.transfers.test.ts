@@ -15,6 +15,7 @@ import {
   identity,
   laneId,
   participantId,
+  publishedAt,
   shot,
   vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
@@ -48,6 +49,39 @@ describe('Director Vista source', () => {
     expect(result.participants[0]!.shots).toEqual(first.participants[0]!.shots);
     expect(result.generation).toBe(first.generation);
     expect(result.participants[0]!.assignmentRevision).not.toBe(first.participants[0]!.assignmentRevision);
+  });
+
+  it('restores the range clock when a stopped source retires and its replacement is confirmed', async () => {
+    const snapshot = control(vista.registry, 'AR60');
+    vista.source.observe(snapshot);
+    vista.journal.append(shot());
+    fire(snapshot);
+    const destination = randomUUID();
+    const moved = vista.movedLane(snapshot, destination);
+    snapshot.lanes[0]!.safetyState = {
+      laneId,
+      status: 'STOPPED',
+      safetyStopId: randomUUID(),
+      reason: 'Target fault',
+      stoppedBy: 'Official',
+      stoppedAt: publishedAt,
+      timerSnapshot: null,
+      clearedBy: null,
+      clearanceReason: null,
+      clearedAt: null,
+      publishedAt,
+    };
+    vista.source.observe(snapshot);
+    expect((await vista.source.snapshot(`${competitionId}:relay`)).clock).toBeNull();
+
+    vista.recordTransfer(vista.transferBundle(snapshot, destination));
+    snapshot.competitions[0]!.laneIds.push(destination);
+    snapshot.competitions[0]!.transferredSourceLaneIds = [laneId];
+    snapshot.lanes.push(moved);
+    vista.source.observe(snapshot);
+    const result = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(result.clock).toMatchObject({ state: 'running', label: 'Stage' });
+    expect(result.participants.map((participant) => participant.laneId)).toEqual([destination]);
   });
 
   it.each(['catalog', 'snapshot'] as const)(

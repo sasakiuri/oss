@@ -194,3 +194,17 @@ exports[`Director Vista source > rejects reserve continuity when the saved sourc
   },
 ]
 `;
+
+exports[`Director Vista source > restores the range clock when a stopped source retires and its replacement is confirmed 1`] = `
+[
+  {
+    "snapshot": "bfbf2757704bb0731624c8bca6411a943c5d0e071f8829edf676fd3d58636cba",
+  },
+  {
+    "snapshot": "c6f1c2b6448ad64143f1194d45122f364325df5f1bad22357ed699c9402e454c",
+  },
+  {
+    "rows": "d0ddba96eaa4a916a4bdf32fb1409e4aa9e7b2cbeb5f202722465a982815d405",
+  },
+]
+`;

@@ -1080,16 +1080,29 @@ describe('VistaSnapshotProjector', () => {
       expect(projector.rangeClock(source, Date.parse(at(40)))).toBeNull();
     });
 
-    it('does not wait for the confirmation of a transferred source Lane', () => {
+    it('ignores retained STOP and interruption data only for a retired transfer source', () => {
       const { projector, source } = rangeSource();
       source.competition.transferredSourceLaneIds = [laneId(1)];
       source.confirmedLaneIds = [laneId(2)];
       expect(projector.rangeClock(source, Date.parse(at(40)))).toMatchObject({ label: 'Stage', state: 'running' });
 
-      // Suspected bug, pinned: Lane retires a transfer source while it is safety-stopped and keeps that STOP. The
-      // retired Lane's retained STOPPED state still withholds the range clock, although its confirmation is no
-      // longer required.
       source.lanes[0]!.safetyState = safetyStop(1, competitionId);
+      expect(projector.rangeClock(source, Date.parse(at(40)))).toMatchObject({ label: 'Stage', state: 'running' });
+      source.lanes[0]!.competitionState!.interruption = interruption('PAUSED');
+      expect(projector.rangeClock(source, Date.parse(at(40)))).toMatchObject({ label: 'Stage', state: 'running' });
+      source.lanes[1]!.safetyState = safetyStop(2, competitionId);
+      expect(projector.rangeClock(source, Date.parse(at(40)))).toBeNull();
+    });
+
+    it('still requires confirmation from the replacement and honors its own interruption', () => {
+      const { projector, source } = rangeSource();
+      source.competition.transferredSourceLaneIds = [laneId(1)];
+      source.lanes[0]!.competitionState!.interruption = interruption('PAUSED');
+      source.confirmedLaneIds = [laneId(1)];
+      expect(projector.rangeClock(source, Date.parse(at(40)))).toBeNull();
+      source.confirmedLaneIds = [laneId(2)];
+      expect(projector.rangeClock(source, Date.parse(at(40)))).toMatchObject({ state: 'running' });
+      source.lanes[1]!.competitionState!.interruption = interruption('PAUSED');
       expect(projector.rangeClock(source, Date.parse(at(40)))).toBeNull();
     });
   });
