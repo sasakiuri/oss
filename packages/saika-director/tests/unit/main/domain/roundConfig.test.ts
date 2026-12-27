@@ -1,9 +1,26 @@
+import { ISSF_2026_P25_FINAL, ISSF_2026_R3P_FINAL, ISSF_2026_RFPM_FINAL } from '@sasakiuri/saika-rules';
 import { describe, it, expect } from 'vitest';
-import { buildRoundConfig } from '@/main/domain/roundConfig';
+import { buildRoundConfig, eliminationCheckpoints } from '@/main/domain/roundConfig';
+import { competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 
 describe('roundConfig', () => {
+  it.each([ISSF_2026_R3P_FINAL, ISSF_2026_RFPM_FINAL, ISSF_2026_P25_FINAL])(
+    'keeps the specified shots and tie rules for every supported starting field of $id',
+    (pack) => {
+      const definition = competitionTypeFromRulePack(pack);
+      const full = pack.capabilities.ranking.finalCheckpoints!.map(({ rank, afterMatchShot, tieResolution }) => ({
+        rank,
+        afterShot: afterMatchShot,
+        tieResolution,
+      }));
+      for (let count = 2; count <= 8; count++) {
+        expect(eliminationCheckpoints(definition, count)).toEqual(full.slice(8 - count));
+      }
+    },
+  );
+
   describe('buildRoundConfig with Final definition', () => {
     describe('participant count validation', () => {
       it('should throw when participantCount is 0', () => {

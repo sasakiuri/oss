@@ -1,4 +1,9 @@
-import { ISSF_2026_AR60_FINAL, ISSF_2026_R3P_FINAL, ISSF_2026_RFPM_FINAL } from '@sasakiuri/saika-rules';
+import {
+  ISSF_2026_AR60_FINAL,
+  ISSF_2026_P25_FINAL,
+  ISSF_2026_R3P_FINAL,
+  ISSF_2026_RFPM_FINAL,
+} from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 import { FinalCheckpointPolicy } from '@/main/modules/final-control';
 import { competitionTypeFromRulePack } from '@/shared/competitionTypes';
@@ -39,6 +44,35 @@ const rifleBreakdown = (last: number) => [
 ];
 
 describe('FinalCheckpointPolicy', () => {
+  it.each([
+    { pack: ISSF_2026_R3P_FINAL, participantCount: 6, afterShot: 31 },
+    { pack: ISSF_2026_P25_FINAL, participantCount: 2, afterShot: 50 },
+    { pack: ISSF_2026_RFPM_FINAL, participantCount: 7, afterShot: 15 },
+  ])('starts $pack.eventCode at the first rank present in the field', ({ pack, participantCount, afterShot }) => {
+    const event = competitionTypeFromRulePack(pack);
+    const scores = Array.from({ length: participantCount }, (_, index) => (index + 1) * 10);
+    const assess = (shots: number) =>
+      policy.assess(event, {
+        participantCount,
+        lanes: lanes(shots, scores),
+        completedRanks: new Set(),
+      });
+    expect(assess(afterShot - 1)).toMatchObject({ status: 'NOT_DUE', expectedRank: participantCount, afterShot });
+    expect(assess(afterShot)).toMatchObject({ status: 'READY', expectedRank: participantCount, afterShot });
+    expect(assess(afterShot + 1).status).toBe('INCONSISTENT');
+  });
+
+  it('still requires a decision for a missing active finalist within the original field', () => {
+    const event = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
+    const snapshots = lanes(30)
+      .slice(0, 7)
+      .map((lane, index) => ({ ...lane, finished: index === 0 }));
+    expect(policy.assess(event, { participantCount: 7, lanes: snapshots, completedRanks: new Set() })).toMatchObject({
+      status: 'INCONSISTENT',
+      expectedRank: 7,
+    });
+  });
+
   it('waits until shot 12 and identifies the clear rank-eight candidate', () => {
     expect(
       policy.assess(definition, { participantCount: 8, lanes: lanes(11), completedRanks: new Set() }),

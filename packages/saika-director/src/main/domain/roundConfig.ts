@@ -123,11 +123,14 @@ export function eliminationCheckpoints(
 ): EliminationCheckpoint[] | null {
   const explicit = def.resultFormat.finalCheckpoints;
   if (explicit) {
-    return explicit.map((checkpoint) => ({
-      rank: checkpoint.rank,
-      afterShot: checkpoint.afterMatchShot,
-      tieResolution: checkpoint.tieResolution,
-    }));
+    // A smaller starting field omits the absent ranks, without moving the remaining gates.
+    return explicit
+      .filter((checkpoint) => checkpoint.rank <= competitorCount)
+      .map((checkpoint) => ({
+        rank: checkpoint.rank,
+        afterShot: checkpoint.afterMatchShot,
+        tieResolution: checkpoint.tieResolution,
+      }));
   }
   const config = buildRoundConfig(def);
   const stageIndex = config.eliminationStageIndex;
