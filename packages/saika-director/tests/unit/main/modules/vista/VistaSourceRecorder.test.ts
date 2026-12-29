@@ -19,6 +19,7 @@ import {
   participantId,
   publishedAt,
   sessionId,
+  shot,
   vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 import { savedSource, vistaRegistry } from '../../../../helpers/vista/vistaProjectionReaders';
@@ -32,11 +33,10 @@ function openRecorder() {
     db.close();
   });
   const store = new SqliteVistaSourceStore(db);
-  const history = new VistaSourceHistory(vistaRecordSources(db), registry, new SqliteCompetitionShotJournal(db), () =>
-    Date.parse(publishedAt),
-  );
+  const journal = new SqliteCompetitionShotJournal(db);
+  const history = new VistaSourceHistory(vistaRecordSources(db), registry, journal, () => Date.parse(publishedAt));
   const recorder = new VistaSourceRecorder(store, history);
-  return { db, store, recorder };
+  return { db, store, recorder, journal, history };
 }
 
 function recordedMatch() {
@@ -72,6 +72,26 @@ describe('recording Vista Lane updates', () => {
     const after = changes.get();
     recorder.observe(structuredClone(snapshot));
     expect(changes.get()).toEqual(after);
+  });
+
+  it('scopes late deliveries by first publication without loading the original messages for display', () => {
+    const { store, recorder, journal, history } = openRecorder();
+    const match = control(registry);
+    fire(match);
+    recorder.observe(match);
+    const saved = store.row(competitionId)!.source;
+    const original = shot();
+    const after = new Date('2026-09-11T00:00:02Z');
+    const next = { ...shot(), firedAt: after, publishedAt: after, observedAt: after };
+    journal.append(original);
+    journal.append({ ...original, id: randomUUID(), isReplay: true, observedAt: after, publishedAt: after });
+    journal.append(next);
+
+    const archived = history.observations({ ...saved, shotWindows: { [laneId]: { after: null, before: later } } });
+    expect(archived.map((entry) => entry.shotId)).toEqual([original.shotId, original.shotId]);
+    expect(archived[0]).not.toHaveProperty('payloadJson');
+    const current = history.observations({ ...saved, shotWindows: { [laneId]: { after: later, before: null } } });
+    expect(current.map((entry) => entry.shotId)).toEqual([next.shotId]);
   });
 
   it('keeps a nonzero score until the reset in that same session is acknowledged', () => {

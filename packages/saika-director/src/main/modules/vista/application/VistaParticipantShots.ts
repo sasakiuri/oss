@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
 
-import type { CompetitionShotObservation } from '@/main/modules/mqtt';
+import type { DisplayShotObservation } from '@/main/modules/mqtt';
 
 import type { Lane, SavedSource, VistaOperations } from './VistaSourceModel';
 
@@ -12,7 +12,7 @@ type ShotOperations = Pick<VistaOperations, 'completedTransfers' | 'shootOffShot
 /** Build the journal and transfer indexes once for all participants in this snapshot. */
 export function createParticipantShotReader(
   source: SavedSource,
-  observations: readonly CompetitionShotObservation[],
+  observations: readonly DisplayShotObservation[],
   { completedTransfers, shootOffShots }: ShotOperations,
 ) {
   const observedFromStart = new Set(source.observedFromStart);
@@ -32,7 +32,7 @@ export function createParticipantShotReader(
   return (laneId: string, state: LaneState, score: LaneScore | null) => {
     const originLanes = sourceLanes(laneId, byDestination);
     const sessions = new Set(source.sessionHistory?.[state.sessionId] ?? [state.sessionId]);
-    const unique = new Map<string, CompetitionShotObservation>();
+    const unique = new Map<string, DisplayShotObservation>();
     // Across a transfer, keep the original journal order to break equal publication times.
     const deliveries = byLane && originLanes.size === 1 ? (byLane.get(laneId) ?? []) : observations;
     for (const shot of deliveries) {
@@ -87,10 +87,7 @@ function sourceLanes(laneId: string, byDestination: Map<string, VistaOperations[
   return lanes;
 }
 
-function projectObservedShots(
-  shots: Iterable<CompetitionShotObservation>,
-  source: SavedSource,
-): VistaParticipant['shots'] {
+function projectObservedShots(shots: Iterable<DisplayShotObservation>, source: SavedSource): VistaParticipant['shots'] {
   return [...shots]
     .sort(
       (a, b) =>
@@ -114,7 +111,7 @@ function projectObservedShots(
 }
 
 /** Ranking evidence needs all replays of a shot, even when the participant displays only the latest. */
-export function indexShotDeliveries(observations: readonly CompetitionShotObservation[]) {
+export function indexShotDeliveries(observations: readonly DisplayShotObservation[]) {
   return groupBy(observations, (shot) => shot.shotId);
 }
 
@@ -137,7 +134,7 @@ function seriesKey(stage: number, series: number) {
 }
 
 /** The visible series spans linked sessions. Only the active session supplies the scorecard. */
-function indexHistory(shots: Iterable<CompetitionShotObservation>, state: LaneState) {
+function indexHistory(shots: Iterable<DisplayShotObservation>, state: LaneState) {
   const current = seriesKey(state.currentStage.index, state.currentSeries.index);
   const visible = new Map<string, Map<string, number>>();
   const recorded: RecordedSlots = new Map();
@@ -192,7 +189,7 @@ function matchesScorecard(recorded: RecordedSlots, score: LaneScore) {
 }
 
 function matchesHistory(
-  shots: Iterable<CompetitionShotObservation>,
+  shots: Iterable<DisplayShotObservation>,
   sessions: ReadonlySet<string>,
   countsBySession: SeriesCounts,
   state: LaneState,

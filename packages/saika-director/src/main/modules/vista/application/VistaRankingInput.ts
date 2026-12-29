@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
 
-import type { CompetitionShotObservation } from '@/main/modules/mqtt';
+import type { DisplayShotObservation } from '@/main/modules/mqtt';
 import { assembleRankingEvidence } from '@/main/modules/results';
 import type { QualificationRankingInput } from '@/shared/competitionTypes';
 
@@ -12,7 +12,7 @@ import type { DirectorVistaResultProjection, Lane, SavedSource } from './VistaSo
 function laneEvidence(
   participant: VistaParticipant,
   lane: Lane | undefined,
-  byShotId: ReadonlyMap<string, readonly CompetitionShotObservation[]>,
+  byShotId: ReadonlyMap<string, readonly DisplayShotObservation[]>,
 ) {
   const series =
     lane?.score?.stages
@@ -25,7 +25,7 @@ function laneEvidence(
       )
       .sort((a, b) => a.stageIndex - b.stageIndex || a.seriesIndex - b.seriesIndex) ?? [];
   // Keep all deliveries in journal order, including replays on another Lane.
-  const deliveries: CompetitionShotObservation[] = [];
+  const deliveries: DisplayShotObservation[] = [];
   for (const shot of participant.shots) {
     if (shot.mode !== 'match' || !shot.recorded) continue;
     for (const delivery of byShotId.get(shot.id) ?? []) deliveries.push(delivery);
@@ -40,7 +40,7 @@ function laneEvidence(
 /** Resolve evidence only for tied totals. Keep caches local to this ranking so later deliveries are visible. */
 export function createRankingInputReader(
   source: Pick<SavedSource, 'lanes'>,
-  observations: readonly CompetitionShotObservation[],
+  observations: readonly DisplayShotObservation[],
   projections: readonly DirectorVistaResultProjection[],
 ) {
   const inputs = new Map<string, QualificationRankingInput>();

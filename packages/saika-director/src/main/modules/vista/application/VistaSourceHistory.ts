@@ -2,7 +2,7 @@
 import type { EventLabels, IChampionshipRecordReader, ParticipantRecord } from '@/main/modules/championship';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import { projectFinalOperation, type IFinalOperationRepository } from '@/main/modules/final-operations';
-import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
+import type { DisplayShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 import {
   completedReserveTransfers,
   type CompletedReserveTransfer,
@@ -43,8 +43,9 @@ export class VistaSourceHistory implements VistaProjectionReaders {
   ) {}
 
   /** A reset may keep the Lane session ID, so its acknowledged publication boundary scopes the journal. */
-  observations(source: SavedSource): CompetitionShotObservation[] {
-    const observations = this.journal.findByCompetition(source.competition.competitionId);
+  observations(source: SavedSource): DisplayShotObservation[] {
+    const id = source.competition.competitionId;
+    const observations = this.journal.findForDisplay?.(id) ?? this.journal.findByCompetition(id);
     // Most live subjects have no reset boundaries. A window still needs the
     // first publication across the whole journal, including later replays.
     let firstPublications: Map<string, number> | undefined;
@@ -121,7 +122,7 @@ export class VistaSourceHistory implements VistaProjectionReaders {
   }
 }
 
-function firstPublicationTimes(observations: readonly CompetitionShotObservation[]): Map<string, number> {
+function firstPublicationTimes(observations: readonly DisplayShotObservation[]): Map<string, number> {
   const firstPublications = new Map<string, number>();
   for (const shot of observations)
     firstPublications.set(

@@ -2,7 +2,7 @@
 import { classificationSuppressesScore, RESULT_LIST_CLASSIFICATION_CODES } from '@/shared/utils/resultClassification';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
-import type { CompetitionShotObservation } from '@/main/modules/mqtt';
+import type { DisplayShotObservation } from '@/main/modules/mqtt';
 import { rankWithTies, type EventResultLink } from '@/main/modules/results';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
@@ -25,12 +25,12 @@ import {
 /** The data a projection reads; the source history answers from the shot journal and other modules' records. */
 export interface VistaProjectionReaders extends ParticipantReaders {
   readonly registry: CompetitionTypeRegistry;
-  observations(source: SavedSource): CompetitionShotObservation[];
+  observations(source: SavedSource): DisplayShotObservation[];
   operations(competitionId: string): VistaOperations;
 }
 interface VistaInputs {
   source: SavedSource;
-  observations: CompetitionShotObservation[];
+  observations: DisplayShotObservation[];
   operations: VistaOperations;
 }
 
@@ -64,7 +64,7 @@ export class VistaSnapshotProjector {
     participant: VistaParticipant,
     projection: DirectorVistaResultProjection,
     source: SavedSource,
-    observations: Map<string, CompetitionShotObservation>,
+    observations: Map<string, DisplayShotObservation>,
     layout = vistaResultLayout(source),
   ): void {
     reconcileResultShots(participant, projection, layout.scoreForLane(participant.laneId), observations, layout);

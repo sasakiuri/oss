@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
 
-import type { CompetitionShotObservation } from '@/main/modules/mqtt';
+import type { DisplayShotObservation } from '@/main/modules/mqtt';
 
 import type { vistaResultLayout } from './VistaResultLayout';
 import type { DirectorVistaResultProjection, Lane } from './VistaSourceModel';
@@ -12,7 +12,7 @@ type Layout = ReturnType<typeof vistaResultLayout>;
 /** Resolve a shot by position only when the saved finish and exactly one observation identify it. */
 function originalPositions(
   shots: Iterable<Shot>,
-  observations: ReadonlyMap<string, CompetitionShotObservation>,
+  observations: ReadonlyMap<string, DisplayShotObservation>,
   layout: Layout,
 ): Map<number, Shot> {
   const positions = new Map<number, Shot>();
@@ -59,7 +59,7 @@ export function reconcileResultShots(
   participant: VistaParticipant,
   projection: DirectorVistaResultProjection,
   score: Lane['score'],
-  observations: ReadonlyMap<string, CompetitionShotObservation>,
+  observations: ReadonlyMap<string, DisplayShotObservation>,
   layout: Layout,
 ): void {
   const byId = new Map(participant.shots.filter((shot) => shot.mode === 'match').map((shot) => [shot.id, shot]));

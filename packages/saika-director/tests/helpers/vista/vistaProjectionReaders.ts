@@ -2,7 +2,7 @@
 import { ISSF_2026_RULE_PACKS } from '@sasakiuri/saika-rules';
 import type { VistaDefinition } from '@sasakiuri/saika-protocol/Vista';
 import type { ParticipantRecord } from '@/main/modules/championship';
-import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
+import type { CompetitionShotObservation, DisplayShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 import type { EventResultLink } from '@/main/modules/results';
 import { directorVistaDefinition } from '@/main/modules/vista/application/directorVistaDefinition';
 import type { VistaProjectionReaders } from '@/main/modules/vista/application/VistaSnapshotProjector';
@@ -402,7 +402,7 @@ export class InMemoryVistaReaders implements VistaProjectionReaders {
     this.history = new VistaSourceHistory(journalOnly, registry, journal, this.now);
   }
 
-  observations(source: SavedSource): CompetitionShotObservation[] {
+  observations(source: SavedSource): DisplayShotObservation[] {
     return this.history.observations(source);
   }
 

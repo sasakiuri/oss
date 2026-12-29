@@ -2,7 +2,7 @@
 import type { VistaParticipant } from '@sasakiuri/saika-protocol/Vista';
 
 import type { ParticipantRecord } from '@/main/modules/championship';
-import type { CompetitionShotObservation } from '@/main/modules/mqtt';
+import type { DisplayShotObservation } from '@/main/modules/mqtt';
 
 import { projectLaneClock } from './VistaClocks';
 import { createParticipantShotReader } from './VistaParticipantShots';
@@ -21,7 +21,7 @@ export interface ParticipantReaders {
 /** Keep the saved Lane order. A completed transfer retires the origin Lane from the display. */
 export function projectVistaParticipants(
   source: SavedSource,
-  observations: readonly CompetitionShotObservation[],
+  observations: readonly DisplayShotObservation[],
   operations: VistaOperations,
   readers: ParticipantReaders,
 ): VistaParticipant[] {
