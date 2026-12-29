@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
+import type { VistaIdentity, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
 import type {
   ICompetitionCatalog,
@@ -7,7 +7,11 @@ import type {
 } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
-import type { ICompetitionShootOffShotOutbox, ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import type {
+  CompetitionShootOffWindow,
+  ICompetitionShootOffShotOutbox,
+  ICompetitionShootOffControl,
+} from '@/main/modules/competition-shoot-off';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Session } from '@/main/modules/session/domain/Session';
 
@@ -18,8 +22,13 @@ import {
   type LaneVistaArchive,
 } from './LaneVistaArchive';
 import type { LaneVistaCatalog } from './LaneVistaCatalog';
-import { createVistaShotHistory, vistaSessionWindow } from './LaneVistaHistory';
-import { laneVistaDefinition, projectVistaRun, sameVistaInput, type LaneVistaShotContext } from './LaneVistaProjection';
+import {
+  createVistaShotHistory,
+  vistaSessionWindow,
+  type LaneVistaShotContext,
+  type VistaSessionHistory,
+} from './LaneVistaHistory';
+import { laneVistaDefinition, projectVistaRun, sameVistaInput } from './LaneVistaProjection';
 import { selectVistaClock } from './selectVistaClock';
 
 export interface LaneVistaInputs {
@@ -39,6 +48,38 @@ interface CaptureRequest {
   laneName: string;
   archives: ReadonlyMap<string, LaneVistaArchive>;
   subjects: Pick<LaneVistaCatalog, 'allow' | 'unsupportedDefinition'>;
+}
+
+/** Collect each session synchronously so the caller controls when to recheck the competition. */
+function createHistoryCollector(
+  options: Pick<LaneVistaInputs, 'readShotContexts' | 'shootOffShots'>,
+  id: string,
+  previous: VistaSnapshot | undefined,
+  shootOff: CompetitionShootOffWindow | null,
+) {
+  const historyForSession = createVistaShotHistory(
+    previous?.participants.flatMap((participant) => participant.shots) ?? [],
+    shootOff,
+  );
+  const history: VistaSessionHistory[] = [];
+  const shotIds = new Set<string>();
+
+  function append(linked: Session, stage: number) {
+    const observed = options.readShotContexts(id, linked);
+    // The outbox needs ordered IDs per session. Reset detection uses membership across the same history.
+    const sessionShotIds: string[] = [];
+    for (const { id: shotId } of linked.allShots) {
+      sessionShotIds.push(shotId);
+      shotIds.add(shotId);
+    }
+    const iterations = options.shootOffShots.iterationsByShot(id, sessionShotIds);
+    history.push({
+      session: linked,
+      stage,
+      ...historyForSession(sessionShotIds, observed, iterations),
+    });
+  }
+  return { history, shotIds, append };
 }
 
 /**
@@ -75,32 +116,12 @@ export async function captureLaneCompetition(
   const previous = previousArchive?.snapshot;
   const shootOffWindow = options.shootOffs.getState();
   const shootOff = shootOffWindow?.competitionId === id ? shootOffWindow : null;
-  const historyForSession = createVistaShotHistory(
-    previous?.participants.flatMap((participant) => participant.shots) ?? [],
-    shootOff,
-  );
-  const history = [];
-  const shotIds = new Set<string>();
+  const { history, shotIds, append } = createHistoryCollector(options, id, previous, shootOff);
   let historyComplete = includesStart;
   for (const link of historyLinks) {
     const linked = link.sessionId === session.id ? session : await sessions.findById(link.sessionId);
-    if (!linked) {
-      historyComplete = false;
-      continue;
-    }
-    const observed = options.readShotContexts(id, linked);
-    // The outbox needs ordered IDs per session. Reset detection uses membership across the same history.
-    const sessionShotIds: string[] = [];
-    for (const { id: shotId } of linked.allShots) {
-      sessionShotIds.push(shotId);
-      shotIds.add(shotId);
-    }
-    const iterations = options.shootOffShots.iterationsByShot(id, sessionShotIds);
-    history.push({
-      session: linked,
-      stage: link.stage,
-      ...historyForSession(sessionShotIds, observed, iterations),
-    });
+    if (linked) append(linked, link.stage);
+    else historyComplete = false;
   }
   // Reject a read spanning a session/stage transition. The next refresh supplies a coherent full image.
   const current = await competitions.findById(id);

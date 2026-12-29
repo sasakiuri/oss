@@ -287,6 +287,26 @@ describe('Lane spectator source', () => {
     ]);
   });
 
+  it('uses the competition id for a new custom definition and skips history until the definition is supported', async () => {
+    const { options, competitions, sessions } = fixture();
+    const session = shot(Session.create(Discipline.airRifle10m()));
+    sessions.set(session.id, session);
+    const id = 'new-custom';
+    await competitions.save(CompetitionState.create(id, session.id, { ...AR60.config, shotsPerSeries: 7 }));
+    const readShotContexts = vi.fn(options.readShotContexts);
+    const source = new LaneVistaSource({ ...options, readShotContexts });
+    await source.refresh(id);
+    expect(source.catalog().subjects).toMatchObject([{ id, availability: 'unsupported' }]);
+    expect(readShotContexts).not.toHaveBeenCalled();
+    expect(options.shootOffShots.iterationsByShot).not.toHaveBeenCalled();
+
+    await competitions.save(CompetitionState.create(id, session.id, AR60.config));
+    await source.refresh(id);
+    expect(source.catalog().subjects).toMatchObject([{ id, availability: 'available' }]);
+    expect(readShotContexts).toHaveBeenCalledExactlyOnceWith(id, session);
+    expect(options.shootOffShots.iterationsByShot).toHaveBeenCalledExactlyOnceWith(id, [session.allShots[0]!.id]);
+  });
+
   it('refreshes only the changed competition and retains unrelated catalog errors', async () => {
     const { source, options, competitions, sessions, storage } = fixture();
     for (const id of ['live', 'history', 'invalid']) {
