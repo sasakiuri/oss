@@ -7,12 +7,15 @@ import { VistaSourceHistory } from '@/main/modules/vista/application/VistaSource
 import { VistaSourceRecorder } from '@/main/modules/vista/application/VistaSourceRecorder';
 import { SqliteVistaSourceStore } from '@/main/modules/vista/infra/SqliteVistaSourceStore';
 
-import { migratedDatabase } from '../../../../helpers/database';
+import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
 import {
+  championshipId,
   competitionId,
   control,
+  eventId,
   fire,
   laneId,
+  participantId,
   publishedAt,
   sessionId,
   vistaRecordSources,
@@ -32,7 +35,7 @@ function openRecorder() {
     Date.parse(publishedAt),
   );
   const recorder = new VistaSourceRecorder(store, history);
-  return { store, recorder };
+  return { db, store, recorder };
 }
 
 function recordedMatch() {
@@ -109,6 +112,58 @@ describe('recording Vista Lane updates', () => {
     expect(current.sessionHistory[matchId]).toEqual([sessionId, matchId]);
     expect(current.observedFromStart).toEqual([sessionId]);
     expect(current.observedSeriesCounts[`${matchId}:1:0`]).toBe(1);
+  });
+
+  it('updates event labels only when the assigned athletes identify a single event', () => {
+    const { db, recorder, store } = openRecorder();
+    const secondEvent = randomUUID();
+    const teammate = randomUUID();
+    const other = randomUUID();
+    seedChampionship(db, { id: championshipId, name: 'Championship', date: '2026-09-11', venue: 'Range' });
+    for (const [id, name] of [
+      [eventId, 'First event'],
+      [secondEvent, 'Second event'],
+    ] as const)
+      seedEvent(db, { id, championship_id: championshipId, name, event_type: 'BR60S', round: 'Qualification' });
+    seedParticipant(db, { id: participantId, event_id: eventId, player_name: 'Athlete' });
+    seedParticipant(db, { id: teammate, event_id: eventId, player_name: 'Teammate' });
+    seedParticipant(db, { id: other, event_id: secondEvent, player_name: 'Other' });
+
+    const snapshot = control(registry);
+    const first = snapshot.lanes[0]!;
+    const second = structuredClone(first);
+    second.laneId = randomUUID();
+    second.firingPointNumber = 2;
+    second.competitionState!.laneId = second.laneId;
+    second.competitionState!.sessionId = randomUUID();
+    second.score!.laneId = second.laneId;
+    second.score!.sessionId = second.competitionState!.sessionId;
+    second.assignment!.laneId = second.laneId;
+    second.assignment!.athlete!.id = teammate;
+    snapshot.competitions[0]!.laneIds.push(second.laneId);
+    snapshot.lanes.push(second);
+    recorder.observe(snapshot);
+    expect(store.row(competitionId)?.source).toMatchObject({ eventId, eventName: 'First event' });
+
+    first.assignment!.athlete!.id = other;
+    first.assignment!.publishedAt = later;
+    recorder.observe(snapshot);
+    expect(store.row(competitionId)?.source).toMatchObject({ eventId, eventName: 'First event' });
+    snapshot.competitions[0]!.laneIds = [first.laneId];
+    recorder.observe(snapshot);
+    expect(store.row(competitionId)?.source).toMatchObject({ eventId: secondEvent, eventName: 'Second event' });
+  });
+
+  it('keeps the original definition and reports a conflicting competition type', () => {
+    const { recorder, store } = openRecorder();
+    recorder.observe(control(registry));
+    const saved = store.row(competitionId)!.source.definition;
+    expect(saved).not.toBeNull();
+    recorder.observe(control(registry, 'BP60'));
+    expect(store.row(competitionId)?.source).toMatchObject({
+      definition: saved,
+      reason: 'The definition changed within this competition',
+    });
   });
 
   it('displays the saved score without confirming the Lane until both streams arrive', () => {

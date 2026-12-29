@@ -92,11 +92,7 @@ export class VistaSourceRecorder {
     const { lanes, observedFromStart, confirmedLaneIds, unconfirmedReplacement, sessionHistory, observedSeriesCounts } =
       this.mergeLanes(snapshot, competition, previous, resetLanes);
     const { definition, reason } = this.resolveDefinition(competition, previous);
-    const participants = lanes.flatMap((lane) => lane.assignment?.athlete?.id ?? []);
-    const eventIds = [...new Set(participants.flatMap((id) => this.history.participant(id)?.eventId ?? []))];
-    const eventId = eventIds.length === 1 ? eventIds[0]! : (previous?.eventId ?? null);
-    const event = eventId ? this.history.eventLabels(eventId) : undefined;
-    const relay = eventId ? this.history.resultRelay(eventId, competition.competitionId) : undefined;
+    const eventDetails = this.eventDetails(competition.competitionId, lanes, previous);
     const source: SavedSource = {
       upstreamConnected: snapshot.connected,
       confirmedLaneIds,
@@ -106,29 +102,53 @@ export class VistaSourceRecorder {
       shotWindows,
       frozenShotIds: null,
       frozenOperations: null,
-      excludedResultIds:
-        reset && previous
-          ? [
-              ...new Set([
-                ...(previous.excludedResultIds ?? []),
-                ...this.history.resultLinks(previous).map((result) => result.id),
-              ]),
-            ]
-          : (previous?.excludedResultIds ?? []),
+      excludedResultIds: this.resultExclusions(previous, !!reset),
       competition,
       lanes,
       observedFromStart,
       definition,
       reason: unconfirmedReplacement ? unconfirmedReplacementReason : reason,
-      eventId,
-      eventName: event?.name ?? previous?.eventName ?? null,
-      championship: event?.championship ?? previous?.championship ?? null,
-      relay: relay !== undefined ? String(relay) : (previous?.relay ?? null),
+      ...eventDetails,
     };
     if (reset || !previous || JSON.stringify(source) !== JSON.stringify(previous)) {
       this.store.upsertSource(subjectId, source);
       saved.record(subjectId, source);
     }
+  }
+
+  /** Use a reported event only when the participating Lanes identify one unambiguous event. */
+  private reportedEventId(lanes: readonly Lane[]): string | undefined {
+    const ids = new Set<string>();
+    for (const lane of lanes) {
+      const athleteId = lane.assignment?.athlete?.id;
+      if (athleteId == null) continue;
+      const eventId = this.history.participant(athleteId)?.eventId;
+      if (eventId != null) ids.add(eventId);
+    }
+    return ids.size === 1 ? ids.values().next().value : undefined;
+  }
+
+  private eventDetails(
+    competitionId: string,
+    lanes: readonly Lane[],
+    previous: SavedSource | null,
+  ): Pick<SavedSource, 'eventId' | 'eventName' | 'championship' | 'relay'> {
+    const eventId = this.reportedEventId(lanes) ?? previous?.eventId ?? null;
+    const event = eventId ? this.history.eventLabels(eventId) : undefined;
+    const relay = eventId ? this.history.resultRelay(eventId, competitionId) : undefined;
+    return {
+      eventId,
+      eventName: event?.name ?? previous?.eventName ?? null,
+      championship: event?.championship ?? previous?.championship ?? null,
+      relay: relay !== undefined ? String(relay) : (previous?.relay ?? null),
+    };
+  }
+
+  /** A reset keeps earlier exclusions and adds the results linked before the new run. */
+  private resultExclusions(previous: SavedSource | null, reset: boolean): string[] {
+    const excluded = previous?.excludedResultIds ?? [];
+    if (!reset || !previous) return excluded;
+    return [...new Set([...excluded, ...this.history.resultLinks(previous).map((result) => result.id)])];
   }
 
   /** The reset-session command this snapshot acknowledges as starting a new run of the competition. */
