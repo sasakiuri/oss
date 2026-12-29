@@ -33,6 +33,13 @@ function createLane(): DirectorLaneSnapshotDto {
   });
 }
 
+async function selectSavedEvent() {
+  await screen.findByRole('option', { name: 'Test Championship' });
+  fireEvent.change(screen.getByLabelText('Championship'), { target: { value: CHAMPIONSHIP_ID } });
+  await screen.findByRole('option', { name: 'Beam Rifle 60 Shots Standing (BR60S)' });
+  fireEvent.change(screen.getByLabelText('Event'), { target: { value: EVENT_ID } });
+}
+
 describe('ChampionshipAssignmentPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -108,11 +115,8 @@ describe('ChampionshipAssignmentPanel', () => {
       />,
     );
 
-    await waitFor(() => expect(getChampionships).toHaveBeenCalledOnce());
-    fireEvent.change(await screen.findByLabelText('Championship'), { target: { value: CHAMPIONSHIP_ID } });
-    await screen.findByRole('option', { name: 'Beam Rifle 60 Shots Standing (BR60S)' });
-    fireEvent.change(screen.getByLabelText('Event'), { target: { value: EVENT_ID } });
-
+    await selectSavedEvent();
+    expect(getChampionships).toHaveBeenCalledOnce();
     await screen.findByText('Relay 1: 1/1 assignments can be applied.');
     const applyButton = screen.getByRole('button', { name: 'Apply assignments' });
     expect(applyButton).toBeEnabled();
@@ -134,6 +138,33 @@ describe('ChampionshipAssignmentPanel', () => {
       ],
     });
     expect(onApply.mock.calls[0]?.[1]).toEqual({ eventId: EVENT_ID, relayNumber: 1 });
+  });
+
+  it('distinguishes missing and duplicate Lanes, duplicate entries and missing participants', async () => {
+    const assignments = [3, 1, 5, 2, 3, 4].map((firingPointNumber, index) => ({
+      id: String(index),
+      relayNumber: 1,
+      firingPointNumber,
+      participantId: firingPointNumber === 2 ? 'unknown' : PARTICIPANT_ID,
+    }));
+    getFiringPointAssignments.mockResolvedValue(ok({ assignments }));
+    render(
+      <ChampionshipAssignmentPanel
+        activeCompetitionTypeId="BR60S"
+        lanes={[createLane(), directorLane({ laneId: 'second', firingPointNumber: 1 })]}
+        disabled={false}
+        onCompetitionTypeChange={vi.fn()}
+        onApply={vi.fn()}
+      />,
+    );
+
+    await selectSavedEvent();
+    expect(await screen.findByText('Relay 1: 0/6 assignments can be applied.')).toBeVisible();
+    expect(screen.getByText('Missing Lanes: firing point 4, firing point 5')).toBeVisible();
+    expect(screen.getByText('Duplicate Lanes: firing point 1')).toBeVisible();
+    expect(screen.getByText('Duplicate assignments: firing point 3')).toBeVisible();
+    expect(screen.getByText('Some assignments reference missing participants.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Apply assignments' })).toBeDisabled();
   });
 
   it('reports rejected selection reads and ignores stale selection responses', async () => {

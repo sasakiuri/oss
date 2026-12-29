@@ -12,6 +12,7 @@ import {
   type SupportedLaneCompetitionType,
 } from '../../shared/competition/supportedCompetitionTypes';
 import { useChampionshipAssignment, type ChampionshipResultContext } from '../useChampionshipAssignment';
+import { AssignmentPlanSummary } from './AssignmentPlanSummary';
 import { RelaySetupPreview, type RelaySetupOptions } from './RelaySetupPreview';
 
 interface ChampionshipAssignmentPanelProps {
@@ -21,10 +22,6 @@ interface ChampionshipAssignmentPanelProps {
   onCompetitionTypeChange: (competitionTypeId: SupportedLaneCompetitionType) => void;
   setup?: RelaySetupOptions;
   onApply: (plan: FiringPointAssignmentPlan, resultContext: ChampionshipResultContext) => Promise<void>;
-}
-
-function formatFiringPoints(firingPointNumbers: number[]): string {
-  return firingPointNumbers.map((number) => `firing point ${number}`).join(', ');
 }
 
 export function ChampionshipAssignmentPanel({
@@ -200,33 +197,7 @@ export function ChampionshipAssignmentPanel({
             {activeCompetitionTypeId}).
           </p>
         )}
-        {assignmentPlan && (
-          <>
-            <p className="text-vscode-text">
-              Relay {assignmentPlan.relayNumber}: {assignmentPlan.assignments.length}/{assignmentPlan.totalAssignments}{' '}
-              {setup ? 'firing points matched.' : 'assignments can be applied.'}
-            </p>
-            <p className="text-vscode-dimmed">Start numbers use the one-based participant-list order.</p>
-            {assignmentPlan.missingLaneFiringPointNumbers.length > 0 && (
-              <p className="text-vscode-warning">
-                Missing Lanes: {formatFiringPoints(assignmentPlan.missingLaneFiringPointNumbers)}
-              </p>
-            )}
-            {assignmentPlan.ambiguousLaneFiringPointNumbers.length > 0 && (
-              <p className="text-vscode-warning">
-                Duplicate Lanes: {formatFiringPoints(assignmentPlan.ambiguousLaneFiringPointNumbers)}
-              </p>
-            )}
-            {assignmentPlan.duplicateAssignmentFiringPointNumbers.length > 0 && (
-              <p className="text-vscode-warning">
-                Duplicate assignments: {formatFiringPoints(assignmentPlan.duplicateAssignmentFiringPointNumbers)}
-              </p>
-            )}
-            {assignmentPlan.missingParticipantIds.length > 0 && (
-              <p className="text-vscode-warning">Some assignments reference missing participants.</p>
-            )}
-          </>
-        )}
+        {assignmentPlan && <AssignmentPlanSummary plan={assignmentPlan} forSetup={Boolean(setup)} />}
       </div>
       {setup && !loadingSelection && selectedEventId && selectedCompetitionType && assignmentPlan && (
         <RelaySetupPreview
