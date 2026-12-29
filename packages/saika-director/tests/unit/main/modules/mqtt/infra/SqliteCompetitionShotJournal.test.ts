@@ -64,13 +64,35 @@ describe('SqliteCompetitionShotJournal', () => {
     expect(restored[1]).toMatchObject({ shotId: 'shot-1', isReplay: true, payloadJson: '{"delivery":2}' });
   });
 
+  it('reads display fields in journal order, including replays and ties in observation time', () => {
+    journal.append({ ...base, id: 'second', isReplay: true, innerTen: true, effectiveScoreX10: 105 });
+    journal.append(base);
+    journal.append({ ...base, id: 'earlier', observedAt: base.firedAt, isRecorded: false, deviceScoreX10: null });
+    journal.append({ ...base, id: 'other', competitionId: 'other' });
+
+    const displayed = journal.findForDisplay(base.competitionId);
+    expect(displayed.map((shot) => [shot.effectiveScoreX10, shot.innerTen, shot.isRecorded])).toEqual([
+      [101, false, false],
+      [101, false, true],
+      [105, true, true],
+    ]);
+    const full = journal.findByCompetition(base.competitionId);
+    expect(full).toMatchObject(displayed);
+    expect(displayed[1]).toMatchObject({ firedAt: base.firedAt, publishedAt: base.publishedAt, scored: true });
+    expect(displayed[0]).not.toHaveProperty('payloadJson');
+    expect(full[0]?.payloadJson).toBe(base.payloadJson);
+  });
+
   it('reads the current transaction on every lookup, including after rollback', () => {
     expect(journal.findByCompetition(base.competitionId)).toEqual([]);
+    expect(journal.findForDisplay(base.competitionId)).toEqual([]);
     database.exec('BEGIN');
     journal.append(base);
     expect(journal.findByCompetition(base.competitionId)).toEqual([base]);
+    expect(journal.findForDisplay(base.competitionId)).toHaveLength(1);
     database.exec('ROLLBACK');
     expect(journal.findByCompetition(base.competitionId)).toEqual([]);
+    expect(journal.findForDisplay(base.competitionId)).toEqual([]);
 
     const replacement = { ...base, competitionId: 'competition-2', payloadJson: '{"delivery":2}' };
     journal.append(replacement);

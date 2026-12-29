@@ -30,8 +30,34 @@ export interface CompetitionShotObservation {
   payloadJson: string;
 }
 
+/** Fields used to display the shot history and resolve tied totals, without the original message. */
+export type DisplayShotObservation = Pick<
+  CompetitionShotObservation,
+  | 'laneId'
+  | 'sessionId'
+  | 'shotId'
+  | 'x'
+  | 'y'
+  | 'deviceScoreX10'
+  | 'calculatedScoreX10'
+  | 'calculatedScoreAvailable'
+  | 'effectiveScoreX10'
+  | 'targetProfileId'
+  | 'innerTen'
+  | 'mode'
+  | 'firedAt'
+  | 'stageIndex'
+  | 'scored'
+  | 'seriesIndex'
+  | 'shotNumberInSeries'
+  | 'isRecorded'
+  | 'publishedAt'
+>;
+
 /** Append-only evidence port; it is independent from result calculation. */
 export interface ICompetitionShotJournal {
   append(observation: CompetitionShotObservation): void;
   findByCompetition(competitionId: string): CompetitionShotObservation[];
+  /** Same deliveries in journal order for stores that can read just the displayed fields. */
+  findForDisplay?(competitionId: string): DisplayShotObservation[];
 }

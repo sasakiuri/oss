@@ -1,6 +1,10 @@
 import type Database from 'better-sqlite3';
 
-import type { CompetitionShotObservation, ICompetitionShotJournal } from '../domain/ICompetitionShotJournal';
+import type {
+  CompetitionShotObservation,
+  DisplayShotObservation,
+  ICompetitionShotJournal,
+} from '../domain/ICompetitionShotJournal';
 
 interface CompetitionShotObservationRow {
   id: string;
@@ -33,9 +37,18 @@ interface CompetitionShotObservationRow {
   payload_json: string;
 }
 
+type DisplayRow = {
+  [K in keyof DisplayShotObservation]: DisplayShotObservation[K] extends Date
+    ? string
+    : DisplayShotObservation[K] extends boolean
+      ? number
+      : DisplayShotObservation[K];
+};
+
 export class SqliteCompetitionShotJournal implements ICompetitionShotJournal {
   private insert?: Database.Statement;
   private byCompetition?: Database.Statement<[string], CompetitionShotObservationRow>;
+  private forDisplay?: Database.Statement<[string], DisplayRow>;
 
   constructor(private readonly db: Database.Database) {}
 
@@ -115,6 +128,29 @@ export class SqliteCompetitionShotJournal implements ICompetitionShotJournal {
        ORDER BY observed_at, id`,
     );
     return this.byCompetition.all(competitionId).map(toDomain);
+  }
+
+  findForDisplay(competitionId: string): DisplayShotObservation[] {
+    this.forDisplay ??= this.db.prepare(
+      `SELECT lane_id AS laneId, session_id AS sessionId, shot_id AS shotId, x, y,
+              device_score_x10 AS deviceScoreX10, calculated_score_x10 AS calculatedScoreX10,
+              calculated_score_available AS calculatedScoreAvailable, effective_score_x10 AS effectiveScoreX10,
+              target_profile_id AS targetProfileId, inner_ten AS innerTen, mode, fired_at AS firedAt,
+              stage_index AS stageIndex, scored, series_index AS seriesIndex,
+              shot_number_in_series AS shotNumberInSeries, is_recorded AS isRecorded, published_at AS publishedAt
+       FROM mqtt_competition_shot_observations
+       WHERE competition_id = ?
+       ORDER BY observed_at, id`,
+    );
+    return this.forDisplay.all(competitionId).map((row) => ({
+      ...row,
+      calculatedScoreAvailable: row.calculatedScoreAvailable === 1,
+      innerTen: row.innerTen === 1,
+      firedAt: new Date(row.firedAt),
+      scored: row.scored === 1,
+      isRecorded: row.isRecorded === 1,
+      publishedAt: new Date(row.publishedAt),
+    }));
   }
 }
 
