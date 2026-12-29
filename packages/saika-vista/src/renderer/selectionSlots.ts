@@ -67,6 +67,10 @@ export function positionCount(subjects: SelectedSubject[]): number | null {
 }
 
 export function selectedSlots(config: ScreenConfig, entries: SnapshotEntry[]): DisplaySlot[] {
+  if (config.selections.length === 1) {
+    const selection = config.selections[0]!;
+    return slotsForSelection(selection, findEntry(entries, selection));
+  }
   return selectedSubjects(config.selections, entries).flatMap(({ selection, entry }, index) =>
     slotsForSelection(selection, entry, index),
   );

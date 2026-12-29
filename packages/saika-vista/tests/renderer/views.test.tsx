@@ -214,6 +214,11 @@ describe('audience presentation integrity', () => {
       receipt.snapshot.subjectId = subjectId;
       return receipt;
     });
+    config.selections = [first];
+    const single = selectedSlots(config, receipts);
+    expect(single.map((slot) => slot.key)).toEqual(['0:lane-one']);
+    expect(single[0]!.selection).toBe(first);
+    expect(single[0]!.entry).toBe(receipts[1]);
     config.selections = [second, first, third, { ...first, subjectId: 'missing' }, second];
     const slots = selectedSlots(config, receipts);
     expect(slots.map((slot) => slot.key)).toEqual([
