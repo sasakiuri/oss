@@ -37,6 +37,11 @@ export function validateFinalRankingCheckpoints(pack: RulePack): void {
     validateFinalTieResolution(seriesEnds, checkpoint);
     previousShot = checkpoint.afterMatchShot;
   }
+  // Second place decides the winner. Director considers the ranking
+  // complete at this checkpoint and requires a full course for the winner.
+  if (previousShot !== ranking.totalShots) {
+    throw new Error('ranking.finalCheckpoints must decide second place at the end of the course of fire');
+  }
 }
 
 /** Keep the original series indices, including the gaps left by changeover and sighting periods. */

@@ -60,6 +60,19 @@ function validateFinalCommandScript(pack: RulePack, script: FinalCommandScriptCa
       validateCommandEffect(pack.capabilities, step);
     }
   }
+
+  const checkpoints = pack.capabilities.ranking.finalCheckpoints;
+  if (checkpoints) {
+    // Each placing needs its own step, including simultaneous placings.
+    // The repeatable tie-break branch does not advance the placing order.
+    const shots = script.main.flatMap(({ effect }) => (effect.type === 'CHECKPOINT' ? [effect.afterMatchShot] : []));
+    if (
+      shots.length !== checkpoints.length ||
+      shots.some((shot, index) => shot !== undefined && shot !== checkpoints[index]!.afterMatchShot)
+    ) {
+      throw new Error('commands.finalScript.main checkpoints must match ranking.finalCheckpoints in order');
+    }
+  }
 }
 
 function validateCommandStepTiming(step: RuleCommandScriptStep): void {

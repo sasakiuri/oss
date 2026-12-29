@@ -45,6 +45,11 @@ Stage IDs must be unique. Effective dates and the date passed to `findForEvent`
 use `YYYY-MM-DD` with inclusive boundaries. Omit `effectiveUntil` for an open-ended
 definition. An invalid lookup date returns `null`.
 
+An explicit Final ranking schedule ends with second place at the full match
+shot count. When the pack also supplies a command script, the main sequence
+needs one checkpoint per placing, even for two placings at the same count.
+Any explicit shot count in the script must match the corresponding placing.
+
 Final countback criteria must refer to scored series completed by the checkpoint.
 Series indices include position changes and sighting periods, which have no
 countback score. The number of tied athletes cannot exceed the number still
