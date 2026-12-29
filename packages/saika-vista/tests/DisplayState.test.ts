@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AtomicStore } from '../src/main/AtomicStore';
 import { DisplayState } from '../src/main/DisplayState';
-import { DocumentSchema, newDocument } from '../src/main/document';
+import { DocumentSchema, newDocument, withoutController } from '../src/main/document';
 
 import { monitor, screenConfig, snapshot } from './fixtures';
 
@@ -104,6 +104,29 @@ describe('durable display state', () => {
     await state.remove('screen-one');
     await state.apply(screenConfig(), monitors);
     expect(state.audience('screen-one').identifyUntil).toBe(0);
+  });
+
+  it('keeps a managed screen until the pending release finishes, even for a queued local removal', async () => {
+    const { state, store } = await create();
+    const owner = { controllerId: 'operator', controllerGeneration: 1 };
+    const config = screenConfig();
+    await state.register(owner);
+    await state.apply(config, monitors, owner);
+    state.identifyScreen(config.id);
+    const deadline = state.identifyUntil(config.id);
+    await expect(state.remove(config.id)).rejects.toThrow('Revoke remote control');
+
+    const release = state.release(owner, state.document.secret);
+    const removal = state.remove(config.id);
+    await release;
+    await expect(removal).rejects.toThrow('Display control is being released');
+    expect(state.identifyUntil(config.id)).toBe(deadline);
+    expect((await store.read(newDocument)).screens).toEqual([config]);
+
+    await state.transact(withoutController);
+    await state.remove(config.id);
+    expect(state.identifyUntil(config.id)).toBe(0);
+    expect((await store.read(newDocument)).screens).toEqual([]);
   });
 
   it('does not revive or extend identification when the system clock moves back', async () => {

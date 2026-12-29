@@ -162,6 +162,7 @@ export class DisplayState {
   async remove(screenId: string, owner?: DisplayOwner, secret?: string): Promise<StoreWriteResult> {
     return this.transact(
       (document) => {
+        this.assertNotReleasing();
         this.assertSecret(secret);
         if (owner) this.assertOwner(owner);
         else if (document.controller) throw new Error('Revoke remote control before editing locally');
