@@ -208,4 +208,9 @@ Lane・Director・Vista では、起動時に閲覧専用の「Results Book」�
 
 `origin` は表示サーバーの HTTPS オリジンです。末尾の `/` は省略できます。ユーザー名・パスワードや、パス・クエリー・フラグメントは付けません。`viewerFingerprint` には `viewer-fingerprints.json` に登録した端末の証明書の指紋を指定します。英字の大文字・小文字は区別しません。
 
-閲覧窓は指定先への `GET` と、同じホストとポートを使う `/subscriptions` への WebSocket 接続だけを許可します。上の例では `wss://127.0.0.1:8444/subscriptions` に接続します。別のページへの移動やファイルのダウンロードはできません。エラーが出たら設定ファイルの場所、接続先の名前、証明書ストアと指紋の一致を確認してください。
+閲覧窓は指定先への `GET` と、同じホストとポートを使う `/subscriptions` への WebSocket 接続だけを許可します。上の例では `wss://127.0.0.1:8444/subscriptions` に接続します。別のページへの移動やファイルのダウンロードはできません。閲覧窓を開くたびに新しいセッションを使い、前の窓で選んだ証明書、接続、Cookie は引き継ぎません。
+
+閲覧者や証明書を切り替えるときは、古い閲覧窓を閉じて登録と `viewer.json` を更新し、起動引数を付けてアプリを再起動します。起動時のエラーはアプリ側の「Results Book」ダイアログで確認できます。
+
+- `Could not read the Results Book enrollment` は登録の読み込みに失敗した状態。起動引数のパス、ファイルの形式、接続先と指紋の書式を確認する。
+- `Could not select the enrolled viewer certificate` は登録した証明書を選べず、閲覧窓が閉じた状態。接続先が `origin` と一致し、`viewerFingerprint` に対応する証明書が端末で使えることを確認する。
