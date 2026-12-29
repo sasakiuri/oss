@@ -7,6 +7,7 @@ import {
   COMPETITION_ID,
   SESSION_ID,
   PARTICIPANT_ID,
+  COMMAND_TIMEOUT_MS,
   createService,
   createCompetition,
   finalLaneState,
@@ -32,6 +33,7 @@ describe('DirectorMqttService', () => {
   });
 
   it('captures final MQTT result data before clearing retained competition topics', async () => {
+    vi.useFakeTimers();
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
@@ -98,13 +100,14 @@ describe('DirectorMqttService', () => {
     const { command } = await waitForPublication(transport, competitionCommandTopic('finish-competition'));
     acknowledgeCompetitionCommand(transport, 'finish-competition', command.commandId);
 
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(beforeCleanup).not.toHaveBeenCalled();
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/state`, finalLaneState());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(1);
     expect(beforeCleanup).not.toHaveBeenCalled();
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/score`, finalLaneScore(105));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The matching state and score can still arrive just before the snapshot deadline.
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS - 2);
     expect(beforeCleanup).not.toHaveBeenCalled();
 
     transport.emitMessage(
@@ -229,6 +232,7 @@ describe('DirectorMqttService', () => {
   });
 
   it('does not save or clean up results when final Lane snapshots do not arrive after the finish command', async () => {
+    vi.useFakeTimers();
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
@@ -241,6 +245,7 @@ describe('DirectorMqttService', () => {
     );
     acknowledgeCompetitionCommand(transport, 'finish-competition', finishCommand.commandId);
 
+    await vi.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
     await expect(finishing).resolves.toMatchObject({
       success: false,
       lanes: [
