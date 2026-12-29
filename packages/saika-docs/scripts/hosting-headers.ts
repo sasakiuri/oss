@@ -5,6 +5,10 @@ import { publicEnv, readServerEnv } from '../src/shared/config/env';
 import { securityHeaders } from '../src/shared/config/security';
 
 const headers = securityHeaders(publicEnv, readServerEnv());
+// Nginx expands variables even inside quoted add_header values.
+if (headers.some(({ value }) => value.includes('$'))) {
+  throw new Error('Encode dollar signs as %24 in SENTRY_CSP_REPORT_URI for static hosting.');
+}
 await mkdir('out', { recursive: true });
 await writeFile(
   'out/_headers',
