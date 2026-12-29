@@ -198,6 +198,48 @@ describe('IssfStandardStrategy', () => {
       tieBreakPolicy: 'ISSF_FULL_RING',
     };
 
+    it('preserves inner-ten count differences and compares the last known inner ten in local formats', () => {
+      const format = { totalShots: 4, totalSeries: 2 };
+      const shots = [10, 10, 10, 10];
+      const total = { totalScore: 40, seriesScores: [20, 20], shots };
+      const a = { ...total, rankingShots: evidence(shots, [true, true, false, false]) };
+      const b = { ...total, rankingShots: evidence(shots, [false, false, false, false]) };
+      expect(strategy.assessComparison(a, b, format)).toEqual({ comparison: -2, issues: [] });
+      const later = { ...total, rankingShots: evidence(shots, [false, false, true, true]) };
+      expect(strategy.compareResults(a, later, format)).toBe(1);
+      expect(strategy.compareResults(later, a, format)).toBe(-1);
+    });
+
+    it('uses local decimal evidence only when both records have a complete set', () => {
+      const format = { totalShots: 2, totalSeries: 1 };
+      const shots = [9, 9];
+      const local = (decimals: Array<number | null>) => ({
+        shots,
+        totalScore: 18,
+        seriesScores: [18],
+        rankingShots: evidence(shots, [false, false], decimals),
+      });
+      const a = local([9.5, 9.1]);
+      const b = local([9.1, 9.5]);
+      const incomplete = local([null, 9.5]);
+      expect(strategy.compareResults(a, b, format)).toBeCloseTo(0.4);
+      expect(strategy.assessComparison(a, incomplete, format)).toEqual({ comparison: 0, issues: [] });
+      expect(strategy.assessComparison(incomplete, a, format)).toEqual({ comparison: 0, issues: [] });
+      expect(strategy.compareResults(a, a, format)).toBe(0);
+    });
+
+    it('keeps local series boundaries and uses zero for absent scores', () => {
+      const format = { totalShots: 10, totalSeries: 2 };
+      const same = { totalScore: 99, shots: [] };
+      const left = { ...same, seriesScores: [49, 50] };
+      const right = { ...same, seriesScores: [50, 49] };
+      expect(strategy.assessComparison(left, right, format)).toEqual({ comparison: -1, issues: [] });
+      expect(
+        strategy.compareResults({ ...left, seriesScores: [99] }, { ...right, seriesScores: [99, 0] }, format),
+      ).toBe(0);
+      expect(strategy.compareResults(left, { ...left, shots: [8.8] }, format)).toBe(8);
+    });
+
     it('applies ISSF 6.15.1(a) inner-ten count before the last-series comparison', () => {
       const a = {
         totalScore: 38,

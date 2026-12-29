@@ -33,59 +33,22 @@ export class IssfStandardStrategy implements CompetitionTypeStrategy {
       return b.totalScore - a.totalScore;
     }
 
-    if (format.tieBreakPolicy !== 'ISSF_DECIMAL_RIFLE') {
-      // ISSF 6.15.1(a): highest number of inner tens.
-      if (hasCompleteInnerTenEvidence(a, format) && hasCompleteInnerTenEvidence(b, format)) {
-        const innerTenDifference = countInnerTens(b.rankingShots!) - countInnerTens(a.rankingShots!);
-        if (innerTenDifference !== 0) return innerTenDifference;
-      }
+    // Without a declared tie-break policy retain local series boundaries and zero-fill absent scores.
+    const left = completeEvidence(a, format.totalShots, 'innerTen');
+    const right = left && completeEvidence(b, format.totalShots, 'innerTen');
+    if (left && right) {
+      const difference = countInnerTens(right) - countInnerTens(left);
+      if (difference !== 0) return difference;
     }
-
-    // ISSF 6.15.1(b/f) compares ten-shot blocks, even when firing uses five-shot series.
-    // Sum effective series totals so recorded deductions participate in countback.
-    const blockSize = countbackSeriesPerBlock(format);
-    for (let end = format.totalSeries; end > 0; end -= blockSize) {
-      const aScore = sumSeries(a.seriesScores, Math.max(0, end - blockSize), end);
-      const bScore = sumSeries(b.seriesScores, Math.max(0, end - blockSize), end);
-      if (aScore !== bScore) {
-        return bScore - aScore;
-      }
+    for (let end = format.totalSeries; end > 0; end--) {
+      const index = Math.max(0, end - 1);
+      const aScore = a.seriesScores[index] ?? 0;
+      const bScore = b.seriesScores[index] ?? 0;
+      if (aScore !== bScore) return bScore - aScore;
     }
-
-    if (format.tieBreakPolicy === 'ISSF_DECIMAL_RIFLE') {
-      return compareReverseNumbers(a.shots, b.shots, format.totalShots);
-    }
-
-    // ISSF 6.15.1(c): full-ring score shot-by-shot, with inner tens outranking ordinary tens.
-    for (let i = format.totalShots - 1; i >= 0; i--) {
-      const aRing = a.rankingShots?.[i]?.ringScore ?? Math.floor(a.shots[i] ?? 0);
-      const bRing = b.rankingShots?.[i]?.ringScore ?? Math.floor(b.shots[i] ?? 0);
-      const ringDifference = bRing - aRing;
-      if (ringDifference !== 0) return ringDifference;
-      const aInnerTen = a.rankingShots?.[i]?.innerTen;
-      const bInnerTen = b.rankingShots?.[i]?.innerTen;
-      if (
-        aRing === 10 &&
-        bRing === 10 &&
-        aInnerTen !== null &&
-        aInnerTen !== undefined &&
-        bInnerTen !== null &&
-        bInnerTen !== undefined
-      ) {
-        if (aInnerTen !== bInnerTen) return aInnerTen ? -1 : 1;
-      }
-    }
-
-    // ISSF 6.15.1(d): EST decimal score shot-by-shot when complete evidence is available.
-    if (hasCompleteDecimalEvidence(a, format) && hasCompleteDecimalEvidence(b, format)) {
-      for (let i = format.totalShots - 1; i >= 0; i--) {
-        const aDecimal = a.rankingShots![i]!.decimalScore!;
-        const bDecimal = b.rankingShots![i]!.decimalScore!;
-        if (aDecimal !== bDecimal) return bDecimal - aDecimal;
-      }
-    }
-
-    return 0;
+    const rings = compareLocalRings(a, b, format.totalShots);
+    if (rings !== 0) return rings;
+    return compareLocalDecimals(a, b, format.totalShots);
   }
 
   compareEqualResultsForDisplay(a: QualificationRankingInput, b: QualificationRankingInput): number {
@@ -93,45 +56,48 @@ export class IssfStandardStrategy implements CompetitionTypeStrategy {
   }
 }
 
-function countbackSeriesPerBlock(format: ResultFormat): number {
-  if (format.tieBreakPolicy && format.totalShots >= 10 && format.totalShots % 10 === 0) {
-    const seriesPerTenShots = (10 * format.totalSeries) / format.totalShots;
-    if (Number.isInteger(seriesPerTenShots) && seriesPerTenShots >= 1) return seriesPerTenShots;
-  }
-  // Local formats without a declared ISSF branch retain their configured series comparison.
-  return 1;
-}
-
-function sumSeries(series: readonly number[], start: number, end: number): number {
-  let total = 0;
-  for (let index = start; index < end; index += 1) total += series[index] ?? 0;
-  return total;
-}
-
-function compareReverseNumbers(a: readonly number[], b: readonly number[], count: number): number {
-  for (let index = count - 1; index >= 0; index -= 1) {
-    const difference = (b[index] ?? 0) - (a[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
-}
-
-function hasCompleteInnerTenEvidence(input: QualificationRankingInput, format: ResultFormat): boolean {
-  return (
-    input.rankingShots !== undefined &&
-    input.rankingShots.length >= format.totalShots &&
-    input.rankingShots.slice(0, format.totalShots).every((shot) => shot.innerTen !== null)
-  );
-}
-
-function hasCompleteDecimalEvidence(input: QualificationRankingInput, format: ResultFormat): boolean {
-  return (
-    input.rankingShots !== undefined &&
-    input.rankingShots.length >= format.totalShots &&
-    input.rankingShots.slice(0, format.totalShots).every((shot) => shot.decimalScore !== null)
-  );
+function completeEvidence(input: QualificationRankingInput, count: number, field: 'innerTen' | 'decimalScore') {
+  const shots = input.rankingShots;
+  if (shots !== undefined && shots.length >= count && shots.slice(0, count).every((shot) => shot[field] !== null))
+    return shots;
+  return undefined;
 }
 
 function countInnerTens(shots: readonly RankingShotEvidence[]): number {
   return shots.reduce((count, shot) => count + Number(shot.innerTen === true), 0);
+}
+
+function compareLocalRings(a: QualificationRankingInput, b: QualificationRankingInput, count: number): number {
+  for (let i = count - 1; i >= 0; i--) {
+    const aRing = a.rankingShots?.[i]?.ringScore ?? Math.floor(a.shots[i] ?? 0);
+    const bRing = b.rankingShots?.[i]?.ringScore ?? Math.floor(b.shots[i] ?? 0);
+    const ringDifference = bRing - aRing;
+    if (ringDifference !== 0) return ringDifference;
+    const aInnerTen = a.rankingShots?.[i]?.innerTen;
+    const bInnerTen = b.rankingShots?.[i]?.innerTen;
+    if (
+      aRing === 10 &&
+      aInnerTen !== null &&
+      aInnerTen !== undefined &&
+      bInnerTen !== null &&
+      bInnerTen !== undefined
+    ) {
+      if (aInnerTen !== bInnerTen) return aInnerTen ? -1 : 1;
+    }
+  }
+
+  return 0;
+}
+
+function compareLocalDecimals(a: QualificationRankingInput, b: QualificationRankingInput, count: number): number {
+  const left = completeEvidence(a, count, 'decimalScore');
+  if (!left) return 0;
+  const right = completeEvidence(b, count, 'decimalScore');
+  if (!right) return 0;
+  for (let i = count - 1; i >= 0; i--) {
+    const aDecimal = left[i]!.decimalScore!;
+    const bDecimal = right[i]!.decimalScore!;
+    if (aDecimal !== bDecimal) return bDecimal - aDecimal;
+  }
+  return 0;
 }
