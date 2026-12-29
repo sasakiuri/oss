@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import {
   EDITOR_VIEWS,
@@ -14,6 +14,7 @@ import { editorSummary } from '../viewModel';
 import { operatorMonitors } from './catalogLabels';
 import { ConfirmationDetails, DisplayStatus } from './DisplayConfirmation';
 import { ScreenActions } from './ScreenActions';
+import { screenCatalog } from './screenCatalog';
 import { AppearanceOptions, LayoutFields, StartupOptions } from './ScreenOptions';
 import { SelectionEditor } from './SelectionEditor';
 import { SourceDataStatus } from './SourceDataStatus';
@@ -55,6 +56,11 @@ export function ScreenEditor({
     run,
     nodeId: node.identity.sourceId,
   });
+  const requestedSelections = status?.config.selections;
+  const catalog = useMemo(
+    () => screenCatalog(state.sources, draft.selections, requestedSelections),
+    [state.sources, draft.selections, requestedSelections],
+  );
   const { rankView, rankAllowed, valid, resultRows, count, pages } = editorSummary(
     draft,
     status ? initial : undefined,
@@ -195,8 +201,8 @@ export function ScreenEditor({
               selection={selection}
               inspect={run}
               resultRows={resultRows}
-              state={state}
-              sources={state.sources}
+              snapshots={state.snapshots}
+              catalog={catalog}
               onChange={(next) => change({ selections: draft.selections.map((s, i) => (i === index ? next : s)) })}
               onRemove={() => change({ selections: draft.selections.filter((_, i) => i !== index) })}
             />
@@ -206,7 +212,7 @@ export function ScreenEditor({
           <StartupOptions draft={draft} change={change} />
         </fieldset>
       </form>
-      {status && <SourceDataStatus config={status.config} state={state} />}
+      {status && <SourceDataStatus config={status.config} snapshots={state.snapshots} catalog={catalog} />}
       <ConfirmationDetails status={status} node={node} requested={requested} />
       {status && (
         <ScreenActions

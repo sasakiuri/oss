@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { findEntry, type AppState, type Selection, type SourceView } from '../../shared/model';
+import { findEntry, type Selection, type SnapshotEntry } from '../../shared/model';
 import { participantKey, stateLabel } from '../viewModel';
 
-import { operatorSources, operatorSubjects } from './catalogLabels';
+import type { ScreenCatalog } from './screenCatalog';
 import type { Run } from './types';
 
 export function SelectionEditor({
   selection,
   onChange,
   onRemove,
-  sources,
-  state,
+  catalog,
+  snapshots,
   index,
   inspect,
   resultRows,
@@ -18,18 +18,19 @@ export function SelectionEditor({
   selection: Selection;
   onChange: (s: Selection) => void;
   onRemove: () => void;
-  sources: SourceView[];
-  state: AppState;
+  catalog: ScreenCatalog;
+  snapshots: SnapshotEntry[];
   index: number;
   inspect: Run;
   resultRows: boolean;
 }) {
-  const source = sources.find((s) => s.id === selection.sourceId);
-  const entry = findEntry(state.snapshots, selection);
+  const source = catalog.sourceById.get(selection.sourceId);
+  const subjects = catalog.subjects.get(selection.sourceId);
+  const entry = findEntry(snapshots, selection);
   const participants = entry?.snapshot.participants ?? [];
   const changeSubject = (sourceId: string, subjectId: string) => {
-    const snapshot = findEntry(state.snapshots, { sourceId, subjectId })?.snapshot;
-    const follow = sources.find((s) => s.id === sourceId)?.catalog.identity.kind === 'lane' ? 'lane' : selection.follow;
+    const snapshot = findEntry(snapshots, { sourceId, subjectId })?.snapshot;
+    const follow = catalog.sourceById.get(sourceId)?.catalog.identity.kind === 'lane' ? 'lane' : selection.follow;
     onChange({
       ...selection,
       sourceId,
@@ -51,7 +52,7 @@ export function SelectionEditor({
           <select
             value={selection.sourceId}
             onChange={(event) => {
-              const next = sources.find((s) => s.id === event.target.value);
+              const next = catalog.sourceById.get(event.target.value);
               changeSubject(
                 event.target.value,
                 next?.catalog.subjects.find((s) => s.availability === 'available')?.id ?? '',
@@ -59,7 +60,7 @@ export function SelectionEditor({
             }}
           >
             <option value="">Choose a source</option>
-            {operatorSources(sources).map((s) => (
+            {catalog.sources.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.prefix}
                 {s.catalog.identity.name || s.endpoint} · {s.catalog.identity.kind}
@@ -75,14 +76,14 @@ export function SelectionEditor({
             onChange={(event) => changeSubject(selection.sourceId, event.target.value)}
           >
             <option value="">Choose a competition</option>
-            {operatorSubjects(source?.catalog.subjects ?? []).map((s) => (
+            {subjects?.options.map((s) => (
               <option key={s.id} value={s.id} disabled={s.availability !== 'available'}>
                 {s.prefix}
                 {s.label} · {s.eventCode}
                 {s.availability !== 'available' ? ` · ${s.reason || 'Unsupported'}` : ''}
               </option>
             ))}
-            {selection.subjectId && !source?.catalog.subjects.some((s) => s.id === selection.subjectId) && (
+            {selection.subjectId && !subjects?.byId.has(selection.subjectId) && (
               <option value={selection.subjectId}>Saved selection · unavailable</option>
             )}
           </select>
