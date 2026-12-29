@@ -7,7 +7,9 @@
     "output": "release"
   },
   "files": [
-    "dist/**",
+    "dist/main/**/*",
+    "dist/preload/**/*",
+    "dist/renderer/**/*",
     "resources/appIcon.png",
     "package.json",
     "LICENSE",

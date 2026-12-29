@@ -10,7 +10,9 @@
   "type": "module",
   "main": "dist/main/main.js",
   "files": [
-    "dist/**",
+    "dist/main/**/*",
+    "dist/preload/**/*",
+    "dist/renderer/**/*",
     "resources/appIcon.png",
     "package.json",
     "README.md",

@@ -20,7 +20,9 @@
   },
   "main": "dist/main/main.js",
   "files": [
-    "dist/**",
+    "dist/main/**/*",
+    "dist/preload/**/*",
+    "dist/renderer/**/*",
     "package.json",
     "README.md",
     "CHANGELOG.md",

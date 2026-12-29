@@ -36,6 +36,7 @@ export default defineConfig({
         vite: {
           build: {
             outDir: 'dist/main',
+            emptyOutDir: true,
             rollupOptions: {
               external: [
                 'serialport',
@@ -59,6 +60,7 @@ export default defineConfig({
           define: { __APP_VERSION__: appVersion },
           build: {
             outDir: 'dist/preload',
+            emptyOutDir: true,
           },
           resolve: { alias },
         },

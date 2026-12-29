@@ -22,6 +22,7 @@ export default defineConfig({
         vite: {
           build: {
             outDir: 'dist/main',
+            emptyOutDir: true,
             rollupOptions: {
               external: ['node-gyp-build', 'better-sqlite3', 'bufferutil', 'utf-8-validate'],
             },
@@ -38,6 +39,7 @@ export default defineConfig({
           define: { __APP_VERSION__: appVersion },
           build: {
             outDir: 'dist/preload',
+            emptyOutDir: true,
           },
           resolve: { alias },
         },

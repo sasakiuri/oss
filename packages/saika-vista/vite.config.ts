@@ -10,8 +10,8 @@ export default defineConfig({
   plugins: [
     react(),
     electron({
-      main: { entry: 'src/main/main.ts', vite: { build: { outDir: 'dist/main' } } },
-      preload: { input: 'src/preload/preload.ts', vite: { build: { outDir: 'dist/preload' } } },
+      main: { entry: 'src/main/main.ts', vite: { build: { outDir: 'dist/main', emptyOutDir: true } } },
+      preload: { input: 'src/preload/preload.ts', vite: { build: { outDir: 'dist/preload', emptyOutDir: true } } },
     }),
   ],
   server: { host: 'localhost', port: 5176 },
