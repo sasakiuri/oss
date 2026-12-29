@@ -67,6 +67,12 @@ describe('EstComplaintSignalControl', () => {
   });
 
   it('sends only the complaint issue and observation while main captures trusted context', async () => {
+    let complete!: (value: typeof activeState) => void;
+    mqtt.declareEstComplaint.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+    );
     render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
 
     fireEvent.change(await screen.findByLabelText('Complaint'), { target: { value: 'SHOT_NOT_REGISTERED' } });
@@ -81,7 +87,10 @@ describe('EstComplaintSignalControl', () => {
         message: 'Shot missing from display',
       }),
     );
-    expect(await screen.findByText('Displayed shot value')).toBeInTheDocument();
+    // The same label is a select option while the declaration is still pending.
+    expect(screen.getByRole('button', { name: 'Raising…' })).toBeDisabled();
+    complete(activeState);
+    expect(await screen.findByRole('status')).toHaveTextContent('Displayed shot value');
     expect(screen.getByText(/does not decide whether the complaint is timely or valid/)).toBeInTheDocument();
   });
 

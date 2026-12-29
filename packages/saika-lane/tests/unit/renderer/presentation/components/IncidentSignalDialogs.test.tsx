@@ -371,27 +371,29 @@ describe('captured athlete snapshot', () => {
 
   it('adds the last recorded shot before the exposure for an EST complaint', async () => {
     const receivedAt = '2026-09-04T00:00:00.100Z';
-    mqtt.getEstComplaintSignal.mockResolvedValue(
-      complaint({
-        context: {
-          ...context,
-          seriesShotLimit: null,
-          timedTargetProgramId: 'rapid-4s',
-          exposureIndex: 0,
-          lastShot: {
-            shotId: '55555555-5555-4555-8555-555555555555',
-            shotNumberInSeries: 3,
-            firedAt: receivedAt,
-            receivedAt,
-          },
+    const pending = deferred<ReturnType<typeof complaint>>();
+    mqtt.getEstComplaintSignal.mockReturnValue(pending.promise);
+    const restored = complaint({
+      context: {
+        ...context,
+        seriesShotLimit: null,
+        timedTargetProgramId: 'rapid-4s',
+        exposureIndex: 0,
+        lastShot: {
+          shotId: '55555555-5555-4555-8555-555555555555',
+          shotNumberInSeries: 3,
+          firedAt: receivedAt,
+          receivedAt,
         },
-      }),
-    );
+      },
+    });
 
-    const { container } = render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
-
-    await screen.findByText('Target failure');
-    const list = container.ownerDocument.querySelector('dl')!;
+    render(<EstComplaintSignalControl isOpen onClose={vi.fn()} onActiveChange={vi.fn()} />);
+    expect(await screen.findByRole('option', { name: 'Target failure' })).toBeInTheDocument();
+    pending.resolve(restored);
+    const signal = await screen.findByRole('status');
+    expect(signal).toHaveTextContent('Target failure');
+    const list = signal.querySelector('dl')!;
     expect([...list.children].map((item) => `${item.tagName}:${item.textContent}`)).toEqual([
       'DT:Athlete',
       'DD:#12 Test Athlete',
