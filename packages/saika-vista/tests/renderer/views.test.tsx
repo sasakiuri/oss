@@ -148,6 +148,27 @@ describe('audience presentation integrity', () => {
     expect(container.querySelector('[data-latest-helper]')).toHaveAttribute('fill', 'none');
     expect(container.querySelector('[data-latest-helper]')).toHaveAttribute('stroke-dasharray');
   });
+  it('uses the same last entry as the score card when the highest sequence is repeated', () => {
+    const e = entry();
+    const participant = e.snapshot.participants[0]!;
+    const shot = participant.shots[0]!;
+    participant.shots = [
+      { ...shot, id: 'earlier', sequence: 2, x: 1, y: 1 },
+      { ...shot, id: 'later', sequence: 2, x: 4, y: 2, score: 9.3 },
+      { ...shot, sequence: 1 },
+    ];
+    const config = { ...screenConfig(), shotFilter: 'all' as const };
+    const { container, rerender } = render(<AudienceView state={{ config, entries: [e], identifyUntil: 0 }} />);
+    expect(screen.getByText('Shot 2').parentElement).toHaveTextContent('9.3');
+    expect(container.querySelectorAll('[data-latest-helper]')).toHaveLength(1);
+    expect(container.querySelector('[data-latest-helper]')).toHaveAttribute('cx', '4');
+    const copy = structuredClone(e);
+    Object.assign(copy.snapshot.participants[0]!.shots[1]!, { x: null, y: null });
+    rerender(<AudienceView state={{ config, entries: [copy], identifyUntil: 0 }} />);
+    expect(screen.getByText('Shot 2').parentElement).toHaveTextContent('9.3');
+    expect(container.querySelector('[data-latest-helper]')).toBeNull();
+  });
+
   it('reflects older shot corrections and geometry changes when IPC replaces the target data', () => {
     const { definition, participants } = snapshot();
     const first = participants[0]!.shots[0]!;

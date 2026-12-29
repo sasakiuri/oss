@@ -54,7 +54,8 @@ function TargetGraphic({ definition, shots, zoom }: TargetProps) {
   // Scale annotation sizes from a 400 px tile into the millimetre view box.
   const annotationScale = (half * 2) / 400;
   const rings = [...target.rings].sort((a, b) => b.diameter - a.diameter);
-  const latest = shots.reduce<TargetShot | undefined>((a, b) => (!a || b.sequence > a.sequence ? b : a), undefined);
+  // The score card uses the last entry after a stable sort by sequence.
+  const latest = shots.reduce<TargetShot | undefined>((a, b) => (!a || b.sequence >= a.sequence ? b : a), undefined);
   const missing = shots.filter((s) => s.x === null || s.y === null).length;
   const outside = shots.filter(
     (s) => s.x !== null && s.y !== null && (Math.abs(s.x) > half || Math.abs(s.y) > half),
