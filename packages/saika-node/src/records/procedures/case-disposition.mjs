@@ -113,6 +113,40 @@ export function canCloseDecidedCase({ current, decision, status, outbox, bundle,
   );
 }
 
+function requireClosureNotices(payload, noticeIds) {
+  requireValue(isDeepStrictEqual([...payload.noticeIds].sort(), [...noticeIds].sort()), 'CLOSURE_NOTICE_MISMATCH');
+}
+
+function closeDecidedCase(payload, review, personId, now) {
+  const { decisionId, decision, status, outbox } = review;
+  const withdrawal = decision?.proposal.effects[0].payload.acceptedWithdrawal;
+  requireValue(
+    !payload.handover &&
+      decision &&
+      payload.decisionId === decisionId &&
+      payload.reason.trim() &&
+      payload.closure === decisionClosure(decision),
+    'CLOSURE_BASIS_MISMATCH',
+  );
+  requireValue(canCloseDecidedCase(review), 'CLOSURE_OBLIGATIONS_PENDING');
+  requireValue(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
+  requireClosureNotices(payload, status.noticeIds);
+  const closureRecord = validateRecord('CaseClosure', {
+    closure: payload.closure,
+    ...(withdrawal && { acceptedWithdrawal: withdrawal }),
+    decisionId,
+    decisionRevision: decision.decisionRevision,
+    statusRevision: status.statusRevision,
+    applicationBarrierId: decisionId,
+    applicationReceiptIds: outbox.applicationReceiptIds,
+    noticeIds: status.noticeIds,
+    reason: payload.reason,
+    closedByPersonId: personId,
+    closedAt: now,
+  });
+  return { lifecycle: 'CLOSED', closureRecord };
+}
+
 /** These are local custody records. External transmission and receipt need their own evidence. */
 export function recordCaseDisposition({
   cmd,
@@ -132,39 +166,9 @@ export function recordCaseDisposition({
   const decision = decisionId && get('decisions', decisionId);
   const status = decisionId && get('decision-status', decisionId);
   const outbox = decisionId && get('decision-outbox', decisionId);
+  const review = { current, decisionId, decision, status, outbox, bundle, hasOpenAppeal, venueResults };
   if (operation === 'CloseProcedureCase' && decisionClosures.includes(payload.closure)) {
-    const withdrawal = decision?.proposal.effects[0].payload.acceptedWithdrawal;
-    requireValue(
-      !payload.handover &&
-        decision &&
-        payload.decisionId === decisionId &&
-        payload.reason.trim() &&
-        payload.closure === decisionClosure(decision),
-      'CLOSURE_BASIS_MISMATCH',
-    );
-    requireValue(
-      canCloseDecidedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }),
-      'CLOSURE_OBLIGATIONS_PENDING',
-    );
-    requireValue(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
-    requireValue(
-      isDeepStrictEqual([...payload.noticeIds].sort(), [...status.noticeIds].sort()),
-      'CLOSURE_NOTICE_MISMATCH',
-    );
-    const closureRecord = validateRecord('CaseClosure', {
-      closure: payload.closure,
-      ...(withdrawal && { acceptedWithdrawal: withdrawal }),
-      decisionId,
-      decisionRevision: decision.decisionRevision,
-      statusRevision: status.statusRevision,
-      applicationBarrierId: decisionId,
-      applicationReceiptIds: outbox.applicationReceiptIds,
-      noticeIds: status.noticeIds,
-      reason: payload.reason,
-      closedByPersonId: personId,
-      closedAt: now,
-    });
-    return { lifecycle: 'CLOSED', closureRecord };
+    return closeDecidedCase(payload, review, personId, now);
   }
   if (decision) {
     requireValue(applicationConfirmed(decisionId, status, outbox), 'REFERRAL_APPLICATION_PENDING');
@@ -224,8 +228,7 @@ export function recordCaseDisposition({
       payload.reason.trim(),
     'HANDOVER_OBLIGATIONS_REQUIRED',
   );
-  const notices = status?.noticeIds ?? [];
-  requireValue(isDeepStrictEqual([...payload.noticeIds].sort(), [...notices].sort()), 'CLOSURE_NOTICE_MISMATCH');
+  requireClosureNotices(payload, status?.noticeIds ?? []);
   // This implementation has a single local application barrier with a single confirmed receipt.
   const receiptIds = outbox?.applicationReceiptIds ?? [];
   requireValue(

@@ -4,7 +4,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { meetCaseDispositions } from '../src/records/archive/meet-case-dispositions.mjs';
-import { canCloseDecidedCase, checkCaseWithdrawal } from '../src/records/procedures/case-disposition.mjs';
+import {
+  canCloseDecidedCase,
+  checkCaseWithdrawal,
+  recordCaseDisposition,
+} from '../src/records/procedures/case-disposition.mjs';
 import { VenueStore } from '../src/venue-sync/store.mjs';
 
 import { sample, setup } from './support/deliberation.mjs';
@@ -379,4 +383,73 @@ test('an inadmissibility closure requires the original appeal, its unchanged app
     { bundle: { ...bundle, appealPolicies: [{ policyId: 'review', ordinaryAppealAllowed: true }] } },
   ])
     assert.equal(canCloseDecidedCase({ ...context, ...patch }), false);
+});
+
+test('closure accepts reordered notice IDs and rejects changed multiplicities', () => {
+  const caseId = randomUUID();
+  const decisionId = randomUUID();
+  const notices = [randomUUID(), randomUUID()].sort();
+  const recorded = Object.freeze([...notices].reverse());
+  const target = { targetKind: 'PROCEDURE', targetId: caseId };
+  const decision = {
+    decisionId,
+    decisionRevision: '1',
+    proposal: {
+      expectedCaseRevision: '2',
+      noticePolicyId: 'service',
+      appealPolicyId: 'review',
+      affectedTargets: [target],
+      effects: [{ kind: 'MANUAL_OUTCOME_ONLY', target, payload: {} }],
+    },
+  };
+  const status = {
+    currentHeadId: decisionId,
+    statusRevision: '2',
+    effectStatus: 'APPLIED',
+    reviewStatus: 'CURRENT',
+    pendingTargetIds: [],
+    stayedEffectIds: [],
+    noticeIds: recorded,
+    noticeState: 'RECIPIENTS_CONFIRMED',
+  };
+  const outbox = { applicationState: 'APPLIED', applicationReceiptIds: [randomUUID()] };
+  const records = { decisions: decision, 'decision-status': status, 'decision-outbox': outbox };
+  const close = (noticeIds, applicationBarrierId = decisionId) =>
+    recordCaseDisposition({
+      cmd: {
+        operation: 'CloseProcedureCase',
+        payload: {
+          expectedCaseRevision: '3',
+          decisionId,
+          closure: 'RESOLVED',
+          noticeIds,
+          applicationBarrierId,
+          reason: 'Both recipients confirmed service.',
+        },
+      },
+      current: {
+        caseId,
+        lifecycle: 'DECIDED',
+        decisionHeadId: decisionId,
+        caseRevision: '3',
+        admissibility: 'ADMISSIBLE',
+      },
+      get: (kind) => records[kind],
+      bundle: {
+        noticePolicies: [{ policyId: 'service', purpose: 'DECISION_SERVICE' }],
+        appealPolicies: [{ policyId: 'review', ordinaryAppealAllowed: false }],
+      },
+      hasOpenAppeal: () => false,
+      now: '2026-08-01T10:00:00.000Z',
+      personId: randomUUID(),
+    });
+
+  assert.throws(() => close([], outbox.applicationReceiptIds[0]), { code: 'CLOSURE_BARRIER_MISMATCH' });
+  assert.throws(() => close([notices[0], notices[0]]), { code: 'CLOSURE_NOTICE_MISMATCH' });
+  assert.throws(() => close([...notices, notices[1]]), { code: 'CLOSURE_NOTICE_MISMATCH' });
+  const closed = close(Object.freeze(notices));
+  assert.equal(closed.lifecycle, 'CLOSED');
+  assert.deepEqual(closed.closureRecord.noticeIds, recorded);
+  assert.deepEqual(closed.closureRecord.applicationReceiptIds, outbox.applicationReceiptIds);
+  assert.equal(closed.closureRecord.applicationBarrierId, decisionId);
 });
