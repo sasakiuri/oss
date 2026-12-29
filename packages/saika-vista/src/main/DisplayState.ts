@@ -291,18 +291,32 @@ export class DisplayState {
   getEntries(selected?: ReadonlySet<string>): SnapshotEntry[] {
     const now = Date.now();
     const entries: SnapshotEntry[] = [];
-    for (const [key, entry] of this.entries) {
-      // Even unselected entries must stay expired after a wall-clock correction.
-      if (entry.state === 'live' && (now < entry.receivedAt || now - entry.receivedAt > LIVE_DATA_MAX_AGE_MS))
-        this.expired.add(entry);
-      if (selected && !selected.has(key)) continue;
-      entries.push(
-        entry.state === 'live' && this.expired.has(entry)
-          ? { ...entry, state: 'stale', error: 'Updates have stopped' }
-          : entry,
-      );
+    // Most screens select one subject. Look it up once, but still expire
+    // unselected entries so a wall-clock correction cannot revive them.
+    if (!selected || selected.size === 1) {
+      const match = selected && this.entries.get(selected.values().next().value!);
+      for (const entry of this.entries.values()) {
+        this.markExpired(entry, now);
+        if (!selected || entry === match) entries.push(this.visibleEntry(entry));
+      }
+    } else {
+      for (const [key, entry] of this.entries) {
+        this.markExpired(entry, now);
+        if (selected.has(key)) entries.push(this.visibleEntry(entry));
+      }
     }
     return entries;
+  }
+
+  private markExpired(entry: SnapshotEntry, now: number): void {
+    if (entry.state === 'live' && (now < entry.receivedAt || now - entry.receivedAt > LIVE_DATA_MAX_AGE_MS))
+      this.expired.add(entry);
+  }
+
+  private visibleEntry(entry: SnapshotEntry): SnapshotEntry {
+    return entry.state === 'live' && this.expired.has(entry)
+      ? { ...entry, state: 'stale', error: 'Updates have stopped' }
+      : entry;
   }
 
   snapshotErrors(selections?: SubjectRef[]): string | null {

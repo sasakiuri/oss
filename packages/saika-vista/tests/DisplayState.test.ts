@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AtomicStore } from '../src/main/AtomicStore';
 import { DisplayState } from '../src/main/DisplayState';
-import { DocumentSchema, newDocument, withoutController } from '../src/main/document';
+import { DocumentSchema, newDocument, snapshotKey, withoutController } from '../src/main/document';
+import { LIVE_DATA_MAX_AGE_MS } from '../src/shared/model';
 
 import { monitor, screenConfig, snapshot } from './fixtures';
 
@@ -72,6 +73,25 @@ describe('durable display state', () => {
       [first.subjectId, 'stale'],
       [second.subjectId, 'stale'],
     ]);
+  });
+
+  it('expires receipts even when the only selected subject is missing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { state } = await create();
+    const now = Date.now();
+    const first = snapshot();
+    const second = { ...first, subjectId: 'session-two' };
+    await Promise.all(
+      [first, second].map((data) => state.updateEntry({ snapshot: data, state: 'live', receivedAt: now, error: null })),
+    );
+    const onlySecond = new Set([snapshotKey(second)]);
+    vi.setSystemTime(now + LIVE_DATA_MAX_AGE_MS);
+    expect(state.getEntries(onlySecond)).toMatchObject([{ state: 'live', snapshot: { subjectId: second.subjectId } }]);
+    vi.setSystemTime(now + LIVE_DATA_MAX_AGE_MS + 1);
+    expect(state.getEntries(new Set(['missing']))).toEqual([]);
+    vi.setSystemTime(now);
+    expect(state.getEntries(onlySecond)).toMatchObject([{ state: 'stale' }]);
+    expect(state.getEntries().map((entry) => entry.state)).toEqual(['stale', 'stale']);
   });
 
   it('rejects delayed settings and leaves durable settings unchanged when a write fails', async () => {
