@@ -62,21 +62,27 @@ function useRenderReports(config: ScreenConfig | undefined) {
 /** Keep refresh, wall-clock confirmation and render reports independent of the selected screen layout. */
 export function useAudienceDisplay() {
   const [state, setState] = useState<AudienceState | null>(null);
-  const [now, setNow] = useState(Date.now);
-  const [epoch, setEpoch] = useState(Date.now);
-  const latestEntries = useRef<SnapshotEntry[]>([]);
+  const [time, setTime] = useState({ now: 0, elapsed: 0 });
+  const pageStart = useRef(0);
+  const latest = useRef<AudienceState | null>(null);
   const [correction, setCorrection] = useState<ClockCorrection | null>(null);
 
   useBridgeRefresh(
     () => window.vista.getAudience(),
     2000,
     (next) => {
-      latestEntries.current = next.entries;
-      setNow(Date.now());
+      // Page duration is independent of the wall clock used for receipt freshness.
+      const monotonic = performance.now();
+      const previous = latest.current?.config;
+      if (previous?.id !== next.config.id || previous.revision !== next.config.revision) {
+        pageStart.current = monotonic;
+      }
+      latest.current = next;
+      setTime({ now: Date.now(), elapsed: monotonic - pageStart.current });
       setState(next);
     },
-    (_cause, latest) => {
-      if (latest) setState(pauseLiveEntries);
+    (_cause, current) => {
+      if (current) setState(pauseLiveEntries);
     },
   );
 
@@ -87,18 +93,17 @@ export function useAudienceDisplay() {
       const wall = Date.now();
       const monotonic = performance.now();
       if (Math.abs(wall - previousWall - (monotonic - previousMonotonic)) > 1000) {
-        setCorrection({ at: wall, receipts: new Set(latestEntries.current.map(receiptKey)) });
+        setCorrection({ at: wall, receipts: new Set(latest.current?.entries.map(receiptKey)) });
       }
       previousWall = wall;
       previousMonotonic = monotonic;
-      setNow(wall);
+      setTime({ now: wall, elapsed: monotonic - pageStart.current });
     }, 250);
     return () => clearInterval(tick);
   }, []);
 
-  useEffect(() => setEpoch(Date.now()), [state?.config.id, state?.config.revision]);
   useRenderReports(state?.config);
   // The 250 ms clock tick never changes which receipts preceded a wall-clock correction.
   const display = useMemo(() => afterCorrection(state, correction), [state, correction]);
-  return display && { state: display, now, elapsed: Math.max(0, now - epoch) };
+  return display && { state: display, ...time };
 }

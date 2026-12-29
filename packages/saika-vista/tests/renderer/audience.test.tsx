@@ -142,6 +142,36 @@ it('keeps a running clock confirmed when a new snapshot arrives between clock ti
   expect(screen.queryByText('Clock unconfirmed')).not.toBeInTheDocument();
 });
 
+it.each([-7500, 5000])('keeps rotating at the configured interval across a %d ms clock correction', async (jump) => {
+  value.config = { ...value.config, slots: 1 };
+  await act(async () => {
+    render(<Audience />);
+  });
+  expect(screen.getByText('Page 1 / 2 · 5s per page')).toBeInTheDocument();
+  vi.setSystemTime(Date.now() + jump);
+  const advance = async (ms: number) => {
+    await act(async () => {
+      for (let n = 0; n < ms; n += 250) {
+        monotonic += 250;
+        await vi.advanceTimersByTimeAsync(250);
+      }
+    });
+  };
+  await advance(4750);
+  expect(screen.getByText('Page 1 / 2 · 5s per page')).toBeInTheDocument();
+  await advance(250);
+  expect(screen.getByText('Page 2 / 2 · 5s per page')).toBeInTheDocument();
+  expect(screen.getByText(/publication unconfirmed/)).toBeInTheDocument();
+  await act(async () => receive());
+  expect(screen.getByText('Page 2 / 2 · 5s per page')).toBeInTheDocument();
+  expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
+  value = { ...value, config: { ...value.config, revision: value.config.revision + 1 } };
+  await act(async () => changed());
+  expect(screen.getByText('Page 1 / 2 · 5s per page')).toBeInTheDocument();
+  await advance(5000);
+  expect(screen.getByText('Page 2 / 2 · 5s per page')).toBeInTheDocument();
+});
+
 it.each([-2000, 2000])('requires fresh confirmation after a %d ms wall-clock jump', async (jump) => {
   await act(async () => {
     render(<Audience />);
