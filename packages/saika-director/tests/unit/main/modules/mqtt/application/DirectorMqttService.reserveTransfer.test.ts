@@ -189,8 +189,13 @@ describe('DirectorMqttService reserve Lane transfer', () => {
   });
 
   async function pendingRetirement() {
+    // A retained update must follow MATCH even if the wall clock has not advanced.
+    vi.setSystemTime(new Date('2026-09-20T00:00:00.000Z'));
     const service = createService(transport);
-    const competition = await startMatchCompetition(service, transport);
+    await startMatchCompetition(service, transport);
+    const match = service.getSnapshot().competitions.find((state) => state.competitionId === COMPETITION_ID);
+    if (match?.phase !== 'MATCH') throw new Error('Expected the retained MATCH state');
+    const update = { ...match, publishedAt: new Date(Date.parse(match.publishedAt) + 1).toISOString() };
     stopLane(transport, LANE_ID);
     const stateTopic = `saika/competition/${COMPETITION_ID}/state`;
     const statesBefore = transport.publications.filter((entry) => entry.topic === stateTopic).length;
@@ -209,7 +214,7 @@ describe('DirectorMqttService reserve Lane transfer', () => {
         commandId: command.commandId,
         data: { bundle: bundle() },
       });
-    return { service, competition, stateTopic, statesBefore, retiring, acknowledge };
+    return { service, update, stateTopic, statesBefore, retiring, acknowledge };
   }
 
   it('records the retired source Lane in the retained competition state', async () => {
@@ -229,7 +234,7 @@ describe('DirectorMqttService reserve Lane transfer', () => {
   });
 
   it('merges a retirement with the latest retained timer, membership and previously retired Lanes', async () => {
-    const { service, competition, stateTopic, retiring, acknowledge } = await pendingRetirement();
+    const { service, update, stateTopic, retiring, acknowledge } = await pendingRetirement();
     const activeTimer = {
       timerScope: 'STAGE',
       timerStartAt: new Date().toISOString(),
@@ -239,12 +244,10 @@ describe('DirectorMqttService reserve Lane transfer', () => {
     };
     const laneIds = [LANE_ID, SECOND_LANE_ID, THIRD_LANE_ID];
     transport.emitMessage(stateTopic, {
-      ...competition,
-      phase: 'MATCH',
+      ...update,
       laneIds,
       activeTimer,
       transferredSourceLaneIds: [THIRD_LANE_ID],
-      publishedAt: new Date().toISOString(),
     });
     acknowledge();
 
@@ -271,15 +274,9 @@ describe('DirectorMqttService reserve Lane transfer', () => {
   ] as const)(
     'does not restore an obsolete MATCH after the competition was %s during retirement',
     async (_, patch, message) => {
-      const { service, competition, stateTopic, statesBefore, retiring, acknowledge } = await pendingRetirement();
+      const { service, update, stateTopic, statesBefore, retiring, acknowledge } = await pendingRetirement();
       if (!patch) transport.emitRawMessage(stateTopic, Buffer.alloc(0));
-      else
-        transport.emitMessage(stateTopic, {
-          ...competition,
-          phase: 'MATCH',
-          ...patch,
-          publishedAt: new Date().toISOString(),
-        });
+      else transport.emitMessage(stateTopic, { ...update, ...patch });
       acknowledge();
 
       await expect(retiring).rejects.toThrow(message);
