@@ -7,7 +7,7 @@ import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs
 import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { checkFiledTimeRelief } from '../cases/filed-intervals.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
+import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { checkCaseWithdrawal } from './case-disposition.mjs';

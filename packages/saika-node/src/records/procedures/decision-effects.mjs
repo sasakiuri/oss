@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { ApiError } from '../../wire.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
+import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 import { applyEntryDecision } from './entry-decision-application.mjs';
 import { applyExhibitionClockRelief } from './exhibition-clocks.mjs';

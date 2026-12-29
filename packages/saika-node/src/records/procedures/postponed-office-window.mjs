@@ -9,7 +9,7 @@ import { resolveAdoptedPolicy } from '../../rule-manifest.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
+import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 /**
  * The effect kind that carries the office changes. Another effect read as one carries none.

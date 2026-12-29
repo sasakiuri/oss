@@ -8,7 +8,7 @@ import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef } from '../../wire.mjs';
 import { procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
 import { utcInstantKey } from '../cases/utc-instant.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
+import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { decisionApplicationEffect, decisionEffect } from './decision-effects.mjs';

@@ -7,7 +7,7 @@ import { ApiError, readCommand } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { elapsedAtLeast, utcClockTick } from '../cases/utc-instant.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
+import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt) {
   if (
