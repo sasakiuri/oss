@@ -23,6 +23,8 @@ export interface SquaddingSources {
   readonly assignments: Pick<IFiringPointAssignmentRepository, 'replaceByEventId'>;
 }
 
+type DrawInputs = Pick<SquaddingDrawRecord, 'competitionTypeId' | 'participantSnapshotHash'>;
+
 export class SquaddingService {
   constructor(
     private readonly repository: ISquaddingRepository,
@@ -35,8 +37,8 @@ export class SquaddingService {
   list(eventId: string): SquaddingDrawDto[] {
     const records = this.repository.findByEvent(eventId);
     if (!records.length) return [];
-    const currentHash = this.currentHash(eventId);
-    return records.map((draw) => this.toDto(draw, currentHash));
+    const current = this.currentInputs(eventId);
+    return records.map((draw) => this.toDto(draw, current));
   }
 
   createDraw(input: CreateSquaddingDrawPayload): SquaddingDrawDto {
@@ -89,8 +91,7 @@ export class SquaddingService {
     const draw = this.requireDraw(input.drawId);
     if (entry(draw, 'VOID')) throw new Error('A voided draw cannot be approved');
     if (entry(draw, 'APPROVED')) throw new Error('This draw already has Technical Delegate approval');
-    if (this.currentHash(draw.eventId) !== draw.participantSnapshotHash)
-      throw new Error('The participant entry data changed after this draw was created');
+    this.requireCurrent(draw);
     this.repository.appendEntry(this.newEntry(draw.id, 'APPROVED', input));
     return this.toDto(this.requireDraw(draw.id));
   }
@@ -100,11 +101,7 @@ export class SquaddingService {
     if (entry(draw, 'VOID')) throw new Error('A voided draw cannot be applied');
     if (!entry(draw, 'APPROVED')) throw new Error('Technical Delegate approval is required before applying a draw');
     if (entry(draw, 'APPLIED')) throw new Error('This draw has already been applied');
-    if (this.currentHash(draw.eventId) !== draw.participantSnapshotHash)
-      throw new Error('The participant entry data changed after this draw was created');
-    if (this.requireEventType(draw.eventId) !== draw.competitionTypeId) {
-      throw new Error('The event competition type changed after this draw was created');
-    }
+    this.requireCurrent(draw);
     if (sha256Json(draw.assignments) !== draw.outputHash) {
       throw new Error('The stored squadding output failed its integrity check');
     }
@@ -141,7 +138,7 @@ export class SquaddingService {
     };
   }
 
-  private toDto(draw: SquaddingDrawRecord, currentHash = this.currentHash(draw.eventId)): SquaddingDrawDto {
+  private toDto(draw: SquaddingDrawRecord, current = this.currentInputs(draw.eventId)): SquaddingDrawDto {
     return {
       id: draw.id,
       eventId: draw.eventId,
@@ -161,7 +158,7 @@ export class SquaddingService {
       approval: toLedgerEntry(entry(draw, 'APPROVED')),
       application: toLedgerEntry(entry(draw, 'APPLIED')),
       voidEntry: toLedgerEntry(entry(draw, 'VOID')),
-      stale: currentHash !== draw.participantSnapshotHash,
+      stale: staleReason(draw, current) !== null,
     };
   }
 
@@ -190,13 +187,30 @@ export class SquaddingService {
       .sort((left, right) => left.id.localeCompare(right.id));
   }
 
-  private currentHash(eventId: string): string | null {
+  private requireCurrent(draw: SquaddingDrawRecord): void {
+    const reason = staleReason(draw, this.currentInputs(draw.eventId));
+    if (reason) throw new Error(reason);
+  }
+
+  private currentInputs(eventId: string): DrawInputs | null {
     try {
-      return sha256Json(this.participantSnapshot(eventId));
+      return {
+        competitionTypeId: this.requireEventType(eventId),
+        participantSnapshotHash: sha256Json(this.participantSnapshot(eventId)),
+      };
     } catch {
       return null;
     }
   }
+}
+
+function staleReason(draw: DrawInputs, current: DrawInputs | null): string | null {
+  if (!current) return 'The current event and participant data could not be verified';
+  if (current.competitionTypeId !== draw.competitionTypeId)
+    return 'The event competition type changed after this draw was created';
+  if (current.participantSnapshotHash !== draw.participantSnapshotHash)
+    return 'The participant entry data changed after this draw was created';
+  return null;
 }
 
 function entry(draw: SquaddingDrawRecord, type: SquaddingDrawEntryRecord['entryType']) {

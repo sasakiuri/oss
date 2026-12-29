@@ -6,6 +6,7 @@ import { SquaddingService } from '@/main/modules/squadding/application/Squadding
 import { IssfSquaddingPolicy } from '@/main/modules/squadding/domain/SquaddingPolicy';
 import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/SqliteSquaddingRepository';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
+import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 
 import { championshipSources } from '../../../../helpers/championshipSources';
@@ -105,6 +106,34 @@ describe('SquaddingService', () => {
       throw new Error('roster unavailable');
     };
     expect(service.list(EVENT_ID).map((draw) => draw.stale)).toEqual([true, true]);
+    expect(() =>
+      service.approve({ drawId: next.id, officialName: 'Technical Delegate', statement: 'Checked the draw' }),
+    ).toThrow('could not be verified');
+    expect(repository.findById(next.id)?.entries).toEqual([]);
+  });
+
+  it('compares the competition type as well as the roster before approval and application', () => {
+    registry.register(BP60);
+    const sources = championshipSources(database);
+    const service = new SquaddingService(repository, sources, registry);
+    const requested = service.createDraw(createInput());
+    const approved = service.createDraw({ ...createInput(), seed: 'second-draw' });
+    const sign = { officialName: 'Technical Delegate', statement: 'Checked the draw' };
+    service.approve({ ...sign, drawId: approved.id });
+    database.prepare('UPDATE events SET event_type = ? WHERE id = ?').run(BP60.id, EVENT_ID);
+
+    const latest = service.createDraw({ ...createInput(), competitionTypeId: BP60.id });
+    const readEvent = vi.spyOn(sources.events, 'event');
+    const history = service.list(EVENT_ID);
+    expect(readEvent).toHaveBeenCalledExactlyOnceWith(EVENT_ID);
+    expect(history).toHaveLength(3);
+    for (const draw of history) expect(draw.stale).toBe(draw.id !== latest.id);
+    expect(() => service.approve({ ...sign, drawId: requested.id })).toThrow('competition type changed');
+    expect(() => service.apply({ ...sign, drawId: approved.id })).toThrow('competition type changed');
+    expect(repository.findById(requested.id)?.entries).toEqual([]);
+    expect(readAssignments(database)).toEqual([]);
+    expect(service.approve({ ...sign, drawId: latest.id }).stale).toBe(false);
+    expect(service.apply({ ...sign, drawId: latest.id }).application).not.toBeNull();
   });
 
   it('rejects approval after official entry data changes', () => {
