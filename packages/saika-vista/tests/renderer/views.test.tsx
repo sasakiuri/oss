@@ -251,6 +251,19 @@ describe('audience presentation integrity', () => {
     expect(p.total).toBe(10.2);
     expect(p.shots).toHaveLength(4);
   });
+  it('sorts out-of-order shots stably within the current mode without reordering the source', () => {
+    const p = snapshot().participants[0]!;
+    const shot = p.shots[0]!;
+    p.shots = [
+      { ...shot, id: 'a', sequence: 3 },
+      { ...shot, id: 'other', sequence: 1, mode: 'sighting' },
+      { ...shot, id: 'b', sequence: 3 },
+      { ...shot, id: 'c', sequence: 2 },
+    ];
+    const config = { ...screenConfig(), shotFilter: 'all' as const };
+    expect(filteredShots(p, config).map((s) => s.id)).toEqual(['c', 'a', 'b']);
+    expect(p.shots.map((s) => s.id)).toEqual(['a', 'other', 'b', 'c']);
+  });
   it.each(['sighting', 'match', 'shoot-off'] as const)('keeps every shot filter within the current %s mode', (mode) => {
     const p = snapshot().participants[0]!;
     const shot = p.shots[0]!;
