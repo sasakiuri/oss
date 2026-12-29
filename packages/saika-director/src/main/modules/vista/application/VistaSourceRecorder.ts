@@ -3,6 +3,7 @@ import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import { directorVistaDefinition } from './directorVistaDefinition';
+import { VistaObservationIndex } from './VistaObservationIndex';
 import type { VistaSourceHistory } from './VistaSourceHistory';
 import type { Competition, Lane, SavedSource } from './VistaSourceModel';
 import type { IVistaSourceStore, SavedSourceRow } from './VistaSourceStore';
@@ -38,8 +39,9 @@ export class VistaSourceRecorder {
    */
   observe(snapshot: MqttControlSnapshotDto): void {
     this.store.transaction(() => {
-      const saved = this.store.sources();
-      this.disconnectUnreportedSources(snapshot, saved);
+      const rows = this.store.sources();
+      this.disconnectUnreportedSources(snapshot, rows);
+      const saved = new VistaObservationIndex(rows);
       for (const competition of snapshot.competitions) this.observeCompetition(snapshot, competition, saved);
     });
     this.latestControlSnapshot = structuredClone(snapshot);
@@ -56,12 +58,9 @@ export class VistaSourceRecorder {
 
   /** A running competition that the connected upstream no longer reports cannot stay confirmed. */
   private disconnectUnreportedSources(snapshot: MqttControlSnapshotDto, saved: readonly SavedSourceRow[]): void {
+    const reported = new Set(snapshot.competitions.map((competition) => competition.competitionId));
     for (const { id, source } of saved) {
-      if (
-        snapshot.connected &&
-        snapshot.competitions.some((competition) => competition.competitionId === source.competition.competitionId)
-      )
-        continue;
+      if (snapshot.connected && reported.has(source.competition.competitionId)) continue;
       if (source.upstreamConnected && !source.competition.finishedAt) {
         source.upstreamConnected = false;
         source.confirmedLaneIds = [];
@@ -73,11 +72,9 @@ export class VistaSourceRecorder {
   private observeCompetition(
     snapshot: MqttControlSnapshotDto,
     competition: Competition,
-    saved: SavedSourceRow[],
+    saved: VistaObservationIndex,
   ): void {
-    const previousRow = [...saved]
-      .reverse()
-      .find((row) => row.source.competition.competitionId === competition.competitionId);
+    const previousRow = saved.latest(competition.competitionId);
     const previous = previousRow?.source ?? null;
     if (previous && compareUtcInstants(previous.competition.publishedAt, competition.publishedAt) > 0) return;
     const resetCommand = previous ? this.acknowledgedReset(snapshot, competition, previous, saved) : null;
@@ -142,10 +139,7 @@ export class VistaSourceRecorder {
     };
     if (reset || !previous || JSON.stringify(source) !== JSON.stringify(previous)) {
       this.store.upsertSource(subjectId, source);
-      // An upsert keeps an existing row's place; a new subject is the competition's latest row.
-      const existing = saved.find((row) => row.id === subjectId);
-      if (existing) existing.source = source;
-      else saved.push({ id: subjectId, source });
+      saved.record(subjectId, source);
     }
   }
 
@@ -154,7 +148,7 @@ export class VistaSourceRecorder {
     snapshot: MqttControlSnapshotDto,
     competition: Competition,
     previous: SavedSource,
-    saved: readonly SavedSourceRow[],
+    saved: VistaObservationIndex,
   ): { commandId: string; lanes: Lane[] } | null {
     const command = snapshot.lastCommand;
     if (
@@ -164,10 +158,7 @@ export class VistaSourceRecorder {
       competition.phase !== 'NOT_STARTED' ||
       competition.finishedAt !== null ||
       // A delayed duplicate can refer to any archived run, including one from a previous Director process.
-      saved.some(
-        ({ source }) =>
-          source.competition.competitionId === competition.competitionId && source.resetCommandId === command.commandId,
-      )
+      saved.hasReset(competition.competitionId, command.commandId)
     )
       return null;
 
@@ -200,7 +191,7 @@ export class VistaSourceRecorder {
   private archiveBeforeReset(
     row: SavedSourceRow,
     resetLanes: readonly Lane[],
-    saved: SavedSourceRow[],
+    saved: VistaObservationIndex,
   ): SavedSource['shotWindows'] {
     const previous = row.source;
     const shotWindows = { ...previous.shotWindows };
@@ -221,7 +212,7 @@ export class VistaSourceRecorder {
       reason: previous.reason === unconfirmedReplacementReason ? null : previous.reason,
     };
     this.store.saveSource(row.id, archive);
-    saved[saved.indexOf(row)] = { id: row.id, source: archive };
+    saved.record(row.id, archive);
     return shotWindows;
   }
 

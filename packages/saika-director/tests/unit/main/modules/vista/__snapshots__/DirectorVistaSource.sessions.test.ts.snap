@@ -279,6 +279,14 @@ exports[`Director Vista source > reports legacy reset archives without operation
 ]
 `;
 
+exports[`Director Vista source > uses the newest subject when a competition is reported again during a reset observation 1`] = `
+[
+  {
+    "rows": "89b585db1120e82fcd3a066a2d4ee8903692ed3a46260d82e0584d82b6602f0a",
+  },
+]
+`;
+
 exports[`Director Vista source > waits for fresh competitionState before accepting a reset 1`] = `
 [
   {

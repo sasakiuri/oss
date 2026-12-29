@@ -301,6 +301,28 @@ describe('Director Vista source', () => {
     expect(reset.participants[0]!.shots).toEqual([]);
   });
 
+  it('uses the newest subject when a competition is reported again during a reset observation', () => {
+    const snapshot = control(vista.registry);
+    vista.source.observe(snapshot);
+    const commandId = randomUUID();
+    snapshot.lastCommand = {
+      commandId,
+      competitionId,
+      action: 'reset-session',
+      success: true,
+      lanes: [{ laneId, status: 'done' }],
+    };
+    // The last report is older than the second. It must not replace the current run or freeze it again.
+    const original = snapshot.competitions[0]!;
+    snapshot.competitions.push({ ...original, publishedAt }, original);
+    vista.source.observe(snapshot);
+    const rows = new SqliteVistaSourceStore(vista.db).sources();
+    expect(rows).toMatchObject([
+      { id: competitionId, source: { frozenShotIds: [], competition: { publishedAt: startedAt } } },
+      { id: `${competitionId}:reset:${commandId}`, source: { frozenShotIds: null, competition: { publishedAt } } },
+    ]);
+  });
+
   it('does not reopen an archived run when its reset is replayed after another reset', () => {
     const snapshot = control(vista.registry);
     vista.source.observe(snapshot);
