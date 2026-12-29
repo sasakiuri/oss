@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EstComplaintSignalPayloadSchema } from '../src/EstComplaintSignal';
 import { QualificationMalfunctionSignalPayloadSchema } from '../src/QualificationMalfunctionSignal';
+import { RangeOfficerRequestPayloadSchema } from '../src/RangeOfficerRequest';
 
 const publishedAt = '2026-09-04T00:00:01.000Z';
 const laneId = '11111111-1111-4111-8111-111111111111';
@@ -53,6 +54,13 @@ describe.each([
 
   it('keeps a cleared history with the original observation', () => {
     expect(schema.parse(cleared)).toEqual(cleared);
+  });
+
+  it('requires a named clearance at or after the original observation', () => {
+    const raised = { ...cleared, signalledAt: '2026-09-04T00:00:01.0004Z' };
+    expect(schema.safeParse({ ...raised, clearedAt: '2026-09-04T00:00:01.000399Z' }).success).toBe(false);
+    expect(schema.safeParse({ ...raised, clearedAt: '2026-09-04T00:00:01.000400Z' }).success).toBe(true);
+    expect(schema.safeParse({ ...cleared, clearedBy: '  ' }).success).toBe(false);
   });
 
   it('reports incomplete active data before unexpected clearance data', () => {
@@ -117,4 +125,51 @@ it('requires an issue on an EST history and strips that field from a malfunction
     { code: 'custom', path: [], message: 'A cleared signal history is incomplete' },
   ]);
   expect(QualificationMalfunctionSignalPayloadSchema.parse({ ...history, issue: 'OTHER' })).not.toHaveProperty('issue');
+});
+
+describe('Range Officer request history', () => {
+  const schema = RangeOfficerRequestPayloadSchema;
+  const active = {
+    schemaVersion: 1,
+    laneId,
+    status: 'ACTIVE',
+    requestId: signalId,
+    category: 'ASSISTANCE',
+    message: 'Please help',
+    requestedAt: '2026-09-04T00:00:00.99999Z',
+    clearedAt: null,
+    clearedBy: null,
+    publishedAt,
+  };
+  const cleared = { ...active, status: 'CLEARED', clearedAt: publishedAt, clearedBy: 'Official' };
+  const empty = { ...active, status: 'CLEARED', requestId: null, category: null, message: null, requestedAt: null };
+
+  it('accepts only a complete active request without clearance data', () => {
+    expect(schema.parse(active)).toEqual(active);
+    for (const field of ['requestId', 'requestedAt', 'category']) {
+      expect(schema.safeParse({ ...active, [field]: null }).success).toBe(false);
+    }
+    for (const extra of [{ clearedAt: publishedAt }, { clearedBy: 'Jury' }, { clearedBy: '' }]) {
+      expect(schema.safeParse({ ...active, ...extra }).success).toBe(false);
+    }
+  });
+
+  it('keeps the initial state distinct from a partially cleared request', () => {
+    expect(schema.parse(empty)).toEqual(empty);
+    for (const field of ['category', 'message', 'requestedAt', 'clearedAt', 'clearedBy'] as const) {
+      expect(schema.safeParse({ ...empty, [field]: cleared[field] }).success).toBe(false);
+    }
+  });
+
+  it('keeps a named, complete, chronologically consistent clearance even if the publishing clock moved back', () => {
+    expect(schema.parse(cleared)).toEqual(cleared);
+    for (const field of ['category', 'requestedAt', 'clearedAt', 'clearedBy']) {
+      expect(schema.safeParse({ ...cleared, [field]: null }).success).toBe(false);
+    }
+    expect(schema.safeParse({ ...cleared, clearedBy: '   ' }).success).toBe(false);
+    expect(schema.safeParse({ ...cleared, clearedAt: '2026-09-04T00:00:00.99998Z' }).success).toBe(false);
+    expect(schema.safeParse({ ...cleared, clearedAt: '2026-09-03T23:59Z' }).success).toBe(false);
+    expect(schema.safeParse({ ...cleared, clearedAt: '2026-09-04T00:00:00.999990Z' }).success).toBe(true);
+    expect(schema.safeParse({ ...cleared, publishedAt: '2026-09-03T23:52:00Z' }).success).toBe(true);
+  });
 });

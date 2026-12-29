@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { compareUtcInstants } from './compareUtcInstants';
+
 /** Series position captured by the EST complaint and Qualification malfunction signals. */
 export const signalContextShape = {
   competitionId: z.string().uuid(),
@@ -61,7 +63,8 @@ type SignalState = z.infer<z.ZodObject<typeof signalIdentityShape & typeof signa
 /** Only the EST schema retains an issue. An empty cleared signal has neither an ID nor a history. */
 export function refineSignalHistory(state: SignalState, context: z.core.$RefinementCtx<SignalState>): void {
   const requiresIssue = 'issue' in state;
-  const missingObservation = !state.context || !state.signalledAt || (requiresIssue && !state.issue);
+  const { signalledAt } = state;
+  const missingObservation = !state.context || !signalledAt || (requiresIssue && !state.issue);
   if (state.status === 'ACTIVE') {
     if (!state.signalId || missingObservation) {
       context.addIssue({
@@ -78,8 +81,10 @@ export function refineSignalHistory(state: SignalState, context: z.core.$Refinem
   }
 
   if (state.signalId) {
-    if (missingObservation || !state.clearedAt || !state.clearedBy) {
+    if (missingObservation || !state.clearedAt || !state.clearedBy?.trim()) {
       context.addIssue({ code: 'custom', message: 'A cleared signal history is incomplete' });
+    } else if (compareUtcInstants(state.clearedAt, signalledAt) < 0) {
+      context.addIssue({ code: 'custom', path: ['clearedAt'], message: 'clearedAt cannot precede signalledAt' });
     }
     return;
   }

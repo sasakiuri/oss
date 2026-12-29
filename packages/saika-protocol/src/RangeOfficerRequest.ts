@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
+import { compareUtcInstants } from './compareUtcInstants';
+
 export const RangeOfficerRequestPayloadSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -11,7 +13,7 @@ export const RangeOfficerRequestPayloadSchema = z
     message: z.string().max(500).nullable(),
     requestedAt: z.string().datetime().nullable(),
     clearedAt: z.string().datetime().nullable(),
-    clearedBy: z.string().nullable(),
+    clearedBy: z.string().min(1).nullable(),
     publishedAt: z.string().datetime(),
   })
   .superRefine((state, context) => {
@@ -22,8 +24,20 @@ export const RangeOfficerRequestPayloadSchema = z
       if (state.clearedAt || state.clearedBy) {
         context.addIssue({ code: 'custom', message: 'An active request cannot contain clearance data' });
       }
-    } else if (state.requestId && (!state.category || !state.requestedAt || !state.clearedAt || !state.clearedBy)) {
+      return;
+    }
+
+    if (!state.requestId) {
+      if (state.category || state.message || state.requestedAt || state.clearedAt || state.clearedBy) {
+        context.addIssue({ code: 'custom', message: 'An empty cleared state cannot contain request history' });
+      }
+      return;
+    }
+
+    if (!state.category || !state.requestedAt || !state.clearedAt || !state.clearedBy?.trim()) {
       context.addIssue({ code: 'custom', message: 'A cleared request history is incomplete' });
+    } else if (compareUtcInstants(state.clearedAt, state.requestedAt) < 0) {
+      context.addIssue({ code: 'custom', path: ['clearedAt'], message: 'clearedAt cannot precede requestedAt' });
     }
   });
 

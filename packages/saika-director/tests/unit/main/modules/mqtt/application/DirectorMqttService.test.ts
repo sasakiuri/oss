@@ -181,7 +181,8 @@ describe('DirectorMqttService', () => {
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');
     transport.emitMessage(`saika/lane/${LANE_ID}/hardware/state`, hardwareState());
-    transport.emitMessage(`saika/lane/${LANE_ID}/range-officer/request`, {
+    const topic = `saika/lane/${LANE_ID}/range-officer/request`;
+    const active = {
       schemaVersion: 1,
       laneId: LANE_ID,
       status: 'ACTIVE',
@@ -192,7 +193,8 @@ describe('DirectorMqttService', () => {
       clearedAt: null,
       clearedBy: null,
       publishedAt: '2026-09-03T00:00:01.000Z',
-    });
+    };
+    transport.emitMessage(topic, active);
 
     expect(service.getSnapshot().lanes[0]).toMatchObject({
       safetyState: null,
@@ -202,6 +204,18 @@ describe('DirectorMqttService', () => {
         message: 'Please inspect the target',
       },
     });
+
+    const cleared = { ...active, status: 'CLEARED', clearedAt: active.publishedAt, clearedBy: 'Official' };
+    for (const invalid of [
+      { ...cleared, requestId: null },
+      { ...cleared, clearedBy: ' ' },
+      { ...cleared, clearedAt: '2026-09-02T23:59:59.999999Z' },
+    ]) {
+      transport.emitMessage(topic, invalid);
+      expect(service.getSnapshot().lanes[0]?.rangeOfficerRequest).toEqual(active);
+    }
+    transport.emitMessage(topic, cleared);
+    expect(service.getSnapshot().lanes[0]?.rangeOfficerRequest).toEqual(cleared);
   });
 
   it('projects a retained qualification malfunction declaration without classifying it', async () => {
