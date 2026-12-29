@@ -534,6 +534,76 @@ describe('active run startup', () => {
     expect(rig.interruptions.get(rig.active.id)).toBeNull();
   });
 
+  it.each([
+    ['pending transfer', 'Complete the pending reserve transfer before restoring the run'],
+    ['missing', 'Saved Director competition run is missing'],
+    ['unfinished', 'Director membership has no matching active competition'],
+  ])('does not recreate a joined run without an active pointer (%s)', async (reason, error) => {
+    const rig = await fixture(true);
+    await rig.competitions.clearActivePointer();
+    if (reason !== 'unfinished') await rig.competitions.delete(rig.active.id);
+    const startup = new ActiveRunStartup({ ...rig.deps, transferPending: () => reason === 'pending transfer' });
+    expect(await startup.restore()).toMatchObject({
+      status: 'ERROR',
+      error,
+      competitionId: null,
+      canFinish: false,
+      canSetAside: false,
+    });
+    expect(rig.createCompetition).not.toHaveBeenCalled();
+    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
+  });
+
+  it('requires a newly created run to have been persisted before restoring workflows', async () => {
+    const rig = await fixture();
+    await rig.competitions.delete(rig.active.id);
+    rig.createCompetition.mockResolvedValueOnce(undefined);
+    expect(await rig.startup.restore()).toMatchObject({
+      status: 'ERROR',
+      error: 'The startup competition was not saved',
+      canSetAside: false,
+      canFinish: false,
+    });
+    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
+    expect(await rig.startup.restore()).toMatchObject({ status: 'READY', competitionId: 'new' });
+  });
+
+  it('preserves recovery options if the session disappears after the run is identified', async () => {
+    const rig = await fixture();
+    vi.mocked(rig.sessions.findById).mockResolvedValueOnce(rig.session).mockResolvedValueOnce(null);
+    expect(await rig.startup.restore()).toMatchObject({
+      status: 'ERROR',
+      error: `Saved session ${rig.session.id} is missing`,
+      competitionId: rig.active.id,
+      canFinish: true,
+      canSetAside: false,
+    });
+    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
+  });
+
+  it('rejects an interruption from another competition before consuming the saved clock', async () => {
+    const rig = await fixture();
+    const clock = saveClock(rig, 2000);
+    vi.spyOn(rig.interruptions, 'get').mockReturnValueOnce(
+      LaneInterruptionRecord.create({
+        competitionId: 'another',
+        interruptionId: 'another-stop',
+        status: 'PAUSED',
+        pausedAt: new Date(),
+        capturedAt: new Date(),
+        capturedRemainingSeconds: 10,
+        capturedTotalSeconds: 4500,
+      }),
+    );
+    expect(await rig.startup.restore()).toMatchObject({
+      status: 'ERROR',
+      error: 'The saved interruption belongs to a different competition',
+      canFinish: true,
+    });
+    expect(rig.storage.get('competitionClock')).toEqual(clock);
+    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
+  });
+
   it('creates only once when there is no active run and shares concurrent startup requests', async () => {
     const rig = await fixture();
     await rig.competitions.delete(rig.active.id);

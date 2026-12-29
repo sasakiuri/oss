@@ -2,6 +2,7 @@
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { resolveCompetitionTargetMode } from '@/main/modules/competition/domain/CompetitionTargetModePolicy';
 import type { SavedLaneClock, StoppedClockSample } from '@/main/modules/competition/domain/ICompetitionTimer';
+import type { Session } from '@/main/modules/session/domain/Session';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -174,63 +175,78 @@ export class ActiveRunStartup {
     });
   }
 
+  /** Create a run only when no active competition, Director membership or transfer remains. */
+  private async loadRun(): Promise<{ active: CompetitionState; joined: boolean }> {
+    const { competitions, membership, timer } = this.deps;
+    let active = await competitions.findActive();
+    this.unreadableSavedRun = false;
+    const joined = membership.snapshot.competitionId;
+    if (!active && this.deps.transferPending())
+      throw new Error('Complete the pending reserve transfer before restoring the run');
+    if (!active && joined) {
+      // A final snapshot/leave retry still belongs to its saved finished run.
+      active = await competitions.findById(joined);
+      if (!active) throw new Error(`Saved Director competition ${joined} is missing`);
+      if (active.phase !== 'FINISHED') throw new Error('Director membership has no matching active competition');
+    }
+    if (!active) {
+      timer.savedClock(null);
+      await this.deps.createCompetition();
+      active = await competitions.findActive();
+    }
+    if (!active) throw new Error('The startup competition was not saved');
+    this.unreadableSavedRun = true;
+    this.state = { ...this.state, competitionId: active.id, sessionId: active.sessionId };
+    // Access the saved configuration before returning any partial projection.
+    if (!active.currentStageConfig || !active.currentSeriesConfig)
+      throw new Error('The saved competition configuration cannot be reconstructed');
+    this.state = { ...(await this.describe(active, null)), status: 'ERROR' };
+    this.unreadableSavedRun = false;
+    if (joined && joined !== active.id)
+      throw new Error(
+        'Director membership names a different competition. Connect MQTT to clear the mismatched membership, then Retry.',
+      );
+    return { active, joined: !!joined };
+  }
+
+  /** Check all saved owners before deciding whether to stop, hold or restore the regular clock. */
+  private planRestore(active: CompetitionState, session: Session, joined: boolean) {
+    const { interruptions, timer } = this.deps;
+    const safetyOwner = this.deps.safetyCompetitionId();
+    if (this.deps.safetyStopped() && safetyOwner && safetyOwner !== active.id)
+      throw new Error('The safety timer snapshot belongs to a different competition');
+    // Validate the saved mode and interruption before opening target intake.
+    const interruption = interruptions.get(active.id);
+    if (interruption && interruption.competitionId !== active.id)
+      throw new Error('The saved interruption belongs to a different competition');
+    resolveCompetitionTargetMode(active, session.allShots, interruption);
+    const clock = timer.savedClock(active);
+    const timedSeries = !!active.currentSeriesConfig.timedTargetProgramId;
+    const recovery = planClockRecovery({
+      active,
+      interruption,
+      clock,
+      timedSeries,
+      joined,
+      externalStop: this.deps.safetyStopped() || this.deps.transferPending(),
+      clockEpoch: laneClockEpoch,
+      nowMs: Date.now(),
+    });
+    return { recovery, timedSeries };
+  }
+
   private async restoreInternal(): Promise<StartupStateDto> {
-    const { competitions, sessions, membership, timer, interruptions } = this.deps;
+    const { competitions, sessions, timer, interruptions } = this.deps;
     let clockArmed = false;
     this.unknownCompetitionType = false;
     this.unreadableSavedRun = true;
     this.state = { ...this.state, error: null, competitionId: null, sessionId: null, canFinish: false };
     try {
-      let active = await competitions.findActive();
-      this.unreadableSavedRun = false;
-      const joined = membership.snapshot.competitionId;
-      if (!active && this.deps.transferPending())
-        throw new Error('Complete the pending reserve transfer before restoring the run');
-      if (!active && joined) {
-        // A final snapshot/leave retry still belongs to its saved finished run.
-        active = await competitions.findById(joined);
-        if (!active) throw new Error(`Saved Director competition ${joined} is missing`);
-        if (active.phase !== 'FINISHED') throw new Error('Director membership has no matching active competition');
-      }
-      if (!active) {
-        timer.savedClock(null);
-        await this.deps.createCompetition();
-        active = await competitions.findActive();
-      }
-      if (!active) throw new Error('The startup competition was not saved');
-      this.unreadableSavedRun = true;
-      this.state = { ...this.state, competitionId: active.id, sessionId: active.sessionId };
-      // Access the saved configuration before returning any partial projection.
-      if (!active.currentStageConfig || !active.currentSeriesConfig)
-        throw new Error('The saved competition configuration cannot be reconstructed');
-      this.state = { ...(await this.describe(active, null)), status: 'ERROR' };
-      this.unreadableSavedRun = false;
-      if (joined && joined !== active.id)
-        throw new Error(
-          'Director membership names a different competition. Connect MQTT to clear the mismatched membership, then Retry.',
-        );
+      const { active, joined } = await this.loadRun();
+      // Read the session again for validation. The earlier projection only establishes recovery options.
       const session = await sessions.findById(active.sessionId);
       if (!session) throw new Error(`Saved session ${active.sessionId} is missing`);
-      const safetyOwner = this.deps.safetyCompetitionId();
-      if (this.deps.safetyStopped() && safetyOwner && safetyOwner !== active.id)
-        throw new Error('The safety timer snapshot belongs to a different competition');
-      // Validate the saved mode and interruption before opening target intake.
-      const interruption = interruptions.get(active.id);
-      if (interruption && interruption.competitionId !== active.id)
-        throw new Error('The saved interruption belongs to a different competition');
-      resolveCompetitionTargetMode(active, session.allShots, interruption);
-      const clock = timer.savedClock(active);
-      const timedSeries = !!active.currentSeriesConfig.timedTargetProgramId;
-      const recovery = planClockRecovery({
-        active,
-        interruption,
-        clock,
-        timedSeries,
-        joined: !!joined,
-        externalStop: this.deps.safetyStopped() || this.deps.transferPending(),
-        clockEpoch: laneClockEpoch,
-        nowMs: Date.now(),
-      });
+      const { recovery, timedSeries } = this.planRestore(active, session, joined);
       if (recovery.action === 'STOP') {
         if (recovery.clearRestartHold) interruptions.clear(active.id);
         timer.stop();
