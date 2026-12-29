@@ -7,6 +7,7 @@ import {
   VISTA_CATALOG_PATH,
   VISTA_EVENT_CODES,
   VISTA_PROTOCOL_VERSION,
+  VistaCatalogSchema,
   VistaDefinitionSchema,
   VistaIdentitySchema,
   VistaShotSchema,
@@ -318,6 +319,31 @@ describe('Vista protocol version', () => {
     expect(VistaIdentitySchema.safeParse(identity).success).toBe(true);
     expect(VistaIdentitySchema.safeParse({ ...identity, protocolVersion: 2 }).success).toBe(false);
     expect(VistaSnapshotSchema.safeParse({ ...snapshot(), protocolVersion: 2 }).success).toBe(false);
+  });
+});
+
+describe('Vista source catalog', () => {
+  const identity = { protocolVersion: 1, sourceId: 'lane', bootId: 'boot', kind: 'lane', name: 'Lane 1' };
+  const session = {
+    id: 'session-1',
+    label: 'Morning session',
+    eventCode: 'AR60',
+    competition: null,
+    relay: null,
+    availability: 'available',
+    reason: null,
+  };
+
+  it('allows the same display label for distinct snapshot paths', () => {
+    const catalog = { identity, subjects: [session, { ...session, id: 'session-2' }] };
+    expect(VistaCatalogSchema.parse(catalog)).toEqual(catalog);
+  });
+
+  it.each(['available', 'unsupported'])('rejects an %s entry reusing another subject ID', (availability) => {
+    const subjects = [session, { ...session, id: 'session-2' }, { ...session, label: 'Afternoon', availability }];
+    const parsed = VistaCatalogSchema.safeParse({ identity, subjects });
+    assert(!parsed.success);
+    expect(parsed.error.issues).toMatchObject([{ path: ['subjects', 2, 'id'], message: 'Duplicate subject ID' }]);
   });
 });
 

@@ -123,7 +123,15 @@ const VistaSubjectSchema = z.object({
 });
 export const VistaCatalogSchema = z.object({
   identity: VistaIdentitySchema,
-  subjects: z.array(VistaSubjectSchema),
+  // The snapshot path and saved selections use only the ID, including when
+  // a subject becomes unavailable. A label can describe more than one run.
+  subjects: z.array(VistaSubjectSchema).superRefine((subjects, context) => {
+    const ids = new Set<string>();
+    for (const [index, { id }] of subjects.entries()) {
+      if (ids.has(id)) context.addIssue({ code: 'custom', path: [index, 'id'], message: 'Duplicate subject ID' });
+      ids.add(id);
+    }
+  }),
 });
 export type VistaCatalog = z.infer<typeof VistaCatalogSchema>;
 
