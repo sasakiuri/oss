@@ -109,14 +109,17 @@ else {
         outputs,
       });
       application = await VistaApplication.start(app.getPath('userData'), {
-        monitors: () =>
-          screen.getAllDisplays().map((display) => ({
+        monitors: () => {
+          const displays = screen.getAllDisplays();
+          const primaryId = displays.length ? screen.getPrimaryDisplay().id : undefined;
+          return displays.map((display) => ({
             id: String(display.id),
             name: display.label || `Monitor ${display.id}`,
             width: display.size.width,
             height: display.size.height,
-            primary: display.id === screen.getPrimaryDisplay().id,
-          })),
+            primary: display.id === primaryId,
+          }));
+        },
         open: (config) => outputs.open(config),
         close: (id) => outputs.close(id),
         status: (id) => outputs.status(id),

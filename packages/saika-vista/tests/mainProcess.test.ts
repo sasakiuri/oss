@@ -460,6 +460,19 @@ describe('Vista main process', () => {
     expect(operator.webContents.send).not.toHaveBeenCalled();
   });
 
+  it('checks the current primary display once per nonempty monitor list', async () => {
+    await launch();
+    const { screen } = await import('electron');
+    const primary = vi.spyOn(screen, 'getPrimaryDisplay');
+    const second = screen.getAllDisplays()[1]!;
+    expect(desktop().monitors()).toMatchObject([{ primary: true }, { primary: false }]);
+    primary.mockReturnValueOnce(second);
+    expect(desktop().monitors()).toMatchObject([{ primary: false }, { primary: true }]);
+    vi.spyOn(screen, 'getAllDisplays').mockReturnValueOnce([]);
+    expect(desktop().monitors()).toEqual([]);
+    expect(primary).toHaveBeenCalledTimes(2);
+  });
+
   it('closes the audience windows of a removed monitor', async () => {
     await launch();
     const removed = outputConfig('screen-one', '2');
