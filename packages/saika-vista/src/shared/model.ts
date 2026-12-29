@@ -115,6 +115,7 @@ export type PeerView = z.infer<typeof PeerViewSchema>;
 /** What the operator window shows. */
 export const AppStateSchema = z.object({
   local: NodeStateSchema,
+  controllerRelease: z.enum(['pending', 'failed']).nullable(),
   endpoints: z.array(z.string()),
   pairingSecret: z.string(),
   sources: z.array(SourceViewSchema),

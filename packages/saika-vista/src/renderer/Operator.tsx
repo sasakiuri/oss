@@ -70,7 +70,7 @@ export function Operator() {
   const selectedNode = nodes.find((node) => node.identity.sourceId === selection?.nodeId);
   const selectedScreen = selectedNode?.screens.find((screen) => screen.config.id === selection?.id);
   const initial = selectedScreen?.config ?? selection?.initial;
-  const localControlled = Boolean(state.local.controllerId);
+  const localControlled = Boolean(state.local.controllerId || state.controllerRelease);
   const discover = async () => {
     setDiscovering(true);
     setDiscoveryComplete(false);

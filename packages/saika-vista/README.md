@@ -74,6 +74,8 @@ After restoring a backup, the display PC may have a newer revision or different 
 
 Use **Revoke remote controller** on the display PC, then pair the replacement operator with the new secret. Requests from the old controller are rejected, including delayed settings changes.
 
+If the display PC cannot finish saving a disconnection, fix the reported storage error and choose **Display PCs → Retry release** there. Local screen changes and new pairing stay unavailable until the release completes. Use the new pairing secret to reconnect.
+
 ## Application updates
 
 Open **Display PCs → This PC → Application updates** to check the installed version and choose **Check for updates**. Installed releases also check at startup and download available updates when internet access is available. Choose **Restart and install** when the download is ready, then confirm the restart. Normal application shutdown does not install an update.

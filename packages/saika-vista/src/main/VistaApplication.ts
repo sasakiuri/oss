@@ -133,6 +133,7 @@ export class VistaApplication {
     const { local, snapshots } = this.localState();
     return {
       local,
+      controllerRelease: this.state.document.releasing ? (this.display.error === null ? 'pending' : 'failed') : null,
       endpoints: this.display.endpoints,
       pairingSecret: this.state.document.secret,
       sources: this.sources.list(),

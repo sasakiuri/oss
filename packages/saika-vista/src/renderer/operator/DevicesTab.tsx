@@ -23,6 +23,7 @@ export function DevicesTab({
   setShowSecret: (show: boolean) => void;
 }) {
   const names = displayLabels(state, { endpointVisible: true });
+  const releaseFailed = state.controllerRelease === 'failed';
   return (
     <div className="connections-layout">
       <section>
@@ -44,7 +45,7 @@ export function DevicesTab({
               </div>
             ))}
           </div>
-          <details className="remote-access">
+          <details className="remote-access" hidden={state.controllerRelease !== null}>
             <summary>Control this PC from another Vista</summary>
             <p className="field-help">Use one of these endpoints and the pairing secret on your operator PC.</p>
             {state.endpoints.map((endpoint) => (
@@ -79,9 +80,14 @@ export function DevicesTab({
             Start Vista at login on this PC
           </label>
           <UpdateControls />
-          {state.local.controllerId && (
+          {state.controllerRelease === 'pending' && <p role="status">Releasing remote control…</p>}
+          {(state.local.controllerId || releaseFailed) && (
             <div className="controller-note">
-              <p>This PC is managed by another operator.</p>
+              <p>
+                {releaseFailed
+                  ? 'Remote control could not be released. Resolve the error above, then retry.'
+                  : 'This PC is managed by another operator.'}
+              </p>
               <button
                 className="secondary"
                 disabled={busy}
@@ -89,7 +95,7 @@ export function DevicesTab({
                   void run({ type: 'revokeController' });
                 }}
               >
-                Revoke remote controller
+                {releaseFailed ? 'Retry release' : 'Revoke remote controller'}
               </button>
             </div>
           )}
@@ -125,7 +131,9 @@ export function DevicesTab({
           </article>
         ))}
       </section>
-      <PairingForm kind="peer" run={run} busy={busy} {...discovery} />
+      {!state.local.controllerId && state.controllerRelease === null && (
+        <PairingForm kind="peer" run={run} busy={busy} {...discovery} />
+      )}
     </div>
   );
 }

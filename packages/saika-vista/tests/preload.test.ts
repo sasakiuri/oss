@@ -48,6 +48,7 @@ const appState: AppState = {
     screens: [],
   },
   endpoints: ['http://192.0.2.1:45900'],
+  controllerRelease: null,
   pairingSecret: 's'.repeat(43),
   sources: [],
   peers: [],

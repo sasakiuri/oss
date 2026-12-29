@@ -144,9 +144,11 @@ it('reports a remote release that could not finish until the listener restarts',
   await requestVista(endpoint, oldSecret, 'POST', '/vista/v1/display/register', owner, id);
   const write = AtomicStore.prototype.write;
   let failRelease = true;
+  const releaseStates: (string | null)[] = [];
   vi.spyOn(AtomicStore.prototype, 'write').mockImplementation(async function (this: AtomicStore<unknown>, value) {
     const document = DocumentSchema.parse(value);
     if (failRelease && document.id === id && !document.controller && !document.releasing) {
+      releaseStates.push(display.view().controllerRelease);
       throw new Error('Disk full');
     }
     return write.call(this, value);
@@ -154,9 +156,11 @@ it('reports a remote release that could not finish until the listener restarts',
 
   await requestVista(endpoint, oldSecret, 'POST', '/vista/v1/display/release', owner, id);
   await vi.waitFor(() => expect(display.view().error).toBe('Disk full'));
+  expect(display.view().controllerRelease).toBe('failed');
   expect(display.view().endpoints).toEqual([]);
 
   await expect(display.command({ type: 'revokeController' })).rejects.toThrow('Disk full');
+  expect(releaseStates).toEqual(['pending', 'failed']);
   expect(display.view().endpoints).toEqual([]);
   expect(display.view().error).toBe('Disk full');
   expect(display.view().pairingSecret).toBe(oldSecret);
@@ -166,6 +170,7 @@ it('reports a remote release that could not finish until the listener restarts',
 
   expect(display.view().error).toBeNull();
   expect(display.view().endpoints).toContain(endpoint);
+  expect(display.view().controllerRelease).toBeNull();
   expect(display.view().pairingSecret).not.toBe(oldSecret);
 });
 

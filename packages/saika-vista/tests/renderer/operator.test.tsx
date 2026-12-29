@@ -32,6 +32,7 @@ beforeEach(() => {
       resumableSubjects: [],
     },
     endpoints: ['http://127.0.0.1:4180'],
+    controllerRelease: null,
     pairingSecret: 's'.repeat(32),
     sources: [
       {
@@ -93,6 +94,48 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('operator workflows', () => {
+  async function showRelease(phase: 'pending' | 'failed') {
+    state.controllerRelease = phase;
+    state.endpoints = [];
+    render(<Operator />);
+    expect(await screen.findByRole('button', { name: 'Standby' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Display PCs/ }));
+    expect(screen.queryByRole('heading', { name: 'Connect another display PC' })).not.toBeInTheDocument();
+    expect(screen.getByText('Control this PC from another Vista')).not.toBeVisible();
+  }
+
+  it('keeps local settings locked until the release has finished', async () => {
+    await showRelease('pending');
+    expect(screen.getByText('Releasing remote control…')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry release' })).not.toBeInTheDocument();
+  });
+
+  it('retries a failed release before enabling pairing and editing again', async () => {
+    await showRelease('failed');
+    vi.mocked(bridge.command).mockImplementation(async () => {
+      state.controllerRelease = null;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry release' }));
+    expect(bridge.command).toHaveBeenCalledExactlyOnceWith({ type: 'revokeController' });
+    expect(await screen.findByRole('heading', { name: 'Connect another display PC' })).toBeVisible();
+    expect(screen.getByText('Control this PC from another Vista')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Screens/ }));
+    expect(screen.getByRole('button', { name: 'Standby' })).toBeEnabled();
+  });
+
+  it('offers revocation instead of peer registration while another operator controls this PC', async () => {
+    state.local.controllerId = 'another-operator';
+    vi.mocked(bridge.command).mockImplementation(async () => {
+      state.local.controllerId = null;
+    });
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /Display PCs/ }));
+    expect(screen.queryByRole('heading', { name: 'Connect another display PC' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke remote controller' }));
+    expect(bridge.command).toHaveBeenCalledExactlyOnceWith({ type: 'revokeController' });
+    expect(await screen.findByRole('heading', { name: 'Connect another display PC' })).toBeVisible();
+  });
+
   it('selects the intended display PC by endpoint even when the host and screen names match', async () => {
     state.peers = ['4', '3'].map((last) => {
       const node = structuredClone(state.local);
