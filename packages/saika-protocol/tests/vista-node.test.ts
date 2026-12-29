@@ -220,6 +220,19 @@ describe('Vista HTTP transport', () => {
     await expect(request()).rejects.toThrow('Vista transport failed (500)');
   });
 
+  it('checks the encoded request size before sending a large display frame', async () => {
+    const handle = vi.fn(() => 'ok');
+    const endpoint = await start(handle);
+    const path = '/vista/v1/display/frame';
+    const text = 'あ'.repeat(MAX_BYTES / 4);
+    await expect(requestVista(endpoint, secret, 'POST', path, text)).rejects.toThrow(
+      'Vista message exceeds size limit',
+    );
+    expect(handle).not.toHaveBeenCalled();
+    await expect(requestVista(endpoint, secret, 'POST', path, '次')).resolves.toBe('ok');
+    expect(handle).toHaveBeenCalledExactlyOnceWith('POST', path, '次');
+  });
+
   it('rejects a response that exceeds the wire limit after encoding and keeps serving', async () => {
     // The value fits as text, but base64 and the rest of the envelope put the response over the limit.
     const handle = vi

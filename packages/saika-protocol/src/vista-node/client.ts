@@ -64,7 +64,8 @@ export async function requestVista<T = unknown>(
     path,
     body,
   });
-  if (Buffer.byteLength(payload) > MAX_BYTES) throw new Error('Vista message exceeds size limit');
+  // encrypt emits ASCII JSON with Base64 fields, so length is also the byte count for Content-Length.
+  if (payload.length > MAX_BYTES) throw new Error('Vista message exceeds size limit');
   const raw = await exchange(new URL(SECURE_PATH, url), 'POST', payload, deadlineAt);
   const message = decrypt(key, raw);
   if (
@@ -97,10 +98,7 @@ async function exchange(
       {
         method,
         agent: fresh ? false : undefined,
-        headers:
-          payload === undefined
-            ? {}
-            : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+        headers: payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': payload.length },
       },
       (res) => {
         responded = true;
