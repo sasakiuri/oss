@@ -10,6 +10,15 @@ import { newDocument } from '../src/main/document';
 import type { NodeState } from '../src/shared/model';
 import { monitor, publishedSnapshot, screenConfig, snapshot } from '../tests/fixtures';
 
+function launchVista(directory: string): Promise<ElectronApplication> {
+  const executablePath = process.env.VISTA_E2E_EXECUTABLE;
+  // The application root lets Electron read the same main entry and version as a packaged launch.
+  return electron.launch({
+    ...(executablePath ? { executablePath } : {}),
+    args: [...(executablePath ? [] : [resolve(import.meta.dirname, '..')]), `--vista-data-dir=${directory}`],
+  });
+}
+
 test('pairs a source, applies a monitor, renders live targets and restores standby after restart', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'vista-e2e-'));
   const identity = {
@@ -46,16 +55,8 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     },
   });
   let application: ElectronApplication | undefined;
-  const launch = () =>
-    electron.launch({
-      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
-      args: [
-        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
-        `--vista-data-dir=${directory}`,
-      ],
-    });
   try {
-    application = await launch();
+    application = await launchVista(directory);
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: 'Audience screens' })).toBeVisible();
     const csp = operator.locator('meta[http-equiv="Content-Security-Policy"]');
@@ -181,7 +182,7 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     const invalidEntry = { snapshot: invalid, state: 'saved', receivedAt: Date.now(), error: null };
     saved.snapshots.push(invalidEntry);
     await writeFile(savedFile, JSON.stringify(saved));
-    application = await launch();
+    application = await launchVista(directory);
     await expect.poll(() => application!.windows().length).toBe(1);
     const restored = application.windows().find((window) => new URL(window.url()).searchParams.has('screen'))!;
     await expect(restored.getByText('Standby', { exact: true }).first()).toBeVisible();
@@ -263,13 +264,7 @@ test('keeps long device names inside the screen list and editor at both window s
       desired: [config],
     });
     await writeFile(join(directory, 'vista.json'), JSON.stringify(saved));
-    application = await electron.launch({
-      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
-      args: [
-        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
-        `--vista-data-dir=${directory}`,
-      ],
-    });
+    application = await launchVista(directory);
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: host })).toBeVisible();
     await operator.getByRole('button', { name: /North stand/ }).click();
@@ -290,6 +285,10 @@ test('keeps long device names inside the screen list and editor at both window s
       }
     }
     await operator.getByRole('button', { name: /Display PCs/ }).click();
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
+      version: string;
+    };
+    await expect(operator.getByText(`Version ${version}`, { exact: true })).toBeVisible();
     const device = operator.locator('.connection-card').filter({ hasText: host });
     await expect(device).toBeVisible();
     expect(await device.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -304,16 +303,8 @@ test('keeps a managed display connected after removing its last restored audienc
   const directory = await mkdtemp(join(tmpdir(), 'vista-managed-e2e-'));
   let application: ElectronApplication | undefined;
   let electronProcess: ReturnType<ElectronApplication['process']> | undefined;
-  const launch = () =>
-    electron.launch({
-      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
-      args: [
-        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
-        `--vista-data-dir=${directory}`,
-      ],
-    });
   try {
-    application = await launch();
+    application = await launchVista(directory);
     electronProcess = application.process();
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: 'Audience screens' })).toBeVisible();
@@ -331,7 +322,7 @@ test('keeps a managed display connected after removing its last restored audienc
     });
     await application.close();
     application = undefined;
-    application = await launch();
+    application = await launchVista(directory);
     electronProcess = application.process();
     await expect.poll(() => application!.windows().length).toBe(1);
     await expect(application.windows()[0]!.getByText('Standby', { exact: true }).first()).toBeVisible();
@@ -413,13 +404,7 @@ test('keeps every configured ranking row inside the audience screen', async () =
   });
   let application: ElectronApplication | undefined;
   try {
-    application = await electron.launch({
-      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
-      args: [
-        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
-        `--vista-data-dir=${directory}`,
-      ],
-    });
+    application = await launchVista(directory);
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: 'Audience screens' })).toBeVisible();
     await operator.evaluate(
@@ -505,16 +490,8 @@ test('displays complete Final result rows through paging, publication changes, r
     },
   });
   let application: ElectronApplication | undefined;
-  const launch = () =>
-    electron.launch({
-      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
-      args: [
-        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
-        `--vista-data-dir=${directory}`,
-      ],
-    });
   try {
-    application = await launch();
+    application = await launchVista(directory);
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: 'Audience screens' })).toBeVisible();
     await operator.evaluate(
@@ -563,7 +540,7 @@ test('displays complete Final result rows through paging, publication changes, r
     await application.close();
     application = undefined;
     online = false;
-    application = await launch();
+    application = await launchVista(directory);
     const restored = await application.firstWindow();
     await expect(restored.locator('.ranking-score')).toHaveText('590.0');
     await expect(restored.locator('.page-indicator')).toHaveText('Page 2 / 2');
@@ -658,13 +635,7 @@ test('keeps targets and card details visible at every configured grid density', 
   });
   let application: ElectronApplication | undefined;
   try {
-    application = await electron.launch({
-      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
-      args: [
-        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
-        `--vista-data-dir=${directory}`,
-      ],
-    });
+    application = await launchVista(directory);
     const operator = await application.firstWindow();
     await expect(operator.getByRole('heading', { name: 'Audience screens' })).toBeVisible();
     await operator.evaluate(
