@@ -36,7 +36,7 @@ import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
 import { athleteCompetition, selectAthlete } from '../../../helpers/athleteCompetition';
 import { createIdleShotRoutingReaders, createMockShotObservationRepository } from '../../../helpers/mockDependencies';
-import { projectVistaTargetMode } from '../../../helpers/projectVistaTargetMode';
+import { projectVistaTargetMode } from '../../../helpers/projectVistaSnapshot';
 import { sqliteSessionRepository } from '../../../helpers/sessionRepository';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({

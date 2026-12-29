@@ -12,10 +12,10 @@ const definition = laneVistaDefinition(
   CompetitionState.create('definition', definitionSession.id, AR60.config),
   definitionSession,
 )!;
-export function projectVistaTargetMode(
+export function projectVistaSnapshot(
   competition: CompetitionState,
   session: Session,
-  interruption: LaneInterruptionRecord | null,
+  interruption: LaneInterruptionRecord | null = null,
 ) {
   return projectLaneVista({
     sourceId: 'lane-1',
@@ -30,5 +30,13 @@ export function projectVistaTargetMode(
     clock: null,
     interruption,
     shootOffSeries: null,
-  }).participants[0]!.mode;
+  });
+}
+
+export function projectVistaTargetMode(
+  competition: CompetitionState,
+  session: Session,
+  interruption: LaneInterruptionRecord | null = null,
+) {
+  return projectVistaSnapshot(competition, session, interruption).participants[0]!.mode;
 }

@@ -18,7 +18,7 @@ import {
   createMockEventBus,
   createMockSessionRepository,
 } from '../../../../helpers/mockDependencies';
-import { projectVistaTargetMode } from '../../../../helpers/projectVistaTargetMode';
+import { projectVistaTargetMode } from '../../../../helpers/projectVistaSnapshot';
 
 const cases = [
   {
