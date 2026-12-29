@@ -29,7 +29,7 @@ const bodyTypes = {
  * @template {Kind} K
  * @typedef {WireRecords[typeof bodyTypes[K]]} Body
  */
-/** @typedef {{ [K in Kind]: {peer:any,kind:K,body:Body<K>} }[Kind]} VenueFrame */
+/** @typedef {{ [K in Kind]: {peer:import('./venue-config.mjs').VenuePeer,kind:K,body:Body<K>} }[Kind]} VenueFrame */
 /** @typedef {Extract<VenueFrame,{kind:'record'}> & {bytes:Uint8Array}} RecordFrame */
 export const windowLimit = 64;
 export const capabilityDigest = digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit });
