@@ -3,6 +3,7 @@ import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
 
 import { SHOT_INJECTION_ARGUMENT } from '@/shared/ipc/contracts';
+import { OPERATOR_ARGUMENT } from '@/shared/ipc/contracts/window.contract';
 
 export interface CreateMainWindowOptionsParams {
   isPackaged: boolean;
@@ -28,7 +29,8 @@ export function createMainWindowOptions({
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
-      ...(shotInjection ? { additionalArguments: [SHOT_INJECTION_ARGUMENT] } : {}),
+      additionalArguments:
+        shotInjection && !isPackaged ? [OPERATOR_ARGUMENT, SHOT_INJECTION_ARGUMENT] : [OPERATOR_ARGUMENT],
     },
   };
 }

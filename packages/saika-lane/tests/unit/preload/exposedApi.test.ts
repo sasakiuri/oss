@@ -4,7 +4,7 @@
  * forwards on its contract channel, and every event subscription, which listens on its contract channel. The exposed
  * object is the renderer's only way into the main process, so any change here must be deliberate.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const electron = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(),
@@ -19,10 +19,24 @@ vi.mock('electron', () => ({
 }));
 
 import { buildPreloadAPI, buildPrintPreloadAPI } from '@/preload/buildPreloadAPI';
-import '@/preload/preload';
 import { SHOT_INJECTION_ARGUMENT, eventsContract, shotInjectionContract } from '@/shared/ipc/contracts';
 import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 
+const operator = '--saika-lane-operator';
+const printWindow = '--saika-lane-print';
+
+async function loadPreload(...args: string[]) {
+  electron.exposeInMainWorld.mockClear();
+  const previous = process.argv;
+  try {
+    process.argv = [...previous, ...args];
+    await import('@/preload/preload');
+  } finally {
+    process.argv = previous;
+  }
+}
+
+await loadPreload(operator);
 const PROBE = { probe: true };
 
 /** `namespace.method` → the payload it passes after its channel to `ipcRenderer.invoke` when called with PROBE. */
@@ -210,6 +224,32 @@ describe('exposed preload API', () => {
     expect(listener).toHaveBeenCalledExactlyOnceWith(PROBE);
     unsubscribe();
     expect(electron.removeListener).toHaveBeenCalledExactlyOnceWith(channel, handler);
+  });
+});
+
+describe('window roles', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it('publishes only the assigned print methods in a print window', async () => {
+    await loadPreload(printWindow);
+    expect(electron.exposeInMainWorld.mock.calls).toStrictEqual([
+      ['electronAPI', { report: { getScoreSheet: expect.any(Function), printReady: expect.any(Function) } }],
+    ]);
+  });
+
+  it.each([
+    { args: [] },
+    { args: [SHOT_INJECTION_ARGUMENT] },
+    { args: ['--saika-lane-print=unknown'] },
+    { args: [operator, operator] },
+    { args: [printWindow, printWindow] },
+    { args: [operator, printWindow] },
+    { args: [printWindow, operator] },
+  ])('exposes no bridge for missing or ambiguous roles ($args)', async ({ args }) => {
+    await expect(loadPreload(...args)).rejects.toThrow('Missing or ambiguous window role');
+    expect(electron.exposeInMainWorld).not.toHaveBeenCalled();
   });
 });
 

@@ -9,6 +9,8 @@ import {
 } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
+export const OPERATOR_ARGUMENT = '--saika-lane-operator';
+
 // ============================================================
 // DTO schemas
 // ============================================================

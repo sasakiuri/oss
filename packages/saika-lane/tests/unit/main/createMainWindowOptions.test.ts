@@ -30,10 +30,14 @@ describe('createMainWindowOptions', () => {
     expect(options.frame).toBe(false);
   });
 
-  it('adds the shot injection argument only when asked', () => {
+  it('marks the operator window and only enables the requested development bridge in unpackaged builds', () => {
     const base = { isPackaged: false, preloadPath: '/tmp/preload.mjs' };
-    expect(createMainWindowOptions(base).webPreferences?.additionalArguments).toBeUndefined();
+    expect(createMainWindowOptions(base).webPreferences?.additionalArguments).toEqual(['--saika-lane-operator']);
+    expect(
+      createMainWindowOptions({ ...base, isPackaged: true, shotInjection: true }).webPreferences?.additionalArguments,
+    ).toEqual(['--saika-lane-operator']);
     expect(createMainWindowOptions({ ...base, shotInjection: true }).webPreferences?.additionalArguments).toEqual([
+      '--saika-lane-operator',
       '--saika-lane-shot-injection',
     ]);
   });

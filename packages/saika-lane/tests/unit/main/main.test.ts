@@ -437,8 +437,8 @@ describe('main.ts window close', () => {
 
 describe('main.ts shot injection (owner decision #20)', () => {
   it.each([
-    [true, false, undefined],
-    [false, true, ['--saika-lane-shot-injection']],
+    [true, false, ['--saika-lane-operator']],
+    [false, true, ['--saika-lane-operator', '--saika-lane-shot-injection']],
   ])(
     'with app.isPackaged=%s serves it: %s, and tells the preload with %j',
     async (isPackaged, served, additionalArguments) => {
