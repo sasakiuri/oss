@@ -10,6 +10,10 @@ import { validateFinalRankingCheckpoints, validateShotResultProjection } from '.
 import { validateTimedTargetCapability } from './timedTarget';
 
 export function defineRulePack(pack: RulePack): RulePack {
+  if (pack.schemaVersion !== 1) throw new Error('Rule Pack schemaVersion must be 1');
+  if (pack.round !== 'ELIMINATION' && pack.round !== 'QUALIFICATION' && pack.round !== 'FINAL') {
+    throw new Error('Rule Pack round must be ELIMINATION, QUALIFICATION or FINAL');
+  }
   if (pack.capabilities.estComplaints) validateEstComplaintCapability(pack.capabilities.estComplaints);
   validateText(pack.id, 'id');
   validateText(pack.eventCode, 'eventCode');

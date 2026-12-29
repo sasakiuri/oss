@@ -20,6 +20,25 @@ function pack(id: string, effectiveFrom: string, effectiveUntil?: string): RuleP
 
 describe('Rule Pack selection', () => {
   it.each([
+    ['schemaVersion', 2],
+    ['schemaVersion', '1'],
+    ['schemaVersion', undefined],
+    ['round', 'QUALIFY'],
+    ['round', 'toString'],
+    ['round', undefined],
+  ] as const)('rejects an unsupported %s of %j before registration', (field, value) => {
+    const incoming = structuredClone(ISSF_2026_AR60);
+    Object.assign(incoming, { [field]: value });
+    const registry = new RulePackRegistry();
+    expect(() => registry.register(incoming)).toThrow(field);
+    expect(registry.getAll()).toEqual([]);
+    expect(Object.isFrozen(incoming)).toBe(false);
+
+    registry.register(ISSF_2026_AR60);
+    expect(registry.getById(incoming.id)).toBe(ISSF_2026_AR60);
+  });
+
+  it.each([
     ['PREPARATION_AND_SIGHTING', 0, 30],
     ['KNEELING_PRONE_CHANGEOVER', 2, 30],
     ['STANDING_SINGLE_SHOTS', 0, 30],
