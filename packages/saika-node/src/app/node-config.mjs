@@ -69,19 +69,8 @@ function readConfiguration(filename) {
   }
 }
 
-/**
- * Reads the service configuration, checks it and resolves its local files, and reads the TLS certificate, key
- * and CA. A personal profile (`profile: "solo"`) is returned as read; solo.mjs checks it.
- * @param {string} filename
- * @returns {ServiceStartup | PersonalStartup}
- */
-export function readNodeConfig(filename) {
-  const config = readConfiguration(filename);
-  if (config.plugins !== undefined && !(Array.isArray(config.plugins) && config.plugins.length === 0))
-    throw new Error(
-      'External plugins are disabled. Retain the package and its review request as office exhibits. Start with the approved configuration.',
-    );
-  if (config.profile === 'solo') return { config };
+/** Validate the service settings before reading any referenced file. */
+function requireServiceSettings(config) {
   for (const key of ['workspaceId', 'meetId', 'profileId']) validateRecord('Id', config[key]);
   if (config.nodeId !== undefined || config.ownerEpoch !== undefined) {
     validateRecord('Id', config.nodeId);
@@ -97,29 +86,50 @@ export function readNodeConfig(filename) {
     !Number.isFinite(new Date(Date.now() + config.uploadLifetimeMs).getTime())
   )
     throw new Error('Specify a positive storage quota and a valid upload lifetime.');
+}
+
+/**
+ * @param {string} path
+ * @param {string} label
+ * @returns {Buffer}
+ */
+function readTlsFile(path, label) {
+  try {
+    return readKeyMaterial(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'EACCES') throw error;
+    error.message =
+      `${label} is unavailable. ${error.message}\n` +
+      'Preserve the existing ledger with node packages/saika-node/src/archive.mjs create DATABASE NEW_DIRECTORY. ' +
+      'Follow the local recovery procedure. Service access requires an authorized administrator and valid credentials.';
+    throw error;
+  }
+}
+
+/**
+ * Reads the service configuration, checks it and resolves its local files, and reads the TLS certificate, key
+ * and CA. A personal profile (`profile: "solo"`) is returned as read; solo.mjs checks it.
+ * @param {string} filename
+ * @returns {ServiceStartup | PersonalStartup}
+ */
+export function readNodeConfig(filename) {
+  const config = readConfiguration(filename);
+  if (config.plugins !== undefined && !(Array.isArray(config.plugins) && config.plugins.length === 0))
+    throw new Error(
+      'External plugins are disabled. Retain the package and its review request as office exhibits. Start with the approved configuration.',
+    );
+  if (config.profile === 'solo') return { config };
+  requireServiceSettings(config);
   const base = dirname(resolve(filename));
   const localFile = (key) => {
     if (typeof config[key] !== 'string' || !config[key]) throw new Error(`Missing ${key}.`);
     return resolve(base, config[key]);
   };
-  const tls = /** @type {NodeTls} */ ({});
-  for (const [field, label] of [
-    ['cert', 'TLS certificate'],
-    ['key', 'TLS private key'],
-    ['ca', 'TLS CA certificate'],
-  ]) {
-    const path = localFile(field);
-    try {
-      tls[field] = readKeyMaterial(path);
-    } catch (error) {
-      if (error.code !== 'ENOENT' && error.code !== 'EACCES') throw error;
-      error.message =
-        `${label} is unavailable. ${error.message}\n` +
-        'Preserve the existing ledger with node packages/saika-node/src/archive.mjs create DATABASE NEW_DIRECTORY. ' +
-        'Follow the local recovery procedure. Service access requires an authorized administrator and valid credentials.';
-      throw error;
-    }
-  }
+  const tls = {
+    cert: readTlsFile(localFile('cert'), 'TLS certificate'),
+    key: readTlsFile(localFile('key'), 'TLS private key'),
+    ca: readTlsFile(localFile('ca'), 'TLS CA certificate'),
+  };
   config.database = localFile('database');
   config.grants = localFile('grants');
   if (config.authorityApprovals !== undefined) config.authorityApprovals = localFile('authorityApprovals');

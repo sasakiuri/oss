@@ -128,3 +128,22 @@ test('a service configuration is refused with the reason an operator can act on'
     else assert.throws(() => read(changes), message, JSON.stringify(changes));
   }
 });
+
+test('service checks and credential diagnostics keep the first failing field', (t) => {
+  const { read } = office(t);
+  const missing = { cert: 'absent.pem', key: 'absent.key', ca: 'absent-ca.pem', database: '' };
+  assert.throws(() => read({ ...missing, uploadLifetimeMs: 0 }), /Specify a positive storage quota/);
+  assert.throws(() => read({ ...missing, uploadLifetimeMs: Number.MAX_SAFE_INTEGER }), /valid upload lifetime/);
+  assert.throws(() => read(missing), { code: 'ENOENT', message: /^TLS certificate is unavailable/ });
+  assert.throws(() => read({ ...missing, cert: 'server.pem' }), {
+    code: 'ENOENT',
+    message: /^TLS private key is unavailable/,
+  });
+  assert.throws(() => read({ ca: missing.ca, database: '' }), {
+    code: 'ENOENT',
+    message: /^TLS CA certificate is unavailable/,
+  });
+  assert.throws(() => read({ key: '' }), /Missing key/);
+  assert.throws(() => read({ ca: undefined }), /Missing ca/);
+  assert.throws(() => read({ profile: 'solo', plugins: ['enabled'] }), /External plugins are disabled/);
+});
