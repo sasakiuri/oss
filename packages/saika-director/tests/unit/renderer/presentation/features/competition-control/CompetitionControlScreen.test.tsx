@@ -26,19 +26,14 @@ vi.mock('@/renderer/presentation/features/operational-profiles/OperationalProfil
   ),
 }));
 
-/** Start check panels that count their mounts and show the refresh signal they received. */
-const startCheckMounts = vi.hoisted(() => new Map<string, number>());
-const startCheckPanel = vi.hoisted(() => async (testId: string) => {
-  const { useEffect } = await import('react');
-  return function StartCheckPanel({ refreshSignal }: { refreshSignal?: number }) {
-    useEffect(() => {
-      startCheckMounts.set(testId, (startCheckMounts.get(testId) ?? 0) + 1);
-    }, []);
+/** Check the identity of each panel's DOM node independently of when passive effects run. */
+const refreshPanel = vi.hoisted(() => (testId: string) => {
+  return function RefreshPanel({ refreshSignal }: { refreshSignal?: number }) {
     return <div data-testid={testId} data-refresh-signal={refreshSignal} />;
   };
 });
-vi.mock('@/renderer/presentation/features/backup-capture-readiness/BackupCaptureReadinessPanel', async () => ({
-  BackupCaptureReadinessPanel: await startCheckPanel('backup-capture-readiness-panel'),
+vi.mock('@/renderer/presentation/features/backup-capture-readiness/BackupCaptureReadinessPanel', () => ({
+  BackupCaptureReadinessPanel: refreshPanel('backup-capture-readiness-panel'),
 }));
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
@@ -68,18 +63,9 @@ vi.mock('@/renderer/presentation/features/competition-control/components/Champio
   ),
 }));
 
-const examinationPanelMounts = vi.hoisted(() => ({ count: 0 }));
-vi.mock('@/renderer/presentation/features/target-examinations', async () => {
-  const { useEffect } = await import('react');
-  return {
-    TargetExaminationsPanel: ({ refreshSignal }: { refreshSignal?: number }) => {
-      useEffect(() => {
-        examinationPanelMounts.count += 1;
-      }, []);
-      return <div data-testid="target-examinations-panel" data-refresh-signal={refreshSignal} />;
-    },
-  };
-});
+vi.mock('@/renderer/presentation/features/target-examinations', () => ({
+  TargetExaminationsPanel: refreshPanel('target-examinations-panel'),
+}));
 
 vi.mock('@/renderer/presentation/features/est-complaints', () => ({
   EstComplaintInbox: ({ onCaseOpened }: { onCaseOpened: () => void }) => (
@@ -97,11 +83,11 @@ vi.mock('@/renderer/presentation/features/qualification-malfunctions', () => ({
   QualificationMalfunctionPanel: () => <div data-testid="qualification-malfunction-panel" />,
 }));
 
-vi.mock('@/renderer/presentation/features/est-championship-inspections/EstInspectionStartPanel', async () => ({
-  EstInspectionStartPanel: await startCheckPanel('est-inspection-start-panel'),
+vi.mock('@/renderer/presentation/features/est-championship-inspections/EstInspectionStartPanel', () => ({
+  EstInspectionStartPanel: refreshPanel('est-inspection-start-panel'),
 }));
-vi.mock('@/renderer/presentation/features/relay-readiness', async () => ({
-  RelayReadinessPanel: await startCheckPanel('relay-readiness-panel'),
+vi.mock('@/renderer/presentation/features/relay-readiness', () => ({
+  RelayReadinessPanel: refreshPanel('relay-readiness-panel'),
   RelayAthleteLifecyclePanel: () => <div data-testid="relay-athlete-lifecycle-panel" />,
 }));
 
@@ -342,13 +328,12 @@ describe('CompetitionControlScreen', () => {
       </EventBusProvider>,
     );
     const panel = await screen.findByTestId('target-examinations-panel');
-    const mounts = examinationPanelMounts.count;
     expect(panel).toHaveAttribute('data-refresh-signal', '0');
 
     fireEvent.click(screen.getByRole('button', { name: 'Open examination case' }));
 
-    expect(screen.getByTestId('target-examinations-panel')).toHaveAttribute('data-refresh-signal', '1');
-    expect(examinationPanelMounts.count).toBe(mounts);
+    expect(screen.getByTestId('target-examinations-panel')).toBe(panel);
+    expect(panel).toHaveAttribute('data-refresh-signal', '1');
   });
 
   it('refreshes the start check panels without remounting them when an operational profile is applied', async () => {
@@ -366,17 +351,15 @@ describe('CompetitionControlScreen', () => {
       </EventBusProvider>,
     );
     const panels = ['relay-readiness-panel', 'est-inspection-start-panel', 'backup-capture-readiness-panel'];
-    for (const testId of panels) {
-      expect(await screen.findByTestId(testId)).toHaveAttribute('data-refresh-signal', '0');
-    }
-    const mounts = panels.map((testId) => startCheckMounts.get(testId));
+    const elements = await Promise.all(panels.map((testId) => screen.findByTestId(testId)));
+    for (const element of elements) expect(element).toHaveAttribute('data-refresh-signal', '0');
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply operational profile' }));
 
-    for (const testId of panels) {
-      expect(screen.getByTestId(testId)).toHaveAttribute('data-refresh-signal', '1');
+    for (const [index, testId] of panels.entries()) {
+      expect(screen.getByTestId(testId)).toBe(elements[index]);
+      expect(elements[index]).toHaveAttribute('data-refresh-signal', '1');
     }
-    expect(panels.map((testId) => startCheckMounts.get(testId))).toEqual(mounts);
   });
 
   it('shows persisted firing-window evidence as review-only information', async () => {
