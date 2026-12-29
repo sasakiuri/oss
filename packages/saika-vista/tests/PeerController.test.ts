@@ -85,6 +85,35 @@ describe('PeerController', () => {
     return mockRequestVista.mock.calls.filter((call) => call[3] === VISTA_DISPLAY_PATH.frame).map((call) => call[4]);
   }
 
+  it.each([
+    { previous: true, available: false },
+    { previous: false, available: true },
+    { previous: null, available: false },
+  ])(
+    'reports the requested monitor after a failed apply (previous $previous, available $available)',
+    async ({ previous, available }) => {
+      await pairPeer();
+      const requested = { ...screenConfig(2), monitorId: 'monitor-two' };
+      const report = nodeState({
+        monitors: [available ? { ...monitor(), id: requested.monitorId } : monitor()],
+        screens:
+          previous === null ? [] : nodeState().screens.map((screen) => ({ ...screen, monitorAvailable: previous })),
+      });
+      mockRequestVista.mockImplementation(async (_endpoint, _secret, _method, path) => {
+        if (path === VISTA_DISPLAY_PATH.apply) throw new Error('Could not apply settings');
+        return report;
+      });
+
+      await expect(peers.apply(PEER_ID, requested)).rejects.toThrow('Could not apply settings');
+      expect(peers.list()[0]?.node?.screens[0]).toMatchObject({
+        config: requested,
+        monitorAvailable: available,
+        appliedRevision: previous === null ? null : 1,
+        error: 'Could not apply settings',
+      });
+    },
+  );
+
   it('refreshes an unchanged frame after one second, on clock rollback and on a display restart', async () => {
     await pairPeer();
     vi.useFakeTimers({ toFake: ['Date'] });

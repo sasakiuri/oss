@@ -24,6 +24,8 @@ export function peerView(
 ): PeerView {
   const reported = cached?.node;
   const error = cached?.error ?? (reported ? null : 'Waiting for the display PC to reconnect');
+  // The last applied screen may still point to a different monitor.
+  const monitorIds = new Set(reported?.monitors.map((monitor) => monitor.id));
   const screens = peer.desired.map((config) => {
     const actual = reported?.screens.find((screen) => screen.config.id === config.id);
     const conflict = screenConflict(config, actual?.config);
@@ -33,7 +35,7 @@ export function peerView(
       appliedRevision: conflict ? null : (actual?.appliedRevision ?? null),
       renderedRevision: actual?.renderedRevision ?? null,
       renderAlive: !error && !conflict && (actual?.renderAlive ?? false),
-      monitorAvailable: actual?.monitorAvailable ?? !!reported,
+      monitorAvailable: monitorIds.has(config.monitorId),
       error: error ?? conflict ?? screenErrors?.get(config.id) ?? actual?.error ?? null,
     };
   });
