@@ -22,6 +22,7 @@ import {
   unconfirmedVistaArchives,
   type LaneVistaArchive,
 } from '../application/LaneVistaArchive';
+import { LaneVistaCatalog, unreadableArchive } from '../application/LaneVistaCatalog';
 import { createVistaShotHistory, vistaSessionWindow } from '../application/LaneVistaHistory';
 import {
   laneVistaDefinition,
@@ -34,14 +35,10 @@ import { selectVistaClock } from '../application/selectVistaClock';
 
 import { LaneVistaArchiveStore } from './LaneVistaArchiveStore';
 
-const unreadableArchive = 'A saved Vista archive is unreadable; the file has been retained for recovery.';
-
 /** A durable read model. This class has no competition command or target connection dependency. */
 export class LaneVistaSource {
   private readonly archives: LaneVistaArchiveStore;
-  private readonly unsupported = new Map<string, VistaCatalog['subjects'][number]>();
-  private readonly captureErrors = new Map<string, VistaCatalog['subjects'][number]>();
-  private readonly rejectedArchives = new Map<string, VistaCatalog['subjects'][number]>();
+  private readonly subjects: LaneVistaCatalog;
   private readonly refreshes = new SerialQueue();
   private pendingRefresh: { ids: Set<string> | null; promise: Promise<void> } | null = null;
   private refreshError: string | null = null;
@@ -63,25 +60,12 @@ export class LaneVistaSource {
     },
   ) {
     this.archives = new LaneVistaArchiveStore(options.directory, options.identity.sourceId);
-    for (const [id, snapshot] of this.archives.unavailableSubjects) {
-      this.rejectedArchives.set(id, {
-        id,
-        label: snapshot?.label ?? 'Saved Vista archive unavailable',
-        eventCode: snapshot?.definition.eventCode ?? 'Unsupported',
-        competition: snapshot?.definition.name ?? null,
-        relay: null,
-        availability: 'unsupported',
-        reason: snapshot
-          ? 'A saved archive for this competition is unreadable; its data cannot be confirmed.'
-          : unreadableArchive,
-      });
-    }
-    for (const [id, subject] of this.rejectedArchives) this.unsupported.set(id, subject);
+    this.subjects = new LaneVistaCatalog(this.archives.unavailableSubjects);
   }
 
   getError(): string | null {
     const archiveError = this.archives.hasUnreadableFiles ? unreadableArchive : null;
-    return this.refreshError ?? archiveError ?? this.captureErrors.values().next().value?.reason ?? null;
+    return this.refreshError ?? archiveError ?? this.subjects.captureError;
   }
 
   dispose(): void {
@@ -123,7 +107,7 @@ export class LaneVistaSource {
     if (request?.kind === 'catalog') return this.catalog();
     if (!request) throw new Error('Unknown Vista source request');
     const id = request.subjectId;
-    if (this.unsupported.has(id)) throw new Error(this.unsupported.get(id)?.reason ?? 'Unsupported competition');
+    this.subjects.assertAvailable(id);
     const snapshot = this.archives.bySubject.get(id);
     if (!snapshot) throw new Error('Vista subject was not found');
     return { ...snapshot, capturedAt: Date.now() };
@@ -134,37 +118,16 @@ export class LaneVistaSource {
     // for each competition, and a reset gives the active run a new subject ID.
     const activeId = this.options.catalog.activeId();
     const active = activeId ? this.archives.byCompetition.get(activeId)?.snapshot : undefined;
-    const subjects: VistaCatalog['subjects'] = [];
-    for (const snapshot of this.archives.bySubject.values()) {
-      if (this.unsupported.has(snapshot.subjectId)) continue;
-      const current =
-        snapshot === active && snapshot.participants.some((participant) => participant.dataState === 'live');
-      const subject: VistaCatalog['subjects'][number] = {
-        id: snapshot.subjectId,
-        label: current ? `Current · ${snapshot.label}` : snapshot.label,
-        eventCode: snapshot.definition.eventCode,
-        competition: snapshot.definition.name,
-        relay: null,
-        availability: 'available',
-        reason: null,
-      };
-      if (current) subjects.unshift(subject);
-      else subjects.push(subject);
-    }
-    return { identity: this.options.identity, subjects: [...subjects, ...this.unsupported.values()] };
+    const subjects = this.subjects.list(this.archives.bySubject.values(), active);
+    return { identity: this.options.identity, subjects };
   }
 
   private async capture(requestedIds: Set<string> | null): Promise<void> {
     const { laneIdentity, catalog } = this.options;
     const ids = requestedIds ? [...requestedIds] : catalog.listIds();
     if (requestedIds === null) {
-      this.unsupported.clear();
-      for (const [id, subject] of this.rejectedArchives) this.unsupported.set(id, subject);
-      for (const subject of this.captureErrors.values()) this.unsupported.set(subject.id, subject);
       const competitionIds = new Set(ids);
-      for (const id of this.captureErrors.keys()) {
-        if (!competitionIds.has(id)) this.clearCaptureError(id);
-      }
+      this.subjects.beginFullRefresh(competitionIds);
       for (const id of this.archives.byCompetition.keys()) {
         if (competitionIds.has(id) || this.archives.isBlocked(id)) continue;
         const updates = unconfirmedVistaArchives(this.archives.byCompetition.get(id));
@@ -186,7 +149,7 @@ export class LaneVistaSource {
       // Validation failures belong to one subject. Archive writes remain outside
       // that boundary so a failed durable replacement still rejects the refresh.
       for (const archive of archives) await this.archives.persist(archive);
-      this.clearCaptureError(id);
+      this.subjects.clearCaptureError(id);
     }
     // Targeted refreshes must not read or replace training session status.
     // Check only the active ID so we never retry a failed competition read here.
@@ -197,16 +160,7 @@ export class LaneVistaSource {
     try {
       const activeSession = await this.options.sessions.findActive();
       if (!activeSession) return;
-      const id = `session:${activeSession.id}`;
-      this.unsupported.set(id, {
-        id,
-        label: `${laneName} · Training`,
-        eventCode: activeSession.discipline.value,
-        competition: null,
-        relay: null,
-        availability: 'unsupported',
-        reason: 'Start a supported standard competition in Lane to publish its selected rule definition.',
-      });
+      this.subjects.showTraining(activeSession.id, laneName, activeSession.discipline.value);
     } catch (cause) {
       this.rejectCapture('session:active', cause);
     }
@@ -231,15 +185,7 @@ export class LaneVistaSource {
     const definition = laneVistaDefinition(competition, session);
     if (!definition) {
       const subjectId = this.archives.byCompetition.get(id)?.snapshot.subjectId ?? id;
-      this.unsupported.set(subjectId, {
-        id: subjectId,
-        label: `${laneName} · ${competition.config.name}`,
-        eventCode: 'Unsupported',
-        competition: competition.config.name,
-        relay: null,
-        availability: 'unsupported',
-        reason: 'The stored rule definition is outside the supported standard individual events.',
-      });
+      this.subjects.unsupportedDefinition(subjectId, laneName, competition.config.name);
       return [];
     }
     const previousArchive = this.archives.byCompetition.get(id);
@@ -274,7 +220,7 @@ export class LaneVistaSource {
       currentEpochs.some((epoch, index) => epoch !== sessionEpochs[index])
     )
       return null;
-    this.unsupported.delete(previous?.subjectId ?? id);
+    this.subjects.allow(previous?.subjectId ?? id);
     const shotIds = new Set(history.flatMap((entry) => entry.session.allShots.map((shot) => shot.id)));
     const sessionIds = links.map((link) => link.sessionId);
     const run = nextVistaRun({
@@ -324,25 +270,6 @@ export class LaneVistaSource {
   }
 
   private rejectCapture(competitionId: string, cause: unknown): void {
-    const snapshot = this.archives.byCompetition.get(competitionId)?.snapshot;
-    const id = snapshot?.subjectId ?? competitionId;
-    const detail = errorMessage(cause, 'Stored data could not be read');
-    const subject: VistaCatalog['subjects'][number] = {
-      id,
-      label: snapshot?.label ?? `Vista subject ${id}`,
-      eventCode: snapshot?.definition.eventCode ?? 'Unsupported',
-      competition: snapshot?.definition.name ?? null,
-      relay: null,
-      availability: 'unsupported',
-      reason: `Vista data for ${id} cannot be confirmed: ${detail}`.slice(0, 2048),
-    };
-    this.captureErrors.set(competitionId, subject);
-    this.unsupported.set(id, subject);
-  }
-
-  private clearCaptureError(competitionId: string): void {
-    const previous = this.captureErrors.get(competitionId);
-    if (previous && this.unsupported.get(previous.id) === previous) this.unsupported.delete(previous.id);
-    this.captureErrors.delete(competitionId);
+    this.subjects.rejectCapture(competitionId, this.archives.byCompetition.get(competitionId)?.snapshot, cause);
   }
 }
