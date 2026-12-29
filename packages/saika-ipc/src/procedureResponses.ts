@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { IpcMainInvokeEvent } from 'electron';
 
-import { hasVoidInput, validationIssues, type IpcErrorDto, type ProcedureDef } from './index';
+import { hasVoidInput, type ProcedureDef } from './contracts';
+import { validationIssues, type IpcErrorDto } from './responseSchemas';
 
 export interface ProcedureBinding {
   key: string;

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ipcMain } from 'electron';
 
+import type { InferHandlers } from './bridgeTypes';
+import type { Contract, ProcedureMap } from './contracts';
 import {
   responseListener,
   type Listener,
   type ProcedureBinding,
   type ProcedureResponsePolicy,
 } from './procedureResponses';
-
-import type { Contract, InferHandlers, ProcedureMap } from './index';
 
 interface RegistrationErrors {
   missingHandler(namespace: string, key: string): Error;

@@ -9,7 +9,7 @@ module.exports = {
       name: 'contracts-stay-portable',
       comment: 'The shared definitions and renderer initialization depend only on Zod.',
       severity: 'error',
-      from: { path: '^src/(contracts|renderer)\\.ts$' },
+      from: { path: '^src/(contracts|responseSchemas|renderer)\\.ts$' },
       to: { pathNot: zod },
     },
     {
@@ -17,7 +17,7 @@ module.exports = {
       comment: 'The public entry point exposes only portable contracts, types and response schemas.',
       severity: 'error',
       from: { path: '^src/index\\.ts$' },
-      to: { pathNot: [contractModules, zod] },
+      to: { pathNot: '^src/(contracts|bridgeTypes|responseSchemas)\\.ts$' },
     },
     {
       name: 'bridge-types-use-contracts',
@@ -43,7 +43,12 @@ module.exports = {
       comment: 'The main-process subpath uses only the contracts and Electron.',
       severity: 'error',
       from: { path: '^src/(main|procedureRegistry|procedureResponses)\\.ts$' },
-      to: { pathNot: ['^electron$', '^src/(index|procedureRegistry|procedureResponses)\\.ts$'] },
+      to: {
+        pathNot: [
+          '^electron$',
+          '^src/(contracts|bridgeTypes|responseSchemas|procedureRegistry|procedureResponses)\\.ts$',
+        ],
+      },
     },
   ],
   options: {

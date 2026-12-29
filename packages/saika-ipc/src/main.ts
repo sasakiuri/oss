@@ -2,7 +2,7 @@
 /** Main-process contract registration and error responses. */
 import { app } from 'electron';
 
-import type { IpcErrorDto } from './index';
+import type { IpcErrorDto } from './responseSchemas';
 
 export { IpcProcedureRegistry } from './procedureRegistry';
 export { failedResponse, type ProcedureResponsePolicy } from './procedureResponses';
