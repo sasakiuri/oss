@@ -9,7 +9,7 @@ import { resolveAdoptedPolicy } from '../../rule-manifest.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
-import { scheduledChanges } from '../office/schedule-effects.mjs';
+import { allowedTimetableEffects } from '../office/schedule-effects.mjs';
 
 /**
  * The effect kind that carries the office changes. Another effect read as one carries none.
@@ -32,11 +32,7 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
     const { proposal } = decision;
     const paper = proposal.effects.find((e) => e.kind === 'MANUAL_OUTCOME_ONLY' && e.payload.officePostponement);
     const change = /** @type {ManualOutcome} */ (paper)?.payload.officePostponement;
-    if (
-      !change ||
-      (proposal.effects.length !== 1 &&
-        !(proposal.effects.length === 2 && scheduledChanges(proposal)?.[0].payload.action === 'POSTPONE'))
-    )
+    if (!change || !allowedTimetableEffects(proposal, change))
       throw new Error('Select an issued records-office postponement.');
     const issues = [...window.issues];
     if (config.mode !== 'ACTIVE') issues.push('OFFICE_READ_ONLY');

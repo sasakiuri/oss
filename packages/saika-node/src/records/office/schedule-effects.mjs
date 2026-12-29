@@ -23,3 +23,21 @@ export function scheduledChanges(proposal) {
   }
   return changes;
 }
+
+/**
+ * @typedef {Extract<import('@sasakiuri/saika-protocol/v3').DecisionEffect,
+ *   { kind: 'MANUAL_OUTCOME_ONLY' }>['payload']} ManualPayload
+ */
+
+/**
+ * The caller has identified the office ruling. Only a postponement can carry
+ * a second effect, and that effect must postpone the corresponding run.
+ * @param {import('@sasakiuri/saika-protocol/v3').DecisionProposal} proposal
+ * @param {ManualPayload['officePostponement']} postponement
+ */
+export function allowedTimetableEffects(proposal, postponement) {
+  if (proposal.effects.length === 1) return true;
+  return Boolean(
+    postponement && proposal.effects.length === 2 && scheduledChanges(proposal)?.[0].payload.action === 'POSTPONE',
+  );
+}

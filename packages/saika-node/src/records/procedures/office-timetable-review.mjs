@@ -7,7 +7,7 @@ import { ApiError, readCommand } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { elapsedAtLeast, utcClockTick } from '../cases/utc-instant.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
-import { scheduledChanges } from '../office/schedule-effects.mjs';
+import { allowedTimetableEffects } from '../office/schedule-effects.mjs';
 
 export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt) {
   if (
@@ -30,21 +30,35 @@ export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt)
 }
 
 /**
- * Checks an ordinary timetable review or a postponement, with the run change a postponement may carry as a second
- * effect. `excluded` names the papers that may not accompany either on its effect.
+ * @typedef {import('@sasakiuri/saika-protocol/v3').DecisionProposal} DecisionProposal
+ * @typedef {import('../office/schedule-effects.mjs').ManualPayload} ManualPayload
  */
-export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external, excluded) {
-  const effect =
-    proposal.effects.find((item) => item.payload.officeTimetableReview || item.payload.officePostponement) ??
-    proposal.effects[0];
-  const ordinary = effect.payload.officeTimetableReview;
-  const postponement = effect.payload.officePostponement;
-  if (
-    !policy.officeTimetableRule &&
-    !policy.officePostponementRule &&
-    !proposal.effects.some((e) => e.payload.officeTimetableReview || e.payload.officePostponement)
-  )
-    return;
+
+/**
+ * @param {DecisionProposal['effects'][number]['payload']} payload
+ * @returns {Pick<ManualPayload, 'officeTimetableReview' | 'officePostponement'>}
+ */
+function timetableFields(payload) {
+  return 'officeTimetableReview' in payload || 'officePostponement' in payload ? payload : {};
+}
+
+/**
+ * A ruling can require a paper by policy even when the drafter supplied none.
+ * The run change and the manual outcome may appear in either order.
+ * @param {import('@sasakiuri/saika-protocol/v3').ProcedureCase} current
+ * @param {DecisionProposal} proposal
+ * @param {import('@sasakiuri/saika-protocol/v3').AuthorityPolicy} policy
+ * @param {string[]} excluded
+ * @returns {ManualPayload | null}
+ */
+function timetablePaper(current, proposal, policy, external, excluded) {
+  const attached = proposal.effects.find(({ payload }) => {
+    const fields = timetableFields(payload);
+    return fields.officeTimetableReview || fields.officePostponement;
+  });
+  const effect = attached ?? proposal.effects[0];
+  const { officeTimetableReview: ordinary, officePostponement: postponement } = timetableFields(effect.payload);
+  if (!policy.officeTimetableRule && !policy.officePostponementRule && !attached) return null;
   const review = postponement ?? ordinary;
   const clause = postponement ? policy.officePostponementRule : policy.officeTimetableRule?.ruleRef;
   if (
@@ -53,12 +67,7 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
     (postponement && ordinary) ||
     external ||
     current.caseKind !== 'SCHEDULE_VARIATION' ||
-    (proposal.effects.length !== 1 &&
-      !(
-        postponement &&
-        proposal.effects.length === 2 &&
-        scheduledChanges(proposal)?.[0].payload.action === 'POSTPONE'
-      )) ||
+    !allowedTimetableEffects(proposal, postponement) ||
     effect.kind !== 'MANUAL_OUTCOME_ONLY' ||
     excluded.some((key) => effect.payload[key]) ||
     effect.target.targetKind !== 'PROCEDURE' ||
@@ -71,7 +80,18 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
         ? 'OFFICE_POSTPONEMENT_RULE_REQUIRED'
         : 'OFFICE_TIMETABLE_RULE_REQUIRED',
     );
+  return effect.payload;
+}
 
+/**
+ * Checks an ordinary timetable review or a postponement, with the run change a postponement may carry as a second
+ * effect. `excluded` names the papers that may not accompany either on its effect.
+ */
+export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external, excluded) {
+  const paper = timetablePaper(current, proposal, policy, external, excluded);
+  if (!paper) return;
+  const { officeTimetableReview: ordinary, officePostponement: postponement } = paper;
+  const review = postponement ?? ordinary;
   const { workspaceId, meetId } = actor;
   const includesDocument = (digest) =>
     current.evidenceRefs.some((ref) => ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) && ref.digest === digest);

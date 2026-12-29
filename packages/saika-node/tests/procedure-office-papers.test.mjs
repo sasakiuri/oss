@@ -447,6 +447,17 @@ test('an ordinary timetable review follows the technical meeting and is applied 
     status: 409,
     code: 'OFFICE_TIMETABLE_SOURCE_MISMATCH',
   });
+  // An exhibit from this case must match the named filing, its revision and the meeting minutes.
+  for (const mismatch of [
+    { scheduleProposalId: wide.proposalId },
+    { expectedScheduleRevision: '1' },
+    { minutesDigest: early.changeDigest },
+  ]) {
+    assert.deepEqual(draftRefusal(office, actor, draft(review(early, mismatch))), {
+      status: 409,
+      code: 'OFFICE_TIMETABLE_SOURCE_MISMATCH',
+    });
+  }
   assert.deepEqual(draftRefusal(office, actor, draft(review(early, { affectedRecipientRefs: [randomUUID()] }))), {
     status: 409,
     code: 'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED',
@@ -463,6 +474,11 @@ test('an ordinary timetable review follows the technical meeting and is applied 
 
   // A review naming a person outside the notice policy's recipients is drafted but cannot be issued.
   const wideCut = hear(office, actor, wideCase, timetable);
+  const incomplete = paperProposal(office, wideCase, wideCut, timetable, review(wide), { ruleRefs });
+  assert.deepEqual(draftRefusal(office, actor, incomplete), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED',
+  });
   const everyone = [reporter, ...wide.filing.filing.affectedRecipientRefs];
   const wideProposal = office.draft(
     actor,
@@ -574,6 +590,18 @@ function appliedPostponement(t, postponedUntil, organizerTerms = {}) {
   );
 
   const cut = hear(office, actor, caseId, postponement);
+  // The case exhibits also include the request itself. It cannot stand in for the disruption evidence.
+  const substituted = { ...paper.officePostponement, disruptionEvidenceDigest: request.exhibit };
+  const changed = postpone(caseId, { officePostponement: substituted });
+  const unsupported = office.proposal(caseId, cut, postponement, {
+    ruleRefs: [world.postponementRule],
+    ...changed,
+    effects: [...changed.effects].reverse(),
+  });
+  assert.deepEqual(draftRefusal(office, actor, unsupported), {
+    status: 409,
+    code: 'OFFICE_POSTPONEMENT_SOURCE_MISMATCH',
+  });
   // The postponement check runs before the copy delivery check and refuses its paper in its first condition, with
   // its own code, although the same postponement without it is drafted (below).
   const { officeCopyDelivery } = office.unfiledPapers();
