@@ -79,14 +79,18 @@ function sameValue(left: JsonValue, right: JsonValue): boolean {
     return true;
   }
   if (Array.isArray(right)) return false;
+  // Walk the right-hand keys in order without allocating another array for every shot.
   const keys = Object.keys(left);
-  const otherKeys = Object.keys(right);
-  if (keys.length !== otherKeys.length) return false;
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i]!;
-    if (key !== otherKeys[i] || !sameValue(left[key]!, right[key]!)) return false;
+  let index = 0;
+  for (const key in right) {
+    if (!Object.hasOwn(right, key)) continue;
+    if (key !== keys[index]) return false;
+    const a = left[key]!;
+    const b = right[key]!;
+    if (a !== b && !sameValue(a, b)) return false;
+    index++;
   }
-  return true;
+  return index === keys.length;
 }
 
 function revisionConflict(previous: SnapshotEntry | undefined, next: SnapshotEntry): string | null {
