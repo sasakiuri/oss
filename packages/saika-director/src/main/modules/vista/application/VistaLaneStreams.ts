@@ -19,7 +19,9 @@ export function hasCurrentScore(competition: Competition, lane: Lane | undefined
 type Publication = { readonly publishedAt: string };
 
 function keepPrior(prior: Publication | null | undefined, current: Publication | null | undefined): boolean {
-  return !!prior && (!current || compareUtcInstants(prior.publishedAt, current.publishedAt) > 0);
+  if (!prior) return false;
+  if (!current) return true;
+  return prior.publishedAt !== current.publishedAt && compareUtcInstants(prior.publishedAt, current.publishedAt) > 0;
 }
 
 /** Do not freeze a run if either reset stream would be superseded by a saved publication. */

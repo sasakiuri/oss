@@ -188,6 +188,22 @@ describe('recording Vista Lane updates', () => {
     });
   });
 
+  it('accepts a correction at the same publication time but ignores an older fraction of a millisecond', () => {
+    const { store, recorder } = openRecorder();
+    const snapshot = control(registry);
+    const assignment = snapshot.lanes[0]!.assignment!;
+    assignment.publishedAt = later;
+    recorder.observe(snapshot);
+    assignment.athlete!.name = 'Corrected';
+    recorder.observe(snapshot);
+    expect(store.row(competitionId)?.source.lanes[0]?.assignment?.athlete?.name).toBe('Corrected');
+
+    assignment.publishedAt = '2026-09-11T00:00:01.0000009Z';
+    assignment.athlete!.name = 'Delayed';
+    recorder.observe(snapshot);
+    expect(store.row(competitionId)?.source.lanes[0]?.assignment?.athlete?.name).toBe('Corrected');
+  });
+
   it('displays the saved score without confirming the Lane until both streams arrive', () => {
     const { store, recorder, match } = recordedMatch();
     const lane = match.lanes[0]!;
