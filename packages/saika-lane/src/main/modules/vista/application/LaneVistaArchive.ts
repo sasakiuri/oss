@@ -91,3 +91,33 @@ export function changedVistaArchives(
   archives.push(current);
   return archives;
 }
+
+/** Missing source data retires a live view once. Each clock retains its own sample and revision. */
+export function unconfirmedVistaArchives(archive: LaneVistaArchive | undefined): LaneVistaArchive[] {
+  if (!archive) return [];
+  const { snapshot } = archive;
+  if (
+    snapshot.clock?.state !== 'running' &&
+    snapshot.participants.every(
+      (participant) => participant.dataState === 'saved' && participant.clock?.state !== 'running',
+    )
+  )
+    return [];
+  const stopClock = (clock: VistaSnapshot['clock']): VistaSnapshot['clock'] =>
+    clock?.state === 'running' ? { ...clock, revision: clock.revision + 1, state: 'stopped' } : clock;
+  return [
+    {
+      ...archive,
+      snapshot: {
+        ...snapshot,
+        revision: snapshot.revision + 1,
+        clock: stopClock(snapshot.clock),
+        participants: snapshot.participants.map((participant) => ({
+          ...participant,
+          dataState: 'saved',
+          clock: stopClock(participant.clock),
+        })),
+      },
+    },
+  ];
+}

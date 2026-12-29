@@ -21,7 +21,12 @@ import type { Session } from '@/main/modules/session/domain/Session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
-import { nextVistaRun, changedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
+import {
+  nextVistaRun,
+  changedVistaArchives,
+  unconfirmedVistaArchives,
+  type LaneVistaArchive,
+} from '../application/LaneVistaArchive';
 import { createVistaShotHistory, vistaSessionWindow } from '../application/LaneVistaHistory';
 import {
   laneVistaDefinition,
@@ -166,8 +171,9 @@ export class LaneVistaSource {
         if (!competitionIds.has(id)) this.clearCaptureError(id);
       }
       for (const id of this.archives.byCompetition.keys()) {
-        if (!competitionIds.has(id) && !this.archives.isBlocked(id))
-          for (const archive of this.unconfirmedArchives(id)) await this.archives.persist(archive);
+        if (competitionIds.has(id) || this.archives.isBlocked(id)) continue;
+        const updates = unconfirmedVistaArchives(this.archives.byCompetition.get(id));
+        for (const archive of updates) await this.archives.persist(archive);
       }
     }
     const laneName = readVistaLaneAlias(laneIdentity) ?? `Lane ${laneIdentity.laneNumber() ?? 1}`;
@@ -215,7 +221,7 @@ export class LaneVistaSource {
     const { competitions, catalog, sessions, timer, identity } = this.options;
     const competition = await competitions.findById(id);
     if (!competition) {
-      return this.unconfirmedArchives(id);
+      return unconfirmedVistaArchives(this.archives.byCompetition.get(id));
     }
     const links = catalog.sessionLinks(id) ?? [
       { sessionId: competition.sessionId, stage: competition.currentStageIndex },
@@ -225,7 +231,7 @@ export class LaneVistaSource {
     const { historyLinks, epochPrefix, includesStart } = vistaSessionWindow(links, sessionEpochs);
     const session = await sessions.findById(competition.sessionId);
     if (!session) {
-      return this.unconfirmedArchives(id);
+      return unconfirmedVistaArchives(this.archives.byCompetition.get(id));
     }
     const definition = laneVistaDefinition(competition, session);
     if (!definition) {
@@ -346,35 +352,5 @@ export class LaneVistaSource {
     const previous = this.captureErrors.get(competitionId);
     if (previous && this.unsupported.get(previous.id) === previous) this.unsupported.delete(previous.id);
     this.captureErrors.delete(competitionId);
-  }
-
-  private unconfirmedArchives(competitionId: string): LaneVistaArchive[] {
-    const archive = this.archives.byCompetition.get(competitionId);
-    if (!archive) return [];
-    const { snapshot } = archive;
-    if (
-      snapshot.clock?.state !== 'running' &&
-      snapshot.participants.every(
-        (participant) => participant.dataState === 'saved' && participant.clock?.state !== 'running',
-      )
-    )
-      return [];
-    const stopClock = (clock: VistaSnapshot['clock']): VistaSnapshot['clock'] =>
-      clock?.state === 'running' ? { ...clock, revision: clock.revision + 1, state: 'stopped' } : clock;
-    return [
-      {
-        ...archive,
-        snapshot: {
-          ...snapshot,
-          revision: snapshot.revision + 1,
-          clock: stopClock(snapshot.clock),
-          participants: snapshot.participants.map((participant) => ({
-            ...participant,
-            dataState: 'saved',
-            clock: stopClock(participant.clock),
-          })),
-        },
-      },
-    ];
   }
 }
