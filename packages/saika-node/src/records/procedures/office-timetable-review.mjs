@@ -84,18 +84,33 @@ function timetablePaper(current, proposal, policy, external, excluded) {
 }
 
 /**
- * Checks an ordinary timetable review or a postponement, with the run change a postponement may carry as a second
- * effect. `excluded` names the papers that may not accompany either on its effect.
+ * @typedef {import('@sasakiuri/saika-protocol/v3').ScheduleProposal} ScheduleProposal
+ * @typedef {import('@sasakiuri/saika-protocol/v3').ProcedureCase} ProcedureCase
+ * @typedef {ReturnType<typeof caseEvidence>} CaseEvidence
  */
-export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external, excluded) {
-  const paper = timetablePaper(current, proposal, policy, external, excluded);
-  if (!paper) return;
-  const { officeTimetableReview: ordinary, officePostponement: postponement } = paper;
-  const review = postponement ?? ordinary;
-  const { workspaceId, meetId } = actor;
-  const includesDocument = (digest) =>
-    current.evidenceRefs.some((ref) => ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) && ref.digest === digest);
-  const mismatch = postponement ? 'OFFICE_POSTPONEMENT_SOURCE_MISMATCH' : 'OFFICE_TIMETABLE_SOURCE_MISMATCH';
+
+/**
+ * @param {{ workspaceId: string, meetId: string }} actor
+ * @param {ProcedureCase} current
+ * @param {ManualPayload['officePostponement']} postponement
+ */
+function caseEvidence({ workspaceId, meetId }, current, postponement) {
+  return {
+    workspaceId,
+    meetId,
+    current,
+    includesDocument: (digest) =>
+      current.evidenceRefs.some((ref) => ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) && ref.digest === digest),
+    mismatch: postponement ? 'OFFICE_POSTPONEMENT_SOURCE_MISMATCH' : 'OFFICE_TIMETABLE_SOURCE_MISMATCH',
+  };
+}
+
+/**
+ * @param {ManualPayload['officeTimetableReview'] | ManualPayload['officePostponement']} review
+ * @param {CaseEvidence} evidence
+ */
+function reviewedFiling(db, blobs, review, evidence) {
+  const { workspaceId, meetId, current, includesDocument, mismatch } = evidence;
   if (!includesDocument(review.requestDocumentDigest)) throw new ApiError(409, mismatch);
   // The exhibit is read from the case filing that cites it.
   const { owner } = filedReceipt(db, workspaceId, current.caseId);
@@ -107,6 +122,7 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
     .get(workspaceId, meetId, review.scheduleProposalId);
   if (!original || !isDeepStrictEqual(submitted, readCommand(original.source_command)))
     throw new ApiError(409, mismatch);
+  /** @type {ScheduleProposal} */
   const filing = JSON.parse(original.record);
   if (
     filing.scheduleRevision !== review.expectedScheduleRevision ||
@@ -115,36 +131,67 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
     receiptScopeKey(filing.affectedScope) !== receiptScopeKey(current.scope)
   )
     throw new ApiError(409, mismatch);
-  if (postponement) {
-    const sources = [postponement.previousTimetableDigest, postponement.disruptionEvidenceDigest];
-    const filed = filing.filing.evidenceRefs;
-    if (
-      BigInt(postponement.revisedScheduleRevision) <= BigInt(filing.scheduleRevision) ||
-      postponement.revisedTimetableDigest !== filing.changeDigest ||
-      !sources.every((d) => includesDocument(d) && filed.some((r) => r.digest === d))
-    )
-      throw new ApiError(409, mismatch);
-  } else {
-    const minute = db
-      .prepare('SELECT record FROM technical_meetings WHERE workspace=? AND meet=? AND id=?')
-      .get(workspaceId, meetId, policy.officeTimetableRule.meetingId);
-    const meeting = minute && JSON.parse(minute.record);
-    if (
-      !meeting ||
-      !includesDocument(ordinary.minutesDigest) ||
-      meeting.minutesDigest !== ordinary.minutesDigest ||
-      !containsScope(meeting.scope, current.scope)
-    )
-      throw new ApiError(409, mismatch);
-    const timing = classifyOrdinaryOfficeFiling(filing.filing.filedAt, meeting.heldAt, meeting.recordedAt);
-    if (timing === 'UNRESOLVED') throw new ApiError(409, 'OFFICE_TIMETABLE_TIMING_UNRESOLVED');
-    if (ordinary.disposition === 'APPROVE_PAPER_REVISION' && timing === 'AFTER')
-      throw new ApiError(409, 'ORDINARY_TIMETABLE_CHANGE_AFTER_MEETING');
-  }
+  return filing;
+}
+
+/**
+ * @param {ManualPayload['officePostponement']} postponement
+ * @param {ScheduleProposal} filing
+ * @param {CaseEvidence} evidence
+ */
+function checkPostponement(postponement, filing, { includesDocument, mismatch }) {
+  const sources = [postponement.previousTimetableDigest, postponement.disruptionEvidenceDigest];
+  const filed = filing.filing.evidenceRefs;
   if (
-    ![current.reportedByRef, ...(filing.filing.affectedRecipientRefs ?? [])].every((id) =>
-      review.affectedRecipientRefs.includes(id),
-    )
+    BigInt(postponement.revisedScheduleRevision) <= BigInt(filing.scheduleRevision) ||
+    postponement.revisedTimetableDigest !== filing.changeDigest ||
+    !sources.every((d) => includesDocument(d) && filed.some((r) => r.digest === d))
+  )
+    throw new ApiError(409, mismatch);
+}
+
+/**
+ * @param {ManualPayload['officeTimetableReview']} ordinary
+ * @param {ScheduleProposal} filing
+ * @param {CaseEvidence} evidence
+ */
+function checkMeeting(db, meetingId, ordinary, filing, evidence) {
+  const { workspaceId, meetId, current, includesDocument, mismatch } = evidence;
+  const minute = db
+    .prepare('SELECT record FROM technical_meetings WHERE workspace=? AND meet=? AND id=?')
+    .get(workspaceId, meetId, meetingId);
+  /** @type {import('@sasakiuri/saika-protocol/v3').TechnicalMeetingRecord} */
+  const meeting = minute && JSON.parse(minute.record);
+  if (
+    !meeting ||
+    !includesDocument(ordinary.minutesDigest) ||
+    meeting.minutesDigest !== ordinary.minutesDigest ||
+    !containsScope(meeting.scope, current.scope)
+  )
+    throw new ApiError(409, mismatch);
+  const timing = classifyOrdinaryOfficeFiling(filing.filing.filedAt, meeting.heldAt, meeting.recordedAt);
+  if (timing === 'UNRESOLVED') throw new ApiError(409, 'OFFICE_TIMETABLE_TIMING_UNRESOLVED');
+  if (ordinary.disposition === 'APPROVE_PAPER_REVISION' && timing === 'AFTER')
+    throw new ApiError(409, 'ORDINARY_TIMETABLE_CHANGE_AFTER_MEETING');
+}
+
+/**
+ * Checks an ordinary timetable review or a postponement, with the run change a postponement may carry as a second
+ * effect. `excluded` names the papers that may not accompany either on its effect.
+ */
+export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external, excluded) {
+  const paper = timetablePaper(current, proposal, policy, external, excluded);
+  if (!paper) return;
+  const { officeTimetableReview: ordinary, officePostponement: postponement } = paper;
+  const review = postponement ?? ordinary;
+  const evidence = caseEvidence(actor, current, postponement);
+  const filing = reviewedFiling(db, blobs, review, evidence);
+  if (postponement) checkPostponement(postponement, filing, evidence);
+  else checkMeeting(db, policy.officeTimetableRule.meetingId, ordinary, filing, evidence);
+  const recipients = new Set(review.affectedRecipientRefs);
+  if (
+    !recipients.has(current.reportedByRef) ||
+    !(filing.filing.affectedRecipientRefs ?? []).every((id) => recipients.has(id))
   )
     throw new ApiError(409, 'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED');
 }
