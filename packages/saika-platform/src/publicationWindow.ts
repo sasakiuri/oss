@@ -57,11 +57,21 @@ function matchesFingerprint(certificate: Certificate, fingerprint: string): bool
   }
 }
 
+async function reportFailure(parent: BrowserWindow, message: string): Promise<void> {
+  if (parent.isDestroyed()) return;
+  try {
+    await dialog.showMessageBox(parent, { type: 'error', title: 'Results Book', message });
+  } catch {
+    // The role can quit while the dialog is opening. Do not turn a viewer failure into a main-process failure.
+  }
+}
+
 /** Opens the enrolled Results Book display as a read-only companion to a role window. */
 export async function openPublicationWindow(parent: BrowserWindow): Promise<void> {
   const file = app.commandLine.getSwitchValue('results-book-display');
   if (!file) return;
   let window: BrowserWindow | undefined;
+  let certificateDenied = false;
   try {
     const { url, fingerprint } = await readEnrollment(file);
     if (parent.isDestroyed()) return;
@@ -78,7 +88,8 @@ export async function openPublicationWindow(parent: BrowserWindow): Promise<void
       title: 'Results Book',
       webPreferences: { session: viewer, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
-    const contents = window.webContents;
+    const display = window;
+    const contents = display.webContents;
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', (event) => event.preventDefault());
     contents.on('will-frame-navigate', (event) => event.preventDefault());
@@ -86,28 +97,40 @@ export async function openPublicationWindow(parent: BrowserWindow): Promise<void
     contents.on('will-attach-webview', (event) => event.preventDefault());
     contents.on('select-client-certificate', (event, requested, certificates, select) => {
       event.preventDefault();
+      if (certificateDenied) return;
       const enrolled =
         requested === url.origin || requested === url.href || requested === url.hostname + ':' + (url.port || '443')
           ? certificates.find((cert) => matchesFingerprint(cert, fingerprint))
           : undefined;
-      // Electron accepts an empty selection when the enrolled certificate is unavailable.
-      (select as (certificate?: Certificate) => void)(enrolled);
+      if (enrolled) {
+        select(enrolled);
+        return;
+      }
+      // Electron requires a real certificate. Cancel the viewer after the native event returns.
+      certificateDenied = true;
+      setImmediate(() => {
+        if (display.isDestroyed()) return;
+        display.destroy();
+        void reportFailure(
+          parent,
+          'Could not select the enrolled viewer certificate. Check the origin and viewer fingerprint.',
+        );
+      });
     });
     const preventDownload = (event: Electron.Event) => event.preventDefault();
     viewer.on('will-download', preventDownload);
     window.once('closed', () => viewer.removeListener('will-download', preventDownload));
     await window.loadURL(url.href);
   } catch (error) {
+    if (certificateDenied) return;
     if (window && !window.isDestroyed()) window.close();
-    if (!parent.isDestroyed())
-      await dialog.showMessageBox(parent, {
-        type: 'error',
-        title: 'Results Book',
-        message: window
-          ? error instanceof Error
-            ? error.message
-            : String(error)
-          : 'Could not read the Results Book enrollment. Check the HTTPS origin and viewer fingerprint.',
-      });
+    await reportFailure(
+      parent,
+      window
+        ? error instanceof Error
+          ? error.message
+          : String(error)
+        : 'Could not read the Results Book enrollment. Check the HTTPS origin and viewer fingerprint.',
+    );
   }
 }

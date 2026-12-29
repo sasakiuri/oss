@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { link, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,6 +48,10 @@ vi.mock('electron', async () => {
       this.destroyed = true;
       this.emit('closed');
     });
+    readonly destroy = vi.fn(() => {
+      this.destroyed = true;
+      this.emit('closed');
+    });
     readonly loadURL = vi.fn((url: string) => electron.state.loadURL(url));
     constructor(options: unknown) {
       super();
@@ -84,7 +89,8 @@ function parentWindow(destroyed = () => false) {
 type MockWindow = EventEmitter & {
   webContents: EventEmitter & { setWindowOpenHandler: ReturnType<typeof vi.fn> };
   options: { parent: unknown; webPreferences: Record<string, unknown> };
-  close: ReturnType<typeof vi.fn>;
+  close: () => void;
+  destroy: () => void;
   loadURL: ReturnType<typeof vi.fn>;
   destroyed: boolean;
 };
@@ -104,7 +110,7 @@ beforeEach(async () => {
   electron.state.windows = [];
   electron.state.viewer = undefined;
   electron.state.loadURL = () => Promise.resolve();
-  vi.mocked(dialog.showMessageBox).mockClear();
+  vi.mocked(dialog.showMessageBox).mockReset();
 });
 
 afterEach(async () => {
@@ -262,11 +268,10 @@ describe('openPublicationWindow', () => {
   });
 
   it.each([
-    ['the origin', 'https://results.example.test', FINGERPRINT.toUpperCase()],
-    ['the origin URL', 'https://results.example.test/', FINGERPRINT.toUpperCase()],
-    ['the host and default port', 'results.example.test:443', FINGERPRINT.toUpperCase()],
-    ['another host', 'other.example.test:443', undefined],
-  ])('offers the enrolled client certificate only to %s', async (_case, requested, expected) => {
+    ['the origin', 'https://results.example.test'],
+    ['the origin URL', 'https://results.example.test/'],
+    ['the host and default port', 'results.example.test:443'],
+  ])('offers the enrolled client certificate to %s', async (_case, requested) => {
     await configure(enrolled);
     await openPublicationWindow(parentWindow());
     const window = electron.state.windows[0] as unknown as MockWindow;
@@ -275,22 +280,79 @@ describe('openPublicationWindow', () => {
     const certificates = [{ data: 'invalid' }, { data: 'OTHER' }, { data: FINGERPRINT.toUpperCase() }];
     window.webContents.emit('select-client-certificate', event, requested, certificates, select);
     expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(select).toHaveBeenCalledWith(expected === undefined ? undefined : { data: expected });
+    expect(select).toHaveBeenCalledExactlyOnceWith({ data: FINGERPRINT.toUpperCase() });
   });
 
-  it('offers no certificate when the enrolled one is unavailable', async () => {
+  it.each([
+    ['another host', 'other.example.test:8443', [{ data: FINGERPRINT.toUpperCase() }]],
+    ['another port', 'results.example.test:443', [{ data: FINGERPRINT.toUpperCase() }]],
+    ['a different fingerprint', 'results.example.test:8443', [{ data: 'OTHER' }]],
+    ['an empty certificate list', 'results.example.test:8443', []],
+  ])('closes only the viewer without selecting a certificate for %s', async (_case, requested, certificates) => {
     await configure({ ...enrolled, origin: 'https://results.example.test:8443' });
-    await openPublicationWindow(parentWindow());
+    const parent = parentWindow();
+    await openPublicationWindow(parent);
     const window = electron.state.windows[0] as unknown as MockWindow;
     const select = vi.fn();
-    window.webContents.emit(
-      'select-client-certificate',
-      { preventDefault: vi.fn() },
-      'results.example.test:8443',
-      [{ data: 'OTHER' }],
-      select,
+    const event = { preventDefault: vi.fn() };
+    window.webContents.emit('select-client-certificate', event, requested, certificates, select);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(window.destroy).not.toHaveBeenCalled();
+    await setImmediate();
+    expect(select).not.toHaveBeenCalled();
+    expect(window.destroy).toHaveBeenCalledOnce();
+    expect(dialog.showMessageBox).toHaveBeenCalledExactlyOnceWith(
+      parent,
+      expect.objectContaining({ type: 'error', message: expect.stringContaining('viewer certificate') }),
     );
-    expect(select).toHaveBeenCalledWith(undefined);
+  });
+
+  it('prevents a second selection and reports a cancelled load only once', async () => {
+    await configure(enrolled);
+    const select = vi.fn();
+    const event = { preventDefault: vi.fn() };
+    electron.state.loadURL = async () => {
+      const { webContents } = electron.state.windows[0] as unknown as MockWindow;
+      webContents.emit('select-client-certificate', event, enrolled.origin, [], select);
+      webContents.emit(
+        'select-client-certificate',
+        event,
+        enrolled.origin,
+        [{ data: FINGERPRINT.toUpperCase() }],
+        select,
+      );
+      throw new Error('net::ERR_ABORTED');
+    };
+    await openPublicationWindow(parentWindow());
+    await setImmediate();
+    expect(event.preventDefault).toHaveBeenCalledTimes(2);
+    expect(select).not.toHaveBeenCalled();
+    expect(dialog.showMessageBox).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ message: expect.stringContaining('viewer certificate') }),
+    );
+  });
+
+  it('leaves an already closed viewer alone after a refused selection', async () => {
+    await configure(enrolled);
+    await openPublicationWindow(parentWindow());
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    window.webContents.emit('select-client-certificate', { preventDefault: vi.fn() }, enrolled.origin, [], vi.fn());
+    window.close();
+    await setImmediate();
+    expect(window.destroy).not.toHaveBeenCalled();
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('tolerates the role quitting while the failure dialog opens', async () => {
+    await configure(enrolled);
+    vi.mocked(dialog.showMessageBox).mockRejectedValueOnce(new Error('parent closed'));
+    await openPublicationWindow(parentWindow());
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    window.webContents.emit('select-client-certificate', { preventDefault: vi.fn() }, enrolled.origin, [], vi.fn());
+    await setImmediate();
+    expect(window.destroy).toHaveBeenCalledOnce();
+    expect(dialog.showMessageBox).toHaveBeenCalledOnce();
   });
 
   it('closes the viewer and reports a page that fails to load', async () => {
