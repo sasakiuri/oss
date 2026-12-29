@@ -142,10 +142,13 @@ export class ResultPublication {
       throw new Error('protestWindowMs must be a positive integer');
     }
     const protestEndsAt = this.journal.cycle ? null : new Date(props.postedAt.getTime() + props.protestWindowMs);
-    refuse(preliminaryRefusal(this.journal.cycle, { snapshotRevision: props.snapshotRevision, protestEndsAt }));
-    if (this.journal.cycle && props.postedAt.getTime() < this.journal.cycle.preliminary.postedAt.getTime()) {
-      throw new Error('A revised result list cannot be posted before the previous publication');
-    }
+    refuse(
+      preliminaryRefusal(this.journal.cycle, {
+        snapshotRevision: props.snapshotRevision,
+        postedAt: props.postedAt,
+        protestEndsAt,
+      }),
+    );
     return createPreliminaryPublishedEntry({
       eventId: this.eventId,
       resultScope: this.resultScope,
@@ -320,7 +323,7 @@ function refuse(refusal: string | null): void {
 
 function preliminaryRefusal(
   cycle: PublicationCycle | null,
-  posting: { readonly snapshotRevision: string; readonly protestEndsAt: Date | null },
+  posting: Pick<PreliminaryPublishedEntry, 'snapshotRevision' | 'postedAt' | 'protestEndsAt'>,
 ): string | null {
   if (cycle?.official) return 'Official results cannot be replaced by a preliminary publication';
   if (cycle && openProtestReferences(cycle).length > 0) {
@@ -330,6 +333,9 @@ function preliminaryRefusal(
     return 'This result-list revision is already published as preliminary';
   }
   if (!cycle && !posting.protestEndsAt) return 'The initial posting requires a protest deadline';
+  if (cycle && posting.postedAt.getTime() < cycle.preliminary.postedAt.getTime()) {
+    return 'A revised result list cannot be posted before the previous publication';
+  }
   return null;
 }
 
@@ -362,11 +368,18 @@ function protestResolutionRefusal(cycle: PublicationCycle, reference: string): s
 }
 
 /** The status view lists all holds in order. A journal entry is refused on the first one. */
-export function officialProtestHolds(deadline: Date | null, now: Date, openReferences: readonly string[]) {
+export function officialProtestHolds(
+  state: Pick<ResultPublicationState, 'postedAt' | 'protestEndsAt' | 'openProtestReferences'>,
+  now: Date,
+) {
   const holds: { issue: string; refusal?: string }[] = [];
-  if (!deadline) holds.push({ issue: 'The revised posting deadline requires review' });
-  else if (now.getTime() < deadline.getTime()) holds.push({ issue: 'The score protest window is still open' });
-  if (openReferences.length)
+  if (!state.protestEndsAt) holds.push({ issue: 'The revised posting deadline requires review' });
+  else if (now.getTime() < state.protestEndsAt.getTime())
+    holds.push({ issue: 'The score protest window is still open' });
+  if (state.postedAt && now.getTime() < state.postedAt.getTime()) {
+    holds.push({ issue: 'Official results cannot be published before the current list is posted' });
+  }
+  if (state.openProtestReferences.length)
     holds.push({
       issue: 'At least one score protest is unresolved',
       refusal: 'Resolve all protests before publishing official results',
@@ -384,6 +397,13 @@ function officialPublicationRefusal(
   if (snapshotRevision !== cycle.preliminary.snapshotRevision) {
     return 'Official publication revision does not match its preliminary publication';
   }
-  const [hold] = officialProtestHolds(deadline, publishedAt, openProtestReferences(cycle));
+  const [hold] = officialProtestHolds(
+    {
+      postedAt: cycle.preliminary.postedAt,
+      protestEndsAt: deadline,
+      openProtestReferences: openProtestReferences(cycle),
+    },
+    publishedAt,
+  );
   return hold?.refusal ?? hold?.issue ?? null;
 }

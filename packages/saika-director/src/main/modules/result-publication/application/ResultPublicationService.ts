@@ -348,8 +348,7 @@ function buildOfficialPublicationIssues(
     issues.push('The result list changed after preliminary publication');
   }
   if (state.preliminaryId !== null) {
-    for (const hold of officialProtestHolds(state.protestEndsAt, now, state.openProtestReferences))
-      issues.push(hold.issue);
+    for (const hold of officialProtestHolds(state, now)) issues.push(hold.issue);
   }
   if (readiness.approvalId === null || readiness.approvalSnapshotRevision === null) {
     issues.push('A current RTS result-list approval is required');

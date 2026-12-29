@@ -87,6 +87,40 @@ const first = posted();
 const revised = posted(REVISION_B, null, minutes(30));
 
 describe('publication journal rules on replay', () => {
+  it('checks the posting order on append and replay, including a correction with the same time', () => {
+    const previous = journal([first]);
+    const backdated = posted(REVISION_B, null, minutes(-1));
+    const refusal = 'A revised result list cannot be posted before the previous publication';
+    expect(() => previous.with(backdated)).toThrow(refusal);
+    expect(replay([first, backdated])).toThrow(refusal);
+    const sameTime = posted(REVISION_B, null);
+    expect(previous.with(sameTime).stateAt(minutes(1)).preliminaryId).toBe(sameTime.id);
+  });
+
+  it('requires the corrected list to be posted even when the signed ruling keeps an earlier deadline', () => {
+    const entries = [first, revised, ruling(revised, PROTEST_ENDS_AT)];
+    const publication = journal(entries);
+    const early = official(revised, minutes(29));
+    const refusal = 'Official results cannot be published before the current list is posted';
+    expect(() => publication.with(early)).toThrow(refusal);
+    expect(replay([...entries, early])).toThrow(refusal);
+    expect(() =>
+      publication.publishOfficial({
+        currentSnapshotRevision: REVISION_B,
+        approvalSnapshotRevision: REVISION_B,
+        approvalId: 'approval-1',
+        officialName: 'RTS Jury Member',
+        publishedAt: minutes(29),
+      }),
+    ).toThrow(refusal);
+    const onTime = official(revised, revised.postedAt);
+    expect(journal([...entries, onTime]).stateAt(minutes(31))).toMatchObject({
+      status: 'OFFICIAL',
+      protestEndsAt: PROTEST_ENDS_AT,
+      officialPublishedAt: revised.postedAt,
+    });
+  });
+
   it.each<[string, ResultPublicationEntry[], string]>([
     [
       'an entry of another event',

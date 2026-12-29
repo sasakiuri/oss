@@ -314,6 +314,18 @@ describe('ResultPublicationService', () => {
       await expect(service.recordDeadlineRuling({ ...ruling, reason: 'Replace the decision' })).rejects.toThrow(
         /already/i,
       );
+      // A clock correction can put the desk after the old cutoff but before the revised posting.
+      now = new Date('2026-08-29T01:11:00Z');
+      const early = service.getStatus(first.eventId, first.resultScope);
+      expect(early.canPublishOfficial).toBe(false);
+      expect(early.issues).toContain('Official results cannot be published before the current list is posted');
+      await expect(
+        service.publishOfficial({
+          ...confirmedPosting,
+          expectedPublicationRevision: String(reviewed.history.length),
+        }),
+      ).rejects.toThrow('before the current list is posted');
+      expect(repository.entries).toEqual(reviewed.history);
       now = new Date('2026-08-29T01:40:00Z');
       expect(
         (
