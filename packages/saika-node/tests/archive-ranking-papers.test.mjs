@@ -59,3 +59,45 @@ test('reordered credited members are unchanged and ambiguous sources are rejecte
   assert.throws(() => compare(edition([a, a]), team), /Duplicate individual entry/);
   assert.throws(() => compare(current, { ...team, members: [member(a), member(a)] }), /Duplicate member/);
 });
+
+test('a revision affects each member once in filing order even if totals and team standing agree', () => {
+  const a = entry();
+  const b = entry();
+  const c = entry();
+  const laterA = { ...a, resultRevisionId: randomUUID() };
+  const laterB = { ...b, rank: 2 };
+  const laterC = { ...c, reportedTotal: '144.00' };
+  const first = edition([a, b, c]);
+  const last = edition([laterC, laterB, laterA]);
+  const before = { teamId: 'team', rank: 1, totalX10: 2880, members: [member(b), member(a)] };
+  const after = { ...before, members: [member(laterA), member(laterB), member(laterC)] };
+  const result = compareRankingPapers(first, last, [paper(first, [before]), paper(last, [after])], []);
+  assert.deepEqual(
+    result.individuals.map((change) => change.entryId),
+    [a.entryId, b.entryId, c.entryId],
+  );
+  assert.deepEqual(result.teams, [
+    { teamId: 'team', before, after, affectedEntries: [b.entryId, a.entryId, c.entryId] },
+  ]);
+  assert.equal(result.reviewedSelectionCount, 0);
+  assert.deepEqual(result.affectedSelections, []);
+});
+
+test('differences in a source alone affect all credited teams and keep incomplete teams in filing order', () => {
+  const a = entry();
+  const first = edition([a]);
+  const last = edition([{ ...a, sourceDigest: 'sha256:' + 'b'.repeat(64) }]);
+  const one = { teamId: 'one', rank: null, totalX10: 1440, members: [member(a)] };
+  const two = { teamId: 'two', rank: 1, totalX10: null, members: [member(a)] };
+  const result = compareRankingPapers(first, last, [paper(first, [two, one]), paper(last, [one, two])]);
+  assert.deepEqual(result.incompleteTeams, ['two', 'one']);
+  assert.deepEqual(
+    result.teams.map(({ teamId, affectedEntries }) => [teamId, affectedEntries]),
+    [
+      ['two', [a.entryId]],
+      ['one', [a.entryId]],
+    ],
+  );
+  assert.ok(!Object.hasOwn(result, 'reviewedSelectionCount'));
+  assert.ok(!Object.hasOwn(result, 'affectedSelections'));
+});

@@ -2,7 +2,6 @@
 // @ts-check
 // Pure comparison of filed team papers under two issued editions (archive.mjs compare-ranking-papers).
 import { createHash } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
@@ -10,6 +9,21 @@ import { validateRecord } from '../../wire.mjs';
 
 import { affectedSelectionPapers } from './archive-selection-dependencies.mjs';
 
+/**
+ * @typedef {Pick<import('../results/printed-results.mjs').QualificationRow, 'entryId'|'rank'|'resultRevisionId'|'reportedTotal'|'sourceDigest'>} RankedEntry
+ * @typedef {import('@sasakiuri/saika-protocol/v3').FiledTeamStandings['teams'][number]} FiledTeam
+ * @typedef {{scopeId:string, publicationId:string, issuedDocumentDigest:string}} Edition
+ * @typedef {{rows:ReadonlyMap<string,RankedEntry>, assessment:Edition}} Standing
+ */
+
+/**
+ * @template {string} Key
+ * @template {Record<Key,string>} Row
+ * @param {Iterable<Row>} rows
+ * @param {Key} key
+ * @param {string} label
+ * @returns {Map<string,Row>}
+ */
 function indexRows(rows, key, label) {
   const indexed = new Map();
   for (const row of rows) {
@@ -19,6 +33,10 @@ function indexRows(rows, key, label) {
   return indexed;
 }
 
+/**
+ * @param {Edition} edition
+ * @param {ReadonlyMap<string, RankedEntry>} entries
+ */
 function readPaper(bytes, edition, entries) {
   const paper = validateRecord('FiledTeamStandings', parseWireJson(bytes));
   if (
@@ -38,12 +56,14 @@ function readPaper(bytes, edition, entries) {
   return { teams, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex') };
 }
 
-export function compareRankingPapers(original, latest, teamPapers, selections) {
-  const beforeEntries = indexRows(original.rows.values(), 'entryId', 'individual entry');
-  const afterEntries = indexRows(latest.rows.values(), 'entryId', 'individual entry');
-  const first = readPaper(teamPapers[0], original.assessment, beforeEntries);
-  const last = readPaper(teamPapers[1], latest.assessment, afterEntries);
+/**
+ * Compare the filed values as printed, including the exact representation of a total.
+ * @param {ReadonlyMap<string,RankedEntry>} beforeEntries
+ * @param {ReadonlyMap<string,RankedEntry>} afterEntries
+ */
+function compareIndividuals(beforeEntries, afterEntries) {
   const individuals = [];
+  const changedEntries = new Set();
   for (const entryId of new Set([...beforeEntries.keys(), ...afterEntries.keys()])) {
     const before = beforeEntries.get(entryId) ?? null;
     const after = afterEntries.get(entryId) ?? null;
@@ -52,29 +72,70 @@ export function compareRankingPapers(original, latest, teamPapers, selections) {
       before?.rank !== after?.rank ||
       before?.reportedTotal !== after?.reportedTotal ||
       before?.sourceDigest !== after?.sourceDigest
-    )
+    ) {
       individuals.push({ entryId, before, after });
+      changedEntries.add(entryId);
+    }
   }
-  const changedEntries = new Set(individuals.map((row) => row.entryId));
+  return { individuals, changedEntries };
+}
+
+/**
+ * Both teams already have unique member IDs. Crediting order is immaterial.
+ * @param {FiledTeam} before
+ * @param {FiledTeam} after
+ */
+function sameTeam(before, after) {
+  if (
+    before.rank !== after.rank ||
+    before.totalX10 !== after.totalX10 ||
+    before.members.length !== after.members.length
+  )
+    return false;
+  const credits = new Map();
+  for (const member of before.members) credits.set(member.entryId, member.resultRevisionId);
+  return after.members.every(({ entryId, resultRevisionId }) => credits.get(entryId) === resultRevisionId);
+}
+
+/**
+ * Visit the original roster first so a change credited in both lists appears once at its original position.
+ * @param {ReadonlyMap<string, FiledTeam>} beforeTeams
+ * @param {ReadonlyMap<string, FiledTeam>} afterTeams
+ * @param {ReadonlySet<string>} changedEntries
+ */
+function compareTeams(beforeTeams, afterTeams, changedEntries) {
   const teams = [];
   const incompleteTeams = [];
-  for (const teamId of new Set([...first.teams.keys(), ...last.teams.keys()])) {
-    const before = first.teams.get(teamId) ?? null;
-    const after = last.teams.get(teamId) ?? null;
-    const editions = [before, after].filter(Boolean);
-    if (editions.some((t) => t.rank === null || t.totalX10 === null || !t.members.length)) incompleteTeams.push(teamId);
-    const affectedEntries = [
-      ...new Set(editions.flatMap((t) => t.members.map((m) => m.entryId)).filter((id) => changedEntries.has(id))),
-    ];
-    const members = (team) => team && new Map(team.members.map((m) => [m.entryId, m.resultRevisionId]));
-    if (
-      before?.rank !== after?.rank ||
-      before?.totalX10 !== after?.totalX10 ||
-      !isDeepStrictEqual(members(before), members(after)) ||
-      affectedEntries.length
-    )
-      teams.push({ teamId, before, after, affectedEntries });
+  for (const teamId of new Set([...beforeTeams.keys(), ...afterTeams.keys()])) {
+    const before = beforeTeams.get(teamId) ?? null;
+    const after = afterTeams.get(teamId) ?? null;
+    const affected = new Set();
+    let incomplete = false;
+    for (const team of [before, after]) {
+      if (!team) continue;
+      if (team.rank === null || team.totalX10 === null || !team.members.length) incomplete = true;
+      for (const { entryId } of team.members) if (changedEntries.has(entryId)) affected.add(entryId);
+    }
+    if (incomplete) incompleteTeams.push(teamId);
+    if (affected.size || !before || !after || !sameTeam(before, after))
+      teams.push({ teamId, before, after, affectedEntries: [...affected] });
   }
+  return { teams, incompleteTeams };
+}
+
+/**
+ * @param {Standing} original
+ * @param {Standing} latest
+ * @param {Uint8Array[]} teamPapers
+ * @param {import('@sasakiuri/saika-protocol/v3').FiledSelectionDependencies[]} [selections]
+ */
+export function compareRankingPapers(original, latest, teamPapers, selections) {
+  const beforeEntries = indexRows(original.rows.values(), 'entryId', 'individual entry');
+  const afterEntries = indexRows(latest.rows.values(), 'entryId', 'individual entry');
+  const first = readPaper(teamPapers[0], original.assessment, beforeEntries);
+  const last = readPaper(teamPapers[1], latest.assessment, afterEntries);
+  const { individuals, changedEntries } = compareIndividuals(beforeEntries, afterEntries);
+  const { teams, incompleteTeams } = compareTeams(first.teams, last.teams, changedEntries);
   if (selections) {
     for (const paper of selections) {
       if (!paper.entryIds.length && !paper.teamIds.length && !paper.parentSelectionIds.length)
