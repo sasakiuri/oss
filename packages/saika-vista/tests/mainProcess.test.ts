@@ -208,6 +208,7 @@ describe('Vista main process', () => {
         'vista:updates-check',
         'vista:updates-install',
         'vista:audience',
+        'vista:audience-refresh',
         'vista:rendered',
       ]),
     );
@@ -432,6 +433,16 @@ describe('Vista main process', () => {
     await expect(mocks.ipc.get('vista:audience')!(sender(output))).resolves.toEqual({ id: config.id });
     expect(mocks.application.state.audience).toHaveBeenCalledWith(config.id);
     await expect(mocks.ipc.get('vista:audience')!(sender(operatorWindow()))).rejects.toThrow('audience window');
+    const refresh = mocks.ipc.get('vista:audience-refresh')!;
+    const state = { id: config.id, config, entries: [], identifyUntil: 0 };
+    mocks.application.state.audience.mockReturnValueOnce(state);
+    await expect(refresh(sender(output), [])).resolves.toMatchObject({ config, entries: [] });
+    expect(mocks.application.state.audience).toHaveBeenLastCalledWith(config.id);
+    mocks.application.state.audience.mockClear();
+    await expect(refresh(sender(operatorWindow()), [])).rejects.toThrow('audience window');
+    await expect(refresh(sender(output, false), [])).rejects.toThrow('audience window');
+    await expect(refresh(sender(output), [{}])).rejects.toThrow();
+    expect(mocks.application.state.audience).not.toHaveBeenCalled();
   });
 
   it('notifies the operator and every open audience window of changes', async () => {

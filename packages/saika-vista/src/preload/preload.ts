@@ -4,7 +4,9 @@ import { createEventBridge, createProcedureBridge, type IpcInvoker } from '@sasa
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { contextBridge, ipcRenderer } from 'electron';
 
+import { applyAudienceUpdate, versionOf } from '../shared/audienceUpdates';
 import { OPERATOR_ARGUMENT, updaterContract, vistaContract, vistaEvents, type VistaBridge } from '../shared/ipc';
+import type { AudienceState } from '../shared/model';
 
 /** Invokes a procedure of `contracts` and resolves with its response once that matches the procedure's output schema. */
 function validatingInvoker(contracts: Contract<string, ProcedureMap>[]): IpcInvoker {
@@ -33,10 +35,10 @@ function unwrap<R extends Response>(response: R): DataOf<R> {
 
 const invoker = validatingInvoker([vistaContract, updaterContract]);
 const events = createEventBridge(ipcRenderer, vistaEvents, 'parsed');
-const bridge: VistaBridge = {
+const bridge = {
   ...createProcedureBridge(invoker, vistaContract),
   onChange: (callback) => events.changed(() => callback()),
-};
+} satisfies VistaBridge;
 
 // Keep both lists explicit so new procedures never reach a renderer by default.
 // Main independently checks the current frame and its window for every invocation.
@@ -55,6 +57,27 @@ if (process.argv.includes(OPERATOR_ARGUMENT)) {
   };
   contextBridge.exposeInMainWorld('vistaUpdates', updates);
 } else {
-  const { getAudience, rendered, onChange } = bridge;
+  const { rendered, onChange } = bridge;
+  // The isolated preload retains just the last validated response. The renderer
+  // receives a complete copy and never supplies a revision or cached history.
+  let previous: AudienceState | undefined;
+  let serial = 0;
+  const getAudience = async (): Promise<AudienceState> => {
+    const request = ++serial;
+    const base = previous;
+    try {
+      const next = base?.entries.length
+        ? applyAudienceUpdate(
+            base,
+            await bridge.refreshAudience(base.entries.map(({ snapshot }) => versionOf(snapshot))),
+          )
+        : await bridge.getAudience();
+      if (request === serial) previous = next;
+      return next;
+    } catch (error) {
+      if (request === serial) previous = undefined;
+      throw error;
+    }
+  };
   contextBridge.exposeInMainWorld('vista', { getAudience, rendered, onChange });
 }

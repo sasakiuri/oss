@@ -12,6 +12,7 @@ import { createUpdaterContract } from '@sasakiuri/saika-updater/ipc';
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { z } from 'zod';
 
+import { AudienceUpdateSchema, AudienceVersionsSchema } from './audienceUpdates';
 import { AppStateSchema, AudienceStateSchema, CommandSchema, VistaNodeSchema } from './model';
 
 /** Main opts only the local operator window into the controls in the sandboxed preload. */
@@ -26,6 +27,7 @@ export const vistaContract = defineContract('vista', {
   command: command(CommandSchema, z.void(), { channel: 'vista:command' }),
   discover: query(z.array(VistaNodeSchema), { channel: 'vista:discover' }),
   getAudience: query(AudienceStateSchema, { channel: 'vista:audience' }),
+  refreshAudience: query(AudienceVersionsSchema, AudienceUpdateSchema, { channel: 'vista:audience-refresh' }),
   rendered: command(z.number().int().positive(), z.void(), { channel: 'vista:rendered' }),
 });
 
@@ -45,7 +47,7 @@ export const vistaEvents = defineEventContract('vista', {
 });
 
 /** Procedures across both roles. The preload exposes only the current window's subset. */
-export type VistaBridge = InferBridge<typeof vistaContract> & {
+export type VistaBridge = Omit<InferBridge<typeof vistaContract>, 'refreshAudience'> & {
   /** Calls `callback` on every change notification until the returned function is called. */
   onChange(callback: () => void): () => void;
 };

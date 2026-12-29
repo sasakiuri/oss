@@ -7,6 +7,7 @@ import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { z } from 'zod';
 
+import { audienceUpdate } from '../shared/audienceUpdates';
 import { updaterContract, vistaContract } from '../shared/ipc';
 
 import type { OutputWindows } from './OutputWindows';
@@ -62,6 +63,8 @@ export function registerIpcHandlers({
       command: async (command, event) => requireOperator(event).command(command),
       discover: async (event) => requireOperator(event).discover(),
       getAudience: async (event) => application().state.audience(audienceScreen(event)),
+      refreshAudience: async (versions, event) =>
+        audienceUpdate(application().state.audience(audienceScreen(event)), versions),
       rendered: async (revision, event) => {
         const id = audienceScreen(event);
         if (application().state.document.screens.find((config) => config.id === id)?.revision !== revision) return;

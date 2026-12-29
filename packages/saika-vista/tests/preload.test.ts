@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
-import { beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import type { VistaHandlers } from '../src/main/ipcHandlers';
 import type { VistaBridge } from '../src/shared/ipc';
@@ -70,7 +70,11 @@ let vista: VistaBridge;
 let audience: VistaBridge;
 let audienceGlobals: string[];
 let updates: AppUpdateSource;
-beforeAll(async () => {
+beforeEach(async () => {
+  electron.exposed.clear();
+  electron.listeners.clear();
+  electron.invoke.mockReset();
+  vi.resetModules();
   await import('../src/preload/preload');
   audience = electron.exposed.get('vista') as VistaBridge;
   audienceGlobals = [...electron.exposed.keys()];
@@ -85,9 +89,6 @@ beforeAll(async () => {
   }
   vista = electron.exposed.get('vista') as VistaBridge;
   updates = electron.exposed.get('vistaUpdates') as AppUpdateSource;
-});
-beforeEach(() => {
-  electron.invoke.mockReset();
 });
 
 describe('Vista preload bridge', () => {
@@ -118,6 +119,89 @@ describe('Vista preload bridge', () => {
       ['vista:audience'],
       ['vista:rendered', 4],
     ]);
+  });
+
+  it('refreshes receipts without requesting unchanged histories again and recovers from a failed refresh', async () => {
+    const version = { sourceId: 'lane-one', subjectId: 'session-one', generation: 'reset-one', revision: 1 };
+    const receipt = { unchanged: { ...version, capturedAt: 2010 }, state: 'stale', receivedAt: 2030, error: 'Stopped' };
+    electron.invoke
+      .mockResolvedValueOnce(audienceState)
+      .mockResolvedValueOnce({ ...audienceState, entries: [receipt] })
+      .mockResolvedValueOnce({
+        ...audienceState,
+        entries: [{ ...receipt, unchanged: { ...receipt.unchanged, revision: 2 } }],
+      })
+      .mockResolvedValueOnce(audienceState);
+    await expect(audience.getAudience()).resolves.toEqual(audienceState);
+    await expect(audience.getAudience()).resolves.toEqual({
+      ...audienceState,
+      entries: [
+        {
+          snapshot: { ...appState.snapshots[0]!.snapshot, capturedAt: 2010 },
+          state: 'stale',
+          receivedAt: 2030,
+          error: 'Stopped',
+        },
+      ],
+    });
+    await expect(audience.getAudience()).rejects.toThrow(/revision/);
+    await expect(audience.getAudience()).resolves.toEqual(audienceState);
+    expect(electron.invoke.mock.calls).toEqual([
+      ['vista:audience'],
+      ['vista:audience-refresh', [version]],
+      ['vista:audience-refresh', [version]],
+      ['vista:audience'],
+    ]);
+  });
+
+  it.each([true, false])(
+    'keeps the latest validated revision when a slow read finishes last (failure: %s)',
+    async (failure) => {
+      let finish!: (value: unknown) => void;
+      const deferred = new Promise((resolve) => {
+        finish = resolve;
+      });
+      const revised = structuredClone(audienceState);
+      revised.entries[0]!.snapshot.revision = 2;
+      electron.invoke
+        .mockResolvedValueOnce(audienceState)
+        .mockReturnValueOnce(deferred)
+        .mockResolvedValueOnce(revised)
+        .mockResolvedValueOnce(revised);
+      await audience.getAudience();
+      const older = audience.getAudience();
+      await expect(audience.getAudience()).resolves.toEqual(revised);
+      finish(failure ? {} : audienceState);
+      const [outcome] = await Promise.allSettled([older]);
+      const rejected = { status: 'rejected', reason: expect.any(Error) };
+      expect(outcome).toEqual(failure ? rejected : { status: 'fulfilled', value: audienceState });
+      await audience.getAudience();
+      expect(electron.invoke).toHaveBeenLastCalledWith('vista:audience-refresh', [
+        expect.objectContaining({ revision: 2 }),
+      ]);
+    },
+  );
+
+  it('rejects invalid freshness metadata and never accepts a partial initial response', async () => {
+    const receipt = {
+      unchanged: {
+        sourceId: 'lane-one',
+        subjectId: 'session-one',
+        generation: 'reset-one',
+        revision: 1,
+        capturedAt: 2000,
+      },
+      state: 'live',
+      receivedAt: 2010,
+      error: null,
+    };
+    electron.invoke
+      .mockResolvedValueOnce({ ...audienceState, entries: [receipt] })
+      .mockResolvedValueOnce(audienceState)
+      .mockResolvedValueOnce({ ...audienceState, entries: [{ ...receipt, receivedAt: 'now' }] });
+    await expect(audience.getAudience()).rejects.toThrow();
+    await expect(audience.getAudience()).resolves.toEqual(audienceState);
+    await expect(audience.getAudience()).rejects.toThrow();
   });
 
   it('rejects a response that does not match its contract', async () => {
