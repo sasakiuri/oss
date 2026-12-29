@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { matchesGlob } from 'node:path';
+import { statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, matchesGlob, resolve } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
 
@@ -44,10 +46,11 @@ it('limits packaged build output to the three fresh directories', () => {
   }
 });
 
+const exclusions = config.files.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1));
+const excluded = (file: string) => exclusions.some((pattern) => matchesGlob(file, pattern));
+
 it('excludes local Saika workspace files from packaged dependencies', () => {
   // Vite bundles the shared Saika code. Electron Builder also walks the linked workspaces.
-  const exclusions = config.files.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1));
-  const excluded = (file: string) => exclusions.some((pattern) => matchesGlob(file, pattern));
   const shared = 'node_modules/@sasakiuri/saika-ipc';
   for (const file of ['coverage/index.html', 'tsconfig.tsbuildinfo', 'src/index.ts', 'local-data.json']) {
     expect(excluded(`${shared}/${file}`)).toBe(true);
@@ -55,4 +58,16 @@ it('excludes local Saika workspace files from packaged dependencies', () => {
   expect(excluded(`${shared}/package.json`)).toBe(false);
   expect(excluded(`${shared}/node_modules/zod/index.js`)).toBe(false);
   expect(excluded('node_modules/zod/index.js')).toBe(false);
+});
+
+it('keeps the SQLite prebuilds without a local build taking precedence', () => {
+  const binding = 'node_modules/better-sqlite3';
+  const root = dirname(createRequire(import.meta.url).resolve('better-sqlite3/package.json'));
+  for (const mode of ['Release', 'Debug']) {
+    expect(excluded(`${binding}/build/${mode}/better_sqlite3.node`)).toBe(true);
+  }
+  for (const file of ['win32-x64.node', 'linux-x64.node', 'linuxmusl-x64.node']) {
+    expect(statSync(resolve(root, 'prebuilds', file)).isFile()).toBe(true);
+    expect(excluded(`${binding}/prebuilds/${file}`)).toBe(false);
+  }
 });

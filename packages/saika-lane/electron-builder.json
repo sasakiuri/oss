@@ -20,6 +20,8 @@
     "package.json",
     "node_modules/**/*",
     "!**/node_modules/@sasakiuri/saika-*/!(package.json|node_modules){,/**/*}",
+    "!**/node_modules/@serialport/bindings-cpp/build{,/**/*}",
+    "!**/node_modules/better-sqlite3/build{,/**/*}",
     "!node_modules/**/test",
     "!node_modules/**/tests",
     "!node_modules/**/*.test.*",
