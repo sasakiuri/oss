@@ -59,6 +59,19 @@ describe('EmbeddedMqttAccessPolicy', () => {
     ).toThrow('nonblank');
   });
 
+  it('rejects one username shared across roles even when the passwords differ', () => {
+    expect(
+      () =>
+        new EmbeddedMqttAccessPolicy({
+          mode: 'REQUIRED',
+          accounts: [
+            { username: 'shared', password: 'director-secret', role: 'DIRECTOR' },
+            { username: 'shared', password: 'lane-secret', role: 'LANE' },
+          ],
+        }),
+    ).toThrow('usernames must be unique');
+  });
+
   it('authenticates configured accounts without accepting missing or incorrect credentials', () => {
     const policy = requiredPolicy();
 
