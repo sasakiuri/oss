@@ -424,6 +424,24 @@ describe('durable display state', () => {
     expect((await store.read(newDocument)).snapshots).toEqual(state.getEntries());
   });
 
+  it('clears frame errors on an empty frame without changing saved entries', async () => {
+    const { state, store } = await create();
+    const owner = { controllerId: 'operator', controllerGeneration: 1 };
+    await state.register(owner);
+    await state.apply(screenConfig(), monitors, owner);
+    const frame = { ...owner, configs: [{ id: 'screen-one', revision: 1 }] };
+    const valid = { snapshot: snapshot(), state: 'live', receivedAt: Date.now(), error: null };
+    await state.receiveFrame({ ...frame, sequence: 1, entries: [valid, null] });
+    expect(state.snapshotErrors()).not.toBeNull();
+    const entries = state.getEntries();
+    const write = vi.spyOn(store, 'write');
+
+    await state.receiveFrame({ ...frame, sequence: 2, entries: [] });
+    expect(state.snapshotErrors()).toBeNull();
+    expect(state.getEntries()).toEqual(entries);
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('saves the restored state on the first empty frame after restarting', async () => {
     const { state } = await create();
     await state.updateEntry({ snapshot: snapshot(), state: 'live', receivedAt: Date.now(), error: null });

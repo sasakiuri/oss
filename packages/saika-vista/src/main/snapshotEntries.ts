@@ -127,6 +127,8 @@ export function stageFrame(
   incoming: readonly unknown[],
   receivedAt: number,
 ): StagedEntries {
+  if (incoming.length === 0) return { entries: new Map(current), errors: [] };
+
   const expected = new Set(screens.flatMap((screen) => screen.selections.map(snapshotKey)));
   for (const raw of incoming) {
     const identity = EntryIdentitySchema.safeParse(raw);
