@@ -10,6 +10,7 @@ type Output = { window: BrowserWindow; revision: number | null; renderedAt: numb
 /** One full-screen audience window per screen, and the display-sleep block held while any is open. */
 export class OutputWindows {
   private readonly outputs = new Map<string, Output>();
+  private readonly screenIds = new WeakMap<WebContents, string>();
   private powerBlock: number | null = null;
 
   constructor(
@@ -56,6 +57,7 @@ export class OutputWindows {
     // Register a fresh owner first so late events from the old one cannot revoke its access.
     const output: Output = { window, revision: null, renderedAt: 0 };
     this.outputs.set(config.id, output);
+    this.screenIds.set(window.webContents, config.id);
     if (existing && !existing.window.isDestroyed()) existing.window.destroy();
     window.on('ready-to-show', () => window.showInactive());
     window.on('closed', () => {
@@ -94,7 +96,9 @@ export class OutputWindows {
 
   /** The screen shown by the audience window that owns these web contents. */
   screenOf(contents: WebContents): string | undefined {
-    return [...this.outputs.entries()].find(([, output]) => output.window.webContents === contents)?.[0];
+    // A closed or replaced window can still send late IPC for a reused screen ID.
+    const id = this.screenIds.get(contents);
+    return id !== undefined && this.outputs.get(id)?.window.webContents === contents ? id : undefined;
   }
 
   rendered(id: string, revision: number): void {

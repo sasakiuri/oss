@@ -370,6 +370,24 @@ describe('Vista main process', () => {
     expect(mocks.powerStop).toHaveBeenCalledExactlyOnceWith(7);
   });
 
+  it('rejects late render confirmations after closing and reopening a screen with the same ID', async () => {
+    await launch();
+    const config = outputConfig();
+    mocks.application.state.document.screens = [config];
+    desktop().open(config);
+    const oldSender = sender(windows()[1]!);
+    const rendered = mocks.ipc.get('vista:rendered')!;
+    await rendered(oldSender, config.revision);
+    desktop().close(config.id);
+    await expect(rendered(oldSender, config.revision)).rejects.toThrow('audience window');
+
+    desktop().open(config);
+    await expect(rendered(oldSender, config.revision)).rejects.toThrow('audience window');
+    expect(desktop().status(config.id)).toEqual({ revision: null, alive: false });
+    await rendered(sender(windows()[2]!), config.revision);
+    expect(desktop().status(config.id)).toEqual({ revision: config.revision, alive: true });
+  });
+
   it('rejects a screen whose monitor is disconnected', async () => {
     await launch();
     expect(() => desktop().open(outputConfig('screen-one', '9'))).toThrow(
