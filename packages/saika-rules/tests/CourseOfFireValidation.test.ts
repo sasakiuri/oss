@@ -21,6 +21,51 @@ function defineCourse(course: Partial<typeof courseOfFire>, totals: Partial<type
 }
 
 describe('course of fire validation', () => {
+  it.each([
+    ['phase', 'PAUSE'],
+    ['requiresNewSession', 'false'],
+    ['seriesTransition', 'UNKNOWN'],
+  ] as const)('rejects an unsupported stage %s before projecting the course', (key, value) => {
+    const stage = structuredClone(preparation[0]!);
+    Object.assign(stage, { [key]: value });
+    expect(() => defineCourse({ stages: [stage, match] })).toThrow(key);
+  });
+
+  it('rejects a timer mode that would leave the Lane series undefined', () => {
+    const stage = structuredClone(match);
+    Object.assign(stage.timer, { mode: 'STOPWATCH' });
+    expect(() => defineCourse({ stages: [stage] })).toThrow('timer.mode');
+  });
+
+  it('requires an explicit boolean relay flag', () => {
+    const course = structuredClone(courseOfFire);
+    Object.assign(course, { hasRelays: 'false' });
+    expect(() => defineCourse(course)).toThrow('hasRelays');
+  });
+
+  it.each([
+    ['timer', 'timer.mode'],
+    ['elimination', 'checkpointUnit'],
+  ])('rejects null instead of a stage %s', (field, message) => {
+    const stage = structuredClone(match);
+    Object.assign(stage, { [field]: null });
+    expect(() => defineCourse({ stages: [stage] })).toThrow(message);
+  });
+
+  it.each(['position', 'targetModeControl', 'purpose'] as const)('rejects an unsupported series %s', (field) => {
+    const stage = structuredClone(match);
+    Object.assign(stage.series[0]!, { [field]: 'UNKNOWN' });
+    // An unknown purpose used to contribute shots but not a series to the totals.
+    const totalSeries = ranking.totalSeries - (field === 'purpose' ? 1 : 0);
+    expect(() => defineCourse({ stages: [stage] }, { totalSeries })).toThrow(field);
+  });
+
+  it.each(['checkpointUnit', 'tieResolution'] as const)('rejects an unsupported elimination %s', (field) => {
+    const elimination = { athletesPerCheckpoint: 1, checkpointUnit: 'series', tieResolution: 'shoot-off' } as const;
+    Object.assign(elimination, { [field]: 'UNKNOWN' });
+    expect(() => defineCourse({ stages: [{ ...match, elimination }] })).toThrow(field);
+  });
+
   it('distinguishes an empty course from an empty stage', () => {
     expect(() => defineCourse({ stages: [] })).toThrow('courseOfFire.stages must not be empty');
     expect(() => defineCourse({ stages: [{ ...match, series: [] }] })).toThrow(
