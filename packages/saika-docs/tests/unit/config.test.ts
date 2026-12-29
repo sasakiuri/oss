@@ -100,8 +100,11 @@ describe('configuration and shared policies', () => {
   it('accepts only unambiguous HTTPS destinations in browser reporting settings', () => {
     const report = 'https://errors.example.test/api/1/security/?sentry_key=public&environment=test';
     expect(serverEnvSchema.parse({ SENTRY_CSP_REPORT_URI: report }).SENTRY_CSP_REPORT_URI).toBe(report);
+    const largestPort = 'https://errors.example.test:65535/csp';
+    expect(serverEnvSchema.parse({ SENTRY_CSP_REPORT_URI: largestPort }).SENTRY_CSP_REPORT_URI).toBe(largestPort);
     for (const value of [
       'http://errors.example.test/csp',
+      'https://errors.example.test:65536/csp',
       'file:///tmp/report',
       'https://private:secret@errors.example.test/1',
       'https://errors.example.test/csp;more',
@@ -118,6 +121,9 @@ describe('configuration and shared policies', () => {
     }
     const dsn = 'https://public@errors.example.test/1';
     expect(publicEnvSchema.safeParse({ NEXT_PUBLIC_SENTRY_DSN: dsn }).success).toBe(true);
+    expect(
+      publicEnvSchema.safeParse({ NEXT_PUBLIC_SENTRY_DSN: 'https://public@errors.example.test:65536/1' }).success,
+    ).toBe(false);
     expect(serverEnvSchema.safeParse({ SENTRY_CSP_REPORT_URI: dsn }).success).toBe(false);
     expect(() =>
       parseEnvironment(serverEnvSchema, { SENTRY_CSP_REPORT_URI: 'https://private:secret@errors.example.test/1' }),
