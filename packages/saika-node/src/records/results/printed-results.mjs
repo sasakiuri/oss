@@ -58,9 +58,40 @@ export function* reportLines(parts, maxLineLength = Infinity) {
   if (pending) yield pending;
 }
 
+/** @param {string} place */
+function issuedRank(place) {
+  if (place === '—') return null;
+  const rank = Number(place);
+  if (!Number.isSafeInteger(rank) || rank < 1 || String(rank) !== place)
+    throw new Error('Invalid archived qualification rank');
+  return rank;
+}
+
+/** @typedef {ReturnType<typeof readQualificationRow>} QualificationRow */
+
+/** @param {string} line */
+function readQualificationRow(line) {
+  if (!line.startsWith('<tr><td>') || !line.endsWith('</td></tr>'))
+    throw new Error('Unsupported archived qualification table');
+  const cells = line.slice('<tr><td>'.length, -'</td></tr>'.length).split('</td><td>');
+  if (cells.length !== columns.length) throw new Error('Unsupported archived qualification row');
+  const [place, entry, reportedTotal, , , submission, version, source] = cells;
+  const rank = issuedRank(place);
+  return {
+    entryId: validateRecord('Id', entry),
+    submissionId: validateRecord('Id', submission),
+    resultRevisionId: validateRecord('Id', version),
+    sourceDigest: validateRecord('Digest', source),
+    rank,
+    reportedTotal,
+  };
+}
+
 // In this report format the published ranks exist only in the sealed HTML. Read its fixed
 // table as data. A different layout requires its own reader before any ranks can be compared.
+/** @param {Iterable<string>} lines */
 export function readQualificationRows(lines) {
+  /** @type {Map<string, QualificationRow>} */
   const entries = new Map();
   let state = 'HEADER';
   for (const line of lines) {
@@ -72,22 +103,8 @@ export function readQualificationRows(lines) {
       state = 'END';
       continue;
     }
-    if (state !== 'ROWS' || !line.startsWith('<tr><td>') || !line.endsWith('</td></tr>'))
-      throw new Error('Unsupported archived qualification table');
-    const cells = line.slice('<tr><td>'.length, -'</td></tr>'.length).split('</td><td>');
-    if (cells.length !== columns.length) throw new Error('Unsupported archived qualification row');
-    const [place, entry, reportedTotal, , , submission, version, source] = cells;
-    const rank = place === '—' ? null : Number(place);
-    if (rank !== null && (!Number.isSafeInteger(rank) || rank < 1 || String(rank) !== place))
-      throw new Error('Invalid archived qualification rank');
-    const row = {
-      entryId: validateRecord('Id', entry),
-      submissionId: validateRecord('Id', submission),
-      resultRevisionId: validateRecord('Id', version),
-      sourceDigest: validateRecord('Digest', source),
-      rank,
-      reportedTotal,
-    };
+    if (state !== 'ROWS') throw new Error('Unsupported archived qualification table');
+    const row = readQualificationRow(line);
     const key = row.submissionId + '/' + row.entryId;
     if (entries.has(key)) throw new Error('Duplicate entry in qualification table');
     entries.set(key, row);
