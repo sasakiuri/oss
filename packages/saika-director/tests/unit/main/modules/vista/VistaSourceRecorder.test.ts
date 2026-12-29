@@ -22,7 +22,7 @@ import { vistaRegistry } from '../../../../helpers/vista/vistaProjectionReaders'
 const registry = vistaRegistry();
 const later = '2026-09-11T00:00:01.000001Z';
 
-function recordedMatch() {
+function openRecorder() {
   const db = migratedDatabase();
   onTestFinished(() => {
     db.close();
@@ -32,6 +32,11 @@ function recordedMatch() {
     Date.parse(publishedAt),
   );
   const recorder = new VistaSourceRecorder(store, history);
+  return { store, recorder };
+}
+
+function recordedMatch() {
+  const { store, recorder } = openRecorder();
   const match = control(registry);
   fire(match);
   recorder.observe(match);
@@ -82,6 +87,28 @@ describe('recording Vista Lane updates', () => {
       shotWindows: { [laneId]: { after: later, before: null } },
     });
     expect(current?.source.observedSeriesCounts).toEqual({ [`${sessionId}:0:0`]: 0 });
+  });
+
+  it('continues a saved preparation session without claiming its unobserved end', () => {
+    const { recorder, store } = openRecorder();
+    const snapshot = control(registry);
+    recorder.observe(snapshot);
+    // A saved Lane can lack a link to its earlier sessions. No completion notification follows.
+    const previous = store.row(competitionId)!.source;
+    expect(previous.observedFromStart).toEqual([sessionId]);
+    store.saveSource(competitionId, { ...previous, sessionHistory: {} });
+
+    fire(snapshot);
+    const matchId = randomUUID();
+    snapshot.lanes[0]!.competitionState!.sessionId = matchId;
+    snapshot.lanes[0]!.score!.sessionId = matchId;
+    recorder.observe(snapshot);
+
+    const current = store.row(competitionId)!.source;
+    expect(current.reason).toBeNull();
+    expect(current.sessionHistory[matchId]).toEqual([sessionId, matchId]);
+    expect(current.observedFromStart).toEqual([sessionId]);
+    expect(current.observedSeriesCounts[`${matchId}:1:0`]).toBe(1);
   });
 
   it('displays the saved score without confirming the Lane until both streams arrive', () => {
