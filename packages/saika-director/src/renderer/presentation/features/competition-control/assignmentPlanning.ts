@@ -60,6 +60,16 @@ export function participantAthlete(participant: ParticipantDto, startNumber: num
   };
 }
 
+/** Keep only unique rows. A lookup returns null for duplicates and undefined for an unassigned point. */
+function indexFiringPoints<T extends { firingPointNumber: number | null }>(rows: readonly T[]) {
+  const points = new Map<number, T | null>();
+  for (const row of rows) {
+    const point = row.firingPointNumber;
+    if (point !== null) points.set(point, points.has(point) ? null : row);
+  }
+  return points;
+}
+
 export function buildFiringPointAssignmentPlan({
   relayNumber,
   assignments,
@@ -67,59 +77,43 @@ export function buildFiringPointAssignmentPlan({
   lanes,
 }: BuildFiringPointAssignmentPlanInput): FiringPointAssignmentPlan {
   const relayAssignments = assignments.filter((assignment) => assignment.relayNumber === relayNumber);
-  const assignmentsByFiringPoint = new Map<number, FiringPointAssignmentDto[]>();
-  for (const assignment of relayAssignments) {
-    const existing = assignmentsByFiringPoint.get(assignment.firingPointNumber) ?? [];
-    existing.push(assignment);
-    assignmentsByFiringPoint.set(assignment.firingPointNumber, existing);
-  }
-
-  const lanesByFiringPoint = new Map<number, DirectorLaneSnapshotDto[]>();
-  for (const lane of lanes) {
-    if (lane.firingPointNumber === null) continue;
-    const existing = lanesByFiringPoint.get(lane.firingPointNumber) ?? [];
-    existing.push(lane);
-    lanesByFiringPoint.set(lane.firingPointNumber, existing);
-  }
-
-  const participantsById = new Map(participants.map((participant) => [participant.id, participant]));
-  const participantFallbackStartNumbers = new Map(
-    participants.map((participant, index) => [participant.id, index + 1]),
+  const assignmentsByFiringPoint = indexFiringPoints(relayAssignments);
+  const lanesByFiringPoint = indexFiringPoints(lanes);
+  const participantsById = new Map(
+    participants.map((participant, index) => [participant.id, { participant, position: index + 1 }]),
   );
+
   const plannedAssignments: PlannedFiringPointAssignment[] = [];
   const missingLaneFiringPointNumbers: number[] = [];
   const ambiguousLaneFiringPointNumbers: number[] = [];
   const duplicateAssignmentFiringPointNumbers: number[] = [];
   const missingParticipantIds: string[] = [];
 
-  for (const [firingPointNumber, firingPointAssignments] of assignmentsByFiringPoint) {
-    if (firingPointAssignments.length !== 1) {
+  for (const [firingPointNumber, assignment] of assignmentsByFiringPoint) {
+    if (assignment === null) {
       duplicateAssignmentFiringPointNumbers.push(firingPointNumber);
       continue;
     }
 
-    const assignment = firingPointAssignments[0]!;
-    const participant = participantsById.get(assignment.participantId);
-    if (!participant) {
+    const entry = participantsById.get(assignment.participantId);
+    if (!entry) {
       missingParticipantIds.push(assignment.participantId);
       continue;
     }
 
-    const matchingLanes = lanesByFiringPoint.get(firingPointNumber) ?? [];
-    if (matchingLanes.length === 0) {
+    const lane = lanesByFiringPoint.get(firingPointNumber);
+    if (lane === undefined) {
       missingLaneFiringPointNumbers.push(firingPointNumber);
       continue;
     }
-    if (matchingLanes.length !== 1) {
+    if (lane === null) {
       ambiguousLaneFiringPointNumbers.push(firingPointNumber);
       continue;
     }
 
-    const lane = matchingLanes[0]!;
+    const { participant, position } = entry;
     const startNumber =
-      Number.isInteger(participant.sortOrder) && participant.sortOrder >= 0
-        ? participant.sortOrder + 1
-        : (participantFallbackStartNumbers.get(participant.id) ?? 1);
+      Number.isInteger(participant.sortOrder) && participant.sortOrder >= 0 ? participant.sortOrder + 1 : position;
     plannedAssignments.push({
       firingPointNumber,
       laneId: lane.laneId,

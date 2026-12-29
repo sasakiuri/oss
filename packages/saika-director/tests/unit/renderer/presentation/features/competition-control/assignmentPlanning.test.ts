@@ -38,6 +38,31 @@ function assignment(
 }
 
 describe('buildFiringPointAssignmentPlan', () => {
+  it('keeps a point ambiguous after further duplicates and reports missing participants in first-seen order', () => {
+    const plan = buildFiringPointAssignmentPlan({
+      relayNumber: 1,
+      assignments: [
+        assignment('a', 1, 7, 'missing-2'),
+        assignment('b', 1, 3, 'missing-1'),
+        assignment('c', 1, 5, 'missing-2'),
+        assignment('d', 1, 1, 'unlisted'),
+        assignment('e', 1, 1, 'p'),
+        assignment('f', 1, 1, 'p'),
+        assignment('g', 1, 4, 'p'),
+        assignment('h', 1, 2, 'p'),
+      ],
+      lanes: [lane('unknown', null), lane('a', 4), lane('b', 4), lane('c', 4), lane('d', 2), lane('e', 1)],
+      participants: [participant('p', 8), participant('p', -1)],
+    });
+
+    expect(plan.totalAssignments).toBe(8);
+    expect(plan.duplicateAssignmentFiringPointNumbers).toEqual([1]);
+    expect(plan.ambiguousLaneFiringPointNumbers).toEqual([4]);
+    expect(plan.missingLaneFiringPointNumbers).toEqual([]);
+    expect(plan.missingParticipantIds).toEqual(['missing-2', 'missing-1']);
+    expect(plan.assignments).toMatchObject([{ laneId: 'd', athlete: { id: 'p', startNumber: 2 } }]);
+  });
+
   it('maps relay and firing-point assignments to Lanes and athlete data', () => {
     const plan = buildFiringPointAssignmentPlan({
       relayNumber: 2,
