@@ -15,14 +15,35 @@ export function assessIssfQualificationComparison(
 ): QualificationComparison {
   if (a.totalScore !== b.totalScore) return compared(b.totalScore - a.totalScore);
   const decimal = format.tieBreakPolicy === 'ISSF_DECIMAL_RIFLE';
-  if (!decimal) {
-    const left = innerTenBounds(a, format.totalShots);
-    const right = innerTenBounds(b, format.totalShots);
-    if (left.minimum > right.maximum) return compared(-1);
-    if (right.minimum > left.maximum) return compared(1);
-    if (left.minimum !== left.maximum || right.minimum !== right.maximum) return missing('inner-ten count');
-  }
+  // A tie or an inapplicable criterion yields null. Missing evidence stops countback.
+  return (
+    (decimal ? null : compareInnerTenCounts(a, b, format)) ??
+    compareSeriesBlocks(a, b, format) ??
+    compareShots(a, b, format, decimal) ??
+    (decimal ? null : compareEstDecimals(a, b, format)) ??
+    compared(0)
+  );
+}
 
+function compareInnerTenCounts(
+  a: QualificationRankingInput,
+  b: QualificationRankingInput,
+  format: ResultFormat,
+): QualificationComparison | null {
+  const left = innerTenBounds(a, format.totalShots);
+  const right = innerTenBounds(b, format.totalShots);
+  if (left.minimum > right.maximum) return compared(-1);
+  if (right.minimum > left.maximum) return compared(1);
+  if (left.minimum !== left.maximum || right.minimum !== right.maximum) return missing('inner-ten count');
+  return null;
+}
+
+/** Use the adjusted series totals, including any deductions, to compare ten-shot blocks. */
+function compareSeriesBlocks(
+  a: QualificationRankingInput,
+  b: QualificationRankingInput,
+  format: ResultFormat,
+): QualificationComparison | null {
   const ratio = (10 * format.totalSeries) / format.totalShots;
   const block = format.totalShots >= 10 && Number.isInteger(ratio) && ratio >= 1 ? ratio : 1;
   for (let end = format.totalSeries; end > 0; end -= block) {
@@ -37,7 +58,15 @@ export function assessIssfQualificationComparison(
     }
     if (left !== right) return compared(right - left);
   }
+  return null;
+}
 
+function compareShots(
+  a: QualificationRankingInput,
+  b: QualificationRankingInput,
+  format: ResultFormat,
+  decimal: boolean,
+): QualificationComparison | null {
   for (let index = format.totalShots - 1; index >= 0; index--) {
     const aScore = decimal ? a.shots[index] : ring(a, index);
     const bScore = decimal ? b.shots[index] : ring(b, index);
@@ -50,15 +79,21 @@ export function assessIssfQualificationComparison(
       if (aInner !== bInner) return compared(aInner ? -1 : 1);
     }
   }
-  if (!decimal) {
-    for (let index = format.totalShots - 1; index >= 0; index--) {
-      const aScore = a.rankingShots?.[index]?.decimalScore;
-      const bScore = b.rankingShots?.[index]?.decimalScore;
-      if (!finite(aScore) || !finite(bScore)) return missing('EST decimal countback');
-      if (aScore !== bScore) return compared(bScore - aScore);
-    }
+  return null;
+}
+
+function compareEstDecimals(
+  a: QualificationRankingInput,
+  b: QualificationRankingInput,
+  format: ResultFormat,
+): QualificationComparison | null {
+  for (let index = format.totalShots - 1; index >= 0; index--) {
+    const aScore = a.rankingShots?.[index]?.decimalScore;
+    const bScore = b.rankingShots?.[index]?.decimalScore;
+    if (!finite(aScore) || !finite(bScore)) return missing('EST decimal countback');
+    if (aScore !== bScore) return compared(bScore - aScore);
   }
-  return compared(0);
+  return null;
 }
 
 function finite(value: number | null | undefined): value is number {

@@ -25,6 +25,41 @@ function result(seriesScores: number[], innerTens: number): QualificationRanking
 }
 
 describe('ISSF qualification comparison evidence', () => {
+  it('stops at an incomplete series even when the last shot would separate the competitors', () => {
+    const decimal: ResultFormat = { totalShots: 20, totalSeries: 4, tieBreakPolicy: 'ISSF_DECIMAL_RIFLE' };
+    const left = {
+      totalScore: 196,
+      seriesScores: [49, 49, Number.NaN, 48],
+      shots: Array.from({ length: 20 }, () => 10),
+    };
+    const right = { totalScore: 196, seriesScores: [49, 49, 49, 49], shots: Array.from({ length: 20 }, () => 9) };
+    expect(strategy.assessComparison(left, right, decimal)).toEqual({
+      comparison: 0,
+      issues: [expect.stringContaining('series countback')],
+    });
+  });
+
+  it('uses the recorded ring when available and otherwise compares the integer part of the shot', () => {
+    const fullRing: ResultFormat = { totalShots: 2, totalSeries: 1, tieBreakPolicy: 'ISSF_FULL_RING' };
+    const rankingShots = [8, 9].map((ringScore, index) => ({
+      ringScore,
+      decimalScore: null,
+      innerTen: false,
+      shotId: String(index),
+      seriesIndex: 0,
+    }));
+    const left = { totalScore: 17, seriesScores: [17], shots: [9, 8.8], rankingShots };
+    const right = {
+      ...left,
+      shots: [8, 9.8],
+      rankingShots: rankingShots.map((shot, index) => ({ ...shot, ringScore: index === 0 ? 9 : 8 })),
+    };
+    expect(strategy.assessComparison(left, right, fullRing)).toEqual({ comparison: -1, issues: [] });
+    const fallback = rankingShots.map((shot) => ({ ...shot, ringScore: Number.NaN }));
+    expect(
+      strategy.assessComparison({ ...left, rankingShots: fallback }, { ...right, rankingShots: fallback }, fullRing),
+    ).toEqual({ comparison: 1, issues: [] });
+  });
   it('never reverses a provably larger X count because one other shot is unknown', () => {
     const a = result([100, 100, 100, 100, 100, 90], 20);
     const b = result([90, 100, 100, 100, 100, 100], 10);
