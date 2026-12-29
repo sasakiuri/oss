@@ -46,7 +46,9 @@ IPC sender is still its live, attached main frame with `isCurrentMainFrame`.
 `openPublicationWindow` opens the Results Book display named by the `--results-book-display` switch as a read-only
 child of a role window. Keep the enrollment in a regular UTF-8 JSON file of at most 64 KiB without links.
 Specify only the HTTPS `origin` and the SHA-256 `viewerFingerprint` of the client certificate to present, each
-exactly once. The viewer uses its own session, accepts only `GET` requests to that origin and its
+exactly once. Each opening uses a new in-memory session so that a change of viewer cannot reuse a previous
+client certificate, connection or cookie. After changing an enrollment, close the old display and restart
+the role app to load the new file. The viewer accepts only `GET` requests to that origin and its
 `wss://…/subscriptions` socket, and refuses navigation, redirects, webviews, permissions and downloads. A failure is
 shown in a dialog on the role window.
 

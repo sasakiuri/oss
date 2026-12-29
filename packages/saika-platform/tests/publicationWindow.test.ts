@@ -69,6 +69,8 @@ vi.mock('electron', async () => {
     session: {
       fromPartition: vi.fn(() => {
         const viewer = Object.assign(new Emitter(), {
+          closeAllConnections: vi.fn(async () => undefined),
+          clearData: vi.fn(async () => undefined),
           setPermissionCheckHandler: vi.fn(),
           setPermissionRequestHandler: vi.fn(),
           webRequest: { onBeforeRequest: vi.fn() },
@@ -111,6 +113,7 @@ beforeEach(async () => {
   electron.state.viewer = undefined;
   electron.state.loadURL = () => Promise.resolve();
   vi.mocked(dialog.showMessageBox).mockReset();
+  vi.mocked(session.fromPartition).mockClear();
 });
 
 afterEach(async () => {
@@ -214,11 +217,15 @@ describe('openPublicationWindow', () => {
 
     const window = electron.state.windows[0] as unknown as MockWindow;
     const viewer = electron.state.viewer as unknown as EventEmitter & {
+      closeAllConnections: ReturnType<typeof vi.fn>;
+      clearData: ReturnType<typeof vi.fn>;
       setPermissionCheckHandler: ReturnType<typeof vi.fn>;
       setPermissionRequestHandler: ReturnType<typeof vi.fn>;
       webRequest: { onBeforeRequest: ReturnType<typeof vi.fn> };
     };
-    expect(session.fromPartition).toHaveBeenCalledWith('results-book-viewer', { cache: false });
+    expect(session.fromPartition).toHaveBeenCalledWith(expect.stringMatching(/^results-book-viewer/u), {
+      cache: false,
+    });
     expect(window.options).toMatchObject({
       parent,
       webPreferences: { session: viewer, sandbox: true, contextIsolation: true, nodeIntegration: false },
@@ -265,6 +272,24 @@ describe('openPublicationWindow', () => {
     expect(download.preventDefault).toHaveBeenCalledOnce();
     window.emit('closed');
     expect(viewer.listenerCount('will-download')).toBe(0);
+    expect(viewer.closeAllConnections).toHaveBeenCalledOnce();
+    expect(viewer.clearData).toHaveBeenCalledOnce();
+  });
+
+  it('starts a new in-memory session on every opening, including when returning to an earlier identity', async () => {
+    const parent = parentWindow();
+    const second = 'cd:'.repeat(31) + 'cd';
+    for (const viewerFingerprint of [FINGERPRINT, second, FINGERPRINT]) {
+      await configure({ ...enrolled, viewerFingerprint });
+      await openPublicationWindow(parent);
+      const display = electron.state.windows.at(-1) as unknown as MockWindow;
+      display.close();
+    }
+
+    const partitions = vi.mocked(session.fromPartition).mock.calls.map(([partition]) => partition);
+    expect(partitions).toHaveLength(3);
+    expect(new Set(partitions).size).toBe(3);
+    expect(partitions.every((partition) => partition !== '' && !partition.startsWith('persist:'))).toBe(true);
   });
 
   it.each([

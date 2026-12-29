@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { X509Certificate } from 'node:crypto';
+import { randomUUID, X509Certificate } from 'node:crypto';
 import { constants, lstat, open } from 'node:fs/promises';
 
 import { app, BrowserWindow, dialog, session, type Certificate } from 'electron';
@@ -75,7 +75,8 @@ export async function openPublicationWindow(parent: BrowserWindow): Promise<void
   try {
     const { url, fingerprint } = await readEnrollment(file);
     if (parent.isDestroyed()) return;
-    const viewer = session.fromPartition('results-book-viewer', { cache: false });
+    // Disabling the HTTP cache does not isolate client certificate choices, connections or cookies.
+    const viewer = session.fromPartition('results-book-viewer-' + randomUUID(), { cache: false });
     viewer.setPermissionCheckHandler(() => false);
     viewer.setPermissionRequestHandler((_contents, _permission, reply) => reply(false));
     viewer.webRequest.onBeforeRequest((request, reply) => {
@@ -119,7 +120,11 @@ export async function openPublicationWindow(parent: BrowserWindow): Promise<void
     });
     const preventDownload = (event: Electron.Event) => event.preventDefault();
     viewer.on('will-download', preventDownload);
-    window.once('closed', () => viewer.removeListener('will-download', preventDownload));
+    window.once('closed', () => {
+      viewer.removeListener('will-download', preventDownload);
+      // A later viewer never shares this partition, including while cleanup is pending.
+      void Promise.allSettled([viewer.closeAllConnections(), viewer.clearData()]);
+    });
     await window.loadURL(url.href);
   } catch (error) {
     if (certificateDenied) return;
