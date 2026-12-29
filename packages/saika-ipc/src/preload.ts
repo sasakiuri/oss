@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Preload bridges. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
-import { hasVoidInput } from './index';
-import type {
-  Contract,
-  EventContract,
-  EventMap,
-  InferBridge,
-  InferBridges,
-  InferEventBridge,
-  ProcedureMap,
-} from './index';
+import type { InferBridge, InferBridges, InferEventBridge } from './bridgeTypes';
+import { hasVoidInput, type Contract, type EventContract, type EventMap, type ProcedureMap } from './contracts';
 
 /** The part of Electron's `ipcRenderer` that the procedure bridge calls. */
 export interface IpcInvoker {

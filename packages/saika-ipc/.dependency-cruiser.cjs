@@ -1,27 +1,49 @@
+const zod = '(^|/)node_modules/zod/';
+const contractModules = '^src/(contracts|bridgeTypes)\\.ts$';
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
   forbidden: [
     {
       name: 'contracts-stay-portable',
-      comment: 'Main, preload and renderer import the contracts, so they depend only on Zod.',
+      comment: 'The shared definitions and renderer initialization depend only on Zod.',
       severity: 'error',
-      from: { path: '^src/(index|renderer)\\.ts$' },
-      to: { pathNot: '(^|/)node_modules/zod/' },
+      from: { path: '^src/(contracts|renderer)\\.ts$' },
+      to: { pathNot: zod },
+    },
+    {
+      name: 'portable-root',
+      comment: 'The public entry point exposes only portable contracts, types and response schemas.',
+      severity: 'error',
+      from: { path: '^src/index\\.ts$' },
+      to: { pathNot: [contractModules, zod] },
+    },
+    {
+      name: 'bridge-types-use-contracts',
+      severity: 'error',
+      from: { path: '^src/bridgeTypes\\.ts$' },
+      to: { pathNot: ['^src/contracts\\.ts$', zod] },
+    },
+    {
+      name: 'bridge-types-have-no-runtime',
+      severity: 'error',
+      from: { path: '^src/bridgeTypes\\.ts$' },
+      to: { dependencyTypesNot: ['type-only'] },
     },
     {
       name: 'preload-bridge-stays-portable',
-      comment: 'The preload bridge receives ipcRenderer from the app and loads no Electron or Node code.',
+      comment: 'The preload accepts ipcRenderer from its host and needs no response schemas.',
       severity: 'error',
       from: { path: '^src/preload\\.ts$' },
-      to: { pathNot: ['^src/index\\.ts$', '(^|/)node_modules/zod/'] },
+      to: { pathNot: contractModules },
     },
     {
       name: 'main-dependencies',
       comment: 'The main-process subpath uses only the contracts and Electron.',
       severity: 'error',
       from: { path: '^src/(main|procedureRegistry|procedureResponses)\\.ts$' },
-      to: { pathNot: '^src/(index|procedureRegistry|procedureResponses)\\.ts$', dependencyTypesNot: ['core'] },
+      to: { pathNot: ['^electron$', '^src/(index|procedureRegistry|procedureResponses)\\.ts$'] },
     },
   ],
   options: {
