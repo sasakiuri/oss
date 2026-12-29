@@ -51,6 +51,28 @@ function recordedMatch() {
 }
 
 describe('recording Vista Lane updates', () => {
+  it('skips unchanged observations and keeps the last published snapshot when the source changes', () => {
+    const { db, store, recorder } = openRecorder();
+    const snapshot = control(registry);
+    recorder.observe(snapshot);
+    store.saveSnapshot(competitionId, '{"published":true}', 7);
+    const changes = db.prepare('SELECT total_changes() AS count');
+    const before = changes.get();
+    recorder.observe(structuredClone(snapshot));
+    expect(changes.get()).toEqual(before);
+
+    snapshot.lanes[0]!.laneAlias = 'Reserve "A"';
+    recorder.observe(snapshot);
+    expect(store.row(competitionId)).toMatchObject({
+      source: { lanes: [{ laneAlias: 'Reserve "A"' }] },
+      snapshot_json: '{"published":true}',
+      revision: 7,
+    });
+    const after = changes.get();
+    recorder.observe(structuredClone(snapshot));
+    expect(changes.get()).toEqual(after);
+  });
+
   it('keeps a nonzero score until the reset in that same session is acknowledged', () => {
     const { store, recorder, reset } = recordedMatch();
     recorder.observe(reset);

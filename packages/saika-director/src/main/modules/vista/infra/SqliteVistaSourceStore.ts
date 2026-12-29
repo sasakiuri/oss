@@ -50,12 +50,15 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
       .run(JSON.stringify(source), id);
   }
 
-  upsertSource(id: string, source: SavedSource): void {
+  upsertSource(id: string, source: SavedSource, previous?: SavedSource | null): boolean {
+    const json = JSON.stringify(source);
+    if (previous && json === JSON.stringify(previous)) return false;
     this.db
       .prepare(
         `INSERT INTO vista_competition_sources (id, source_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET source_json = excluded.source_json`,
       )
-      .run(id, JSON.stringify(source));
+      .run(id, json);
+    return true;
   }
 
   saveSnapshot(id: string, snapshotJson: string, revision: number): void {

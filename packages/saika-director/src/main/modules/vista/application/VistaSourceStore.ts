@@ -20,7 +20,7 @@ export interface IVistaSourceStore {
   snapshotJson(ids: readonly string[]): Map<string, string | null>;
   row(id: string): VistaSourceRow | null;
   saveSource(id: string, source: SavedSource): void;
-  /** Inserts the subject or replaces its saved source, keeping a saved snapshot. */
-  upsertSource(id: string, source: SavedSource): void;
+  /** Keeps the saved snapshot. Returns false when the supplied previous source matches and no write was needed. */
+  upsertSource(id: string, source: SavedSource, previous?: SavedSource | null): boolean;
   saveSnapshot(id: string, snapshotJson: string, revision: number): void;
 }

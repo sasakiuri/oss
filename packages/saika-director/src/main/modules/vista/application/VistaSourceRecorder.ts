@@ -110,10 +110,7 @@ export class VistaSourceRecorder {
       reason: unconfirmedReplacement ? unconfirmedReplacementReason : reason,
       ...eventDetails,
     };
-    if (reset || !previous || JSON.stringify(source) !== JSON.stringify(previous)) {
-      this.store.upsertSource(subjectId, source);
-      saved.record(subjectId, source);
-    }
+    if (this.store.upsertSource(subjectId, source, reset ? null : previous)) saved.record(subjectId, source);
   }
 
   /** Use a reported event only when the participating Lanes identify one unambiguous event. */
