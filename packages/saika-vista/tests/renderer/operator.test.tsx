@@ -671,6 +671,21 @@ describe('operator workflows', () => {
     expect(screen.getByRole('button', { name: 'Apply to screen' })).toBeEnabled();
     expect(bridge.command).toHaveBeenCalledTimes(1);
   });
+  it('distinguishes an unavailable reservation from a participant with missing history', async () => {
+    state.local.screens[0]!.config.selections[0]!.participantIds = ['lane-one', 'absent'];
+    const participant = state.snapshots[0]!.snapshot.participants[0]!;
+    participant.name = null;
+    participant.historyComplete = false;
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    const status = screen.getByRole('region', { name: 'Source data for requested settings' });
+    expect(
+      within(status)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual(['Lane 1 · Unnamed athlete: Partial history', 'absent: Selected target unavailable']);
+    expect(within(status).getByText('Live').closest('.status-pill')).not.toHaveClass('good');
+  });
   it('shows paused acquisition, incomplete history, receipt time and errors separately from rendering', async () => {
     const entry = state.snapshots[0]!;
     entry.state = 'stale';

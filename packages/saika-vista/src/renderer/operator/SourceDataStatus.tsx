@@ -1,10 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ScreenConfig, SnapshotEntry } from '../../shared/model';
-import { selectedSubjects, slotsForSelection } from '../selectionSlots';
+import type { ScreenConfig, Selection, SnapshotEntry } from '../../shared/model';
+import { selectedSubjects, slotsForSelection, type DisplaySlot } from '../selectionSlots';
 import { displayedEntry, stateLabel, usesRankingRows } from '../viewModel';
 
 import type { ScreenCatalog } from './screenCatalog';
 import { StatusPill } from './StatusPill';
+
+/** Published competition standings do not depend on an individual Lane's live data. */
+function receptionIssues(selection: Selection, entry: SnapshotEntry | undefined, resultRows: boolean): DisplaySlot[] {
+  if (resultRows && entry?.snapshot.ranking?.kind === 'competition') return [];
+  const targets = resultRows ? { ...selection, participantIds: [] } : selection;
+  return slotsForSelection(targets, entry).filter(({ participant }) => {
+    if (!participant) return !resultRows;
+    return participant.dataState !== 'live' || !participant.historyComplete;
+  });
+}
+
+function issueText({ participant, requestedId }: DisplaySlot): string {
+  if (!participant) return `${requestedId || 'Participants'}: Selected target unavailable`;
+  const details: string[] = [];
+  if (participant.dataState !== 'live') details.push(stateLabel[participant.dataState]);
+  if (!participant.historyComplete) details.push('Partial history');
+  return `${participant.laneName} · ${participant.name || 'Unnamed athlete'}: ${details.join(' · ')}`;
+}
 
 export function SourceDataStatus({
   config,
@@ -24,13 +42,8 @@ export function SourceDataStatus({
       {selectedSubjects(config.selections, snapshots).map(({ selection, entry }, index) => {
         const source = catalog.sourceById.get(selection.sourceId);
         const subject = catalog.subjects.get(selection.sourceId)?.byId.get(selection.subjectId);
-        const targets = resultRows ? { ...selection, participantIds: [] } : selection;
-        const issues =
-          resultRows && entry?.snapshot.ranking?.kind === 'competition'
-            ? []
-            : slotsForSelection(targets, entry).filter(({ participant }) =>
-                participant ? participant.dataState !== 'live' || !participant.historyComplete : !resultRows,
-              );
+        const issues = receptionIssues(selection, entry, resultRows);
+        const error = entry ? entry.error : source?.error;
         const receipt = entry ? new Date(entry.receivedAt) : null;
         const dataState = entry && displayedEntry(entry, Date.now()).state;
         return (
@@ -55,21 +68,12 @@ export function SourceDataStatus({
             </p>
             {!!issues.length && entry && (
               <ul className="subject-data-issues">
-                {issues.map(({ key, participant, requestedId }) => (
-                  <li key={key}>
-                    {participant
-                      ? `${participant.laneName} · ${participant.name || 'Unnamed athlete'}: ${[
-                          ...(participant.dataState !== 'live' ? [stateLabel[participant.dataState]] : []),
-                          ...(!participant.historyComplete ? ['Partial history'] : []),
-                        ].join(' · ')}`
-                      : `${requestedId || 'Participants'}: Selected target unavailable`}
-                  </li>
+                {issues.map((slot) => (
+                  <li key={slot.key}>{issueText(slot)}</li>
                 ))}
               </ul>
             )}
-            {(entry?.error || (!entry && source?.error)) && (
-              <p className="inline-error">{entry?.error || source?.error}</p>
-            )}
+            {error && <p className="inline-error">{error}</p>}
           </article>
         );
       })}
