@@ -169,6 +169,96 @@ describe('Lane spectator source', () => {
     expect(source.catalog().subjects.every(({ label }) => !label.startsWith('Current · '))).toBe(true);
   });
 
+  it('refreshes training and its read errors only during a full catalog refresh', async () => {
+    const { source, options, lane } = fixture();
+    const training = Session.create(Discipline.beamRifle10m());
+    lane.alias = 'Blue';
+    vi.mocked(options.sessions.findActive)
+      .mockRejectedValueOnce(new Error('session missing'))
+      .mockResolvedValueOnce(training)
+      .mockResolvedValueOnce(null);
+
+    await source.refresh();
+    const reason = 'Vista data for session:active cannot be confirmed: session missing';
+    expect(source.getError()).toBe(reason);
+    expect(source.catalog().subjects).toMatchObject([{ id: 'session:active', availability: 'unsupported', reason }]);
+
+    await source.refresh('absent');
+    expect(source.getError()).toBe(reason);
+    expect(options.sessions.findActive).toHaveBeenCalledTimes(1);
+
+    await source.refresh();
+    expect(source.getError()).toBeNull();
+    const id = `session:${training.id}`;
+    expect(VistaCatalogSchema.parse(source.catalog()).subjects).toEqual([
+      {
+        id,
+        label: 'Blue · Training',
+        eventCode: training.discipline.value,
+        competition: null,
+        relay: null,
+        availability: 'unsupported',
+        reason: 'Start a supported standard competition in Lane to publish its selected rule definition.',
+      },
+    ]);
+
+    await source.refresh('absent');
+    expect(source.catalog().subjects.map((subject) => subject.id)).toEqual([id]);
+    await source.refresh();
+    expect(source.catalog().subjects).toEqual([]);
+  });
+
+  it('drops the error for a removed competition while retaining failures for the rest', async () => {
+    const { source, options, storage, competitions } = fixture();
+    for (const id of ['one', 'two']) {
+      await competitions.save(CompetitionState.create(id, id, AR60.config));
+      storage.set(`competition:${id}`, { currentStageIndex: 99 });
+    }
+
+    await source.refresh();
+    expect(source.getError()).toContain('Vista data for one cannot be confirmed');
+    expect(source.catalog().subjects.map(({ id }) => id)).toEqual(['one', 'two']);
+    await competitions.delete('one');
+    await source.refresh();
+    expect(source.getError()).toContain('Vista data for two cannot be confirmed');
+    expect(source.catalog().subjects.map(({ id }) => id)).toEqual(['two']);
+    expect(options.sessions.findActive).not.toHaveBeenCalled();
+  });
+
+  it('retires a deleted competition by id without reloading the rest of the catalog', async () => {
+    const { source, options, competitions, sessions, storage } = fixture();
+    const session = shot(Session.create(Discipline.airRifle10m()));
+    sessions.set(session.id, session);
+    const id = 'deleted';
+    await competitions.save(CompetitionState.create(id, session.id, AR60.config).startStage());
+    const original = await read(source, id);
+    expect(original.participants[0]?.dataState).toBe('live');
+    await competitions.delete(id);
+    const list = vi.spyOn(storage, 'getAll');
+    await source.refresh(id);
+    expect(list).not.toHaveBeenCalled();
+    const file = join(options.directory, `${Buffer.from(id).toString('hex')}.json`);
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    expect(saved.snapshot).toMatchObject({
+      generation: original.generation,
+      revision: original.revision + 1,
+      participants: [{ dataState: 'saved', shots: original.participants[0]?.shots }],
+    });
+    await source.refresh(id);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(saved);
+  });
+
+  it('widens a queued refresh to the full catalog when requested and reads training only once', async () => {
+    const { source, options, storage } = fixture();
+    const list = vi.spyOn(storage, 'getAll');
+    const pending = source.refresh('absent');
+    expect(source.refresh()).toBe(pending);
+    expect(source.refresh('another')).toBe(pending);
+    await pending;
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(options.sessions.findActive).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshes only the changed competition and retains unrelated catalog errors', async () => {
     const { source, options, competitions, sessions, storage } = fixture();
     for (const id of ['live', 'history', 'invalid']) {

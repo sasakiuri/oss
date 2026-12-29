@@ -155,7 +155,7 @@ export class LaneVistaSource {
   }
 
   private async capture(requestedIds: Set<string> | null): Promise<void> {
-    const { sessions, laneIdentity, catalog } = this.options;
+    const { laneIdentity, catalog } = this.options;
     const ids = requestedIds ? [...requestedIds] : catalog.listIds();
     if (requestedIds === null) {
       this.unsupported.clear();
@@ -188,27 +188,27 @@ export class LaneVistaSource {
       for (const archive of archives) await this.archives.persist(archive);
       this.clearCaptureError(id);
     }
-    // Checking presence avoids reconstructing a failed competition again after
-    // its error has already been isolated above.
-    if (requestedIds !== null) return;
-    if (!catalog.activeId()) {
-      try {
-        const activeSession = await sessions.findActive();
-        if (activeSession) {
-          const id = `session:${activeSession.id}`;
-          this.unsupported.set(id, {
-            id,
-            label: `${laneName} · Training`,
-            eventCode: activeSession.discipline.value,
-            competition: null,
-            relay: null,
-            availability: 'unsupported',
-            reason: 'Start a supported standard competition in Lane to publish its selected rule definition.',
-          });
-        }
-      } catch (cause) {
-        this.rejectCapture('session:active', cause);
-      }
+    // Targeted refreshes must not read or replace training session status.
+    // Check only the active ID so we never retry a failed competition read here.
+    if (requestedIds === null && !catalog.activeId()) return this.captureTraining(laneName);
+  }
+
+  private async captureTraining(laneName: string): Promise<void> {
+    try {
+      const activeSession = await this.options.sessions.findActive();
+      if (!activeSession) return;
+      const id = `session:${activeSession.id}`;
+      this.unsupported.set(id, {
+        id,
+        label: `${laneName} · Training`,
+        eventCode: activeSession.discipline.value,
+        competition: null,
+        relay: null,
+        availability: 'unsupported',
+        reason: 'Start a supported standard competition in Lane to publish its selected rule definition.',
+      });
+    } catch (cause) {
+      this.rejectCapture('session:active', cause);
     }
   }
 
