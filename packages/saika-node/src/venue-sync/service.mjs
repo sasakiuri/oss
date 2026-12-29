@@ -55,12 +55,21 @@ export function startVenueSync(store, connectBroker = connect) {
   function publish({ channel, bytes }, completed) {
     const message = Symbol();
     inFlight.set(channel, message);
-    client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
+    const release = () => {
       if (inFlight.get(channel) === message) inFlight.delete(channel);
       completed?.();
-      if (error && !closed) warn(error);
-      schedule();
-    });
+    };
+    try {
+      client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
+        release();
+        if (error && !closed) warn(error);
+        schedule();
+      });
+    } catch (error) {
+      // There may be no callback. Let the next timed tick retry without spinning on the failed send.
+      release();
+      throw error;
+    }
   }
 
   const exchange = new VenueExchange(store, (frame, kind) => {

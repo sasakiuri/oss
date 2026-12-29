@@ -568,6 +568,56 @@ test('a connected office wakes for a committed filing and leaves a rolled-back f
   }
 });
 
+for (const failure of ['hello', 'record']) {
+  test(`a synchronous ${failure} publish failure frees the slot for a retry without reconnecting`, async (t) => {
+    const f = context(t);
+    for (const config of f.configs) {
+      for (const peer of config.venueSync.peers.values())
+        Object.assign(peer, { liveCaseNotices: true, batchCaseRegister: true });
+    }
+    f.submit('RecordCaseReceipt');
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.now() });
+    const warning = t.mock.method(console, 'error', () => {});
+    const n = network(f);
+    let attempts = 0;
+    const client = Object.assign(new EventEmitter(), {
+      connected: true,
+      options: {},
+      subscribe: (_channels, _options, done) => done(null, [{ qos: 1 }]),
+      publish(channel, bytes, _options, done) {
+        if (channel.endsWith('/' + failure) && ++attempts === 1) throw new Error('Cannot publish');
+        n.frames.push({ i: 0, channel, bytes });
+        done();
+      },
+      end() {},
+    });
+    const service = startVenueSync(f.stores[0].venue, () => client);
+    function reply(kind) {
+      const frame = n.pop(kind, false);
+      client.emit('message', frame.channel, frame.bytes, { qos: 1, retain: false });
+    }
+    try {
+      client.emit('connect');
+      if (failure === 'hello') t.mock.timers.tick(2000);
+      n.pop('hello');
+      reply('challenge');
+      n.pop('proof');
+      reply('accept');
+      await Promise.resolve();
+      assert.equal(warning.mock.callCount(), 1);
+      if (failure === 'record') t.mock.timers.tick(2000);
+      n.pop('record');
+      reply('receipt');
+      assert.equal(attempts, 2);
+      assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+      assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+      assert.equal(n.frames.length, 0);
+    } finally {
+      service.close();
+    }
+  });
+}
+
 test('a batched sender stops at the first missing sequence within the requested window', (t) => {
   const f = context(t);
   const source = f.stores[0].venue;
