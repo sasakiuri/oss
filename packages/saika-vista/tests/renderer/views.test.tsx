@@ -18,6 +18,27 @@ import { publishedSnapshot, screenConfig, snapshot } from '../fixtures';
 const entry = (): SnapshotEntry => ({ snapshot: snapshot(), state: 'live', receivedAt: Date.now(), error: null });
 afterEach(cleanup);
 describe('audience presentation integrity', () => {
+  it('waits for the selected standings before publication and after losing that source', () => {
+    const published = { ...entry(), snapshot: publishedSnapshot() };
+    const other = { ...published, snapshot: { ...published.snapshot, sourceId: 'other-director' } };
+    const value: AudienceState = {
+      config: { ...screenConfig(), view: 'ranking' },
+      entries: [other],
+      identifyUntil: 0,
+    };
+    const { rerender } = render(<AudienceView state={value} />);
+    expect(screen.getByRole('heading', { name: 'Waiting for published standings' })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+    rerender(<AudienceView state={{ ...value, entries: [other, published] }} />);
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('Earlier relay winner')).toBeInTheDocument();
+
+    rerender(<AudienceView state={value} />);
+    expect(screen.getByText('Waiting for published standings')).toBeInTheDocument();
+    expect(screen.queryByText('Earlier relay winner')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['OFFICIAL', 'Official'],
     ['DRAFT', 'Draft'],

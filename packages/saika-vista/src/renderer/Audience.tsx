@@ -1,75 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import appIcon from '../../resources/appIcon.png';
-import { findEntry, sameSubject, type AudienceState, type ScreenConfig, type SnapshotEntry } from '../shared/model';
+import { findEntry, sameSubject, type AudienceState } from '../shared/model';
 
 import { Clock } from './audience/Clock';
+import { Ranking } from './audience/Ranking';
 import { TargetCard } from './audience/TargetCard';
 import { useAudienceDisplay } from './useAudienceDisplay';
-import { displayedEntry, pageAt, publicationLabel, scoreText, selectedSlots, usesRankingRows } from './viewModel';
+import { displayedEntry, pageAt, publicationLabel, selectedSlots, usesRankingRows } from './viewModel';
 
-function Ranking({
-  entries,
-  config,
-  elapsed,
-  now,
-}: {
-  entries: SnapshotEntry[];
-  config: ScreenConfig;
-  elapsed: number;
-  now: number;
-}) {
-  const selected = config.selections[0];
-  const entry = selected && findEntry(entries, selected);
-  if (!entry?.snapshot.ranking)
-    return (
-      <div className="audience-empty">
-        <h2>Waiting for published standings</h2>
-        <p>Competition standings are provided by Saika Director.</p>
-      </div>
-    );
-  const { ranking, definition } = entry.snapshot;
-  const page = pageAt(config, ranking.rows.length, elapsed);
-  return (
-    <section className="ranking-panel">
-      <div className="ranking-heading">
-        <div>
-          <span className="eyebrow">{ranking.scope}</span>
-          <h2>{entry.snapshot.label}</h2>
-          <p className={`publication ${entry.state === 'live' ? '' : 'unconfirmed'}`}>{publicationLabel(entry)}</p>
-        </div>
-        <Clock clock={ranking.kind === 'competition' ? null : entry.snapshot.clock} entry={entry} now={now} />
-      </div>
-      <div className="ranking-table-space" style={{ '--ranking-rows': page.slots } as React.CSSProperties}>
-        <table className="ranking-table">
-          <thead>
-            <tr>
-              <th>Rank</th>
-              <th>Athlete</th>
-              <th>Affiliation</th>
-              <th>Score</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranking.rows.slice(page.start, page.start + page.slots).map((row) => (
-              <tr key={row.id}>
-                <td className="rank-number">{row.rank ?? '—'}</td>
-                <td className="ranking-name">{row.name}</td>
-                <td>{row.affiliation || '—'}</td>
-                <td className="ranking-score">{scoreText(row.total, definition)}</td>
-                <td>{row.classification || '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="page-indicator">
-        Page {page.page + 1} / {page.pages}
-        {config.autoRotate && ` · ${config.pageSeconds}s per page`}
-      </div>
-    </section>
-  );
-}
 export function AudienceView({
   state,
   now = Date.now(),
@@ -92,6 +30,8 @@ export function AudienceView({
   const mixed = first && visible.some((slot) => !sameSubject(first.selection, slot.selection));
   const selectedEntry = mixed ? undefined : first?.entry;
   const resultRows = usesRankingRows(config, entries);
+  const firstSelection = config.selections[0];
+  const rankingEntry = resultRows && firstSelection ? findEntry(entries, firstSelection) : undefined;
   const competitionResults = resultRows && selectedEntry?.snapshot.ranking?.kind === 'competition';
   return (
     <main className={`audience view-${config.view}`}>
@@ -121,7 +61,7 @@ export function AudienceView({
           <p>{config.name}</p>
         </section>
       ) : resultRows ? (
-        <Ranking entries={entries} config={config} elapsed={elapsed} now={now} />
+        <Ranking entry={rankingEntry} config={config} elapsed={elapsed} now={now} />
       ) : (
         <>
           {config.view === 'final' && (
