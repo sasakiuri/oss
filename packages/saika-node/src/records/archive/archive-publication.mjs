@@ -19,7 +19,8 @@ import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
 import { parseReservedCut } from '../results/candidate-input.mjs';
 import { readNativePublicationHead } from '../results/native-publication-reader.mjs';
-import { candidateChunks, readQualificationRows, rendererFor, reportLines } from '../results/result-renderers.mjs';
+import { readQualificationRows, reportLines } from '../results/printed-results.mjs';
+import { candidateChunks, rendererFor } from '../results/result-renderers.mjs';
 import { verifyVenueEdition } from '../results/venue-record-signatures.mjs';
 
 import { compareArchivedRules } from './archive-rule-comparison.mjs';

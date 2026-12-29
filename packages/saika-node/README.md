@@ -2410,7 +2410,8 @@ checks for command-specific options. Archives themselves
 check of a verified archive is a reader module in `records/archive/` that runs on the
 snapshot `inspectArchive` opened. The header of each archive reader says whether it also
 runs on the live ledger inside a command. `records/results/result-renderers.mjs`
-describes the frozen result renderers and how to read what they produced;
+selects the frozen result renderers and reads stored candidate chunks.
+`records/results/printed-results.mjs` reads printed editions and qualification tables.
 `director-publication-source.mjs` and `native-publication-reader.mjs` read issued
 publications from a registered Director database and from this ledger.
 `ledger/private-directory.mjs` publishes private output directories. The score replay

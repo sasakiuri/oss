@@ -8,7 +8,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readLocalRecord } from '../../client/office-client.mjs';
 import { validateRecord } from '../../wire.mjs';
-import { printedEdition, readQualificationRows, reportLines } from '../results/result-renderers.mjs';
+import { printedEdition, readQualificationRows, reportLines } from '../results/printed-results.mjs';
 
 function* documentChunks(fd, size, hash) {
   const buffer = Buffer.alloc(64 * 1024);
