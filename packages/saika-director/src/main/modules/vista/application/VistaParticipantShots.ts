@@ -17,7 +17,10 @@ export function createParticipantShotReader(
 ) {
   const observedFromStart = new Set(source.observedFromStart);
   const byDestination = groupBy(completedTransfers, (transfer) => transfer.destinationLaneId);
-  const byLane = source.lanes.length > 1 ? groupBy(observations, (shot) => shot.laneId) : null;
+  const multipleLanes = source.lanes.length > 1;
+  const byLane = multipleLanes ? groupBy(observations, (shot) => shot.laneId) : null;
+  const transfersFor = orderedLaneRecords(completedTransfers, (transfer) => transfer.sourceLaneId, multipleLanes);
+  const shootOffFor = orderedLaneRecords(shootOffShots, (shot) => shot.laneId, multipleLanes);
   const countsBySession = groupBy(
     Object.entries(source.observedSeriesCounts ?? {}).map(([key, expected]) => {
       const [session = '', stage, series] = key.split(':');
@@ -44,28 +47,34 @@ export function createParticipantShotReader(
       score !== null &&
       matchesHistory(unique.values(), sessions, countsBySession, state, score);
 
-    const extra = shootOffShots
-      .filter((shot) => originLanes.has(shot.laneId))
-      .map((shot, index) => ({
-        id: `shoot-off:${shot.shotId}`,
-        sequence: shots.length + index + 1,
-        x: shot.x,
-        y: shot.y,
-        score: shot.scoreX10 / 10,
-        mode: 'shoot-off' as const,
-        stage: state.currentStage.index,
-        series: shot.iteration - 1,
-        recorded: true,
-        corrected: false,
-      }));
+    const extra = shootOffFor(laneId, originLanes).map((shot, index) => ({
+      id: `shoot-off:${shot.shotId}`,
+      sequence: shots.length + index + 1,
+      x: shot.x,
+      y: shot.y,
+      score: shot.scoreX10 / 10,
+      mode: 'shoot-off' as const,
+      stage: state.currentStage.index,
+      series: shot.iteration - 1,
+      recorded: true,
+      corrected: false,
+    }));
 
     return {
       shots: [...shots, ...extra],
       historyComplete,
-      transferIds: completedTransfers
-        .filter((transfer) => originLanes.has(transfer.sourceLaneId))
-        .map((transfer) => transfer.id),
+      transferIds: transfersFor(laneId, originLanes).map((transfer) => transfer.id),
     };
+  };
+}
+
+/** A single-lane lookup can use the index. Across transfers retain the original interleaving of records. */
+function orderedLaneRecords<T>(records: readonly T[], laneOf: (record: T) => string, multipleLanes: boolean) {
+  const index = multipleLanes && records.length ? groupBy(records, laneOf) : null;
+  return (laneId: string, origins: ReadonlySet<string>): readonly T[] => {
+    if (!records.length) return records;
+    if (index && origins.size === 1) return index.get(laneId) ?? [];
+    return records.filter((record) => origins.has(laneOf(record)));
   };
 }
 
