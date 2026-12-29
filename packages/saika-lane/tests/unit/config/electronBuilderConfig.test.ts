@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { matchesGlob, resolve } from 'node:path';
 
 import { vi } from 'vitest';
 
@@ -58,5 +58,18 @@ describe('electron-builder configuration', () => {
         'dist/renderer/**/*',
       ]);
     }
+  });
+
+  it('excludes local Saika workspace files from packaged dependencies', () => {
+    // Vite bundles the shared Saika code. Electron Builder also walks the linked workspaces.
+    const exclusions = config.files.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1));
+    const excluded = (file: string) => exclusions.some((pattern) => matchesGlob(file, pattern));
+    const shared = 'node_modules/@sasakiuri/saika-ipc';
+    for (const file of ['coverage/index.html', 'tsconfig.tsbuildinfo', 'src/index.ts', 'local-data.json']) {
+      expect(excluded(`${shared}/${file}`)).toBe(true);
+    }
+    expect(excluded(`${shared}/package.json`)).toBe(false);
+    expect(excluded(`${shared}/node_modules/zod/index.js`)).toBe(false);
+    expect(excluded('node_modules/zod/index.js')).toBe(false);
   });
 });
