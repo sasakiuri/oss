@@ -1,97 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createFinishCompetitionHandler } from '@/main/modules/competition/application/handlers/FinishCompetitionHandler';
 import { SessionLifecycleService } from '@/main/modules/competition/application/SessionLifecycleService';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { AR60, BR60S, P25 } from '@/main/modules/competition/domain/competitionTypes';
-import { CompetitionRepositoryImpl } from '@/main/modules/competition/infra/CompetitionRepositoryImpl';
-import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
-import { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
 import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
-import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
-import { DirectorMembership } from '@/main/modules/lane-assignment';
-import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 
-import { buildScore, buildSession } from '../../../helpers/factories';
-import {
-  createMockCommandBus,
-  createMockEventBus,
-  createMockSessionRepository,
-  createMockStorage,
-} from '../../../helpers/mockDependencies';
+import { activeRunFixture as fixture, saveClock } from '../../../helpers/activeRunFixture';
+import { buildScore } from '../../../helpers/factories';
+import { createMockEventBus } from '../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn(), warn: vi.fn(), debug: vi.fn() }),
 }));
-afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
-});
-
-async function fixture(joined = false, type = AR60) {
-  vi.useFakeTimers();
-  const storage = createMockStorage();
-  const events = createMockEventBus();
-  const competitions = new CompetitionRepositoryImpl(storage);
-  const sessions = createMockSessionRepository();
-  const session = buildSession();
-  vi.mocked(sessions.findById).mockResolvedValue(session);
-  const membership = new DirectorMembership(storage, events);
-  const timer = new LaneTimerService(competitions, events, storage);
-  const interruptions = new CompetitionInterruptionService(
-    new LocalCompetitionInterruptionRepository(storage),
-    competitions,
-    timer,
-    createMockCommandBus(),
-    events,
-    sessions,
-  );
-  const active = CompetitionState.create('run', session.id, type.config)
-    .startStage()
-    .endStage()
-    .advanceToNextStage()
-    .startNextSeries();
-  await competitions.save(active);
-  if (joined) membership.setCompetitionId(active.id);
-  const createCompetition = vi.fn(async () => {
-    await competitions.save(CompetitionState.create('new', session.id, type.config));
-  });
-  const deps = {
-    setAsideActiveRun: () => competitions.clearActivePointer(),
-    competitions,
-    sessions,
-    membership,
-    timer,
-    interruptions,
-    createCompetition,
-    safetyStopped: () => false,
-    safetyCompetitionId: (): string | null => null,
-    transferPending: () => false,
-    restoreIndependentWorkflows: vi.fn(),
-    stopIndependentWorkflows: vi.fn(),
-    context: new SessionContextCache(events),
-  };
-  return { ...deps, deps, storage, session, active, startup: new ActiveRunStartup(deps) };
-}
-
-function saveClock(
-  { active, storage }: Awaited<ReturnType<typeof fixture>>,
-  offsetMs: number,
-  clockEpoch: string = laneClockEpoch,
-) {
-  const clock = {
-    competitionId: active.id,
-    clockEpoch,
-    expiresAtMs: Date.now() + offsetMs,
-    totalSeconds: active.timer.totalSeconds,
-    stageTimerIndex: active.currentStageIndex,
-  };
-  storage.set('competitionClock', clock);
-  return clock;
-}
 
 function completeAR60(state: CompetitionState): CompetitionState {
   let completed = state;
@@ -532,76 +456,6 @@ describe('active run startup', () => {
     });
     expect(rig.createCompetition).not.toHaveBeenCalled();
     expect(rig.interruptions.get(rig.active.id)).toBeNull();
-  });
-
-  it.each([
-    ['pending transfer', 'Complete the pending reserve transfer before restoring the run'],
-    ['missing', 'Saved Director competition run is missing'],
-    ['unfinished', 'Director membership has no matching active competition'],
-  ])('does not recreate a joined run without an active pointer (%s)', async (reason, error) => {
-    const rig = await fixture(true);
-    await rig.competitions.clearActivePointer();
-    if (reason !== 'unfinished') await rig.competitions.delete(rig.active.id);
-    const startup = new ActiveRunStartup({ ...rig.deps, transferPending: () => reason === 'pending transfer' });
-    expect(await startup.restore()).toMatchObject({
-      status: 'ERROR',
-      error,
-      competitionId: null,
-      canFinish: false,
-      canSetAside: false,
-    });
-    expect(rig.createCompetition).not.toHaveBeenCalled();
-    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
-  });
-
-  it('requires a newly created run to have been persisted before restoring workflows', async () => {
-    const rig = await fixture();
-    await rig.competitions.delete(rig.active.id);
-    rig.createCompetition.mockResolvedValueOnce(undefined);
-    expect(await rig.startup.restore()).toMatchObject({
-      status: 'ERROR',
-      error: 'The startup competition was not saved',
-      canSetAside: false,
-      canFinish: false,
-    });
-    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
-    expect(await rig.startup.restore()).toMatchObject({ status: 'READY', competitionId: 'new' });
-  });
-
-  it('preserves recovery options if the session disappears after the run is identified', async () => {
-    const rig = await fixture();
-    vi.mocked(rig.sessions.findById).mockResolvedValueOnce(rig.session).mockResolvedValueOnce(null);
-    expect(await rig.startup.restore()).toMatchObject({
-      status: 'ERROR',
-      error: `Saved session ${rig.session.id} is missing`,
-      competitionId: rig.active.id,
-      canFinish: true,
-      canSetAside: false,
-    });
-    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
-  });
-
-  it('rejects an interruption from another competition before consuming the saved clock', async () => {
-    const rig = await fixture();
-    const clock = saveClock(rig, 2000);
-    vi.spyOn(rig.interruptions, 'get').mockReturnValueOnce(
-      LaneInterruptionRecord.create({
-        competitionId: 'another',
-        interruptionId: 'another-stop',
-        status: 'PAUSED',
-        pausedAt: new Date(),
-        capturedAt: new Date(),
-        capturedRemainingSeconds: 10,
-        capturedTotalSeconds: 4500,
-      }),
-    );
-    expect(await rig.startup.restore()).toMatchObject({
-      status: 'ERROR',
-      error: 'The saved interruption belongs to a different competition',
-      canFinish: true,
-    });
-    expect(rig.storage.get('competitionClock')).toEqual(clock);
-    expect(rig.restoreIndependentWorkflows).not.toHaveBeenCalled();
   });
 
   it('creates only once when there is no active run and shares concurrent startup requests', async () => {
