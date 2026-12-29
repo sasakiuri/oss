@@ -44,6 +44,18 @@ function previousMode(mode: number | undefined): number | undefined {
   return mode === undefined ? undefined : mode & 0o7777;
 }
 
+async function openTemporary(path: string, temporary: string, mode: number | undefined) {
+  let keptMode: number | undefined;
+  if (mode === undefined) {
+    try {
+      keptMode = previousMode((await stat(path)).mode);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return { handle: await open(temporary, 'wx', keptMode ?? mode), keptMode };
+}
+
 /**
  * Writes and flushes `content` next to `path`, then replaces the file in one rename. If replacement fails,
  * the original stays in place. Cleanup of our temporary file is best effort and preserves the original error.
@@ -56,21 +68,17 @@ export async function replaceFile(
   options: ReplaceFileOptions = {},
 ): Promise<ReplaceFileResult> {
   const directory = dirname(path);
-  await mkdir(directory, { recursive: true });
   const temporary = temporaryPath(path);
-  const keptMode =
-    options.mode === undefined
-      ? previousMode(
-          (
-            await stat(path).catch((error: NodeJS.ErrnoException) => {
-              if (error.code === 'ENOENT') return undefined;
-              throw error;
-            })
-          )?.mode,
-        )
-      : undefined;
+  const { mode } = options;
+  // Repeated saves normally have a directory. If we need to create it, recheck
+  // the target permissions in case another writer got there first.
+  const create = () => openTemporary(path, temporary, mode);
+  const { handle, keptMode } = await create().catch(async (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+    await mkdir(directory, { recursive: true });
+    return create();
+  });
   // Cleanup owns this path only after exclusive creation succeeds.
-  const handle = await open(temporary, 'wx', keptMode ?? options.mode);
   try {
     try {
       if (keptMode !== undefined) await handle.chmod(keptMode);

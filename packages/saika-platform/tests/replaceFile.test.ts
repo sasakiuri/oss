@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,6 +38,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
     ...actual,
+    mkdir: vi.fn(actual.mkdir),
     rename: async (...args: Parameters<typeof actual.rename>) => {
       takeRenameFault();
       return actual.rename(...args);
@@ -110,6 +112,29 @@ const variants = [
   ['replaceFile', replaceFile],
   ['replaceFileSync', async (...args: Parameters<typeof replaceFileSync>) => replaceFileSync(...args)],
 ] as const;
+
+it('creates a missing parent again without requesting it on every save', async () => {
+  const parent = join(directory, 'nested');
+  const target = join(parent, 'state.json');
+  vi.mocked(mkdir).mockClear();
+  await replaceFile(target, 'initial', { mode: 0o600 });
+  await replaceFile(target, 'second', { mode: 0o600 });
+  await replaceFile(target, 'third');
+  expect(mkdir).toHaveBeenCalledOnce();
+  expect(readFileSync(target, 'utf8')).toBe('third');
+
+  rmSync(parent, { recursive: true });
+  await replaceFile(target, 'recreated');
+  expect(mkdir).toHaveBeenCalledTimes(2);
+  expect(readFileSync(target, 'utf8')).toBe('recreated');
+});
+
+it('reports a non-directory parent without touching the existing file', async () => {
+  writeFileSync(file, 'existing');
+  await expect(replaceFile(join(file, 'state.json'), 'next')).rejects.toThrow();
+  expect(readFileSync(file, 'utf8')).toBe('existing');
+  expect(faults.renameCalls).toBe(0);
+});
 
 describe.each(variants)('%s', (_name, replace) => {
   it('leaves an existing temporary file alone if exclusive creation fails', async () => {
