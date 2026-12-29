@@ -7,6 +7,7 @@ import { findEntry, type ScreenConfig, type SourceView } from '../shared/model';
 import { AcquiredEntry } from './AcquiredEntry';
 import type { DisplayState } from './DisplayState';
 import { Endpoint, messageOf, type Document } from './document';
+import { subjectsBySource } from './selectionPolicy';
 
 type Source = Document['sources'][number];
 type PendingSubject = Promise<{ subjectId: string; error: unknown } | null>;
@@ -82,22 +83,10 @@ export class SourceAcquisition {
     await this.state.updateEntry(entry, () => this.isCurrent(source));
   }
 
-  /** Index the screens once per round, preserving the first selection order for each source. */
+  /** Index the screens once per round, or just one source after refreshing its catalog. */
   selectedSubjects(only?: string): Map<string, Set<string>> {
-    const bySource = new Map<string, Set<string>>();
-    if (!this.state.document.sources.length) return bySource;
-    for (const screen of this.screens()) {
-      for (const { sourceId, subjectId } of screen.selections) {
-        if (only !== undefined && sourceId !== only) continue;
-        let subjects = bySource.get(sourceId);
-        if (!subjects) {
-          subjects = new Set();
-          bySource.set(sourceId, subjects);
-        }
-        subjects.add(subjectId);
-      }
-    }
-    return bySource;
+    if (!this.state.document.sources.length) return new Map();
+    return subjectsBySource(this.screens(), only);
   }
 
   /** One poll of a source: refresh its catalog every five seconds, then fetch each selected subject in turn. */

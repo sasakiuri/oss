@@ -6,6 +6,7 @@ import { SelectionSchema, SnapshotEntrySchema, type ScreenConfig, type SnapshotE
 
 import { AcquiredEntry } from './AcquiredEntry';
 import { snapshotKey } from './document';
+import { subjectsBySource } from './selectionPolicy';
 
 type EntryMap = Map<string, SnapshotEntry>;
 export type InvalidSnapshot =
@@ -129,11 +130,12 @@ export function stageFrame(
 ): StagedEntries {
   if (incoming.length === 0) return { entries: new Map(current), errors: [] };
 
-  const expected = new Set(screens.flatMap((screen) => screen.selections.map(snapshotKey)));
+  const expected = subjectsBySource(screens);
   for (const raw of incoming) {
     const identity = EntryIdentitySchema.safeParse(raw);
-    if (identity.success && !expected.has(snapshotKey(identity.data.snapshot)))
-      throw new Error('The frame contains an unselected subject');
+    if (!identity.success) continue;
+    const { sourceId, subjectId } = identity.data.snapshot;
+    if (!expected.get(sourceId)?.has(subjectId)) throw new Error('The frame contains an unselected subject');
   }
   const next = new Map(current);
   const errors: InvalidSnapshot[] = [];

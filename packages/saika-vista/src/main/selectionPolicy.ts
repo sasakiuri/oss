@@ -10,6 +10,23 @@ import {
   type SubjectRef,
 } from '../shared/model';
 
+/** Group selected subjects in first selection order within each source. */
+export function subjectsBySource(screens: readonly ScreenConfig[], only?: string): Map<string, Set<string>> {
+  const bySource = new Map<string, Set<string>>();
+  for (const screen of screens) {
+    for (const { sourceId, subjectId } of screen.selections) {
+      if (only !== undefined && sourceId !== only) continue;
+      let subjects = bySource.get(sourceId);
+      if (!subjects) {
+        subjects = new Set();
+        bySource.set(sourceId, subjects);
+      }
+      subjects.add(subjectId);
+    }
+  }
+  return bySource;
+}
+
 /** Subjects a screen can resume from standby: those with current data or a finished result. */
 export function resumableSubjects(entries: SnapshotEntry[]): SubjectRef[] {
   return entries

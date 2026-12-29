@@ -349,6 +349,24 @@ it.each([
   expect(state.getEntries()[0]).toMatchObject({ state: 'live', error: null });
 });
 
+it('requires each frame subject to be selected on the source that sent it', async () => {
+  const { state, store } = await restore();
+  const owner = { controllerId: 'controller', controllerGeneration: 1 };
+  await state.register(owner);
+  const screen = config();
+  screen.selections[1]!.sourceId = 'lane-two';
+  await state.apply(screen, monitors, owner);
+  const frame = { ...owner, sequence: 1, configs: [{ id: screen.id, revision: screen.revision }] };
+  const writes = vi.spyOn(store, 'write');
+  const second = healthy();
+  second.snapshot.sourceId = 'lane-two';
+
+  await expect(state.receiveFrame({ ...frame, entries: [entry(), healthy()] })).rejects.toThrow('unselected subject');
+  expect(writes).not.toHaveBeenCalled();
+  await state.receiveFrame({ ...frame, entries: [second, entry()] });
+  expect(state.getEntries().map(({ snapshot }) => snapshot.sourceId)).toEqual(['lane-two', 'lane-one']);
+});
+
 it('rejects an unselected subject before committing any part of a frame or consuming its sequence', async () => {
   const { state, store } = await restore();
   const owner = { controllerId: 'controller', controllerGeneration: 1 };
