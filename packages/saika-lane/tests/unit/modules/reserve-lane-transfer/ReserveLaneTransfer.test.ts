@@ -211,6 +211,27 @@ describe('reserve Lane state transfer', () => {
     expect(target.state().sessionId).toBe(target.original.id);
   });
 
+  it('verifies a cancellation that arrives before staging and blocks a late snapshot', async () => {
+    const source = await lane(sourceId, true);
+    const target = await lane(targetId, false);
+    const bundle = await source.service.execute(competitionId, { operation: 'PREPARE_SOURCE', request });
+    const checkTarget = vi.spyOn(target.port, 'checkTarget');
+    await expect(
+      target.service.execute(competitionId, { operation: 'CANCEL_TARGET', bundle: { ...bundle, sessionJson: '{}' } }),
+    ).rejects.toThrow(/another destination or snapshot/);
+    expect(target.journal.list(request.id)).toHaveLength(0);
+
+    const cancel = { operation: 'CANCEL_TARGET' as const, bundle };
+    expect(await target.service.execute(competitionId, cancel)).toEqual(bundle);
+    expect(await target.service.execute(competitionId, cancel)).toEqual(bundle);
+    await expect(target.service.execute(competitionId, { operation: 'STAGE_TARGET', bundle })).rejects.toThrow(
+      /cancelled/,
+    );
+    expect(target.journal.list(request.id).map(({ phase }) => phase)).toEqual(['CANCELLED']);
+    expect(checkTarget).not.toHaveBeenCalled();
+    expect(target.state().sessionId).toBe(target.original.id);
+  });
+
   it('resumes a failed retirement and activation without duplicating the journal markers', async () => {
     const source = await lane(sourceId, true);
     const target = await lane(targetId, false);
