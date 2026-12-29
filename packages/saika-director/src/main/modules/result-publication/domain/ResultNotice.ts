@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
+import { normalizeUtcInstant } from '@/main/domain/normalizeUtcInstant';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import {
   resultNoticeChannels,
@@ -109,6 +111,20 @@ export interface NoticeRecordFacts {
   readonly artifact: { readonly checkedAt: string } | undefined;
 }
 
+function noticeTime(value: string, earliest: readonly string[], now: Date): string {
+  // Retries compare the stored text, so timestamps denoting the same instant must agree.
+  const occurredAt = normalizeUtcInstant(value);
+  const recordedAt = Number.isFinite(now.getTime()) ? normalizeUtcInstant(now.toISOString()) : null;
+  if (
+    !occurredAt ||
+    !recordedAt ||
+    earliest.some((bound) => !normalizeUtcInstant(bound) || compareUtcInstants(occurredAt, bound) < 0) ||
+    compareUtcInstants(occurredAt, recordedAt) > 0
+  )
+    throw new Error('Use the actual time, after publication and the original delivery');
+  return occurredAt;
+}
+
 /**
  * A delivery follows its edition and the notice file it sends; a follow-up follows its delivery and names a later
  * edition only when it sent a replacement. Every record happened at an actual time no later than now.
@@ -122,13 +138,14 @@ export function noticeRecordEntry(input: RecordResultNotice, facts: NoticeRecord
   const edition = editions.find((row) => row.publicationId === publicationId);
   if (!edition) throw new Error('Select a published edition in this event');
   let details: NoticeRecord['details'];
-  let earliest = original?.occurredAt ?? edition.publishedAt;
+  const earliest = [edition.publishedAt];
+  if (original) earliest.push(original.occurredAt);
   if (input.kind === 'DELIVERY') {
     assertDesignation(input);
     if (input.artifactSha256) {
       if (!facts.artifact)
         throw new Error('The notice file does not match this edition, channel and posting designation');
-      if (Date.parse(facts.artifact.checkedAt) > Date.parse(earliest)) earliest = facts.artifact.checkedAt;
+      earliest.push(facts.artifact.checkedAt);
     }
     details = {
       ...(input.artifactSha256 ? { artifactSha256: input.artifactSha256 } : {}),
@@ -144,7 +161,7 @@ export function noticeRecordEntry(input: RecordResultNotice, facts: NoticeRecord
       const replacement = editions.find((row) => row.publicationId === input.replacementPublicationId);
       if (!replacement || replacement.version <= edition.version)
         throw new Error('Select a later edition in the same event');
-      if (Date.parse(replacement.publishedAt) > Date.parse(earliest)) earliest = replacement.publishedAt;
+      earliest.push(replacement.publishedAt);
     } else if (input.replacementPublicationId)
       throw new Error('Only a replacement delivery references a later edition');
     details = {
@@ -154,9 +171,7 @@ export function noticeRecordEntry(input: RecordResultNotice, facts: NoticeRecord
       reference: input.reference,
     };
   }
-  const occurredAt = new Date(input.occurredAt);
-  if (!Number.isFinite(occurredAt.getTime()) || occurredAt.getTime() < Date.parse(earliest) || occurredAt > now)
-    throw new Error('Use the actual time, after publication and the original delivery');
+  const occurredAt = noticeTime(input.occurredAt, earliest, now);
   return {
     id: input.id,
     eventId: input.eventId,
@@ -164,7 +179,7 @@ export function noticeRecordEntry(input: RecordResultNotice, facts: NoticeRecord
     publicationId,
     deliveryId: original?.id ?? null,
     detailsJson: JSON.stringify(details),
-    occurredAt: occurredAt.toISOString(),
+    occurredAt,
     recordedBy,
     recorderActorId: facts.actor?.id ?? null,
     recordedAt: now.toISOString(),
