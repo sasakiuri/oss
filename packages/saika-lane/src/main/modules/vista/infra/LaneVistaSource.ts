@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
@@ -9,7 +8,6 @@ import {
   type VistaIdentity,
   type VistaSnapshot,
 } from '@sasakiuri/saika-protocol/Vista';
-import { canonicalJson } from '@sasakiuri/saika-rules';
 
 import type {
   ICompetitionCatalog,
@@ -24,6 +22,7 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { nextVistaRun, changedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
+import { vistaSessionWindow } from '../application/LaneVistaHistory';
 import {
   laneVistaDefinition,
   projectLaneVista,
@@ -221,20 +220,9 @@ export class LaneVistaSource {
     const links = catalog.sessionLinks(id) ?? [
       { sessionId: competition.sessionId, stage: competition.currentStageIndex },
     ];
-    const sessionEpochs = await Promise.all(links.map((link) => sessions.readResetEpoch(link.sessionId)));
-    const resetStartIndex = sessionEpochs.reduce((last, epoch, index) => (epoch === null ? last : index), -1);
-    // A reset starts a new display subject. Earlier stage sessions belong to
-    // the saved subject, including their sightings during a later sighting window.
-    const historyLinks = links.slice(Math.max(0, resetStartIndex));
-    const resetMarkers = links
-      .map((link, index) => [link.sessionId, sessionEpochs[index]] as const)
-      .filter(([, epoch]) => epoch !== null)
-      .sort(([left], [right]) => left.localeCompare(right));
-    // Encode consumed reset boundaries in the existing generation field. New,
-    // stage sessions without a reset do not change this prefix or the archive format.
-    const epochPrefix = resetMarkers.length
-      ? `reset:${createHash('sha256').update(canonicalJson(resetMarkers)).digest('base64url')}:`
-      : null;
+    const readEpochs = () => Promise.all(links.map((link) => sessions.readResetEpoch(link.sessionId)));
+    const sessionEpochs = await readEpochs();
+    const { historyLinks, epochPrefix, includesStart } = vistaSessionWindow(links, sessionEpochs);
     const session = await sessions.findById(competition.sessionId);
     if (!session) {
       return this.unconfirmedArchives(id);
@@ -258,7 +246,7 @@ export class LaneVistaSource {
     const shootOffWindow = this.options.shootOffs.getState();
     const shootOff = shootOffWindow?.competitionId === id ? shootOffWindow : null;
     const history = [];
-    let historyComplete = resetStartIndex >= 0 || historyLinks.some((link) => link.stage === 0);
+    let historyComplete = includesStart;
     for (const link of historyLinks) {
       const linked = link.sessionId === session.id ? session : await sessions.findById(link.sessionId);
       if (linked) {
@@ -287,7 +275,7 @@ export class LaneVistaSource {
     }
     // Reject a read spanning a session/stage transition. The next refresh supplies a coherent full image.
     const current = await competitions.findById(id);
-    const currentEpochs = await Promise.all(links.map((link) => sessions.readResetEpoch(link.sessionId)));
+    const currentEpochs = await readEpochs();
     if (
       !sameVistaInput(current, competition) ||
       !sameVistaInput(this.options.shootOffs.getState(), shootOffWindow) ||
