@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  fstatSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { AR60 } from '@/main/modules/competition/domain/competitionTypes';
@@ -12,6 +22,11 @@ import { Session } from '@/main/modules/session/domain/Session';
 import type { LaneVistaArchive } from '@/main/modules/vista/application/LaneVistaArchive';
 import { laneVistaDefinition } from '@/main/modules/vista/application/LaneVistaProjection';
 import { LaneVistaArchiveStore } from '@/main/modules/vista/infra/LaneVistaArchiveStore';
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>();
+  return { ...fs, openSync: vi.fn(fs.openSync) };
+});
 
 const session = Session.create(Discipline.airRifle10m());
 const definition = laneVistaDefinition(CompetitionState.create('competition', session.id, AR60.config), session)!;
@@ -102,6 +117,26 @@ describe('LaneVistaArchiveStore', () => {
     expect(restored.isBlocked('competition')).toBe(true);
     await expect(restored.persist(archive('A'))).rejects.toThrow('protected for recovery');
     expect(readFileSync(file, 'utf8')).toBe(saved);
+  });
+
+  it('protects the subject for recovery when opening returns a different valid archive', async () => {
+    const file = join(directory, '41.json');
+    const other = join(directory, 'other.dat');
+    const saved = JSON.stringify(archive('A'));
+    writeFileSync(file, saved);
+    writeFileSync(other, saved);
+    const replacement = openSync(other, 'r');
+    vi.mocked(openSync).mockReturnValueOnce(replacement);
+
+    const restored = new LaneVistaArchiveStore(directory, 'lane');
+    expect(() => fstatSync(replacement)).toThrow(expect.objectContaining({ code: 'EBADF' }));
+    expect(restored.hasUnreadableFiles).toBe(true);
+    expect(restored.bySubject.size).toBe(0);
+    expect(restored.unavailableSubjects.get('A')).toBeNull();
+    await expect(restored.persist(archive('A', 1))).rejects.toThrow('protected for recovery');
+    expect(readFileSync(file, 'utf8')).toBe(saved);
+    expect(readFileSync(other, 'utf8')).toBe(saved);
+    expect(new LaneVistaArchiveStore(directory, 'lane').bySubject.get('A')).toEqual(archive('A').snapshot);
   });
 
   it.for(['hard', 'symbolic'])('does not trust a %s link to an otherwise valid archive', async (kind, context) => {

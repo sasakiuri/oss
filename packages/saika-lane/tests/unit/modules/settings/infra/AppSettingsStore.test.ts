@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   chmodSync,
+  fstatSync,
   linkSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -19,6 +21,11 @@ import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore
 import { PrintSettingsSchema } from '@/shared/ipc/contracts';
 
 import { createMockStorage } from '../../../../helpers/mockDependencies';
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>();
+  return { ...fs, openSync: vi.fn(fs.openSync) };
+});
 
 const logError = vi.hoisted(() => vi.fn());
 vi.mock('@/main/shared-infra/logging', () => ({ getLogger: () => ({ error: logError, warn: vi.fn() }) }));
@@ -444,6 +451,22 @@ describe('AppSettingsStore', () => {
     chmodSync(filePath, 0o644);
     expect(store.getAll()).toEqual(settings);
     expect(statSync(filePath).mode & 0o777).toBe(0o600);
+  });
+
+  it('refuses a different file returned by open, even if it holds valid settings', () => {
+    const store = new AppSettingsStore({ filePath, storage });
+    const settings = store.getAll();
+    const saved = readFileSync(filePath);
+    const other = join(tempDir, 'other.json');
+    writeFileSync(other, saved);
+    const replacement = openSync(other, 'r');
+    vi.mocked(openSync).mockReturnValueOnce(replacement);
+
+    expect(() => store.getAll()).toThrow(expect.objectContaining({ code: 'STORAGE_DATA_CORRUPTED' }));
+    expect(() => fstatSync(replacement)).toThrow(expect.objectContaining({ code: 'EBADF' }));
+    expect(readFileSync(filePath)).toEqual(saved);
+    expect(readFileSync(other)).toEqual(saved);
+    expect(store.getAll()).toEqual(settings);
   });
 
   it('does not use a settings file with another hard link', () => {

@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { app } from 'electron';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Logger } from '@/main/shared-infra/logging/Logger';
@@ -21,7 +22,7 @@ import { Logger } from '@/main/shared-infra/logging/Logger';
 const paths = vi.hoisted(() => ({ userData: '' }));
 
 vi.mock('electron', () => ({
-  app: { isPackaged: false, getPath: () => paths.userData },
+  app: { isPackaged: false, getPath: vi.fn(() => paths.userData) },
 }));
 
 const ENV_NAMES = ['LOG_LEVEL', 'LOGS_DIR', 'NODE_ENV'] as const;
@@ -93,6 +94,15 @@ describe('Logger', () => {
       logger.error('other log still active');
       await vi.waitFor(() => expect(logger.transports).toHaveLength(1));
       await vi.waitFor(() => expect(readFileSync(join(dir, 'error.log'), 'utf8')).toContain('other log still active'));
+    });
+
+    it('discards diagnostics when the private log directory cannot be resolved', () => {
+      vi.mocked(app.getPath).mockImplementationOnce(() => {
+        throw new Error('user data unavailable');
+      });
+      const logger = Logger.getInstance();
+      expect(logger.transports).toMatchObject([{ silent: true }]);
+      expect(() => logger.error('test diagnostic')).not.toThrow();
     });
 
     it('never appends to a linked log and keeps the other transport working', async () => {
