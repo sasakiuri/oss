@@ -478,7 +478,7 @@ describe('audience presentation integrity', () => {
       revision: 1,
       state: 'running',
       remainingMs: 60_000,
-      sampledAt: now,
+      sampledAt: now - 250,
       label: 'Match',
     };
     participant.shots.push({ ...participant.shots[0]!, id: 'shot-two', sequence: 2 });
@@ -486,6 +486,10 @@ describe('audience presentation integrity', () => {
     const { container, rerender } = render(<AudienceView state={value} now={now} />);
     expect(screen.getByText('01:00')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /2 located shots/ })).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 749} />);
+    expect(screen.getByText('01:00')).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 750} />);
+    expect(screen.getByText('00:59')).toBeInTheDocument();
     rerender(<AudienceView state={value} now={now + 1000} />);
     expect(screen.getByText('00:59')).toBeInTheDocument();
 
@@ -496,9 +500,15 @@ describe('audience presentation integrity', () => {
     const corrected = structuredClone(current);
     corrected.snapshot.revision++;
     Object.assign(corrected.snapshot.participants[0]!.shots[1]!, { x: 3, corrected: true });
-    rerender(<AudienceView state={{ ...value, config, entries: [corrected] }} now={now + 2000} />);
+    const updated = { ...value, config, entries: [corrected] };
+    rerender(<AudienceView state={updated} now={now + 2000} />);
     expect(container.querySelector('[data-shot-id="shot-two"]')).toHaveAttribute('cx', '3');
     expect(screen.getByText('Corrected')).toBeInTheDocument();
+    rerender(<AudienceView state={updated} now={now + 5000} />);
+    expect(screen.getByText('00:55')).toBeInTheDocument();
+    rerender(<AudienceView state={updated} now={now + 5001} />);
+    expect(screen.getByText('Clock unconfirmed')).toBeInTheDocument();
+    expect(screen.getByText('Updates paused')).toBeInTheDocument();
   });
   it('counts down only a confirmed live clock with a sane source and receipt time', () => {
     const e = entry();

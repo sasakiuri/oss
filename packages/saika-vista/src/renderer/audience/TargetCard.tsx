@@ -4,7 +4,7 @@ import { memo, useMemo } from 'react';
 
 import type { ScreenConfig, SnapshotEntry } from '../../shared/model';
 import { Target } from '../Target';
-import { filteredShots, scoreText, stateLabel, type DisplaySlot } from '../viewModel';
+import { clockDisplay, filteredShots, scoreText, stateLabel, type DisplaySlot } from '../viewModel';
 
 import { Clock } from './Clock';
 
@@ -82,7 +82,20 @@ function ReservedTarget({ slot }: { slot: DisplaySlot }) {
   );
 }
 
-export function TargetCard({ slot, config, now }: { slot: DisplaySlot; config: ScreenConfig; now: number }) {
+type CardProps = { slot: DisplaySlot; config: ScreenConfig; now: number };
+
+// New data and expired entries replace the slot. Between updates, each clock
+// crosses its own second boundary, which need not coincide with a wall second.
+function sameCard(previous: CardProps, next: CardProps): boolean {
+  if (previous.slot !== next.slot || previous.config !== next.config) return false;
+  const { participant, entry } = next.slot;
+  if (!entry || !participant?.clock || participant.dataState !== 'live') return true;
+  const before = clockDisplay(participant.clock, entry, previous.now);
+  const after = clockDisplay(participant.clock, entry, next.now);
+  return before?.value === after?.value && before?.confirmed === after?.confirmed && before?.label === after?.label;
+}
+
+export const TargetCard = memo(function TargetCard({ slot, config, now }: CardProps) {
   const { participant, entry, selection } = slot;
   const ranking = entry?.snapshot.ranking ?? null;
   // Ticks can make the receipt stale without changing any score, position or rank.
@@ -164,4 +177,4 @@ export function TargetCard({ slot, config, now }: { slot: DisplaySlot; config: S
       </div>
     </article>
   );
-}
+}, sameCard);
