@@ -53,7 +53,8 @@ export class DisplayServer {
   }
 
   async listen(): Promise<void> {
-    if (this.stopped) return;
+    // A failed retry may still have the old secret after acknowledging a remote release.
+    if (this.stopped || this.state.document.releasing) return;
     try {
       await this.listener.replace(this.state.document.port, {
         save: async (port) => {
@@ -78,7 +79,7 @@ export class DisplayServer {
 
   /**
    * Revokes the controller locally with a new pairing secret and restarts the listener. If the revocation
-   * cannot be saved, the controller stays registered and the listener restarts for it.
+   * cannot be saved, resume serving a registered controller but keep an unfinished release offline.
    */
   async revoke(): Promise<void> {
     await this.releaseTask;

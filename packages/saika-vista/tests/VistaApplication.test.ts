@@ -147,7 +147,6 @@ it('reports a remote release that could not finish until the listener restarts',
   vi.spyOn(AtomicStore.prototype, 'write').mockImplementation(async function (this: AtomicStore<unknown>, value) {
     const document = DocumentSchema.parse(value);
     if (failRelease && document.id === id && !document.controller && !document.releasing) {
-      failRelease = false;
       throw new Error('Disk full');
     }
     return write.call(this, value);
@@ -157,10 +156,17 @@ it('reports a remote release that could not finish until the listener restarts',
   await vi.waitFor(() => expect(display.view().error).toBe('Disk full'));
   expect(display.view().endpoints).toEqual([]);
 
+  await expect(display.command({ type: 'revokeController' })).rejects.toThrow('Disk full');
+  expect(display.view().endpoints).toEqual([]);
+  expect(display.view().error).toBe('Disk full');
+  expect(display.view().pairingSecret).toBe(oldSecret);
+
+  failRelease = false;
   await display.command({ type: 'revokeController' });
 
   expect(display.view().error).toBeNull();
   expect(display.view().endpoints).toContain(endpoint);
+  expect(display.view().pairingSecret).not.toBe(oldSecret);
 });
 
 it.each(['start', 'response'])('reports a poll %s failure until that poll succeeds', async (phase) => {
