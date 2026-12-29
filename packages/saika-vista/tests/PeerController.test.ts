@@ -151,6 +151,33 @@ describe('PeerController', () => {
     },
   );
 
+  it('keeps requested and reported screens in order and sends each confirmed selection only once', async () => {
+    await pairPeer();
+    const first = nodeState().screens[0]!;
+    const second = { ...first, config: { ...first.config, id: 'screen-two', monitorId: 'monitor-two' } };
+    const report = nodeState({ screens: [second, first] });
+    mockRequestVista.mockImplementation(async (_endpoint, _secret, _method, path) => {
+      if (path === VISTA_DISPLAY_PATH.apply) throw new Error('Could not apply settings');
+      return report;
+    });
+    const requested = {
+      ...screenConfig(2),
+      selections: [{ ...first.config.selections[0]!, subjectId: 'other' }],
+    };
+
+    await expect(peers.apply(PEER_ID, requested)).rejects.toThrow('Could not apply settings');
+    expect(peers.screens()).toEqual([requested, second.config, first.config]);
+    expect(frames()).toMatchObject([
+      {
+        configs: [
+          { id: 'screen-two', revision: 1 },
+          { id: 'screen-one', revision: 1 },
+        ],
+        entries: [{ snapshot: { sourceId: 'lane-one', subjectId: 'session-one' } }],
+      },
+    ]);
+  });
+
   it('refreshes an unchanged frame after one second, on clock rollback and on a display restart', async () => {
     await pairPeer();
     vi.useFakeTimers({ toFake: ['Date'] });

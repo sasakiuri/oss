@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { NodeState, PeerView } from '../shared/model';
+import type { NodeState, PeerView, ScreenConfig } from '../shared/model';
 
 import type { DisplayState } from './DisplayState';
 import { snapshotKey } from './document';
@@ -13,9 +13,13 @@ export interface PeerDelivery {
 
 /** Use the screens the display actually saved, even when a requested change failed. */
 export function nextPeerFrame(state: Pick<DisplayState, 'getEntries'>, node: NodeState, previous?: PeerDelivery) {
-  const selected = new Set(node.screens.flatMap(({ config }) => config.selections.map(snapshotKey)));
+  const selected = new Set<string>();
+  const configs: Pick<ScreenConfig, 'id' | 'revision'>[] = [];
+  for (const { config } of node.screens) {
+    configs.push({ id: config.id, revision: config.revision });
+    for (const selection of config.selections) selected.add(snapshotKey(selection));
+  }
   const entries = state.getEntries(selected);
-  const configs = node.screens.map(({ config }) => ({ id: config.id, revision: config.revision }));
   const signature = JSON.stringify({
     entries: entries.map((entry) => [
       entry.snapshot.sourceId,

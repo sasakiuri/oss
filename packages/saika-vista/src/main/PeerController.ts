@@ -40,10 +40,14 @@ export class PeerController {
 
   /** The requested screens of each display PC together with the screens it last reported. */
   screens(): ScreenConfig[] {
-    return this.state.document.peers.flatMap((peer) => [
-      ...peer.desired,
-      ...(this.deliveries.get(peer.id)?.view.node?.screens.map(({ config }) => config) ?? []),
-    ]);
+    const screens: ScreenConfig[] = [];
+    for (const peer of this.state.document.peers) {
+      for (const screen of peer.desired) screens.push(screen);
+      const node = this.deliveries.get(peer.id)?.view.node;
+      if (!node) continue;
+      for (const screen of node.screens) screens.push(screen.config);
+    }
+    return screens;
   }
 
   /** The operator's view of each display PC: requested settings merged with its last confirmed state. */
