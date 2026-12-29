@@ -500,6 +500,23 @@ it.each(['stale', 'incomplete'] as const)(
   },
 );
 
+it('does not pair a display that reports a different PC in its registration response', async () => {
+  const controller = await start();
+  const display = await start();
+  const endpoint = display.view().endpoints.find((value) => value.includes('127.0.0.1'))!;
+  const connect = () => controller.command({ type: 'connectPeer', endpoint, secret: display.view().pairingSecret });
+  const readNode = display.node.bind(display);
+  const report = vi.spyOn(display, 'node').mockImplementation(() => {
+    const node = readNode();
+    return node.controllerId ? { ...node, identity: { ...node.identity, sourceId: 'different-display' } } : node;
+  });
+  await expect(connect()).rejects.toThrow('display PC reported');
+  expect(controller.state.document.peers).toHaveLength(0);
+  report.mockRestore();
+  await connect();
+  expect(controller.view().peers[0]?.node?.identity.sourceId).toBe(display.identity.sourceId);
+});
+
 it('centrally applies remote screens, transfers saved data, and rejects old secrets after revocation', async () => {
   const server = await source();
   const controller = await start();

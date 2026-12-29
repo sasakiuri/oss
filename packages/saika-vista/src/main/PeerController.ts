@@ -207,7 +207,16 @@ export class PeerController {
     path: string,
     body?: unknown,
   ): Promise<NodeState> {
-    return NodeStateSchema.parse(await requestVista(peer.endpoint, peer.secret, method, path, body, peer.id));
+    const node = NodeStateSchema.parse(await requestVista(peer.endpoint, peer.secret, method, path, body, peer.id));
+    // A display may restart, but the state driving screen delivery must still
+    // describe the paired PC and acknowledge the requested controller.
+    if (peer.id !== undefined && (node.identity.kind !== 'display' || node.identity.sourceId !== peer.id))
+      throw new Error('The display PC reported a different identity');
+    if (method === 'POST') {
+      const expected = path === VISTA_DISPLAY_PATH.release ? null : this.localId;
+      if (node.controllerId !== expected) throw new Error('The display PC reported an unexpected controller');
+    }
+    return node;
   }
 
   private owner(): DisplayOwner {

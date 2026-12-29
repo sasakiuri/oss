@@ -85,6 +85,43 @@ describe('PeerController', () => {
     return mockRequestVista.mock.calls.filter((call) => call[3] === VISTA_DISPLAY_PATH.frame).map((call) => call[4]);
   }
 
+  it.each(['source ID', 'kind', 'controller'])(
+    'keeps the confirmed PC after a conflicting %s report',
+    async (field) => {
+      await pairPeer();
+      const different = nodeState({ screens: [] });
+      if (field === 'source ID') different.identity.sourceId = 'other-display';
+      if (field === 'kind') different.identity.kind = 'lane';
+      if (field === 'controller') different.controllerId = 'another-controller';
+      mockRequestVista.mockResolvedValue(different);
+
+      await peers.sync(PEER_ID);
+      expect(mockRequestVista).toHaveBeenCalledTimes(1);
+      expect(peers.list()[0]).toMatchObject({
+        error: expect.stringContaining('display PC reported'),
+        node: { identity: { sourceId: PEER_ID, kind: 'display' }, controllerId: 'controller-1' },
+      });
+      expect(frames()).toHaveLength(0);
+
+      const restarted = nodeState();
+      restarted.identity.bootId = 'boot-2';
+      mockRequestVista.mockResolvedValue(restarted);
+      await peers.sync(PEER_ID);
+      expect(frames()).toHaveLength(1);
+      expect(peers.list()[0]).toMatchObject({ error: null, node: { identity: restarted.identity } });
+    },
+  );
+
+  it('retains the pairing until the display confirms that it released the controller', async () => {
+    await pairPeer();
+    mockRequestVista.mockResolvedValueOnce(nodeState());
+    await expect(peers.remove(PEER_ID)).rejects.toThrow('display PC reported');
+    expect(peers.peer(PEER_ID).desired).toEqual([screenConfig()]);
+    mockRequestVista.mockResolvedValueOnce(nodeState({ controllerId: null }));
+    await peers.remove(PEER_ID);
+    expect(peers.list()).toEqual([]);
+  });
+
   it.each([
     { previous: true, available: false },
     { previous: false, available: true },
