@@ -2,6 +2,7 @@
 import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
+import { hasCurrentScore, hasResetScore, retainedVistaLane, scoreWasReset, type ScoredLane } from './VistaLaneStreams';
 import { directorVistaDefinition } from './directorVistaDefinition';
 import { VistaObservationIndex } from './VistaObservationIndex';
 import type { VistaSourceHistory } from './VistaSourceHistory';
@@ -90,7 +91,7 @@ export class VistaSourceRecorder {
     const sessionHistory = { ...previous?.sessionHistory };
     const observedSeriesCounts = { ...previous?.observedSeriesCounts };
     for (const lane of resetLanes) {
-      const session = lane.competitionState!.sessionId;
+      const session = lane.competitionState.sessionId;
       sessionHistory[session] = [session];
       for (const key of Object.keys(observedSeriesCounts))
         if (key.startsWith(`${session}:`)) delete observedSeriesCounts[key];
@@ -149,7 +150,7 @@ export class VistaSourceRecorder {
     competition: Competition,
     previous: SavedSource,
     saved: VistaObservationIndex,
-  ): { commandId: string; lanes: Lane[] } | null {
+  ): { commandId: string; lanes: ScoredLane[] } | null {
     const command = snapshot.lastCommand;
     if (
       command?.action !== 'reset-session' ||
@@ -163,22 +164,12 @@ export class VistaSourceRecorder {
       return null;
 
     // Both retained streams must survive the same ordering checks as mergeLanes before freezing a run.
-    const lanes: Lane[] = [];
+    const lanes: ScoredLane[] = [];
     for (const { laneId, status } of command.lanes) {
       if (status !== 'done' || !competition.laneIds.includes(laneId)) return null;
       const lane = snapshot.lanes.find((candidate) => candidate.laneId === laneId);
       const prior = previous.lanes.find((candidate) => candidate.laneId === laneId);
-      if (
-        lane?.competitionState?.competitionId !== competition.competitionId ||
-        lane.score?.competitionId !== competition.competitionId ||
-        lane.score.sessionId !== lane.competitionState.sessionId ||
-        lane.score.acc !== competition.acc ||
-        lane.score.totalShotCount !== 0 ||
-        (prior?.competitionState &&
-          compareUtcInstants(prior.competitionState.publishedAt, lane.competitionState.publishedAt) > 0) ||
-        (prior?.score && compareUtcInstants(prior.score.publishedAt, lane.score.publishedAt) > 0)
-      )
-        return null;
+      if (!hasResetScore(competition, lane, prior)) return null;
       lanes.push(lane);
     }
     return lanes.length ? { commandId: command.commandId, lanes } : null;
@@ -190,14 +181,14 @@ export class VistaSourceRecorder {
    */
   private archiveBeforeReset(
     row: SavedSourceRow,
-    resetLanes: readonly Lane[],
+    resetLanes: readonly ScoredLane[],
     saved: VistaObservationIndex,
   ): SavedSource['shotWindows'] {
     const previous = row.source;
     const shotWindows = { ...previous.shotWindows };
     const archivedWindows = { ...previous.shotWindows };
     for (const lane of resetLanes) {
-      const boundary = lane.score!.publishedAt;
+      const boundary = lane.score.publishedAt;
       archivedWindows[lane.laneId] = { after: archivedWindows[lane.laneId]?.after ?? null, before: boundary };
       shotWindows[lane.laneId] = { after: boundary, before: null };
     }
@@ -230,94 +221,66 @@ export class VistaSourceRecorder {
     observedSeriesCounts: SavedSource['observedSeriesCounts'],
   ): Pick<SavedSource, 'lanes' | 'observedFromStart' | 'confirmedLaneIds'> & { unconfirmedReplacement: boolean } {
     let unconfirmedReplacement = false;
+    const members = new Set(competition.laneIds);
     const lanes = new Map(
-      (previous?.lanes ?? [])
-        .filter((lane) => competition.laneIds.includes(lane.laneId))
-        .map((lane) => [lane.laneId, lane]),
+      (previous?.lanes ?? []).filter((lane) => members.has(lane.laneId)).map((lane) => [lane.laneId, lane]),
     );
     const observedFromStart = new Set(previous?.observedFromStart ?? []);
     const confirmedLaneIds: string[] = [];
     const completedTransfers = this.history.completedTransfers(competition.competitionId);
     for (const lane of snapshot.lanes) {
-      if (!competition.laneIds.includes(lane.laneId)) continue;
-      if (lane.competitionState?.competitionId !== competition.competitionId) continue;
+      if (!members.has(lane.laneId)) continue;
       const prior = lanes.get(lane.laneId);
+      const next = retainedVistaLane(competition.competitionId, lane, prior);
+      if (!next) continue;
       const reset = resetLanes.includes(lane);
-      const next = {
-        ...lane,
-        score: lane.score?.competitionId === competition.competitionId ? lane.score : null,
-        assignment: lane.assignment?.competitionId === competition.competitionId ? lane.assignment : null,
-      };
-
-      for (const key of ['competitionState', 'score', 'assignment', 'safetyState'] as const) {
-        const oldValue = prior?.[key];
-        const newValue = next[key];
-        if (oldValue && (!newValue || compareUtcInstants(oldValue.publishedAt, newValue.publishedAt) > 0)) {
-          // Each upstream retained stream has its own publication timestamp.
-          Object.assign(next, { [key]: oldValue });
-        }
-      }
-      if (
-        !reset &&
-        competition.phase === 'NOT_STARTED' &&
-        prior?.score &&
-        prior.score.totalShotCount > 0 &&
-        next.score?.totalShotCount === 0 &&
-        next.score.sessionId === prior.score.sessionId
-      ) {
+      if (!reset && scoreWasReset(competition, prior, next)) {
         unconfirmedReplacement = true;
         continue;
       }
       const state = next.competitionState;
       const priorState = prior?.competitionState;
-      if (state) {
-        sessionHistory[state.sessionId] ??= [state.sessionId];
-        if (priorState && priorState.sessionId !== state.sessionId) {
-          // Retirement clears the source assignment before the target publishes its state.
-          // Continuity is established by the acknowledged saved bundle, not that live assignment.
-          const confirmedTransfer = completedTransfers.some(
-            (transfer) =>
-              transfer.destinationLaneId === lane.laneId &&
-              transfer.sessionId === state.sessionId &&
-              transfer.athleteId === next.assignment?.athlete?.id,
-          );
-          const forwardStage =
-            !confirmedTransfer &&
-            !priorState.currentStage.scored &&
-            state.currentStage.scored &&
-            state.currentStage.index > priorState.currentStage.index &&
-            prior?.assignment?.athlete?.id === next.assignment?.athlete?.id;
-          if (forwardStage) {
-            sessionHistory[state.sessionId] = [
-              ...(sessionHistory[priorState.sessionId] ?? [priorState.sessionId]),
-              state.sessionId,
-            ];
-            if (
-              observedFromStart.has(priorState.sessionId) &&
-              ['SIGHTING_COMPLETE', 'STAGE_COMPLETE', 'SERIES_COMPLETE'].includes(priorState.phase)
-            )
-              observedFromStart.add(state.sessionId);
-          } else if (!reset && !confirmedTransfer) {
-            unconfirmedReplacement = true;
-            continue;
-          }
+      sessionHistory[state.sessionId] ??= [state.sessionId];
+      if (priorState && priorState.sessionId !== state.sessionId) {
+        // Retirement clears the source assignment before the target publishes its state.
+        // Continuity is established by the acknowledged saved bundle, not that live assignment.
+        const confirmedTransfer = completedTransfers.some(
+          (transfer) =>
+            transfer.destinationLaneId === lane.laneId &&
+            transfer.sessionId === state.sessionId &&
+            transfer.athleteId === next.assignment?.athlete?.id,
+        );
+        const forwardStage =
+          !confirmedTransfer &&
+          !priorState.currentStage.scored &&
+          state.currentStage.scored &&
+          state.currentStage.index > priorState.currentStage.index &&
+          prior?.assignment?.athlete?.id === next.assignment?.athlete?.id;
+        if (forwardStage) {
+          sessionHistory[state.sessionId] = [
+            ...(sessionHistory[priorState.sessionId] ?? [priorState.sessionId]),
+            state.sessionId,
+          ];
+          if (
+            observedFromStart.has(priorState.sessionId) &&
+            ['SIGHTING_COMPLETE', 'STAGE_COMPLETE', 'SERIES_COMPLETE'].includes(priorState.phase)
+          )
+            observedFromStart.add(state.sessionId);
+        } else if (!reset && !confirmedTransfer) {
+          unconfirmedReplacement = true;
+          continue;
         }
-        const key = `${state.sessionId}:${state.currentStage.index}:${state.currentSeries.index}`;
-        observedSeriesCounts[key] = Math.max(observedSeriesCounts[key] ?? 0, state.currentSeries.shotsRecorded);
       }
+      const key = `${state.sessionId}:${state.currentStage.index}:${state.currentSeries.index}`;
+      observedSeriesCounts[key] = Math.max(observedSeriesCounts[key] ?? 0, state.currentSeries.shotsRecorded);
       lanes.set(lane.laneId, next);
-      // Retained state and score arrive independently after the MQTT read model is cleared.
-      // Saved streams remain displayable, but cannot substitute for either current stream.
       if (
         snapshot.connected &&
-        state?.sessionId === lane.competitionState.sessionId &&
-        lane.score?.competitionId === competition.competitionId &&
-        lane.score.sessionId === state.sessionId &&
-        lane.score.acc === competition.acc
+        hasCurrentScore(competition, lane) &&
+        state.sessionId === lane.competitionState.sessionId
       )
         confirmedLaneIds.push(lane.laneId);
       if (
-        state &&
         state.phase === 'READY' &&
         state.currentSeries.shotsRecorded === 0 &&
         (!next.score || next.score.totalShotCount === 0)
