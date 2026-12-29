@@ -95,7 +95,13 @@ function validateFinalTieResolution(
 
 export function validateShotResultProjection(pack: RulePack): void {
   const projection = pack.capabilities.resultProjection;
-  if (!projection) return;
+  if (projection === undefined) return;
+  if (projection?.type !== 'HIT_MISS') throw new Error('resultProjection.type must be HIT_MISS');
+  if (projection.source !== 'EFFECTIVE_SCORE_X10') {
+    throw new Error('resultProjection.source must be EFFECTIVE_SCORE_X10');
+  }
+  if (projection.displayUnit !== 'HITS') throw new Error('resultProjection.displayUnit must be HITS');
+  if (projection.preserveSourceScore !== true) throw new Error('resultProjection.preserveSourceScore must be true');
   if (pack.capabilities.scoring.mode !== 'DECIMAL' || pack.capabilities.scoring.precision !== 1) {
     throw new Error('HIT_MISS result projection requires DECIMAL source scoring');
   }

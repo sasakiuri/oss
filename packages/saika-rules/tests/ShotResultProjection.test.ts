@@ -1,6 +1,33 @@
 import { describe, expect, it } from 'vitest';
 
-import { ISSF_2026_P25_FINAL, ISSF_2026_RFPM_FINAL, projectShotResult } from '../src';
+import { ISSF_2026_AR60, ISSF_2026_P25_FINAL, ISSF_2026_RFPM_FINAL, projectShotResult, RulePackRegistry } from '../src';
+
+describe('imported result projections', () => {
+  it.each([
+    [{ type: 'SCORE' }, 'resultProjection.type'],
+    [{ source: 'RAW_SCORE_X10' }, 'resultProjection.source'],
+    [{ displayUnit: 'POINTS' }, 'resultProjection.displayUnit'],
+    [{ preserveSourceScore: false }, 'resultProjection.preserveSourceScore'],
+    [{ hitThresholdX10: -1 }, 'resultProjection.hitThresholdX10'],
+    [{ hitThresholdX10: 110 }, 'resultProjection.hitThresholdX10'],
+    [{ hitValueX10: 1 }, 'one point per hit'],
+    [{ missValueX10: 10 }, 'zero per miss'],
+    [{ ruleReference: ' ' }, 'resultProjection.ruleReference'],
+  ] as const)('rejects %j before a definition can be used for scoring', (change, message) => {
+    const incoming = structuredClone(ISSF_2026_P25_FINAL);
+    Object.assign(incoming.capabilities.resultProjection!, change);
+    const registry = new RulePackRegistry();
+    expect(() => registry.register(incoming)).toThrow(message);
+    expect(registry.getAll()).toEqual([]);
+    expect(Object.isFrozen(incoming.capabilities.resultProjection)).toBe(false);
+  });
+
+  it('does not silently treat a null projection as ordinary scoring', () => {
+    const incoming = structuredClone(ISSF_2026_AR60);
+    Object.assign(incoming.capabilities, { resultProjection: null });
+    expect(() => new RulePackRegistry([incoming])).toThrow('resultProjection.type');
+  });
+});
 
 describe('projectShotResult', () => {
   it('keeps ordinary score results unchanged', () => {
