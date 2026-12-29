@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+import { useMemo } from 'react';
+
 import appIcon from '../../resources/appIcon.png';
-import { findEntry, sameSubject, type AudienceState } from '../shared/model';
+import type { AudienceState } from '../shared/model';
 
 import { Clock } from './audience/Clock';
+import { audienceLayout, audiencePage } from './audience/layout';
 import { Ranking } from './audience/Ranking';
 import { TargetCard } from './audience/TargetCard';
 import { useAudienceDisplay } from './useAudienceDisplay';
-import { displayedEntry, pageAt, publicationLabel, selectedSlots, usesRankingRows } from './viewModel';
+import { publicationLabel } from './viewModel';
 
 export function AudienceView({
   state,
@@ -17,21 +20,10 @@ export function AudienceView({
   now?: number;
   elapsed?: number;
 }) {
-  const { config } = state;
-  const entries = state.entries.map((entry) => displayedEntry(entry, now));
-  const slots = selectedSlots(config, entries);
-  const page = pageAt(config, slots.length, elapsed);
-  const capacity = Math.min(page.slots, slots.length);
-  const columns = Math.max(1, Math.ceil(Math.sqrt(capacity)));
-  const rows = Math.max(1, Math.ceil(capacity / columns));
-  // A subject's phase and clock apply only to its own page, regardless of arrival order.
-  const visible = slots.slice(page.start, page.start + page.slots);
-  const first = visible[0];
-  const mixed = first && visible.some((slot) => !sameSubject(first.selection, slot.selection));
-  const selectedEntry = mixed ? undefined : first?.entry;
-  const resultRows = usesRankingRows(config, entries);
-  const firstSelection = config.selections[0];
-  const rankingEntry = resultRows && firstSelection ? findEntry(entries, firstSelection) : undefined;
+  const { config, entries } = state;
+  const layout = useMemo(() => audienceLayout(config, entries), [config, entries]);
+  const { resultRows, slots } = layout;
+  const { page, columns, rows, visible, mixed, selectedEntry, rankingEntry } = audiencePage(layout, elapsed, now);
   const competitionResults = resultRows && selectedEntry?.snapshot.ranking?.kind === 'competition';
   return (
     <main className={`audience view-${config.view}`}>

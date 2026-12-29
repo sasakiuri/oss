@@ -503,6 +503,64 @@ describe('audience presentation integrity', () => {
     );
     expect(screen.queryByText('Clock unavailable')).not.toBeInTheDocument();
   });
+  it('shows an unranked row and clears it when switching to an empty target grid', () => {
+    const data = { ...entry(), snapshot: publishedSnapshot() };
+    const value: AudienceState = {
+      config: { ...screenConfig(), view: 'ranking' },
+      entries: [data],
+      identifyUntil: 0,
+    };
+    data.snapshot.ranking!.rows[0]!.rank = null;
+    const { rerender } = render(<AudienceView state={value} />);
+    expect(screen.getByText('—', { selector: '.rank-number' })).toBeInTheDocument();
+    const empty = { ...screenConfig(), selections: [] };
+    rerender(<AudienceView state={{ ...value, config: empty }} />);
+    expect(screen.getByRole('heading', { name: 'Waiting for competition' })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it.each(['ranking', 'final'] as const)('updates %s freshness and pages on ticks without a new receipt', (view) => {
+    const current = { ...entry(), snapshot: publishedSnapshot() };
+    const now = current.receivedAt;
+    const value: AudienceState = {
+      config: { ...screenConfig(), view, slots: 1 },
+      entries: [current],
+      identifyUntil: 0,
+    };
+    const { rerender } = render(<AudienceView state={value} now={now} />);
+    expect(screen.getByText('Earlier relay winner')).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 5000} elapsed={5000} />);
+    expect(screen.getByText('Published athlete')).toBeInTheDocument();
+    expect(screen.getByText('Competition ranking · Official')).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 5001} elapsed={5001} />);
+    expect(screen.getByText('Published athlete')).toBeInTheDocument();
+    expect(screen.getByText(/publication unconfirmed/)).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now - 1} elapsed={10000} />);
+    expect(screen.getByText('Earlier relay winner')).toBeInTheDocument();
+    expect(screen.getByText(/publication unconfirmed/)).toBeInTheDocument();
+  });
+
+  it('rechecks live target data on each visible page without changing its saved receipt', () => {
+    const first = entry();
+    const now = first.receivedAt;
+    const second = entry();
+    second.receivedAt = now + 4500;
+    second.snapshot.sourceId = 'lane-two';
+    second.snapshot.label = 'Second lane';
+    const config = { ...screenConfig(), slots: 1 };
+    config.selections.push({ ...config.selections[0]!, sourceId: 'lane-two' });
+    const value = { config, entries: [second, first], identifyUntil: 0 };
+    const { rerender } = render(<AudienceView state={value} now={now} />);
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 5001} elapsed={5001} />);
+    expect(screen.getByText('Second lane', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    rerender(<AudienceView state={value} now={now + 10000} elapsed={10000} />);
+    expect(screen.getByText('Updates paused')).toBeInTheDocument();
+    expect(first.state).toBe('live');
+    expect(second.state).toBe('live');
+  });
+
   it('never labels saved, stale, or overdue rankings as currently Official', () => {
     const e = entry();
     e.snapshot.ranking = {
