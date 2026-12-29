@@ -169,6 +169,17 @@ describe('audience presentation integrity', () => {
     expect(container.querySelector('[data-latest-helper]')).toBeNull();
   });
 
+  it('rescales rings and labels when only the zoom changes on a copied target', () => {
+    const { definition } = snapshot();
+    const { container, rerender } = render(<Target definition={definition} shots={[]} zoom={1} />);
+    expect(container.querySelector('[data-ring="1"]')).toHaveAttribute('stroke-width', '0.4');
+    expect(container.querySelector('g[font-size]')).toHaveAttribute('font-size', '3.2');
+
+    rerender(<Target definition={structuredClone(definition)} shots={[]} zoom={2} />);
+    expect(container.querySelector('[data-ring="1"]')).toHaveAttribute('stroke-width', '0.2');
+    expect(container.querySelector('g[font-size]')).toHaveAttribute('font-size', '1.6');
+  });
+
   it('reflects older shot corrections and geometry changes when IPC replaces the target data', () => {
     const { definition, participants } = snapshot();
     const first = participants[0]!.shots[0]!;

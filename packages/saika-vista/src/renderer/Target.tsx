@@ -28,6 +28,15 @@ type TargetProps = {
   zoom: number;
 };
 
+type Face = VistaDefinition['target'];
+
+// Scale annotation sizes from a 400 px tile into the millimetre view box.
+const annotationScaleFor = (half: number) => (half * 2) / 400;
+
+function sameFace(a: Face, b: Face): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 // IPC replaces even unchanged objects. Check recent shots first, since a new
 // shot or a correction on the latest one is the usual change.
 function sameTarget(previous: TargetProps, next: TargetProps): boolean {
@@ -41,19 +50,74 @@ function sameTarget(previous: TargetProps, next: TargetProps): boolean {
   }
   return (
     previous.definition === next.definition ||
-    (previous.definition.name === next.definition.name &&
-      JSON.stringify(previous.definition.target) === JSON.stringify(next.definition.target))
+    (previous.definition.name === next.definition.name && sameFace(previous.definition.target, next.definition.target))
   );
 }
+
+// Ring geometry and labels stay fixed while the history is updated.
+const TargetFace = memo(
+  function TargetFace({ target, half }: { target: Face; half: number }) {
+    const annotationScale = annotationScaleFor(half);
+    const rings = [...target.rings].sort((a, b) => b.diameter - a.diameter);
+    return (
+      <>
+        <rect x={-half} y={-half} width={half * 2} height={half * 2} fill={colors.background} />
+        {rings.map((ring) => {
+          const inner = ring.diameter <= target.blackDiameter;
+          return (
+            <circle
+              key={ring.score}
+              r={ring.diameter / 2}
+              fill={ring.score === 10 ? 'none' : inner ? colors.inner : colors.outer}
+              stroke={inner || ring.score === 10 ? colors.innerLine : colors.outerLine}
+              strokeWidth={2 * annotationScale}
+              data-ring={ring.score}
+            />
+          );
+        })}
+        <g
+          fontFamily="sans-serif"
+          fontWeight="bold"
+          fontSize={16 * annotationScale}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {rings.map((ring, index) => {
+            if (ring.score > 8) return null;
+            const currentRadius = ring.diameter / 2;
+            const nextRadius = (rings[index + 1]?.diameter ?? 0) / 2;
+            const midpoint = (currentRadius + nextRadius) / 2;
+            const labelRadius = ring.score <= 2 ? Math.max(currentRadius - 10 * annotationScale, midpoint) : midpoint;
+            return (
+              <g key={ring.score} fill={ring.diameter <= target.blackDiameter ? colors.innerLine : colors.outerLine}>
+                <text x={0} y={-labelRadius}>
+                  {ring.score}
+                </text>
+                <text x={0} y={labelRadius}>
+                  {ring.score}
+                </text>
+                <text x={-labelRadius} y={0}>
+                  {ring.score}
+                </text>
+                <text x={labelRadius} y={0}>
+                  {ring.score}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+      </>
+    );
+  },
+  (previous, next) => previous.half === next.half && sameFace(previous.target, next.target),
+);
 
 function TargetGraphic({ definition, shots, zoom }: TargetProps) {
   const clip = `target-${useId().replace(/:/g, '')}`;
   const target = definition.target;
   const half = target.outerDiameter / 2 / zoom;
   const radius = target.shotDiameter / 2;
-  // Scale annotation sizes from a 400 px tile into the millimetre view box.
-  const annotationScale = (half * 2) / 400;
-  const rings = [...target.rings].sort((a, b) => b.diameter - a.diameter);
+  const annotationScale = annotationScaleFor(half);
   // The score card uses the last entry after a stable sort by sequence.
   const latest = shots.reduce<TargetShot | undefined>((a, b) => (!a || b.sequence >= a.sequence ? b : a), undefined);
   const missing = shots.filter((s) => s.x === null || s.y === null).length;
@@ -74,51 +138,7 @@ function TargetGraphic({ definition, shots, zoom }: TargetProps) {
           </clipPath>
         </defs>
         <g clipPath={`url(#${clip})`}>
-          <rect x={-half} y={-half} width={half * 2} height={half * 2} fill={colors.background} />
-          {rings.map((ring) => {
-            const inner = ring.diameter <= target.blackDiameter;
-            return (
-              <circle
-                key={ring.score}
-                r={ring.diameter / 2}
-                fill={ring.score === 10 ? 'none' : inner ? colors.inner : colors.outer}
-                stroke={inner || ring.score === 10 ? colors.innerLine : colors.outerLine}
-                strokeWidth={2 * annotationScale}
-                data-ring={ring.score}
-              />
-            );
-          })}
-          <g
-            fontFamily="sans-serif"
-            fontWeight="bold"
-            fontSize={16 * annotationScale}
-            textAnchor="middle"
-            dominantBaseline="central"
-          >
-            {rings.map((ring, index) => {
-              if (ring.score > 8) return null;
-              const currentRadius = ring.diameter / 2;
-              const nextRadius = (rings[index + 1]?.diameter ?? 0) / 2;
-              const midpoint = (currentRadius + nextRadius) / 2;
-              const labelRadius = ring.score <= 2 ? Math.max(currentRadius - 10 * annotationScale, midpoint) : midpoint;
-              return (
-                <g key={ring.score} fill={ring.diameter <= target.blackDiameter ? colors.innerLine : colors.outerLine}>
-                  <text x={0} y={-labelRadius}>
-                    {ring.score}
-                  </text>
-                  <text x={0} y={labelRadius}>
-                    {ring.score}
-                  </text>
-                  <text x={-labelRadius} y={0}>
-                    {ring.score}
-                  </text>
-                  <text x={labelRadius} y={0}>
-                    {ring.score}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
+          <TargetFace target={target} half={half} />
           {shots.map((shot) => {
             if (shot.x === null || shot.y === null) return null;
             const isLatest = shot.id === latest?.id;
