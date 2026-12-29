@@ -28,7 +28,7 @@ export class DisplayState {
   private writeFailure: Error | null = null;
   private storageError: string | null = null;
   private frameSequence = -1;
-  private identify = new Map<string, number>();
+  private readonly identify = new Map<string, { until: number; expires: number }>();
   private entries: Map<string, SnapshotEntry>;
   private readonly expired = new WeakSet<SnapshotEntry>();
   private readonly invalidSnapshots: InvalidSnapshot[];
@@ -160,12 +160,15 @@ export class DisplayState {
   }
 
   async remove(screenId: string, owner?: DisplayOwner, secret?: string): Promise<StoreWriteResult> {
-    return this.transact((document) => {
-      this.assertSecret(secret);
-      if (owner) this.assertOwner(owner);
-      else if (document.controller) throw new Error('Revoke remote control before editing locally');
-      return { ...document, screens: document.screens.filter((screen) => screen.id !== screenId) };
-    });
+    return this.transact(
+      (document) => {
+        this.assertSecret(secret);
+        if (owner) this.assertOwner(owner);
+        else if (document.controller) throw new Error('Revoke remote control before editing locally');
+        return { ...document, screens: document.screens.filter((screen) => screen.id !== screenId) };
+      },
+      () => this.identify.delete(screenId),
+    );
   }
 
   async receiveFrame(input: unknown, secret?: string): Promise<StoreWriteResult> {
@@ -319,14 +322,22 @@ export class DisplayState {
   identifyScreen(screenId: string): ScreenConfig {
     const config = this.document.screens.find((screen) => screen.id === screenId);
     if (!config) throw new Error('Screen not found');
-    this.identify.set(screenId, Date.now() + 10_000);
+    const duration = 10_000;
+    this.identify.set(screenId, { until: Date.now() + duration, expires: performance.now() + duration });
     this.changed();
     return config;
   }
 
   /** When the identification overlay of a screen ends, or 0 when it was not requested. */
   identifyUntil(screenId: string): number {
-    return this.identify.get(screenId) ?? 0;
+    const overlay = this.identify.get(screenId);
+    if (!overlay) return 0;
+    // A wall-clock correction must not extend the overlay or bring it back.
+    if (Date.now() >= overlay.until || performance.now() >= overlay.expires) {
+      this.identify.delete(screenId);
+      return 0;
+    }
+    return overlay.until;
   }
 
   audience(screenId: string): AudienceState {

@@ -93,6 +93,37 @@ describe('durable display state', () => {
     expect(state.audience('screen-one').config.standby).toBe(true);
   });
 
+  it('clears identification only when removal is committed, even if the screen ID is reused', async () => {
+    const { state, store } = await create();
+    await state.apply(screenConfig(), monitors);
+    state.identifyScreen('screen-one');
+    const deadline = state.identifyUntil('screen-one');
+    vi.spyOn(store, 'write').mockRejectedValueOnce(new Error('Disk full'));
+    await expect(state.remove('screen-one')).rejects.toThrow('Disk full');
+    expect(state.identifyUntil('screen-one')).toBe(deadline);
+    await state.remove('screen-one');
+    await state.apply(screenConfig(), monitors);
+    expect(state.audience('screen-one').identifyUntil).toBe(0);
+  });
+
+  it('does not revive or extend identification when the system clock moves back', async () => {
+    const { state } = await create();
+    await state.apply(screenConfig(), monitors);
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    const start = Date.now();
+    state.identifyScreen('screen-one');
+    vi.advanceTimersByTime(9_999);
+    expect(state.identifyUntil('screen-one')).toBe(start + 10_000);
+    vi.setSystemTime(start + 1_000);
+    vi.advanceTimersByTime(1);
+    expect(state.identifyUntil('screen-one')).toBe(0);
+    state.identifyScreen('screen-one');
+    vi.setSystemTime(start + 12_000);
+    expect(state.identifyUntil('screen-one')).toBe(0);
+    vi.setSystemTime(start + 2_000);
+    expect(state.identifyUntil('screen-one')).toBe(0);
+  });
+
   it('retains a failed write through validation and no-op transactions until a successful save', async () => {
     const { state, store } = await create();
     await state.apply(screenConfig(), monitors);
