@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 
+import { STAGED_CHECKSUM_MISMATCH } from './localDiagnostics';
+
 /** Compare the staged executable against metadata held in memory since the download. */
 export async function verifyStagedUpdate(file: string, expectedSha512: string): Promise<void> {
   const hash = createHash('sha512');
@@ -19,6 +21,6 @@ export async function verifyStagedUpdate(file: string, expectedSha512: string): 
   }
   const digest = hash.digest();
   if (digest.toString('base64') !== expectedSha512 && digest.toString('hex') !== expectedSha512) {
-    throw new Error('The staged update does not match the downloaded update checksum.');
+    throw new Error(STAGED_CHECKSUM_MISMATCH);
   }
 }

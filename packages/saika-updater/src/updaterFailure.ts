@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { RESTORATION_FAILURE_PREFIX, STAGED_CHECKSUM_MISMATCH, UNSUPPORTED_PROVIDER } from './localDiagnostics';
+
 const noFeed = 'Update information is unavailable. Try again later.';
 const unverified = 'The update could not be verified.';
 const unreachable = 'The update server could not be reached.';
@@ -41,16 +43,16 @@ function localFailure(error: Error): string | undefined {
   switch (message) {
     case 'cancelled':
       return 'The update was cancelled.';
-    case 'The updater does not support a custom update provider.':
-    case 'The staged update does not match the downloaded update checksum.':
+    case UNSUPPORTED_PROVIDER:
+    case STAGED_CHECKSUM_MISMATCH:
       return message;
   }
   if (
     error instanceof AggregateError &&
     typeof message === 'string' &&
-    message.startsWith('AppImage installation and restoration failed.')
+    message.startsWith(RESTORATION_FAILURE_PREFIX)
   ) {
-    return 'AppImage installation and restoration failed. Check the original AppImage and any adjacent .saika-update- backup folders.';
+    return `${RESTORATION_FAILURE_PREFIX} Check the original AppImage and any adjacent .saika-update- backup folders.`;
   }
   return undefined;
 }

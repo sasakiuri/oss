@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { AppUpdater as ElectronAppUpdater } from 'electron-updater';
 
+import { UNSUPPORTED_PROVIDER } from './localDiagnostics';
 import type { UpdateMetadataNamespace } from './NamespacedGitHubProvider';
 import type { UpdateInfoLike } from './releaseInfo';
 import type { ProgressInfoLike } from './updateTransitions';
@@ -62,7 +63,7 @@ export async function configureAutoUpdater(updater: AutoUpdaterLike, options: Fe
   const channel = /^v?\d+\.\d+\.\d+-([^.+]+)/.exec(options.currentVersion)?.[1];
   updater.allowPrerelease = channel !== undefined;
   if (options.metadataNamespace || channel === 'rc') {
-    if (!updater.setFeedURL) throw new Error('The updater does not support a custom update provider.');
+    if (!updater.setFeedURL) throw new Error(UNSUPPORTED_PROVIDER);
     const { NamespacedGitHubProvider } = await import('./NamespacedGitHubProvider');
     updater.setFeedURL({
       provider: 'custom',

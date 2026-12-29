@@ -4,6 +4,7 @@ import { constants } from 'node:fs';
 import { chmod, copyFile, lstat, mkdtemp, rename, rm, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
+import { RESTORATION_FAILURE_PREFIX } from './localDiagnostics';
 import { verifyStagedUpdate } from './verifyStagedUpdate';
 
 export async function launchAppImage(file: string): Promise<void> {
@@ -70,7 +71,7 @@ export async function installAppImage(
         // Keep the backup available if filesystem failure also prevents restoration.
         throw new AggregateError(
           [error, rollbackError],
-          `AppImage installation and restoration failed. The previous executable is at ${replacesCurrent ? backupFile : currentFile}.`,
+          `${RESTORATION_FAILURE_PREFIX} The previous executable is at ${replacesCurrent ? backupFile : currentFile}.`,
         );
       }
     }

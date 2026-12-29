@@ -34,6 +34,18 @@ afterEach(async () => {
 });
 
 describe('AppImage installation', () => {
+  it('rejects relative and NUL-containing current paths before installation', async () => {
+    const { current, downloaded } = await files();
+    const launch = vi.fn();
+    for (const path of [basename(current), `${current}\0`]) {
+      await expect(installAppImage(path, downloaded, expected, launch)).rejects.toThrow(
+        'APPIMAGE must identify an absolute executable path.',
+      );
+    }
+    expect(launch).not.toHaveBeenCalled();
+    expect(await readFile(current, 'utf8')).toBe('previous executable');
+  });
+
   it.each(['Saika.AppImage', 'Saika-0.3.0.AppImage'])(
     'keeps %s and removes the staged copy if the cache changed after the download',
     async (name) => {
@@ -151,6 +163,29 @@ describe('AppImage installation', () => {
       expect((await readdir(directory)).sort()).toEqual([name, 'cache'].sort());
     },
   );
+
+  it('keeps a successful launch if the previous version has already been removed', async () => {
+    const { directory, current, downloaded } = await files('Saika-0.3.0.AppImage');
+    const destination = await installAppImage(current, downloaded, expected, () => rm(current));
+
+    expect(await readFile(destination, 'utf8')).toBe('updated executable');
+    expect((await readdir(directory)).sort()).toEqual([basename(downloaded), 'cache'].sort());
+  });
+
+  it('identifies the original file when the new version disappears before rollback', async () => {
+    const { current, downloaded } = await files('Saika-0.3.0.AppImage');
+    const failure = new Error('launch failed');
+    await expect(
+      installAppImage(current, downloaded, expected, async (destination) => {
+        await rm(destination);
+        throw failure;
+      }),
+    ).rejects.toMatchObject({
+      message: `AppImage installation and restoration failed. The previous executable is at ${current}.`,
+      errors: [failure, expect.objectContaining({ code: 'ENOENT' })],
+    });
+    expect(await readFile(current, 'utf8')).toBe('previous executable');
+  });
 
   it('leaves the original intact if the atomic replacement fails', async () => {
     const { current, downloaded } = await files();
