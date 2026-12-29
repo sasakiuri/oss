@@ -17,6 +17,8 @@ import type {
 } from '../domain/IChampionshipRecordReader';
 
 export class SqliteChampionshipRecordReader implements IChampionshipRecordReader {
+  private byParticipantId?: Database.Statement<[string], ParticipantRecord>;
+
   constructor(private readonly db: Database.Database) {}
 
   championship(championshipId: string): ChampionshipRecord | undefined {
@@ -84,13 +86,14 @@ export class SqliteChampionshipRecordReader implements IChampionshipRecordReader
       .all(JSON.stringify(ids)) as (ParticipantEntryRecord & { id: string; entryStatus: string })[];
     return new Map(rows.map((row) => [row.id, row]));
   }
+
   participant(participantId: string): ParticipantRecord | undefined {
-    return this.db
-      .prepare(
-        `SELECT id, event_id AS eventId, player_name AS playerName, affiliation, entry_status AS entryStatus
-         FROM participants WHERE id = ?`,
-      )
-      .get(participantId) as ParticipantRecord | undefined;
+    // Vista reads one registration per lane on each refresh. Keep each read in the caller's transaction.
+    this.byParticipantId ??= this.db.prepare(
+      `SELECT id, event_id AS eventId, player_name AS playerName, affiliation, entry_status AS entryStatus
+       FROM participants WHERE id = ?`,
+    );
+    return this.byParticipantId.get(participantId);
   }
 
   eventLabels(eventId: string): EventLabels | undefined {
