@@ -2,12 +2,7 @@
 import { setImmediate } from 'node:timers/promises';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
-import {
-  parseVistaSourcePath,
-  type VistaCatalog,
-  type VistaIdentity,
-  type VistaSnapshot,
-} from '@sasakiuri/saika-protocol/Vista';
+import { parseVistaSourcePath, type VistaCatalog, type VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 
 import type {
   ICompetitionCatalog,
@@ -30,7 +25,7 @@ import {
 import { createVistaShotHistory, vistaSessionWindow } from '../application/LaneVistaHistory';
 import {
   laneVistaDefinition,
-  projectLaneVista,
+  projectVistaRun,
   sameVistaInput,
   type LaneVistaShotContext,
 } from '../application/LaneVistaProjection';
@@ -282,7 +277,7 @@ export class LaneVistaSource {
     this.unsupported.delete(previous?.subjectId ?? id);
     const shotIds = new Set(history.flatMap((entry) => entry.session.allShots.map((shot) => shot.id)));
     const sessionIds = links.map((link) => link.sessionId);
-    const { reset, generation, revision, subjectId, incarnation } = nextVistaRun({
+    const run = nextVistaRun({
       id,
       previousArchive,
       shotIds,
@@ -300,35 +295,32 @@ export class LaneVistaSource {
       finished: competition.phase === 'FINISHED',
       sampledClock,
       interruption,
-      revision,
+      revision: run.revision,
       label: competition.currentStageConfig.name,
       bootId: identity.bootId,
       now: Date.now(),
     });
-    // Completed subjects retain their display labels while history and scores
-    // are reread. A reset creates a new subject using the current Lane settings.
-    const completed = !reset && previous?.finished ? previous : null;
-    const projected = projectLaneVista({
-      sourceId: identity.sourceId,
-      competition,
-      session,
-      definition,
-      generation,
-      revision,
-      laneName:
-        completed?.participants.find((participant) => participant.id === identity.sourceId)?.laneName ?? laneName,
-      history,
-      historyComplete,
-      clock,
-      interruption,
-      shootOffSeries: shootOff ? shootOff.iteration - 1 : null,
-    });
-    const snapshot: VistaSnapshot = {
-      ...projected,
-      subjectId,
-      label: completed?.label ?? `${projected.label} · Run ${incarnation + 1}`,
-    };
-    return changedVistaArchives(previousArchive, { competitionId: id, incarnation, sessionIds, snapshot }, reset);
+    const snapshot = projectVistaRun(
+      {
+        sourceId: identity.sourceId,
+        competition,
+        session,
+        definition,
+        laneName,
+        history,
+        historyComplete,
+        clock,
+        interruption,
+        shootOffSeries: shootOff ? shootOff.iteration - 1 : null,
+      },
+      run,
+      previous,
+    );
+    return changedVistaArchives(
+      previousArchive,
+      { competitionId: id, incarnation: run.incarnation, sessionIds, snapshot },
+      run.reset,
+    );
   }
 
   private rejectCapture(competitionId: string, cause: unknown): void {

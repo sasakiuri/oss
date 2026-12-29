@@ -18,6 +18,7 @@ import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competi
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { Session } from '@/main/modules/session/domain/Session';
 
+import type { nextVistaRun } from './LaneVistaArchive';
 import type { LaneVistaShotContext, VistaSessionHistory } from './LaneVistaHistory';
 import { projectLaneVistaShots } from './LaneVistaShots';
 
@@ -73,20 +74,37 @@ export function laneVistaShotContexts(
   return contexts;
 }
 
-export function projectLaneVista(input: {
+interface LaneVistaInput {
   sourceId: string;
   competition: CompetitionState;
   session: Session;
   history: VistaSessionHistory[];
   historyComplete: boolean;
   definition: VistaDefinition;
-  generation: string;
-  revision: number;
   laneName: string;
   clock: VistaSnapshot['clock'];
   interruption: LaneInterruptionRecord | null;
   shootOffSeries: number | null;
-}): VistaSnapshot {
+}
+
+/** Completed runs retain their labels on a correction. A reset uses the current Lane settings. */
+export function projectVistaRun(
+  input: LaneVistaInput,
+  run: ReturnType<typeof nextVistaRun>,
+  previous: VistaSnapshot | undefined,
+): VistaSnapshot {
+  const completed = !run.reset && previous?.finished ? previous : null;
+  const laneName =
+    completed?.participants.find((participant) => participant.id === input.sourceId)?.laneName ?? input.laneName;
+  const projected = projectLaneVista({ ...input, laneName, generation: run.generation, revision: run.revision });
+  return {
+    ...projected,
+    subjectId: run.subjectId,
+    label: completed?.label ?? `${projected.label} · Run ${run.incarnation + 1}`,
+  };
+}
+
+export function projectLaneVista(input: LaneVistaInput & { generation: string; revision: number }): VistaSnapshot {
   const { competition, definition } = input;
   const summary = projectLaneVistaShots(input.history, input.historyComplete);
   return VistaSnapshotSchema.parse({
