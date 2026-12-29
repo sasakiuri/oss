@@ -1111,6 +1111,14 @@ test('a receiver hold reaches the sender on the current request only', (t) => {
 });
 
 test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
+  // Node runs after hooks in registration order. Both ledgers must remain open until sync stops.
+  const services = [];
+  t.after(() => {
+    for (const { service } of services) service.close();
+    for (const { store } of services) {
+      assert.equal(store.db.prepare('SELECT state FROM venue_transport_status').get().state, 'STOPPED');
+    }
+  });
   const f = context(t);
   f.submit('RecordCaseReceipt');
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.now() });
@@ -1130,8 +1138,7 @@ test('a broker disconnect before and after acceptance retries the same live hand
       },
       end() {},
     });
-    const service = startVenueSync(store.venue, () => client);
-    t.after(() => service.close());
+    services.push({ store, service: startVenueSync(store.venue, () => client) });
     return client;
   });
   function take(kind, deliver = true) {
