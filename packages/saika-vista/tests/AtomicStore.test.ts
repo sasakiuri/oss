@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { chmod, link, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdtemp, open, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { AtomicStore } from '../src/main/AtomicStore';
+
+vi.mock('node:fs/promises', async (load) => {
+  const fs = await load<typeof import('node:fs/promises')>();
+  return { ...fs, lstat: vi.fn(fs.lstat), open: vi.fn(fs.open) };
+});
 
 const schema = z.object({ secret: z.string() });
 const saved = { secret: 'local-display-credential' };
@@ -34,6 +39,33 @@ describe('private display state', () => {
     expect(await store.read(create)).toEqual(saved);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('does not treat an inaccessible state file as a first run', async () => {
+    await writeFile(path, JSON.stringify(saved));
+    vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('private diagnostic'), { code: 'EACCES' }));
+    await expect(store.read(create)).rejects.toThrow(
+      new Error('Saved Vista data is invalid or unsupported. The file was not changed.'),
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(await readFile(path, 'utf8')).toBe(JSON.stringify(saved));
+  });
+
+  it('closes a different file returned by open without reading it or changing its permissions', async () => {
+    const other = join(directory, 'other.json');
+    await writeFile(path, JSON.stringify(saved));
+    await writeFile(other, JSON.stringify({ secret: 'unexpected' }));
+    const replacement = await open(other, 'r');
+    const read = vi.spyOn(replacement, 'readFile');
+    const chmodFile = vi.spyOn(replacement, 'chmod');
+    vi.mocked(open).mockResolvedValueOnce(replacement);
+
+    await expect(store.read(create)).rejects.toThrow('Saved Vista data is invalid');
+    expect(replacement.fd).toBe(-1);
+    expect(read).not.toHaveBeenCalled();
+    expect(chmodFile).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(await store.read(create)).toEqual(saved);
   });
 
   it('never reads or rewrites a multiply linked identity', async () => {
