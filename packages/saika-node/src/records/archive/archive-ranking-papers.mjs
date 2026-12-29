@@ -34,17 +34,24 @@ function indexRows(rows, key, label) {
 }
 
 /**
+ * @param {{scopeId:string, publicationId:string, documentDigest:string}} paper
+ * @param {Edition} edition
+ */
+function citesEdition(paper, edition) {
+  return (
+    paper.scopeId === edition.scopeId &&
+    paper.publicationId === edition.publicationId &&
+    paper.documentDigest === edition.issuedDocumentDigest
+  );
+}
+
+/**
  * @param {Edition} edition
  * @param {ReadonlyMap<string, RankedEntry>} entries
  */
 function readPaper(bytes, edition, entries) {
   const paper = validateRecord('FiledTeamStandings', parseWireJson(bytes));
-  if (
-    paper.scopeId !== edition.scopeId ||
-    paper.publicationId !== edition.publicationId ||
-    paper.documentDigest !== edition.issuedDocumentDigest
-  )
-    throw new Error('Team paper cites a different scope or issued document');
+  if (!citesEdition(paper, edition)) throw new Error('Team paper cites a different scope or issued document');
   const teams = indexRows(paper.teams, 'teamId', 'team');
   for (const team of teams.values()) {
     const members = indexRows(team.members, 'entryId', 'member');
@@ -124,6 +131,24 @@ function compareTeams(beforeTeams, afterTeams, changedEntries) {
 }
 
 /**
+ * A selection cites the originally filed papers even if a later edition added entries or teams.
+ * @param {import('@sasakiuri/saika-protocol/v3').FiledSelectionDependencies[]} selections
+ * @param {Edition} edition
+ * @param {ReadonlyMap<string, RankedEntry>} entries
+ * @param {ReturnType<typeof readPaper>} original
+ */
+function checkSelections(selections, edition, entries, original) {
+  for (const paper of selections) {
+    if (!paper.entryIds.length && !paper.teamIds.length && !paper.parentSelectionIds.length)
+      throw new Error('Selection paper contains no declared source');
+    if (!citesEdition(paper, edition) || paper.teamPaperDigest !== original.digest)
+      throw new Error('Selection dependency cites a different edition of the ranking papers');
+    if (paper.entryIds.some((id) => !entries.has(id)) || paper.teamIds.some((id) => !original.teams.has(id)))
+      throw new Error('Selection dependency is absent from the cited ranking papers');
+  }
+}
+
+/**
  * @param {Standing} original
  * @param {Standing} latest
  * @param {Uint8Array[]} teamPapers
@@ -136,21 +161,7 @@ export function compareRankingPapers(original, latest, teamPapers, selections) {
   const last = readPaper(teamPapers[1], latest.assessment, afterEntries);
   const { individuals, changedEntries } = compareIndividuals(beforeEntries, afterEntries);
   const { teams, incompleteTeams } = compareTeams(first.teams, last.teams, changedEntries);
-  if (selections) {
-    for (const paper of selections) {
-      if (!paper.entryIds.length && !paper.teamIds.length && !paper.parentSelectionIds.length)
-        throw new Error('Selection paper contains no declared source');
-      if (
-        paper.scopeId !== original.assessment.scopeId ||
-        paper.publicationId !== original.assessment.publicationId ||
-        paper.documentDigest !== original.assessment.issuedDocumentDigest ||
-        paper.teamPaperDigest !== first.digest
-      )
-        throw new Error('Selection dependency cites a different edition of the ranking papers');
-      if (paper.entryIds.some((id) => !beforeEntries.has(id)) || paper.teamIds.some((id) => !first.teams.has(id)))
-        throw new Error('Selection dependency is absent from the cited ranking papers');
-    }
-  }
+  if (selections) checkSelections(selections, original.assessment, beforeEntries, first);
   return {
     ...(selections && {
       reviewedSelectionCount: selections.length,

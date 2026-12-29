@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { compareRankingPapers } from '../src/records/archive/archive-ranking-papers.mjs';
@@ -100,4 +100,59 @@ test('differences in a source alone affect all credited teams and keep incomplet
   );
   assert.ok(!Object.hasOwn(result, 'reviewedSelectionCount'));
   assert.ok(!Object.hasOwn(result, 'affectedSelections'));
+});
+
+test('team membership, totals and rank can change while the individual table is unchanged', () => {
+  const a = entry(),
+    b = entry();
+  const first = edition([a, b]),
+    last = edition([b, a]);
+  const before = { teamId: 'one', rank: 1, totalX10: 1440, members: [member(a)] };
+  const original = paper(first, [before]);
+  for (const changes of [
+    { rank: 2 },
+    { totalX10: 1439 },
+    { members: [member(b)] },
+    { members: [member(a), member(b)] },
+  ]) {
+    const after = { ...before, ...changes };
+    const compared = compareRankingPapers(first, last, [original, paper(last, [after])]);
+    assert.deepEqual(compared.individuals, []);
+    assert.deepEqual(compared.teams, [{ teamId: 'one', before, after, affectedEntries: [] }]);
+  }
+  assert.throws(
+    () => compareRankingPapers(first, last, [original, paper(last, [{ ...before, members: [member(entry())] }])]),
+    /revision is absent from the cited individual table/,
+  );
+});
+
+test('selections must cite the original ranking papers and depend only on entries or teams filed there', () => {
+  const a = entry(),
+    b = entry();
+  const first = edition([a]),
+    last = edition([a, b]);
+  const one = { teamId: 'one', rank: 1, totalX10: 1440, members: [member(a)] };
+  const two = { teamId: 'two', rank: 1, totalX10: 1440, members: [member(b)] };
+  const original = paper(first, [one]);
+  const current = paper(last, [one, two]);
+  const source = {
+    scopeId,
+    publicationId: first.assessment.publicationId,
+    documentDigest,
+    teamPaperDigest: 'sha256:' + createHash('sha256').update(original).digest('hex'),
+    selectionId: randomUUID(),
+    entryIds: [a.entryId],
+    teamIds: ['one'],
+    parentSelectionIds: [],
+  };
+  const review = (changes) => compareRankingPapers(first, last, [original, current], [{ ...source, ...changes }]);
+  assert.deepEqual(review({}).affectedSelections, []);
+  assert.throws(() => review({ entryIds: [], teamIds: [] }), /no declared source/);
+  assert.throws(() => review({ publicationId: last.assessment.publicationId }), /different edition/);
+  assert.throws(
+    () => review({ teamPaperDigest: 'sha256:' + createHash('sha256').update(current).digest('hex') }),
+    /different edition/,
+  );
+  assert.throws(() => review({ entryIds: [b.entryId] }), /absent from the cited ranking papers/);
+  assert.throws(() => review({ teamIds: ['two'] }), /absent from the cited ranking papers/);
 });
