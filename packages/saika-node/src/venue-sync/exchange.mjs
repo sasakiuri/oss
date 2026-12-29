@@ -277,64 +277,14 @@ export class VenueExchange {
         return this.#receiveNotice(delivery);
       case 'record':
         return this.#receiveRecords(delivery);
-      case 'challenge': {
-        const current = this.active(this.outgoing.get(peer.id));
-        if (
-          !current ||
-          current.accept ||
-          body.requestId !== current.hello.requestId ||
-          body.receiverId !== peer.id ||
-          body.receiverStoreEpoch !== peer.epoch ||
-          !validNonce(body.nonce) ||
-          !this.fresh(body.expiresAt) ||
-          Date.parse(body.expiresAt) > Date.parse(current.hello.expiresAt) ||
-          body.helloDigest !== digest(current.hello)
-        )
-          return;
-        const transcriptDigest = digest({ hello: current.hello, challenge: body });
-        if (current.proof && current.proof.transcriptDigest !== transcriptDigest) return;
-        current.proof = { type: 'SyncProof', requestId: body.requestId, transcriptDigest };
-        this.sendHandshake(peer, current, this.now());
-        break;
-      }
-      case 'accept': {
-        const current = this.active(this.outgoing.get(peer.id));
-        if (
-          !current?.proof ||
-          current.accept ||
-          body.requestId !== current.hello.requestId ||
-          body.transcriptDigest !== current.proof.transcriptDigest ||
-          body.receiverStoreEpoch !== peer.epoch ||
-          body.fromSeq !== current.hello.fromSeq ||
-          body.capabilityDigest !== current.hello.capabilityDigest ||
-          body.sourceStreamId !== this.stream(self)
-        )
-          return;
-        current.accept = body;
-        current.deadline = this.now() + sessionMs;
-        this.nextRecord(peer, current);
-        break;
-      }
+      case 'challenge':
+        return this.#receiveChallenge(delivery);
+      case 'accept':
+        return this.#receiveAccept(delivery, self);
       case 'receipt':
         return this.receipt(peer, this.active(this.outgoing.get(peer.id)), body, bytes);
-      case 'reject': {
-        const current = this.active(this.outgoing.get(peer.id));
-        if (
-          current &&
-          !current.accept &&
-          body.requestId === current.hello.requestId &&
-          body.code === 'CAPABILITY_MISMATCH' &&
-          current.hello.capabilityDigest === noticeCapabilityDigest
-        ) {
-          this.batchOnlyPeers.add(peer.id);
-          this.outgoing.delete(peer.id);
-          this.sendPending(peer, this.now());
-          break;
-        }
-        if (current && body.requestId === current.hello.requestId && holds.has(body.code))
-          this.store.hold(self, peer, body.code);
-        break;
-      }
+      case 'reject':
+        return this.#receiveReject(delivery, self);
     }
   }
 
@@ -368,6 +318,73 @@ export class VenueExchange {
       if (error.message === 'CONTENT_CONFLICT') this.reject(peer, current.hello.requestId, 'CONTENT_CONFLICT');
       else throw error;
     }
+  }
+
+  /**
+   * @param {Delivery<'challenge'>} delivery
+   */
+  #receiveChallenge({ peer, body }) {
+    const current = this.active(this.outgoing.get(peer.id));
+    if (
+      !current ||
+      current.accept ||
+      body.requestId !== current.hello.requestId ||
+      body.receiverId !== peer.id ||
+      body.receiverStoreEpoch !== peer.epoch ||
+      !validNonce(body.nonce) ||
+      !this.fresh(body.expiresAt) ||
+      Date.parse(body.expiresAt) > Date.parse(current.hello.expiresAt) ||
+      body.helloDigest !== digest(current.hello)
+    )
+      return;
+    const transcriptDigest = digest({ hello: current.hello, challenge: body });
+    if (current.proof && current.proof.transcriptDigest !== transcriptDigest) return;
+    current.proof = { type: 'SyncProof', requestId: body.requestId, transcriptDigest };
+    this.sendHandshake(peer, current, this.now());
+  }
+
+  /**
+   * @param {Delivery<'accept'>} delivery
+   * @param {import('./venue-config.mjs').VenueIdentity} self
+   */
+  #receiveAccept({ peer, body }, self) {
+    const current = this.active(this.outgoing.get(peer.id));
+    if (
+      !current?.proof ||
+      current.accept ||
+      body.requestId !== current.hello.requestId ||
+      body.transcriptDigest !== current.proof.transcriptDigest ||
+      body.receiverStoreEpoch !== peer.epoch ||
+      body.fromSeq !== current.hello.fromSeq ||
+      body.capabilityDigest !== current.hello.capabilityDigest ||
+      body.sourceStreamId !== this.stream(self)
+    )
+      return;
+    current.accept = body;
+    current.deadline = this.now() + sessionMs;
+    this.nextRecord(peer, current);
+  }
+
+  /**
+   * @param {Delivery<'reject'>} delivery
+   * @param {import('./venue-config.mjs').VenueIdentity} self
+   */
+  #receiveReject({ peer, body }, self) {
+    const current = this.active(this.outgoing.get(peer.id));
+    if (
+      current &&
+      !current.accept &&
+      body.requestId === current.hello.requestId &&
+      body.code === 'CAPABILITY_MISMATCH' &&
+      current.hello.capabilityDigest === noticeCapabilityDigest
+    ) {
+      this.batchOnlyPeers.add(peer.id);
+      this.outgoing.delete(peer.id);
+      this.sendPending(peer, this.now());
+      return;
+    }
+    if (current && body.requestId === current.hello.requestId && holds.has(body.code))
+      this.store.hold(self, peer, body.code);
   }
 
   reject(peer, requestId, code) {

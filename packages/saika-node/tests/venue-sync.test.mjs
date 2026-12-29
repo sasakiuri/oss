@@ -994,6 +994,60 @@ for (const blocked of ['hello', 'proof']) {
   });
 }
 
+test('retrying a replacement session leaves the current window open until acceptance', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.start();
+  const original = n.pop('record', false);
+
+  n.x[0].reset();
+  n.x[0].tick();
+  const hello = n.pop('hello');
+  const challenge = n.pop('challenge', false);
+  n.route(hello);
+  assert.deepEqual(n.pop('challenge', false).body, challenge.body);
+
+  n.route(original);
+  assert.equal(n.pop('receipt', false).body.windowId, original.body.windowId);
+  n.route(challenge);
+  const proof = n.pop('proof');
+  const accepted = n.pop('accept', false);
+  n.route(proof);
+  assert.deepEqual(n.pop('accept', false).body, accepted.body);
+  assert.notEqual(accepted.body.windowId, original.body.windowId);
+
+  n.route(accepted);
+  const retry = n.pop('record');
+  assert.equal(retry.body.windowId, accepted.body.windowId);
+  n.pop('receipt');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  assert.equal(n.frames.length, 0);
+});
+
+test('a receiver hold reaches the sender on the current request only', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  f.stores[1].venue.hold(f.A, f.B, 'STORE_REGRESSION');
+  n.x[0].tick();
+  const hello = n.pop('hello');
+  const old = n.pop('reject', false);
+  assert.equal(old.body.requestId, hello.body.requestId);
+  assert.equal(old.body.code, 'STORE_REGRESSION');
+
+  n.x[0].reset();
+  n.x[0].tick();
+  n.pop('hello');
+  n.route(old);
+  assert.equal(f.stores[0].venue.held(f.A, f.B), false);
+  n.pop('reject');
+  assert.equal(f.stores[0].venue.holdReason(f.A, f.B), 'STORE_REGRESSION');
+  n.advance(30_000);
+  assert.equal(n.frames.length, 0);
+});
+
 test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
   const f = context(t);
   f.submit('RecordCaseReceipt');
