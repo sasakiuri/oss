@@ -436,6 +436,38 @@ describe('audience presentation integrity', () => {
     expect(screen.queryByText('Match total · 5 shots')).not.toBeInTheDocument();
     expect(screen.getByText('SIGHTING', { selector: '.mode-label' })).toBeInTheDocument();
   });
+  it('updates the oldest visible score, its flags and the scoring format on a fresh receipt', () => {
+    const current = entry();
+    const participant = current.snapshot.participants[0]!;
+    const shot = participant.shots[0]!;
+    participant.shots = Array.from({ length: 11 }, (_, i) => ({
+      ...shot,
+      id: `shot-${i + 1}`,
+      sequence: i + 1,
+      score: 9,
+    }));
+    const value = { config: screenConfig(), entries: [current], identifyUntil: 0 };
+    const { rerender } = render(<AudienceView state={value} />);
+    const strip = () => within(screen.getByLabelText('Recent scores'));
+    expect(strip().queryByTitle('Shot 1')).toBeNull();
+    expect(strip().getByTitle('Shot 2')).toHaveTextContent('9.0');
+
+    const corrected = structuredClone(current);
+    const oldest = corrected.snapshot.participants[0]!.shots[1]!;
+    oldest.score = 8;
+    rerender(<AudienceView state={{ ...value, entries: [corrected] }} />);
+    expect(strip().getByTitle('Shot 2')).toHaveTextContent('8.0');
+    const flagged = structuredClone(corrected);
+    Object.assign(flagged.snapshot.participants[0]!.shots[1]!, { recorded: false, corrected: true });
+    rerender(<AudienceView state={{ ...value, entries: [flagged] }} />);
+    const title = 'Shot 2 · corrected · not recorded';
+    expect(strip().getByTitle(title)).toHaveClass('corrected', 'unrecorded');
+    const ring = structuredClone(flagged);
+    ring.snapshot.definition.scoring = 'RING';
+    rerender(<AudienceView state={{ ...value, entries: [ring] }} />);
+    expect(strip().getByText('8', { selector: 'span' })).toBe(strip().getByTitle(title));
+  });
+
   it('ticks the clock independently and redraws targets on filtering, zoom and corrections', () => {
     const current = entry();
     const now = current.receivedAt;

@@ -33,7 +33,7 @@ export function displayedEntry(entry: SnapshotEntry, now: number): SnapshotEntry
     ? { ...entry, state: 'stale' }
     : entry;
 }
-export function scoreText(score: number | null | undefined, definition?: VistaDefinition): string {
+export function scoreText(score: number | null | undefined, definition?: Pick<VistaDefinition, 'scoring'>): string {
   if (score === null || score === undefined) return '—';
   return definition?.scoring === 'DECIMAL' ? score.toFixed(1) : String(score);
 }
