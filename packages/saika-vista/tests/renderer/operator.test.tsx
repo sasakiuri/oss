@@ -429,6 +429,55 @@ describe('operator workflows', () => {
     });
   });
 
+  it('keeps same-named sessions identifiable across the catalog, selection and refresh', async () => {
+    const subjects = state.sources[0]!.catalog.subjects;
+    const first = subjects[0]!;
+    state.snapshots[0]!.snapshot.label = first.label;
+    subjects.push({ ...first, id: 'session-two' }, { ...first, id: 'current', label: 'Current · Morning session' });
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /Data sources/ }));
+    expect(screen.getByText('[session-one] Morning session')).toBeInTheDocument();
+    expect(screen.getByText('[session-two] Morning session')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Screens/ }));
+    fireEvent.click(screen.getByRole('button', { name: /North stand/ }));
+    const picker = screen.getByLabelText('Competition / session');
+    expect(picker).toHaveDisplayValue('[session-one] Morning session · AR60');
+    expect(within(picker).getByText('Current · Morning session · AR60')).toBeInTheDocument();
+    const status = screen.getByRole('region', { name: 'Source data for requested settings' });
+    expect(status).toHaveTextContent('[session-one] Morning session');
+
+    subjects.reverse();
+    fireEvent.change(picker, { target: { value: 'session-two' } });
+    await waitFor(() => expect(within(picker).getAllByRole('option')[1]).toHaveValue('current'));
+    expect(picker).toHaveDisplayValue('[session-two] Morning session · AR60');
+    expect(bridge.command).toHaveBeenCalledWith({
+      type: 'inspectSubject',
+      sourceId: 'lane-one',
+      subjectId: 'session-two',
+    });
+    expect(status).toHaveTextContent('[session-one] Morning session');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await waitFor(() => expect(status).toHaveTextContent('[session-two] Morning session'));
+    expect(state.local.screens[0]!.config.selections[0]).toMatchObject({ subjectId: 'session-two', label: '' });
+  });
+
+  it('shortens long session IDs only when the visible references remain distinct', async () => {
+    const catalog = state.sources[0]!.catalog;
+    const subject = catalog.subjects[0]!;
+    catalog.subjects = [
+      { ...subject, id: 'competition-one-00112233' },
+      { ...subject, id: 'competition-two-44556677', label: 'Morning   session' },
+      { ...subject, id: 'competition-three-00112233', label: 'Afternoon' },
+      { ...subject, id: 'competition-four-00112233', label: 'Afternoon' },
+    ];
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /Data sources/ }));
+    expect(screen.getByText('[…00112233] Morning session')).toBeInTheDocument();
+    expect(screen.getByText('[…44556677] Morning session')).toBeInTheDocument();
+    expect(screen.getByText('[competition-three-00112233] Afternoon')).toBeInTheDocument();
+    expect(screen.getByText('[competition-four-00112233] Afternoon')).toBeInTheDocument();
+  });
+
   it('inspects newly selected subjects before Apply so the operator can select participants', async () => {
     render(<Operator />);
     fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));

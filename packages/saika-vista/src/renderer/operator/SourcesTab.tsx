@@ -3,6 +3,7 @@ import type { AppState } from '../../shared/model';
 
 import { PairingForm, type DiscoveryProps } from './PairingForm';
 import { StatusPill } from './StatusPill';
+import { operatorSubjects } from './subjectLabels';
 import type { Run } from './types';
 
 export function SourcesTab({
@@ -40,9 +41,12 @@ export function SourcesTab({
             </p>
             {source.error && <p className="inline-error">{source.error}</p>}
             <ul className="subject-list">
-              {source.catalog.subjects.map((s) => (
+              {operatorSubjects(source.catalog.subjects).map((s) => (
                 <li key={s.id}>
-                  <strong>{s.label}</strong>
+                  <strong>
+                    {s.prefix}
+                    {s.label}
+                  </strong>
                   <span>
                     {s.eventCode} · {s.relay || s.competition || s.availability}
                   </span>

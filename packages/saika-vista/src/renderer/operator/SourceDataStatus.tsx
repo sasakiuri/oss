@@ -4,6 +4,7 @@ import { selectedSubjects, slotsForSelection } from '../selectionSlots';
 import { displayedEntry, stateLabel, usesRankingRows } from '../viewModel';
 
 import { StatusPill } from './StatusPill';
+import { operatorSubjects } from './subjectLabels';
 
 export function SourceDataStatus({ config, state }: { config: ScreenConfig; state: AppState }) {
   const resultRows = usesRankingRows(config, state.snapshots);
@@ -14,6 +15,7 @@ export function SourceDataStatus({ config, state }: { config: ScreenConfig; stat
       {!config.selections.length && <p className="muted">No content selected.</p>}
       {selectedSubjects(config.selections, state.snapshots).map(({ selection, entry }, index) => {
         const source = state.sources.find((candidate) => candidate.id === selection.sourceId);
+        const subject = operatorSubjects(source?.catalog.subjects ?? []).find((s) => s.id === selection.subjectId);
         const targets = resultRows ? { ...selection, participantIds: [] } : selection;
         const issues =
           resultRows && entry?.snapshot.ranking?.kind === 'competition'
@@ -26,10 +28,8 @@ export function SourceDataStatus({ config, state }: { config: ScreenConfig; stat
         return (
           <article key={index} className="subject-data-status">
             <strong>
-              {source?.catalog.identity.name || selection.sourceId} ·{' '}
-              {entry?.snapshot.label ||
-                source?.catalog.subjects.find((subject) => subject.id === selection.subjectId)?.label ||
-                selection.subjectId}
+              {source?.catalog.identity.name || selection.sourceId} · {subject?.prefix}
+              {entry?.snapshot.label || subject?.label || selection.subjectId}
             </strong>
             <StatusPill good={dataState === 'live' && !issues.length}>
               {dataState ? stateLabel[dataState] : 'Waiting for data'}

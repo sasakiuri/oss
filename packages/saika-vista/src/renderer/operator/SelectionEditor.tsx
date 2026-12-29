@@ -2,6 +2,7 @@
 import { findEntry, type AppState, type Selection, type SourceView } from '../../shared/model';
 import { participantKey, stateLabel } from '../viewModel';
 
+import { operatorSubjects } from './subjectLabels';
 import type { Run } from './types';
 
 export function SelectionEditor({
@@ -73,8 +74,9 @@ export function SelectionEditor({
             onChange={(event) => changeSubject(selection.sourceId, event.target.value)}
           >
             <option value="">Choose a competition</option>
-            {source?.catalog.subjects.map((s) => (
+            {operatorSubjects(source?.catalog.subjects ?? []).map((s) => (
               <option key={s.id} value={s.id} disabled={s.availability !== 'available'}>
+                {s.prefix}
                 {s.label} · {s.eventCode}
                 {s.availability !== 'available' ? ` · ${s.reason || 'Unsupported'}` : ''}
               </option>
