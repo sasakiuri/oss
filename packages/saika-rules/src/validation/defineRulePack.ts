@@ -7,6 +7,7 @@ import { validateCommands } from './commands';
 import { validateCourseOfFire } from './courseOfFire';
 import { validateIsoDate, validatePositiveInteger, validateText } from './primitives';
 import { validateFinalRankingCheckpoints, validateShotResultProjection } from './ranking';
+import { validateScoring } from './scoring';
 import { validateTimedTargetCapability } from './timedTarget';
 
 export function defineRulePack(pack: RulePack): RulePack {
@@ -66,6 +67,7 @@ export function defineRulePack(pack: RulePack): RulePack {
       stages: pack.capabilities.courseOfFire.stages,
     });
   }
+  validateScoring(pack);
   return deepFreeze(pack);
 }
 
