@@ -18,6 +18,7 @@ import {
   requestVista,
   type VistaServer,
 } from '../src/vista-node';
+import { encrypt, keyFor } from '../src/vista-node/envelope';
 import { MAX_BYTES, TIMEOUT_MS } from '../src/vista-node/transport';
 
 const identity = {
@@ -115,6 +116,18 @@ describe('Vista HTTP transport', () => {
     const path = '/vista/v1/display/update?mode=preview';
     await expect(requestVista(endpoint, secret, 'POST', path, body)).resolves.toEqual({ updated: true });
     expect(handle).toHaveBeenCalledExactlyOnceWith('POST', path, body);
+  });
+
+  it('keeps the exact JSON envelope for all three Base64 padding lengths', () => {
+    const key = keyFor(secret);
+    for (const suffix of ['', 'x', 'xy']) {
+      const value = { label: 'Lane "1"\n🏆' + suffix };
+      const wire = encrypt(key, value);
+      const { iv, tag, data } = JSON.parse(wire) as { iv: string; tag: string; data: string };
+      expect(wire).toBe(JSON.stringify({ iv, tag, data }));
+      expect(Buffer.byteLength(wire)).toBe(wire.length);
+      expect(responseValue(wire)).toEqual(value);
+    }
   });
 
   it('round-trips a multi-buffer message with Unicode and escaped text in both directions', async () => {

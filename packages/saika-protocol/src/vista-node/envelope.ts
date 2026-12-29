@@ -20,11 +20,11 @@ export function encrypt(key: Buffer, value: unknown): string {
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(AAD);
   const ciphertext = finalizedBytes(cipher.update(JSON.stringify(value), 'utf8'), cipher.final());
-  return JSON.stringify({
-    iv: iv.toString('base64'),
-    tag: cipher.getAuthTag().toString('base64'),
-    data: ciphertext.toString('base64'),
-  });
+  // All three fields are Base64. None can contain a JSON quote, backslash or control character.
+  const nonce = iv.toString('base64');
+  const tag = cipher.getAuthTag().toString('base64');
+  const data = ciphertext.toString('base64');
+  return `{"iv":"${nonce}","tag":"${tag}","data":"${data}"}`;
 }
 
 export function decrypt(key: Buffer, input: string): Record<string, unknown> {
