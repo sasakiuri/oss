@@ -170,6 +170,8 @@ export interface CompetitionTypeDefinition {
   readonly resultProjection?: ShotResultProjectionCapability;
   /** Team aggregation metadata; Lane still operates one athlete per firing point. */
   readonly teamFormat?: 'MIXED_PAIR';
+  /** National quota for Mixed Team draws. Local definitions default to two. */
+  readonly maximumTeamsPerNation?: number;
   /** Optional so local competition types can operate without automatic reminders. */
   readonly timerAnnouncements?: TimerAnnouncementPolicy;
   /** Optional, extensible operational guards for synchronized phase starts. */

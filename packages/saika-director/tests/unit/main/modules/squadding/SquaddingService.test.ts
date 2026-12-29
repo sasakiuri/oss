@@ -1,3 +1,4 @@
+import { defineRulePack, ISSF_2026_ARMIX30 } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +9,7 @@ import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/Sqlite
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { competitionTypeFromRulePack } from '@/shared/competitionTypes/fromRulePack';
 
 import { championshipSources } from '../../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../../helpers/database';
@@ -36,6 +38,26 @@ describe('SquaddingService', () => {
   });
 
   afterEach(() => database.close());
+
+  it('checks the national quota from the event definition before saving a Mixed Team draw', () => {
+    const pack = structuredClone(ISSF_2026_ARMIX30);
+    Object.assign(pack.capabilities.team!, { maximumTeamsPerNation: 1 });
+    const definition = competitionTypeFromRulePack(defineRulePack(pack));
+    registry.register(definition);
+    database.prepare('UPDATE events SET event_type = ? WHERE id = ?').run(definition.id, EVENT_ID);
+    const assign = database.prepare(
+      "UPDATE participants SET nation_code = 'JPN', team_id = ?, gender = ? WHERE id = ?",
+    );
+    PARTICIPANTS.forEach(([id], index) => assign.run(index < 2 ? 'JPN-A' : 'JPN-B', index % 2 ? 'M' : 'F', id));
+
+    const service = new SquaddingService(repository, championshipSources(database), registry);
+    const input = { ...createInput(), competitionTypeId: definition.id, relayCount: 2 };
+    const makeDraw = () => service.createDraw(input);
+    expect(makeDraw).toThrow('Nation JPN has 2 Mixed Teams');
+    expect(service.list(EVENT_ID)).toEqual([]);
+    database.prepare("UPDATE participants SET nation_code = 'FRA' WHERE team_id = 'JPN-B'").run();
+    expect(service.createDraw(input).assignments).toHaveLength(4);
+  });
 
   it('records the draw and its ledger entries at the service clock time', () => {
     let now = new Date('2026-09-03T06:00:00.000Z');

@@ -19,6 +19,27 @@ function participant(
 }
 
 describe('IssfSquaddingPolicy', () => {
+  it('uses the specified Mixed Team quota and retains the local default when none is supplied', () => {
+    const input = {
+      participants: ['A', 'B', 'C'].flatMap((teamId) => [
+        participant(teamId + '-f', 'JPN', { teamId, gender: 'F' }),
+        participant(teamId + '-m', 'JPN', { teamId, gender: 'M' }),
+      ]),
+      seed: 'national-quota',
+      relayCount: 3,
+      firstFiringPoint: 1,
+      firingPointCount: 2,
+      statusSectionPolicy: 'OFF' as const,
+      teamFormat: 'MIXED_PAIR' as const,
+    };
+    expect(() => policy.draw(input)).toThrow('Nation JPN has 3 Mixed Teams');
+    expect(() => policy.draw({ ...input, maximumTeamsPerNation: 2 })).toThrow('Nation JPN has 3 Mixed Teams');
+    expect(policy.draw({ ...input, maximumTeamsPerNation: 3 }).assignments).toHaveLength(6);
+    for (const maximumTeamsPerNation of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => policy.draw({ ...input, maximumTeamsPerNation })).toThrow('national quota');
+    }
+  });
+
   it('is reproducible and balances nations and team members between relays', () => {
     const participants = [
       participant('usa-1', 'USA', { teamId: 'team-a' }),

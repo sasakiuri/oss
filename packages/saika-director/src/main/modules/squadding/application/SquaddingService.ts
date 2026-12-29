@@ -61,7 +61,12 @@ export class SquaddingService {
           : definition.config.name === 'Elimination'
             ? 'Elimination'
             : 'Qualification',
-      ...(definition.teamFormat === 'MIXED_PAIR' ? { teamFormat: 'MIXED_PAIR' as const } : {}),
+      ...(definition.teamFormat === 'MIXED_PAIR'
+        ? {
+            teamFormat: definition.teamFormat,
+            maximumTeamsPerNation: definition.maximumTeamsPerNation,
+          }
+        : {}),
     });
     const participantSnapshotJson = JSON.stringify(snapshot);
     const assignmentsJson = JSON.stringify(result.assignments);

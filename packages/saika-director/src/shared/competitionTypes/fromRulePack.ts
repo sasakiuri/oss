@@ -117,7 +117,12 @@ export function competitionTypeFromRulePack(
           ? { tieBreakPolicy: 'ISSF_FULL_RING' as const }
           : {}),
     },
-    ...(pack.capabilities.team ? { teamFormat: pack.capabilities.team.format } : {}),
+    ...(pack.capabilities.team
+      ? {
+          teamFormat: pack.capabilities.team.format,
+          maximumTeamsPerNation: pack.capabilities.team.maximumTeamsPerNation,
+        }
+      : {}),
     ...(pack.capabilities.outdoorEliminationPlanning
       ? { outdoorEliminationPlanning: { ...pack.capabilities.outdoorEliminationPlanning } }
       : {}),

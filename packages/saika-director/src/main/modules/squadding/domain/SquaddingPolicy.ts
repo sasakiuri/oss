@@ -21,6 +21,7 @@ export interface SquaddingPolicyInput {
   firingPointCount: number;
   statusSectionPolicy: 'OFF' | 'END_OF_RELAY';
   teamFormat?: 'MIXED_PAIR';
+  maximumTeamsPerNation?: number;
   round?: 'Elimination' | 'Qualification' | 'Final';
 }
 
@@ -48,7 +49,7 @@ export class IssfSquaddingPolicy {
     if (missingNation) throw new Error(`Participant ${missingNation.id} has no official nation code`);
 
     const mixed = input.teamFormat === 'MIXED_PAIR';
-    const units = mixed ? mixedTeamUnits(eligible) : individualUnits(eligible);
+    const units = mixed ? mixedTeamUnits(eligible, input.maximumTeamsPerNation) : individualUnits(eligible);
     const unitCapacityPerRelay = mixed ? Math.floor(input.firingPointCount / 2) : input.firingPointCount;
     if (unitCapacityPerRelay < 1 || units.length > unitCapacityPerRelay * input.relayCount) {
       throw new Error(
@@ -176,7 +177,10 @@ function individualUnits(participants: readonly SquaddingParticipant[]): Allocat
   }));
 }
 
-function mixedTeamUnits(participants: readonly SquaddingParticipant[]): AllocationUnit[] {
+function mixedTeamUnits(participants: readonly SquaddingParticipant[], maximumTeamsPerNation = 2): AllocationUnit[] {
+  if (!Number.isSafeInteger(maximumTeamsPerNation) || maximumTeamsPerNation <= 0) {
+    throw new Error('Mixed Team national quota must be a positive integer');
+  }
   const byTeam = new Map<string, SquaddingParticipant[]>();
   for (const participant of participants) {
     if (!participant.teamId) throw new Error(`Mixed Team participant ${participant.id} has no Team ID`);
@@ -202,9 +206,11 @@ function mixedTeamUnits(participants: readonly SquaddingParticipant[]): Allocati
     nationTeamCounts.set(nationCode, (nationTeamCounts.get(nationCode) ?? 0) + 1);
     units.push({ id: teamId, nationCode, teamId, members, section: 'COMPETING' });
   }
-  const excessiveNation = [...nationTeamCounts].find(([, count]) => count > 2);
+  const excessiveNation = [...nationTeamCounts].find(([, count]) => count > maximumTeamsPerNation);
   if (excessiveNation) {
-    throw new Error(`Nation ${excessiveNation[0]} has ${excessiveNation[1]} Mixed Teams; the maximum is two`);
+    throw new Error(
+      `Nation ${excessiveNation[0]} has ${excessiveNation[1]} Mixed Teams; the maximum is ${maximumTeamsPerNation}`,
+    );
   }
   return units;
 }
