@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { VistaIdentity, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
+import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type {
   ICompetitionCatalog,
   ICompetitionRepository,
@@ -82,6 +83,37 @@ function createHistoryCollector(
   return { history, shotIds, append };
 }
 
+interface ClockRequest {
+  id: string;
+  competition: CompetitionState;
+  shootOff: CompetitionShootOffWindow | null;
+  previous: VistaSnapshot['clock'];
+  revision: number;
+}
+
+/** Only an active competition contributes interruptions. Idle and waiting phases skip the timer. */
+function readCompetitionClock(
+  { interruptions, timer, identity }: Pick<LaneVistaInputs, 'interruptions' | 'timer' | 'identity'>,
+  { id, competition, shootOff, previous, revision }: ClockRequest,
+) {
+  const interruption = competition.phase === 'ACTIVE' ? interruptions.get(id) : null;
+  const sampledClock = ['IDLE', 'STAGE_ENTERED', 'SERIES_ENTERED'].includes(competition.phase)
+    ? null
+    : timer.sample(id);
+  const clock = selectVistaClock({
+    shootOff,
+    previous,
+    finished: competition.phase === 'FINISHED',
+    sampledClock,
+    interruption,
+    revision,
+    label: competition.currentStageConfig.name,
+    bootId: identity.bootId,
+    now: Date.now(),
+  });
+  return { interruption, clock };
+}
+
 /**
  * Read one coherent competition image. A concurrent transition defers the
  * update (null). An unchanged image needs no writes ([]). The caller persists
@@ -142,21 +174,16 @@ export async function captureLaneCompetition(
     epochPrefix,
     fingerprint: definition.fingerprint,
   });
-  const interruption = competition.phase === 'ACTIVE' ? options.interruptions.get(id) : null;
-  const sampledClock = ['IDLE', 'STAGE_ENTERED', 'SERIES_ENTERED'].includes(competition.phase)
-    ? null
-    : timer.sample(id);
-  const clock = selectVistaClock({
-    shootOff,
-    previous: previous?.clock ?? null,
-    finished: competition.phase === 'FINISHED',
-    sampledClock,
-    interruption,
-    revision: run.revision,
-    label: competition.currentStageConfig.name,
-    bootId: identity.bootId,
-    now: Date.now(),
-  });
+  const { interruption, clock } = readCompetitionClock(
+    { timer, identity, interruptions: options.interruptions },
+    {
+      id,
+      competition,
+      shootOff,
+      previous: previous?.clock ?? null,
+      revision: run.revision,
+    },
+  );
   const snapshot = projectVistaRun(
     {
       sourceId: identity.sourceId,

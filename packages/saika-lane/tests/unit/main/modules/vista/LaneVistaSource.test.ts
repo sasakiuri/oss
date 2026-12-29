@@ -514,7 +514,9 @@ describe('Lane spectator source', () => {
   });
 
   it('rechecks the competition phase after reading the session before saving a snapshot', async () => {
-    const { source, options, competitions, sessions } = fixture();
+    const { options, competitions, sessions } = fixture();
+    const sample = vi.fn(() => null);
+    const source = new LaneVistaSource({ ...options, timer: { sample } });
     const session = Session.create(Discipline.airRifle10m());
     sessions.set(session.id, session);
     const competition = CompetitionState.create('phase-change', session.id, AR60.config);
@@ -526,8 +528,12 @@ describe('Lane spectator source', () => {
 
     await source.refresh(competition.id);
     expect(source.catalog().subjects).toEqual([]);
+    expect(sample).not.toHaveBeenCalled();
+    expect(options.interruptions.get).not.toHaveBeenCalled();
     await source.refresh(competition.id);
     expect(source.catalog().subjects).toMatchObject([{ id: competition.id, availability: 'available' }]);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(competition.id);
+    expect(options.interruptions.get).toHaveBeenCalledExactlyOnceWith(competition.id);
   });
 
   it('rejects a capture whose session read spans the reset boundary', async () => {
