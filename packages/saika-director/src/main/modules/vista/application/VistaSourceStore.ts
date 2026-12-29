@@ -13,10 +13,11 @@ export type SavedSourceRow = Pick<VistaSourceRow, 'id' | 'source'>;
 /** The saved Vista subjects and their display snapshots. */
 export interface IVistaSourceStore {
   /** Runs the operation in one database transaction. */
-  transaction(operation: () => void): void;
-  rows(): VistaSourceRow[];
+  transaction<T>(operation: () => T): T;
   /** The saved sources in insertion order, without their display snapshots. */
   sources(): SavedSourceRow[];
+  /** The requested sources' snapshots, including null for a source with no saved snapshot. */
+  snapshotJson(ids: readonly string[]): Map<string, string | null>;
   row(id: string): VistaSourceRow | null;
   saveSource(id: string, source: SavedSource): void;
   /** Inserts the subject or replaces its saved source, keeping a saved snapshot. */

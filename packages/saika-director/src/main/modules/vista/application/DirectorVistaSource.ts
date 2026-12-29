@@ -55,15 +55,24 @@ export class DirectorVistaSource {
 
   catalog(): VistaCatalog {
     this.recorder.refreshCompletedTransfers();
+    // Only legacy resets without operation history need a snapshot to determine availability.
+    // Read them together with the sources from the same database revision.
+    const { sources, archives } = this.store.transaction(() => {
+      const sources = this.store.sources();
+      const legacy = sources.filter(
+        ({ source }) => source.reason == null && source.frozenShotIds !== null && !source.frozenOperations,
+      );
+      return { sources, archives: this.store.snapshotJson(legacy.map(({ id }) => id)) };
+    });
     return {
       identity: this.identity,
-      subjects: this.store.rows().flatMap((row) => {
+      subjects: sources.flatMap((row) => {
         const { source } = row;
+        const archive = archives.get(row.id);
         const reason =
           source.reason ??
-          (source.frozenShotIds !== null && !source.frozenOperations && !this.assembler.hasPublishedArchive(row)
-            ? missingResetOperations
-            : null);
+          (archive !== undefined && !this.assembler.hasPublishedArchive(archive) ? missingResetOperations : null);
+        const label = this.projector.label(source);
         const subject = {
           eventCode: source.competition.competitionTypeId,
           competition: source.championship,
@@ -72,13 +81,13 @@ export class DirectorVistaSource {
           reason,
         };
         return [
-          { ...subject, id: `${row.id}:relay`, label: `${this.projector.label(source)} · Current competition` },
+          { ...subject, id: `${row.id}:relay`, label: `${label} · Current competition` },
           ...(source.eventId
             ? [
                 {
                   ...subject,
                   id: `${row.id}:event`,
-                  label: `${this.projector.label(source)} · Event results · all relays`,
+                  label: `${label} · Event results · all relays`,
                 },
               ]
             : []),

@@ -16,8 +16,8 @@ import {
 import type { VistaSourceRecorder } from './VistaSourceRecorder';
 import type { IVistaSourceStore, VistaSourceRow } from './VistaSourceStore';
 
-function savedSnapshot(row: VistaSourceRow): CanonicalSnapshot | null {
-  return row.snapshot_json ? CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json)) : null;
+function savedSnapshot(json: string | null): CanonicalSnapshot | null {
+  return json ? CanonicalSnapshotSchema.parse(JSON.parse(json)) : null;
 }
 
 // Both operands have been parsed into the same fixed schema order. Only the
@@ -61,7 +61,7 @@ export class VistaSnapshotAssembler {
     }
     let previous: CanonicalSnapshot | null = null;
     if (source.frozenShotIds !== null) {
-      previous = savedSnapshot(row);
+      previous = savedSnapshot(row.snapshot_json);
       const archived = this.archivedPublishedSnapshot(row, previous);
       if (archived) return archived;
       if (!source.frozenOperations) throw new Error(missingResetOperations);
@@ -75,7 +75,7 @@ export class VistaSnapshotAssembler {
     const inputs = this.projector.readInputs(source);
     const { participants, shootOffActive } = this.projector.projectParticipants(inputs);
     const eventResults = this.history.resultLinks(source);
-    previous ??= savedSnapshot(row);
+    previous ??= savedSnapshot(row.snapshot_json);
     const { linkedResults, linkedResultIds, preferArchive, usePublishedResults } = selectVistaResults(
       source,
       participants,
@@ -125,8 +125,8 @@ export class VistaSnapshotAssembler {
   }
 
   /** A later run cannot re-certify an earlier run's last coherent published scores. */
-  hasPublishedArchive(row: VistaSourceRow): boolean {
-    const previous = savedSnapshot(row);
+  hasPublishedArchive(snapshotJson: string | null): boolean {
+    const previous = savedSnapshot(snapshotJson);
     return !!previous?.finished && previous.eventRanking != null && previous.eventRanking.kind !== 'live';
   }
 

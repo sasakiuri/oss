@@ -27,6 +27,30 @@ import {
 describe('Director Vista source', () => {
   const vista = useDirectorVistaFixture();
 
+  it('loads only the legacy reset snapshots together and keeps missing archives unavailable', () => {
+    vista.source.observe(control(vista.registry));
+    const store = new SqliteVistaSourceStore(vista.db);
+    const original = store.row(competitionId)!.source;
+    const legacy = { ...original, frozenShotIds: [], frozenOperations: null, eventId: null };
+    store.upsertSource('first', legacy);
+    store.upsertSource('excluded', { ...legacy, reason: 'Unsupported' });
+    store.upsertSource('second', legacy);
+    const read = vi.spyOn(SqliteVistaSourceStore.prototype, 'snapshotJson');
+    try {
+      const subjects = vista.source.catalog().subjects.filter((subject) => subject.id.endsWith(':relay'));
+      expect(read.mock.calls).toEqual([[['first', 'second']]]);
+      expect(subjects.map(({ id, availability }) => [id, availability])).toEqual([
+        [`${competitionId}:relay`, 'available'],
+        ['first:relay', 'unsupported'],
+        ['excluded:relay', 'unsupported'],
+        ['second:relay', 'unsupported'],
+      ]);
+      expect(subjects[2]!.reason).toBe('Unsupported');
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it('keeps explicit relay and event scopes through finish, corrections, restart and result replacement', async () => {
     vista.seedQualificationEvent();
     const earlierParticipant = randomUUID();

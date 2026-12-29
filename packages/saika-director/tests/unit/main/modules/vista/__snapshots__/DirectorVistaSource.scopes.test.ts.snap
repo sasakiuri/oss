@@ -83,6 +83,17 @@ exports[`Director Vista source > keeps explicit relay and event scopes through f
 ]
 `;
 
+exports[`Director Vista source > loads only the legacy reset snapshots together and keeps missing archives unavailable 1`] = `
+[
+  {
+    "catalog": "48ddc113f4c537b7c241d6070f4ec5d56f907b54c4a9da20716dc62e955f0a5a",
+  },
+  {
+    "rows": "83505d2032fe67d8bde493465e6a993d9984e8b267006150792f03a34bc3830d",
+  },
+]
+`;
+
 exports[`Director Vista source > migrates a legacy published without losing corrected scores or reusing event places for the relay 1`] = `
 [
   {

@@ -14,14 +14,8 @@ const toSourceRow = ({ source_json, ...row }: StoredSourceRow): VistaSourceRow =
 export class SqliteVistaSourceStore implements IVistaSourceStore {
   constructor(private readonly db: Database.Database) {}
 
-  transaction(operation: () => void): void {
-    this.db.transaction(operation)();
-  }
-
-  rows(): VistaSourceRow[] {
-    return (this.db.prepare('SELECT * FROM vista_competition_sources ORDER BY rowid').all() as StoredSourceRow[]).map(
-      toSourceRow,
-    );
+  transaction<T>(operation: () => T): T {
+    return this.db.transaction(operation)();
   }
 
   sources(): SavedSourceRow[] {
@@ -31,6 +25,17 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
         source_json: string;
       }[]
     ).map(({ id, source_json }) => ({ id, source: JSON.parse(source_json) as SavedSource }));
+  }
+
+  snapshotJson(ids: readonly string[]): Map<string, string | null> {
+    if (ids.length === 0) return new Map();
+    const rows = this.db
+      .prepare<[string], [string, string | null]>(
+        'SELECT id, snapshot_json FROM vista_competition_sources WHERE id IN (SELECT value FROM json_each(?))',
+      )
+      .raw()
+      .all(JSON.stringify(ids));
+    return new Map(rows);
   }
 
   row(id: string): VistaSourceRow | null {
