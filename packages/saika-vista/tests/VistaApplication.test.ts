@@ -1240,6 +1240,33 @@ it('finishes a pending display delivery before registering a new connection to t
   expect(controller.view().peers[0]?.error).toBeNull();
 });
 
+it('stops reading a subject after the display confirms its last screen was removed, even if the next sync fails', async () => {
+  const read = vi.fn(async () => snapshot());
+  const server = await source(read);
+  const controller = await start();
+  const scheduled = await pausePolling(controller);
+  const display = await start();
+  await pausePolling(display);
+  const endpoint = display.view().endpoints.find((value) => value.includes('127.0.0.1'))!;
+  const nodeId = display.identity.sourceId;
+  await controller.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
+  await controller.command({ type: 'inspectSubject', sourceId: 'lane-one', subjectId: 'session-one' });
+  await controller.command({ type: 'connectPeer', endpoint, secret: display.view().pairingSecret });
+  await controller.command({ type: 'apply', nodeId, config: screenConfig() });
+  read.mockClear();
+  await pollOnce(controller);
+  expect(read).toHaveBeenCalledOnce();
+  await controller.command({ type: 'removeScreen', nodeId, screenId: 'screen-one' });
+  expect(display.state.document.screens).toEqual([]);
+  const requests = vi.spyOn(scheduled.peers, 'request').mockRejectedValue(new Error('Display offline'));
+  read.mockClear();
+  await pollOnce(controller);
+  await pollOnce(controller);
+  expect(requests).toHaveBeenCalledTimes(2);
+  expect(read).not.toHaveBeenCalled();
+  expect(controller.view().peers[0]?.node?.screens).toEqual([]);
+});
+
 it('does not resurrect a removed remote screen when an earlier poll finishes late', async () => {
   const controller = await start();
   const display = await start();

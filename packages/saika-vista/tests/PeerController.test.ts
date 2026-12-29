@@ -151,6 +151,29 @@ describe('PeerController', () => {
     },
   );
 
+  it('keeps both selections if the display still reports the screen after removal', async () => {
+    await pairPeer();
+    mockRequestVista.mockResolvedValueOnce(nodeState());
+    await expect(peers.removeScreen(PEER_ID, 'screen-one')).rejects.toThrow('still reports');
+    expect(peers.screens().map((s) => s.id)).toEqual(['screen-one', 'screen-one']);
+    expect(state.document.peers[0]?.desired.map((s) => s.id)).toEqual(['screen-one']);
+  });
+
+  it('replaces the reported selections on removal and keeps them through an outage', async () => {
+    await pairPeer();
+    const first = nodeState().screens[0]!;
+    const second = { ...first, config: { ...first.config, id: 'screen-two', monitorId: 'monitor-two' } };
+    const response = nodeState({ screens: [second], persistenceError: 'Check storage' });
+    mockRequestVista.mockResolvedValueOnce(response);
+    await expect(peers.removeScreen(PEER_ID, 'screen-one')).resolves.toBe('Check storage');
+    expect(peers.screens()).toEqual([second.config]);
+    expect(peers.list()[0]?.node?.persistenceError).toBe('Check storage');
+    mockRequestVista.mockRejectedValueOnce(new Error('Offline'));
+    await peers.sync(PEER_ID);
+    expect(peers.screens()).toEqual([second.config]);
+    expect(peers.list()[0]?.error).toBe('Offline');
+  });
+
   it('keeps requested and reported screens in order and sends each confirmed selection only once', async () => {
     await pairPeer();
     const first = nodeState().screens[0]!;

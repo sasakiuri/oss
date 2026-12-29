@@ -171,6 +171,8 @@ export class PeerController {
     return this.queueFor(id).run(async () => {
       const peer = this.peer(id);
       const removed = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.remove, { ...this.owner(), screenId });
+      if (removed.screens.some(({ config }) => config.id === screenId))
+        throw new Error('The display PC still reports the screen after removal');
       await this.state.transact((document) => ({
         ...document,
         peers: document.peers.map((saved) =>
@@ -179,6 +181,14 @@ export class PeerController {
             : { ...saved, desired: saved.desired.filter((screen) => screen.id !== screenId) },
         ),
       }));
+      // Polling combines desired and confirmed selections. Retire both now, even if the next sync fails.
+      const previous = this.deliveries.get(id);
+      const screenErrors = new Map(previous?.screenErrors);
+      screenErrors.delete(screenId);
+      this.deliveries.set(id, {
+        view: { id, endpoint: peer.endpoint, node: removed, error: previous?.view.error ?? null },
+        screenErrors,
+      });
       return removed.persistenceError;
     });
   }
