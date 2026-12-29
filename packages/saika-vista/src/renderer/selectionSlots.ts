@@ -8,6 +8,18 @@ export function participantKey(follow: Selection['follow'], participant: VistaPa
   return follow === 'lane' ? participant.laneId : participant.id;
 }
 
+/** Keep receipt order for available choices and saved order for missing reservations. */
+export function participantOptions(selection: Selection, participants: readonly VistaParticipant[]) {
+  const chosen = new Set(selection.participantIds);
+  const available = new Set<string>();
+  const options = participants.map((participant) => {
+    const id = participantKey(selection.follow, participant);
+    available.add(id);
+    return { id, participant, checked: chosen.has(id) };
+  });
+  return { options, unavailable: selection.participantIds.filter((id) => !available.has(id)) };
+}
+
 export type DisplaySlot = {
   key: string;
   selection: Selection;

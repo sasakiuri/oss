@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { findEntry, type Selection, type SnapshotEntry } from '../../shared/model';
-import { participantKey, stateLabel } from '../viewModel';
+import { participantKey, participantOptions } from '../selectionSlots';
+import { stateLabel } from '../viewModel';
 
 import type { ScreenCatalog } from './screenCatalog';
 import type { Run } from './types';
@@ -42,7 +43,7 @@ export function SelectionEditor({
     if (sourceId && subjectId) void inspect({ type: 'inspectSubject', sourceId, subjectId });
   };
   const chosen = selection.participantIds;
-  const availableIds = participants.map((p) => participantKey(selection.follow, p));
+  const { options, unavailable } = participantOptions(selection, participants);
   return (
     <fieldset className="selection-card">
       <legend>Source {index + 1}</legend>
@@ -100,9 +101,9 @@ export function SelectionEditor({
               onChange({
                 ...selection,
                 follow,
-                participantIds: participants
-                  .filter((p) => !chosen.length || chosen.includes(participantKey(selection.follow, p)))
-                  .map((p) => participantKey(follow, p)),
+                participantIds: options
+                  .filter(({ checked }) => !chosen.length || checked)
+                  .map(({ participant }) => participantKey(follow, participant)),
               });
             }}
           >
@@ -129,7 +130,7 @@ export function SelectionEditor({
             type="button"
             className="text-button"
             disabled={resultRows || !participants.length}
-            onClick={() => onChange({ ...selection, participantIds: availableIds })}
+            onClick={() => onChange({ ...selection, participantIds: options.map(({ id }) => id) })}
           >
             Select current {selection.follow === 'lane' ? 'lanes' : 'athletes'}
           </button>
@@ -138,40 +139,35 @@ export function SelectionEditor({
           <p className="muted">{entry ? stateLabel[entry.state] : 'Waiting for the participant list.'}</p>
         )}
         <div className="participant-options">
-          {participants.map((p) => {
-            const id = participantKey(selection.follow, p);
-            return (
-              <label key={id} className="check-field">
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(id)}
-                  disabled={resultRows}
-                  onChange={(event) =>
-                    onChange({
-                      ...selection,
-                      participantIds: event.target.checked ? [...chosen, id] : chosen.filter((key) => key !== id),
-                    })
-                  }
-                />
-                <span>
-                  {p.laneName} · {p.name || 'Unnamed athlete'}
-                </span>
-              </label>
-            );
-          })}
-          {chosen
-            .filter((id) => !availableIds.includes(id))
-            .map((id) => (
-              <label key={id} className="check-field">
-                <input
-                  type="checkbox"
-                  checked
-                  disabled={resultRows}
-                  onChange={() => onChange({ ...selection, participantIds: chosen.filter((key) => key !== id) })}
-                />
-                <span>Unavailable selection · {id}</span>
-              </label>
-            ))}
+          {options.map(({ id, participant: p, checked }) => (
+            <label key={id} className="check-field">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={resultRows}
+                onChange={(event) =>
+                  onChange({
+                    ...selection,
+                    participantIds: event.target.checked ? [...chosen, id] : chosen.filter((key) => key !== id),
+                  })
+                }
+              />
+              <span>
+                {p.laneName} · {p.name || 'Unnamed athlete'}
+              </span>
+            </label>
+          ))}
+          {unavailable.map((id) => (
+            <label key={id} className="check-field">
+              <input
+                type="checkbox"
+                checked
+                disabled={resultRows}
+                onChange={() => onChange({ ...selection, participantIds: chosen.filter((key) => key !== id) })}
+              />
+              <span>Unavailable selection · {id}</span>
+            </label>
+          ))}
         </div>
       </div>
       {!chosen.length && !resultRows && (

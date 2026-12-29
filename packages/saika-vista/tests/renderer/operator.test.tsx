@@ -474,6 +474,63 @@ describe('operator workflows', () => {
     expect(screen.queryByRole('option', { name: /Lane two/ })).not.toBeInTheDocument();
     expect(bridge.command).not.toHaveBeenCalled();
   });
+  it('replaces unavailable reservations with current lanes and saves changes in click order', async () => {
+    const participants = state.snapshots[0]!.snapshot.participants;
+    participants.push({
+      ...participants[0]!,
+      id: 'athlete-two',
+      laneId: 'lane-two',
+      laneName: 'Lane 2',
+      name: null,
+    });
+    state.local.screens[0]!.config.selections[0]!.participantIds = ['absent'];
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    const first = screen.getByLabelText(/Lane 1 ·/);
+    const second = screen.getByLabelText('Lane 2 · Unnamed athlete');
+    expect(first).not.toBeChecked();
+    expect(second).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Select current lanes' }));
+    expect(screen.queryByLabelText(/Unavailable selection/)).not.toBeInTheDocument();
+    expect(first).toBeChecked();
+    expect(second).toBeChecked();
+
+    fireEvent.click(first);
+    expect(first).not.toBeChecked();
+    expect(second).toBeChecked();
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await screen.findByText('No changes');
+    expect(state.local.screens[0]!.config.selections[0]!.participantIds).toEqual(['lane-two', 'lane-one']);
+  });
+
+  it('keeps reserved positions removable and maps chosen lanes to athletes in participant order', async () => {
+    state.sources[0]!.catalog.identity.kind = 'director';
+    const participants = state.snapshots[0]!.snapshot.participants;
+    for (const id of ['two', 'three'])
+      participants.push({
+        ...participants[0]!,
+        id: 'athlete-' + id,
+        laneId: 'lane-' + id,
+        laneName: 'Lane ' + id,
+        name: 'Athlete ' + id,
+      });
+    state.local.screens[0]!.config.selections[0]!.participantIds = ['lane-two', 'absent', 'lane-one'];
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    expect(screen.getByLabelText(/Lane 1 ·/)).toBeChecked();
+    expect(screen.getByLabelText(/Lane two ·/)).toBeChecked();
+    expect(screen.getByLabelText(/Lane three ·/)).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText(/Unavailable selection · absent/));
+    expect(screen.queryByLabelText(/Unavailable selection · absent/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Follow'), { target: { value: 'athlete' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await screen.findByText('No changes');
+    expect(state.local.screens[0]!.config.selections[0]).toMatchObject({
+      follow: 'athlete',
+      participantIds: ['athlete-one', 'athlete-two'],
+    });
+  });
   it('uses fixed lane IDs when replacing an athlete-tracking Director source with Lane', async () => {
     const director = structuredClone(state.sources[0]!);
     director.id = 'director';
