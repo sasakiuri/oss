@@ -22,7 +22,15 @@ export const DocumentSchema = z.object({
   generation: z.number().int().nonnegative().safe(),
   controller: z.object({ id: z.string().min(1), generation: z.number().int().nonnegative().safe() }).nullable(),
   releasing: z.boolean(),
-  screens: z.array(ScreenConfigSchema),
+  // Startup restores these windows directly, without applying the normal
+  // one-screen-per-monitor check. A disconnected monitor is still reserved.
+  screens: z
+    .array(ScreenConfigSchema)
+    .refine((screens) => new Set(screens.map((screen) => screen.id)).size === screens.length, 'Duplicate screen ID')
+    .refine(
+      (screens) => new Set(screens.map((screen) => screen.monitorId)).size === screens.length,
+      'Duplicate monitor assignment',
+    ),
   sources: z.array(Connection.extend({ catalog: VistaCatalogSchema })),
   sourceIdentities: z.array(VistaIdentitySchema),
   peers: z.array(Connection.extend({ desired: z.array(ScreenConfigSchema) })),

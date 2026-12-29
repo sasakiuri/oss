@@ -373,6 +373,19 @@ it.each([
   expect(await readFile(file, 'utf8')).toBe(raw);
 });
 
+it.each([
+  { conflict: 'screen ID', second: { ...screenConfig(2), monitorId: 'monitor-two' } },
+  { conflict: 'monitor assignment', second: { ...screenConfig(2), id: 'screen-two' } },
+])('rejects a duplicate $conflict before opening any saved audience window', async ({ second }) => {
+  const raw = JSON.stringify({ ...newDocument(), screens: [screenConfig(), second] });
+  await writeFile(file, raw);
+  const desktop = desktopPort();
+  const start = VistaApplication.start(directory, desktop).then((app) => app.stop());
+  await expect(start).rejects.toThrow('file was not changed');
+  expect(desktop.open).not.toHaveBeenCalled();
+  expect(await readFile(file, 'utf8')).toBe(raw);
+});
+
 it('still rejects malformed JSON without replacing the saved file', async () => {
   await writeFile(file, '{');
   await expect(restore()).rejects.toThrow('not changed');
