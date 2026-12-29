@@ -180,6 +180,51 @@ describe('audience presentation integrity', () => {
     expect(container.querySelector('g[font-size]')).toHaveAttribute('font-size', '1.6');
   });
 
+  it('refreshes individual history marks, including a change of latest status on an otherwise identical mark', () => {
+    const { definition, participants } = snapshot();
+    const original = participants[0]!.shots[0]!;
+    let shots = [
+      { ...original, id: 'first' },
+      { ...original, id: 'second', sequence: 2 },
+    ];
+    const { container, rerender } = render(<Target definition={definition} shots={shots} zoom={1} />);
+    const circle = (id: string) => container.querySelector(`[data-shot-id="${id}"]`);
+    const redraw = (change: Partial<typeof original>) => {
+      shots = structuredClone([{ ...shots[0]!, ...change }, shots[1]!]);
+      rerender(<Target definition={structuredClone(definition)} shots={shots} zoom={1} />);
+    };
+
+    const second = circle('second')!;
+    const dimmed = circle('first')!.getAttribute('fill');
+    expect(second.getAttribute('fill')).not.toBe(dimmed);
+    redraw({ sequence: 3 });
+    expect(second).toHaveAttribute('fill', dimmed);
+    expect(circle('first')?.nextElementSibling).toHaveTextContent('3');
+    expect(circle('first')?.parentElement?.querySelector('[data-latest-helper]')).toBeInTheDocument();
+    const oldColor = circle('first')!.getAttribute('fill');
+    redraw({ score: 9 });
+    expect(circle('first')).not.toHaveAttribute('fill', oldColor);
+    redraw({ recorded: false });
+    expect(circle('first')).toHaveAttribute('fill-opacity', '0.4');
+    redraw({ corrected: true });
+    expect(circle('first')).toHaveAttribute('stroke', '#ff795c');
+    redraw({ y: 8 });
+    expect(circle('first')).toHaveAttribute('cy', '-8');
+    redraw({ x: null });
+    expect(circle('first')).toBeNull();
+    expect(container.querySelector('[data-latest-helper]')).toBeNull();
+    redraw({ x: 3, id: 'replacement' });
+    expect(circle('replacement')).toHaveAttribute('cx', '3');
+    expect(circle('second')).toBe(second);
+    const updated = structuredClone(definition);
+    updated.target.shotDiameter = 6;
+    rerender(<Target definition={updated} shots={shots} zoom={1} />);
+    expect(second).toHaveAttribute('r', '3');
+    const stroke = second.getAttribute('stroke-width');
+    rerender(<Target definition={updated} shots={shots} zoom={2} />);
+    expect(second).not.toHaveAttribute('stroke-width', stroke);
+  });
+
   it('reflects older shot corrections and geometry changes when IPC replaces the target data', () => {
     const { definition, participants } = snapshot();
     const first = participants[0]!.shots[0]!;

@@ -20,8 +20,25 @@ function shotColor(score: number | null, latest: boolean): string {
   return score >= 9 ? colors.nine : colors.lower;
 }
 
-const shotFields = ['id', 'sequence', 'x', 'y', 'score', 'recorded', 'corrected'] as const;
-type TargetShot = Pick<VistaParticipant['shots'][number], (typeof shotFields)[number]>;
+type TargetShot = Pick<
+  VistaParticipant['shots'][number],
+  'id' | 'sequence' | 'x' | 'y' | 'score' | 'recorded' | 'corrected'
+>;
+
+// Compare the visible fields directly on the common path through a copied history.
+function sameShot(a: TargetShot, b: TargetShot): boolean {
+  return (
+    a === b ||
+    (a.id === b.id &&
+      a.sequence === b.sequence &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.score === b.score &&
+      a.recorded === b.recorded &&
+      a.corrected === b.corrected)
+  );
+}
+
 type TargetProps = {
   definition: Pick<VistaDefinition, 'name' | 'target'>;
   shots: readonly TargetShot[];
@@ -45,7 +62,7 @@ function sameTarget(previous: TargetProps, next: TargetProps): boolean {
     for (let i = next.shots.length - 1; i >= 0; i--) {
       const a = previous.shots[i]!;
       const b = next.shots[i]!;
-      for (const key of shotFields) if (a[key] !== b[key]) return false;
+      if (!sameShot(a, b)) return false;
     }
   }
   return (
@@ -112,12 +129,61 @@ const TargetFace = memo(
   (previous, next) => previous.half === next.half && sameFace(previous.target, next.target),
 );
 
+type MarkerProps = { shot: TargetShot; isLatest: boolean; radius: number; half: number };
+
+// An update usually changes only one of the many marks in the visible history.
+const ShotMarker = memo(
+  function ShotMarker({ shot, isLatest, radius, half }: MarkerProps) {
+    if (shot.x === null || shot.y === null) return null;
+    const annotationScale = annotationScaleFor(half);
+    const color = shotColor(shot.score, isLatest);
+    return (
+      <g>
+        <circle
+          data-shot-id={shot.id}
+          cx={shot.x}
+          cy={-shot.y}
+          r={radius}
+          fill={color}
+          fillOpacity={shot.recorded ? 0.7 : 0.4}
+          stroke={shot.corrected ? '#ff795c' : '#000000'}
+          strokeWidth={0.5 * annotationScale}
+        />
+        <text
+          x={shot.x}
+          y={-shot.y}
+          fill={color === colors.nine ? '#000000' : '#FFFFFF'}
+          fontFamily="sans-serif"
+          fontWeight="bold"
+          fontSize={Math.min(radius * 1.4, 56 * annotationScale)}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {shot.sequence}
+        </text>
+        {isLatest && (
+          <circle
+            data-latest-helper="true"
+            cx={shot.x}
+            cy={-shot.y}
+            r={Math.max(radius * 1.8, half * 0.06)}
+            fill="none"
+            stroke={color}
+            strokeWidth={Math.max(0.2, half * 0.012)}
+            strokeDasharray={`${half * 0.04} ${half * 0.02}`}
+          />
+        )}
+      </g>
+    );
+  },
+  (a, b) => a.isLatest === b.isLatest && a.radius === b.radius && a.half === b.half && sameShot(a.shot, b.shot),
+);
+
 function TargetGraphic({ definition, shots, zoom }: TargetProps) {
   const clip = `target-${useId().replace(/:/g, '')}`;
   const target = definition.target;
   const half = target.outerDiameter / 2 / zoom;
   const radius = target.shotDiameter / 2;
-  const annotationScale = annotationScaleFor(half);
   // The score card uses the last entry after a stable sort by sequence.
   const latest = shots.reduce<TargetShot | undefined>((a, b) => (!a || b.sequence >= a.sequence ? b : a), undefined);
   const missing = shots.filter((s) => s.x === null || s.y === null).length;
@@ -139,49 +205,9 @@ function TargetGraphic({ definition, shots, zoom }: TargetProps) {
         </defs>
         <g clipPath={`url(#${clip})`}>
           <TargetFace target={target} half={half} />
-          {shots.map((shot) => {
-            if (shot.x === null || shot.y === null) return null;
-            const isLatest = shot.id === latest?.id;
-            const color = shotColor(shot.score, isLatest);
-            return (
-              <g key={shot.id}>
-                <circle
-                  data-shot-id={shot.id}
-                  cx={shot.x}
-                  cy={-shot.y}
-                  r={radius}
-                  fill={color}
-                  fillOpacity={shot.recorded ? 0.7 : 0.4}
-                  stroke={shot.corrected ? '#ff795c' : '#000000'}
-                  strokeWidth={0.5 * annotationScale}
-                />
-                <text
-                  x={shot.x}
-                  y={-shot.y}
-                  fill={color === colors.nine ? '#000000' : '#FFFFFF'}
-                  fontFamily="sans-serif"
-                  fontWeight="bold"
-                  fontSize={Math.min(radius * 1.4, 56 * annotationScale)}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                >
-                  {shot.sequence}
-                </text>
-                {isLatest && (
-                  <circle
-                    data-latest-helper="true"
-                    cx={shot.x}
-                    cy={-shot.y}
-                    r={Math.max(radius * 1.8, half * 0.06)}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={Math.max(0.2, half * 0.012)}
-                    strokeDasharray={`${half * 0.04} ${half * 0.02}`}
-                  />
-                )}
-              </g>
-            );
-          })}
+          {shots.map((shot) => (
+            <ShotMarker key={shot.id} shot={shot} isLatest={shot.id === latest?.id} radius={radius} half={half} />
+          ))}
         </g>
       </svg>
       {(missing > 0 || outside > 0) && (
