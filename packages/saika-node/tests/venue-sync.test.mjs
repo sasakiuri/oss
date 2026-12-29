@@ -1812,6 +1812,82 @@ test('reports gaps and conflicting histories without assuming that matching sequ
   assert.equal(conflict.commonThrough, null);
 });
 
+for (const result of ['success', 'refusal']) {
+  test(`a late subscription ${result} belongs only to the previous connection`, (t) => {
+    const f = context(t);
+    f.submit('RecordCaseReceipt');
+    const subscriptions = [];
+    const published = [];
+    const store = f.stores[0];
+    const status = () => store.db.prepare('SELECT state FROM venue_transport_status').get().state;
+    const client = Object.assign(new EventEmitter(), {
+      connected: true,
+      options: {},
+      stream: { destroy: t.mock.fn() },
+      subscribe: (_channels, _options, done) => subscriptions.push(done),
+      publish: (topic) => published.push(topic.split('/').at(-1)),
+      end() {},
+    });
+    const service = startVenueSync(store.venue, () => client);
+    try {
+      client.emit('connect');
+      client.connected = false;
+      client.emit('close');
+      client.emit('reconnect');
+      client.connected = true;
+      client.emit('connect');
+      const delay = client.options.reconnectPeriod;
+      subscriptions[0](null, [{ qos: result === 'success' ? 1 : 128 }]);
+      assert.equal(client.stream.destroy.mock.callCount(), 0);
+      assert.equal(client.options.reconnectPeriod, delay);
+      assert.equal(status(), 'DISCONNECTED');
+      assert.deepEqual(published, []);
+
+      subscriptions[1](null, [{ qos: 1 }]);
+      assert.equal(status(), 'CONNECTED');
+      assert.deepEqual(published, ['hello']);
+      subscriptions[1](new Error('Already settled'));
+      assert.equal(client.stream.destroy.mock.callCount(), 0);
+      assert.equal(status(), 'CONNECTED');
+    } finally {
+      service.close();
+    }
+  });
+}
+
+for (const kind of ['refused', 'threw']) {
+  test(`a current subscription that ${kind} closes its stream and may be retried`, (t) => {
+    const f = context(t);
+    const warning = t.mock.method(console, 'error', () => {});
+    let attempt = 0;
+    const client = Object.assign(new EventEmitter(), {
+      connected: true,
+      options: {},
+      stream: { destroy: t.mock.fn() },
+      subscribe(_channels, _options, done) {
+        if (++attempt > 1) return done(null, [{ qos: 1 }]);
+        if (kind === 'threw') throw new Error('Subscription not sent');
+        done(null, [{ qos: 128 }]);
+      },
+      end() {},
+    });
+    const store = f.stores[0];
+    const status = () => store.db.prepare('SELECT state FROM venue_transport_status').get().state;
+    const service = startVenueSync(store.venue, () => client);
+    try {
+      client.emit('connect');
+      assert.equal(client.stream.destroy.mock.callCount(), 1);
+      assert.equal(warning.mock.callCount(), 1);
+      assert.notEqual(status(), 'CONNECTED');
+      client.emit('close');
+      client.emit('connect');
+      assert.equal(status(), 'CONNECTED');
+    } finally {
+      service.close();
+    }
+  });
+}
+
 test('office broker retry periods grow with jitter, cap at 30 s and reset only after subscription', (t) => {
   const f = context(t);
   t.mock.method(Math, 'random', () => 0.5);

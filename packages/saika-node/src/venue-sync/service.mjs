@@ -41,6 +41,7 @@ export function startVenueSync(store, connectBroker = connect) {
   let ready = false,
     closed = false,
     quarantined = false;
+  let pendingSubscription;
   const inFlight = new Map();
   let dataInFlight;
   const data = new VenueDataDispatch((frame) => {
@@ -110,9 +111,14 @@ export function startVenueSync(store, connectBroker = connect) {
   });
   client.on('connect', () => {
     if (closed || quarantined) return;
+    ready = false;
+    const subscription = Symbol();
+    pendingSubscription = subscription;
     const channels = [...config.peers.keys()].map((id) => topic(config.workspaceId, id, config.self.id, '+'));
-    client.subscribe(channels, { qos: 1, rap: true, rh: 2 }, (error, grants) => {
-      if (closed || quarantined || !client.connected) return;
+    const subscribed = (error, grants) => {
+      // A delayed callback can arrive after the same client has already opened a different stream.
+      if (pendingSubscription !== subscription || closed || quarantined || !client.connected) return;
+      pendingSubscription = undefined;
       if (error || grants?.length !== channels.length || grants.some((g) => g.qos !== 1)) {
         warn(new Error('Venue subscription was refused'));
         client.stream.destroy();
@@ -123,7 +129,13 @@ export function startVenueSync(store, connectBroker = connect) {
       ready = true;
       observe('CONNECTED');
       tick();
-    });
+    };
+    try {
+      client.subscribe(channels, { qos: 1, rap: true, rh: 2 }, subscribed);
+    } catch (error) {
+      if (pendingSubscription !== subscription) throw error;
+      subscribed(error, undefined);
+    }
   });
   client.on('message', (channel, bytes, packet) => {
     if (ready && !closed) {
@@ -136,6 +148,7 @@ export function startVenueSync(store, connectBroker = connect) {
   });
   client.on('close', () => {
     if (!closed && !quarantined) observe('DISCONNECTED');
+    pendingSubscription = undefined;
     ready = false;
     inFlight.clear();
     data.clear();
