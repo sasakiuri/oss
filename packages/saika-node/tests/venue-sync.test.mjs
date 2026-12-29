@@ -1504,6 +1504,39 @@ async function waitFor(predicate, diagnostic) {
   }
 }
 
+test('records, notices and receipts all belong to the negotiated delivery window', (t) => {
+  const f = context(t);
+  for (const { venueSync } of f.configs)
+    for (const peer of venueSync.peers.values())
+      Object.assign(peer, { liveCaseNotices: true, batchCaseRegister: true });
+  const n = network(f);
+  f.submit('RecordCaseReceipt');
+  n.start();
+  const record = n.pop('record', false);
+  const noticeCount = () => f.stores[1].db.prepare('SELECT count(*) AS n FROM venue_notice_heads').get().n;
+  const fields = ['syncSessionId', 'windowId', 'sourceStreamId'];
+  for (const key of fields) {
+    const previous = { ...record.body, [key]: randomUUID() };
+    for (const kind of ['notice', 'record'])
+      n.route({ i: 0, ...encodeFrame(f.configs[0].venueSync, f.B, kind, previous) });
+    assert.equal(noticeCount(), 0, key);
+    assert.equal(f.stores[1].venue.frontier(f.A), 0n, key);
+    assert.equal(n.frames.length, 0, key);
+  }
+  n.route({ i: 0, ...encodeFrame(f.configs[0].venueSync, f.B, 'notice', record.body) });
+  assert.equal(noticeCount(), 1);
+  n.route(record);
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  const receipt = n.pop('receipt', false);
+  for (const key of fields) {
+    const previous = { ...receipt.body, [key]: randomUUID() };
+    n.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', previous) });
+    assert.equal(f.stores[0].venue.ack(f.A, f.B), null, key);
+  }
+  n.route(receipt);
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+});
+
 test('creates a fresh window for record 65 and ignores delivery outside negotiated windows', (t) => {
   const f = context(t),
     venue = f.stores[0].venue;

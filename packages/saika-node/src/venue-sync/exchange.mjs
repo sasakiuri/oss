@@ -43,6 +43,23 @@ const holds = new Set(['STORE_REGRESSION', 'CONTENT_CONFLICT', 'UNRECOVERABLE_RA
  * @typedef {Handshake & {pending?:Handshake}} Incoming
  */
 
+/**
+ * @template {import('./wire.mjs').Kind} K
+ * @typedef {Extract<import('./wire.mjs').VenueDelivery, {kind: K}>} Delivery
+ */
+
+/**
+ * @param {import('./wire.mjs').Body<'accept'>} accepted
+ * @param {import('./wire.mjs').Body<'record' | 'receipt'>} body
+ */
+function sameWindow(accepted, body) {
+  return (
+    body.syncSessionId === accepted.syncSessionId &&
+    body.windowId === accepted.windowId &&
+    body.sourceStreamId === accepted.sourceStreamId
+  );
+}
+
 export class VenueExchange {
   /** @param {import('./store.mjs').VenueStore} store */
   constructor(store, publish, now = Date.now) {
@@ -241,7 +258,8 @@ export class VenueExchange {
   receive(channel, bytes, packet) {
     // Retain-as-published subscriptions expose the original retain flag on live delivery as well.
     if (packet.retain || packet.qos !== 1) throw new Error('Invalid venue MQTT delivery');
-    const { kind, body, peer, records } = decodeDelivery(this.config, channel, bytes);
+    const delivery = decodeDelivery(this.config, channel, bytes);
+    const { kind, body, peer } = delivery;
     const self = this.config.self;
     const inbound = ['hello', 'proof', 'record', 'notice'].includes(kind);
     if (inbound ? !peer.receive : !peer.send) return;
@@ -255,44 +273,10 @@ export class VenueExchange {
         return this.hello(peer, this.active(this.incoming.get(peer.id)), body);
       case 'proof':
         return this.proof(peer, this.active(this.incoming.get(peer.id)), body);
-      case 'notice': {
-        const current = this.active(this.incoming.get(peer.id));
-        const a = current?.accept;
-        if (
-          !peer.liveCaseNotices ||
-          a?.capabilityDigest !== noticeCapabilityDigest ||
-          body.syncSessionId !== a.syncSessionId ||
-          body.windowId !== a.windowId ||
-          body.sourceStreamId !== a.sourceStreamId ||
-          BigInt(body.seq) < BigInt(a.fromSeq)
-        )
-          return;
-        this.store.notice(peer, body, bytes);
-        break;
-      }
-      case 'record': {
-        const current = this.active(this.incoming.get(peer.id));
-        const a = current?.accept,
-          delivery = records ?? [{ body, bytes }];
-        if (
-          !a ||
-          (records && !batchEnabled(a.capabilityDigest)) ||
-          !delivery.every(
-            ({ body: record }) =>
-              record.syncSessionId === a.syncSessionId &&
-              record.windowId === a.windowId &&
-              record.sourceStreamId === a.sourceStreamId,
-          )
-        )
-          return;
-        try {
-          this.send(peer, 'receipt', this.store.receive(peer, a, delivery));
-        } catch (error) {
-          if (error.message === 'CONTENT_CONFLICT') this.reject(peer, current.hello.requestId, 'CONTENT_CONFLICT');
-          else throw error;
-        }
-        break;
-      }
+      case 'notice':
+        return this.#receiveNotice(delivery);
+      case 'record':
+        return this.#receiveRecords(delivery);
       case 'challenge': {
         const current = this.active(this.outgoing.get(peer.id));
         if (
@@ -351,6 +335,38 @@ export class VenueExchange {
           this.store.hold(self, peer, body.code);
         break;
       }
+    }
+  }
+
+  /** @param {Delivery<'notice'>} delivery */
+  #receiveNotice({ peer, body, bytes }) {
+    const accepted = this.active(this.incoming.get(peer.id))?.accept;
+    if (
+      !peer.liveCaseNotices ||
+      accepted?.capabilityDigest !== noticeCapabilityDigest ||
+      !sameWindow(accepted, body) ||
+      BigInt(body.seq) < BigInt(accepted.fromSeq)
+    )
+      return;
+    this.store.notice(peer, body, bytes);
+  }
+
+  /** @param {Delivery<'record'>} delivery */
+  #receiveRecords({ peer, body, bytes, records }) {
+    const current = this.active(this.incoming.get(peer.id));
+    const accepted = current?.accept;
+    const delivery = records ?? [{ body, bytes }];
+    if (
+      !accepted ||
+      (records && !batchEnabled(accepted.capabilityDigest)) ||
+      !delivery.every(({ body: record }) => sameWindow(accepted, record))
+    )
+      return;
+    try {
+      this.send(peer, 'receipt', this.store.receive(peer, accepted, delivery));
+    } catch (error) {
+      if (error.message === 'CONTENT_CONFLICT') this.reject(peer, current.hello.requestId, 'CONTENT_CONFLICT');
+      else throw error;
     }
   }
 
@@ -464,9 +480,7 @@ export class VenueExchange {
       body.workspaceId !== this.config.workspaceId ||
       body.receiverId !== peer.id ||
       body.receiverStoreEpoch !== peer.epoch ||
-      body.syncSessionId !== a.syncSessionId ||
-      body.windowId !== a.windowId ||
-      body.sourceStreamId !== a.sourceStreamId ||
+      !sameWindow(a, body) ||
       body.fromSeq !== a.fromSeq
     )
       return;
