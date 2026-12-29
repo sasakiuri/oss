@@ -155,6 +155,37 @@ test('retains dispatch, refusal and individual receipts and changes only notice 
   assert.equal(outbox.noticeState, 'RECIPIENTS_CONFIRMED');
   assert.equal(outbox.applicationState, 'PENDING');
 });
+test('a dispatch cannot confirm service to a party it did not name', (t) => {
+  const n = notifiedCase(t);
+  const sent = n.record(n.event('DISPATCHED', [n.reporter]));
+  const before = n.status();
+  assert.throws(() => n.record(n.event('RECEIVED', [n.representative], sent.noticeId)), {
+    code: 'NOTICE_DISPATCH_MISMATCH',
+  });
+  assert.deepEqual(n.status(), before);
+  n.record(n.event('RECEIVED', [n.reporter], sent.noticeId));
+  assert.deepEqual(n.status().pendingNoticeRecipientRefs, [n.representative]);
+});
+
+test('replaying a receipt keeps the original reference and a conflicting ID leaves service unchanged', (t) => {
+  const n = notifiedCase(t);
+  const receipt = n.event('RECEIVED', [n.representative]);
+  const stored = n.record(receipt);
+  const status = n.status();
+  assert.equal(n.record({ ...receipt, noticeId: id() }).noticeId, stored.noticeId);
+  assert.throws(() => n.record({ ...n.event('REFUSED', [n.reporter]), noticeId: stored.noticeId }), {
+    code: 'NOTICE_ID_CONFLICT',
+  });
+  assert.deepEqual(n.status(), status);
+});
+
+test('a policy with no enumerated recipient sources keeps a receipt for official review', (t) => {
+  const n = notifiedCase(t, { policy: { recipientSources: undefined } });
+  const receipt = n.record(n.event('RECEIVED', [n.reporter]));
+  assert.deepEqual(n.status().noticeIds, [receipt.noticeId]);
+  assert.equal(n.status().noticeState, 'RECIPIENT_REVIEW_REQUIRED');
+});
+
 test('a translation corrected after oral service reaches the assigned official without rewriting the notice or starting a deadline', (t) => {
   const n = notifiedCase(t, { policy: { allowedChannels: ['ORAL'] } });
   const { f } = n;
