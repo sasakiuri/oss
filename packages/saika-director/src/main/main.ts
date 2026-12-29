@@ -9,6 +9,7 @@ import { app, BrowserWindow, dialog } from 'electron';
 import { FileTransport } from '@/main/infrastructure/logging/FileTransport';
 import { hardenBrowserWindow } from '@/main/infrastructure/window/hardenBrowserWindow';
 import { resolveDevServerUrl } from '@/main/infrastructure/window/resolveDevServerUrl';
+import { OPERATOR_ARGUMENT } from '@/shared/ipc/boardChannels';
 import { Logger } from '@/shared/logging';
 
 Logger.configure({
@@ -91,6 +92,7 @@ if (!hasSingleInstanceLock) {
       width: 1280,
       height: 800,
       webPreferences: {
+        additionalArguments: [OPERATOR_ARGUMENT],
         preload: preloadPath,
         nodeIntegration: false,
         contextIsolation: true,

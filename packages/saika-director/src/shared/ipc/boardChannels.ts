@@ -3,7 +3,9 @@ import type { BoardType } from './contracts/board.contract';
 import { eventsContract } from './contracts/events.contract';
 import { directorBridgeContracts as contracts } from './directorBridgeContracts';
 
-export const BOARD_ARGUMENT = '--saika-director-board=';
+export const OPERATOR_ARGUMENT = '--saika-director-operator';
+export const BOARD_SWITCH = '--saika-director-board';
+export const BOARD_ARGUMENT = BOARD_SWITCH + '=';
 
 const { board, mqtt, laneControl, resultPublication, results, championship } = contracts;
 const live = [laneControl.channels.getAll, mqtt.channels.getControlState];

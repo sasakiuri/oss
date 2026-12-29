@@ -2,7 +2,14 @@ import { createEventBridge, createProcedureBridges } from '@sasakiuri/saika-ipc/
 import { contextBridge, ipcRenderer } from 'electron';
 
 import { eventsContract } from '@/shared/ipc/contracts';
-import { BOARD_ARGUMENT, boardEventAllowed, boardQueryAllowed, isBoardType } from '@/shared/ipc/boardChannels';
+import {
+  BOARD_ARGUMENT,
+  BOARD_SWITCH,
+  OPERATOR_ARGUMENT,
+  boardEventAllowed,
+  boardQueryAllowed,
+  isBoardType,
+} from '@/shared/ipc/boardChannels';
 import { directorBridgeContracts } from '@/shared/ipc/directorBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
 
@@ -32,5 +39,13 @@ function boardAPI(type: string) {
   return { ...namespaces, appVersion: electronAPI.appVersion, on: Object.fromEntries(events) };
 }
 
-const board = process.argv.find((arg) => arg.startsWith(BOARD_ARGUMENT));
-contextBridge.exposeInMainWorld('electronAPI', board ? boardAPI(board.slice(BOARD_ARGUMENT.length)) : electronAPI);
+// Chromium can drop the trailing '=' on an empty board argument. Never infer operator access from absence.
+const roles = process.argv.filter(
+  (arg) => arg === OPERATOR_ARGUMENT || arg === BOARD_SWITCH || arg.startsWith(BOARD_ARGUMENT),
+);
+const [role] = roles;
+if (!role || roles.length !== 1) throw new Error('Missing or ambiguous window role');
+contextBridge.exposeInMainWorld(
+  'electronAPI',
+  role === OPERATOR_ARGUMENT ? electronAPI : boardAPI(role.slice(BOARD_ARGUMENT.length)),
+);

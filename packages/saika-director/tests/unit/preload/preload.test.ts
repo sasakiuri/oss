@@ -16,7 +16,13 @@ vi.mock('electron', () => ({
   ipcRenderer: { invoke: electron.invoke, on: electron.on, removeListener: electron.removeListener },
 }));
 
-import '@/preload/preload';
+const argv = process.argv;
+try {
+  process.argv = [...argv, '--saika-director-operator'];
+  await import('@/preload/preload');
+} finally {
+  process.argv = argv;
+}
 
 const contracts = Object.values(
   import.meta.glob<Record<string, unknown>>('../../../src/shared/ipc/contracts/*.contract.ts', { eager: true }),
