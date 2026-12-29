@@ -1,3 +1,4 @@
+import { latestFinalRecoveryEntries } from '@/shared/finalRecoveryLifecycle';
 import type {
   FinalRecoveryCase,
   FinalRecoveryEntry,
@@ -13,8 +14,7 @@ export interface FinalRecoveryDecisions {
 }
 
 export function finalRecoveryDecisions(entries: readonly FinalRecoveryEntry[]): FinalRecoveryDecisions {
-  const latest = (type: FinalRecoveryEntry['type']) => entries.filter((entry) => entry.type === type).at(-1);
-  return { ruling: latest('JURY_RULING'), authorization: latest('REMEDY_AUTHORIZED'), completion: latest('COMPLETED') };
+  return latestFinalRecoveryEntries(entries);
 }
 
 /** The remedy a 25m Final recovery firing carries out: Rapid Fire repeats the series, P25 completes it. */

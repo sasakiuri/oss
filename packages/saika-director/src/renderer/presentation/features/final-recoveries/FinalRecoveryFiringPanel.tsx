@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { latestFinalRecoveryEntries } from '@/shared/finalRecoveryLifecycle';
 import { is25mFinalProfile } from '@/shared/finalRecoveryProfiles';
 import type { FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
@@ -10,7 +11,7 @@ export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalReco
   const [delay, setDelay] = useState(10);
   const [ready, setReady] = useState(false);
   const [reason, setReason] = useState('');
-  const authorization = value.entries.filter((entry) => entry.type === 'REMEDY_AUTHORIZED').at(-1);
+  const { authorization } = latestFinalRecoveryEntries(value.entries);
   const supported = is25mFinalProfile(value.procedureProfile) && value.phase === 'MATCH_SERIES';
   if (!supported) return null;
   const locked = busy || disabled;

@@ -16,7 +16,11 @@ const value = {
   procedureProfile: 'PISTOL_25M_WOMEN',
   phase: 'MATCH_SERIES',
   status: 'RECOVERY_AUTHORIZED',
-  entries: [{ id: 'authorization', type: 'REMEDY_AUTHORIZED' }],
+  entries: [
+    { id: 'previous', type: 'REMEDY_AUTHORIZED' },
+    { id: 'authorization', type: 'REMEDY_AUTHORIZED' },
+    { id: 'note', type: 'NOTE' },
+  ],
 } as FinalRecoveryCaseDto;
 function firingRecord(intent: FinalFiringRecordDto['intent']): FinalFiringRecordDto {
   return {

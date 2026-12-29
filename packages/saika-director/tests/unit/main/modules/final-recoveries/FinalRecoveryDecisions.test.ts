@@ -57,6 +57,25 @@ describe('Final recovery decisions', () => {
     });
   });
 
+  it('preserves the exact decision entries in ledger order across notes and later completions', () => {
+    const ruling = entry('JURY_RULING', 'ruling');
+    const authorization = entry('REMEDY_AUTHORIZED', 'authorization');
+    const completion = entry('COMPLETED', 'corrected completion');
+    const entries = Object.freeze([
+      ruling,
+      authorization,
+      entry('COMPLETED', 'first completion'),
+      entry('NOTE', 'review completed'),
+      completion,
+      entry('NOTE', 'correction recorded'),
+    ]);
+    const selected = finalRecoveryDecisions(entries);
+    expect(selected.ruling).toBe(ruling);
+    expect(selected.authorization).toBe(authorization);
+    expect(selected.completion).toBe(completion);
+    expect(finalRecoveryDecisions([])).toEqual({ ruling: undefined, authorization: undefined, completion: undefined });
+  });
+
   it('names the firing remedy of the 25m Final profiles and the P25 EST replacement', () => {
     expect(finalRecoveryFiringRemedy('PISTOL_25M_RAPID_FIRE')).toBe('REPEAT_SERIES');
     expect(finalRecoveryFiringRemedy('PISTOL_25M_WOMEN')).toBe('COMPLETE_SERIES');

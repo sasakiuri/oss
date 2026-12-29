@@ -35,3 +35,26 @@ export const FINAL_RECOVERY_LIFECYCLE: Lifecycle<FinalRecoveryEntryTypeDto, Stat
 export function finalRecoveryEntryTypes(status: Status): FinalRecoveryEntryTypeDto[] {
   return status === 'VOID' ? [] : lifecycleEntryTypes(FINAL_RECOVERY_LIFECYCLE, status);
 }
+
+/** Keep the last decision of each kind in ledger order, for both stored entries and their IPC representation. */
+export function latestFinalRecoveryEntries<T extends { readonly type: FinalRecoveryEntryTypeDto }>(
+  entries: readonly T[],
+) {
+  let ruling: T | undefined;
+  let authorization: T | undefined;
+  let completion: T | undefined;
+  for (const entry of entries) {
+    switch (entry.type) {
+      case 'JURY_RULING':
+        ruling = entry;
+        break;
+      case 'REMEDY_AUTHORIZED':
+        authorization = entry;
+        break;
+      case 'COMPLETED':
+        completion = entry;
+        break;
+    }
+  }
+  return { ruling, authorization, completion };
+}
