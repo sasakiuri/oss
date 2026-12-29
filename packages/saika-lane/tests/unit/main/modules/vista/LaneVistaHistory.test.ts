@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { vistaSessionWindow } from '@/main/modules/vista/application/LaneVistaHistory';
+import { createVistaShotHistory, vistaSessionWindow } from '@/main/modules/vista/application/LaneVistaHistory';
 
 describe('Vista session window', () => {
   const start = { sessionId: 'initial', stage: 0 };
@@ -41,5 +41,51 @@ describe('Vista session window', () => {
       epochPrefix: prefix,
       includesStart: true,
     });
+  });
+});
+
+describe('Vista shot history', () => {
+  it('keeps saved positions and rounds across windows unless the session has stronger evidence', () => {
+    const sessionHistory = createVistaShotHistory(
+      [
+        { id: 'previous', stage: 1, series: 0, mode: 'shoot-off' },
+        { id: 'corrected', stage: 0, series: 2, mode: 'shoot-off' },
+        { id: 'unassigned', stage: null, series: null, mode: 'match' },
+        { id: 'elsewhere', stage: 2, series: 1, mode: 'shoot-off' },
+      ],
+      { recordedShotIds: ['previous', 'corrected', 'new'], iteration: 4 },
+    );
+    const observed = new Map([['corrected', { stage: 3, series: 2 }]]);
+    const selected = sessionHistory(
+      ['previous', 'corrected', 'unassigned', 'new'],
+      observed,
+      new Map([['corrected', 1]]),
+    );
+    expect([...selected.shotContexts]).toEqual([
+      ['previous', { stage: 1, series: 0 }],
+      ['corrected', { stage: 3, series: 2 }],
+    ]);
+    expect([...selected.shootOffSeries]).toEqual([
+      ['previous', 0],
+      ['corrected', 0],
+      ['new', 3],
+    ]);
+    const other = sessionHistory(['corrected'], new Map(), new Map());
+    expect(other.shotContexts.get('corrected')).toEqual({ stage: 0, series: 2 });
+    expect(other.shootOffSeries.get('corrected')).toBe(2);
+  });
+
+  it('uses the last complete position of each shot independently of the last shoot-off round', () => {
+    const sessionHistory = createVistaShotHistory(
+      [
+        { id: 'shot', stage: 1, series: 0, mode: 'match' },
+        { id: 'shot', stage: 2, series: 1, mode: 'match' },
+        { id: 'shot', stage: null, series: 3, mode: 'shoot-off' },
+      ],
+      null,
+    );
+    const selected = sessionHistory(['shot'], new Map(), new Map());
+    expect(selected.shotContexts.get('shot')).toEqual({ stage: 2, series: 1 });
+    expect(selected.shootOffSeries.get('shot')).toBe(3);
   });
 });

@@ -22,7 +22,7 @@ import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdent
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { nextVistaRun, changedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
-import { vistaSessionWindow } from '../application/LaneVistaHistory';
+import { createVistaShotHistory, vistaSessionWindow } from '../application/LaneVistaHistory';
 import {
   laneVistaDefinition,
   projectLaneVista,
@@ -245,31 +245,22 @@ export class LaneVistaSource {
     const previous = previousArchive?.snapshot;
     const shootOffWindow = this.options.shootOffs.getState();
     const shootOff = shootOffWindow?.competitionId === id ? shootOffWindow : null;
+    const historyForSession = createVistaShotHistory(
+      previous?.participants.flatMap((participant) => participant.shots) ?? [],
+      shootOff,
+    );
     const history = [];
     let historyComplete = includesStart;
     for (const link of historyLinks) {
       const linked = link.sessionId === session.id ? session : await sessions.findById(link.sessionId);
       if (linked) {
-        const shotContexts = new Map<string, LaneVistaShotContext>();
-        const shootOffSeries = new Map(
-          (shootOff?.recordedShotIds ?? []).map((shotId) => [shotId, shootOff!.iteration - 1]),
-        );
-        for (const shot of previous?.participants.flatMap((participant) => participant.shots) ?? []) {
-          if (shot.stage !== null && shot.series !== null)
-            shotContexts.set(shot.id, { stage: shot.stage, series: shot.series });
-          if (shot.mode === 'shoot-off' && shot.series !== null) shootOffSeries.set(shot.id, shot.series);
-        }
-        for (const [shotId, context] of this.options.readShotContexts(id, linked)) shotContexts.set(shotId, context);
-        const iterations = this.options.shootOffShots.iterationsByShot(
-          id,
-          linked.allShots.map((shot) => shot.id),
-        );
-        for (const [shotId, iteration] of iterations) shootOffSeries.set(shotId, iteration - 1);
+        const observed = this.options.readShotContexts(id, linked);
+        const sessionShotIds = linked.allShots.map((shot) => shot.id);
+        const iterations = this.options.shootOffShots.iterationsByShot(id, sessionShotIds);
         history.push({
           session: linked,
           stage: link.stage,
-          shotContexts,
-          shootOffSeries,
+          ...historyForSession(sessionShotIds, observed, iterations),
         });
       } else historyComplete = false;
     }
