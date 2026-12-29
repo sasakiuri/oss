@@ -78,6 +78,60 @@ async function restore() {
   return { state: new DisplayState(await store.read(newDocument), store, vi.fn()), store };
 }
 
+it.each(['first', 'last'])('restores the latest saved revision when its newest heartbeat comes %s', async (order) => {
+  const latest = entry(4);
+  const older = entry(2);
+  older.snapshot.participants[0]!.name = 'Earlier name';
+  older.snapshot.capturedAt = latest.snapshot.capturedAt + 1;
+  const heartbeat = structuredClone(latest);
+  heartbeat.snapshot.capturedAt -= 1;
+  const snapshots = [latest, heartbeat, older];
+  if (order === 'last') snapshots.reverse();
+  await writeFile(file, JSON.stringify({ ...newDocument(), screens: [config()], snapshots }));
+  const { state } = await restore();
+  expect(state.getEntries()).toEqual([{ ...latest, state: 'saved' }]);
+  expect(state.snapshotErrors()).toBeNull();
+  await expect(state.updateEntry(entry(3))).rejects.toThrow('older source snapshot');
+  await state.updateEntry(healthy());
+  const restarted = (await restore()).state;
+  expect(restarted.document.snapshots).toHaveLength(2);
+  expect(restarted.getEntries()).toContainEqual({ ...latest, state: 'saved' });
+});
+
+it.each(['revision', 'generation', 'fingerprint', 'definition'])(
+  'isolates conflicting saved copies by %s until a replacement is committed',
+  async (conflict) => {
+    const original = entry(3);
+    const other = entry(conflict === 'revision' ? 3 : 2);
+    if (conflict === 'revision') other.snapshot.participants[0]!.total = 99;
+    if (conflict === 'generation') other.snapshot.generation = 'another-run';
+    if (conflict === 'fingerprint') other.snapshot.definition.fingerprint = 'b'.repeat(64);
+    if (conflict === 'definition') other.snapshot.definition.name = 'Other definition';
+    const copies = [original, other, structuredClone(original)];
+    const raw = invalidEntry('version');
+    const snapshots = [...copies, raw, healthy()];
+    await writeFile(file, JSON.stringify({ ...newDocument(), screens: [config()], snapshots }));
+    const { state } = await restore();
+    expect(state.getEntries().map(({ snapshot }) => snapshot.subjectId)).toEqual(['healthy-session']);
+    expect(state.snapshotErrors()).toContain('Conflicting saved snapshots for lane-one / session-one');
+    expect(state.snapshotErrors([healthy().snapshot])).toBeNull();
+    await state.updateEntry(healthy(2));
+    const { state: restarted, store } = await restore();
+    expect(restarted.document.snapshots).toHaveLength(snapshots.length);
+    expect(restarted.document.snapshots).toEqual(expect.arrayContaining([...copies, raw]));
+    vi.spyOn(store, 'write').mockRejectedValueOnce(new Error('Disk full'));
+    await expect(restarted.updateEntry(entry(4))).rejects.toThrow('Disk full');
+    expect(restarted.snapshotErrors()).toContain('Conflicting saved snapshots');
+    expect((await restore()).state.getEntries()).toHaveLength(1);
+    await restarted.updateEntry(entry(4));
+    const recovered = (await restore()).state;
+    expect(recovered.snapshotErrors()).toBeNull();
+    expect(recovered.document.snapshots).toHaveLength(3);
+    expect(recovered.document.snapshots).toContainEqual(raw);
+    expect(recovered.getEntries().map(({ snapshot }) => snapshot.revision)).toEqual([2, 4]);
+  },
+);
+
 it.each(faults)(
   'isolates a saved snapshot with invalid %s and preserves its original through recovery and restart',
   async (fault) => {

@@ -8,7 +8,8 @@ import { AcquiredEntry } from './AcquiredEntry';
 import { snapshotKey } from './document';
 
 type EntryMap = Map<string, SnapshotEntry>;
-export type InvalidSnapshot = { raw: unknown; key: string | null; error: string };
+export type InvalidSnapshot =
+  { raw: unknown; key: string | null; error: string } | { conflicts: unknown[]; key: string; error: string };
 export type StagedEntries = { entries: EntryMap; errors: InvalidSnapshot[] };
 type DecodedEntry = { key: string; entry: SnapshotEntry } | { failure: InvalidSnapshot };
 
@@ -34,10 +35,35 @@ function decode(raw: unknown, index: number): DecodedEntry {
 export function restoreSnapshots(snapshots: readonly unknown[]): StagedEntries {
   const entries: EntryMap = new Map();
   const errors: InvalidSnapshot[] = [];
+  const groups = new Map<string, { raw: unknown; entry: SnapshotEntry }[]>();
   for (const [index, raw] of snapshots.entries()) {
     const decoded = decode(raw, index);
-    if ('failure' in decoded) errors.push(decoded.failure);
-    else entries.set(decoded.key, { ...decoded.entry, state: 'saved' });
+    if ('failure' in decoded) {
+      errors.push(decoded.failure);
+      continue;
+    }
+    const group = groups.get(decoded.key) ?? [];
+    group.push({ raw, entry: decoded.entry });
+    groups.set(decoded.key, group);
+  }
+  for (const [key, group] of groups) {
+    // File order carries no revision information. Compare every copy with the
+    // newest one so older data cannot roll back a correction or mask a conflict.
+    const { entry: latest } = group.reduce((best, candidate) => {
+      const a = best.entry.snapshot;
+      const b = candidate.entry.snapshot;
+      return b.revision > a.revision || (b.revision === a.revision && b.capturedAt > a.capturedAt) ? candidate : best;
+    });
+    if (group.some(({ entry }) => entry !== latest && revisionConflict(entry, latest))) {
+      const { sourceId, subjectId } = latest.snapshot;
+      errors.push({
+        key,
+        conflicts: group.map(({ raw }) => raw),
+        error: `Conflicting saved snapshots for ${sourceId} / ${subjectId}`,
+      });
+      continue;
+    }
+    entries.set(key, { ...latest, state: 'saved' });
   }
   return { entries, errors };
 }

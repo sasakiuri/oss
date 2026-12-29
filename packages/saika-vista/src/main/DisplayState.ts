@@ -275,9 +275,13 @@ export class DisplayState {
     this.frameErrors = this.frameErrors.filter((failure) => failure.key === null || !acceptedKeys.has(failure.key));
   }
 
-  /** The document saving these entries, followed by the retained invalid originals. */
+  /** Keep malformed originals, and retain conflicting valid copies until their subject is replaced. */
   private withEntries(document: Document, entries: Map<string, SnapshotEntry>): Document {
-    return { ...document, snapshots: [...entries.values(), ...this.invalidSnapshots.map((failure) => failure.raw)] };
+    const retained = this.invalidSnapshots.flatMap((failure) => {
+      if ('raw' in failure) return [failure.raw];
+      return entries.has(failure.key) ? [] : failure.conflicts;
+    });
+    return { ...document, snapshots: [...entries.values(), ...retained] };
   }
 
   getEntries(selected?: ReadonlySet<string>): SnapshotEntry[] {
