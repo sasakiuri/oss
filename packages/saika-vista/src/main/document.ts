@@ -13,6 +13,17 @@ const Endpoint = z
   .url()
   .refine((value) => isVistaEndpoint(new URL(value)), 'Use a Vista HTTP endpoint without a path, credentials or query');
 const Connection = z.object({ id: z.string().min(1), endpoint: Endpoint, secret: PairingSecretSchema });
+const uniqueIds = (items: readonly { id: string }[]) => new Set(items.map((item) => item.id)).size === items.length;
+const Screens = z.array(ScreenConfigSchema).refine(uniqueIds, 'Duplicate screen ID');
+const Source = Connection.extend({ catalog: VistaCatalogSchema }).refine(
+  ({ id, catalog }) => id === catalog.identity.sourceId && catalog.identity.kind !== 'display',
+  'The catalog must belong to the paired Lane or Director source',
+);
+const SourceIdentity = VistaIdentitySchema.refine(
+  (identity) => identity.kind !== 'display',
+  'Expected Lane or Director',
+);
+
 export const DocumentSchema = z.object({
   version: z.literal(1),
   id: z.string().min(1),
@@ -24,16 +35,19 @@ export const DocumentSchema = z.object({
   releasing: z.boolean(),
   // Startup restores these windows directly, without applying the normal
   // one-screen-per-monitor check. A disconnected monitor is still reserved.
-  screens: z
-    .array(ScreenConfigSchema)
-    .refine((screens) => new Set(screens.map((screen) => screen.id)).size === screens.length, 'Duplicate screen ID')
+  screens: Screens.refine(
+    (screens) => new Set(screens.map((screen) => screen.monitorId)).size === screens.length,
+    'Duplicate monitor assignment',
+  ),
+  sources: z.array(Source).refine(uniqueIds, 'Duplicate source ID'),
+  sourceIdentities: z
+    .array(SourceIdentity)
     .refine(
-      (screens) => new Set(screens.map((screen) => screen.monitorId)).size === screens.length,
-      'Duplicate monitor assignment',
+      (identities) => new Set(identities.map((identity) => identity.sourceId)).size === identities.length,
+      'Duplicate saved source identity',
     ),
-  sources: z.array(Connection.extend({ catalog: VistaCatalogSchema })),
-  sourceIdentities: z.array(VistaIdentitySchema),
-  peers: z.array(Connection.extend({ desired: z.array(ScreenConfigSchema) })),
+  // Pending requests can target a busy monitor until the operator resolves the conflict.
+  peers: z.array(Connection.extend({ desired: Screens })).refine(uniqueIds, 'Duplicate display PC ID'),
   // Keep each saved value intact. DisplayState validates subjects independently.
   snapshots: z.array(z.unknown()),
   loginStart: z.boolean(),
