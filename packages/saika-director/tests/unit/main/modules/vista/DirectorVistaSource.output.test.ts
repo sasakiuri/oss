@@ -95,22 +95,28 @@ describe('Director Vista source', () => {
     vista.source.observe(control(vista.registry));
     const subject = `${competitionId}:relay`;
     const first = await vista.source.snapshot(subject);
-    const stored = vista.db
-      .prepare('SELECT snapshot_json FROM vista_competition_sources WHERE id = ?')
-      .get(competitionId) as {
-      snapshot_json: string;
-    };
+    const read = vista.db.prepare<[string], { snapshot_json: string }>(
+      'SELECT snapshot_json FROM vista_competition_sources WHERE id = ?',
+    );
     const save = vista.db.prepare('UPDATE vista_competition_sources SET snapshot_json = ? WHERE id = ?');
-    const reordered = JSON.parse(stored.snapshot_json, (_, value: unknown) =>
+    const reordered = JSON.parse(read.get(competitionId)!.snapshot_json, (_, value: unknown) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).reverse())
         : value,
     );
-    save.run(JSON.stringify(reordered), competitionId);
+    const original = JSON.stringify(reordered);
+    save.run(original, competitionId);
     expect((await vista.source.snapshot(subject)).revision).toBe(first.revision);
+    expect(read.get(competitionId)!.snapshot_json).toBe(original);
     reordered.ranking.revision = 'old-ranking';
     save.run(JSON.stringify(reordered), competitionId);
-    expect((await vista.source.snapshot(subject)).revision).toBe(first.revision + 1);
+    const updated = await vista.source.snapshot(subject);
+    expect(updated.revision).toBe(first.revision + 1);
+    expect(JSON.parse(read.get(competitionId)!.snapshot_json)).toMatchObject({
+      capturedAt: updated.capturedAt,
+      revision: updated.revision,
+      ranking: updated.ranking,
+    });
   });
 
   it('detects missing/reordered upstream history instead of certifying a fabricated target', async () => {

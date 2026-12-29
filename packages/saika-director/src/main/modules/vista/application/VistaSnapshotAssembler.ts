@@ -20,12 +20,6 @@ function savedSnapshot(json: string | null): CanonicalSnapshot | null {
   return json ? CanonicalSnapshotSchema.parse(JSON.parse(json)) : null;
 }
 
-// Both operands have been parsed into the same fixed schema order. Only the
-// top-level sampling time and revision are incidental to this local comparison.
-function snapshotContent(snapshot: CanonicalSnapshot): string {
-  return JSON.stringify({ ...snapshot, capturedAt: 0, revision: 0 });
-}
-
 export interface DirectorVistaBoards {
   read(
     eventId: string,
@@ -119,8 +113,20 @@ export class VistaSnapshotAssembler {
         eventRanking: board && board.results.length ? this.projector.ranking(board, source, eventResults) : null,
       }),
     );
-    if (previous && snapshotContent(previous) === snapshotContent(next)) return { ...previous, capturedAt };
-    this.store.saveSnapshot(subjectId, JSON.stringify(next), next.revision);
+    return this.saveIfChanged(subjectId, previous, next);
+  }
+
+  private saveIfChanged(
+    subjectId: string,
+    previous: CanonicalSnapshot | null,
+    next: CanonicalSnapshot,
+  ): CanonicalSnapshot {
+    // Both snapshots have the schema's key order. Align only the top-level sample time
+    // and revision so the comparison can reuse the exact JSON written on a change.
+    const { capturedAt, revision } = next;
+    const json = JSON.stringify(next);
+    if (previous && JSON.stringify({ ...previous, capturedAt, revision }) === json) return { ...previous, capturedAt };
+    this.store.saveSnapshot(subjectId, json, revision);
     return next;
   }
 
@@ -134,16 +140,13 @@ export class VistaSnapshotAssembler {
     if (!previous?.finished || !previous.eventRanking || previous.eventRanking.kind === 'live') return null;
     const archived = this.projector.publicScores({
       ...previous,
+      revision: row.revision + 1,
       capturedAt: this.history.now(),
       participants: previous.participants.map((participant) => ({ ...participant, dataState: 'stale', clock: null })),
       clock: null,
       ranking: previous.ranking ? { ...previous.ranking, state: 'UNVERIFIED' } : null,
       eventRanking: { ...previous.eventRanking, state: 'UNVERIFIED' },
     });
-    if (snapshotContent(archived) !== snapshotContent(previous)) {
-      archived.revision = row.revision + 1;
-      this.store.saveSnapshot(row.id, JSON.stringify(archived), archived.revision);
-    }
-    return archived;
+    return this.saveIfChanged(row.id, previous, archived);
   }
 }
