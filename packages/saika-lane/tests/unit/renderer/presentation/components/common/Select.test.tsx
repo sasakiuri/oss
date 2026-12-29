@@ -283,6 +283,31 @@ describe('Select', () => {
       expect(select.value).toBe('duplicate');
     });
 
+    it('keeps duplicate values distinct and leaves the selected value unchanged on insertions', () => {
+      const options = [
+        { label: 'First', value: 'same' },
+        { label: 'Second', value: 'same' },
+        { label: 'Other', value: '1:same' },
+      ];
+      const onChange = vi.fn();
+      const { rerender } = render(<Select value="same" onChange={onChange} options={options} />);
+      const first = screen.getByRole('option', { name: 'First' });
+      const second = screen.getByRole('option', { name: 'Second' });
+      expect(first).toHaveProperty('selected', true);
+      expect(second).toHaveProperty('selected', false);
+      rerender(<Select value="same" onChange={onChange} options={[{ label: 'New', value: '0:same' }, ...options]} />);
+      expect(screen.getAllByRole('option').map((entry) => entry.textContent)).toEqual([
+        'New',
+        'First',
+        'Second',
+        'Other',
+      ]);
+      expect(screen.getByRole('option', { name: 'First' })).toBe(first);
+      expect(screen.getByRole('option', { name: 'Second' })).toBe(second);
+      expect(screen.getByRole('combobox')).toHaveValue('same');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('works correctly with many options', () => {
       const manyOptions: SelectOption[] = Array.from({ length: 100 }, (_, i) => ({
         label: `Option ${i + 1}`,

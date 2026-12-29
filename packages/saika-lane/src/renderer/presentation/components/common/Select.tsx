@@ -71,6 +71,7 @@ export const Select: React.FC<SelectProps> = ({
   };
 
   const selectId = React.useId();
+  const occurrences = new Map<string, number>();
 
   return (
     <div className={`flex flex-col gap-2 ${className}`.trim()}>
@@ -92,11 +93,16 @@ export const Select: React.FC<SelectProps> = ({
             {placeholder}
           </option>
         )}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        {options.map((option) => {
+          // Values can repeat. Count within each value so unrelated insertions keep the same keys.
+          const occurrence = occurrences.get(option.value) ?? 0;
+          occurrences.set(option.value, occurrence + 1);
+          return (
+            <option key={`${occurrence}:${option.value}`} value={option.value}>
+              {option.label}
+            </option>
+          );
+        })}
       </select>
     </div>
   );
