@@ -5,7 +5,6 @@ import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../../shared/common/Button';
 import { Card } from '../../shared/common/Card';
-import { stackedMediumLabelClass } from '../../shared/common/formClasses';
 import { buildFiringPointAssignmentPlan, type FiringPointAssignmentPlan } from '../assignmentPlanning';
 import {
   asSupportedLaneCompetitionType,
@@ -13,6 +12,7 @@ import {
 } from '../../shared/competition/supportedCompetitionTypes';
 import { useChampionshipAssignment, type ChampionshipResultContext } from '../useChampionshipAssignment';
 import { AssignmentPlanSummary } from './AssignmentPlanSummary';
+import { RelaySelectionFields } from './RelaySelectionFields';
 import { RelaySetupPreview, type RelaySetupOptions } from './RelaySetupPreview';
 
 interface ChampionshipAssignmentPanelProps {
@@ -32,22 +32,18 @@ export function ChampionshipAssignmentPanel({
   onApply,
   setup,
 }: ChampionshipAssignmentPanelProps) {
+  const selection = useChampionshipAssignment();
   const {
     championships,
-    selectedChampionship,
     selectedChampionshipId,
     selectedEventId,
     selectedEvent,
     participants,
     firingPointAssignments,
-    relayNumbers,
     selectedRelay,
     loadingSelection,
-    chooseChampionship,
-    chooseEvent,
-    chooseRelay,
     restoreRelay,
-  } = useChampionshipAssignment();
+  } = selection;
   const selectedCompetitionType = asSupportedLaneCompetitionType(selectedEvent?.eventType);
 
   useEffect(() => {
@@ -72,7 +68,7 @@ export function ChampionshipAssignmentPanel({
 
   const openEventResults = useNavigationStore((state) => state.openEventResults);
   const pending = setup?.pending;
-  const selectionLocked = loadingSelection || setup?.busy;
+  const selectionLocked = loadingSelection || Boolean(setup?.busy);
   const competitionTypeMismatch =
     activeCompetitionTypeId !== null &&
     selectedCompetitionType !== null &&
@@ -123,58 +119,7 @@ export function ChampionshipAssignmentPanel({
         )}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <label className={stackedMediumLabelClass}>
-          Championship
-          <select
-            value={selectedChampionshipId}
-            disabled={selectionLocked}
-            onChange={(event) => void chooseChampionship(event.target.value)}
-            className="min-h-8 rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text disabled:opacity-50"
-          >
-            <option value="">Select a championship</option>
-            {championships.map((championship) => (
-              <option key={championship.id} value={championship.id}>
-                {championship.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className={stackedMediumLabelClass}>
-          Event
-          <select
-            value={selectedEventId ?? ''}
-            disabled={selectionLocked || selectedChampionship === null}
-            onChange={(event) => void chooseEvent(event.target.value)}
-            className="min-h-8 rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text disabled:opacity-50"
-          >
-            <option value="">Select an event</option>
-            {selectedChampionship?.events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {event.name} ({event.eventType})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className={stackedMediumLabelClass}>
-          Relay
-          <select
-            value={selectedRelay ?? ''}
-            disabled={selectionLocked || relayNumbers.length === 0}
-            onChange={(event) => chooseRelay(event.target.value ? Number(event.target.value) : null)}
-            className="min-h-8 rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text disabled:opacity-50"
-          >
-            <option value="">Select a relay</option>
-            {relayNumbers.map((relayNumber) => (
-              <option key={relayNumber} value={relayNumber}>
-                Relay {relayNumber}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <RelaySelectionFields selection={selection} locked={selectionLocked} />
 
       <div className="mt-3 space-y-1 border-t border-vscode-border pt-2.5 text-xs" aria-live="polite">
         {setup ? (

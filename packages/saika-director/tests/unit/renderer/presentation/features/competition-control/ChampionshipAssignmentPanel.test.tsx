@@ -167,6 +167,51 @@ describe('ChampionshipAssignmentPanel', () => {
     expect(screen.getByRole('button', { name: 'Apply assignments' })).toBeDisabled();
   });
 
+  it('keeps relay numbers numeric and clears dependent choices when a selection is removed', async () => {
+    const assignments = [12, 2].map((relayNumber) => ({
+      id: String(relayNumber),
+      relayNumber,
+      firingPointNumber: 1,
+      participantId: PARTICIPANT_ID,
+    }));
+    getFiringPointAssignments.mockResolvedValue(ok({ assignments }));
+    const onApply = vi.fn();
+    render(
+      <ChampionshipAssignmentPanel
+        activeCompetitionTypeId="BR60S"
+        lanes={[createLane()]}
+        disabled={false}
+        onCompetitionTypeChange={vi.fn()}
+        onApply={onApply}
+      />,
+    );
+
+    const relay = screen.getByLabelText('Relay');
+    const event = screen.getByLabelText('Event');
+    const apply = screen.getByRole('button', { name: 'Apply assignments' });
+    expect(event).toBeDisabled();
+    expect(relay).toBeDisabled();
+    await selectSavedEvent();
+    await screen.findByText('Relay 2: 1/1 assignments can be applied.');
+    expect(relay).toHaveValue('2');
+    fireEvent.change(relay, { target: { value: '12' } });
+    fireEvent.click(apply);
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ relayNumber: 12 }), {
+      eventId: EVENT_ID,
+      relayNumber: 12,
+    });
+
+    fireEvent.change(relay, { target: { value: '' } });
+    expect(apply).toBeDisabled();
+    expect(screen.queryByText(/assignments can be applied/)).not.toBeInTheDocument();
+    fireEvent.change(event, { target: { value: '' } });
+    expect(relay).toBeDisabled();
+    expect(getFiringPointAssignments).toHaveBeenCalledOnce();
+    fireEvent.change(screen.getByLabelText('Championship'), { target: { value: '' } });
+    expect(event).toBeDisabled();
+    expect(getChampionshipDetail).toHaveBeenCalledOnce();
+  });
+
   it('reports rejected selection reads and ignores stale selection responses', async () => {
     const secondChampionshipId = '66666666-6666-4666-8666-666666666666';
     getChampionships.mockResolvedValue(
