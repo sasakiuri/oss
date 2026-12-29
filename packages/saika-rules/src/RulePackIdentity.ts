@@ -46,12 +46,21 @@ export function canonicalJson(value: unknown): string {
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, child]) => child !== undefined)
-        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-        .map(([key, child]) => [key, canonicalize(child)]),
-    );
+    const entries = Object.entries(value);
+    entries.sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
+    const ordered: Record<string, unknown> = {};
+    for (const [key, child] of entries) {
+      if (child === undefined) continue;
+      const data = canonicalize(child);
+      if (key in ordered) {
+        // Treat inherited names as data, even when the prototype defines a setter such as __proto__.
+        const property = { __proto__: null, value: data, enumerable: true, writable: true, configurable: true };
+        Object.defineProperty(ordered, key, property);
+      } else {
+        ordered[key] = data;
+      }
+    }
+    return ordered;
   }
   return value;
 }

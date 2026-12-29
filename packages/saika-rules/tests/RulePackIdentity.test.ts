@@ -21,6 +21,11 @@ describe('canonicalJson', () => {
     );
   });
 
+  it('keeps inherited property names as ordinary data and omits undefined fields', () => {
+    const item = Object.freeze({ toString: 'v', missing: undefined, constructor: 2, ['__proto__']: { z: 1, a: 0 } });
+    expect(canonicalJson([item, undefined])).toBe('[{"__proto__":{"a":0,"z":1},"constructor":2,"toString":"v"},null]');
+  });
+
   it('does not depend on the process locale', () => {
     const identities = ISSF_2026_RULE_PACKS.map(identifyRulePack);
     const compare = String.prototype.localeCompare;
