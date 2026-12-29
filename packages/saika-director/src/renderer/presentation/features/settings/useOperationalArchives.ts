@@ -18,13 +18,18 @@ export function useOperationalArchives() {
   const [busy, setBusy] = useState(false);
   const [candidate, setCandidate] = useState<ReadyCandidate | null>(null);
   const [restoreConfirmed, setRestoreConfirmed] = useState(false);
-  const pendingQuery = useScopedQuery<PendingRestoreDto | null>('installation', {
-    fetch: async () => unwrap(await operationalArchivesService.getPendingRestore()),
+  // An unavailable pending-restore check must not be mistaken for a confirmed empty slot.
+  const pendingQuery = useScopedQuery<{ pending: PendingRestoreDto | null }>('installation', {
+    fetch: async () => ({ pending: unwrap(await operationalArchivesService.getPendingRestore()) }),
     setError: (message) => {
       if (message !== null) addNotification('error', message);
     },
   });
-  const pending = pendingQuery.data;
+  const pending = pendingQuery.data?.pending;
+  const checkPending = async () => {
+    pendingQuery.setNewest(null);
+    await pendingQuery.reload();
+  };
 
   const createBackup = async () => {
     setBusy(true);
@@ -42,6 +47,7 @@ export function useOperationalArchives() {
   };
 
   const inspectRestore = async () => {
+    if (busy || pending !== null) return;
     setBusy(true);
     setCandidate(null);
     setRestoreConfirmed(false);
@@ -57,39 +63,51 @@ export function useOperationalArchives() {
   };
 
   const scheduleRestore = async () => {
-    if (!candidate || !restoreConfirmed) return;
+    if (busy || pending !== null || !candidate?.compatible || !restoreConfirmed) return;
     setBusy(true);
+    // The main process consumes this inspection token before it attempts to stage the backup.
+    setCandidate(null);
+    setRestoreConfirmed(false);
     try {
       const response = await operationalArchivesService.scheduleRestore({
         candidateToken: candidate.candidateToken,
         confirmation: true,
       });
-      pendingQuery.setNewest(unwrap(response));
-      setCandidate(null);
-      setRestoreConfirmed(false);
+      pendingQuery.setNewest({ pending: unwrap(response) });
       addNotification('success', 'Restore staged. Restart Director to apply it.');
     } catch (error) {
       addNotification('error', errorMessage(error));
+      await checkPending();
     } finally {
       setBusy(false);
     }
   };
 
   const cancelRestore = async () => {
+    if (busy || !pending) return;
     setBusy(true);
     try {
       const response = await operationalArchivesService.cancelPendingRestore();
       const outcome = unwrap(response);
-      pendingQuery.setNewest(null);
+      pendingQuery.setNewest({ pending: null });
       addNotification('success', outcome.cancelled ? 'Pending restore cancelled' : 'No restore was pending');
     } catch (error) {
       addNotification('error', errorMessage(error));
+      await checkPending();
     } finally {
       setBusy(false);
     }
   };
 
-  const commands = { createBackup, inspectRestore, scheduleRestore, cancelRestore };
+  const commands = { createBackup, inspectRestore, scheduleRestore, cancelRestore, checkPending };
 
-  return { busy, candidate, pending, restoreConfirmed, setRestoreConfirmed, commands };
+  return {
+    busy,
+    candidate,
+    pending,
+    checkingPending: pendingQuery.loading,
+    restoreConfirmed,
+    setRestoreConfirmed,
+    commands,
+  };
 }

@@ -5,7 +5,8 @@ import { Button } from '../shared/common/Button';
 import { useOperationalArchives } from './useOperationalArchives';
 
 export function OperationalArchivesPanel() {
-  const { busy, candidate, pending, restoreConfirmed, setRestoreConfirmed, commands } = useOperationalArchives();
+  const { busy, candidate, pending, checkingPending, restoreConfirmed, setRestoreConfirmed, commands } =
+    useOperationalArchives();
 
   return (
     <section aria-labelledby="operational-archives-heading" className="mt-6 border-t border-vscode-border">
@@ -40,7 +41,17 @@ export function OperationalArchivesPanel() {
           </p>
         </div>
         <div className="max-w-xl space-y-3">
-          {pending ? (
+          {pending === undefined ? (
+            checkingPending ? (
+              <p role="status" className="text-xs text-vscode-text-muted">
+                Checking for a pending restore…
+              </p>
+            ) : (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.checkPending()}>
+                Retry pending restore check
+              </Button>
+            )
+          ) : pending ? (
             <div className="rounded-[3px] border border-vscode-warning p-3 text-xs text-vscode-text">
               <p className="font-medium">Restore pending for the next Director restart</p>
               <p className="mt-1 text-vscode-text-muted">

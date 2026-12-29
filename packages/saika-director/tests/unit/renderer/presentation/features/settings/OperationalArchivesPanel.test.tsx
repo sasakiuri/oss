@@ -35,14 +35,22 @@ function notifications() {
 
 describe('OperationalArchivesPanel', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     useNotificationStore.setState({ notifications: [] });
   });
 
-  it('notifies a failed pending-restore load with its message', async () => {
-    vi.mocked(operationalArchivesService.getPendingRestore).mockResolvedValue(fail('Archive store is unavailable'));
+  it('holds inspection until a pending restore check succeeds and lets the operator retry a failed check', async () => {
+    vi.mocked(operationalArchivesService.getPendingRestore)
+      .mockResolvedValueOnce(fail('Archive store is unavailable'))
+      .mockResolvedValue(ok(pending));
     render(<OperationalArchivesPanel />);
+    expect(screen.getByRole('status')).toHaveTextContent('Checking for a pending restore');
+    expect(screen.queryByRole('button', { name: 'Inspect restore candidate' })).not.toBeInTheDocument();
     await waitFor(() => expect(notifications()).toEqual([{ type: 'error', message: 'Archive store is unavailable' }]));
+    expect(screen.queryByRole('button', { name: 'Inspect restore candidate' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry pending restore check' }));
+    expect(await screen.findByRole('button', { name: 'Cancel pending restore' })).toBeEnabled();
+    expect(operationalArchivesService.inspectRestoreCandidate).not.toHaveBeenCalled();
   });
 
   it('notifies failed backup, inspection, staging and cancellation commands with their messages', async () => {
@@ -54,6 +62,15 @@ describe('OperationalArchivesPanel', () => {
         ok({
           status: 'READY' as const,
           candidateToken: '00000000-0000-4000-8000-000000000001',
+          inspection,
+          compatible: true,
+          compatibilityIssues: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        ok({
+          status: 'READY' as const,
+          candidateToken: '00000000-0000-4000-8000-000000000002',
           inspection,
           compatible: true,
           compatibilityIssues: [],
@@ -82,10 +99,18 @@ describe('OperationalArchivesPanel', () => {
     await waitFor(() =>
       expect(notifications().at(-1)).toEqual({ type: 'error', message: 'Restore candidate expired' }),
     );
-    expect(screen.getByText('director.sqlite')).toBeInTheDocument();
-
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stage restore' })).toBeEnabled());
+    expect(screen.queryByText('director.sqlite')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stage restore' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect restore candidate' }));
+    const confirmation = await screen.findByLabelText(/I understand that the selected backup/);
+    expect(confirmation).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Stage restore' })).toBeDisabled();
+    fireEvent.click(confirmation);
     fireEvent.click(screen.getByRole('button', { name: 'Stage restore' }));
+    expect(operationalArchivesService.scheduleRestore).toHaveBeenLastCalledWith({
+      candidateToken: '00000000-0000-4000-8000-000000000002',
+      confirmation: true,
+    });
     await waitFor(() =>
       expect(notifications().at(-1)).toEqual({
         type: 'success',
@@ -97,7 +122,53 @@ describe('OperationalArchivesPanel', () => {
     await waitFor(() =>
       expect(notifications().at(-1)).toEqual({ type: 'error', message: 'Restore is already applied' }),
     );
-    expect(screen.getByText('Restore pending for the next Director restart')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Inspect restore candidate' })).toBeEnabled();
+    expect(screen.queryByText('Restore pending for the next Director restart')).not.toBeInTheDocument();
+  });
+
+  it('checks whether the restore is already pending after a lost staging response', async () => {
+    vi.mocked(operationalArchivesService.getPendingRestore)
+      .mockResolvedValueOnce(ok(null))
+      .mockResolvedValue(ok(pending));
+    vi.mocked(operationalArchivesService.inspectRestoreCandidate).mockResolvedValue(
+      ok({
+        status: 'READY' as const,
+        candidateToken: '00000000-0000-4000-8000-000000000001',
+        inspection,
+        compatible: true,
+        compatibilityIssues: [],
+      }),
+    );
+    vi.mocked(operationalArchivesService.scheduleRestore).mockRejectedValueOnce(new Error('Response lost'));
+    render(<OperationalArchivesPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect restore candidate' }));
+    fireEvent.click(await screen.findByLabelText(/I understand that the selected backup/));
+    fireEvent.click(screen.getByRole('button', { name: 'Stage restore' }));
+
+    await waitFor(() => expect(notifications().at(-1)).toEqual({ type: 'error', message: 'Response lost' }));
+    expect(operationalArchivesService.getPendingRestore).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('button', { name: 'Cancel pending restore' })).toBeEnabled();
+    expect(operationalArchivesService.scheduleRestore).toHaveBeenCalledOnce();
+  });
+
+  it('requires a fresh check if both cancelling and reading the pending restore fail', async () => {
+    vi.mocked(operationalArchivesService.getPendingRestore)
+      .mockResolvedValueOnce(ok(pending))
+      .mockResolvedValueOnce(fail('Archive unavailable'))
+      .mockResolvedValue(ok(pending));
+    vi.mocked(operationalArchivesService.cancelPendingRestore).mockRejectedValueOnce(
+      new Error('Cancellation interrupted'),
+    );
+    render(<OperationalArchivesPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel pending restore' }));
+    const retry = await screen.findByRole('button', { name: 'Retry pending restore check' });
+    expect(notifications().map(({ message }) => message)).toEqual(['Cancellation interrupted', 'Archive unavailable']);
+    expect(screen.queryByRole('button', { name: 'Cancel pending restore' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Inspect restore candidate' })).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    expect(await screen.findByRole('button', { name: 'Cancel pending restore' })).toBeEnabled();
+    expect(operationalArchivesService.cancelPendingRestore).toHaveBeenCalledOnce();
+    expect(operationalArchivesService.getPendingRestore).toHaveBeenCalledTimes(3);
   });
 
   it('notifies the completed backup and the cancellation outcome', async () => {
