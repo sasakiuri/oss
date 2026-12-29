@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { setImmediate } from 'node:timers/promises';
 
-import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { parseVistaSourcePath, type VistaCatalog } from '@sasakiuri/saika-protocol/Vista';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
-import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { captureLaneCompetition, type LaneVistaInputs } from '../application/captureLaneCompetition';
 import { unconfirmedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
@@ -15,6 +13,7 @@ import { LaneVistaCatalog, unreadableArchive } from '../application/LaneVistaCat
 import { readVistaLaneAlias } from '../application/readVistaLaneAlias';
 
 import { LaneVistaArchiveStore } from './LaneVistaArchiveStore';
+import { LaneVistaRefreshQueue } from './LaneVistaRefreshQueue';
 
 interface LaneVistaSourceOptions extends LaneVistaInputs {
   directory: string;
@@ -27,10 +26,7 @@ interface LaneVistaSourceOptions extends LaneVistaInputs {
 export class LaneVistaSource {
   private readonly archives: LaneVistaArchiveStore;
   private readonly subjects: LaneVistaCatalog;
-  private readonly refreshes = new SerialQueue();
-  private pendingRefresh: { ids: Set<string> | null; promise: Promise<void> } | null = null;
-  private refreshError: string | null = null;
-  private disposed = false;
+  private readonly refreshes = new LaneVistaRefreshQueue((ids) => this.capture(ids));
 
   constructor(private readonly options: LaneVistaSourceOptions) {
     this.archives = new LaneVistaArchiveStore(options.directory, options.identity.sourceId);
@@ -39,39 +35,15 @@ export class LaneVistaSource {
 
   getError(): string | null {
     const archiveError = this.archives.hasUnreadableFiles ? unreadableArchive : null;
-    return this.refreshError ?? archiveError ?? this.subjects.captureError;
+    return this.refreshes.error ?? archiveError ?? this.subjects.captureError;
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.pendingRefresh = null;
+    this.refreshes.dispose();
   }
 
   refresh(competitionId?: string): Promise<void> {
-    if (this.disposed) return Promise.resolve();
-    if (this.pendingRefresh) {
-      if (competitionId === undefined) this.pendingRefresh.ids = null;
-      else this.pendingRefresh.ids?.add(competitionId);
-      return this.pendingRefresh.promise;
-    }
-    const request = {
-      ids: competitionId === undefined ? null : new Set([competitionId]),
-      promise: this.refreshes.run(async () => {
-        // Let serial data and IPC run before projection work. Events arriving
-        // during a capture schedule a subsequent pass; pending events share one.
-        await setImmediate();
-        this.pendingRefresh = null;
-        if (this.disposed) return;
-        await this.capture(request.ids);
-        this.refreshError = null;
-      }),
-    };
-    this.pendingRefresh = request;
-    // Recorded before the next queued pass starts, as that pass clears it on success.
-    void request.promise.catch((error: unknown) => {
-      this.refreshError = errorMessage(error, 'Vista snapshot persistence failed');
-    });
-    return request.promise;
+    return this.refreshes.refresh(competitionId);
   }
 
   async handle(method: string, path: string): Promise<unknown> {
@@ -96,7 +68,7 @@ export class LaneVistaSource {
     return { identity: this.options.identity, subjects };
   }
 
-  private async capture(requestedIds: Set<string> | null): Promise<void> {
+  private async capture(requestedIds: ReadonlySet<string> | null): Promise<void> {
     const { laneIdentity, catalog } = this.options;
     const ids = requestedIds ? [...requestedIds] : catalog.listIds();
     if (requestedIds === null) {
