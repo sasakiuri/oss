@@ -273,6 +273,29 @@ describe('PeerController', () => {
     expect(peers.list()).toEqual([]);
   });
 
+  it.each(['restart', 'renewed pairing', 'same session'] as const)(
+    'limits cached deliveries and errors to the same display session after reconnecting (%s)',
+    async (change) => {
+      await pairPeer();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const registered = nodeState();
+      mockRequestVista.mockImplementation(async (_endpoint, _secret, _method, path) => {
+        if (path === VISTA_DISPLAY_PATH.apply) throw new Error('Previous monitor error');
+        return registered;
+      });
+      await expect(peers.apply(PEER_ID, screenConfig(2))).rejects.toThrow('Previous monitor error');
+      expect(frames()).toHaveLength(1);
+      if (change === 'restart') registered.identity.bootId = 'boot-2';
+      const secret = change === 'renewed pairing' ? 'b'.repeat(43) : SECRET;
+      await peers.connect(ENDPOINT, secret);
+      const screen = peers.list()[0]?.node?.screens[0];
+      expect(screen?.config.revision).toBe(change === 'renewed pairing' ? 1 : 2);
+      expect(screen?.error).toBe(change === 'same session' ? 'Previous monitor error' : null);
+      await peers.sync(PEER_ID);
+      expect(frames()).toHaveLength(change === 'same session' ? 1 : 2);
+    },
+  );
+
   it('clears cached signatures, frame timestamps, and screen errors on remove so a re-paired PC receives a fresh frame', async () => {
     await pairPeer();
 

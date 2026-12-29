@@ -74,6 +74,12 @@ export class PeerController {
         VISTA_DISPLAY_PATH.register,
         this.owner(),
       );
+      const id = node.identity.sourceId;
+      const previous = this.deliveries.get(id);
+      // Registration overwrites the reported boot ID. Compare it now, before the next frame sees the new view.
+      const sameSession =
+        previous?.view.node?.identity.bootId === registered.identity.bootId &&
+        this.state.document.peers.some((peer) => peer.id === id && peer.secret === secret);
       try {
         await this.state.transact((document) => {
           this.assertControllerRole(document);
@@ -100,9 +106,8 @@ export class PeerController {
           );
         throw error;
       }
-      const id = node.identity.sourceId;
       this.deliveries.set(id, {
-        ...this.deliveries.get(id),
+        ...(sameSession ? previous : undefined),
         view: { id, endpoint, node: registered, error: null },
       });
       return registered.persistenceError;
