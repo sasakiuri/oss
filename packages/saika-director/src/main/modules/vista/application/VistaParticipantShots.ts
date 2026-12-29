@@ -120,43 +120,80 @@ function groupBy<T>(values: Iterable<T>, keyOf: (value: T) => string): Map<strin
   return groups;
 }
 
-/** Compare each recorded score slot once. An ambiguous slot cannot confirm a score. */
-function matchesHistory(
-  shots: Iterable<CompetitionShotObservation>,
-  sessions: Set<string>,
-  countsBySession: Map<string, { stage: number; series: number; expected: number }[]>,
-  state: LaneState,
-  score: LaneScore,
-): boolean {
-  const visible: CompetitionShotObservation[] = [];
-  const recorded = new Map<string, Map<number, number | null>>();
+type SeriesCounts = ReadonlyMap<string, readonly { stage: number; series: number; expected: number }[]>;
+type RecordedSlots = Map<string, Map<number, number | null>>;
+
+function seriesKey(stage: number, series: number) {
+  return `${stage}:${series}`;
+}
+
+/** The visible series spans linked sessions. Only the active session supplies the scorecard. */
+function indexHistory(shots: Iterable<CompetitionShotObservation>, state: LaneState) {
+  const current = seriesKey(state.currentStage.index, state.currentSeries.index);
+  const visible = new Map<string, Map<string, number>>();
+  const recorded: RecordedSlots = new Map();
+  let currentSeriesCount = 0;
   let recordedCount = 0;
   for (const shot of shots) {
-    if (shot.isRecorded || (!shot.scored && shot.mode === 'SIGHTING')) visible.push(shot);
-    if (shot.scored && shot.isRecorded && shot.sessionId === state.sessionId) {
-      recordedCount++;
-      const key = `${shot.stageIndex}:${shot.seriesIndex}`;
-      const slots = recorded.get(key) ?? new Map<number, number | null>();
-      const position = shot.shotNumberInSeries;
-      slots.set(position, slots.has(position) ? null : shot.effectiveScoreX10);
-      recorded.set(key, slots);
+    const unscoredSighting = !shot.scored && shot.mode === 'SIGHTING';
+    if (!shot.isRecorded && !unscoredSighting) continue;
+    const key = seriesKey(shot.stageIndex, shot.seriesIndex);
+    if (key === current) currentSeriesCount++;
+    const session = shot.sessionId;
+    let counts = visible.get(session);
+    if (!counts) {
+      counts = new Map();
+      visible.set(session, counts);
     }
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+
+    if (!shot.scored || session !== state.sessionId) continue;
+    recordedCount++;
+    const slots = recorded.get(key) ?? new Map<number, number | null>();
+    const position = shot.shotNumberInSeries;
+    // A second observation at the same position makes the slot ambiguous, even for identical scores.
+    slots.set(position, slots.has(position) ? null : shot.effectiveScoreX10);
+    recorded.set(key, slots);
   }
-  const bySeries = groupBy(visible, (shot) => `${shot.stageIndex}:${shot.seriesIndex}`);
-  const current = bySeries.get(`${state.currentStage.index}:${state.currentSeries.index}`);
-  if (recordedCount !== score.totalShotCount || (current?.length ?? 0) !== state.currentSeries.shotsRecorded)
-    return false;
+  return { visible, currentSeriesCount, recorded, recordedCount };
+}
+
+function matchesObservedCounts(
+  visible: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  sessions: ReadonlySet<string>,
+  countsBySession: SeriesCounts,
+) {
   for (const session of sessions) {
     if (!session) continue;
+    const counts = visible.get(session);
     for (const { stage, series, expected } of countsBySession.get(session) ?? []) {
-      const group = bySeries.get(`${stage}:${series}`) ?? [];
-      if (group.filter((shot) => shot.sessionId === session).length !== expected) return false;
+      if ((counts?.get(seriesKey(stage, series)) ?? 0) !== expected) return false;
     }
   }
+  return true;
+}
+
+function matchesScorecard(recorded: RecordedSlots, score: LaneScore) {
   for (const stage of score.stages)
     for (const series of stage.series) {
-      const slots = recorded.get(`${stage.stageIndex}:${series.seriesIndex}`);
+      const slots = recorded.get(seriesKey(stage.stageIndex, series.seriesIndex));
       for (const [index, value] of series.shots.entries()) if (slots?.get(index + 1) !== value) return false;
     }
   return true;
+}
+
+function matchesHistory(
+  shots: Iterable<CompetitionShotObservation>,
+  sessions: ReadonlySet<string>,
+  countsBySession: SeriesCounts,
+  state: LaneState,
+  score: LaneScore,
+): boolean {
+  const { visible, currentSeriesCount, recorded, recordedCount } = indexHistory(shots, state);
+  return (
+    recordedCount === score.totalShotCount &&
+    currentSeriesCount === state.currentSeries.shotsRecorded &&
+    matchesObservedCounts(visible, sessions, countsBySession) &&
+    matchesScorecard(recorded, score)
+  );
 }

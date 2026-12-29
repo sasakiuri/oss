@@ -299,6 +299,28 @@ describe('VistaSnapshotProjector', () => {
       expect(participant!.historyComplete).toBe(true);
     });
 
+    it('counts visible history across linked sessions but verifies scores only in the active one', () => {
+      const { definition, readers, projector } = setup();
+      const lane = vistaLane(definition, 1, [104]);
+      lane.competitionState!.currentSeries.shotsRecorded = 2;
+      const current = sessionId(1);
+      const earlier = sessionId(2);
+      const source = savedSource(registry, 'BR60S', [lane], {
+        sessionHistory: { [current]: [earlier, current] },
+        observedSeriesCounts: { [`${earlier}:1:0`]: 1, [`${current}:1:0`]: 1, [`${current}:1:1`]: 0 },
+      });
+      readers.journal.push(
+        shotObservation(definition, 1, 1, { shotId: 'earlier', sessionId: earlier, effectiveScoreX10: 98 }),
+        ...laneShots(definition, 1, [104]),
+      );
+
+      expect(project(projector, source)[0]).toMatchObject({ shotCount: 1, historyComplete: true });
+      // Moving a count between sessions leaves the visible total unchanged.
+      source.observedSeriesCounts[`${earlier}:1:0`] = 0;
+      source.observedSeriesCounts[`${current}:1:0`] = 2;
+      expect(project(projector, source)[0]!.historyComplete).toBe(false);
+    });
+
     interface HistoryScenario {
       definition: ReturnType<typeof vistaDefinition>;
       source: SavedSource;
