@@ -179,34 +179,44 @@ export function recordCaseDisposition({
     );
   }
   if (operation === 'ReferToExternalAuthority') {
-    requireValue(isDeepStrictEqual(current.scope, payload.affectedScope), 'REFERRAL_SCOPE_MISMATCH');
-    if (decision) {
-      const [effect] = decision.proposal.effects;
-      requireValue(
-        decision.proposal.effects.length === 1 &&
-          effect.kind === 'REFERRAL_ONLY' &&
-          effect.target.targetId === current.caseId &&
-          effect.payload.externalAuthorityName === payload.authorityName &&
-          get('referral-register', effect.payload.referralId).event.decisionId === decisionId,
-        'REFERRAL_DESTINATION_MISMATCH',
-      );
-    } else {
-      requireValue(policy.referralAuthorities?.includes(payload.authorityName), 'REFERRAL_DESTINATION_MISMATCH');
-      requireValue(policy.requiredConsultationRoles.length === 0, 'CONSULTATION_MISSING');
-    }
-    for (const ref of payload.evidenceRefs) verify(ref);
-    const referral = validateRecord('CaseReferral', {
-      referralId: cmd.commandId,
-      authorityName: payload.authorityName,
-      reason: payload.reason,
-      affectedScope: payload.affectedScope,
-      evidenceRefs: payload.evidenceRefs,
-      referredByPersonId: personId,
-      referredAt: now,
-      caseRevision: String(BigInt(current.caseRevision) + 1n),
-    });
-    return { lifecycle: 'REFERRED', referral };
+    return recordReferral({ cmd, current, decisionId, decision, policy, get, verify, personId, now });
   }
+  return closeHandover(payload, review, verify, personId, now);
+}
+
+function recordReferral({ cmd, current, decisionId, decision, policy, get, verify, personId, now }) {
+  const { payload } = cmd;
+  requireValue(isDeepStrictEqual(current.scope, payload.affectedScope), 'REFERRAL_SCOPE_MISMATCH');
+  if (decision) {
+    const [effect] = decision.proposal.effects;
+    requireValue(
+      decision.proposal.effects.length === 1 &&
+        effect.kind === 'REFERRAL_ONLY' &&
+        effect.target.targetId === current.caseId &&
+        effect.payload.externalAuthorityName === payload.authorityName &&
+        get('referral-register', effect.payload.referralId).event.decisionId === decisionId,
+      'REFERRAL_DESTINATION_MISMATCH',
+    );
+  } else {
+    requireValue(policy.referralAuthorities?.includes(payload.authorityName), 'REFERRAL_DESTINATION_MISMATCH');
+    requireValue(policy.requiredConsultationRoles.length === 0, 'CONSULTATION_MISSING');
+  }
+  for (const ref of payload.evidenceRefs) verify(ref);
+  const referral = validateRecord('CaseReferral', {
+    referralId: cmd.commandId,
+    authorityName: payload.authorityName,
+    reason: payload.reason,
+    affectedScope: payload.affectedScope,
+    evidenceRefs: payload.evidenceRefs,
+    referredByPersonId: personId,
+    referredAt: now,
+    caseRevision: String(BigInt(current.caseRevision) + 1n),
+  });
+  return { lifecycle: 'REFERRED', referral };
+}
+
+function closeHandover(payload, review, verify, personId, now) {
+  const { current, decisionId, decision, status, outbox, bundle, hasOpenAppeal } = review;
   const { handover, closure } = payload;
   requireValue(
     current.lifecycle === 'REFERRED' &&

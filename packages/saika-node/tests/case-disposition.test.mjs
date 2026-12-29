@@ -453,3 +453,59 @@ test('closure accepts reordered notice IDs and rejects changed multiplicities', 
   assert.deepEqual(closed.closureRecord.applicationReceiptIds, outbox.applicationReceiptIds);
   assert.equal(closed.closureRecord.applicationBarrierId, decisionId);
 });
+
+test('a referral must match the registered decision before custody evidence is checked', () => {
+  const caseId = randomUUID();
+  const decisionId = randomUUID();
+  const referralId = randomUUID();
+  const authorityName = 'Classification office';
+  const scope = { meetId: randomUUID(), coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
+  const evidence = { kind: 'SIGNED_MINUTES', digest: 'sha256:' + 'a'.repeat(64) };
+  const checked = [];
+  const effect = {
+    kind: 'REFERRAL_ONLY',
+    target: { targetId: caseId },
+    payload: { externalAuthorityName: authorityName, referralId },
+  };
+  const status = {
+    currentHeadId: decisionId,
+    reviewStatus: 'CURRENT',
+    effectStatus: 'APPLIED',
+    pendingTargetIds: [],
+    stayedEffectIds: [],
+  };
+  const records = {
+    decisions: { decisionId, proposal: { effects: [effect] } },
+    'decision-status': status,
+    'decision-outbox': { applicationState: 'APPLIED' },
+  };
+  const file = (registeredId) =>
+    recordCaseDisposition({
+      cmd: {
+        operation: 'ReferToExternalAuthority',
+        commandId: referralId,
+        payload: {
+          expectedCaseRevision: '7',
+          affectedScope: scope,
+          authorityName,
+          reason: 'Authority requested the local minutes.',
+          evidenceRefs: [evidence],
+        },
+      },
+      current: { caseId, decisionHeadId: decisionId, caseRevision: '7', scope },
+      get: (kind, id) => {
+        if (kind !== 'referral-register') return records[kind];
+        assert.equal(id, referralId);
+        return { event: { decisionId: registeredId } };
+      },
+      verify: (ref) => checked.push(ref),
+      now: '2026-08-01T10:00:00.000Z',
+      personId: randomUUID(),
+    });
+  assert.throws(() => file(randomUUID()), { code: 'REFERRAL_DESTINATION_MISMATCH' });
+  assert.deepEqual(checked, []);
+  const result = file(decisionId);
+  assert.equal(result.lifecycle, 'REFERRED');
+  assert.equal(result.referral.caseRevision, '8');
+  assert.deepEqual(checked, [evidence]);
+});
