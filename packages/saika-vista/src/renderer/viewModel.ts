@@ -109,13 +109,20 @@ export function filteredShots(participant: VistaParticipant, config: ScreenConfi
     ordered.length < participant.shots.length &&
     ordered.length === participant.shotCount &&
     ordered.every((shot) => shot.recorded);
-  const shots = useMatchNumbers
-    ? ordered.map((shot, index) => (shot.sequence === index + 1 ? shot : { ...shot, sequence: index + 1 }))
-    : ordered;
-  if (config.shotFilter === 'series')
-    return shots.filter((shot) => shot.stage === participant.currentStage && shot.series === participant.currentSeries);
-  if (config.shotFilter === 'recent') return shots.slice(-config.recentShots);
-  return shots;
+  const inSeries = (shot: VistaParticipant['shots'][number]) =>
+    shot.stage === participant.currentStage && shot.series === participant.currentSeries;
+  if (useMatchNumbers) {
+    // Keep the full match index, but only copy shots that will be displayed.
+    const start = config.shotFilter === 'recent' ? Math.max(0, ordered.length - config.recentShots) : 0;
+    for (let i = start; i < ordered.length; i++) {
+      const shot = ordered[i]!;
+      if (config.shotFilter === 'series' && !inSeries(shot)) continue;
+      if (shot.sequence !== i + 1) ordered[i] = { ...shot, sequence: i + 1 };
+    }
+  }
+  if (config.shotFilter === 'series') return ordered.filter(inSeries);
+  if (config.shotFilter === 'recent') return ordered.slice(-config.recentShots);
+  return ordered;
 }
 export function pageAt(
   config: ScreenConfig,

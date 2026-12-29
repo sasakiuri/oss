@@ -306,6 +306,26 @@ describe('audience presentation integrity', () => {
       expect(p.shots.map((shot) => shot.sequence)).toEqual([4, 1, 2, 3]);
     },
   );
+  it('counts earlier stages and other series when numbering a visible subset of a match', () => {
+    const p = snapshot().participants[0]!;
+    const shot = p.shots[0]!;
+    p.shots = [
+      { ...shot, id: 'trial', mode: 'sighting', sequence: 1, recorded: false },
+      { ...shot, id: 'earlier', sequence: 2, stage: 0, series: 1 },
+      { ...shot, id: 'first', sequence: 3, stage: 1, series: 0 },
+      { ...shot, id: 'next', sequence: 4, stage: 1, series: 1 },
+      { ...shot, id: 'latest', sequence: 5, stage: 1, series: 1 },
+    ];
+    p.shotCount = 4;
+    p.currentStage = 1;
+    p.currentSeries = 1;
+    const config = screenConfig();
+    expect(filteredShots(p, { ...config, shotFilter: 'series' }).map((s) => s.sequence)).toEqual([3, 4]);
+    expect(filteredShots(p, { ...config, shotFilter: 'recent', recentShots: 3 }).map((s) => s.sequence)).toEqual([
+      2, 3, 4,
+    ]);
+    expect(p.shots.map((s) => s.sequence)).toEqual([1, 2, 3, 4, 5]);
+  });
   it.each(['partial', 'unconfirmed count', 'missing shot', 'unrecorded'] as const)(
     'preserves the source sequence when match numbering is uncertain (%s)',
     (reason) => {
