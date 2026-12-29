@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { existsSync, readFileSync } from 'node:fs';
+
 import withBundleAnalyzer from '@next/bundle-analyzer';
 import { withSentryConfig } from '@sentry/nextjs';
 import type { NextConfig } from 'next';
+import { PHASE_PRODUCTION_SERVER } from 'next/constants';
 
 import { publicEnv, readServerEnv } from './src/shared/config/env';
 import { securityHeaders } from './src/shared/config/security';
@@ -43,7 +46,7 @@ const nextConfig: NextConfig = {
 };
 
 const config = withBundleAnalyzer({ enabled: process.env.ANALYZE === 'true', openAnalyzer: false })(nextConfig);
-export default publicEnv.NEXT_PUBLIC_SENTRY_DSN
+const configured = publicEnv.NEXT_PUBLIC_SENTRY_DSN
   ? withSentryConfig(config, {
       org: env.SENTRY_ORG,
       project: env.SENTRY_PROJECT,
@@ -57,3 +60,29 @@ export default publicEnv.NEXT_PUBLIC_SENTRY_DSN
       sourcemaps: { disable: !env.SENTRY_AUTH_TOKEN, deleteSourcemapsAfterUpload: true },
     })
   : config;
+
+export default function docsConfig(phase: string) {
+  if (phase === PHASE_PRODUCTION_SERVER) {
+    // Both builds write .next. Changing DOCS_OUTPUT at startup cannot restore the omitted proxy.
+    const directory = new URL('./.next/', import.meta.url);
+    const build = JSON.parse(readFileSync(new URL('required-server-files.json', directory), 'utf8')) as {
+      config?: NextConfig;
+    };
+    const { pageExtensions, output } = build.config ?? {};
+    if (output === 'export' || !Array.isArray(pageExtensions) || !pageExtensions.includes('server.ts')) {
+      throw new Error('Run npm run build before next start. Static exports have no preview authentication proxy.');
+    }
+
+    // Next uses this entry to decide whether to load the Node.js proxy.
+    const routes = JSON.parse(readFileSync(new URL('server/functions-config-manifest.json', directory), 'utf8')) as {
+      functions?: Record<string, { runtime?: string }>;
+    };
+    if (
+      routes.functions?.['/_middleware']?.runtime !== 'nodejs' ||
+      !existsSync(new URL('server/middleware.js', directory))
+    ) {
+      throw new Error('Run npm run build before next start. Missing preview authentication proxy.');
+    }
+  }
+  return configured;
+}
