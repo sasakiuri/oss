@@ -2,7 +2,7 @@
 import { findEntry, type AppState, type Selection, type SourceView } from '../../shared/model';
 import { participantKey, stateLabel } from '../viewModel';
 
-import { operatorSubjects } from './subjectLabels';
+import { operatorSources, operatorSubjects } from './catalogLabels';
 import type { Run } from './types';
 
 export function SelectionEditor({
@@ -59,8 +59,9 @@ export function SelectionEditor({
             }}
           >
             <option value="">Choose a source</option>
-            {sources.map((s) => (
+            {operatorSources(sources).map((s) => (
               <option key={s.id} value={s.id}>
+                {s.prefix}
                 {s.catalog.identity.name || s.endpoint} · {s.catalog.identity.kind}
               </option>
             ))}

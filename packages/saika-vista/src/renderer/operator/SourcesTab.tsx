@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { AppState } from '../../shared/model';
 
+import { operatorSources, operatorSubjects } from './catalogLabels';
 import { PairingForm, type DiscoveryProps } from './PairingForm';
 import { StatusPill } from './StatusPill';
-import { operatorSubjects } from './subjectLabels';
 import type { Run } from './types';
 
 export function SourcesTab({
@@ -23,10 +23,13 @@ export function SourcesTab({
         <div className="section-heading">
           <h2>Registered sources</h2>
         </div>
-        {state.sources.map((source) => (
+        {operatorSources(state.sources, { endpointVisible: true }).map((source) => (
           <article className="connection-card" key={source.id}>
             <div className="section-heading">
-              <h3>{source.catalog.identity.name || 'Data source'}</h3>
+              <h3>
+                {source.prefix}
+                {source.catalog.identity.name || 'Data source'}
+              </h3>
               <StatusPill good={source.state === 'connected'}>
                 {source.state === 'connected' ? 'Connected' : source.state === 'connecting' ? 'Connecting' : 'Offline'}
               </StatusPill>

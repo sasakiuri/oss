@@ -3,18 +3,19 @@ import type { AppState, ScreenConfig } from '../../shared/model';
 import { selectedSubjects, slotsForSelection } from '../selectionSlots';
 import { displayedEntry, stateLabel, usesRankingRows } from '../viewModel';
 
+import { operatorSources, operatorSubjects } from './catalogLabels';
 import { StatusPill } from './StatusPill';
-import { operatorSubjects } from './subjectLabels';
 
 export function SourceDataStatus({ config, state }: { config: ScreenConfig; state: AppState }) {
   const resultRows = usesRankingRows(config, state.snapshots);
+  const sources = operatorSources(state.sources);
   return (
     <section className="source-data-status" aria-label="Source data for requested settings">
       <h3>Data reception</h3>
       <p className="field-help">Last data received by this operator PC.</p>
       {!config.selections.length && <p className="muted">No content selected.</p>}
       {selectedSubjects(config.selections, state.snapshots).map(({ selection, entry }, index) => {
-        const source = state.sources.find((candidate) => candidate.id === selection.sourceId);
+        const source = sources.find((candidate) => candidate.id === selection.sourceId);
         const subject = operatorSubjects(source?.catalog.subjects ?? []).find((s) => s.id === selection.subjectId);
         const targets = resultRows ? { ...selection, participantIds: [] } : selection;
         const issues =
@@ -28,6 +29,7 @@ export function SourceDataStatus({ config, state }: { config: ScreenConfig; stat
         return (
           <article key={index} className="subject-data-status">
             <strong>
+              {source?.prefix}
               {source?.catalog.identity.name || selection.sourceId} · {subject?.prefix}
               {entry?.snapshot.label || subject?.label || selection.subjectId}
             </strong>

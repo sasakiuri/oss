@@ -429,6 +429,46 @@ describe('operator workflows', () => {
     });
   });
 
+  it('distinguishes Director PCs by endpoint without changing the saved source ID', async () => {
+    const first = state.sources[0]!;
+    first.catalog.identity.kind = 'director';
+    first.catalog.identity.name = 'Saika Director';
+    const second = structuredClone(first);
+    second.id = second.catalog.identity.sourceId = 'director-two';
+    second.endpoint = 'http://192.168.1.3:4180';
+    state.sources.push(second);
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    const picker = screen.getByLabelText('Data source');
+    expect(picker).toHaveDisplayValue(`[${first.endpoint}] Saika Director · director`);
+    const status = screen.getByRole('region', { name: 'Source data for requested settings' });
+    expect(status).toHaveTextContent(first.endpoint);
+    fireEvent.change(picker, { target: { value: second.id } });
+    expect(picker).toHaveDisplayValue(`[${second.endpoint}] Saika Director · director`);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply to screen' })).toBeEnabled());
+    expect(status).toHaveTextContent(first.endpoint);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await waitFor(() => expect(status).toHaveTextContent(second.endpoint));
+    expect(state.local.screens[0]!.config.selections[0]).toMatchObject({ sourceId: second.id, label: '' });
+  });
+
+  it('keeps a replacement at the same address distinct from the saved source', async () => {
+    const previous = state.sources[0]!;
+    previous.state = 'offline';
+    const replacement = structuredClone(previous);
+    replacement.id = replacement.catalog.identity.sourceId = 'lane-new';
+    replacement.state = 'connected';
+    state.sources.push(replacement);
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    const picker = screen.getByLabelText('Data source');
+    expect(picker).toHaveDisplayValue('[lane-one] Lane one · lane');
+    expect(within(picker).getByText('[lane-new] Lane one · lane')).toHaveValue('lane-new');
+    fireEvent.click(screen.getByRole('button', { name: /Data sources/ }));
+    expect(screen.getByRole('heading', { name: '[lane-new] Lane one' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '[lane-one] Lane one' })).toBeInTheDocument();
+  });
+
   it('keeps same-named sessions identifiable across the catalog, selection and refresh', async () => {
     const subjects = state.sources[0]!.catalog.subjects;
     const first = subjects[0]!;
