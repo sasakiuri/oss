@@ -197,19 +197,27 @@ export class LaneVistaSource {
       shootOff,
     );
     const history = [];
+    const shotIds = new Set<string>();
     let historyComplete = includesStart;
     for (const link of historyLinks) {
       const linked = link.sessionId === session.id ? session : await sessions.findById(link.sessionId);
-      if (linked) {
-        const observed = this.options.readShotContexts(id, linked);
-        const sessionShotIds = linked.allShots.map((shot) => shot.id);
-        const iterations = this.options.shootOffShots.iterationsByShot(id, sessionShotIds);
-        history.push({
-          session: linked,
-          stage: link.stage,
-          ...historyForSession(sessionShotIds, observed, iterations),
-        });
-      } else historyComplete = false;
+      if (!linked) {
+        historyComplete = false;
+        continue;
+      }
+      const observed = this.options.readShotContexts(id, linked);
+      // The outbox needs ordered IDs per session. Reset detection uses membership across the same history.
+      const sessionShotIds: string[] = [];
+      for (const { id: shotId } of linked.allShots) {
+        sessionShotIds.push(shotId);
+        shotIds.add(shotId);
+      }
+      const iterations = this.options.shootOffShots.iterationsByShot(id, sessionShotIds);
+      history.push({
+        session: linked,
+        stage: link.stage,
+        ...historyForSession(sessionShotIds, observed, iterations),
+      });
     }
     // Reject a read spanning a session/stage transition. The next refresh supplies a coherent full image.
     const current = await competitions.findById(id);
@@ -221,7 +229,6 @@ export class LaneVistaSource {
     )
       return null;
     this.subjects.allow(previous?.subjectId ?? id);
-    const shotIds = new Set(history.flatMap((entry) => entry.session.allShots.map((shot) => shot.id)));
     const sessionIds = links.map((link) => link.sessionId);
     const run = nextVistaRun({
       id,

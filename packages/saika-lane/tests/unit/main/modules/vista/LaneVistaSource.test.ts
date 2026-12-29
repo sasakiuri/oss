@@ -259,6 +259,34 @@ describe('Lane spectator source', () => {
     expect(options.sessions.findActive).toHaveBeenCalledTimes(1);
   });
 
+  it('retains the current run when an earlier linked session becomes readable again', async () => {
+    const { source, competitions, sessions, options, shotContexts } = fixture();
+    const first = Session.create(Discipline.beamRifle10m()).recordShot(null, new Score(0), new Date());
+    const current = shot(Session.create(first.discipline).resumeMode(Mode.match()));
+    const competition = CompetitionState.create('linked', first.id, BR60S.config).startStage();
+    await competitions.save(competition);
+    await competitions.save(competition.endStage().withSessionId(current.id).advanceToNextStage());
+    sessions.set(current.id, current);
+    const firstId = first.allShots[0]!.id;
+    const currentId = current.allShots[0]!.id;
+    shotContexts.set(firstId, { stage: 0, series: 0 });
+    shotContexts.set(currentId, { stage: 1, series: 0 });
+
+    const partial = await read(source, competition.id);
+    expect(partial.participants[0]).toMatchObject({ historyComplete: false, shots: [{ id: currentId }] });
+    expect(options.shootOffShots.iterationsByShot.mock.calls).toEqual([[competition.id, [currentId]]]);
+
+    sessions.set(first.id, first);
+    options.shootOffShots.iterationsByShot.mockClear();
+    const full = await read(source, competition.id);
+    expect(full.generation).toBe(partial.generation);
+    expect(full.participants[0]).toMatchObject({ historyComplete: true, shots: [{ id: firstId }, { id: currentId }] });
+    expect(options.shootOffShots.iterationsByShot.mock.calls).toEqual([
+      [competition.id, [firstId]],
+      [competition.id, [currentId]],
+    ]);
+  });
+
   it('refreshes only the changed competition and retains unrelated catalog errors', async () => {
     const { source, options, competitions, sessions, storage } = fixture();
     for (const id of ['live', 'history', 'invalid']) {
