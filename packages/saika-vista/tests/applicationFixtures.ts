@@ -26,8 +26,16 @@ export function afterTest(step: () => Promise<unknown>): void {
 
 /** Runs the registered steps. Test files call it from afterEach. */
 export async function cleanUp(): Promise<void> {
-  for (const clean of cleanups.reverse()) await clean();
-  cleanups.length = 0;
+  const failures: unknown[] = [];
+  for (const clean of cleanups.splice(0).reverse()) {
+    try {
+      await clean();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, 'Vista test cleanup failed');
 }
 
 /** A new temporary directory that is removed after the test. */
