@@ -5,9 +5,19 @@ import { validateNonNegativeInteger, validatePositiveInteger, validateText } fro
 export function validateFinalRankingCheckpoints(pack: RulePack): void {
   const { ranking, courseOfFire, team } = pack.capabilities;
   const { stage1Shots, finalCheckpoints: checkpoints } = ranking;
+  if (stage1Shots === undefined && checkpoints === undefined) return;
+  const seriesEnds = matchSeriesEnds(pack);
   if (stage1Shots !== undefined) {
     validateNonNegativeInteger(stage1Shots, 'ranking.stage1Shots');
     if (stage1Shots > ranking.totalShots) throw new Error('ranking.stage1Shots cannot exceed the course of fire');
+    // Director splits Final results into complete series on either side of this boundary.
+    if (
+      pack.round === 'FINAL' &&
+      stage1Shots > 0 &&
+      ![...seriesEnds.values()].some((ends) => ends.includes(stage1Shots))
+    ) {
+      throw new Error('ranking.stage1Shots must end at a match series boundary');
+    }
   }
   if (checkpoints === undefined) return;
   if (pack.round !== 'FINAL' || ranking.strategy !== 'FINAL_SCORE') {
@@ -21,7 +31,6 @@ export function validateFinalRankingCheckpoints(pack: RulePack): void {
   if (maximum !== undefined && checkpoints.length + 1 !== maximum / (team?.membersPerTeam ?? 1)) {
     throw new Error('ranking.finalCheckpoints must cover the full starting field');
   }
-  const seriesEnds = matchSeriesEnds(pack);
   let previousShot = 0;
   for (const [index, checkpoint] of checkpoints.entries()) {
     validatePositiveInteger(checkpoint.afterMatchShot, 'ranking.finalCheckpoints.afterMatchShot');

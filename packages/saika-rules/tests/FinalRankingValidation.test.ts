@@ -99,7 +99,17 @@ describe('Final ranking validation', () => {
     },
   );
 
-  it.each([0, 24])('accepts a stage boundary at shot %i', (stage1Shots) => {
+  it.each([1, 4, 9])('rejects a first stage ending inside a Final series at shot %i', (stage1Shots) => {
+    expect(() => defineRulePack(withRanking(ISSF_2026_AR60_FINAL, { stage1Shots }))).toThrow('ranking.stage1Shots');
+  });
+
+  it('ignores a position change when checking the stage boundary across match series', () => {
+    const valid = withRanking(ISSF_2026_R3P_FINAL, { stage1Shots: 25 });
+    expect(defineRulePack(valid)).toBe(valid);
+    expect(() => new RulePackRegistry([withRanking(valid, { stage1Shots: 24 })])).toThrow('ranking.stage1Shots');
+  });
+
+  it.each([0, 5, 10, 11, 24])('accepts a stage boundary at shot %i', (stage1Shots) => {
     const pack = withRanking(ISSF_2026_AR60_FINAL, { stage1Shots });
     expect(defineRulePack(pack)).toBe(pack);
   });
