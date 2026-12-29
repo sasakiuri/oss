@@ -994,6 +994,68 @@ for (const blocked of ['hello', 'proof']) {
   });
 }
 
+function pendingGreeting(t) {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.x[0].tick();
+  const hello = n.pop('hello', false);
+  const start = Date.parse(hello.body.expiresAt) - 30_000;
+  const expiresAfter = (ms) => new Date(start + ms).toISOString().replace('Z', '1Z');
+  const greeting = (expiresAt) => ({
+    i: 0,
+    ...encodeFrame(f.configs[0].venueSync, f.B, 'hello', { ...hello.body, expiresAt }),
+  });
+  const reply = (body, expiresAt) =>
+    n.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'challenge', { ...body, expiresAt }) });
+  return { n, hello, expiresAfter, greeting, reply };
+}
+
+test('a fractional expiry remains live through its final clock tick and a disconnect', (t) => {
+  const { n, greeting, expiresAfter } = pendingGreeting(t);
+  const frame = greeting(expiresAfter(0));
+  n.route(frame);
+  const challenge = n.pop('challenge', false);
+  assert.equal(challenge.body.expiresAt, expiresAfter(0));
+  n.x[1].disconnect();
+  n.x[1].tick();
+  n.route(frame);
+  assert.deepEqual(n.pop('challenge', false).body, challenge.body);
+  n.advance(1);
+  n.route(frame);
+  assert.equal(n.frames.length, 0);
+});
+
+test('a fractional expiry cannot extend the thirty-second greeting interval', (t) => {
+  const { n, hello, greeting, expiresAfter } = pendingGreeting(t);
+  n.route(greeting(expiresAfter(30_000)));
+  assert.equal(n.frames.length, 0);
+  n.route(hello);
+  assert.equal(n.pop('challenge', false).body.expiresAt, hello.body.expiresAt);
+});
+
+test('the reply honors the earlier expiry of its greeting within the same millisecond', (t) => {
+  const { n, hello, reply, expiresAfter } = pendingGreeting(t);
+  n.route(hello);
+  const challenge = n.pop('challenge', false);
+  n.advance(1);
+  reply(challenge.body, expiresAfter(30_000));
+  assert.equal(n.frames.length, 0);
+  n.route(challenge);
+  assert.equal(n.pop('proof', false).body.requestId, hello.body.requestId);
+});
+
+test('a reply with a shorter lifetime bounds retries before a new request starts', (t) => {
+  const { n, hello, reply, expiresAfter } = pendingGreeting(t);
+  n.route(hello);
+  reply(n.pop('challenge', false).body, expiresAfter(2_000));
+  const first = n.pop('proof', false);
+  n.advance(2_000);
+  assert.deepEqual(n.pop('proof', false).body, first.body);
+  n.advance(1);
+  assert.notEqual(n.pop('hello', false).body.requestId, hello.body.requestId);
+});
+
 test('retrying a replacement session leaves the current window open until acceptance', (t) => {
   const f = context(t);
   f.submit('RecordCaseReceipt');

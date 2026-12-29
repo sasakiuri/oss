@@ -4,6 +4,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { utcClockTick, utcInstantKey } from '../records/cases/utc-instant.mjs';
+
 import {
   batchCapabilityDigest,
   batchEnabled,
@@ -121,7 +123,7 @@ export class VenueExchange {
         this.incoming.set(peer, {
           hello: state.hello,
           challenge: state.challenge,
-          deadline: Date.parse(state.hello.expiresAt),
+          deadline: utcClockTick(state.hello.expiresAt),
           retryAccept: state.accept ?? state.retryAccept,
         });
       }
@@ -242,7 +244,7 @@ export class VenueExchange {
   }
 
   fresh(expiresAt) {
-    const remaining = Date.parse(expiresAt) - this.now();
+    const remaining = utcClockTick(expiresAt) - this.now();
     return remaining > 0 && remaining <= handshakeMs;
   }
 
@@ -333,12 +335,14 @@ export class VenueExchange {
       body.receiverStoreEpoch !== peer.epoch ||
       !validNonce(body.nonce) ||
       !this.fresh(body.expiresAt) ||
-      Date.parse(body.expiresAt) > Date.parse(current.hello.expiresAt) ||
+      utcInstantKey(body.expiresAt) > utcInstantKey(current.hello.expiresAt) ||
       body.helloDigest !== digest(current.hello)
     )
       return;
     const transcriptDigest = digest({ hello: current.hello, challenge: body });
     if (current.proof && current.proof.transcriptDigest !== transcriptDigest) return;
+    // The receiver may choose a shorter lifetime than the sender requested.
+    current.deadline = utcClockTick(body.expiresAt);
     current.proof = { type: 'SyncProof', requestId: body.requestId, transcriptDigest };
     this.sendHandshake(peer, current, this.now());
   }
@@ -437,11 +441,9 @@ export class VenueExchange {
       expiresAt: body.expiresAt,
       helloDigest: digest(body),
     };
-    if (current?.accept) {
-      current.pending = { hello: body, challenge, deadline: Date.parse(body.expiresAt) };
-    } else {
-      this.incoming.set(peer.id, { hello: body, challenge, deadline: Date.parse(body.expiresAt) });
-    }
+    const handshake = { hello: body, challenge, deadline: utcClockTick(body.expiresAt) };
+    if (current?.accept) current.pending = handshake;
+    else this.incoming.set(peer.id, handshake);
     this.send(peer, 'challenge', challenge);
   }
 
