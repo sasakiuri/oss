@@ -5,7 +5,7 @@ import type { RulePack } from '../RulePackDefinition';
 import { validateFinalSeriesAdjudication, validateFiringWindowReview } from './adjudication';
 import { validateCommands } from './commands';
 import { validateCourseOfFire } from './courseOfFire';
-import { validateIsoDate, validatePositiveInteger, validateText } from './primitives';
+import { validateIsoDate, validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 import { validateFinalRankingCheckpoints, validateShotResultProjection } from './ranking';
 import { validateScoring } from './scoring';
 import { validateTimedTargetCapability } from './timedTarget';
@@ -37,9 +37,21 @@ export function defineRulePack(pack: RulePack): RulePack {
   validateCourseOfFire(pack);
   validateFinalRankingCheckpoints(pack);
   validateShotResultProjection(pack);
-  const publication = pack.capabilities.publication;
-  if (publication) {
+  const { verification, publication } = pack.capabilities;
+  if (verification !== undefined) {
+    validateNonNegativeInteger(verification?.topIndividualResults, 'verification.topIndividualResults');
+    validateNonNegativeInteger(verification?.topTeamResultsWhenPublished, 'verification.topTeamResultsWhenPublished');
+  }
+  if (publication !== undefined) {
+    if (typeof publication?.preliminaryRequired !== 'boolean') {
+      throw new Error('publication.preliminaryRequired must be a boolean');
+    }
     validatePositiveInteger(publication.scoreProtestWindowSeconds, 'publication.scoreProtestWindowSeconds');
+    // Publication records use four-digit UTC years. The window must work at least on the effective date.
+    const windowMs = publication.scoreProtestWindowSeconds * 1000;
+    if (Date.parse(pack.authority.effectiveFrom) + windowMs > Date.parse('9999-12-31T23:59:59.999Z')) {
+      throw new Error('publication.scoreProtestWindowSeconds cannot produce a valid deadline');
+    }
   }
   const eliminationPlanning = pack.capabilities.outdoorEliminationPlanning;
   if (eliminationPlanning) {
