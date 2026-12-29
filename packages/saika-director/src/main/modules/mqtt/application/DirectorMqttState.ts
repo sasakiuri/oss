@@ -16,6 +16,14 @@ function newestFirst(a: CompetitionStatePayload, b: CompetitionStatePayload): nu
 
 type LaneShotHistory = Map<string, CompetitionShotPayload>;
 
+const SIGNAL_FIELDS = ['rangeOfficerRequest', 'estComplaintSignal', 'qualificationMalfunctionSignal'] as const;
+type SignalField = (typeof SIGNAL_FIELDS)[number];
+
+function signalId(signal: DirectorLaneSnapshot[SignalField]): string | null {
+  if (!signal) return null;
+  return 'requestId' in signal ? signal.requestId : signal.signalId;
+}
+
 /** Broker-scoped read model. Retained delivery order does not determine Lane ownership. */
 export class DirectorMqttState {
   private readonly lanes = new Map<string, DirectorLaneSnapshot>();
@@ -24,6 +32,7 @@ export class DirectorMqttState {
   private readonly competitionLaneSnapshotRevisions = new Map<string, Map<string, CompetitionLaneSnapshotRevision>>();
   private readonly competitionShots = new Map<string, Map<string, LaneShotHistory>>();
   private readonly seenShotIds = new Set<string>();
+  private readonly supersededSignals = new Set<string>();
   private seenShotQueue: string[] = [];
   private nextCompetitionLaneSnapshotRevision = 0;
   private readonly competitionLaneSnapshotListeners = new Set<() => void>();
@@ -64,6 +73,7 @@ export class DirectorMqttState {
     this.competitionLaneSnapshotRevisions.clear();
     this.competitionShots.clear();
     this.seenShotIds.clear();
+    this.supersededSignals.clear();
     this.seenShotQueue = [];
     this.nextCompetitionLaneSnapshotRevision = 0;
     this.cancelPendingSnapshotWaits();
@@ -75,8 +85,35 @@ export class DirectorMqttState {
 
   updateLane(laneId: string, patch: Partial<Omit<DirectorLaneSnapshot, 'laneId'>>): void {
     const current = this.getOrCreateLane(laneId);
+    // Each retained signal arrives on its own topic. Ignore its replay, including the old lastSeenAt.
+    for (const field of SIGNAL_FIELDS) {
+      const incoming = patch[field];
+      if (incoming && !this.acceptSignal(current, field, incoming)) return;
+    }
     this.lanes.set(laneId, { ...current, ...patch });
     this.onStateChanged();
+  }
+
+  private acceptSignal(
+    current: DirectorLaneSnapshot,
+    field: SignalField,
+    incoming: NonNullable<DirectorLaneSnapshot[SignalField]>,
+  ): boolean {
+    const previous = current[field];
+    const previousId = signalId(previous);
+    const id = signalId(incoming);
+    if (id && id === previousId) return previous?.status !== 'CLEARED' || incoming.status !== 'ACTIVE';
+
+    // Wall clocks can move back. A new identity replaces the previous one even with an earlier timestamp.
+    const prefix = `${current.laneId}:${field}:`;
+    if (id && this.supersededSignals.has(prefix + id)) return false;
+    // An empty retained state carries no ruling about an active identity during a restart.
+    if (previousId && (id || previous?.status === 'CLEARED')) {
+      this.supersededSignals.add(prefix + previousId);
+      if (this.supersededSignals.size > 10_000)
+        this.supersededSignals.delete(this.supersededSignals.values().next().value!);
+    }
+    return true;
   }
 
   private getOrCreateLane(laneId: string): DirectorLaneSnapshot {
