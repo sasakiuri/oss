@@ -123,6 +123,7 @@ export class ResultPublication {
   }
 
   canRegisterProtest(now: Date): boolean {
+    validDate(now, 'now');
     const { cycle } = this.journal;
     return cycle !== null && protestWindowRefusal(cycle, now) === null;
   }

@@ -230,6 +230,27 @@ describe('publication journal rules on replay', () => {
 });
 
 describe('publication journal rules on command', () => {
+  it('requires a valid clock when checking the filing window', () => {
+    const publication = journal([first]);
+    expect(() => publication.canRegisterProtest(new Date(NaN))).toThrow('now must be valid');
+    expect(publication.canRegisterProtest(POSTED_AT)).toBe(true);
+    expect(publication.canRegisterProtest(PROTEST_ENDS_AT)).toBe(false);
+  });
+
+  it('keeps the append order for a decision recorded after the clock moved back', () => {
+    const registration = protest(first, 'P-1', minutes(5));
+    const publication = journal([first, registration]);
+    const decision = publication.resolveProtest({
+      protestReference: ' P-1 ',
+      resolution: 'Score confirmed',
+      officialName: 'Jury Member',
+      resolvedAt: minutes(4),
+    });
+    expect(publication.with(decision).stateAt(minutes(6)).openProtestReferences).toEqual([]);
+    expect(journal([first, registration, decision]).stateAt(minutes(6)).openProtestReferences).toEqual([]);
+    expect(replay([first, decision, registration])).toThrow('Protest P-1 is not registered');
+  });
+
   const preliminaryInput = (overrides: Partial<Parameters<ResultPublication['publishPreliminary']>[0]> = {}) => ({
     snapshotRevision: REVISION_B,
     postedAt: minutes(30),
