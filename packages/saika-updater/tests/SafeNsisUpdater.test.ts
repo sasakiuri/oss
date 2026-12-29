@@ -10,6 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SafeNsisUpdater } from '../src/SafeNsisUpdater';
 
+vi.mock('node:fs/promises', async (load) => {
+  const fs = await load<typeof import('node:fs/promises')>();
+  return { ...fs, rm: vi.fn(fs.rm) };
+});
+
 // Keep the real NSIS argument construction. Never start an executable or quit the test process.
 class TestUpdater extends SafeNsisUpdater {
   readonly launch = vi.fn();
@@ -75,6 +80,31 @@ describe('SafeNsisUpdater', () => {
     await writeFile(file, content);
     await updater.quitAndInstall();
     expect(updater.launch).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the original rejection and never retries from a copy that could not be removed', async () => {
+    const warn = vi.fn();
+    updater.logger = { info: vi.fn(), warn, error: vi.fn() };
+    const problem = 'staging directory is busy';
+    const cleanup = vi.mocked(rm).mockClear();
+    cleanup.mockRejectedValueOnce(Object.assign(new Error(problem), { code: 'EBUSY' }));
+    const rejected = 'x'.repeat(content.length);
+    await writeFile(file, rejected);
+
+    await expect(updater.quitAndInstall()).rejects.toThrow('checksum');
+    expect(updater.launch).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(problem));
+    expect(cleanup).toHaveBeenCalledOnce();
+    const leftover = join(String(cleanup.mock.calls[0]![0]), 'installer.exe');
+    expect(await readFile(leftover, 'utf8')).toBe(rejected);
+
+    await writeFile(file, content);
+    await updater.quitAndInstall(false, true);
+    expect(updater.launch).toHaveBeenCalledOnce();
+    const [verified] = updater.launch.mock.calls[0]!;
+    expect(verified).not.toBe(leftover);
+    expect(await readFile(verified, 'utf8')).toBe(content);
+    expect(await readFile(leftover, 'utf8')).toBe(rejected);
   });
 
   it('cannot start an unchecked installer through the synchronous install method', () => {
