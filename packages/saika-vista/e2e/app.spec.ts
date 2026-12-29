@@ -6,8 +6,9 @@ import { resolve, join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import { createVistaServer, requestVista } from '@sasakiuri/saika-protocol/vista-node';
 
+import { newDocument } from '../src/main/document';
 import type { NodeState } from '../src/shared/model';
-import { publishedSnapshot, screenConfig, snapshot } from '../tests/fixtures';
+import { monitor, publishedSnapshot, screenConfig, snapshot } from '../tests/fixtures';
 
 test('pairs a source, applies a monitor, renders live targets and restores standby after restart', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'vista-e2e-'));
@@ -231,6 +232,70 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
   } finally {
     await application?.close();
     await server.close().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('keeps long device names inside the screen list and editor at both window sizes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'vista-labels-e2e-'));
+  const saved = newDocument();
+  const config = { ...screenConfig(), standby: true, selections: [] };
+  const host = 'm'.repeat(63);
+  const panel = 'W'.repeat(42);
+  const display: NodeState = {
+    identity: { protocolVersion: 1, kind: 'display', sourceId: 'display-pc', bootId: 'boot', name: host },
+    controllerId: saved.id,
+    persistenceError: null,
+    resumableSubjects: [],
+    monitors: [monitor(), { ...monitor(), id: 'monitor-two', primary: false }].map((m) => ({ ...m, name: panel })),
+    screens: [
+      { config, appliedRevision: 1, renderedRevision: 1, renderAlive: true, monitorAvailable: true, error: null },
+    ],
+  };
+  const secret = 'd'.repeat(43);
+  const server = await createVistaServer({ identity: display.identity, secret, handle: () => display });
+  let application: ElectronApplication | undefined;
+  try {
+    saved.peers.push({
+      id: display.identity.sourceId,
+      endpoint: `http://127.0.0.1:${server.port}`,
+      secret,
+      desired: [config],
+    });
+    await writeFile(join(directory, 'vista.json'), JSON.stringify(saved));
+    application = await electron.launch({
+      ...(process.env.VISTA_E2E_EXECUTABLE ? { executablePath: process.env.VISTA_E2E_EXECUTABLE } : {}),
+      args: [
+        ...(process.env.VISTA_E2E_EXECUTABLE ? [] : [resolve('dist/main/main.js')]),
+        `--vista-data-dir=${directory}`,
+      ],
+    });
+    const operator = await application.firstWindow();
+    await expect(operator.getByRole('heading', { name: host })).toBeVisible();
+    await operator.getByRole('button', { name: /North stand/ }).click();
+    const editor = operator.getByRole('region', { name: 'Screen editor' });
+    await expect(editor.getByText(host, { exact: true })).toBeVisible();
+    for (const width of [1380, 780]) {
+      await application.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setSize(w, 700), width);
+      await expect.poll(() => operator.evaluate(() => window.innerWidth > 1020)).toBe(width > 1020);
+      // The document can fit the window even when a nested panel clips its controls.
+      const overflowing = await operator
+        .locator('.node-title, .screen-select, .add-screen-row, .editor-title')
+        .evaluateAll((elements) =>
+          elements.filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+        );
+      expect.soft(overflowing, `controls at ${width}px`).toEqual([]);
+      for (const name of ['Close editor', 'Apply to screen']) {
+        await expect(editor.getByRole('button', { name })).toBeInViewport({ ratio: 0.99 });
+      }
+    }
+    await operator.getByRole('button', { name: /Display PCs/ }).click();
+    const device = operator.locator('.connection-card').filter({ hasText: host });
+    await expect(device).toBeVisible();
+    expect(await device.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  } finally {
+    await application?.close();
+    await server.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
