@@ -2,7 +2,14 @@
 import type { JsonValue } from '@sasakiuri/saika-protocol/v3/json';
 import { z } from 'zod';
 
-import { SelectionSchema, SnapshotEntrySchema, type ScreenConfig, type SnapshotEntry } from '../shared/model';
+import {
+  sameSubject,
+  SelectionSchema,
+  SnapshotEntrySchema,
+  type ScreenConfig,
+  type SnapshotEntry,
+  type SubjectRef,
+} from '../shared/model';
 
 import { AcquiredEntry } from './AcquiredEntry';
 import { snapshotKey } from './document';
@@ -118,6 +125,15 @@ function markStale(entries: EntryMap, key: string | null, error: string): void {
   if (previous) entries.set(key, { ...previous, state: 'stale', error });
 }
 
+function frameSelection(screens: readonly ScreenConfig[], count: number): (subject: SubjectRef) => boolean {
+  // One or two direct lookups can stop at the first match. Bound the scans for larger frames.
+  if (count <= 2)
+    return (subject) =>
+      screens.some((screen) => screen.selections.some((selection) => sameSubject(selection, subject)));
+  const bySource = subjectsBySource(screens);
+  return ({ sourceId, subjectId }) => bySource.get(sourceId)?.has(subjectId) ?? false;
+}
+
 /**
  * A frame targets the applied selections as a whole. Reject foreign identities before
  * staging any entries, then isolate a damaged or conflicting subject from its peers.
@@ -130,12 +146,11 @@ export function stageFrame(
 ): StagedEntries {
   if (incoming.length === 0) return { entries: new Map(current), errors: [] };
 
-  const expected = subjectsBySource(screens);
+  const selected = frameSelection(screens, incoming.length);
   for (const raw of incoming) {
     const identity = EntryIdentitySchema.safeParse(raw);
-    if (!identity.success) continue;
-    const { sourceId, subjectId } = identity.data.snapshot;
-    if (!expected.get(sourceId)?.has(subjectId)) throw new Error('The frame contains an unselected subject');
+    if (identity.success && !selected(identity.data.snapshot))
+      throw new Error('The frame contains an unselected subject');
   }
   const next = new Map(current);
   const errors: InvalidSnapshot[] = [];

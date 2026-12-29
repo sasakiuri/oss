@@ -361,10 +361,18 @@ it('requires each frame subject to be selected on the source that sent it', asyn
   const second = healthy();
   second.snapshot.sourceId = 'lane-two';
 
+  await expect(state.receiveFrame({ ...frame, entries: [healthy()] })).rejects.toThrow('unselected subject');
   await expect(state.receiveFrame({ ...frame, entries: [entry(), healthy()] })).rejects.toThrow('unselected subject');
+  await expect(state.receiveFrame({ ...frame, entries: [entry(), second, healthy()] })).rejects.toThrow(
+    'unselected subject',
+  );
   expect(writes).not.toHaveBeenCalled();
   await state.receiveFrame({ ...frame, entries: [second, entry()] });
   expect(state.getEntries().map(({ snapshot }) => snapshot.sourceId)).toEqual(['lane-two', 'lane-one']);
+  const updated = healthy(2);
+  updated.snapshot.sourceId = 'lane-two';
+  await state.receiveFrame({ ...frame, sequence: 2, entries: [updated] });
+  expect(state.getEntries().map(({ snapshot }) => snapshot.revision)).toEqual([2, 1]);
 });
 
 it('rejects an unselected subject before committing any part of a frame or consuming its sequence', async () => {
