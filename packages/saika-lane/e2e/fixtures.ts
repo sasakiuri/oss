@@ -16,7 +16,7 @@ export interface RunningLane {
 
 export async function launchLane(savedUserDataDirectory?: string): Promise<RunningLane> {
   const userDataDirectory = savedUserDataDirectory ?? (await mkdtemp(path.join(tmpdir(), 'saika-lane-e2e-')));
-  const appPath = path.resolve(directory, '../dist/main/main.js');
+  const appPath = path.resolve(directory, '..');
   const app = await electron.launch({
     executablePath: electronPath as unknown as string,
     args: [appPath, `--user-data-dir=${userDataDirectory}`],

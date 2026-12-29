@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
 import { closeLane, launchLane, type RunningLane } from './fixtures';
@@ -10,11 +12,16 @@ test.describe('Saika Lane App', () => {
 
   test('should launch the app and display the main window', async () => {
     running = await launchLane();
-    const window = await running.app.firstWindow();
-    await expect(window).toHaveTitle('Saika Lane');
-    await expect(window.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
-    await expect(window.getByRole('main')).toBeVisible();
-    await expect(window.getByText('No session started', { exact: true })).toHaveCount(0);
+    const page = await running.app.firstWindow();
+    await expect(page).toHaveTitle('Saika Lane');
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
+      version: string;
+    };
+    expect(await page.evaluate(() => window.electronAPI.appVersion)).toBe(version);
+    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe(version);
+    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByText('No session started', { exact: true })).toHaveCount(0);
   });
 
   test('limits the print preview to its assigned score sheet', async () => {
