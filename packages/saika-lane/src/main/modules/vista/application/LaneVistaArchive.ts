@@ -10,27 +10,32 @@ export interface LaneVistaArchive {
   snapshot: VistaSnapshot;
 }
 
-export function nextVistaRun({
-  id,
-  previousArchive,
-  shotIds,
-  sessionIds,
-  epochPrefix,
-  fingerprint,
-}: {
+interface VistaRunInput {
   id: string;
   previousArchive: LaneVistaArchive | undefined;
   shotIds: ReadonlySet<string>;
   sessionIds: readonly string[];
   epochPrefix: string | null;
   fingerprint: string;
-}) {
+}
+
+// An extended or reordered history still belongs to this run. Lost records or a new reset marker do not.
+function startsNewRun({ previousArchive, shotIds, sessionIds, epochPrefix, fingerprint }: VistaRunInput): boolean {
+  if (!previousArchive) return false;
+  const { snapshot } = previousArchive;
+  if (snapshot.participants.some(({ shots }) => shots.some(({ id }) => !shotIds.has(id)))) return true;
+  const linked = new Set(sessionIds);
+  return (
+    previousArchive.sessionIds.some((id) => !linked.has(id)) ||
+    (epochPrefix !== null && !snapshot.generation.startsWith(epochPrefix)) ||
+    snapshot.definition.fingerprint !== fingerprint
+  );
+}
+
+export function nextVistaRun(input: VistaRunInput) {
+  const { id, previousArchive, epochPrefix } = input;
   const previous = previousArchive?.snapshot;
-  const reset =
-    (previous?.participants.some((participant) => participant.shots.some((shot) => !shotIds.has(shot.id))) ?? false) ||
-    (previousArchive?.sessionIds.some((sessionId) => !sessionIds.includes(sessionId)) ?? false) ||
-    (previous !== undefined && epochPrefix !== null && !previous.generation.startsWith(epochPrefix)) ||
-    (previous !== undefined && previous.definition.fingerprint !== fingerprint);
+  const reset = startsNewRun(input);
   const nextGeneration = () => `${epochPrefix ?? ''}${randomUUID()}`;
   const generation = reset ? nextGeneration() : (previous?.generation ?? nextGeneration());
   const revision = reset ? 0 : (previous?.revision ?? -1) + 1;
