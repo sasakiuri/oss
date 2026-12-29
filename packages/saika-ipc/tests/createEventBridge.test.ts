@@ -199,6 +199,37 @@ describe('createEventBridge', () => {
   });
 });
 
+it.each(['received', 'parsed'] as const)(
+  'isolates a throwing event transform and keeps the subscription (%s)',
+  (mode) => {
+    const schema = z.string().transform((value) => new Date(value).toISOString());
+    const contract = defineEventContract('test', { date: defineEvent(schema) });
+    const source = { on: vi.fn(), removeListener: vi.fn() };
+    const callback = vi.fn();
+    const off = createEventBridge(source, contract, mode).date(callback);
+    const listener = source.on.mock.calls[0]![1];
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      listener(null, 'not a date');
+      expect(callback).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledExactlyOnceWith('[IPC] Ignored invalid event payload for "test:date"', {
+        issueCount: 1,
+      });
+      listener(null, '2026-08-29');
+      expect(callback).toHaveBeenCalledExactlyOnceWith(mode === 'parsed' ? '2026-08-29T00:00:00.000Z' : '2026-08-29');
+      callback.mockImplementationOnce(() => {
+        throw new Error('Subscriber failed');
+      });
+      expect(() => listener(null, '2026-08-29')).toThrow('Subscriber failed');
+      expect(log).toHaveBeenCalledOnce();
+    } finally {
+      log.mockRestore();
+      off();
+    }
+    expect(source.removeListener).toHaveBeenCalledExactlyOnceWith('test:date', listener);
+  },
+);
+
 it('distinguishes the input and output of a transforming event schema', () => {
   const contract = defineEventContract('test', { value: defineEvent(z.string().transform((value) => value.length)) });
   const source = { on: vi.fn(), removeListener: vi.fn() };

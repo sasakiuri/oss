@@ -2,6 +2,17 @@
 // Channel definitions are shared by the main process, preload bridges and renderer contracts.
 import { z } from 'zod';
 
+/** A transform or refinement can throw even when called through Zod's safeParse. */
+export function parseIpcValue(schema: z.ZodType, value: unknown) {
+  try {
+    return schema.safeParse(value);
+  } catch {
+    // Report a validation failure without forwarding the transform's exception or retrying it.
+    const error = new z.ZodError([{ code: 'custom', path: [], message: 'IPC schema validation failed' }]);
+    return { success: false, error } as const;
+  }
+}
+
 export interface ProcedureDef<I extends z.ZodTypeAny = z.ZodTypeAny, O extends z.ZodTypeAny = z.ZodTypeAny> {
   readonly kind: 'command' | 'query';
   readonly input: I;

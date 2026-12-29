@@ -40,6 +40,47 @@ function invoke(index: number, payload?: unknown) {
 describe('procedure response envelopes', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it.each(['parsed', 'received'] as const)('handles throwing input transforms before invocation (%s)', async (mode) => {
+    const { registry, handlers, policy } = setup(mode);
+    const transform = z.string().transform((value) => new Date(value).toISOString());
+    const contract = defineContract('dates', {
+      read: query(transform, queryResponseSchema(z.object({ name: z.string() }))),
+      reset: command(transform, CommandResponseSchema),
+    });
+    const middleware = vi.fn();
+    registry.registerResponses(contract, handlers, { ...policy, invoke: middleware });
+
+    const error = { code: 'INPUT', message: 'Bad input' };
+    await expect(invoke(0, 'not a date')).resolves.toMatchObject({ success: false, data: null, error });
+    const failed = await invoke(1, 'not a date');
+    expect(failed).toMatchObject({ success: false, error });
+    expect(failed).not.toHaveProperty('data');
+    expect(policy.invalidInput).toHaveBeenCalledTimes(2);
+    expect(policy.failed).not.toHaveBeenCalled();
+    expect(middleware).not.toHaveBeenCalled();
+    expect(handlers.read).not.toHaveBeenCalled();
+    expect(handlers.reset).not.toHaveBeenCalled();
+  });
+
+  it('replaces a throwing output schema once even when the handler also fails', async () => {
+    const { registry, policy } = setup('received');
+    const transform = vi.fn(() => {
+      throw new Error('Internal transform details');
+    });
+    const contract = defineContract('records', { read: query(z.unknown().transform(transform)) });
+    const read = vi.fn().mockResolvedValueOnce('ok').mockRejectedValueOnce(new Error('Read failed'));
+    registry.registerResponses(contract, { read }, policy);
+
+    for (let index = 0; index < 2; index++) {
+      const failure = await invoke(0);
+      expect(failure).toMatchObject({ success: false, data: null, error: { code: 'OUTPUT' } });
+      expect(JSON.stringify(failure)).not.toContain('Internal transform details');
+    }
+    expect(transform).toHaveBeenCalledTimes(2);
+    expect(policy.invalidOutput).toHaveBeenCalledTimes(2);
+    expect(policy.failed).toHaveBeenCalledOnce();
+  });
+
   it('checks the sender and raw payload before validation, including for void commands', async () => {
     const { registry, handlers, policy } = setup('received');
     const denied = { code: 'IPC_FORBIDDEN', message: 'This window cannot perform this operation.' };

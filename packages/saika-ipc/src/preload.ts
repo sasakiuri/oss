@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Preload bridges. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
 import type { InferBridge, InferBridges, InferEventBridge } from './bridgeTypes';
-import { hasVoidInput, type Contract, type EventContract, type EventMap, type ProcedureMap } from './contracts';
+import {
+  hasVoidInput,
+  parseIpcValue,
+  type Contract,
+  type EventContract,
+  type EventMap,
+  type ProcedureMap,
+} from './contracts';
 
 /** The part of Electron's `ipcRenderer` that the procedure bridge calls. */
 export interface IpcInvoker {
@@ -58,7 +65,7 @@ export function createEventBridge<C extends EventContract<string, EventMap>, Pay
       const channel = contract.channels[key]!;
       const subscribe = (callback: (data: unknown) => void) => {
         const listener: EventListener = (_event, data) => {
-          const result = schema.safeParse(data);
+          const result = parseIpcValue(schema, data);
           if (result.success) {
             callback(payload === 'parsed' ? result.data : data);
           } else {

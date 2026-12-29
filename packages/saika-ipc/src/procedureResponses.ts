@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { IpcMainInvokeEvent } from 'electron';
 
-import { hasVoidInput, type ProcedureDef } from './contracts';
+import { hasVoidInput, parseIpcValue, type ProcedureDef } from './contracts';
 import { validationIssues, type IpcErrorDto } from './responseSchemas';
 
 export interface ProcedureBinding {
@@ -56,7 +56,7 @@ export function responseListener(
   }
 
   function checked(response: unknown) {
-    const parsed = proc.output.safeParse(response);
+    const parsed = parseIpcValue(proc.output, response);
     // A broken output contract can reject its own error envelope. Return that failure once.
     if (!parsed.success) return invalid('invalidOutput', validationIssues(parsed.error));
     return policy.output === 'parsed' ? parsed.data : response;
@@ -81,7 +81,7 @@ export function responseListener(
     let next: () => Promise<unknown>;
     if (voidInput) next = () => handler(event);
     else {
-      const input = proc.input.safeParse(payload);
+      const input = parseIpcValue(proc.input, payload);
       if (!input.success) return checked(invalid('invalidInput', validationIssues(input.error)));
       next = () => handler(input.data, event);
     }
