@@ -26,14 +26,28 @@ export class VistaObservedSessions {
     private readonly transfers: Readonly<VistaOperations['completedTransfers']>,
   ) {
     this.sessionHistory = { ...previous?.sessionHistory };
-    this.observedSeriesCounts = { ...previous?.observedSeriesCounts };
     this.observedFromStart = new Set(previous?.observedFromStart ?? []);
+    if (!resetLanes.length) {
+      this.observedSeriesCounts = { ...previous?.observedSeriesCounts };
+      return;
+    }
+
+    // Scan the saved series once. Session IDs can contain a colon, so match whole prefixes.
+    const prefixes = new Set<string>();
+    const lengths = new Set<number>();
     for (const lane of resetLanes) {
       const session = lane.competitionState.sessionId;
       this.sessionHistory[session] = [session];
-      for (const key of Object.keys(this.observedSeriesCounts))
-        if (key.startsWith(`${session}:`)) delete this.observedSeriesCounts[key];
+      const prefix = `${session}:`;
+      prefixes.add(prefix);
+      lengths.add(prefix.length);
     }
+    const counts = previous?.observedSeriesCounts ?? {};
+    const retained = Object.keys(counts).filter((key) => {
+      for (const length of lengths) if (prefixes.has(key.slice(0, length))) return false;
+      return true;
+    });
+    this.observedSeriesCounts = Object.fromEntries(retained.map((key) => [key, counts[key]!]));
   }
 
   /** Remember a reported session even when it cannot yet replace the Lane's saved session. */

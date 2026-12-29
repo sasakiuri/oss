@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { SqliteCompetitionShotJournal } from '@/main/modules/mqtt/infra/SqliteCompetitionShotJournal';
+import { VistaObservedSessions } from '@/main/modules/vista/application/VistaObservedSessions';
 import { VistaSourceHistory } from '@/main/modules/vista/application/VistaSourceHistory';
 import { VistaSourceRecorder } from '@/main/modules/vista/application/VistaSourceRecorder';
 import { SqliteVistaSourceStore } from '@/main/modules/vista/infra/SqliteVistaSourceStore';
@@ -20,7 +21,7 @@ import {
   sessionId,
   vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
-import { vistaRegistry } from '../../../../helpers/vista/vistaProjectionReaders';
+import { savedSource, vistaRegistry } from '../../../../helpers/vista/vistaProjectionReaders';
 
 const registry = vistaRegistry();
 const later = '2026-09-11T00:00:01.000001Z';
@@ -112,6 +113,24 @@ describe('recording Vista Lane updates', () => {
       shotWindows: { [laneId]: { after: later, before: null } },
     });
     expect(current?.source.observedSeriesCounts).toEqual({ [`${sessionId}:0:0`]: 0 });
+  });
+
+  it('clears only the reset sessions across series without changing the archive', () => {
+    const lane = control(registry).lanes[0]!;
+    const reset = (id: string) => ({
+      ...lane,
+      competitionState: { ...lane.competitionState!, sessionId: id },
+      score: { ...lane.score!, sessionId: id },
+    });
+    const previous = savedSource(registry, 'AR60', [], {
+      sessionHistory: { a: ['old', 'a'], 'b:1': ['prior', 'b:1'], ab: ['other', 'ab'] },
+      observedSeriesCounts: { 'a:0:0': 10, 'a:0:1': 4, 'ab:0:0': 8, 'b:1:0:0': 3, 'b:10:0:0': 2 },
+    });
+    const archive = structuredClone(previous);
+    const fields = new VistaObservedSessions(previous, [reset('a'), reset('b:1'), reset('a')], []).fields();
+    expect(fields.sessionHistory).toEqual({ a: ['a'], 'b:1': ['b:1'], ab: ['other', 'ab'] });
+    expect(fields.observedSeriesCounts).toEqual({ 'ab:0:0': 8, 'b:10:0:0': 2 });
+    expect(previous).toEqual(archive);
   });
 
   it('continues a saved preparation session without claiming its unobserved end', () => {
