@@ -2,7 +2,7 @@
 import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenConfig, type ScreenStatus } from '../../shared/model';
 import { defaultConfig, renderConfirmed } from '../viewModel';
 
-import { operatorMonitors } from './catalogLabels';
+import { displayLabels, operatorMonitors } from './catalogLabels';
 import { RenderStatus } from './DisplayConfirmation';
 import { ScreenEditor } from './ScreenEditor';
 import type { Run } from './types';
@@ -47,6 +47,10 @@ export function ScreensTab({
   setEditorDirty: (dirty: boolean) => void;
 }) {
   const displays = nodes.map((node) => ({ node, monitors: operatorMonitors(node.monitors) }));
+  const names = displayLabels(state);
+  const displayName = (node: NodeState) => names.get(node.identity.sourceId) ?? node.identity.name;
+  const matches = (node: NodeState, screen: ScreenStatus) =>
+    `${screen.config.name} ${displayName(node)}`.toLowerCase().includes(filter.toLowerCase());
   return (
     <>
       {!!screens.length && (
@@ -81,15 +85,11 @@ export function ScreensTab({
               />
             </label>
           )}
-          {!!screens.length &&
-            filter &&
-            !screens.some(({ node, screen }) =>
-              `${screen.config.name} ${node.identity.name}`.toLowerCase().includes(filter.toLowerCase()),
-            ) && (
-              <p className="empty-note" role="status">
-                No screens match “{filter}”.
-              </p>
-            )}
+          {!!screens.length && filter && !screens.some(({ node, screen }) => matches(node, screen)) && (
+            <p className="empty-note" role="status">
+              No screens match “{filter}”.
+            </p>
+          )}
           {!screens.length && !selection && (
             <div className="setup-note">
               <h2>No screens configured</h2>
@@ -108,11 +108,11 @@ export function ScreensTab({
           {displays.map(({ node, monitors }) => (
             <div className="node-group" key={node.identity.sourceId}>
               <div className="node-title">
-                <h3>{node.identity.name}</h3>
+                <h3>{displayName(node)}</h3>
                 <span>{node === state.local ? 'This PC' : 'Remote PC'}</span>
               </div>
               {node.screens
-                .filter((s) => `${s.config.name} ${node.identity.name}`.toLowerCase().includes(filter.toLowerCase()))
+                .filter((screen) => matches(node, screen))
                 .map((screen) => (
                   <article
                     className={`screen-card ${selection?.id === screen.config.id && selection.nodeId === node.identity.sourceId ? 'selected' : ''}`}
@@ -211,6 +211,7 @@ export function ScreensTab({
             initial={initial}
             status={selectedScreen}
             node={selectedNode}
+            displayName={displayName(selectedNode)}
             state={state}
             run={run}
             busy={busy || (selectedNode === state.local && localControlled)}

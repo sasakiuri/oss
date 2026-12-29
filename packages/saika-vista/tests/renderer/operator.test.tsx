@@ -93,6 +93,51 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('operator workflows', () => {
+  it('selects the intended display PC by endpoint even when the host and screen names match', async () => {
+    state.peers = ['4', '3'].map((last) => {
+      const node = structuredClone(state.local);
+      node.identity.name = 'Hall PC';
+      node.identity.sourceId = 'display-' + last;
+      return { id: node.identity.sourceId, endpoint: `http://192.168.1.${last}:4180`, node, error: null };
+    });
+    vi.mocked(bridge.command).mockResolvedValue(undefined);
+    render(<Operator />);
+    const label = '[http://192.168.1.3:4180] Hall PC';
+    const search = await screen.findByRole('searchbox', { name: 'Find a screen' });
+    expect(screen.getByRole('heading', { name: label })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '[http://192.168.1.4:4180] Hall PC' })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '192.168.1.3' } });
+    expect(screen.queryByText(/No screens match/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /North stand/ }));
+    const editor = screen.getByRole('region', { name: 'Screen editor' });
+    expect(within(editor).getByText(label)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Screen name'), { target: { value: 'East stand' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+    await waitFor(() =>
+      expect(bridge.command).toHaveBeenCalledWith({
+        type: 'apply',
+        nodeId: 'display-3',
+        config: { ...screenConfig(2), name: 'East stand' },
+      }),
+    );
+  });
+
+  it('distinguishes a replaced PC from the saved PC at the same address', async () => {
+    state.peers = ['old', 'new'].map((id) => {
+      const node = structuredClone(state.local);
+      node.identity.name = 'Hall PC';
+      node.identity.sourceId = id;
+      return { id, endpoint: 'http://192.168.1.4:4180', node, error: id === 'old' ? 'Offline' : null };
+    });
+    render(<Operator />);
+    for (const id of ['old', 'new']) {
+      expect(await screen.findByRole('heading', { name: `[${id}] Hall PC` })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Display PCs/ }));
+    expect(screen.getByRole('heading', { name: '[old] Hall PC' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '[new] Hall PC' })).toBeInTheDocument();
+  });
+
   it('distinguishes identical monitors throughout setup without changing the screen name or assignment', async () => {
     const second = { ...state.local.monitors[0]!, id: 'monitor-two' };
     state.local.monitors.unshift(second);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Monitor, SourceView } from '../../shared/model';
+import type { AppState, Monitor, SourceView } from '../../shared/model';
 
 /** Prefer a short, stable reference for matching names. Use complete IDs
  * when even the references match, e.g. a new device at a saved address. */
@@ -25,6 +25,21 @@ function distinguish<T extends { id: string }>(
     group.forEach(({ id }, index) => prefixes.set(id, `[${unique ? references[index] : id}] `));
   }
   return items.map((item) => ({ ...item, prefix: prefixes.get(item.id) ?? '' }));
+}
+
+/** Keep the original node and screen IDs for control, even when two hosts share a name. */
+export function displayLabels({ local, peers }: AppState, { endpointVisible = false } = {}) {
+  const displays = [
+    { id: local.identity.sourceId, name: local.identity.name, endpoint: 'This PC' },
+    ...peers.map(({ id, node, endpoint }) => ({ id, name: node?.identity.name || 'Display PC', endpoint })),
+  ];
+  const labeled = distinguish(
+    displays,
+    (display) => display.name,
+    (display) => display.endpoint,
+    endpointVisible,
+  );
+  return new Map(labeled.map(({ id, name, prefix }) => [id, prefix + name]));
 }
 
 /** Identical monitor models can expose the same name and dimensions on one PC. */

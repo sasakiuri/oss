@@ -2,7 +2,7 @@
 import type { AppState } from '../../shared/model';
 import { UpdateControls } from '../UpdateControls';
 
-import { operatorMonitors } from './catalogLabels';
+import { displayLabels, operatorMonitors } from './catalogLabels';
 import { PairingForm, type DiscoveryProps } from './PairingForm';
 import { StatusPill } from './StatusPill';
 import type { Run } from './types';
@@ -22,6 +22,7 @@ export function DevicesTab({
   showSecret: boolean;
   setShowSecret: (show: boolean) => void;
 }) {
+  const names = displayLabels(state, { endpointVisible: true });
   return (
     <div className="connections-layout">
       <section>
@@ -101,7 +102,7 @@ export function DevicesTab({
         {state.peers.map((peer) => (
           <article className="connection-card" key={peer.id}>
             <div className="section-heading">
-              <h3>{peer.node?.identity.name || 'Display PC'}</h3>
+              <h3>{names.get(peer.id)}</h3>
               <StatusPill good={!!peer.node && !peer.error}>
                 {peer.node && !peer.error ? 'Connected' : 'Offline'}
               </StatusPill>

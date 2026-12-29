@@ -24,6 +24,7 @@ export function ScreenEditor({
   initial,
   status,
   node,
+  displayName,
   state,
   run,
   busy,
@@ -35,6 +36,7 @@ export function ScreenEditor({
   initial: ScreenConfig;
   status?: ScreenStatus;
   node: NodeState;
+  displayName: string;
   state: AppState;
   run: Run;
   busy: boolean;
@@ -66,7 +68,7 @@ export function ScreenEditor({
             <h2 ref={titleRef} tabIndex={-1}>
               {status ? initial.name : 'New audience screen'}
             </h2>
-            <p>{node.identity.name}</p>
+            <p>{displayName}</p>
           </div>
           <div className="editor-apply">
             <span className="draft-state">
