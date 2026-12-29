@@ -2,38 +2,26 @@
 import { setImmediate } from 'node:timers/promises';
 
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
-import { parseVistaSourcePath, type VistaCatalog, type VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
+import { parseVistaSourcePath, type VistaCatalog } from '@sasakiuri/saika-protocol/Vista';
 
-import type {
-  ICompetitionCatalog,
-  ICompetitionRepository,
-} from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
-import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
-import type { ICompetitionShootOffShotOutbox, ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
-import type { Session } from '@/main/modules/session/domain/Session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
-import {
-  nextVistaRun,
-  changedVistaArchives,
-  unconfirmedVistaArchives,
-  type LaneVistaArchive,
-} from '../application/LaneVistaArchive';
+import { captureLaneCompetition, type LaneVistaInputs } from '../application/captureLaneCompetition';
+import { unconfirmedVistaArchives, type LaneVistaArchive } from '../application/LaneVistaArchive';
 import { LaneVistaCatalog, unreadableArchive } from '../application/LaneVistaCatalog';
-import { createVistaShotHistory, vistaSessionWindow } from '../application/LaneVistaHistory';
-import {
-  laneVistaDefinition,
-  projectVistaRun,
-  sameVistaInput,
-  type LaneVistaShotContext,
-} from '../application/LaneVistaProjection';
 import { readVistaLaneAlias } from '../application/readVistaLaneAlias';
-import { selectVistaClock } from '../application/selectVistaClock';
 
 import { LaneVistaArchiveStore } from './LaneVistaArchiveStore';
+
+interface LaneVistaSourceOptions extends LaneVistaInputs {
+  directory: string;
+  laneIdentity: Pick<LaneIdentity, 'laneAlias' | 'laneNumber'>;
+  competitions: ICompetitionRepository;
+  sessions: ISessionRepository;
+}
 
 /** A durable read model. This class has no competition command or target connection dependency. */
 export class LaneVistaSource {
@@ -44,21 +32,7 @@ export class LaneVistaSource {
   private refreshError: string | null = null;
   private disposed = false;
 
-  constructor(
-    private readonly options: {
-      identity: VistaIdentity;
-      directory: string;
-      laneIdentity: Pick<LaneIdentity, 'laneAlias' | 'laneNumber'>;
-      competitions: ICompetitionRepository;
-      catalog: ICompetitionCatalog;
-      sessions: ISessionRepository;
-      timer: Pick<ICompetitionTimer, 'sample'>;
-      readShotContexts: (competitionId: string, session: Session) => ReadonlyMap<string, LaneVistaShotContext>;
-      interruptions: Pick<ICompetitionInterruptionControl, 'get'>;
-      shootOffs: Pick<ICompetitionShootOffControl, 'getState'>;
-      shootOffShots: Pick<ICompetitionShootOffShotOutbox, 'iterationsByShot'>;
-    },
-  ) {
+  constructor(private readonly options: LaneVistaSourceOptions) {
     this.archives = new LaneVistaArchiveStore(options.directory, options.identity.sourceId);
     this.subjects = new LaneVistaCatalog(this.archives.unavailableSubjects);
   }
@@ -140,7 +114,12 @@ export class LaneVistaSource {
       if (this.archives.isBlocked(id)) continue;
       let archives: LaneVistaArchive[] | null;
       try {
-        archives = await this.captureCompetition(id, laneName);
+        archives = await captureLaneCompetition(this.options, {
+          id,
+          laneName,
+          archives: this.archives.byCompetition,
+          subjects: this.subjects,
+        });
       } catch (cause) {
         this.rejectCapture(id, cause);
         continue;
@@ -164,116 +143,6 @@ export class LaneVistaSource {
     } catch (cause) {
       this.rejectCapture('session:active', cause);
     }
-  }
-
-  private async captureCompetition(id: string, laneName: string): Promise<LaneVistaArchive[] | null> {
-    const { competitions, catalog, sessions, timer, identity } = this.options;
-    const competition = await competitions.findById(id);
-    if (!competition) {
-      return unconfirmedVistaArchives(this.archives.byCompetition.get(id));
-    }
-    const links = catalog.sessionLinks(id) ?? [
-      { sessionId: competition.sessionId, stage: competition.currentStageIndex },
-    ];
-    const readEpochs = () => Promise.all(links.map((link) => sessions.readResetEpoch(link.sessionId)));
-    const sessionEpochs = await readEpochs();
-    const { historyLinks, epochPrefix, includesStart } = vistaSessionWindow(links, sessionEpochs);
-    const session = await sessions.findById(competition.sessionId);
-    if (!session) {
-      return unconfirmedVistaArchives(this.archives.byCompetition.get(id));
-    }
-    const definition = laneVistaDefinition(competition, session);
-    if (!definition) {
-      const subjectId = this.archives.byCompetition.get(id)?.snapshot.subjectId ?? id;
-      this.subjects.unsupportedDefinition(subjectId, laneName, competition.config.name);
-      return [];
-    }
-    const previousArchive = this.archives.byCompetition.get(id);
-    const previous = previousArchive?.snapshot;
-    const shootOffWindow = this.options.shootOffs.getState();
-    const shootOff = shootOffWindow?.competitionId === id ? shootOffWindow : null;
-    const historyForSession = createVistaShotHistory(
-      previous?.participants.flatMap((participant) => participant.shots) ?? [],
-      shootOff,
-    );
-    const history = [];
-    const shotIds = new Set<string>();
-    let historyComplete = includesStart;
-    for (const link of historyLinks) {
-      const linked = link.sessionId === session.id ? session : await sessions.findById(link.sessionId);
-      if (!linked) {
-        historyComplete = false;
-        continue;
-      }
-      const observed = this.options.readShotContexts(id, linked);
-      // The outbox needs ordered IDs per session. Reset detection uses membership across the same history.
-      const sessionShotIds: string[] = [];
-      for (const { id: shotId } of linked.allShots) {
-        sessionShotIds.push(shotId);
-        shotIds.add(shotId);
-      }
-      const iterations = this.options.shootOffShots.iterationsByShot(id, sessionShotIds);
-      history.push({
-        session: linked,
-        stage: link.stage,
-        ...historyForSession(sessionShotIds, observed, iterations),
-      });
-    }
-    // Reject a read spanning a session/stage transition. The next refresh supplies a coherent full image.
-    const current = await competitions.findById(id);
-    const currentEpochs = await readEpochs();
-    if (
-      !sameVistaInput(current, competition) ||
-      !sameVistaInput(this.options.shootOffs.getState(), shootOffWindow) ||
-      currentEpochs.some((epoch, index) => epoch !== sessionEpochs[index])
-    )
-      return null;
-    this.subjects.allow(previous?.subjectId ?? id);
-    const sessionIds = links.map((link) => link.sessionId);
-    const run = nextVistaRun({
-      id,
-      previousArchive,
-      shotIds,
-      sessionIds,
-      epochPrefix,
-      fingerprint: definition.fingerprint,
-    });
-    const interruption = competition.phase === 'ACTIVE' ? this.options.interruptions.get(id) : null;
-    const sampledClock = ['IDLE', 'STAGE_ENTERED', 'SERIES_ENTERED'].includes(competition.phase)
-      ? null
-      : timer.sample(id);
-    const clock = selectVistaClock({
-      shootOff,
-      previous: previous?.clock ?? null,
-      finished: competition.phase === 'FINISHED',
-      sampledClock,
-      interruption,
-      revision: run.revision,
-      label: competition.currentStageConfig.name,
-      bootId: identity.bootId,
-      now: Date.now(),
-    });
-    const snapshot = projectVistaRun(
-      {
-        sourceId: identity.sourceId,
-        competition,
-        session,
-        definition,
-        laneName,
-        history,
-        historyComplete,
-        clock,
-        interruption,
-        shootOffSeries: shootOff ? shootOff.iteration - 1 : null,
-      },
-      run,
-      previous,
-    );
-    return changedVistaArchives(
-      previousArchive,
-      { competitionId: id, incarnation: run.incarnation, sessionIds, snapshot },
-      run.reset,
-    );
   }
 
   private rejectCapture(competitionId: string, cause: unknown): void {
