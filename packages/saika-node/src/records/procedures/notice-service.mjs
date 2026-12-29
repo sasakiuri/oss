@@ -131,6 +131,83 @@ function checkDispatch(notice, previous, occurred) {
   );
 }
 
+/**
+ * Compare in filing order. An exact duplicate reuses the first reference.
+ * A conflicting use of the same ID must still be refused as soon as it is seen.
+ * @param {ServiceNotice} notice
+ * @param {ServiceNotice[]} previous
+ */
+function previousNotice(notice, previous) {
+  const { noticeId, ...facts } = notice;
+  for (const old of previous) {
+    const { noticeId: priorId, serviceEntry: _serviceEntry, ...oldFacts } = old;
+    if (isDeepStrictEqual(facts, oldFacts)) return resourceRef('notices', priorId);
+    requireValue(priorId !== noticeId, 'NOTICE_ID_CONFLICT');
+  }
+  return null;
+}
+
+/**
+ * @param {NoticePin} pin
+ * @param {import('@sasakiuri/saika-protocol/v3').NoticeServiceEvent} service
+ * @returns {import('@sasakiuri/saika-protocol/v3').NoticeServiceEntry['deadlineReview']}
+ */
+function deadlineReview({ deadline, policy }, service) {
+  if (!deadline || deadline.trigger === 'NOT_APPLICABLE' || policy.purpose === 'INFORMATION') return 'NOT_APPLICABLE';
+  return service.event === 'DISPATCHED' ? 'NO_TRIGGER_FROM_DISPATCH' : 'OFFICIAL_REVIEW_REQUIRED';
+}
+
+/**
+ * @returns {import('@sasakiuri/saika-protocol/v3').DecisionNoticeState}
+ */
+function receiptState(recipientsKnown, pendingCount, servedCount) {
+  if (!recipientsKnown) return 'RECIPIENT_REVIEW_REQUIRED';
+  if (!pendingCount) return 'RECIPIENTS_CONFIRMED';
+  return servedCount ? 'PARTIALLY_RECEIVED' : 'PENDING';
+}
+
+/**
+ * @param {NoticePin} pin
+ * @param {ServiceNotice[]} previous
+ * @param {ServiceNotice} entry
+ */
+function receiptProgress(pin, previous, entry) {
+  /** @type {Set<string>} */
+  const served = new Set();
+  /** @param {ServiceNotice} notice */
+  function includeReceipt(notice) {
+    if (notice.service.event !== 'RECEIVED') return;
+    for (const person of notice.recipientRefs) served.add(person);
+  }
+  for (const notice of previous) includeReceipt(notice);
+  includeReceipt(entry);
+  const pending = pin.requiredRecipients.filter((person) => !served.has(person));
+  const noticeState = receiptState(pin.recipientsKnown, pending.length, served.size);
+  return { noticeState, pending };
+}
+
+/**
+ * @typedef {import('@sasakiuri/saika-protocol/v3').DecisionStatus} DecisionStatus
+ * @typedef {Pick<DecisionStatus, 'noticeState' | 'pendingNoticeRecipientRefs' | 'noticeIds'>} NoticeProgress
+ */
+
+/**
+ * This operation runs within the caller's transaction. Verify evidence and check for replay before the first write.
+ * @param {object} input
+ * @param {import('@sasakiuri/saika-protocol/v3').NoticeRecord} input.notice
+ * @param {import('@sasakiuri/saika-protocol/v3').DecisionRecord} input.decision
+ * @param {string} input.issuedThrough
+ * @param {NoticePin} input.pin
+ * @param {ServiceNotice[]} input.previous
+ * @param {DecisionStatus} input.status
+ * @param {object} input.outbox
+ * @param {(digest: string) => void} input.verifyBlob
+ * @param {(kind: 'notices', id: string, revision: 1, value: ServiceNotice) => ReturnType<typeof resourceRef>} input.save
+ * @param {(kind: 'decision-outbox', id: string, value: Pick<DecisionStatus, 'noticeState'>) => void} input.saveNext
+ * @param {(status: DecisionStatus, progress: NoticeProgress) => void} input.saveStatus
+ * @param {string} input.personId
+ * @param {number} input.now
+ */
 export function recordDecisionNotice({
   notice,
   decision,
@@ -146,21 +223,17 @@ export function recordDecisionNotice({
   personId,
   now,
 }) {
-  const { service } = notice;
-  const { policy, deadline } = pin;
+  const { policy } = pin;
   checkNoticeParties(notice, decision, pin);
   const recordedAt = new Date(now).toISOString();
   const occurred = checkNoticeTime(notice, issuedThrough, recordedAt);
   checkNoticeProof(notice, pin.decisionDigest, verifyBlob);
   checkDispatch(notice, previous, occurred);
 
-  const { noticeId, ...facts } = notice;
-  for (const old of previous) {
-    const { noticeId: priorId, serviceEntry: _serviceEntry, ...oldFacts } = old;
-    if (isDeepStrictEqual(facts, oldFacts)) return resourceRef('notices', priorId);
-    requireValue(priorId !== noticeId, 'NOTICE_ID_CONFLICT');
-  }
-  const requiresReview = !!deadline && deadline.trigger !== 'NOT_APPLICABLE' && policy.purpose !== 'INFORMATION';
+  const duplicate = previousNotice(notice, previous);
+  if (duplicate) return duplicate;
+
+  const { noticeId } = notice;
   const entry = {
     ...notice,
     serviceEntry: {
@@ -168,25 +241,11 @@ export function recordDecisionNotice({
       recordedAt,
       noticePolicyId: policy.policyId,
       applicableDeadlinePolicyId: policy.deadlinePolicyId ?? null,
-      deadlineReview: !requiresReview
-        ? 'NOT_APPLICABLE'
-        : service.event === 'DISPATCHED'
-          ? 'NO_TRIGGER_FROM_DISPATCH'
-          : 'OFFICIAL_REVIEW_REQUIRED',
+      deadlineReview: deadlineReview(pin, notice.service),
     },
   };
   const ref = save('notices', noticeId, 1, entry);
-  const served = new Set(
-    [...previous, entry].filter((item) => item.service.event === 'RECEIVED').flatMap((item) => item.recipientRefs),
-  );
-  const pending = pin.requiredRecipients.filter((person) => !served.has(person));
-  const noticeState = !pin.recipientsKnown
-    ? 'RECIPIENT_REVIEW_REQUIRED'
-    : !pending.length
-      ? 'RECIPIENTS_CONFIRMED'
-      : served.size
-        ? 'PARTIALLY_RECEIVED'
-        : 'PENDING';
+  const { noticeState, pending } = receiptProgress(pin, previous, entry);
   saveStatus(status, { noticeState, pendingNoticeRecipientRefs: pending, noticeIds: [...status.noticeIds, noticeId] });
   saveNext('decision-outbox', decision.decisionId, { ...outbox, noticeState });
   return ref;

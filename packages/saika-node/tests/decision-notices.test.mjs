@@ -167,6 +167,23 @@ test('a dispatch cannot confirm service to a party it did not name', (t) => {
   assert.deepEqual(n.status().pendingNoticeRecipientRefs, [n.representative]);
 });
 
+test('an invalid group dispatch preserves the previous receipt and the pending representative', (t) => {
+  const n = notifiedCase(t);
+  n.record(n.event('RECEIVED', [n.reporter]));
+  const before = n.status();
+  assert.deepEqual(before.pendingNoticeRecipientRefs, [n.representative]);
+  assert.throws(() => n.record(n.event('DISPATCHED', [n.representative, id()])), {
+    code: 'NOTICE_RECIPIENT_UNVERIFIED',
+  });
+  assert.deepEqual(n.status(), before);
+  assert.throws(() => n.record(n.event('DISPATCHED', [n.reporter, n.reporter])), { code: 'INVALID_RECORD' });
+  assert.deepEqual(n.status(), before);
+  const sent = n.record(n.event('DISPATCHED', [n.representative, n.reporter]));
+  assert.equal(n.status().noticeState, 'PARTIALLY_RECEIVED');
+  n.record(n.event('RECEIVED', [n.representative], sent.noticeId));
+  assert.equal(n.status().noticeState, 'RECIPIENTS_CONFIRMED');
+});
+
 test('replaying a receipt keeps the original reference and a conflicting ID leaves service unchanged', (t) => {
   const n = notifiedCase(t);
   const receipt = n.event('RECEIVED', [n.representative]);
