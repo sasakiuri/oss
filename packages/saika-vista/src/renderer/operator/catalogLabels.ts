@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { SourceView } from '../../shared/model';
+import type { Monitor, SourceView } from '../../shared/model';
 
 /** Prefer a short, stable reference for matching names. Use complete IDs
  * when even the references match, e.g. a new device at a saved address. */
@@ -25,6 +25,15 @@ function distinguish<T extends { id: string }>(
     group.forEach(({ id }, index) => prefixes.set(id, `[${unique ? references[index] : id}] `));
   }
   return items.map((item) => ({ ...item, prefix: prefixes.get(item.id) ?? '' }));
+}
+
+/** Identical monitor models can expose the same name and dimensions on one PC. */
+export function operatorMonitors(monitors: Monitor[]) {
+  return distinguish(
+    monitors,
+    (monitor) => monitor.name,
+    (monitor) => monitor.id,
+  ).map((monitor) => ({ ...monitor, label: monitor.prefix + monitor.name }));
 }
 
 /** Run numbers restart for each competition. Never change saved or audience labels. */

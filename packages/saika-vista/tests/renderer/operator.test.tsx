@@ -93,6 +93,31 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('operator workflows', () => {
+  it('distinguishes identical monitors throughout setup without changing the screen name or assignment', async () => {
+    const second = { ...state.local.monitors[0]!, id: 'monitor-two' };
+    state.local.monitors.unshift(second);
+    render(<Operator />);
+    const add = await screen.findByRole('button', { name: 'Add screen · [monitor-two] HDMI 1' });
+    expect(screen.getByRole('button', { name: 'Add screen · [monitor-one] HDMI 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /North stand/ })).toHaveTextContent('[monitor-one] HDMI 1');
+    fireEvent.click(add);
+    const select = screen.getByLabelText('Monitor');
+    expect(select).toHaveValue('monitor-two');
+    expect(within(select).getByRole('option', { name: /\[monitor-two\] HDMI 1/ })).toHaveValue('monitor-two');
+    expect(within(select).getByRole('option', { name: /\[monitor-one\] HDMI 1/ })).toHaveValue('monitor-one');
+    expect(screen.getByLabelText('Screen name')).toHaveValue('HDMI 1');
+  });
+
+  it('uses monitor IDs only for matching names on the same PC', async () => {
+    state.local.monitors.push({ ...state.local.monitors[0]!, id: 'monitor-two' });
+    state.local.monitors.push({ ...state.local.monitors[0]!, id: 'monitor-three', name: 'Lobby' });
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /Display PCs/ }));
+    expect(screen.getByText('[monitor-one] HDMI 1')).toBeInTheDocument();
+    expect(screen.getByText('[monitor-two] HDMI 1')).toBeInTheDocument();
+    expect(screen.getByText('Lobby')).toBeInTheDocument();
+  });
+
   it('keeps rendering distinct from unconfirmed storage and allows saving the current settings again', async () => {
     state.local.persistenceError = 'Vista data was replaced, but durable storage was not confirmed';
     state.local.screens[0]!.appliedRevision = null;

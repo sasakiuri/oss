@@ -2,6 +2,7 @@
 import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenConfig, type ScreenStatus } from '../../shared/model';
 import { defaultConfig, renderConfirmed } from '../viewModel';
 
+import { operatorMonitors } from './catalogLabels';
 import { RenderStatus } from './DisplayConfirmation';
 import { ScreenEditor } from './ScreenEditor';
 import type { Run } from './types';
@@ -45,6 +46,7 @@ export function ScreensTab({
   editorDirty: boolean;
   setEditorDirty: (dirty: boolean) => void;
 }) {
+  const displays = nodes.map((node) => ({ node, monitors: operatorMonitors(node.monitors) }));
   return (
     <>
       {!!screens.length && (
@@ -103,7 +105,7 @@ export function ScreensTab({
               )}
             </div>
           )}
-          {nodes.map((node) => (
+          {displays.map(({ node, monitors }) => (
             <div className="node-group" key={node.identity.sourceId}>
               <div className="node-title">
                 <h3>{node.identity.name}</h3>
@@ -127,7 +129,7 @@ export function ScreensTab({
                       <div>
                         <h3>{screen.config.name}</h3>
                         <p>
-                          {node.monitors.find((monitor) => monitor.id === screen.config.monitorId)?.name ||
+                          {monitors.find((monitor) => monitor.id === screen.config.monitorId)?.label ||
                             'Disconnected monitor'}
                           {' · '}
                           {screen.config.standby ? 'Standby' : SCREEN_VIEWS[screen.config.view].label} ·{' '}
@@ -179,7 +181,7 @@ export function ScreensTab({
                   </article>
                 ))}
               <div className="add-screen-row">
-                {node.monitors.map((monitor) => (
+                {monitors.map((monitor) => (
                   <button
                     className="add-screen"
                     key={monitor.id}
@@ -195,7 +197,7 @@ export function ScreensTab({
                       });
                     }}
                   >
-                    Add screen · {monitor.name}
+                    Add screen · {monitor.label}
                   </button>
                 ))}
               </div>

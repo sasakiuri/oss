@@ -2,6 +2,7 @@
 import type { AppState } from '../../shared/model';
 import { UpdateControls } from '../UpdateControls';
 
+import { operatorMonitors } from './catalogLabels';
 import { PairingForm, type DiscoveryProps } from './PairingForm';
 import { StatusPill } from './StatusPill';
 import type { Run } from './types';
@@ -32,9 +33,9 @@ export function DevicesTab({
             <h3>{state.local.identity.name}</h3>
           </div>
           <div className="monitor-list">
-            {state.local.monitors.map((m) => (
+            {operatorMonitors(state.local.monitors).map((m) => (
               <div key={m.id}>
-                <strong>{m.name}</strong>
+                <strong>{m.label}</strong>
                 <span>
                   {m.width} × {m.height}
                   {m.primary ? ' · Primary' : ''}

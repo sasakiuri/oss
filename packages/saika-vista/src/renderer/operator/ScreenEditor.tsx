@@ -11,6 +11,7 @@ import {
 } from '../../shared/model';
 import { editorSummary } from '../viewModel';
 
+import { operatorMonitors } from './catalogLabels';
 import { ConfirmationDetails, DisplayStatus } from './DisplayConfirmation';
 import { ScreenActions } from './ScreenActions';
 import { AppearanceOptions, LayoutFields, StartupOptions } from './ScreenOptions';
@@ -122,9 +123,9 @@ export function ScreenEditor({
             <label className="field">
               Monitor
               <select value={draft.monitorId} onChange={(event) => change({ monitorId: event.target.value })}>
-                {node.monitors.map((m) => (
+                {operatorMonitors(node.monitors).map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} · {m.width} × {m.height}
+                    {m.label} · {m.width} × {m.height}
                     {m.primary ? ' · primary' : ''}
                   </option>
                 ))}
