@@ -38,6 +38,7 @@ async function selectSavedEvent() {
   fireEvent.change(screen.getByLabelText('Championship'), { target: { value: CHAMPIONSHIP_ID } });
   await screen.findByRole('option', { name: 'Beam Rifle 60 Shots Standing (BR60S)' });
   fireEvent.change(screen.getByLabelText('Event'), { target: { value: EVENT_ID } });
+  await waitFor(() => expect(screen.getByLabelText('Relay')).toBeEnabled());
 }
 
 describe('ChampionshipAssignmentPanel', () => {
@@ -210,6 +211,31 @@ describe('ChampionshipAssignmentPanel', () => {
     fireEvent.change(screen.getByLabelText('Championship'), { target: { value: '' } });
     expect(event).toBeDisabled();
     expect(getChampionshipDetail).toHaveBeenCalledOnce();
+  });
+
+  it('suggests an initial competition type and requires an active match before applying a relay', async () => {
+    const props = {
+      lanes: [createLane()],
+      onCompetitionTypeChange: vi.fn(),
+      onApply: vi.fn(),
+      disabled: false,
+    };
+    const { rerender } = render(<ChampionshipAssignmentPanel {...props} activeCompetitionTypeId={null} />);
+    expect(screen.getByText('Create or select a competition before applying an assignment.')).toBeVisible();
+    await selectSavedEvent();
+    await screen.findByText('Relay 1: 1/1 assignments can be applied.');
+    const apply = screen.getByRole('button', { name: 'Apply assignments' });
+    expect(apply).toBeDisabled();
+
+    rerender(<ChampionshipAssignmentPanel {...props} activeCompetitionTypeId="BP60" />);
+    expect(screen.getByText('The selected event (BR60S) does not match the active competition (BP60).')).toBeVisible();
+    expect(apply).toBeDisabled();
+    rerender(<ChampionshipAssignmentPanel {...props} activeCompetitionTypeId="BR60S" disabled />);
+    expect(apply).toBeDisabled();
+    rerender(<ChampionshipAssignmentPanel {...props} activeCompetitionTypeId="BR60S" />);
+    expect(apply).toBeEnabled();
+    expect(props.onCompetitionTypeChange).toHaveBeenCalledExactlyOnceWith('BR60S');
+    expect(props.onApply).not.toHaveBeenCalled();
   });
 
   it('reports rejected selection reads and ignores stale selection responses', async () => {

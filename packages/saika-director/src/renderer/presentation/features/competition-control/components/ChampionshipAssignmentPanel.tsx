@@ -24,6 +24,61 @@ interface ChampionshipAssignmentPanelProps {
   onApply: (plan: FiringPointAssignmentPlan, resultContext: ChampionshipResultContext) => Promise<void>;
 }
 
+function assignmentHint(setup: RelaySetupOptions | undefined, active: string | null, noChampionships: boolean) {
+  if (setup) {
+    return setup.pending
+      ? 'Setup incomplete. Check Lane status and retry with the original relay.'
+      : 'Select a saved individual qualification relay. For other events, use manual Lane setup.';
+  }
+  if (active === null) return 'Create or select a competition before applying an assignment.';
+  return noChampionships ? 'No saved championship assignments.' : null;
+}
+
+interface AssignmentActionProps {
+  selection: ReturnType<typeof useChampionshipAssignment>;
+  setup: RelaySetupOptions | undefined;
+  locked: boolean;
+  plan: FiringPointAssignmentPlan | null;
+  applyDisabled: boolean;
+  onApply: ChampionshipAssignmentPanelProps['onApply'];
+}
+
+function AssignmentAction({ selection, setup, locked, plan, applyDisabled, onApply }: AssignmentActionProps) {
+  const openEventResults = useNavigationStore((state) => state.openEventResults);
+  const { selectedEvent, selectedEventId, selectedRelay, restoreRelay } = selection;
+  if (!setup) {
+    return (
+      <Button
+        size="sm"
+        disabled={locked || applyDisabled || !plan || plan.assignments.length === 0}
+        onClick={() => {
+          if (plan && selectedEventId && selectedRelay !== null) {
+            void onApply(plan, { eventId: selectedEventId, relayNumber: selectedRelay });
+          }
+        }}
+      >
+        Apply assignments
+      </Button>
+    );
+  }
+
+  const { pending } = setup;
+  if (pending) {
+    return (
+      <Button size="sm" variant="secondary" disabled={locked} onClick={() => void restoreRelay(pending)}>
+        Reload pending relay {pending.relayNumber}
+      </Button>
+    );
+  }
+
+  if (!selectedEvent) return null;
+  return (
+    <Button variant="secondary" size="sm" disabled={locked} onClick={() => openEventResults(selectedEvent.id)}>
+      View event results
+    </Button>
+  );
+}
+
 export function ChampionshipAssignmentPanel({
   activeCompetitionTypeId,
   lanes,
@@ -42,7 +97,6 @@ export function ChampionshipAssignmentPanel({
     firingPointAssignments,
     selectedRelay,
     loadingSelection,
-    restoreRelay,
   } = selection;
   const selectedCompetitionType = asSupportedLaneCompetitionType(selectedEvent?.eventType);
 
@@ -66,21 +120,12 @@ export function ChampionshipAssignmentPanel({
     [firingPointAssignments, availableLanes, participants, selectedRelay],
   );
 
-  const openEventResults = useNavigationStore((state) => state.openEventResults);
-  const pending = setup?.pending;
+  const hint = assignmentHint(setup, activeCompetitionTypeId, championships.length === 0);
   const selectionLocked = loadingSelection || Boolean(setup?.busy);
   const competitionTypeMismatch =
     activeCompetitionTypeId !== null &&
     selectedCompetitionType !== null &&
     activeCompetitionTypeId !== selectedCompetitionType;
-  const applyDisabled =
-    disabled ||
-    loadingSelection ||
-    activeCompetitionTypeId === null ||
-    selectedCompetitionType === null ||
-    competitionTypeMismatch ||
-    assignmentPlan === null ||
-    assignmentPlan.assignments.length === 0;
 
   return (
     <Card>
@@ -89,50 +134,22 @@ export function ChampionshipAssignmentPanel({
           <h3 className="text-sm font-semibold text-vscode-text">Championship assignment</h3>
           <p className="mt-0.5 text-xs text-vscode-text-muted">Load athletes from a saved relay.</p>
         </div>
-        {!setup && (
-          <Button
-            size="sm"
-            disabled={applyDisabled}
-            onClick={() => {
-              if (assignmentPlan && selectedEventId && selectedRelay !== null) {
-                void onApply(assignmentPlan, { eventId: selectedEventId, relayNumber: selectedRelay });
-              }
-            }}
-          >
-            Apply assignments
-          </Button>
-        )}
-        {setup && !pending && selectedEvent && (
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={selectionLocked}
-            onClick={() => openEventResults(selectedEvent.id)}
-          >
-            View event results
-          </Button>
-        )}
-        {pending && (
-          <Button size="sm" variant="secondary" disabled={selectionLocked} onClick={() => void restoreRelay(pending)}>
-            Reload pending relay {pending.relayNumber}
-          </Button>
-        )}
+        <AssignmentAction
+          selection={selection}
+          setup={setup}
+          locked={selectionLocked}
+          plan={assignmentPlan}
+          applyDisabled={
+            disabled || activeCompetitionTypeId === null || activeCompetitionTypeId !== selectedCompetitionType
+          }
+          onApply={onApply}
+        />
       </div>
 
       <RelaySelectionFields selection={selection} locked={selectionLocked} />
 
       <div className="mt-3 space-y-1 border-t border-vscode-border pt-2.5 text-xs" aria-live="polite">
-        {setup ? (
-          <p className="text-vscode-text-muted">
-            {pending
-              ? 'Setup incomplete. Check Lane status and retry with the original relay.'
-              : 'Select a saved individual qualification relay. For other events, use manual Lane setup.'}
-          </p>
-        ) : activeCompetitionTypeId === null ? (
-          <p className="text-vscode-text-muted">Create or select a competition before applying an assignment.</p>
-        ) : championships.length === 0 ? (
-          <p className="text-vscode-text-muted">No saved championship assignments.</p>
-        ) : null}
+        {hint && <p className="text-vscode-text-muted">{hint}</p>}
         {selectedEvent && selectedCompetitionType === null && (
           <p className="text-vscode-warning">This event type is not supported by the current Lane control.</p>
         )}
