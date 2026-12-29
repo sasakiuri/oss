@@ -6,8 +6,19 @@ import { canonicalJson } from '@sasakiuri/saika-rules';
 
 import type { CompetitionSessionLink } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { CompetitionShootOffWindow } from '@/main/modules/competition-shoot-off';
+import type { Session } from '@/main/modules/session/domain/Session';
 
-import type { LaneVistaShotContext } from './LaneVistaProjection';
+export interface LaneVistaShotContext {
+  stage: number;
+  series: number;
+}
+
+export interface VistaSessionHistory {
+  session: Session;
+  stage: number;
+  shotContexts: ReadonlyMap<string, LaneVistaShotContext>;
+  shootOffSeries: ReadonlyMap<string, number>;
+}
 
 /** Choose sessions in capture order. Only the generation prefix sorts reset markers by session ID. */
 export function vistaSessionWindow(
