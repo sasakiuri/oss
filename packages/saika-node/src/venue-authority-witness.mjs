@@ -8,7 +8,7 @@ import { runCli } from './app/cli.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { encodedKey, fenceStatement, verificationKey } from './venue-sync/venue-authority-fence.mjs';
-import { readVenueDocument } from './venue-sync/wire.mjs';
+import { readVenueDocument } from './venue-sync/venue-config.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function operateWitness(action, filename, input) {

@@ -7,7 +7,7 @@ import { createLedgerSection } from '../ledger/schema.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from '../records/evidence/signed-statement.mjs';
 import { validateRecord } from '../wire.mjs';
 
-import { readVenueDocument } from './wire.mjs';
+import { readVenueDocument } from './venue-config.mjs';
 
 export function encodedKey(key) {
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('The venue authority witness requires an Ed25519 key.');

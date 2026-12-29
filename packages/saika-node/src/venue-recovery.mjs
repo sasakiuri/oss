@@ -15,7 +15,7 @@ import { restoreArchive } from './records/archive/archive-snapshot.mjs';
 import { readArchivedOrigin } from './records/archive/archive-venue-origin.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
-import { readVenueConfig } from './venue-sync/wire.mjs';
+import { readVenueConfig } from './venue-sync/venue-config.mjs';
 
 const signingBytes = (value) => canonical({ domain: 'saika.venue.recovered-case-register.v1', value });
 

@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 
 import { readKeyMaterial } from '../ledger/local-file.mjs';
 import { readVenueRecordKeys } from '../records/results/venue-record-signatures.mjs';
-import { readVenueConfig } from '../venue-sync/wire.mjs';
+import { readVenueConfig } from '../venue-sync/venue-config.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { readAccessJson } from './access-json.mjs';

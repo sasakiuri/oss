@@ -13,7 +13,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { VenueStore } from '../../venue-sync/store.mjs';
-import { readVenueConfig } from '../../venue-sync/wire.mjs';
+import { readVenueConfig } from '../../venue-sync/venue-config.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 
 import { claimFormat, sharedSimulatorSources } from './simulator-registry.mjs';

@@ -101,7 +101,7 @@ export class NodeStore {
       if (config.mode === 'ACTIVE') this.published = new NativePublicationReader(config);
       if (this.venue) {
         // Only an active service with a resolved venue configuration constructs a venue store.
-        const venue = /** @type {ReturnType<typeof import('../venue-sync/wire.mjs').readVenueConfig>} */ (
+        const venue = /** @type {ReturnType<typeof import('../venue-sync/venue-config.mjs').readVenueConfig>} */ (
           config.venueSync
         );
         this.#checkpoint = new CheckpointWorker(this.db, {
