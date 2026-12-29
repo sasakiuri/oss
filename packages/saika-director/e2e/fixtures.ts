@@ -18,7 +18,7 @@ export interface RunningDirector {
 
 export async function launchDirector(): Promise<RunningDirector> {
   const userDataDirectory = await mkdtemp(path.join(tmpdir(), 'saika-director-e2e-'));
-  const appPath = path.resolve(directory, '../dist/main/main.js');
+  const appPath = path.resolve(directory, '..');
   let app: ElectronApplication;
   try {
     app = await electron.launch({

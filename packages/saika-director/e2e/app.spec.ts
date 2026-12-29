@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
 import { closeDirector, launchDirector, type RunningDirector } from './fixtures';
@@ -189,11 +191,18 @@ test.describe('Saika Director', () => {
     await page.getByRole('tab', { name: 'Updates', exact: true }).click();
     const updates = page.getByRole('region', { name: 'Application updates' });
     await expect(updates.getByText('Auto-update is available only in packaged releases.')).toBeVisible();
-    await expect(updates.getByText(/Current version:/)).toBeVisible();
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
+      version: string;
+    };
+    expect(await page.evaluate(() => window.electronAPI.appVersion)).toBe(version);
+    await expect(updates.getByText(`Current version: ${version}`, { exact: true })).toBeVisible();
     await expect(updates.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
     await expect(updates.getByRole('button', { name: 'Restart and install' })).toHaveCount(0);
     const state = await page.evaluate(() => window.electronAPI.updater.getUpdateState());
-    expect(state).toMatchObject({ success: true, data: { status: 'unsupported', canInstallUpdate: false } });
+    expect(state).toMatchObject({
+      success: true,
+      data: { status: 'unsupported', currentVersion: version, canInstallUpdate: false },
+    });
   });
 
   test('gives the ranking board a read-only bridge and a clock without operator data', async () => {
