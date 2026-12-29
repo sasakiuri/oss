@@ -36,6 +36,24 @@ describe('v3 wire JSON', () => {
     }
   });
 
+  it('decodes mixed key spellings before checking duplicates at the current depth', () => {
+    const plain = 'field_1.a:b-c';
+    const escaped = 'field_1.a\\u003ab-c';
+    for (const [first, second] of [
+      [plain, escaped],
+      [escaped, plain],
+    ]) {
+      expect(() => parseWireJson(encode('{"' + first + '":0,"' + second + '":1}'))).toThrow('Duplicate wire JSON key');
+    }
+    expect(parseWireJson(encode('{"field_1.a:b-c":{"field_1.a\\u003ab-c":1},"":true,"two words":null}'))).toEqual({
+      [plain]: { [plain]: 1 },
+      '': true,
+      'two words': null,
+    });
+    expect(() => parseWireJson(encode('{"field_1.a:b-cé":0}'))).toThrow('Wire JSON keys must be ASCII');
+    expect(() => parseWireJson(encode('{"field_1.a:b-c\n":0}'))).toThrow(SyntaxError);
+  });
+
   it('keeps ordinary JSON semantics for keys with prototype names', () => {
     const value = parseWireJson(encode('{"__proto__":{"constructor":1},"toString":false}'));
     expect(Object.getPrototypeOf(value)).toBe(Object.prototype);

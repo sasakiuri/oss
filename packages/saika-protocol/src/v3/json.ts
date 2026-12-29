@@ -13,6 +13,7 @@ class WireJsonParser {
   private offset = 0;
   private readonly whitespace = /[ \t\r\n]*/y;
   private readonly literalPrefix = /[^"\\]*/y;
+  private readonly simpleKey = /"([\w.:-]+)"/y;
   private readonly scalar = /true|false|null|-?(?:0|[1-9]\d*)/y;
 
   private readonly source: string;
@@ -64,8 +65,7 @@ class WireJsonParser {
     do {
       if (entries.size === maxProperties) throw new RangeError('Too many wire JSON properties');
       this.skipWhitespace();
-      const key = this.readString();
-      if (/\P{ASCII}/u.test(key)) throw new SyntaxError('Wire JSON keys must be ASCII');
+      const key = this.readKey();
       if (entries.has(key)) throw new SyntaxError('Duplicate wire JSON key');
       if (!this.consume(':')) throw new SyntaxError('Expected a colon after the JSON key');
       entries.set(key, this.readValue(depth + 1));
@@ -84,6 +84,20 @@ class WireJsonParser {
     } while (this.consume(','));
     if (!this.consume(']')) throw new SyntaxError('Expected the end of a JSON array');
     return elements;
+  }
+
+  private readKey(): string {
+    // Common field names need no unescaping. Compare all keys after decoding,
+    // so a literal and its escaped spelling still count as a duplicate.
+    this.simpleKey.lastIndex = this.offset;
+    const match = this.simpleKey.exec(this.source);
+    if (match) {
+      this.offset = this.simpleKey.lastIndex;
+      return match[1]!;
+    }
+    const key = this.readString();
+    if (/\P{ASCII}/u.test(key)) throw new SyntaxError('Wire JSON keys must be ASCII');
+    return key;
   }
 
   private readString(): string {
