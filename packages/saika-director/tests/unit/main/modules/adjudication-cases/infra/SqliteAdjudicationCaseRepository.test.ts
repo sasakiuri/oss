@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdjudicationCaseService } from '@/main/modules/adjudication-cases';
 import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
@@ -26,6 +26,7 @@ describe('SqliteAdjudicationCaseRepository', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     db.close();
   });
 
@@ -40,6 +41,48 @@ describe('SqliteAdjudicationCaseRepository', () => {
       openedAt,
     });
   }
+
+  function reviewWithClock() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.parse('2026-11-28T09:00:00Z');
+    const at = (seconds: number) => vi.setSystemTime(start + seconds * 1000);
+    at(5);
+    const { id: caseId } = createCase('Score review', '2026-11-28T09:00:00Z');
+    const facts = { caseId, officialName: 'Jury A', statement: 'Reviewed.' };
+    const report = {
+      ...facts,
+      artifactType: 'RANGE_INCIDENT_REPORT' as const,
+      artifactId: REPORT_ID,
+      relation: 'REPORT' as const,
+      labelSnapshot: 'IR 14',
+    };
+    return { at, facts, report };
+  }
+
+  it('lists a link before its later removal when the venue clock moves back', () => {
+    const { at, facts, report } = reviewWithClock();
+    const linked = service.linkArtifact(report);
+    at(4);
+    const removed = service.unlinkArtifact({ ...facts, linkId: linked.links[0]!.id });
+    expect(removed.linkHistory.map((item) => item.operation)).toEqual(['ADD', 'REMOVE']);
+    expect(removed.links).toHaveLength(0);
+  });
+
+  it('keeps a later closure and reopening authoritative when the venue clock moves back', () => {
+    const { at, facts, report } = reviewWithClock();
+    at(3);
+    service.appendEntry({ ...facts, type: 'RESOLVED' });
+    at(2);
+    expect(service.appendEntry({ ...facts, type: 'CLOSED' }).status).toBe('CLOSED');
+    const reopenedService = new AdjudicationCaseService(new SqliteAdjudicationCaseRepository(db), noRosterRequests);
+    expect(() => reopenedService.linkArtifact(report)).toThrow(/closed/i);
+    at(1);
+    expect(reopenedService.appendEntry({ ...facts, type: 'REOPENED' }).status).toBe('OPEN');
+    const loaded = service.list({ scopeType: 'EVENT', scopeId: EVENT_ID })[0]!;
+    expect(loaded.entries.map((entry) => entry.type)).toEqual(['RESOLVED', 'CLOSED', 'REOPENED']);
+    expect(loaded.status).toBe('OPEN');
+    expect(service.linkArtifact(report).links).toHaveLength(1);
+  });
 
   it('groups persisted entries and link history by case in recorded order', () => {
     const first = createCase('Disputed shot', '2026-11-28T09:00:00.000Z');

@@ -152,12 +152,12 @@ export class SqliteIrregularShotCaseRepository implements IIrregularShotCaseRepo
     return rows.map(toCase);
   }
 
+  // Case transitions follow the journal, even when a clock correction moves recorded_at backwards.
   findEntries(caseIds: readonly string[]): Map<string, IrregularShotCaseEntry[]> {
     return selectGroupedBy(
       this.db,
       caseIds,
-      (placeholders) =>
-        `SELECT * FROM irregular_shot_case_entries WHERE case_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (placeholders) => `SELECT * FROM irregular_shot_case_entries WHERE case_id IN (${placeholders}) ORDER BY rowid`,
       (row: EntryRow) => row.case_id,
       toEntry,
     );
@@ -167,8 +167,7 @@ export class SqliteIrregularShotCaseRepository implements IIrregularShotCaseRepo
     return selectGroupedBy(
       this.db,
       caseIds,
-      (placeholders) =>
-        `SELECT * FROM irregular_shot_evidence WHERE case_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (placeholders) => `SELECT * FROM irregular_shot_evidence WHERE case_id IN (${placeholders}) ORDER BY rowid`,
       (row: EvidenceRow) => row.case_id,
       toEvidence,
     );

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { IrregularShotCase, IrregularShotCaseEntry, IrregularShotEvidence } from '@/main/modules/irregular-shot-cases';
 import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases/infra/SqliteIrregularShotCaseRepository';
+import { caseStatus } from '@/shared/caseLifecycle';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
 
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../../helpers/database';
@@ -93,6 +94,44 @@ describe('SqliteIrregularShotCaseRepository', () => {
     repository.appendCase(value);
     return value;
   }
+
+  it('lists evidence in append order even when the recorded time decreases', () => {
+    const { id: caseId } = appendCase('EXCESS_SHOTS', '2026-11-28T09:00:05Z');
+    const facts = { caseId, officialName: 'Jury', statement: 'Review recorded.' };
+    const earlier = new Date('2026-11-28T09:03:00Z');
+    const later = new Date('2026-11-28T09:04:00Z');
+    for (const [id, recordedAt] of [
+      ['99999999-9999-4999-8999-999999999991', later],
+      ['99999999-9999-4999-8999-999999999992', earlier],
+    ] as const) {
+      repository.appendEvidence(
+        IrregularShotEvidence.fromObservation({
+          ...facts,
+          relation: 'SUBJECT',
+          observation: observation(id, SUBJECT_LANE, '2026-11-28T09:00:03Z', 104),
+          recordedAt,
+        }),
+      );
+    }
+    expect(
+      repository
+        .findEvidence([caseId])
+        .get(caseId)!
+        .map((item) => item.recordedAt),
+    ).toEqual([later, earlier]);
+  });
+
+  it('does not revive a void case as referred after a clock correction', () => {
+    const { id: caseId } = appendCase('EXCESS_SHOTS', '2026-11-28T09:00:05Z');
+    const facts = { caseId, officialName: 'Jury', statement: 'Review recorded.' };
+    const earlier = new Date('2026-11-28T09:03:00Z');
+    const later = new Date('2026-11-28T09:04:00Z');
+    repository.appendEntry(IrregularShotCaseEntry.create({ ...facts, type: 'REFERRED', recordedAt: later }));
+    repository.appendEntry(IrregularShotCaseEntry.create({ ...facts, type: 'VOID', recordedAt: earlier }));
+    const entries = repository.findEntries([caseId]).get(caseId)!;
+    expect(caseStatus(entries)).toBe('VOID');
+    expect(entries.map((entry) => entry.recordedAt)).toEqual([later, earlier]);
+  });
 
   it('groups persisted evidence and entries by case and leaves cases without records empty', () => {
     const crossFire = appendCase('CROSS_FIRE', '2026-11-28T09:00:05.000Z');

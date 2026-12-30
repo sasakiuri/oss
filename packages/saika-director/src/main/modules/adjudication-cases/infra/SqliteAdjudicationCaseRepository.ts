@@ -106,12 +106,12 @@ export class SqliteAdjudicationCaseRepository implements IAdjudicationCaseReposi
     ).map(toCase);
   }
 
+  // Case transitions follow the journal, even when a clock correction moves recorded_at backwards.
   findEntries(caseIds: readonly string[]): Map<string, AdjudicationCaseEntry[]> {
     return selectGroupedBy(
       this.db,
       caseIds,
-      (placeholders) =>
-        `SELECT * FROM adjudication_case_entries WHERE case_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (placeholders) => `SELECT * FROM adjudication_case_entries WHERE case_id IN (${placeholders}) ORDER BY rowid`,
       (row: EntryRow) => row.case_id,
       toEntry,
     );
@@ -121,8 +121,7 @@ export class SqliteAdjudicationCaseRepository implements IAdjudicationCaseReposi
     return selectGroupedBy(
       this.db,
       caseIds,
-      (placeholders) =>
-        `SELECT * FROM adjudication_case_links WHERE case_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (placeholders) => `SELECT * FROM adjudication_case_links WHERE case_id IN (${placeholders}) ORDER BY rowid`,
       (row: LinkRow) => row.case_id,
       toLink,
     );
