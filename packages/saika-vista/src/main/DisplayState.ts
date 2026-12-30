@@ -29,8 +29,9 @@ export class DisplayState {
   private storageError: string | null = null;
   private frameSequence = -1;
   private readonly identify = new Map<string, { until: number; expires: number }>();
-  private entries: Map<string, SnapshotEntry>;
+  private entries: ReadonlyMap<string, SnapshotEntry>;
   private readonly expired = new WeakSet<SnapshotEntry>();
+  private readonly expiryChecks = new WeakMap<ReadonlyMap<string, SnapshotEntry>, { since: number; until: number }>();
   private readonly invalidSnapshots: InvalidSnapshot[];
   private frameErrors: InvalidSnapshot[] = [];
   private readonly writes = new SnapshotWriteQueue((batch) => this.persistEntries(batch));
@@ -290,14 +291,16 @@ export class DisplayState {
 
   getEntries(selected?: ReadonlySet<string>): SnapshotEntry[] {
     const now = Date.now();
+    if (selected?.size === 1) {
+      this.checkExpiry(now);
+      const match = this.entries.get(selected.values().next().value!);
+      return match ? [this.visibleEntry(match)] : [];
+    }
     const entries: SnapshotEntry[] = [];
-    // Most screens select one subject. Look it up once, but still expire
-    // unselected entries so a wall-clock correction cannot revive them.
-    if (!selected || selected.size === 1) {
-      const match = selected && this.entries.get(selected.values().next().value!);
+    if (!selected) {
       for (const entry of this.entries.values()) {
         this.markExpired(entry, now);
-        if (!selected || entry === match) entries.push(this.visibleEntry(entry));
+        entries.push(this.visibleEntry(entry));
       }
     } else {
       for (const [key, entry] of this.entries) {
@@ -306,6 +309,21 @@ export class DisplayState {
       }
     }
     return entries;
+  }
+
+  // Updates replace the map, even for a new receipt of the same revision.
+  // Share the scan across screens until a receipt can expire or the clock
+  // moves before the scan. Unselected entries must also expire permanently.
+  private checkExpiry(now: number): void {
+    const checked = this.expiryChecks.get(this.entries);
+    if (checked && checked.since <= now && now <= checked.until) return;
+    let until = Infinity;
+    for (const entry of this.entries.values()) {
+      this.markExpired(entry, now);
+      if (entry.state === 'live' && !this.expired.has(entry))
+        until = Math.min(until, entry.receivedAt + LIVE_DATA_MAX_AGE_MS);
+    }
+    this.expiryChecks.set(this.entries, { since: now, until });
   }
 
   private markExpired(entry: SnapshotEntry, now: number): void {

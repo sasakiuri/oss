@@ -94,6 +94,28 @@ describe('durable display state', () => {
     expect(state.getEntries().map((entry) => entry.state)).toEqual(['stale', 'stale']);
   });
 
+  it('rechecks single-subject expiry on a new receipt of the same revision and on clock rollback', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { state } = await create();
+    const now = Date.now();
+    const data = snapshot();
+    const selected = new Set([snapshotKey(data)]);
+    const receive = (receivedAt: number) =>
+      state.updateEntry({ snapshot: data, state: 'live', receivedAt, error: null });
+
+    await receive(now);
+    expect(state.getEntries(selected)[0]?.state).toBe('live');
+    vi.setSystemTime(now + 1);
+    await receive(now - LIVE_DATA_MAX_AGE_MS);
+    expect(state.getEntries(selected)[0]?.state).toBe('stale');
+    await receive(now + 1);
+    expect(state.getEntries(selected)[0]?.state).toBe('live');
+    vi.setSystemTime(now);
+    expect(state.getEntries(selected)[0]?.state).toBe('stale');
+    vi.setSystemTime(now + 1);
+    expect(state.getEntries(selected)[0]?.state).toBe('stale');
+  });
+
   it('rejects delayed settings and leaves durable settings unchanged when a write fails', async () => {
     const { state, store } = await create();
     await state.apply(screenConfig(2), monitors);
