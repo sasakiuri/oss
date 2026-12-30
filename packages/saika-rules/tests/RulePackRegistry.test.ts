@@ -74,6 +74,38 @@ describe('Rule Pack selection', () => {
     expect(registry.getAll()).toEqual([]);
   });
 
+  it('reports unsupported purpose and participant values together, including the unused branch', () => {
+    const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
+    const script = incoming.capabilities.commands!.finalScript!;
+    const first = script.main.find(({ effect }) => effect.type === 'CLOSE_FIRING')!;
+    const second = script.shootOff.find(({ effect }) => effect.type === 'OPEN_FIRING')!;
+    Object.assign(first.effect, { purpose: 'toString' });
+    Object.assign(second.effect, { purpose: null, participantSelection: 'UNKNOWN' });
+    const registry = new RulePackRegistry();
+    expect(() => registry.register(incoming)).toThrow(
+      /main\.\d+\.effect\.purpose = "toString".*shootOff\.\d+\.effect\.purpose = missing or invalid.*shootOff\.\d+\.effect\.participantSelection = "UNKNOWN"/,
+    );
+    expect(registry.getAll()).toEqual([]);
+    expect(Object.isFrozen(incoming)).toBe(false);
+  });
+
+  it.each(['LOAD', 'OPEN_FIRING', 'RUN_TIMED_TARGET'])(
+    'requires participant selection on %s before registration',
+    (type) => {
+      const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
+      const script = incoming.capabilities.commands!.finalScript!;
+      Object.assign(script.main[0]!, { effect: { type, purpose: 'MATCH' } });
+      expect(() => defineRulePack(incoming)).toThrow('main.0.effect.participantSelection = missing or invalid');
+    },
+  );
+
+  it('reports missing entries in an imported script', () => {
+    const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
+    const steps = incoming.capabilities.commands!.finalScript!.shootOff;
+    Reflect.deleteProperty(steps, '1');
+    expect(() => defineRulePack(incoming)).toThrow('shootOff.1.actor = missing or invalid');
+  });
+
   it('lists unsupported steps even on an unused branch and leaves the registry untouched', () => {
     const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
     const branch = incoming.capabilities.commands!.finalScript!.shootOff;

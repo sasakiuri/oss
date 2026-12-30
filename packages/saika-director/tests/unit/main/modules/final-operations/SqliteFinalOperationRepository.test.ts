@@ -38,6 +38,33 @@ describe('SqliteFinalOperationRepository', () => {
 
   afterEach(() => database.close());
 
+  it('validates participant selection in the entire stored script before returning a run', () => {
+    const run = service.create({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S_FINAL',
+      scheduledStartAt: '2026-09-11T00:00:00.000Z',
+      officialName: 'CRO',
+    });
+    const snapshot = repository.findRunById(run.id)!;
+    const step = snapshot.script.shootOff.find(({ effect }) => 'participantSelection' in effect)!;
+    Object.assign(step.effect, { participantSelection: 'UNKNOWN' });
+    const id = randomUUID();
+    const reason = /shootOff\.\d+\.effect\.participantSelection = "UNKNOWN"/;
+    expect(() => repository.insertRun({ ...snapshot, id })).toThrow(reason);
+    expect(repository.findRunById(id)).toBeNull();
+
+    // Simulate a stored run from another version without editing any existing journal row.
+    database
+      .prepare(
+        'INSERT INTO final_operation_runs (id,competition_id,event_id,competition_type_id,rule_pack_id,script_version,script_snapshot_json,scheduled_start_at,created_by,created_at) ' +
+          'SELECT ?,?,event_id,competition_type_id,rule_pack_id,script_version,?,scheduled_start_at,created_by,created_at FROM final_operation_runs WHERE id=?',
+      )
+      .run(id, id, JSON.stringify(snapshot.script), run.id);
+    expect(() => repository.findRunById(id)).toThrow(reason);
+    expect(() => repository.findLatestRunByCompetition(id)).toThrow(reason);
+    expect(repository.findRunById(run.id)?.id).toBe(run.id);
+  });
+
   /** A BR60S Final run with one closed shoot-off round in which Lane A is the unique lowest. */
   function closedShootOffRun(): FinalOperationRunDto {
     let run = service.create({
