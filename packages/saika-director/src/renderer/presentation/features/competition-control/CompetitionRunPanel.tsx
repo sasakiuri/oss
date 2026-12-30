@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { AlertTriangle } from 'lucide-react';
-
 import type {
   FiringWindowViolationDto,
   MqttControlSnapshotDto,
@@ -12,7 +10,7 @@ import { Button } from '../shared/common/Button';
 import { Card } from '../shared/common/Card';
 
 import { CompetitionEvidencePanel } from './CompetitionEvidencePanel';
-import { LastCommand } from './CompetitionRunFeedback';
+import { LastCommand, RunWarnings } from './CompetitionRunFeedback';
 import { CompetitionStartReadinessPanel } from './CompetitionStartReadinessPanel';
 import { runControlState } from './runControlRules';
 import type { CompetitionCommands } from './useCompetitionCommands';
@@ -231,42 +229,13 @@ export function CompetitionRunPanel({
         </>
       )}
 
-      {setupPending && (
-        <p className="mt-3 text-xs text-vscode-warning" role="status">
-          Relay setup incomplete. Review the original assignments and retry relay setup before sighting.
-        </p>
-      )}
-      {!setupPending && pendingJoinLaneIds.length > 0 && (
-        <div
-          className="mt-4 flex items-start gap-2 border-l-2 border-vscode-warning pl-3 text-xs leading-5 text-vscode-warning"
-          role="status"
-        >
-          <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <p>
-            {pendingJoinLaneIds.length} Lane membership confirmation(s) are pending. Select those Lanes and retry
-            joining, or remove them before starting the competition.
-          </p>
-        </div>
-      )}
-
-      {activeCompetition && !setupPending && !resultContext && !activeCompetition.cleanupPreparedAt && (
-        <div
-          className="mt-3 flex items-start gap-2 border-l-2 border-vscode-warning pl-3 text-xs leading-5 text-vscode-warning"
-          role="status"
-        >
-          <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <p>No championship assignment is linked. Results will not be saved to championship management.</p>
-        </div>
-      )}
-      {activeCompetition && resultContext && !canPublishResults && !activeCompetition.cleanupPreparedAt && (
-        <div
-          className="mt-3 flex items-start gap-2 border-l-2 border-vscode-warning pl-3 text-xs leading-5 text-vscode-warning"
-          role="status"
-        >
-          <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <p>Finishing before the match starts will abandon the competition without saving results.</p>
-        </div>
-      )}
+      <RunWarnings
+        setupPending={setupPending}
+        pendingJoins={pendingJoinLaneIds.length}
+        activeCompetition={activeCompetition}
+        hasResultContext={Boolean(resultContext)}
+        canPublishResults={canPublishResults}
+      />
 
       <details open={!singleOperator}>
         <summary className="mt-4 cursor-pointer text-xs font-semibold text-vscode-text-muted">

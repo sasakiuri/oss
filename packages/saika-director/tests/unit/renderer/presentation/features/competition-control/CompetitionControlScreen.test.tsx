@@ -614,6 +614,7 @@ describe('CompetitionControlScreen', () => {
     expect(screen.getByRole('button', { name: 'Unassign' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Championship Assignment Test' })).toBeDisabled();
 
+    expect(screen.getByText(/No championship assignment is linked/)).toBeVisible();
     act(() => {
       eventHandlers.get('mqttControlStateChanged')!({
         ...completedSnapshot,
@@ -626,7 +627,8 @@ describe('CompetitionControlScreen', () => {
       });
     });
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Assign athlete' })).toBeDisabled());
+    await waitFor(() => expect(screen.queryByText(/No championship assignment is linked/)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Assign athlete' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Unassign' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Championship Assignment Test' })).toBeDisabled();
   });
