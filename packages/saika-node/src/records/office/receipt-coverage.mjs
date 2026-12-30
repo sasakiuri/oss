@@ -44,6 +44,12 @@ function registers(config) {
   return result;
 }
 
+function venuePositionState(stream, held) {
+  if (held) return 'HELD';
+  if (stream.persistedThrough !== stream.highestStoredSeq) return 'GAP';
+  return stream.persistedThrough === '0' ? 'NO_MARKERS' : 'OBSERVED';
+}
+
 export class ReceiptCoverage {
   constructor(db, { blobs, config, clock = () => Date.now() }) {
     this.db = db;
@@ -77,7 +83,13 @@ export class ReceiptCoverage {
   positions(registration) {
     const { db, config } = this;
     const venue = registration.desks.some((d) => d.source === 'VENUE') && config.mode === 'ACTIVE' && config.venueSync;
-    const streams = venue ? readVenueStreams(db) : [];
+    // The venue_current_epoch index permits only one active stream per node.
+    const streams = new Map();
+    if (venue) {
+      for (const stream of readVenueStreams(db)) {
+        if (stream.active) streams.set(stream.node, stream);
+      }
+    }
     return registration.desks.map((desk) => {
       let through = null,
         state = 'UNAVAILABLE';
@@ -88,19 +100,13 @@ export class ReceiptCoverage {
       }
       if (desk.source === 'VENUE' && venue) {
         const peer = venue.peers.get(desk.deskId);
-        const stream = streams.find((s) => s.active && s.node === desk.deskId && s.epoch === desk.storeEpoch);
-        if (peer?.receive && peer.epoch === desk.storeEpoch && stream) {
+        const stream = streams.get(desk.deskId);
+        if (peer?.receive && peer.epoch === desk.storeEpoch && stream && stream.epoch === desk.storeEpoch) {
           through = stream.persistedThrough;
           const held = db
             .prepare('SELECT 1 FROM venue_holds WHERE sender=? AND source_epoch=? AND receiver=? AND receiver_epoch=?')
             .get(peer.id, peer.epoch, venue.self.id, venue.self.epoch);
-          state = held
-            ? 'HELD'
-            : through !== stream.highestStoredSeq
-              ? 'GAP'
-              : through === '0'
-                ? 'NO_MARKERS'
-                : 'OBSERVED';
+          state = venuePositionState(stream, held);
         }
       }
       return { ...desk, through, state };

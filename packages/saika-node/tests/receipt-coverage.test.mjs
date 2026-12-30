@@ -9,10 +9,10 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { migrateLedger } from '../src/ledger/schema.mjs';
+import { createLedgerSection, migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
 import { CaseStore } from '../src/records/cases/case-store.mjs';
-import { coverageReviewPage } from '../src/records/office/receipt-coverage.mjs';
+import { coverageReviewPage, ReceiptCoverage } from '../src/records/office/receipt-coverage.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';
 
@@ -357,4 +357,42 @@ test('a coverage review continuation cannot combine two different office observa
   assert.deepEqual(coverageReviewPage(review, params).desks, review.desks.slice(16));
   review.desks[18].state = 'CHANGED';
   assert.throws(() => coverageReviewPage(review, params), { code: 'RECEIPT_COVERAGE_CHANGED' });
+});
+
+test('venue receipt positions require matching active epochs and give holds priority over gaps', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  createLedgerSection(db, 'venue-exchange');
+  const self = { id: 'home', epoch: 'here' };
+  const peers = new Map();
+  const desks = [];
+  const identity = db.prepare('INSERT INTO venue_identities VALUES(?,?,0,?,?)');
+  const event = db.prepare('INSERT INTO venue_events VALUES(?,?,?,?,?,?,?,NULL)');
+  for (const id of ['current', 'empty', 'behind', 'held', 'retired', 'disabled', 'moved']) {
+    const epoch = 'remote';
+    peers.set(id, { id, epoch, receive: id !== 'disabled' });
+    desks.push({ deskId: id, storeEpoch: epoch, source: 'VENUE' });
+    identity.run(id, epoch, id === 'retired' || id === 'moved' ? 0 : 1, 'fingerprint');
+  }
+  identity.run('moved', 'new', 1, 'fingerprint');
+  event.run('current', 'remote', 1, 'case', '1', 'digest', '{}');
+  for (const id of ['behind', 'held']) event.run(id, 'remote', 2, 'case', '1', 'digest', '{}');
+  db.prepare('INSERT INTO venue_holds VALUES(?,?,?,?,?,?)').run('held', 'remote', self.id, self.epoch, 'GAP', 'now');
+  const config = { mode: 'ACTIVE', venueSync: { self, peers } };
+  const coverage = new ReceiptCoverage(db, { config, blobs: null });
+  const positions = () => coverage.positions({ desks }).map(({ through, state }) => [through, state]);
+  assert.deepEqual(positions(), [
+    ['1', 'OBSERVED'],
+    ['0', 'NO_MARKERS'],
+    ['0', 'GAP'],
+    ['0', 'HELD'],
+    [null, 'UNAVAILABLE'],
+    [null, 'UNAVAILABLE'],
+    [null, 'UNAVAILABLE'],
+  ]);
+  config.mode = 'RECOVERY';
+  assert.deepEqual(
+    positions(),
+    desks.map(() => [null, 'UNAVAILABLE']),
+  );
 });
