@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenStatus } from '../../shared/model';
+import type { AppState, NodeState, ScreenStatus } from '../../shared/model';
 import { defaultConfig, renderConfirmed } from '../viewModel';
 
 import { displayLabels, operatorMonitors } from './catalogLabels';
-import { RenderStatus } from './DisplayConfirmation';
+import { ScreenCard } from './ScreenCard';
 import { ScreenEditor } from './ScreenEditor';
 import type { screenOverview, ScreenSelection } from './screenOverview';
 import type { Run } from './types';
@@ -104,71 +104,19 @@ export function ScreensTab({
               {node.screens
                 .filter((screen) => matches(node, screen))
                 .map((screen) => (
-                  <article
-                    className={`screen-card ${selection?.id === screen.config.id && selection.nodeId === node.identity.sourceId ? 'selected' : ''}`}
+                  <ScreenCard
                     key={screen.config.id}
-                  >
-                    <button
-                      className="screen-select"
-                      aria-pressed={selection?.id === screen.config.id && selection.nodeId === node.identity.sourceId}
-                      onClick={() => {
-                        if (selection?.id !== screen.config.id || selection.nodeId !== node.identity.sourceId)
-                          navigate(() => setSelection({ nodeId: node.identity.sourceId, id: screen.config.id }));
-                      }}
-                    >
-                      <div>
-                        <h3>{screen.config.name}</h3>
-                        <p>
-                          {monitors.find((monitor) => monitor.id === screen.config.monitorId)?.label ||
-                            'Disconnected monitor'}
-                          {' · '}
-                          {screen.config.standby ? 'Standby' : SCREEN_VIEWS[screen.config.view].label} ·{' '}
-                          {screen.config.selections.length}{' '}
-                          {screen.config.selections.length === 1 ? 'source' : 'sources'}
-                        </p>
-                        <RenderStatus status={screen} />
-                      </div>
-                    </button>
-                    <div className="card-actions">
-                      <button
-                        className="text-button"
-                        disabled={busy}
-                        onClick={() => {
-                          void run({
-                            type: 'identify',
-                            nodeId: node.identity.sourceId,
-                            screenId: screen.config.id,
-                          });
-                        }}
-                      >
-                        Identify
-                      </button>
-                      <button
-                        className="text-button"
-                        disabled={
-                          busy || (node === state.local && localControlled) || screen.conflictingRevision !== undefined
-                        }
-                        title={
-                          screen.conflictingRevision !== undefined
-                            ? 'Review and apply the conflicting settings first.'
-                            : undefined
-                        }
-                        onClick={() => {
-                          void run({
-                            type: 'apply',
-                            nodeId: node.identity.sourceId,
-                            config: {
-                              ...screen.config,
-                              revision: screen.config.revision + 1,
-                              standby: !screen.config.standby,
-                            },
-                          });
-                        }}
-                      >
-                        {screen.config.standby ? 'Resume display' : 'Standby'}
-                      </button>
-                    </div>
-                  </article>
+                    nodeId={node.identity.sourceId}
+                    screen={screen}
+                    monitorLabel={monitors.find((monitor) => monitor.id === screen.config.monitorId)?.label}
+                    selected={selection?.id === screen.config.id && selection.nodeId === node.identity.sourceId}
+                    onSelect={() =>
+                      navigate(() => setSelection({ nodeId: node.identity.sourceId, id: screen.config.id }))
+                    }
+                    busy={busy}
+                    controlled={node === state.local && localControlled}
+                    run={run}
+                  />
                 ))}
               <div className="add-screen-row">
                 {monitors.map((monitor) => (

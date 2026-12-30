@@ -165,6 +165,39 @@ describe('operator workflows', () => {
     );
   });
 
+  it('keeps selection local to a PC and routes card commands to the matching display', async () => {
+    const node = structuredClone(state.local);
+    node.identity.sourceId = 'display-two';
+    node.identity.name = 'Hall PC';
+    node.screens[0]!.config.standby = true;
+    state.peers = [{ id: node.identity.sourceId, endpoint: 'http://192.168.1.4:4180', node, error: null }];
+    vi.mocked(bridge.command).mockResolvedValue(undefined);
+    render(<Operator />);
+
+    const [local, remote] = await screen.findAllByRole('button', { name: /North stand/ });
+    fireEvent.click(remote!);
+    expect(local).toHaveAttribute('aria-pressed', 'false');
+    expect(remote).toHaveAttribute('aria-pressed', 'true');
+    expect(remote!.closest('article')).toHaveClass('selected');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Identify' })[1]!);
+    expect(bridge.command).toHaveBeenCalledWith({
+      type: 'identify',
+      nodeId: 'display-two',
+      screenId: screenConfig().id,
+    });
+    const resume = screen.getByRole('button', { name: 'Resume display' });
+    await waitFor(() => expect(resume).toBeEnabled());
+    fireEvent.click(resume);
+    await waitFor(() =>
+      expect(bridge.command).toHaveBeenCalledWith({
+        type: 'apply',
+        nodeId: 'display-two',
+        config: screenConfig(2),
+      }),
+    );
+    expect(bridge.command).toHaveBeenCalledTimes(2);
+  });
+
   it('distinguishes a replaced PC from the saved PC at the same address', async () => {
     state.peers = ['old', 'new'].map((id) => {
       const node = structuredClone(state.local);
