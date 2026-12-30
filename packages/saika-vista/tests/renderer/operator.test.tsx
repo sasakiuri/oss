@@ -974,6 +974,32 @@ describe('operator workflows', () => {
       expect(loginStart).toBeChecked();
     },
   );
+  it('keeps discovery failures dismissible and allows retry without sending a command', async () => {
+    vi.mocked(bridge.discover).mockRejectedValueOnce('offline');
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /Data sources/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discover devices' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Discovery failed. Enter the endpoint manually.');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discover devices' }));
+    expect(await screen.findByLabelText('Discovered on this network')).toBeEnabled();
+    expect(bridge.command).not.toHaveBeenCalled();
+  });
+
+  it('unlocks navigation after a failed command and clears its error on retry', async () => {
+    vi.mocked(bridge.command).mockRejectedValueOnce('offline');
+    render(<Operator />);
+    const identify = await screen.findByRole('button', { name: 'Identify' });
+    fireEvent.click(identify);
+    expect(await screen.findByRole('alert')).toHaveTextContent('The action could not be completed.');
+    expect(screen.getByRole('button', { name: /Data sources/ })).toBeEnabled();
+    fireEvent.click(identify);
+    await waitFor(() => expect(identify).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(bridge.command).toHaveBeenCalledTimes(2);
+  });
+
   it('reports the latest operator refresh error', async () => {
     vi.mocked(bridge.getState).mockRejectedValueOnce(new Error('Latest refresh failed'));
     render(<Operator />);

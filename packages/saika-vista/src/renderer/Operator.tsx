@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { VistaNode } from '@sasakiuri/saika-protocol/Vista';
 import { useState } from 'react';
 
 import appIcon from '../../resources/appIcon.png';
-import type { AppState } from '../shared/model';
 
 import { DevicesTab } from './operator/DevicesTab';
 import { ScreensTab, type ScreenSelection } from './operator/ScreensTab';
 import { SourcesTab } from './operator/SourcesTab';
-import type { Run } from './operator/types';
-import { useBridgeRefresh } from './useBridgeRefresh';
+import { useOperatorBridge } from './operator/useOperatorBridge';
 
 export function Operator() {
-  const [state, setState] = useState<AppState | null>(null);
+  const { state, busy, run, error, dismissError, discovery } = useOperatorBridge();
   const [tab, setTab] = useState<'screens' | 'sources' | 'devices'>('screens');
   const [editorDirty, setEditorDirty] = useState(false);
   const navigate = (action: () => void) => {
@@ -28,35 +25,8 @@ export function Operator() {
       });
   };
   const [selection, setSelection] = useState<ScreenSelection | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [discovered, setDiscovered] = useState<VistaNode[]>([]);
-  const [discovering, setDiscovering] = useState(false);
-  const [discoveryComplete, setDiscoveryComplete] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
   const [filter, setFilter] = useState('');
-  const refresh = useBridgeRefresh(
-    () => window.vista.getState(),
-    3000,
-    setState,
-    (cause, latest) => {
-      if (latest) setError(cause instanceof Error ? cause.message : 'Unable to load Vista state.');
-    },
-  );
-  const run: Run = async (command) => {
-    setBusy(true);
-    setError('');
-    try {
-      await window.vista.command(command);
-      await refresh();
-      return true;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The action could not be completed.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
   if (!state)
     return (
       <main className="operator loading">
@@ -71,19 +41,6 @@ export function Operator() {
   const selectedScreen = selectedNode?.screens.find((screen) => screen.config.id === selection?.id);
   const initial = selectedScreen?.config ?? selection?.initial;
   const localControlled = Boolean(state.local.controllerId || state.controllerRelease);
-  const discover = async () => {
-    setDiscovering(true);
-    setDiscoveryComplete(false);
-    try {
-      setDiscovered(await window.vista.discover());
-      setDiscoveryComplete(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Discovery failed. Enter the endpoint manually.');
-    } finally {
-      setDiscovering(false);
-    }
-  };
-  const discovery = { discovered, discover, discovering, discoveryComplete };
   return (
     <div className="operator">
       <aside className="sidebar">
@@ -139,7 +96,7 @@ export function Operator() {
           <div className="error-banner" role="alert">
             {error || state.error}
             {error && (
-              <button className="text-button" onClick={() => setError('')}>
+              <button className="text-button" onClick={dismissError}>
                 Dismiss
               </button>
             )}
