@@ -212,12 +212,10 @@ const paperChecks = [
     noticePinned(store, proposal, noticePin) {
       const variation = proposal.effects[0].payload.officeCopyDelivery;
       if (!variation) return;
-      requireValue(
-        utcInstantKey(new Date(store.clock()).toISOString()) < utcInstantKey(variation.validUntil),
-        'OFFICE_COPY_DELIVERY_CHANGE_INVALID',
-      );
+      const at = utcInstantKey(new Date(store.clock()).toISOString());
+      requireValue(at < utcInstantKey(variation.validUntil), 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
       if (variation.correction)
-        requireValue(store.clock() <= Date.parse(variation.correction.dueAt), 'OFFICE_COPY_CORRECTION_OVERDUE');
+        requireValue(at <= utcInstantKey(variation.correction.dueAt), 'OFFICE_COPY_CORRECTION_OVERDUE');
       requireValue(
         noticePin.recipientsKnown && noticePin.policy.purpose === 'DECISION_SERVICE',
         'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',

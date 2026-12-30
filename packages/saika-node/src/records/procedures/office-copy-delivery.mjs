@@ -14,6 +14,7 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, exclude
   for (const effect of proposal.effects) {
     const change = effect.payload.officeCopyDelivery;
     if (!change) continue;
+    const at = utcInstantKey(new Date(now).toISOString());
     const { changeDigest, ...details } = change;
     if (
       proposal.effects.length !== 1 ||
@@ -34,14 +35,14 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, exclude
       !Number.isFinite(Date.parse(change.validFrom)) ||
       !Number.isFinite(Date.parse(change.validUntil)) ||
       utcInstantKey(change.validFrom) >= utcInstantKey(change.validUntil) ||
-      utcInstantKey(new Date(now).toISOString()) >= utcInstantKey(change.validUntil)
+      at >= utcInstantKey(change.validUntil)
     )
       throw new ApiError(409, 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
     const condition = change.correction;
     if (
       condition &&
       (condition.workOrderCaseId === proposal.caseId ||
-        now > Date.parse(condition.dueAt) ||
+        at > utcInstantKey(condition.dueAt) ||
         utcInstantKey(condition.dueAt) > utcInstantKey(change.validUntil) ||
         !effect.payload.evidenceRefs.some((r) => r.kind === 'DOCUMENT' && r.digest === condition.findingDigest) ||
         !citedAtFreeze(db, workspace, current, proposal, condition.findingDigest))
@@ -55,7 +56,7 @@ export function officeCopyDeliveryState(change, status, now, inspectedAt) {
   if (current >= utcInstantKey(change.validUntil)) return 'EXPIRED';
   if (!isCurrentDecision(status, status.decisionId) || !isUnstayed(status)) return 'REVIEW_REQUIRED';
   if (change.correction && !(inspectedAt <= now))
-    return now > Date.parse(change.correction.dueAt) ? 'CORRECTION_OVERDUE' : 'CORRECTION_REQUIRED';
+    return current > utcInstantKey(change.correction.dueAt) ? 'CORRECTION_OVERDUE' : 'CORRECTION_REQUIRED';
   if (current < utcInstantKey(change.validFrom)) return 'SCHEDULED';
   return isServed(status) ? 'WITHIN_APPROVED_PERIOD' : 'AWAITING_NOTICE';
 }

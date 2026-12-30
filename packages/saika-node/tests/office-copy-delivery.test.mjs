@@ -75,6 +75,38 @@ test('copy delivery needs the exact adopted grant, scoped digest and an unexpire
   }
 });
 
+test('draft, issuance and desk agree on the inclusive correction deadline even with padded fractions', async () => {
+  const { checkOfficeCopyDelivery, officeCopyDeliveryState } =
+    await import('../src/records/procedures/office-copy-delivery.mjs');
+  const { checkPinnedPapers } = await import('../src/records/procedures/paper-extensions.mjs');
+  const finding = { kind: 'DOCUMENT', digest: digest('finding') };
+  const evidenceRefs = [finding];
+  const manifest = { documents: [rule] };
+  const policy = { officeCopyDeliveryRule: rule, ruleRefs: [rule] };
+  const notice = { recipientsKnown: true, policy: { purpose: 'DECISION_SERVICE' } };
+  const status = { decisionId: 'd', currentHeadId: 'd', reviewStatus: 'CURRENT', stayedEffectIds: [] };
+  const start = Date.parse(change.validFrom);
+  for (const digits of ['001', '00100000000', '00100000001']) {
+    const correction = {
+      dueAt: '2026-12-01T12:00:00.' + digits + 'Z',
+      workOrderCaseId: 'another-case',
+      findingDigest: finding.digest,
+    };
+    const variation = seal({ ...change, correction });
+    const paper = { ...effect, payload: { ...effect.payload, evidenceRefs, officeCopyDelivery: variation } };
+    const proposed = { ...proposal, affectedTargets: [paper.target], ruleRefs: [rule], effects: [paper] };
+    const draft = (now) =>
+      checkOfficeCopyDelivery(proposed, policy, manifest, now, [], null, 'workspace', { evidenceRefs });
+    const issue = (now) => checkPinnedPapers({ clock: () => now }, proposed, notice);
+    draft(start + 1);
+    issue(start + 1);
+    assert.equal(officeCopyDeliveryState(variation, status, start + 1), 'CORRECTION_REQUIRED');
+    assert.throws(() => draft(start + 2), { code: 'OFFICE_COPY_FINDING_REQUIRED' });
+    assert.throws(() => issue(start + 2), { code: 'OFFICE_COPY_CORRECTION_OVERDUE' });
+    assert.equal(officeCopyDeliveryState(variation, status, start + 2), 'CORRECTION_OVERDUE');
+  }
+});
+
 test('the office copy window rejects inspection evidence from after recording', async () => {
   const { verifyOfficeCopyInspection } = await import('../src/records/procedures/office-copy-delivery.mjs');
   const correction = {
