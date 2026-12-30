@@ -8,6 +8,7 @@ import {
   type ITeamResultVerificationReadiness,
 } from '@/main/modules/result-verification';
 import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
+import { SqliteResultVerificationRepository } from '@/main/modules/result-verification/infra/SqliteResultVerificationRepository';
 import type { IResultVerificationRepository } from '@/main/modules/result-verification/domain/IResultVerificationRepository';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';
@@ -15,6 +16,7 @@ import type { ResultVerificationCheck } from '@/main/modules/result-verification
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 import { manualSigning } from '../../../../helpers/officialSigning';
+import { migratedDatabase } from '../../../../helpers/database';
 import { eventsOf } from '../../../../helpers/eventDefinitions';
 import { UnsupportedTeamResultVerificationReadiness } from '../../../../helpers/resultCollaborators';
 
@@ -67,6 +69,7 @@ function harness(
     teamFormat?: 'MIXED_PAIR';
     teamVerification?: ITeamResultVerificationReadiness;
     signing?: IOfficialSigningPolicy;
+    repository?: IResultVerificationRepository;
   } = {},
 ) {
   let results = [
@@ -115,7 +118,7 @@ function harness(
     teamFormat: options.teamFormat,
   } as unknown as CompetitionTypeDefinition);
   const service = new ResultVerificationService(
-    repository,
+    options.repository ?? repository,
     new ResultVerificationSourceRegistry([
       new QualificationResultVerificationSource(
         events,
@@ -137,6 +140,72 @@ function harness(
 }
 
 describe('ResultVerificationService', () => {
+  it('honors the newest comparison and approval history when the recorder clock moves back', async () => {
+    const db = migratedDatabase();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const repository = new SqliteResultVerificationRepository(db);
+      const { service, getResults } = harness({ topIndividualResults: 1, topTeamResults: 0 }, { repository });
+      const result = getResults()[0]!;
+      const comparison = {
+        eventId: EVENT_ID,
+        resultScope: 'QUALIFICATION' as const,
+        resultId: result.id,
+        resultRevision: result.revision,
+        evidenceSource: 'INDEPENDENT_MEMORY' as const,
+        evidenceReference: 'Independent copy',
+        manualInterventionsReviewed: true,
+        officialName: 'RTS Jury A',
+      };
+      vi.setSystemTime(new Date('2026-08-28T10:00:05Z'));
+      const first = await service.addCheck({ ...comparison, comparisonStatus: 'MATCHED' });
+      expect(service.getStatus(EVENT_ID).readyForApproval).toBe(true);
+      vi.setSystemTime(new Date('2026-08-28T10:00:04Z'));
+      const mismatch = await service.addCheck({
+        ...comparison,
+        expectedPreviousCheckId: first.id,
+        comparisonStatus: 'MISMATCH',
+        note: 'Different from the original',
+      });
+      const status = service.getStatus(EVENT_ID);
+      expect(status.results[0]?.latestCheck?.id).toBe(mismatch.id);
+      expect(status.results[0]?.currentCheck?.id).toBe(mismatch.id);
+      expect(status.readyForApproval).toBe(false);
+      const approve = () =>
+        service.approve({
+          eventId: EVENT_ID,
+          resultScope: 'QUALIFICATION',
+          snapshotRevision: status.snapshotRevision,
+          statement: 'Verified',
+          officialName: 'RTS Jury B',
+        });
+      await expect(approve()).rejects.toThrow('not ready');
+      await expect(
+        service.addCheck({ ...comparison, expectedPreviousCheckId: first.id, comparisonStatus: 'MATCHED' }),
+      ).rejects.toThrow('record changed');
+
+      vi.setSystemTime(new Date('2026-08-28T10:00:03Z'));
+      const corrected = await service.addCheck({
+        ...comparison,
+        expectedPreviousCheckId: mismatch.id,
+        comparisonStatus: 'MATCHED',
+      });
+      const approval = await approve();
+      expect(approval.checkIds).toEqual([corrected.id]);
+      vi.setSystemTime(new Date('2026-08-28T10:00:02Z'));
+      const revocation = await service.revokeApproval({
+        approvalId: approval.id,
+        reason: 'Recheck required',
+        officialName: 'RTS Jury Chair',
+      });
+      const reloaded = service.getStatus(EVENT_ID);
+      expect(reloaded.currentApproval).toBeNull();
+      expect(reloaded.approvalHistory.map((entry) => entry.id)).toEqual([approval.id, revocation.id]);
+    } finally {
+      vi.useRealTimers();
+      db.close();
+    }
+  });
   it('requires the RTS role for personal approvals and preserves separate revocation provenance', async () => {
     let actor: SigningActor = { id: TEAM_RUN_ID, name: 'Current RTS official', roles: ['JURY_MEMBER'] };
     const signing = new OfficialSigningPolicy({

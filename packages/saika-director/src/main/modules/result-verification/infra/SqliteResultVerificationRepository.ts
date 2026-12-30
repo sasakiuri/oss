@@ -70,8 +70,9 @@ export class SqliteResultVerificationRepository implements IResultVerificationRe
   }
 
   findChecksByEvent(eventId: string): ResultVerificationCheck[] {
+    // The service uses the last check for each result revision, including mismatches after a clock correction.
     const rows = this.db
-      .prepare('SELECT * FROM result_verification_checks WHERE event_id = ? ORDER BY checked_at, rowid')
+      .prepare('SELECT * FROM result_verification_checks WHERE event_id = ? ORDER BY rowid')
       .all(eventId) as CheckRow[];
     return rows.map(toCheck);
   }
@@ -108,7 +109,7 @@ export class SqliteResultVerificationRepository implements IResultVerificationRe
       .prepare(
         `SELECT * FROM result_list_approval_entries
          WHERE event_id = ? AND result_scope = ?
-         ORDER BY recorded_at, rowid`,
+         ORDER BY rowid`,
       )
       .all(eventId, scope) as ApprovalRow[];
     return rows.map(toApproval);
