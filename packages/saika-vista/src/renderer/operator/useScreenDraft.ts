@@ -27,11 +27,14 @@ export function useScreenDraft({
   const [draft, setDraft] = useState(initial);
   const editedFields = useRef(new Set<keyof ScreenConfig>());
   const persistedStandby = useRef(status?.config.standby);
+  const awaitingStatus = useRef(0);
   const [requested, setRequested] = useState<number | null>(null);
   const [applying, setApplying] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => {
-    if (!status) return;
+    // Applying can succeed even if the following status read fails. Do not restore the older settings.
+    if (!status || status.config.revision < awaitingStatus.current) return;
+    awaitingStatus.current = 0;
     // A completed toolbar standby action supersedes earlier edits to this field.
     if (status.config.standby !== persistedStandby.current) editedFields.current.delete('standby');
     persistedStandby.current = status.config.standby;
@@ -48,11 +51,14 @@ export function useScreenDraft({
   };
   /** Sends the draft as the screen's next revision. */
   const apply = async () => {
-    const revision = Math.max(status?.config.revision ?? 0, status?.conflictingRevision ?? 0) + 1;
+    const revision =
+      Math.max(status?.config.revision ?? 0, status?.conflictingRevision ?? 0, awaitingStatus.current) + 1;
     const config = { ...draft, name: draft.name.trim(), revision };
     setRequested(config.revision);
     setApplying(true);
     if (await run({ type: 'apply', nodeId, config })) {
+      awaitingStatus.current = config.revision;
+      persistedStandby.current = config.standby;
       editedFields.current.clear();
       setDraft(config);
       onDirtyChange(false);

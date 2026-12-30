@@ -756,6 +756,38 @@ describe('operator workflows', () => {
     expect(vi.mocked(bridge.command).mock.calls.every(([command]) => command.type !== 'apply')).toBe(true);
     expect(screen.getAllByLabelText(/Lane 1 ·/)).toHaveLength(2);
   });
+  it.each([false, true])(
+    'keeps the sent settings when the status read fails (refresh before next apply: %s)',
+    async (refresh) => {
+      let changed!: () => void;
+      vi.mocked(bridge.onChange).mockImplementation((callback) => {
+        changed = callback;
+        return () => undefined;
+      });
+      render(<Operator />);
+      fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+      fireEvent.change(screen.getByLabelText('Screen name'), { target: { value: 'East stand' } });
+      fireEvent.click(screen.getByLabelText('Show standby screen'));
+      const read = vi.mocked(bridge.getState);
+      read.mockRejectedValue(new Error('Status unavailable'));
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+      await screen.findByText('Status unavailable');
+      expect(state.local.screens[0]!.config).toMatchObject({ name: 'East stand', standby: true, revision: 2 });
+      expect(screen.getByLabelText('Screen name')).toHaveValue('East stand');
+      expect(screen.getByLabelText('Show standby screen')).toBeChecked();
+
+      fireEvent.click(screen.getByLabelText('Show standby screen'));
+      read.mockImplementation(async () => structuredClone(state));
+      if (refresh) await act(async () => changed());
+      expect(screen.getByRole('button', { name: refresh ? /East stand/ : /North stand/ })).toBeInTheDocument();
+      expect(screen.getByLabelText('Show standby screen')).not.toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to screen' }));
+      await waitFor(() =>
+        expect(state.local.screens[0]!.config).toMatchObject({ name: 'East stand', standby: false, revision: 3 }),
+      );
+    },
+  );
+
   it('preserves failed drafts and makes a later Apply retry explicit', async () => {
     vi.mocked(bridge.command).mockRejectedValueOnce(new Error('Display PC unavailable'));
     render(<Operator />);
