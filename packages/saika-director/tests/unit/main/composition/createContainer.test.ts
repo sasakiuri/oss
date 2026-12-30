@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp, resetAppInitialization, type AppServices } from '@/main/composition/createContainer';
 import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-capture/infra/SqliteEstBackupCapturePlanRepository';
+import { ProtestCase } from '@/main/modules/protests/domain/ProtestCase';
 import { PublicationHolds } from '@/main/modules/result-publication';
 import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
@@ -17,7 +18,13 @@ import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-pu
 import { MqttTransport } from '@/main/modules/mqtt/infra/MqttTransport';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
-import { championshipContract, eventsContract, resultPublicationContract } from '@/shared/ipc/contracts';
+import {
+  championshipContract,
+  eventsContract,
+  protestsContract,
+  resultPublicationContract,
+  type ParticipantListResponse,
+} from '@/shared/ipc/contracts';
 import { backupCaptureReadinessContract, type BackupCaptureReadinessDto } from '@/shared/ipc/contracts';
 import { operatorAccessContract } from '@/shared/ipc/contracts';
 import { publicationReviewPolicyContract, type PublicationReviewPolicyStatus } from '@/shared/ipc/contracts';
@@ -135,6 +142,79 @@ describe('Director application composition', () => {
         .map(({ channel }) => channel)
         .sort(),
     );
+  });
+
+  it('limits a results print window to the participants in its assigned event and relay', async () => {
+    const { eventId } = await createEvent();
+    const { channels } = championshipContract;
+    const saved = await invoke<{ success: true; data: ParticipantListResponse }>(channels.saveParticipants, {
+      eventId,
+      participants: [
+        { playerName: 'Alice', affiliation: 'First' },
+        { playerName: 'Bob', affiliation: 'Second' },
+      ],
+    });
+    expect(saved.success).toBe(true);
+    const [other, assigned] = saved.data.participants;
+    expect(
+      await invoke(channels.saveFiringPointAssignments, {
+        eventId,
+        assignments: [
+          { relayNumber: 1, firingPointNumber: 1, participantId: other!.id },
+          { relayNumber: 2, firingPointNumber: 1, participantId: assigned!.id },
+        ],
+      }),
+    ).toMatchObject({ success: true });
+    vi.spyOn(application!.windowManager, 'findWindowIdByWebContents').mockReturnValue('secondary');
+    vi.spyOn(application!.windowManager, 'getWindowConfig').mockReturnValue({
+      type: 'results-list-print',
+      eventId,
+      relayNumber: 2,
+      round: 'Qualification',
+    });
+
+    expect(await invoke(channels.getParticipants, { eventId }, 54)).toMatchObject({
+      success: true,
+      data: { participants: [assigned] },
+    });
+    expect(await invoke(channels.getParticipants, { eventId: randomUUID() }, 54)).toMatchObject({
+      success: false,
+      data: null,
+      error: { code: 'IPC_FORBIDDEN' },
+    });
+  });
+
+  it('only returns the stored parent of an appeal to its print window when the scopes match', async () => {
+    const scopeId = randomUUID();
+    const fields = {
+      scopeType: 'EVENT' as const,
+      scopeId,
+      subject: 'Decision',
+      statement: 'Review requested',
+      lodgedBy: 'Team Official',
+      lodgedAt: new Date(),
+      openedBy: 'Jury Member',
+    };
+    const parent = ProtestCase.create({ ...fields, kind: 'WRITTEN' });
+    const unrelated = ProtestCase.create({ ...fields, kind: 'WRITTEN' });
+    const appeal = ProtestCase.create({ ...fields, kind: 'APPEAL', parentProtestId: parent.id });
+    const mismatched = ProtestCase.create({
+      ...fields,
+      scopeId: randomUUID(),
+      kind: 'APPEAL',
+      parentProtestId: parent.id,
+    });
+    for (const record of [parent, unrelated, appeal, mismatched]) registry.protestRepository.appendCase(record);
+    vi.spyOn(application!.windowManager, 'findWindowIdByWebContents').mockReturnValue('secondary');
+    const config = vi.spyOn(application!.windowManager, 'getWindowConfig');
+    const query = (caseId: string) => invoke(protestsContract.channels.getById, { caseId }, 55);
+    const forbidden = { success: false, data: null, error: { code: 'IPC_FORBIDDEN' } };
+
+    config.mockReturnValue({ type: 'protest-print', protestId: appeal.id });
+    expect(await query(parent.id)).toMatchObject({ success: true, data: { id: parent.id } });
+    expect(await query(unrelated.id)).toMatchObject(forbidden);
+    config.mockReturnValue({ type: 'protest-print', protestId: mismatched.id });
+    expect(await query(parent.id)).toMatchObject(forbidden);
   });
 
   it('connects championship commands and result readers to the same migrated database', async () => {
