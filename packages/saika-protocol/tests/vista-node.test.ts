@@ -355,20 +355,20 @@ describe('Vista LAN authorization', () => {
   });
 
   it('publishes only public identity and encrypts authenticated response data', async () => {
-    const endpoint = await start(() => ({ privateName: 'Private athlete', shots: [10.9] }));
+    const value = { privateName: 'Private athlete 選手 🏆', shots: [10.9] };
+    const endpoint = await start(() => value);
     const hello = (await (await fetch(`${endpoint}/vista/v1/identity`)).json()) as { serverSession: string };
     expect(hello).toEqual({ ...identity, serverSession: expect.any(String) });
     expect((await fetch(`${endpoint}/vista/v1/catalog`)).status).toBe(404);
-    expect(await requestVista(endpoint, secret, 'GET', '/vista/v1/catalog', undefined, 'lane-1')).toEqual({
-      privateName: 'Private athlete',
-      shots: [10.9],
-    });
+    expect(await requestVista(endpoint, secret, 'GET', '/vista/v1/catalog', undefined, 'lane-1')).toEqual(value);
     const response = await fetch(`${endpoint}/vista/v1/secure`, {
       method: 'POST',
       body: envelope({ serverSession: hello.serverSession }),
     });
     expect(response.status).toBe(200);
     const raw = await response.text();
+    expect(response.headers.get('content-length')).toBe(String(Buffer.byteLength(raw)));
+    expect(responseValue(raw).response).toEqual({ ok: true, value });
     expect(raw).not.toContain('Private athlete');
     expect(raw).not.toContain(secret);
   });

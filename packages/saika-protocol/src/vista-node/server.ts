@@ -117,11 +117,12 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
       sourceId: identity.sourceId,
       response,
     });
-    if (Buffer.byteLength(payload) > MAX_BYTES) {
+    // The encrypted envelope contains only ASCII JSON and Base64, even for Unicode responses.
+    if (payload.length > MAX_BYTES) {
       res.writeHead(413).end('{}');
       return;
     }
-    res.end(payload);
+    res.end(payload, 'ascii');
   }
 
   const server = createServer({ maxHeaderSize: 8192, connectionsCheckingInterval: 1000 }, (req, res) => {
