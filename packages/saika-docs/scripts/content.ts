@@ -80,7 +80,10 @@ async function generate() {
   // The standalone HTML, PDF and Pandoc editions all read this catalog.
   const { ordered } = createNavigation(documents.map(({ record }) => record));
   const serialized = `${JSON.stringify(ordered)}\n`;
-  const previous = await readFile(output, 'utf8').catch(() => '');
+  // Decode the multi-megabyte catalog once instead of joining decoded chunks.
+  const previous = await readFile(output)
+    .then((bytes) => bytes.toString('utf8'))
+    .catch(() => '');
   if (previous !== serialized) {
     await mkdir(dirname(output), { recursive: true });
     await writeFile(output, serialized);
