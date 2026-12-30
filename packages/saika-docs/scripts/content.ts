@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { access, readFile, readdir } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import chokidar from 'chokidar';
@@ -9,9 +9,10 @@ import { siteLinkUrl } from '../src/entities/document/links';
 import { createNavigation } from '../src/entities/document/navigation';
 import { parseDocument, type ParsedDocument } from '../src/entities/document/parse';
 
-import { createCatalogRefresh, documentCatalogPath } from './lib/document-catalog';
+import { createCatalogRefresh, createCatalogWriter, documentCatalogPath } from './lib/document-catalog';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const writeCatalog = createCatalogWriter(join(root, documentCatalogPath));
 const excluded = new Set([
   'node_modules',
   'AGENTS.md',
@@ -76,18 +77,9 @@ async function generate() {
       }
     }
   }
-  const output = join(root, documentCatalogPath);
   // The standalone HTML, PDF and Pandoc editions all read this catalog.
   const { ordered } = createNavigation(documents.map(({ record }) => record));
-  const serialized = `${JSON.stringify(ordered)}\n`;
-  // Decode the multi-megabyte catalog once instead of joining decoded chunks.
-  const previous = await readFile(output)
-    .then((bytes) => bytes.toString('utf8'))
-    .catch(() => '');
-  if (previous !== serialized) {
-    await mkdir(dirname(output), { recursive: true });
-    await writeFile(output, serialized);
-  }
+  await writeCatalog(ordered);
   console.log(`Prepared ${documents.length} Markdown documents; links and headings verified.`);
 }
 
