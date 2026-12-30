@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { exposeWindowApi } from '@/preload/exposeWindowApi';
 import type { BoardType } from '@/shared/types/BoardWindowConfig';
 
 const expose = vi.hoisted(() => vi.fn());
@@ -41,21 +42,18 @@ const surfaces = {
 const operator = '--saika-director-operator';
 const target = '--saika-director-board=target-board';
 
-async function loadPreload(...args: string[]) {
-  vi.resetModules();
-  expose.mockClear();
-  const previous = process.argv;
-  process.argv = [...previous, ...args];
-  try {
-    await import('@/preload/preload');
-  } finally {
-    process.argv = previous;
-  }
-}
-
 describe('Director board preload', () => {
-  it.each(Object.entries(surfaces))('exposes only the reads and events assigned to %s', async (type, allowed) => {
-    await loadPreload('--saika-director-board=' + type);
+  beforeEach(() => {
+    expose.mockClear();
+  });
+
+  it('refuses to start the preload when no role is supplied', async () => {
+    await expect(import('@/preload/preload')).rejects.toThrow('Missing or ambiguous window role');
+    expect(expose).not.toHaveBeenCalled();
+  });
+
+  it.each(Object.entries(surfaces))('exposes only the reads and events assigned to %s', (type, allowed) => {
+    exposeWindowApi(['app', '--saika-director-board=' + type]);
     expect(expose.mock.calls).toStrictEqual([
       ['electronAPI', { appVersion: expect.any(String), board, on: {}, ...allowed }],
     ]);
@@ -72,8 +70,8 @@ describe('Director board preload', () => {
     { args: [operator, target] },
     { args: [target, operator] },
     { args: [target, '--saika-director-board=final-board'] },
-  ])('exposes nothing for missing, invalid or conflicting window roles ($args)', async ({ args }) => {
-    await expect(loadPreload(...args)).rejects.toThrow(/window role|board type/);
+  ])('exposes nothing for missing, invalid or conflicting window roles ($args)', ({ args }) => {
+    expect(() => exposeWindowApi(['app', ...args])).toThrow(/window role|board type/);
     expect(expose).not.toHaveBeenCalled();
   });
 });
