@@ -578,6 +578,42 @@ describe('audience presentation integrity', () => {
     expect(strip().getByText('8', { selector: 'span' })).toBe(strip().getByTitle(title));
   });
 
+  it('redraws the participant details after a clock tick when the display data changes', () => {
+    const source = entry();
+    const now = source.receivedAt;
+    const participant = source.snapshot.participants[0]!;
+    source.snapshot.capturedAt = now;
+    participant.clock = {
+      generation: 'g',
+      revision: 2,
+      state: 'running',
+      remainingMs: 34_000,
+      sampledAt: now,
+      label: 'Stage',
+    };
+    participant.affiliation = 'Club A';
+    const config = screenConfig();
+    const state = { config, entries: [source], identifyUntil: 0 };
+    const { rerender } = render(<AudienceView state={state} now={now} />);
+    expect(screen.getByText('Club A')).toBeInTheDocument();
+    rerender(<AudienceView state={state} now={now + 1000} />);
+    expect(screen.getByText('00:33')).toBeInTheDocument();
+    const next = structuredClone(source);
+    Object.assign(next.snapshot.participants[0]!, {
+      affiliation: 'Club B',
+      name: 'Second name',
+      total: 0,
+      status: 'Finished',
+    });
+    next.snapshot.definition.scoring = 'RING';
+    rerender(<AudienceView state={{ ...state, entries: [next] }} now={now + 1000} />);
+    expect(screen.queryByText('Club A')).not.toBeInTheDocument();
+    expect(screen.getByText('Club B')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Second name' })).toBeInTheDocument();
+    expect(screen.getByText('State').parentElement).toHaveTextContent('Finished');
+    expect(screen.getByText(/Match total/).parentElement?.querySelector('strong')).toHaveTextContent(/^0$/);
+  });
+
   it('ticks the clock independently and redraws targets on filtering, zoom and corrections', () => {
     const current = entry();
     const now = current.receivedAt;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
+import type { VistaDefinition, VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 import { memo, useMemo } from 'react';
 
 import type { ScreenConfig, SnapshotEntry } from '../../shared/model';
@@ -45,6 +45,72 @@ function ReservedTarget({ slot }: { slot: DisplaySlot }) {
   );
 }
 
+type ParticipantDetails = { participant: VistaParticipant; definition: VistaDefinition };
+
+// Clock ticks change the latest-shot panel independently of the scores and stage details.
+const AthleteHeading = memo(function AthleteHeading({
+  participant,
+  definition,
+  label,
+}: ParticipantDetails & { label: string }) {
+  const name = participant.name || label || participant.laneName;
+  return (
+    <div className="athlete-heading">
+      <div>
+        <span className="eyebrow">
+          {participant.laneName} <span className="mode-label">{modeLabels[participant.mode].mode}</span>
+        </span>
+        <h2 title={name}>{name}</h2>
+        <p className="affiliation">{participant.affiliation || ' '}</p>
+      </div>
+      <div className="athlete-total">
+        <strong>{scoreText(participant.total, definition)}</strong>
+        <span>
+          {participant.total === null ? 'Total' : 'Match total'} · {participant.shotCount ?? '—'}{' '}
+          {participant.shotCount === 1 ? 'shot' : 'shots'}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+const SeriesDetails = memo(function SeriesDetails({
+  participant,
+  definition,
+  summary,
+}: ParticipantDetails & { summary: ReturnType<typeof targetSummary> }) {
+  const { stageTotal, seriesTotal, rankingRow } = summary;
+  return (
+    <div className="series-details">
+      <div>
+        <span>
+          {participant.mode !== 'match' && 'Match · '}
+          {definition.stages[participant.currentStage]?.name || `Stage ${participant.currentStage + 1}`} sum
+        </span>
+        <strong>{scoreText(stageTotal, definition)}</strong>
+      </div>
+      <div>
+        <span>
+          {modeLabels[participant.mode].series} {participant.currentSeries + 1}
+        </span>
+        <strong>{scoreText(seriesTotal, definition)}</strong>
+      </div>
+      <div>
+        <span>State</span>
+        <strong>{participant.status || '—'}</strong>
+      </div>
+      {rankingRow && (
+        <div>
+          <span>Rank</span>
+          <strong>
+            {rankingRow.rank ?? '—'} {rankingRow.classification}
+          </strong>
+        </div>
+      )}
+    </div>
+  );
+});
+
 type CardProps = { slot: DisplaySlot; config: ScreenConfig; now: number };
 
 // New data and expired entries replace the slot. Between updates, each clock
@@ -71,27 +137,10 @@ export const TargetCard = memo(function TargetCard({ slot, config, now }: CardPr
   const participantEntry: SnapshotEntry =
     entry.state === 'live' && participant.dataState !== 'live' ? { ...entry, state: participant.dataState } : entry;
   const { definition } = entry.snapshot;
-  const { shots, latest, stageTotal, seriesTotal, rankingRow } = summary;
-  const labels = modeLabels[participant.mode];
-  const name = participant.name || selection.label || participant.laneName;
+  const { shots, latest } = summary;
   return (
     <article className={`athlete-card mode-${participant.mode}`}>
-      <div className="athlete-heading">
-        <div>
-          <span className="eyebrow">
-            {participant.laneName} <span className="mode-label">{labels.mode}</span>
-          </span>
-          <h2 title={name}>{name}</h2>
-          <p className="affiliation">{participant.affiliation || ' '}</p>
-        </div>
-        <div className="athlete-total">
-          <strong>{scoreText(participant.total, definition)}</strong>
-          <span>
-            {participant.total === null ? 'Total' : 'Match total'} · {participant.shotCount ?? '—'}{' '}
-            {participant.shotCount === 1 ? 'shot' : 'shots'}
-          </span>
-        </div>
-      </div>
+      <AthleteHeading participant={participant} definition={definition} label={selection.label} />
       <div className="athlete-target">
         <Target definition={definition} shots={shots} zoom={config.zoom} />
         <div className="shot-summary">
@@ -103,33 +152,7 @@ export const TargetCard = memo(function TargetCard({ slot, config, now }: CardPr
           <Clock clock={participant.clock} entry={participantEntry} now={now} />
         </div>
       </div>
-      <div className="series-details">
-        <div>
-          <span>
-            {participant.mode !== 'match' && 'Match · '}
-            {definition.stages[participant.currentStage]?.name || `Stage ${participant.currentStage + 1}`} sum
-          </span>
-          <strong>{scoreText(stageTotal, definition)}</strong>
-        </div>
-        <div>
-          <span>
-            {labels.series} {participant.currentSeries + 1}
-          </span>
-          <strong>{scoreText(seriesTotal, definition)}</strong>
-        </div>
-        <div>
-          <span>State</span>
-          <strong>{participant.status || '—'}</strong>
-        </div>
-        {rankingRow && (
-          <div>
-            <span>Rank</span>
-            <strong>
-              {rankingRow.rank ?? '—'} {rankingRow.classification}
-            </strong>
-          </div>
-        )}
-      </div>
+      <SeriesDetails participant={participant} definition={definition} summary={summary} />
       <RecentScores definition={definition} shots={shots} />
       <div className="athlete-footer">
         <span>{selection.label || entry.snapshot.label}</span>
