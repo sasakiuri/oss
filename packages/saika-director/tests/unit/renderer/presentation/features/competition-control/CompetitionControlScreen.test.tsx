@@ -1019,6 +1019,36 @@ describe('CompetitionControlScreen', () => {
     );
   });
 
+  it('opens a failed command for a single operator and keeps the Lane errors and warnings separate', async () => {
+    useCompetitionControlStore.getState().setSingleOperator(true);
+    getControlState.mockResolvedValue(
+      ok({
+        ...completedSnapshot,
+        lastCommand: {
+          commandId: '66666666-6666-4666-8666-666666666666',
+          action: 'join-competition',
+          success: false,
+          lanes: [
+            { laneId: LANE_ID, status: 'done', warning: 'check connection' },
+            { laneId: SECOND_LANE_ID, status: 'timeout', error: { code: 'TIMEOUT', message: 'No response' } },
+          ],
+        },
+      }),
+    );
+    render(
+      <EventBusProvider bus={eventBus}>
+        <CompetitionControlScreen />
+      </EventBusProvider>,
+    );
+    const summary = await screen.findByText('Last command: join-competition');
+    const details = summary.closest('details')!;
+    expect(details).toHaveAttribute('open');
+    expect(within(details).getByText('done — warning: check connection')).toHaveClass('text-vscode-warning');
+    expect(within(details).getByText('timeout — No response')).toHaveClass('text-vscode-error');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Single operator' }));
+    expect(details).not.toHaveAttribute('open');
+  });
+
   it('surfaces successful Lane commands that include clock synchronization warnings', async () => {
     const readySnapshot: MqttControlSnapshotDto = {
       ...completedSnapshot,

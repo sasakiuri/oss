@@ -12,6 +12,7 @@ import { Button } from '../shared/common/Button';
 import { Card } from '../shared/common/Card';
 
 import { CompetitionEvidencePanel } from './CompetitionEvidencePanel';
+import { LastCommand } from './CompetitionRunFeedback';
 import { CompetitionStartReadinessPanel } from './CompetitionStartReadinessPanel';
 import { runControlState } from './runControlRules';
 import type { CompetitionCommands } from './useCompetitionCommands';
@@ -284,36 +285,7 @@ export function CompetitionRunPanel({
           shotObservationEvidence={shotObservationEvidence}
         />
       </details>
-      {snapshot.lastCommand && (
-        <details
-          open={singleOperator && !snapshot.lastCommand.success}
-          className="mt-4 border-t border-vscode-border pt-3"
-        >
-          <summary className="text-xs font-semibold text-vscode-text">
-            Last command: {snapshot.lastCommand.action}
-          </summary>
-          <div className="mt-3 grid gap-1.5 border-t border-vscode-border pt-3 text-xs">
-            {snapshot.lastCommand.lanes.map((lane) => (
-              <div key={lane.laneId} className="flex justify-between gap-4">
-                <code className="text-vscode-dimmed">{lane.laneId}</code>
-                <span
-                  className={
-                    lane.status !== 'done'
-                      ? 'text-vscode-error'
-                      : lane.warning
-                        ? 'text-vscode-warning'
-                        : 'text-vscode-success'
-                  }
-                >
-                  {lane.status}
-                  {lane.error ? ` — ${lane.error.message}` : ''}
-                  {lane.warning ? ` — warning: ${lane.warning}` : ''}
-                </span>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
+      {snapshot.lastCommand && <LastCommand command={snapshot.lastCommand} singleOperator={singleOperator} />}
     </Card>
   );
 }
