@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useRef } from 'react';
 
-import {
-  EDITOR_VIEWS,
-  SCREEN_VIEWS,
-  type AppState,
-  type NodeState,
-  type ScreenConfig,
-  type ScreenStatus,
-} from '../../shared/model';
+import type { AppState, NodeState, ScreenConfig, ScreenStatus } from '../../shared/model';
 import { editorSummary } from '../viewModel';
 
-import { operatorMonitors } from './catalogLabels';
 import { ConfirmationDetails, DisplayStatus } from './DisplayConfirmation';
 import { ScreenActions } from './ScreenActions';
 import { screenCatalog } from './screenCatalog';
-import { AppearanceOptions, LayoutFields, StartupOptions } from './ScreenOptions';
+import { AppearanceOptions, LayoutFields, MonitorFields, StartupOptions, ViewOptions } from './ScreenOptions';
 import { SelectionEditor } from './SelectionEditor';
 import { SourceDataStatus } from './SourceDataStatus';
 import type { Run } from './types';
@@ -118,62 +110,14 @@ export function ScreenEditor({
         }}
       >
         <fieldset disabled={busy} className="editor-fields">
-          <div className="form-row">
-            <label className="field">
-              Screen name
-              <input
-                value={draft.name}
-                required
-                maxLength={200}
-                onChange={(event) => change({ name: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              Monitor
-              <select value={draft.monitorId} onChange={(event) => change({ monitorId: event.target.value })}>
-                {operatorMonitors(node.monitors).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label} · {m.width} × {m.height}
-                    {m.primary ? ' · primary' : ''}
-                  </option>
-                ))}
-                {!node.monitors.some((m) => m.id === draft.monitorId) && (
-                  <option value={draft.monitorId}>Disconnected monitor</option>
-                )}
-              </select>
-            </label>
-          </div>
-          <div className="view-selector" role="group" aria-label="Display view">
-            {EDITOR_VIEWS.map((view) => (
-              <button
-                key={view}
-                type="button"
-                className={draft.view === view ? 'selected' : ''}
-                aria-pressed={draft.view === view}
-                onClick={() => change({ view, page: 0 })}
-              >
-                {SCREEN_VIEWS[view].label}
-              </button>
-            ))}
-          </div>
-          {rankView && !rankAllowed && (
-            <p className="inline-error">
-              Ranking and final standings require one Saika Director subject. Lane sources support target grid and
-              athlete focus.
-            </p>
-          )}
-          {resultRows && (
-            <p className="field-help">
-              Rankings and competition results in Final display the complete selected result scope. Lane and athlete
-              selections below are retained for target views and do not filter these results.
-            </p>
-          )}
-          {draft.view === 'final' && !resultRows && (
-            <p className="field-help">
-              Final shows selected targets for live standings. Competition results show all result rows, including other
-              relays, using Director's result scores and places. Their publication state is shown separately.
-            </p>
-          )}
+          <MonitorFields draft={draft} change={change} monitors={node.monitors} />
+          <ViewOptions
+            draft={draft}
+            change={change}
+            rankView={rankView}
+            rankAllowed={rankAllowed}
+            resultRows={resultRows}
+          />
           <div className="section-heading">
             <h3>Content</h3>
             <button

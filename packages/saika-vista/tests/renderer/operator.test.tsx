@@ -196,6 +196,26 @@ describe('operator workflows', () => {
     expect(screen.getByLabelText('Screen name')).toHaveValue('HDMI 1');
   });
 
+  it('retains a disconnected selection while editing and resets the page only when changing the view', async () => {
+    const saved = state.local.screens[0]!;
+    saved.config.monitorId = 'offline-monitor';
+    saved.config.page = 2;
+    saved.monitorAvailable = false;
+    render(<Operator />);
+    fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
+    const monitor = screen.getByLabelText('Monitor');
+    expect(monitor).toHaveValue('offline-monitor');
+    expect(within(monitor).getByRole('option', { name: 'Disconnected monitor' })).toBeInTheDocument();
+    fireEvent.change(monitor, { target: { value: 'monitor-one' } });
+    expect(monitor).toHaveValue('monitor-one');
+    expect(within(monitor).queryByRole('option', { name: 'Disconnected monitor' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Screen name')).toHaveValue('North stand');
+    expect(screen.getByLabelText('Starting page')).toHaveValue(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Athlete focus' }));
+    expect(screen.getByLabelText('Starting page')).toHaveValue(1);
+    expect(bridge.command).not.toHaveBeenCalled();
+  });
+
   it('uses monitor IDs only for matching names on the same PC', async () => {
     state.local.monitors.push({ ...state.local.monitors[0]!, id: 'monitor-two' });
     state.local.monitors.push({ ...state.local.monitors[0]!, id: 'monitor-three', name: 'Lobby' });

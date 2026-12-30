@@ -1,8 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
-import { SCREEN_VIEWS, type ScreenConfig } from '../../shared/model';
+import { EDITOR_VIEWS, SCREEN_VIEWS, type Monitor, type ScreenConfig } from '../../shared/model';
 
+import { operatorMonitors } from './catalogLabels';
 import { NumberField } from './NumberField';
 import type { ChangeDraft } from './useScreenDraft';
+
+type DraftFields = { draft: ScreenConfig; change: ChangeDraft };
+
+export function MonitorFields({ draft, change, monitors }: DraftFields & { monitors: Monitor[] }) {
+  return (
+    <div className="form-row">
+      <label className="field">
+        Screen name
+        <input value={draft.name} required maxLength={200} onChange={(event) => change({ name: event.target.value })} />
+      </label>
+      <label className="field">
+        Monitor
+        <select value={draft.monitorId} onChange={(event) => change({ monitorId: event.target.value })}>
+          {operatorMonitors(monitors).map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label} · {m.width} × {m.height}
+              {m.primary ? ' · primary' : ''}
+            </option>
+          ))}
+          {!monitors.some((m) => m.id === draft.monitorId) && (
+            <option value={draft.monitorId}>Disconnected monitor</option>
+          )}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+export function ViewOptions({
+  draft,
+  change,
+  rankView,
+  rankAllowed,
+  resultRows,
+}: DraftFields & {
+  rankView: boolean;
+  rankAllowed: boolean;
+  resultRows: boolean;
+}) {
+  return (
+    <>
+      <div className="view-selector" role="group" aria-label="Display view">
+        {EDITOR_VIEWS.map((view) => (
+          <button
+            key={view}
+            type="button"
+            className={draft.view === view ? 'selected' : ''}
+            aria-pressed={draft.view === view}
+            onClick={() => change({ view, page: 0 })}
+          >
+            {SCREEN_VIEWS[view].label}
+          </button>
+        ))}
+      </div>
+      {rankView && !rankAllowed && (
+        <p className="inline-error">
+          Ranking and final standings require one Saika Director subject. Lane sources support target grid and athlete
+          focus.
+        </p>
+      )}
+      {resultRows && (
+        <p className="field-help">
+          Rankings and competition results in Final display the complete selected result scope. Lane and athlete
+          selections below are retained for target views and do not filter these results.
+        </p>
+      )}
+      {draft.view === 'final' && !resultRows && (
+        <p className="field-help">
+          Final shows selected targets for live standings. Competition results show all result rows, including other
+          relays, using Director's result scores and places. Their publication state is shown separately.
+        </p>
+      )}
+    </>
+  );
+}
 
 /** Page size, rotation and starting page, with the page count this PC can determine. */
 export function LayoutFields({
@@ -11,9 +87,7 @@ export function LayoutFields({
   resultRows,
   count,
   pages,
-}: {
-  draft: ScreenConfig;
-  change: ChangeDraft;
+}: DraftFields & {
   resultRows: boolean;
   count: number | null;
   pages: number | null;
@@ -69,9 +143,7 @@ export function AppearanceOptions({
   draft,
   change,
   resultRows,
-}: {
-  draft: ScreenConfig;
-  change: ChangeDraft;
+}: DraftFields & {
   resultRows: boolean;
 }) {
   return (
@@ -117,7 +189,7 @@ export function AppearanceOptions({
   );
 }
 
-export function StartupOptions({ draft, change }: { draft: ScreenConfig; change: ChangeDraft }) {
+export function StartupOptions({ draft, change }: DraftFields) {
   return (
     <details className="editor-options">
       <summary>Startup and standby</summary>
