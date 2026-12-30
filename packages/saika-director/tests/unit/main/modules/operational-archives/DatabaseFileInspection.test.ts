@@ -8,25 +8,38 @@ import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
+  fstatSync,
   linkSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { applyPendingDatabaseRestoreSync } from '@/main/modules/operational-archives/infra/PendingDatabaseRestoreCoordinator';
+import { withRegularFile } from '@/main/modules/operational-archives/infra/restoreFiles';
 import {
   PENDING_RESTORE_DATABASE,
   PENDING_RESTORE_MARKER,
   SqliteDatabaseBackupGateway,
 } from '@/main/modules/operational-archives/infra/SqliteDatabaseBackupGateway';
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>();
+  return { ...fs, openSync: vi.fn(fs.openSync), rmSync: vi.fn(fs.rmSync) };
+});
+vi.mock('node:fs/promises', async (load) => {
+  const fs = await load<typeof import('node:fs/promises')>();
+  return { ...fs, open: vi.fn(fs.open) };
+});
 
 let directory: string;
 const databases: Database.Database[] = [];
@@ -90,6 +103,24 @@ function stage(path: string, schemaVersion: number): void {
 }
 
 describe('backup inspection', () => {
+  it('closes a different file returned by open before streaming any data', async () => {
+    const candidate = join(directory, 'candidate.db');
+    const other = join(directory, 'other.db');
+    writeDatabase(candidate, '41');
+    writeDatabase(other, '28');
+    const backups = gateway();
+    const before = readdirSync(directory).sort();
+    const replacement = await open(other, 'r');
+    const stream = vi.spyOn(replacement, 'createReadStream');
+    vi.mocked(open).mockResolvedValueOnce(replacement);
+
+    await expect(backups.inspect(candidate)).rejects.toThrow('The selected backup changed while opening it');
+    expect(stream).not.toHaveBeenCalled();
+    expect(replacement.fd).toBe(-1);
+    expect(readdirSync(directory).sort()).toEqual(before);
+    await expect(backups.inspect(candidate)).resolves.toMatchObject({ integrityOk: true, schemaVersion: 41 });
+  });
+
   it('reports a failed integrity check as a fact instead of an error', async () => {
     const candidate = join(directory, 'candidate.db');
     writeDatabase(candidate, '41', { corruptIndex: true });
@@ -117,6 +148,56 @@ describe('startup restore checks', () => {
   function apply() {
     return applyPendingDatabaseRestoreSync(join(directory, 'saika.db'), directory);
   }
+
+  it('closes a mismatched restore file without handing its descriptor to the reader', () => {
+    const candidate = join(directory, 'candidate.db');
+    const other = join(directory, 'other.db');
+    writeDatabase(candidate, '41');
+    writeDatabase(other, '28');
+    const replacement = openSync(other, 'r');
+    vi.mocked(openSync).mockReturnValueOnce(replacement);
+    const read = vi.fn();
+
+    expect(() => withRegularFile(candidate, read)).toThrow('A restore path must be a single regular file');
+    expect(read).not.toHaveBeenCalled();
+    expect(() => fstatSync(replacement)).toThrow(expect.objectContaining({ code: 'EBADF' }));
+  });
+
+  it.each([true, false])(
+    'rolls back and can retry when the marker cannot be removed (prior database %s)',
+    (hasPrior) => {
+      const active = join(directory, 'saika.db');
+      const candidate = join(directory, 'candidate.db');
+      const marker = join(directory, PENDING_RESTORE_MARKER);
+      const pending = join(directory, PENDING_RESTORE_DATABASE);
+      writeDatabase(candidate, '41');
+      stage(candidate, 41);
+      if (hasPrior) writeDatabase(active, '28');
+      const prior = hasPrior ? readFileSync(active) : null;
+      const selected = readFileSync(candidate);
+      const originalMarker = readFileSync(marker);
+      const before = readdirSync(directory).sort();
+      let installed: Buffer | undefined;
+      vi.mocked(rmSync).mockImplementationOnce((path) => {
+        if (path === marker) installed = readFileSync(active);
+        throw new Error('marker removal refused');
+      });
+
+      expect(apply()).toEqual({ applied: false, error: 'marker removal refused' });
+      expect(installed).toEqual(selected);
+      expect(readdirSync(directory).sort()).toEqual(before);
+      expect(existsSync(active) ? readFileSync(active) : null).toEqual(prior);
+      expect(readFileSync(marker)).toEqual(originalMarker);
+      expect(readFileSync(pending)).toEqual(selected);
+
+      const retry = apply();
+      expect(retry.applied).toBe(true);
+      expect(readFileSync(active)).toEqual(selected);
+      expect(retry.recoveryPath ? readFileSync(retry.recoveryPath) : null).toEqual(prior);
+      expect(existsSync(marker)).toBe(false);
+      expect(apply()).toEqual({ applied: false });
+    },
+  );
 
   it.each([true, false])('leaves another writer’s replacement intact (valid candidate %s)', (valid) => {
     const candidate = join(directory, 'candidate.db');
