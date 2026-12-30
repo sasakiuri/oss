@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DeadlinePolicy, TemporalEvidence } from '@sasakiuri/saika-protocol/v3';
+import { utcMilliseconds } from '@sasakiuri/saika-protocol/v3/source-time';
 
 type Rule = Pick<DeadlinePolicy, 'trigger' | 'fixedAt' | 'durationSeconds' | 'boundary'>;
 type Time = Pick<TemporalEvidence, 'occurredAt' | 'uncertaintyMs' | 'basis'>;
 
 function instant(utc: string) {
-  const ms = Date.parse(utc);
+  const ms = utcMilliseconds(utc);
   if (!Number.isFinite(ms)) return null;
-  // Date.parse keeps milliseconds. Keep the remaining UTC fraction for an exact boundary comparison.
+  // Keep the remaining UTC fraction for an exact boundary comparison.
   const submillisecond = (utc.match(/\.(\d+)Z$/)?.[1] ?? '').slice(3).replace(/0+$/, '');
   return { ms: BigInt(ms), submillisecond };
 }
