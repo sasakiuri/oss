@@ -5,6 +5,25 @@ import test from 'node:test';
 
 import { classifyOrdinaryOfficeFiling } from '../src/records/procedures/office-timetable-review.mjs';
 
+test('zero padding of either wall clock cannot reverse the filing order', () => {
+  const time = (digits) => '2026-12-01T12:00:00.' + digits + 'Z';
+  const classify = (filing, meeting) =>
+    classifyOrdinaryOfficeFiling(
+      time(filing),
+      {
+        occurredAt: time(meeting),
+        basis: 'OFFICIAL_ATTESTATION',
+        uncertaintyMs: '0',
+        evidenceRefs: [{}],
+      },
+      time('999'),
+    );
+  assert.equal(classify('002', '00100000000'), 'AFTER');
+  assert.equal(classify('00100000000', '002'), 'BEFORE');
+  assert.equal(classify('001', '00100000000'), 'UNRESOLVED');
+  assert.equal(classify('002', '00100000001'), 'UNRESOLVED');
+});
+
 test('only independently attested, elapsed meeting times resolve the order of office filings', () => {
   const occurredAt = '2026-12-01T12:00:00.000Z',
     time = Date.parse(occurredAt);

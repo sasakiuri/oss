@@ -2,6 +2,8 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
+import { utcMilliseconds } from '@sasakiuri/saika-protocol/v3/source-time';
+
 import { containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { ApiError, readCommand } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
@@ -17,8 +19,8 @@ export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt)
     !heldAt.evidenceRefs.length
   )
     return 'UNRESOLVED';
-  const filed = Date.parse(filedAt),
-    held = Date.parse(heldAt.occurredAt),
+  const filed = utcMilliseconds(filedAt),
+    held = utcMilliseconds(heldAt.occurredAt),
     uncertainty = Number(heldAt.uncertaintyMs);
   if (!Number.isSafeInteger(uncertainty) || uncertainty < 0) return 'UNRESOLVED';
   // The minutes cannot predate the earliest possible meeting, even within one clock tick.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @ts-check
+import { utcMilliseconds } from '@sasakiuri/saika-protocol/v3/source-time';
+
 import { utcInstantKey } from '../../procedure-validation.mjs';
 
 export { utcInstantKey };
@@ -10,7 +12,7 @@ function submillisecondDigits(instant) {
 
 /** First whole millisecond at or after a validated UTC instant. */
 export function utcClockTick(instant) {
-  return Date.parse(instant) + (submillisecondDigits(instant) ? 1 : 0);
+  return utcMilliseconds(instant) + (submillisecondDigits(instant) ? 1 : 0);
 }
 
 export function utcTermState({ validFrom, validUntil }, now) {
@@ -19,18 +21,19 @@ export function utcTermState({ validFrom, validUntil }, now) {
 }
 
 export function addUtcMilliseconds(instant, milliseconds) {
-  const shifted = new Date(Date.parse(instant) + milliseconds).toISOString();
+  const shifted = new Date(utcMilliseconds(instant) + milliseconds).toISOString();
   return shifted.slice(0, -1) + submillisecondDigits(instant) + 'Z';
 }
 
 /** Compare a whole-millisecond margin without rounding either UTC instant. */
 export function elapsedAtLeast(earlier, later, milliseconds = 0n) {
-  const start = Date.parse(earlier);
-  const end = Date.parse(later);
+  if (typeof earlier !== 'string' || typeof later !== 'string') return false;
+  const start = utcMilliseconds(earlier);
+  const end = utcMilliseconds(later);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
   const elapsed = BigInt(end) - BigInt(start);
   if (elapsed !== milliseconds) return elapsed > milliseconds;
-  // Date.parse truncates after the third fractional digit. Only ties need the rest.
+  // Only whole-millisecond ties need the finer digits.
   return submillisecondDigits(earlier) <= submillisecondDigits(later);
 }
 
