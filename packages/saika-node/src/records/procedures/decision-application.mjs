@@ -6,7 +6,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue } from '../../wire.mjs';
-import { procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
+import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
@@ -23,12 +23,11 @@ import {
   matchesDecisionOutbox,
   requireCurrentApplicationDecision,
   requireEffectOwnerMandate,
-  requireReceiptSet,
   requireRecord,
   unresolvedConflict,
-  verifyAppliedReceipt,
 } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
+import { applyRegisterEntry } from './register-decision-application.mjs';
 
 /** @typedef {import('./deliberation.mjs').DeliberationStore} DeliberationStore */
 
@@ -116,114 +115,6 @@ function applyDecisionEffects(context) {
       isDeepStrictEqual(status.pendingTargetIds, pendingTargets),
     beforeConfirm: () => confirmPapers(context, receiptIds),
   });
-}
-
-/** The application of an effect recorded in a register entry of the decided case (see decision-effects.mjs). */
-function applyRegisterEntry(
-  {
-    db,
-    cmd,
-    actor,
-    decision,
-    current,
-    status,
-    outbox,
-    ownerNodeId,
-    ownerEpoch,
-    get,
-    save,
-    change,
-    verifyEvidence,
-    recordActor,
-    now,
-  },
-  { issuedRevision, issuedDigest, targetSetDigest },
-  register,
-) {
-  const { operation, payload, commandId } = cmd;
-  const confirming = operation === 'ConfirmDecisionApplication';
-  const request = confirming ? payload : payload.receipt;
-  const { proposal, decisionId, decisionRevision } = decision;
-  const { proposalDigest } = proposal;
-  const target = proposal.affectedTargets[0],
-    effect = proposal.effects[0];
-  const resultingRevision = String(issuedRevision + 1n);
-  const { kind } = register;
-  const entryId = register.entryId(effect);
-  const patch = register.patch?.(effect) ?? {};
-  // The case shows the application when it holds what the application sets.
-  const caseApplied = Object.entries(patch).every(([field, value]) => current[field] === value);
-  const event = {
-    decisionId,
-    decisionRevision,
-    proposalDigest,
-    targetSetDigest,
-    effectId: effect.effectId,
-    ...register.event(effect, current),
-  };
-  const appliedDigest = digest({ previous: issuedDigest, event });
-  const existing = procedureRecord(db, cmd.workspaceId, kind, entryId);
-  const entry = existing?.value;
-  if (entry)
-    requireValue(existing.caseId === current.caseId && isDeepStrictEqual(entry.event, event), register.conflictCode);
-  if (!confirming) {
-    requireValue(request.status === 'APPLIED', 'APPLICATION_STATUS_UNAVAILABLE', 422);
-    const receipt = verifyAppliedReceipt(decision, request, {
-      effectId: effect.effectId,
-      targetId: target.targetId,
-      ownerNodeId,
-      ownerEpoch,
-      resultingRevision,
-    });
-    if (entry) {
-      requireValue(caseApplied, 'APPLICATION_HEAD_STALE');
-      return recordedReceipt(get, entry.receiptId, receipt);
-    }
-    requireValue(
-      (register.open?.(effect, current) ?? true) &&
-        outbox.applicationState === 'PENDING' &&
-        status.effectStatus === 'PENDING' &&
-        isDeepStrictEqual(status.pendingTargetIds, [current.caseId]) &&
-        current.caseRevision === String(issuedRevision) &&
-        current.caseDigest === issuedDigest,
-      'TARGET_REVISION_STALE',
-    );
-    for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
-    recordActor();
-    save(kind, entryId, 1, {
-      event,
-      receiptId: commandId,
-      ownerNodeId,
-      ownerEpoch,
-      appliedByPersonId: actor.personId,
-      appliedAt: now,
-      caseRevision: resultingRevision,
-      caseDigest: appliedDigest,
-    });
-    change(event, patch);
-    return save('application-receipts', commandId, 1, receipt);
-  }
-  requireReceiptSet([entry?.receiptId], payload.receiptIds, Boolean(entry));
-  const receipt = get('application-receipts', entry.receiptId);
-  requireValue(
-    caseApplied &&
-      receipt.status === 'APPLIED' &&
-      receipt.decisionId === decisionId &&
-      receipt.decisionRevision === decisionRevision &&
-      receipt.effectId === effect.effectId &&
-      receipt.targetId === current.caseId &&
-      receipt.proposalDigest === proposalDigest &&
-      receipt.ownerNodeId === ownerNodeId &&
-      receipt.ownerEpoch === ownerEpoch &&
-      receipt.targetSetDigest === targetSetDigest &&
-      receipt.resultingRevision === resultingRevision &&
-      entry.caseRevision === resultingRevision &&
-      entry.caseDigest === appliedDigest &&
-      current.caseRevision === resultingRevision &&
-      current.caseDigest === appliedDigest,
-    'APPLICATION_HEAD_STALE',
-  );
-  return [entry.receiptId];
 }
 
 /**
