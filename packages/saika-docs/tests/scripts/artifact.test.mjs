@@ -12,9 +12,17 @@ test('local work and agent instructions stay outside artifact source identity', 
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, '.local'));
   await mkdir(path.join(root, '.turbo'));
-  const contents = ['.local/notes.md', '.turbo/turbo-build.log', 'AGENTS.local.md', 'README.md'];
+  await mkdir(path.join(root, '.wrangler'));
+  const contents = [
+    '.local/notes.md',
+    '.turbo/turbo-build.log',
+    '.wrangler/state.json',
+    'AGENTS.local.md',
+    'README.md',
+    'wrangler.jsonc',
+  ];
   for (const file of contents) await writeFile(path.join(root, file), '');
-  assert.deepEqual(await files(root, '', true), ['README.md']);
+  assert.deepEqual(await files(root, '', true), ['README.md', 'wrangler.jsonc']);
   assert.deepEqual(
     (await inventory(root)).map(({ file }) => file),
     contents,

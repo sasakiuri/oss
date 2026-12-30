@@ -10,6 +10,7 @@ const config = [
     ignores: [
       '.generated/**',
       '.next/**',
+      '.wrangler/**',
       'out/**',
       'dist/**',
       'coverage/**',

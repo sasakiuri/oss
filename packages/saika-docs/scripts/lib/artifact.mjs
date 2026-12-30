@@ -15,6 +15,7 @@ const excludedSources = new Set([
   '.local',
   '.tools',
   '.turbo',
+  '.wrangler',
   'AGENTS.local.md',
   'out',
   'dist',

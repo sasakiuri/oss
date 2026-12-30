@@ -1,6 +1,7 @@
 dist/
 .generated/
 .next/
+.wrangler/
 out/
 node_modules/
 coverage/
