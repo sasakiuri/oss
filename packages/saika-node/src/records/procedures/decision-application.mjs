@@ -36,13 +36,47 @@ function pendingTargetIds(proposal, runChanges) {
 }
 
 /**
+ * A run change may include an office effect. A register entry belongs to one decided case.
+ * @param {import('@sasakiuri/saika-protocol/v3').DecisionProposal} proposal
+ * @param {import('@sasakiuri/saika-protocol/v3').AffectedTarget} target
+ * @param {ReturnType<typeof scheduledChanges>} runChanges
+ * @param {string} caseId
+ * @param {import('@sasakiuri/saika-protocol/v3').AuthorityPolicy} policy
+ */
+function availableEffects(proposal, target, runChanges, caseId, policy) {
+  const { proposalDigest, ...proposalBody } = proposal;
+  if (digest(proposalBody) !== proposalDigest) return false;
+  const permitted = (effect) => policy.permittedEffectKinds.includes(effect.kind);
+  if (runChanges) return proposal.effects.every(permitted);
+  return (
+    proposal.affectedTargets.length === 1 &&
+    target.targetKind === 'PROCEDURE' &&
+    target.targetId === caseId &&
+    proposal.effects.every((effect) => isDeepStrictEqual(effect.target, target) && permitted(effect)) &&
+    target.expectedRevision === proposal.expectedCaseRevision
+  );
+}
+
+function requireApplicationOwner({ db, ownerNodeId, ownerEpoch }, target) {
+  const registered =
+    hasTable(db, 'procedure_owner') && db.prepare('SELECT node,epoch FROM procedure_owner WHERE singleton=1').get();
+  requireValue(
+    registered &&
+      registered.node === ownerNodeId &&
+      registered.epoch === ownerEpoch &&
+      target.ownerNodeId === ownerNodeId &&
+      target.ownerEpoch === ownerEpoch,
+    'TARGET_OWNER_STALE',
+  );
+}
+
+/**
  * The application of the effects that this module records itself. Each command runs in the target owner's SQLite
  * transaction, after the case, mandate and conflict checks.
  */
 function applyDecisionEffects(context) {
-  const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch } = context;
+  const { cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch } = context;
   const { proposal, decisionId } = decision;
-  const { proposalDigest, ...proposalBody } = proposal;
   const runChanges = scheduledChanges(proposal);
   const target = proposal.affectedTargets.find((t) => t.targetKind === 'PROCEDURE') ?? proposal.affectedTargets[0],
     effect = proposal.effects.find((e) => e.kind === 'MANUAL_OUTCOME_ONLY') ?? proposal.effects[0];
@@ -58,30 +92,9 @@ function applyDecisionEffects(context) {
         ? (item) => item.caseKind === 'APPEAL' && ['UNDECIDED', effect.payload.status].includes(item.admissibility)
         : null,
   });
-  requireValue(
-    digest(proposalBody) === proposalDigest &&
-      (runChanges
-        ? proposal.effects.every((e) => policy.permittedEffectKinds.includes(e.kind))
-        : proposal.affectedTargets.length === 1 &&
-          target.targetKind === 'PROCEDURE' &&
-          target.targetId === current.caseId &&
-          proposal.effects.every(
-            (e) => isDeepStrictEqual(e.target, target) && policy.permittedEffectKinds.includes(e.kind),
-          ) &&
-          target.expectedRevision === proposal.expectedCaseRevision),
-    'EFFECT_UNAVAILABLE',
-  );
+  requireValue(availableEffects(proposal, target, runChanges, current.caseId, policy), 'EFFECT_UNAVAILABLE');
   requireValue(matchesDecisionOutbox(outbox, decision), 'APPLICATION_OUTBOX_MISMATCH');
-  const registered =
-    hasTable(db, 'procedure_owner') && db.prepare('SELECT node,epoch FROM procedure_owner WHERE singleton=1').get();
-  requireValue(
-    registered &&
-      registered.node === ownerNodeId &&
-      registered.epoch === ownerEpoch &&
-      target.ownerNodeId === ownerNodeId &&
-      target.ownerEpoch === ownerEpoch,
-    'TARGET_OWNER_STALE',
-  );
+  requireApplicationOwner(context, target);
   const manual = proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY');
   const { register } = decisionEffect(proposal);
   requireValue(manual || runChanges || (proposal.effects.length === 1 && register), 'EFFECT_UNAVAILABLE');
