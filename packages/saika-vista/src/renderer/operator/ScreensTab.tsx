@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { AppState, NodeState, ScreenStatus } from '../../shared/model';
+import type { AppState, NodeState } from '../../shared/model';
 import { defaultConfig, renderConfirmed } from '../viewModel';
 
-import { displayLabels, operatorMonitors } from './catalogLabels';
+import { displayLabels } from './catalogLabels';
 import { ScreenCard } from './ScreenCard';
 import { ScreenEditor } from './ScreenEditor';
-import type { screenOverview, ScreenSelection } from './screenOverview';
+import { screenGroup, type screenOverview, type ScreenSelection } from './screenOverview';
 import type { Run } from './types';
 
 export type { ScreenSelection } from './screenOverview';
@@ -36,11 +36,9 @@ export function ScreensTab({
   setEditorDirty: (dirty: boolean) => void;
 }) {
   const { nodes, screens, selection, selectedNode, selectedScreen, initial, localControlled } = overview;
-  const displays = nodes.map((node) => ({ node, monitors: operatorMonitors(node.monitors) }));
   const names = displayLabels(state);
   const displayName = (node: NodeState) => names.get(node.identity.sourceId) ?? node.identity.name;
-  const matches = (node: NodeState, screen: ScreenStatus) =>
-    `${screen.config.name} ${displayName(node)}`.toLowerCase().includes(filter.toLowerCase());
+  const displays = nodes.map((node) => screenGroup(node, displayName(node), filter));
   return (
     <>
       {!!screens.length && (
@@ -75,7 +73,7 @@ export function ScreensTab({
               />
             </label>
           )}
-          {!!screens.length && filter && !screens.some(({ node, screen }) => matches(node, screen)) && (
+          {!!screens.length && filter && displays.every(({ visible }) => visible.length === 0) && (
             <p className="empty-note" role="status">
               No screens match “{filter}”.
             </p>
@@ -95,38 +93,33 @@ export function ScreensTab({
               )}
             </div>
           )}
-          {displays.map(({ node, monitors }) => (
+          {displays.map(({ node, name, monitors, occupied, visible }) => (
             <div className="node-group" key={node.identity.sourceId}>
               <div className="node-title">
-                <h3>{displayName(node)}</h3>
+                <h3>{name}</h3>
                 <span>{node === state.local ? 'This PC' : 'Remote PC'}</span>
               </div>
-              {node.screens
-                .filter((screen) => matches(node, screen))
-                .map((screen) => (
-                  <ScreenCard
-                    key={screen.config.id}
-                    nodeId={node.identity.sourceId}
-                    screen={screen}
-                    monitorLabel={monitors.find((monitor) => monitor.id === screen.config.monitorId)?.label}
-                    selected={selection?.id === screen.config.id && selection.nodeId === node.identity.sourceId}
-                    onSelect={() =>
-                      navigate(() => setSelection({ nodeId: node.identity.sourceId, id: screen.config.id }))
-                    }
-                    busy={busy}
-                    controlled={node === state.local && localControlled}
-                    run={run}
-                  />
-                ))}
+              {visible.map(({ screen, monitorLabel }) => (
+                <ScreenCard
+                  key={screen.config.id}
+                  nodeId={node.identity.sourceId}
+                  screen={screen}
+                  monitorLabel={monitorLabel}
+                  selected={selection?.id === screen.config.id && selection.nodeId === node.identity.sourceId}
+                  onSelect={() =>
+                    navigate(() => setSelection({ nodeId: node.identity.sourceId, id: screen.config.id }))
+                  }
+                  busy={busy}
+                  controlled={node === state.local && localControlled}
+                  run={run}
+                />
+              ))}
               <div className="add-screen-row">
                 {monitors.map((monitor) => (
                   <button
                     className="add-screen"
                     key={monitor.id}
-                    disabled={
-                      node.screens.some((s) => s.config.monitorId === monitor.id) ||
-                      (node === state.local && localControlled)
-                    }
+                    disabled={occupied.has(monitor.id) || (node === state.local && localControlled)}
                     onClick={() => {
                       const config = defaultConfig(monitor.id, monitor.name);
                       navigate(() => {

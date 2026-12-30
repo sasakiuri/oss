@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 
-import { screenOverview } from '../../src/renderer/operator/screenOverview';
+import { screenGroup, screenOverview } from '../../src/renderer/operator/screenOverview';
 import type { NodeState } from '../../src/shared/model';
 import { monitor, screenConfig } from '../fixtures';
 
@@ -60,5 +60,30 @@ describe('operator screen overview', () => {
     const closed = screenOverview({ local, peers: [], controllerRelease: null }, null);
     expect(closed.initial).toBeUndefined();
     expect(closed.localControlled).toBe(true);
+  });
+});
+
+describe('screen groups', () => {
+  it('keeps a monitor occupied when its screen is hidden and searches the complete PC label', () => {
+    const node = display('pc');
+    const hidden = screenGroup(node, '[office] South PC', 'north office');
+    expect(hidden.occupied.has('monitor-one')).toBe(true);
+    expect(hidden.visible).toEqual([]);
+    const match = screenGroup(node, '[office] South PC', 'STAND [Office]');
+    expect(match.visible).toEqual([{ screen: node.screens[0], monitorLabel: 'Monitor' }]);
+  });
+
+  it('uses the first label for a repeated monitor ID and keeps disconnected screens visible', () => {
+    const node = display('pc');
+    node.monitors.push({ ...monitor(), name: 'Backup' });
+    const screen = node.screens[0]!;
+    const second = { ...screen, config: { ...screen.config, id: 'second', monitorId: 'detached' } };
+    node.screens.push(second);
+    const group = screenGroup(node, 'Main PC', '');
+    expect(group.visible).toEqual([
+      { screen, monitorLabel: 'Monitor' },
+      { screen: second, monitorLabel: undefined },
+    ]);
+    expect(group.monitors.map(({ label }) => label)).toEqual(['Monitor', 'Backup']);
   });
 });
