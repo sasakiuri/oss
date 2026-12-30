@@ -33,6 +33,45 @@ describe('StartListService', () => {
 
   afterEach(() => database.close());
 
+  const schedule = (scheduledStartAt: string, publicationDueAt = scheduledStartAt) =>
+    service.createVersion({
+      eventId,
+      listKind: 'QUALIFICATION',
+      disciplineGroup: 'RIFLE_PISTOL',
+      distributionMode: 'PRINTED',
+      scheduledStartAt,
+      publicationDueAt,
+      createdBy: 'RTS A',
+    });
+
+  it('refuses a publication deadline after the event within the same millisecond before appending a version', () => {
+    expect(() => schedule('2026-09-05T01:00:00.000099Z', '2026-09-05T01:00:00.0001Z')).toThrow('cannot be after');
+    expect(service.list(eventId)).toEqual([]);
+  });
+
+  it('preserves a precise start time and the one-hour substitution deadline across midnight', () => {
+    const value = schedule('2028-03-01T00:45:00.000123400Z', '2028-03-01T00:45:00.0001234Z');
+    expect(value.scheduledStartAt).toBe('2028-03-01T00:45:00.0001234Z');
+    expect(value.publicationDueAt).toBe(value.scheduledStartAt);
+    expect(value.substitutionDeadlineAt).toBe('2028-02-29T23:45:00.0001234Z');
+    expect(service.list(eventId)).toEqual([value]);
+  });
+
+  it('only saves versions whose substitution deadline can be returned over IPC', () => {
+    expect(() => schedule('0000-01-01T00:59:59.999999Z')).toThrow('substitution deadline');
+    expect(service.list(eventId)).toEqual([]);
+    expect(schedule('0000-01-01T01:00:00Z').substitutionDeadlineAt).toBe('0000-01-01T00:00:00.000Z');
+  });
+
+  it.each(['bad', '2026-09-01', '2026-02-29T12:00:00Z', '2026-09-01T10:00:00+09:00'])(
+    'requires valid UTC times for the start and deadline (%s)',
+    (value) => {
+      expect(() => schedule(value)).toThrow('scheduledStartAt');
+      expect(() => schedule('2026-10-01T10:00:00Z', value)).toThrow('publicationDueAt');
+      expect(service.list(eventId)).toEqual([]);
+    },
+  );
+
   it('keeps void idempotent and separates withdrawal from redistribution', () => {
     const create = () =>
       service.createVersion({

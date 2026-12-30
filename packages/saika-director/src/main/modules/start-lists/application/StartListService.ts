@@ -23,6 +23,8 @@ import type {
 import { assessStartListRows, assertDistributionCoverage } from '../domain/StartListPolicy';
 import type { IParticipantEligibilityReader } from '@/main/shared-infra/operations/ParticipantEligibility';
 import { requiredText } from '@/main/domain/guards';
+import { compareUtcInstants } from '@/main/domain/compareUtcInstants';
+import { normalizeUtcInstant } from '@/main/domain/normalizeUtcInstant';
 import { sha256Hex, sha256Json } from '@/main/domain/sha256Json';
 
 import { startListRefusal } from '@/shared/startListLifecycle';
@@ -51,9 +53,11 @@ export class StartListService {
   createVersion(input: CreateStartListVersionPayload): StartListVersionDto {
     const scheduledStartAt = validIso(input.scheduledStartAt, 'scheduledStartAt');
     const publicationDueAt = validIso(input.publicationDueAt, 'publicationDueAt');
-    if (Date.parse(publicationDueAt) > Date.parse(scheduledStartAt)) {
+    if (compareUtcInstants(publicationDueAt, scheduledStartAt) > 0) {
       throw new Error('The Start List publication deadline cannot be after the scheduled event start');
     }
+    // Check the derived deadline before appending an immutable version.
+    substitutionDeadline(scheduledStartAt);
     const snapshot = this.buildSnapshot(input.eventId);
     if (snapshot.rows.length === 0) throw new Error('A Start List cannot be created without participants');
     const sourceSnapshotJson = JSON.stringify(snapshot);
@@ -212,7 +216,7 @@ export class StartListService {
       competitionTypeIdSnapshot: value.snapshot.competitionTypeId,
       scheduledStartAt: value.scheduledStartAt,
       publicationDueAt: value.publicationDueAt,
-      substitutionDeadlineAt: new Date(Date.parse(value.scheduledStartAt) - 60 * 60_000).toISOString(),
+      substitutionDeadlineAt: substitutionDeadline(value.scheduledStartAt),
       sourceHash: value.sourceHash,
       rows: value.snapshot.rows,
       findings: value.findings,
@@ -226,7 +230,7 @@ export class StartListService {
       withdrawalEntry: toEntryDto(withdrawalEntry),
       distributedChannels: [...new Set(distributions.flatMap((entry) => entry.channels))],
       deadlineStatus: firstDistribution
-        ? Date.parse(firstDistribution.recordedAt) <= Date.parse(value.publicationDueAt)
+        ? compareUtcInstants(firstDistribution.recordedAt, value.publicationDueAt) <= 0
           ? 'ON_TIME'
           : 'LATE'
         : 'PENDING',
@@ -333,7 +337,13 @@ function compareRows(left: StartListSnapshot['rows'][number], right: StartListSn
 }
 
 function validIso(value: string, name: string): string {
-  const parsed = new Date(value);
-  if (!Number.isFinite(parsed.getTime())) throw new Error(`${name} must be a valid date-time`);
-  return parsed.toISOString();
+  const normalized = normalizeUtcInstant(value);
+  if (!normalized) throw new Error(`${name} must be a valid UTC date-time`);
+  return normalized;
+}
+
+function substitutionDeadline(start: string): string {
+  const deadline = normalizeUtcInstant(start, -60 * 60_000);
+  if (!deadline) throw new Error('The Start List substitution deadline must fall within a four-digit UTC year');
+  return deadline;
 }
