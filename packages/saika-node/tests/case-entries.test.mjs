@@ -111,7 +111,7 @@ test('accepts only owned verified bytes for an external decision and keeps the c
   f.blobs.put(f.workspace, f.clerk.principalId, doc.uploadId, 0, bytes.length, bytes);
   assert.throws(() => f.add(msg), { status: 404 });
   f.blobs.complete(f.workspace, f.clerk.principalId, doc);
-  const clock = { localTime: '2026-11-13T09:00', timeZone: 'Asia/Tokyo', offset: '+09:00' };
+  const clock = { localTime: '2026-11-13T09:00', timeZone: 'Asia/Tokyo', offset: '+09:00:00' };
   const invalid = structuredClone(msg);
   invalid.payload.claimedDecisionTime.occurredSource = { ...clock, timeZone: 'America/New_York' };
   assert.throws(() => f.add(invalid), { status: 422, code: 'INVALID_RECORD' });

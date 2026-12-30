@@ -58,8 +58,12 @@ export function sourceTimeCandidates(value: string, timeZone: string) {
   const candidates = [];
   for (const offset of offsets) {
     const millis = local - offsetMillis(offset);
-    if (offsetAt(millis) === offset)
-      candidates.push({ instant: new Date(millis).toISOString(), source: { localTime, timeZone, offset } });
+    // Intl omits zero seconds. Compare like spellings but retain the recorded offset as evidence.
+    const expected = offset.length === 9 && offset.endsWith(':00') ? offset.slice(0, 6) : offset;
+    if (offsetAt(millis) !== expected) continue;
+    const instant = new Date(millis).toISOString();
+    if (!/^\d{4}-/.test(instant)) throw new Error('The UTC year must be between 0000 and 9999.');
+    candidates.push({ instant, source: { localTime, timeZone, offset } });
   }
   if (candidates.length) return candidates;
   throw new Error(
