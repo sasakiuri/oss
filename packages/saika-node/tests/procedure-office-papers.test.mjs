@@ -527,8 +527,7 @@ test('an ordinary timetable review follows the technical meeting and is applied 
   assert.equal(office.caseOf(earlyCase).lifecycle, 'CLOSED');
 });
 
-function appliedPostponement(t, postponedUntil, organizerTerms = {}) {
-  const world = scheduleOffice(t, organizerTerms);
+function appliedPostponement(world, postponedUntil) {
   const { office, judge, organizer, reporter, postponement } = world;
   const { run } = world;
   const previous = office.upload(),
@@ -731,18 +730,73 @@ function appliedPostponement(t, postponedUntil, organizerTerms = {}) {
   assert.equal(office.desk(actor, caseId).deskActions.canCloseResolved, true);
   office.submit(actor, 'CloseProcedureCase', office.closePayload(actor, caseId), caseId);
   assert.equal(office.caseOf(caseId).lifecycle, 'CLOSED');
-  return (plannedEnd, now = Date.now()) =>
+  return (
+    plannedEnd,
+    now = Date.now(),
+    { mode = office.config.mode, grant = organizer, timetableDigest = request.changeDigest, issues = [] } = {},
+  ) =>
     checkPostponedOfficeWindow(
-      office.config,
-      organizer,
-      { decisionId: decision.decisionId, timetableDigest: request.changeDigest },
-      { plannedEnd, issues: [] },
+      { ...office.config, mode },
+      grant,
+      { decisionId: decision.decisionId, timetableDigest },
+      { plannedEnd, issues },
       now,
     );
 }
 
+test('a postponed window reports every independent issue in order without altering the original check', (t) => {
+  const reopening = later(60000);
+  const check = appliedPostponement(scheduleOffice(t), reopening);
+  const issues = ['EXISTING_WINDOW_ISSUE'];
+  const timetableDigest = digest('different timetable');
+  const result = check(reopening, Date.now(), { mode: 'RECOVERY', grant: null, timetableDigest, issues });
+  assert.deepEqual(issues, ['EXISTING_WINDOW_ISSUE']);
+  assert.equal(result.coversWindow, false);
+  assert.deepEqual(result.issues, [
+    ...issues,
+    'OFFICE_READ_ONLY',
+    'POSTPONED_TIMETABLE_DIFFERS',
+    'WINDOW_ENDS_BEFORE_POSTPONED_INTAKE',
+    'ORGANIZER_GRANT_REQUIRED',
+  ]);
+  assert.equal(result.postponement.appointmentCheckedAt, reopening);
+  assert.equal(result.postponement.suppliedDigest, timetableDigest);
+  assert.equal('appointmentId' in result.postponement, false);
+  assert.equal('appointmentGeneration' in result.postponement, false);
+
+  const clean = check(later(120000));
+  assert.equal(clean.coversWindow, true);
+  assert.deepEqual(clean.issues, []);
+  assert.ok(clean.postponement.appointmentId);
+  assert.equal(clean.postponement.issuedManifestDigest, clean.postponement.currentManifestDigest);
+});
+
+test('an unavailable adoption requires review but keeps the issued rule digest and appointment evidence', (t) => {
+  const world = scheduleOffice(t);
+  const { office } = world;
+  const check = appliedPostponement(world, later(60000));
+  const original = check(later(120000));
+  assert.equal(original.coversWindow, true);
+
+  // Model a later, unverified copy in the private test ledger. Keep the original issuance intact.
+  const manifest = { ...office.manifest, revision: '2', activation: 'UNVERIFIED' };
+  office.store.db
+    .prepare(
+      `INSERT INTO authority_registry
+     SELECT workspace,meet,kind,id,2,authority,principal,operation,?,recorded_at,approval,?,source_command
+     FROM authority_registry WHERE workspace=? AND kind='rules' AND id=? AND version=1`,
+    )
+    .run(digest(manifest), JSON.stringify(manifest), office.config.workspaceId, manifest.manifestId);
+  const result = check(later(120000));
+  assert.equal(result.coversWindow, false);
+  assert.deepEqual(result.issues, ['POSTPONEMENT_RULE_REVIEW_REQUIRED']);
+  assert.equal(result.postponement.currentManifestDigest, null);
+  assert.equal(result.postponement.issuedManifestDigest, original.postponement.issuedManifestDigest);
+  assert.equal(result.postponement.appointmentId, original.postponement.appointmentId);
+});
+
 test('a served and applied postponement with no reopening time cannot confirm an intake window', (t) => {
-  const check = appliedPostponement(t, null);
+  const check = appliedPostponement(scheduleOffice(t), null);
   const result = check(later(60000));
   assert.equal(result.coversWindow, false);
   assert.deepEqual(result.issues, ['POSTPONED_INTAKE_TIME_UNKNOWN']);
@@ -752,7 +806,7 @@ test('a served and applied postponement with no reopening time cannot confirm an
 test('the reopening check uses the full recorded time for the window and the organizer term', (t) => {
   const base = later(60000).slice(0, -1);
   const reopening = base + '4Z';
-  const check = appliedPostponement(t, reopening, { validUntil: base + '5Z' });
+  const check = appliedPostponement(scheduleOffice(t, { validUntil: base + '5Z' }), reopening);
   const inside = check(base + '9Z');
   assert.deepEqual(inside.issues, []);
   assert.equal(inside.coversWindow, true);
@@ -768,7 +822,7 @@ test('the reopening check uses the full recorded time for the window and the org
 
 test('an organizer term ending exactly at the reopening cannot authorize the shift', (t) => {
   const reopening = later(60000).replace('Z', '4Z');
-  const check = appliedPostponement(t, reopening, { validUntil: reopening });
+  const check = appliedPostponement(scheduleOffice(t, { validUntil: reopening }), reopening);
   const result = check(later(120000));
   assert.equal(result.coversWindow, false);
   assert.deepEqual(result.issues, ['ORGANIZER_MANDATE_AT_REOPENING']);
@@ -862,6 +916,18 @@ test('a run change with a manual outcome meets the shared application checks in 
   );
   const decision = office.issue(actor, proposal, plain, judge);
   const { decisionId } = decision;
+  // A cancellation accompanied by a manual outcome is not a postponement.
+  assert.throws(
+    () =>
+      checkPostponedOfficeWindow(
+        office.config,
+        world.organizer,
+        { decisionId, timetableDigest: digest('timetable') },
+        { plannedEnd: later(60000), issues: [] },
+        Date.now(),
+      ),
+    /Select an issued records-office postponement/,
+  );
   const [manual] = decision.proposal.effects;
   const { db } = office.store,
     workspace = office.config.workspaceId;
