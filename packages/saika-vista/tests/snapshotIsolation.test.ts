@@ -293,6 +293,31 @@ it.each(['first', 'last'] as const)(
   },
 );
 
+it.each(['first', 'last'] as const)(
+  'pauses only the mixed subject when its older revision comes %s in a single frame',
+  async (order) => {
+    const { state } = await restore();
+    const owner = { controllerId: 'controller', controllerGeneration: 1 };
+    await state.register(owner);
+    await state.apply(config(), monitors, owner);
+    const frame = { ...owner, configs: [{ id: 'screen-one', revision: 1 }] };
+    await state.receiveFrame({ ...frame, sequence: 1, entries: [entry(1), healthy()] });
+    const latest = entry(3);
+    const copies = [entry(2), latest];
+    if (order === 'last') copies.reverse();
+
+    await state.receiveFrame({ ...frame, sequence: 2, entries: [copies[0], healthy(2), copies[1]] });
+    expect(state.getEntries()).toMatchObject([
+      { state: 'stale', snapshot: latest.snapshot, error: 'An older source snapshot was rejected' },
+      { state: 'live', snapshot: { revision: 2 } },
+    ]);
+    expect((await restore()).state.getEntries()[0]?.snapshot).toEqual(latest.snapshot);
+
+    await state.receiveFrame({ ...frame, sequence: 3, entries: [latest, latest] });
+    expect(state.getEntries()[0]).toMatchObject({ state: 'live', snapshot: latest.snapshot, error: null });
+  },
+);
+
 it.each(['omitted', 'duplicate'] as const)(
   'rejects a frame with %s screen metadata before refreshing any subject or consuming its sequence',
   async (fault) => {

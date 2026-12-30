@@ -101,11 +101,13 @@ function sameValue(left: JsonValue, right: JsonValue): boolean {
   return index === keys.length;
 }
 
+const OLDER_REVISION = 'An older source snapshot was rejected';
+
 function revisionConflict(previous: SnapshotEntry | undefined, next: SnapshotEntry): string | null {
   if (!previous) return null;
   if (previous.snapshot.generation !== next.snapshot.generation)
     return 'The selected subject changed generation; select the new subject explicitly';
-  if (previous.snapshot.revision > next.snapshot.revision) return 'An older source snapshot was rejected';
+  if (previous.snapshot.revision > next.snapshot.revision) return OLDER_REVISION;
   if (previous.snapshot.definition.fingerprint !== next.snapshot.definition.fingerprint)
     return 'The selected subject changed its display definition';
   const sameRevision = previous.snapshot.revision === next.snapshot.revision;
@@ -164,9 +166,18 @@ export function stageFrame(
     }
     // A replacement controller can have an older cache for just one source.
     const { key, entry } = decoded;
-    const conflict = revisionConflict(next.get(key), entry);
-    if (conflict) conflicts.set(key, conflict);
-    else next.set(key, { ...entry, receivedAt });
+    const previous = next.get(key);
+    const conflict = revisionConflict(previous, entry);
+    if (conflict) {
+      conflicts.set(key, conflict);
+      continue;
+    }
+    // A newer revision may replace a cached entry. If it replaces a copy from this
+    // frame, the sender mixed revisions even when the older one arrived first.
+    if (previous && previous.snapshot.revision < entry.snapshot.revision && previous !== current.get(key)) {
+      conflicts.set(key, conflicts.get(key) ?? OLDER_REVISION);
+    }
+    next.set(key, { ...entry, receivedAt });
   }
 
   // Keep the latest valid revision, but a second entry in this frame cannot clear its subject's error.
