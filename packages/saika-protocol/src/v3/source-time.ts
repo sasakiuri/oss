@@ -18,13 +18,19 @@ function localMillis(local: string) {
   return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 10) === local.slice(0, 10) ? millis : NaN;
 }
 
+/** Whole milliseconds of a UTC timestamp ending in Z, discarding only finer fractional digits. */
+export function utcMilliseconds(value: string): number {
+  // V8 may shift leading zeroes out of fractions longer than nine digits (e.g. .00012340000).
+  return Date.parse(value.replace(/(\.\d{3})\d+Z$/, '$1Z'));
+}
+
 /** Compare a saved source clock to its instant using the offset actually recorded at intake. */
 export function matchesSourceTime(instant: string | null, source?: SourceLocalTime) {
   return (
     !source ||
     (instant !== null &&
-      !/\.\d{3}\d*[1-9]\d*Z$/.test(instant) &&
-      Date.parse(instant) === localMillis(source.localTime) - offsetMillis(source.offset))
+      !/\.\d{3}0*[1-9]/.test(instant) &&
+      utcMilliseconds(instant) === localMillis(source.localTime) - offsetMillis(source.offset))
   );
 }
 

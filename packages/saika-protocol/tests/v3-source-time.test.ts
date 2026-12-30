@@ -4,6 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { matchesSourceTime, resolveSourceTime } from '../src/v3/source-time';
 
 describe('source calendar times', () => {
+  it('matches padded millisecond instants only to the original local time', () => {
+    const { source } = resolveSourceTime('2026-07-01T09:05:20.001', 'Asia/Kathmandu');
+    const other = resolveSourceTime('2026-07-01T09:05:20.100', 'Asia/Kathmandu');
+    const padded = '2026-07-01T03:20:20.00100000000Z';
+    expect(matchesSourceTime(padded, source)).toBe(true);
+    expect(matchesSourceTime(padded, other.source)).toBe(false);
+    expect(matchesSourceTime('2026-07-01T03:20:20.00100000001Z', source)).toBe(false);
+  });
   it('resolves ordinary local times independently of the display locale and process timezone', () => {
     const nepal = resolveSourceTime('2026-07-01T09:05:20.250', 'Asia/Kathmandu');
     expect(nepal.instant).toBe('2026-07-01T03:20:20.250Z');

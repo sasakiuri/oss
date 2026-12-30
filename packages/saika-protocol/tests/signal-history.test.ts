@@ -56,6 +56,16 @@ describe.each([
     expect(schema.parse(cleared)).toEqual(cleared);
   });
 
+  it('does not change the clearance order when a sender pads the fractional seconds', () => {
+    const padded = '2026-09-04T00:00:01.00012340000Z';
+    expect(
+      schema.safeParse({ ...cleared, signalledAt: padded, clearedAt: '2026-09-04T00:00:01.0001234Z' }).success,
+    ).toBe(true);
+    expect(schema.safeParse({ ...cleared, signalledAt: '2026-09-04T00:00:01.001Z', clearedAt: padded }).success).toBe(
+      false,
+    );
+  });
+
   it('requires a named clearance at or after the original observation', () => {
     const raised = { ...cleared, signalledAt: '2026-09-04T00:00:01.0004Z' };
     expect(schema.safeParse({ ...raised, clearedAt: '2026-09-04T00:00:01.000399Z' }).success).toBe(false);
