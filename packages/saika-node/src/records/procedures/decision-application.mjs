@@ -7,11 +7,11 @@ import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef } from '../../wire.mjs';
 import { procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
-import { utcInstantKey } from '../cases/utc-instant.mjs';
 import { scheduledChanges } from '../office/schedule-effects.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { decisionApplicationEffect, decisionEffect } from './decision-effects.mjs';
+import { checkManualReconciliation } from './manual-reconciliation.mjs';
 import { verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
 import { checkAppliedPapers, checkPapersBeforeApplication, confirmPapers } from './paper-extensions.mjs';
 import {
@@ -266,39 +266,7 @@ function manualOutcome(
   );
   if (receipt.status === 'APPLIED') {
     requireValue(receipt.resultingRevision === current.caseRevision, 'APPLICATION_RECEIPT_MISMATCH');
-    const attestation = receipt.manualReconciliation;
-    const observed = Date.parse(attestation?.observedAt);
-    const observedKey = Number.isFinite(observed) && utcInstantKey(attestation.observedAt);
-    requireValue(
-      attestation &&
-        attestation.personId === actor.personId &&
-        attestation.statement.trim() &&
-        observedKey &&
-        observedKey >= utcInstantKey(decision.issuedAt.recordedAt) &&
-        observedKey <= utcInstantKey(now) &&
-        receipt.evidenceRefs.length,
-      'MANUAL_RECONCILIATION_PROOF_REQUIRED',
-      422,
-    );
-    // Whether every required recipient had received the decision when the application was observed.
-    const served = () => {
-      const pin = get('decision-notice-policy', decisionId);
-      const received = new Set(
-        status.noticeIds.flatMap((id) => {
-          const sent = get('notices', id);
-          return sent.service?.event === 'RECEIVED' &&
-            sent.fact.occurredAt &&
-            utcInstantKey(sent.fact.occurredAt) <= observedKey
-            ? sent.recipientRefs
-            : [];
-        }),
-      );
-      return (
-        status.noticeState === 'RECIPIENTS_CONFIRMED' &&
-        pin.recipientsKnown &&
-        pin.requiredRecipients.every((id) => received.has(id))
-      );
-    };
+    const { observed, served } = checkManualReconciliation({ actor, decision, now, status, get }, receipt);
     checkAppliedPapers({ cmd, db, decision, effect: manualEffect, policy, receipt, observed, verifyEvidence }, served);
   } else
     requireValue(receipt.resultingRevision === null && !receipt.manualReconciliation, 'APPLICATION_RECEIPT_MISMATCH');
