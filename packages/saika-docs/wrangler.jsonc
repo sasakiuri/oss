@@ -1,0 +1,10 @@
+{
+  "name": "saika-docs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist/cloudflare",
+    "not_found_handling": "404-page",
+  },
+}
