@@ -49,11 +49,12 @@ export class SqliteFinalPlacementReviewRepository implements IFinalPlacementRevi
   }
 
   findByEventId(eventId: string): FinalPlacementReviewEntry[] {
+    // The clock can move back. A revocation must always follow the review it reverses.
     const rows = this.db
       .prepare(
         `SELECT * FROM final_placement_review_entries
          WHERE event_id = ?
-         ORDER BY recorded_at, rowid`,
+         ORDER BY rowid`,
       )
       .all(eventId) as FinalPlacementReviewRow[];
     return rows.map(toEntry);

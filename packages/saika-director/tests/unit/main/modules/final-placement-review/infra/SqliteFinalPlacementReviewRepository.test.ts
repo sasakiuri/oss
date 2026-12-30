@@ -33,35 +33,44 @@ describe('SqliteFinalPlacementReviewRepository', () => {
 
   afterEach(() => database.close());
 
-  it('retains reviews and a linked revocation in deterministic append order', () => {
-    const recordedAt = new Date('2026-08-29T00:00:00.000Z');
-    const first = createReview(recordedAt, [
-      { resultId: 'result-1', participantId: 'participant-1', rank: 1 },
-      { resultId: 'result-2', participantId: 'participant-2', rank: 2 },
-    ]);
-    const amended = createReview(recordedAt, [
-      { resultId: 'result-1', participantId: 'participant-1', rank: 2 },
-      { resultId: 'result-2', participantId: 'participant-2', rank: 1 },
-    ]);
-    const revocation = FinalPlacementReviewEntry.createRevocation(amended, {
-      ruleReference: '6.17',
-      reason: 'Placement requires another Jury review',
-      officialName: 'Final Jury Chair',
-      recordedAt: new Date('2026-08-29T00:01:00.000Z'),
-    });
+  it.each([
+    ['equal review times', 0, 60000],
+    ['all times equal', 0, 0],
+    ['clock moved back before amendment', -1000, 60000],
+    ['clock moved back before revocation', 1000, -1000],
+  ] as const)(
+    'retains reviews and a linked revocation in append order (%s)',
+    (_scenario, amendmentMs, revocationMs) => {
+      const recordedAt = new Date('2026-08-29T00:00:00.000Z');
+      const first = createReview(recordedAt, [
+        { resultId: 'result-1', participantId: 'participant-1', rank: 1 },
+        { resultId: 'result-2', participantId: 'participant-2', rank: 2 },
+      ]);
+      const amended = createReview(new Date(recordedAt.getTime() + amendmentMs), [
+        { resultId: 'result-1', participantId: 'participant-1', rank: 2 },
+        { resultId: 'result-2', participantId: 'participant-2', rank: 1 },
+      ]);
+      const revocation = FinalPlacementReviewEntry.createRevocation(amended, {
+        ruleReference: '6.17',
+        reason: 'Placement requires another Jury review',
+        officialName: 'Final Jury Chair',
+        recordedAt: new Date(recordedAt.getTime() + revocationMs),
+      });
 
-    repository.append(first);
-    repository.append(amended);
-    repository.append(revocation);
+      repository.append(first);
+      repository.append(amended);
+      expect(getCurrentFinalPlacementReview(repository.findByEventId(EVENT_ID))).toEqual(amended);
+      repository.append(revocation);
 
-    const history = repository.findByEventId(EVENT_ID);
-    expect(history).toEqual([first, amended, revocation]);
-    expect(repository.findById(amended.id)).toEqual(amended);
-    expect(getCurrentFinalPlacementReview(history)).toBeNull();
-    expect(database.prepare('SELECT COUNT(*) AS count FROM final_placement_review_entries').get()).toEqual({
-      count: 3,
-    });
-  });
+      const history = repository.findByEventId(EVENT_ID);
+      expect(getCurrentFinalPlacementReview(history)).toBeNull();
+      expect(history).toEqual([first, amended, revocation]);
+      expect(repository.findById(amended.id)).toEqual(amended);
+      expect(database.prepare('SELECT COUNT(*) AS count FROM final_placement_review_entries').get()).toEqual({
+        count: 3,
+      });
+    },
+  );
 
   it('prevents event deletion from orphaning a Final placement audit trail', () => {
     repository.append(
