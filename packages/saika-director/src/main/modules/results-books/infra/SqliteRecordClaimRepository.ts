@@ -90,7 +90,8 @@ export class SqliteRecordClaimRepository implements IRecordClaimRepository {
       this.db,
       claimIds,
       (placeholders) =>
-        `SELECT * FROM record_claim_entries WHERE claim_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+        // A later withdrawal still supersedes verification if the office clock moved back.
+        `SELECT * FROM record_claim_entries WHERE claim_id IN (${placeholders}) ORDER BY rowid`,
       (row: ClaimEntryRow) => row.claim_id,
       toClaimEntry,
     );

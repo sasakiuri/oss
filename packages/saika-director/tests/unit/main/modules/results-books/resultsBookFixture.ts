@@ -181,7 +181,7 @@ export function resultsBookFixture(
     snapshots,
     additionalRecordCandidates,
   );
-  const now = () => new Date('2026-09-02T07:00:00.000Z');
+  const now = vi.fn(() => new Date('2026-09-02T07:00:00.000Z'));
   const signingPolicy = signing ?? manualSigning();
   const championshipOfficials = new ChampionshipOfficials(
     new SqliteChampionshipOfficialLedger(database),
@@ -223,7 +223,7 @@ export function resultsBookFixture(
     resultsBookDistributionRegister,
     resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
   });
-  return { database, service, repository, written, snapshotState, documentExporter };
+  return { database, service, repository, written, snapshotState, documentExporter, now };
 }
 
 /**

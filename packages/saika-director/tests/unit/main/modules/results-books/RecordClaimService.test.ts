@@ -303,8 +303,8 @@ describe('RecordClaimService', () => {
     ).rejects.toThrow('must preserve all three member results');
   });
 
-  it('records a no-Final result basis and permits replacement only after a referenced void', async () => {
-    const { service } = setup();
+  it.each(['07:00', '06:59'])('replaces a verified no-Final claim after its void at %s', async (time) => {
+    const { service, now, repository } = setup();
     let workspace = await appointCertifiers(service);
     const technicalDelegate = workspace.officials.find((official) => official.role === 'TECHNICAL_DELEGATE')!;
     const create = () =>
@@ -358,6 +358,7 @@ describe('RecordClaimService', () => {
       }),
     ).rejects.toThrow('formal correction or withdrawal reference');
 
+    now.mockReturnValue(new Date(`2026-09-02T${time}:00.000Z`));
     workspace = await service.appendRecordClaimEntry({
       championshipId: CHAMPIONSHIP_ID,
       claimId: claim.id,
@@ -366,7 +367,15 @@ describe('RecordClaimService', () => {
       officialName: 'Technical Committee A',
       reference: 'TC-CORRECTION-2026-001',
     });
+    const reloaded = await service.generateBook(CHAMPIONSHIP_ID, 'Results Officer A');
+    expect(JSON.parse(repository.findBookById(reloaded.books[0]!.id)!.contentJson).newAndEqualledRecords).toEqual([]);
     expect(workspace.recordClaims[0]?.status).toBe('VOID');
+    expect(reloaded.recordClaims[0]?.entries.map((entry) => entry.type)).toEqual([
+      'TD_CONFIRMED',
+      'SUBMITTED',
+      'TECHNICAL_COMMITTEE_VERIFIED',
+      'VOID',
+    ]);
 
     workspace = await create();
     expect(workspace.recordClaims).toHaveLength(2);
