@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenConfig, type ScreenStatus } from '../../shared/model';
+import { SCREEN_VIEWS, type AppState, type NodeState, type ScreenStatus } from '../../shared/model';
 import { defaultConfig, renderConfirmed } from '../viewModel';
 
 import { displayLabels, operatorMonitors } from './catalogLabels';
 import { RenderStatus } from './DisplayConfirmation';
 import { ScreenEditor } from './ScreenEditor';
+import type { screenOverview, ScreenSelection } from './screenOverview';
 import type { Run } from './types';
 
-export type ScreenSelection = { nodeId: string; id: string; initial?: ScreenConfig };
+export type { ScreenSelection } from './screenOverview';
 
 export function ScreensTab({
   state,
-  nodes,
-  screens,
-  selection,
+  overview,
   setSelection,
-  selectedNode,
-  selectedScreen,
-  initial,
   filter,
   setFilter,
   busy,
-  localControlled,
   run,
   navigate,
   changeTab,
@@ -29,23 +24,18 @@ export function ScreensTab({
   setEditorDirty,
 }: {
   state: AppState;
-  nodes: NodeState[];
-  screens: Array<{ node: NodeState; screen: ScreenStatus }>;
-  selection: ScreenSelection | null;
+  overview: ReturnType<typeof screenOverview>;
   setSelection: (selection: ScreenSelection | null) => void;
-  selectedNode: NodeState | undefined;
-  selectedScreen: ScreenStatus | undefined;
-  initial: ScreenConfig | undefined;
   filter: string;
   setFilter: (filter: string) => void;
   busy: boolean;
-  localControlled: boolean;
   run: Run;
   navigate: (action: () => void) => void;
   changeTab: (tab: 'sources') => void;
   editorDirty: boolean;
   setEditorDirty: (dirty: boolean) => void;
 }) {
+  const { nodes, screens, selection, selectedNode, selectedScreen, initial, localControlled } = overview;
   const displays = nodes.map((node) => ({ node, monitors: operatorMonitors(node.monitors) }));
   const names = displayLabels(state);
   const displayName = (node: NodeState) => names.get(node.identity.sourceId) ?? node.identity.name;

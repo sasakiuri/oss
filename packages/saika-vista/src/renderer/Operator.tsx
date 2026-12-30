@@ -4,7 +4,8 @@ import { useState } from 'react';
 import appIcon from '../../resources/appIcon.png';
 
 import { DevicesTab } from './operator/DevicesTab';
-import { ScreensTab, type ScreenSelection } from './operator/ScreensTab';
+import { screenOverview, type ScreenSelection } from './operator/screenOverview';
+import { ScreensTab } from './operator/ScreensTab';
 import { SourcesTab } from './operator/SourcesTab';
 import { useOperatorBridge } from './operator/useOperatorBridge';
 
@@ -12,6 +13,19 @@ export function Operator() {
   const { state, busy, run, error, dismissError, discovery } = useOperatorBridge();
   const [tab, setTab] = useState<'screens' | 'sources' | 'devices'>('screens');
   const [editorDirty, setEditorDirty] = useState(false);
+  const [selection, setSelection] = useState<ScreenSelection | null>(null);
+  const [showSecret, setShowSecret] = useState(false);
+  const [filter, setFilter] = useState('');
+  if (!state)
+    return (
+      <main className="operator loading">
+        <img className="brand-symbol" src={appIcon} alt="" />
+        <h1>Saika Vista</h1>
+        <p>{error || 'Loading display settings…'}</p>
+      </main>
+    );
+  const overview = screenOverview(state, selection);
+  const { nodes, screens, selectedScreen } = overview;
   const navigate = (action: () => void) => {
     if (busy || (editorDirty && !window.confirm('Discard unapplied screen changes?'))) return;
     setEditorDirty(false);
@@ -24,23 +38,6 @@ export function Operator() {
         if (next === 'screens' && selection?.initial && !selectedScreen) setEditorDirty(true);
       });
   };
-  const [selection, setSelection] = useState<ScreenSelection | null>(null);
-  const [showSecret, setShowSecret] = useState(false);
-  const [filter, setFilter] = useState('');
-  if (!state)
-    return (
-      <main className="operator loading">
-        <img className="brand-symbol" src={appIcon} alt="" />
-        <h1>Saika Vista</h1>
-        <p>{error || 'Loading display settings…'}</p>
-      </main>
-    );
-  const nodes = [state.local, ...state.peers.flatMap((p) => (p.node ? [p.node] : []))];
-  const screens = nodes.flatMap((node) => node.screens.map((screen) => ({ node, screen })));
-  const selectedNode = nodes.find((node) => node.identity.sourceId === selection?.nodeId);
-  const selectedScreen = selectedNode?.screens.find((screen) => screen.config.id === selection?.id);
-  const initial = selectedScreen?.config ?? selection?.initial;
-  const localControlled = Boolean(state.local.controllerId || state.controllerRelease);
   return (
     <div className="operator">
       <aside className="sidebar">
@@ -105,17 +102,11 @@ export function Operator() {
         {tab === 'screens' && (
           <ScreensTab
             state={state}
-            nodes={nodes}
-            screens={screens}
-            selection={selection}
+            overview={overview}
             setSelection={setSelection}
-            selectedNode={selectedNode}
-            selectedScreen={selectedScreen}
-            initial={initial}
             filter={filter}
             setFilter={setFilter}
             busy={busy}
-            localControlled={localControlled}
             run={run}
             navigate={navigate}
             changeTab={changeTab}
