@@ -16,10 +16,6 @@ import {
 import type { VistaSourceRecorder } from './VistaSourceRecorder';
 import type { IVistaSourceStore, VistaSourceRow } from './VistaSourceStore';
 
-function savedSnapshot(json: string | null): CanonicalSnapshot | null {
-  return json ? CanonicalSnapshotSchema.parse(JSON.parse(json)) : null;
-}
-
 export interface DirectorVistaBoards {
   read(
     eventId: string,
@@ -32,6 +28,8 @@ export interface DirectorVistaBoards {
  * result projections, and keeps a finished subject's last published snapshot as its archive.
  */
 export class VistaSnapshotAssembler {
+  private lastRead: { json: string; canonical?: boolean } | null = null;
+
   constructor(
     private readonly store: IVistaSourceStore,
     private readonly history: VistaSourceHistory,
@@ -55,7 +53,7 @@ export class VistaSnapshotAssembler {
     }
     let previous: CanonicalSnapshot | null = null;
     if (source.frozenShotIds !== null) {
-      previous = savedSnapshot(row.snapshot_json);
+      previous = this.savedSnapshot(row.snapshot_json);
       const archived = this.archivedPublishedSnapshot(row, previous);
       if (archived) return archived;
       if (!source.frozenOperations) throw new Error(missingResetOperations);
@@ -69,7 +67,7 @@ export class VistaSnapshotAssembler {
     const inputs = this.projector.readInputs(source);
     const { participants, shootOffActive } = this.projector.projectParticipants(inputs);
     const eventResults = this.history.resultLinks(source);
-    previous ??= savedSnapshot(row.snapshot_json);
+    previous ??= this.savedSnapshot(row.snapshot_json);
     const { linkedResults, linkedResultIds, preferArchive, usePublishedResults } = selectVistaResults(
       source,
       participants,
@@ -116,6 +114,20 @@ export class VistaSnapshotAssembler {
     return this.saveIfChanged(subjectId, previous, next);
   }
 
+  private savedSnapshot(json: string | null): CanonicalSnapshot | null {
+    if (this.lastRead?.json !== json) this.lastRead = null;
+    if (!json) return null;
+    // Always return a fresh tree. Only identical text that round-trips through the
+    // schema can skip validation: older records may need keys reordered or removed.
+    const value: unknown = JSON.parse(json);
+    if (this.lastRead?.canonical) return value as CanonicalSnapshot;
+    const snapshot = CanonicalSnapshotSchema.parse(value);
+    // Defer the extra serialization until the same record is read a second time.
+    if (this.lastRead) this.lastRead.canonical ??= JSON.stringify(snapshot) === json;
+    else this.lastRead = { json };
+    return snapshot;
+  }
+
   private saveIfChanged(
     subjectId: string,
     previous: CanonicalSnapshot | null,
@@ -127,12 +139,13 @@ export class VistaSnapshotAssembler {
     const json = JSON.stringify(next);
     if (previous && JSON.stringify({ ...previous, capturedAt, revision }) === json) return { ...previous, capturedAt };
     this.store.saveSnapshot(subjectId, json, revision);
+    this.lastRead = null;
     return next;
   }
 
   /** A later run cannot re-certify an earlier run's last coherent published scores. */
   hasPublishedArchive(snapshotJson: string | null): boolean {
-    const previous = savedSnapshot(snapshotJson);
+    const previous = this.savedSnapshot(snapshotJson);
     return !!previous?.finished && previous.eventRanking != null && previous.eventRanking.kind !== 'live';
   }
 

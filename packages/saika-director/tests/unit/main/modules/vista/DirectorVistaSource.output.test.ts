@@ -91,6 +91,25 @@ describe('Director Vista source', () => {
     expect(second.clock).toEqual(first.clock);
   });
 
+  it('isolates repeated reads and checks replacement data even at the same revision', async () => {
+    vista.source.observe(control(vista.registry));
+    const subject = `${competitionId}:relay`;
+    const first = await vista.source.snapshot(subject);
+    expect(first.participants).toHaveLength(1);
+    for (let i = 0; i < 4; i++) {
+      const next = await vista.source.snapshot(subject);
+      expect(next.revision).toBe(first.revision);
+      expect(next.participants).toEqual(first.participants);
+      next.participants.length = 0;
+    }
+    vista.db
+      .prepare(
+        "UPDATE vista_competition_sources SET snapshot_json = json_set(snapshot_json, '$.participants', 'invalid') WHERE id = ?",
+      )
+      .run(competitionId);
+    await expect(vista.source.snapshot(subject)).rejects.toMatchObject({ name: 'ZodError' });
+  });
+
   it('ignores stored key order but detects changes to nested ranking revisions', async () => {
     vista.source.observe(control(vista.registry));
     const subject = `${competitionId}:relay`;

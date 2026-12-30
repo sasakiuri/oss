@@ -42,6 +42,41 @@ exports[`Director Vista source > ignores stored key order but detects changes to
 ]
 `;
 
+exports[`Director Vista source > isolates repeated reads and checks replacement data even at the same revision 1`] = `
+[
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "snapshot": "2f7f94c6d4ce9569fde1cf975eb427a81842e4ad78cc080cc67df73bdf2652b1",
+  },
+  {
+    "snapshot": "2f7f94c6d4ce9569fde1cf975eb427a81842e4ad78cc080cc67df73bdf2652b1",
+  },
+  {
+    "snapshot": "2f7f94c6d4ce9569fde1cf975eb427a81842e4ad78cc080cc67df73bdf2652b1",
+  },
+  {
+    "snapshot": "2f7f94c6d4ce9569fde1cf975eb427a81842e4ad78cc080cc67df73bdf2652b1",
+  },
+  {
+    "snapshotError": "[
+  {
+    "expected": "array",
+    "code": "invalid_type",
+    "path": [
+      "participants"
+    ],
+    "message": "Invalid input: expected array, received string"
+  }
+]",
+  },
+  {
+    "rows": "9bd03167b924deedf62f075aed8b75c34e2fbfd128b30ba5472628ff374aa3f1",
+  },
+]
+`;
+
 exports[`Director Vista source > pins the exact catalog and snapshot JSON, digests included, for a competition with fixed IDs 1`] = `
 {
   "catalog": {
