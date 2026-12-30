@@ -147,3 +147,47 @@ test('service checks and credential diagnostics keep the first failing field', (
   assert.throws(() => read({ ca: undefined }), /Missing ca/);
   assert.throws(() => read({ profile: 'solo', plugins: ['enabled'] }), /External plugins are disabled/);
 });
+
+test('only active settings resolve closeout originals and a registered Director publication database', (t) => {
+  const { base, dir, read } = office(t);
+  const meetCloseout = {
+    archiveDirectory: 'archive',
+    statementFile: 'state.json',
+    custodianPublicKeyFile: 'custodian.pem',
+    originalFiles: ['source/one', join(dir, 'two'), 'source/one'],
+  };
+  const directorPublicationSource = {
+    database: 'source/results.sqlite',
+    fileIdentity: '3:100:201',
+    meetId: base.meetId,
+  };
+  const { config } = read({ meetCloseout, directorPublicationSource });
+  assert.ok('directorPublicationSource' in config);
+  assert.deepEqual(config.meetCloseout, {
+    archiveDirectory: join(dir, 'archive'),
+    statementFile: join(dir, 'state.json'),
+    custodianPublicKeyFile: join(dir, 'custodian.pem'),
+    originalFiles: [join(dir, 'source/one'), join(dir, 'two'), join(dir, 'source/one')],
+  });
+  assert.deepEqual(config.directorPublicationSource, {
+    database: join(dir, 'source/results.sqlite'),
+    fileIdentity: directorPublicationSource.fileIdentity,
+  });
+  const invalidSource = { ...directorPublicationSource, fileIdentity: '3:100' };
+  assert.throws(() => read({ directorPublicationSource: invalidSource }), /Register the Director/);
+  assert.throws(
+    () => read({ meetCloseout: { ...meetCloseout, originalFiles: [' '] }, directorPublicationSource: invalidSource }),
+    /Specify the local meet closeout files/,
+  );
+  const optional = {
+    meetCloseout,
+    directorPublicationSource: invalidSource,
+    venueSync: 'missing.json',
+    venueRecordExchange: {},
+  };
+  for (const mode of ['RECOVERY', 'REPLAY']) {
+    const startup = read({ mode, ...optional });
+    for (const [name, value] of Object.entries(optional)) assert.deepEqual(startup.config[name], value);
+    assert.equal('venueRecordKeys' in startup.config, false);
+  }
+});

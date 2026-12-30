@@ -106,6 +106,40 @@ function readTlsFile(path, label) {
   }
 }
 
+function resolveMeetCloseout(base, files) {
+  const local = (name) => {
+    if (typeof name !== 'string' || !name.trim()) throw new Error('Specify the local meet closeout files.');
+    return resolve(base, name);
+  };
+  return {
+    archiveDirectory: local(files.archiveDirectory),
+    statementFile: local(files.statementFile),
+    custodianPublicKeyFile: local(files.custodianPublicKeyFile),
+    originalFiles: (files.originalFiles ?? []).map(local),
+  };
+}
+
+function resolvePublicationSource(base, source, meetId) {
+  if (
+    source.meetId !== meetId ||
+    typeof source.database !== 'string' ||
+    !source.database ||
+    typeof source.fileIdentity !== 'string' ||
+    !/^\d+:\d+:\d+$/.test(source.fileIdentity)
+  )
+    throw new Error('Register the Director publication source with publication-source.mjs.');
+  return { database: resolve(base, source.database), fileIdentity: source.fileIdentity };
+}
+
+/** Read-only modes retain the original optional settings and never open these files. */
+function resolveActiveSettings(config, base, localFile) {
+  if (config.meetCloseout) config.meetCloseout = resolveMeetCloseout(base, config.meetCloseout);
+  if (config.directorPublicationSource)
+    config.directorPublicationSource = resolvePublicationSource(base, config.directorPublicationSource, config.meetId);
+  if (config.venueSync !== undefined) config.venueSync = readVenueConfig(localFile('venueSync'), config);
+  if (config.venueRecordExchange) config.venueRecordKeys = readVenueRecordKeys(base, config);
+}
+
 /**
  * Reads the service configuration, checks it and resolves its local files, and reads the TLS certificate, key
  * and CA. A personal profile (`profile: "solo"`) is returned as read; solo.mjs checks it.
@@ -133,34 +167,6 @@ export function readNodeConfig(filename) {
   config.database = localFile('database');
   config.grants = localFile('grants');
   if (config.authorityApprovals !== undefined) config.authorityApprovals = localFile('authorityApprovals');
-  if (config.meetCloseout && config.mode === 'ACTIVE') {
-    const files = config.meetCloseout;
-    const local = (name) => {
-      if (typeof name !== 'string' || !name.trim()) throw new Error('Specify the local meet closeout files.');
-      return resolve(base, name);
-    };
-    config.meetCloseout = {
-      archiveDirectory: local(files.archiveDirectory),
-      statementFile: local(files.statementFile),
-      custodianPublicKeyFile: local(files.custodianPublicKeyFile),
-      originalFiles: (files.originalFiles ?? []).map(local),
-    };
-  }
-  if (config.directorPublicationSource && config.mode === 'ACTIVE') {
-    const source = config.directorPublicationSource;
-    if (
-      source.meetId !== config.meetId ||
-      typeof source.database !== 'string' ||
-      !source.database ||
-      typeof source.fileIdentity !== 'string' ||
-      !/^\d+:\d+:\d+$/.test(source.fileIdentity)
-    )
-      throw new Error('Register the Director publication source with publication-source.mjs.');
-    config.directorPublicationSource = { database: resolve(base, source.database), fileIdentity: source.fileIdentity };
-  }
-  if (config.venueSync !== undefined && config.mode === 'ACTIVE')
-    config.venueSync = readVenueConfig(localFile('venueSync'), config);
-  if (config.venueRecordExchange && config.mode === 'ACTIVE')
-    config.venueRecordKeys = readVenueRecordKeys(base, config);
+  if (config.mode === 'ACTIVE') resolveActiveSettings(config, base, localFile);
   return { config: Object.freeze(config), tls };
 }
