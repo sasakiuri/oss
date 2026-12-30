@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 
 import appIcon from '../../resources/appIcon.png';
-import type { AudienceState } from '../shared/model';
+import type { AudienceState, ScreenConfig, SnapshotEntry } from '../shared/model';
 
 import { Clock } from './audience/Clock';
 import { audienceLayout, audiencePage } from './audience/layout';
@@ -10,6 +10,75 @@ import { Ranking } from './audience/Ranking';
 import { TargetCard } from './audience/TargetCard';
 import { useAudienceDisplay } from './useAudienceDisplay';
 import { publicationLabel } from './viewModel';
+
+function AudienceHeader({
+  name,
+  entry,
+  mixed,
+  resultRows,
+  now,
+}: {
+  name: string;
+  entry: SnapshotEntry | undefined;
+  mixed: boolean | undefined;
+  resultRows: boolean;
+  now: number;
+}) {
+  const ranking = entry?.snapshot.ranking;
+  const published = resultRows && ranking?.kind === 'competition' ? ranking : null;
+  return (
+    <header className="audience-header">
+      <div className="audience-brand">
+        <img className="brand-symbol" src={appIcon} alt="" /> Saika <span>Vista</span>
+      </div>
+      <div className="audience-event">
+        <strong>{entry?.snapshot.label || name}</strong>
+        <span>
+          {published
+            ? published.scope
+            : mixed
+              ? 'Multiple sessions'
+              : entry?.snapshot.phase || 'Waiting for competition'}
+        </span>
+      </div>
+      {entry && !published && <Clock clock={entry.snapshot.clock} entry={entry} now={now} />}
+    </header>
+  );
+}
+
+function filterLabel(config: ScreenConfig) {
+  if (config.shotFilter === 'all') return 'All shots';
+  if (config.shotFilter === 'series') return 'Current series';
+  return `Recent ${config.recentShots} shots`;
+}
+
+const AudienceFooter = memo(function AudienceFooter({
+  config,
+  resultRows,
+  page,
+  pages,
+}: {
+  config: ScreenConfig;
+  resultRows: boolean;
+  page: number;
+  pages: number;
+}) {
+  return (
+    <footer className="audience-footer">
+      <span>{config.name}</span>
+      {!resultRows && (
+        <>
+          <span>
+            {filterLabel(config)} · {config.zoom === 1 ? 'Full target' : `${config.zoom}× zoom`}
+          </span>
+          <span>
+            Page {page + 1} / {pages}
+          </span>
+        </>
+      )}
+    </footer>
+  );
+});
 
 export function AudienceView({
   state,
@@ -24,28 +93,10 @@ export function AudienceView({
   const layout = useMemo(() => audienceLayout(config, entries), [config, entries]);
   const { resultRows, slots } = layout;
   const { page, columns, rows, visible, mixed, selectedEntry, rankingEntry } = audiencePage(layout, elapsed, now);
-  const competitionResults = resultRows && selectedEntry?.snapshot.ranking?.kind === 'competition';
   return (
     <main className={`audience view-${config.view}`}>
       {!config.standby && (
-        <header className="audience-header">
-          <div className="audience-brand">
-            <img className="brand-symbol" src={appIcon} alt="" /> Saika <span>Vista</span>
-          </div>
-          <div className="audience-event">
-            <strong>{selectedEntry?.snapshot.label || config.name}</strong>
-            <span>
-              {competitionResults
-                ? selectedEntry.snapshot.ranking!.scope
-                : mixed
-                  ? 'Multiple sessions'
-                  : selectedEntry?.snapshot.phase || 'Waiting for competition'}
-            </span>
-          </div>
-          {selectedEntry && !competitionResults && (
-            <Clock clock={selectedEntry.snapshot.clock} entry={selectedEntry} now={now} />
-          )}
-        </header>
+        <AudienceHeader name={config.name} entry={selectedEntry} mixed={mixed} resultRows={resultRows} now={now} />
       )}
       {config.standby ? (
         <section className="standby">
@@ -78,19 +129,7 @@ export function AudienceView({
         </>
       )}
       {!config.standby && (
-        <footer className="audience-footer">
-          <span>{config.name}</span>
-          {!resultRows && (
-            <span>
-              {`${config.shotFilter === 'all' ? 'All shots' : config.shotFilter === 'series' ? 'Current series' : `Recent ${config.recentShots} shots`} · ${config.zoom === 1 ? 'Full target' : `${config.zoom}× zoom`}`}
-            </span>
-          )}
-          {!resultRows && (
-            <span>
-              Page {page.page + 1} / {page.pages}
-            </span>
-          )}
-        </footer>
+        <AudienceFooter config={config} resultRows={resultRows} page={page.page} pages={page.pages} />
       )}
       {state.identifyUntil > now && (
         <div className="identify-overlay">

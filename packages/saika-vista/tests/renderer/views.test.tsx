@@ -614,6 +614,22 @@ describe('audience presentation integrity', () => {
     expect(screen.getByText(/Match total/).parentElement?.querySelector('strong')).toHaveTextContent(/^0$/);
   });
 
+  it('keeps the view, zoom and page labels in sync when switching to result rows', () => {
+    const source = entry();
+    const config = { ...screenConfig(), zoom: 1, shotFilter: 'all' as const };
+    const value = { config, entries: [source], identifyUntil: 0 };
+    const { container, rerender } = render(<AudienceView state={value} />);
+    const footer = container.querySelector('.audience-footer')!;
+    expect(footer).toHaveTextContent('All shots · Full target');
+    expect(footer).toHaveTextContent('Page 1 / 1');
+    rerender(<AudienceView state={{ ...value, config: { ...config, shotFilter: 'series', zoom: 2 } }} />);
+    expect(footer).toHaveTextContent('Current series · 2× zoom');
+    rerender(<AudienceView state={{ ...value, config: { ...config, shotFilter: 'recent', recentShots: 3 } }} />);
+    expect(footer).toHaveTextContent('Recent 3 shots · Full target');
+    rerender(<AudienceView state={{ ...value, config: { ...config, view: 'ranking' } }} />);
+    expect(footer.textContent).toBe(config.name);
+  });
+
   it('ticks the clock independently and redraws targets on filtering, zoom and corrections', () => {
     const current = entry();
     const now = current.receivedAt;
