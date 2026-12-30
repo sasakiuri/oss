@@ -21,8 +21,11 @@ export function utcTermState({ validFrom, validUntil }, now) {
 }
 
 export function addUtcMilliseconds(instant, milliseconds) {
-  const shifted = new Date(utcMilliseconds(instant) + milliseconds).toISOString();
-  return shifted.slice(0, -1) + submillisecondDigits(instant) + 'Z';
+  const shifted = new Date(utcMilliseconds(instant) + milliseconds);
+  // Extended ISO years cannot be filed as wire timestamps or ordered by utcInstantKey.
+  const year = shifted.getUTCFullYear();
+  if (!(year >= 0 && year <= 9999)) throw new RangeError('The UTC year must be between 0000 and 9999.');
+  return shifted.toISOString().slice(0, -1) + submillisecondDigits(instant) + 'Z';
 }
 
 /** Compare a whole-millisecond margin without rounding either UTC instant. */

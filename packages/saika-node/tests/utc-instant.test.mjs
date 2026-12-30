@@ -8,6 +8,13 @@ import { addUtcMilliseconds, elapsedAtLeast, utcClockTick, utcTermState } from '
 const instant = (digits) => '2026-12-01T12:00:00.' + digits + 'Z';
 const start = Date.parse(instant('000'));
 
+test('time arithmetic stays inside the four-digit UTC years used by the ledger', () => {
+  assert.equal(addUtcMilliseconds('0000-01-01T00:00:00.0011Z', -1), '0000-01-01T00:00:00.0001Z');
+  assert.equal(addUtcMilliseconds('9999-12-31T23:59:59.9981Z', 1), '9999-12-31T23:59:59.9991Z');
+  assert.throws(() => addUtcMilliseconds('0000-01-01T00:00:00Z', -1), /UTC year/);
+  assert.throws(() => addUtcMilliseconds('9999-12-31T23:59:59.999Z', 1), /UTC year/);
+});
+
 test('terms start and expire at the first whole tick at or after the original instant', () => {
   const term = { validFrom: instant('00100000000'), validUntil: instant('00200000001') };
   assert.equal(utcClockTick(term.validFrom), start + 1);

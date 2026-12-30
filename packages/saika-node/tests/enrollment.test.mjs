@@ -162,6 +162,7 @@ test('operator-verified enrollment and revocation', async (t) => {
     const inspect = (end = plannedEnd, cert = localCertificate) =>
       enroll('check-window', { ...windowOpts, plannedEnd: end, certificate: cert });
     assert.deepEqual(inspect().issues, ['GRANT_NOT_ISSUED']);
+    assert.throws(() => inspect('9999-12-31T00:00:00Z'), /UTC year/);
     enroll('issue', { ...windowOpts, certificate: localCertificate, tokenFile: file('window.token') });
     const saved = readFileSync(file('window-grants.json'));
     const report = JSON.parse((await invoke(process.execPath, args)).stdout);
