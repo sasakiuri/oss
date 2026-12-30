@@ -83,6 +83,13 @@ describe('Markdown catalog', () => {
     expect(doc.markdown).not.toContain('description:');
     expect(() => parseDocument('TEST.md', '---\ntitle: 42\n---\n本文')).toThrow();
   });
+  it('normalizes a YAML publication date and accepts a quoted update on the same day', () => {
+    const read = (updated: string) =>
+      parseDocument('GUIDE.md', `---\npublished: 2024-02-29\nupdated: "${updated}"\n---\n# Guide`).record;
+    expect(read('2024-02-29')).toMatchObject({ published: '2024-02-29', updated: '2024-02-29' });
+    expect(() => read('2024-02-28')).toThrow(/updated must not precede published/);
+    expect(() => read('2024-02-30')).toThrow();
+  });
   it('rejects malformed YAML again when the same file is read on a later scan', () => {
     const invalid = '---\ntitle: [invalid\n---\n\nParagraph';
     const read = () => parseDocument('INVALID.md', invalid);
@@ -120,6 +127,42 @@ describe('Markdown catalog', () => {
     expect(index.search('offline').map(({ id }) => id)).toEqual(['/director/operations/#確認']);
     expect(index.search('受付番号')[0]?.id).toBe('/director/operations/#確認-1');
     expect(index.search('verify')[0]?.id).toBe('/director/operations/#確認-1');
+  });
+  it('indexes headings under an explicit title and keeps only document links in the manual index', () => {
+    const { record, links } = parseDocument(
+      'INDEX.md',
+      [
+        '---',
+        'title: Manual',
+        '---',
+        '# Outline',
+        'First section.',
+        '## [Guides](README.md)',
+        '[Start](guide/START.md) and [details](guide/START.md#setup)',
+        '### Guides',
+        '[Contact][contact]',
+        '',
+        '[contact]: HELP.md',
+      ].join('\n'),
+    );
+    expect(record.contents).toEqual([
+      {
+        title: 'Guides',
+        items: [
+          { href: '/', title: 'Guides' },
+          { href: '/guide/start/', title: 'Start' },
+        ],
+      },
+      { title: 'Guides', items: [] },
+    ]);
+    expect(links).toEqual(['/', '/guide/start/', '/guide/start/#setup', '/help/']);
+    expect(record.searchSections.map(({ id, section }) => [id, section])).toEqual([
+      ['/documents/', ''],
+      ['/documents/#outline', 'Outline'],
+      ['/documents/#guides', 'Guides'],
+      ['/documents/#guides-1', 'Guides'],
+    ]);
+    expect(record.searchSections[1]).toMatchObject({ title: 'Manual', text: 'First section.' });
   });
   it('supports documents without a title and extracts reference-style links', () => {
     const { record: doc, links } = parseDocument('TEST.md', '[手順][guide]\n\n[guide]: ./GETTING_STARTED.md');

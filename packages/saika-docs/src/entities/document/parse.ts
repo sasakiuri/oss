@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import GithubSlugger from 'github-slugger';
 import matter from 'gray-matter';
+import type { Nodes, Root } from 'mdast';
 import { toString } from 'mdast-util-to-string';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
@@ -37,21 +38,26 @@ export interface ParsedDocument {
   links: string[];
 }
 
-export function parseDocument(sourcePath: string, source: string): ParsedDocument {
-  // Passing options disables gray-matter's process-wide cache of every edit, including failed parses.
-  const { content, data } = matter(source, {});
-  const metadata = metadataSchema.parse(data);
-  const tree = markdownParser.parse(content);
+function isSearchContent(node: Nodes): boolean {
+  return (
+    node.type === 'paragraph' ||
+    node.type === 'tableCell' ||
+    node.type === 'math' ||
+    (node.type === 'code' && !diagramFormats.has(codeMeta(node).language))
+  );
+}
+
+/** Keep headings, index entries and search sections in the same Markdown traversal order. */
+function scanDocument(tree: Root, sourcePath: string, href: string, initialTitle: string | undefined) {
+  let title = initialTitle;
   const slugger = new GithubSlugger();
   const headings: DocumentRecord['headings'] = [];
-  let title = metadata.title;
   const links: string[] = [];
   // INDEX.md defines the reading order for guides beyond the main entry points.
   const contents: NavigationGroup[] | undefined = sourcePath === 'INDEX.md' ? [] : undefined;
-  const href = documentHref(sourcePath);
   const overview = { id: href, section: '', text: '' };
   let section = overview;
-  const sections = [section];
+  const sections = [overview];
   visit(tree, (node) => {
     if (node.type === 'link' || node.type === 'definition') {
       const target = resolveDocLink(node.url, sourcePath);
@@ -59,6 +65,7 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
       if (node.type === 'link' && target.startsWith('/') && !/[?#]/.test(target)) {
         contents?.at(-1)?.items.push({ href: target, title: toString(node) });
       }
+      return;
     }
     if (node.type === 'heading') {
       const text = toString(node);
@@ -70,17 +77,30 @@ export function parseDocument(sourcePath: string, source: string): ParsedDocumen
       if (headings.length === 1 && node.depth === 1 && title === text) return;
       section = { id: `${href}#${id}`, section: text, text: '' };
       sections.push(section);
-    } else if (
-      node.type === 'paragraph' ||
-      node.type === 'tableCell' ||
-      node.type === 'math' ||
-      (node.type === 'code' && !diagramFormats.has(codeMeta(node).language))
-    ) {
+      return;
+    }
+    if (isSearchContent(node)) {
       // Keep adjacent cells and list items separate, including inside block quotes.
       section.text += (section.text ? '\n' : '') + toString(node, { includeHtml: false });
     }
   });
-  const documentTitle = title ?? sourcePath;
+  return { title: title ?? sourcePath, headings, links, contents, overview, sections };
+}
+
+export function parseDocument(sourcePath: string, source: string): ParsedDocument {
+  // Passing options disables gray-matter's process-wide cache of every edit, including failed parses.
+  const { content, data } = matter(source, {});
+  const metadata = metadataSchema.parse(data);
+  const tree = markdownParser.parse(content);
+  const href = documentHref(sourcePath);
+  const {
+    title: documentTitle,
+    headings,
+    links,
+    contents,
+    overview,
+    sections,
+  } = scanDocument(tree, sourcePath, href, metadata.title);
   let description = metadata.description;
   // Changesets generates a package heading followed by version lists, with no introduction.
   // Keep the original Markdown and its heading IDs intact for repository and book links.
