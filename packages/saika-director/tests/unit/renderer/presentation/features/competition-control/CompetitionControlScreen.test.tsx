@@ -586,6 +586,8 @@ describe('CompetitionControlScreen', () => {
     expect(screen.getByRole('button', { name: 'Championship Assignment Test' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Reset session' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Retry cleanup' })).toBeEnabled();
+    const phases = screen.getByRole('list', { name: 'Competition phases' });
+    expect(within(phases).getByRole('listitem', { current: 'step' })).toHaveTextContent('Complete');
     expect(screen.getByRole('button', { name: 'Start sighting (10 min)' })).toBeDisabled();
   });
 
@@ -949,6 +951,8 @@ describe('CompetitionControlScreen', () => {
     );
 
     const startButton = await screen.findByRole('button', { name: 'Start match (75 min)' });
+    const phases = screen.getByRole('list', { name: 'Competition phases' });
+    expect(within(phases).getByRole('listitem', { current: 'step' })).toHaveTextContent('Sighting');
     await waitFor(() => expect(startButton).toBeEnabled());
     fireEvent.click(startButton);
 

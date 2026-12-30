@@ -41,15 +41,41 @@ type Commands = Pick<
   | 'endSighting'
   | 'advanceSeries'
 >;
-const COMPETITION_PHASE_STEPS = [
+
+type CompetitionPhase = MqttControlSnapshotDto['competitions'][number]['phase'];
+
+const COMPETITION_PHASE_STEPS: ReadonlyArray<{ label: string; phases: readonly CompetitionPhase[] }> = [
   { label: 'Setup', phases: ['NOT_STARTED'] },
   { label: 'Sighting', phases: ['SIGHTING', 'SIGHTING_COMPLETE'] },
   { label: 'Match', phases: ['MATCH'] },
   { label: 'Complete', phases: ['MATCH_COMPLETE'] },
-] as const;
+];
 
-function phaseStepIndex(phase: string | undefined): number {
-  return COMPETITION_PHASE_STEPS.findIndex((step) => (step.phases as readonly string[]).includes(phase ?? ''));
+function CompetitionPhases({ phase }: { phase: CompetitionPhase }) {
+  const currentPhaseIndex = COMPETITION_PHASE_STEPS.findIndex((step) => step.phases.includes(phase));
+  return (
+    <ol aria-label="Competition phases" className="mt-4 grid grid-cols-4 border-b border-vscode-border">
+      {COMPETITION_PHASE_STEPS.map((step, index) => {
+        const completed = currentPhaseIndex > index;
+        const current = currentPhaseIndex === index;
+        return (
+          <li
+            key={step.label}
+            aria-current={current ? 'step' : undefined}
+            className={`flex min-w-0 flex-col gap-0.5 border-t-2 px-2 py-2 ${
+              current
+                ? 'border-t-vscode-primary bg-vscode-primary/[0.07] text-vscode-text'
+                : completed
+                  ? 'border-t-vscode-success text-vscode-text-muted'
+                  : 'border-t-transparent text-vscode-dimmed'
+            }`}
+          >
+            <span className="truncate text-xs font-medium">{step.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 function formatTimerDuration(seconds: number): string {
@@ -91,7 +117,6 @@ export function CompetitionRunPanel({
     commands;
   const { lanes } = snapshot;
   const controls = runControlState(selection, { baseControlsDisabled, setupPending });
-  const currentPhaseIndex = phaseStepIndex(activeCompetition?.phase);
   return (
     <Card className={`min-w-0 self-start lg:col-start-2 lg:row-start-1 ${singleOperator ? '' : 'lg:sticky lg:top-4'}`}>
       <div className="mb-4">
@@ -130,27 +155,7 @@ export function CompetitionRunPanel({
 
       {activeCompetition && (
         <>
-          <ol aria-label="Competition phases" className="mt-4 grid grid-cols-4 border-b border-vscode-border">
-            {COMPETITION_PHASE_STEPS.map((step, index) => {
-              const completed = currentPhaseIndex > index;
-              const current = currentPhaseIndex === index;
-              return (
-                <li
-                  key={step.label}
-                  aria-current={current ? 'step' : undefined}
-                  className={`flex min-w-0 flex-col gap-0.5 border-t-2 px-2 py-2 ${
-                    current
-                      ? 'border-t-vscode-primary bg-vscode-primary/[0.07] text-vscode-text'
-                      : completed
-                        ? 'border-t-vscode-success text-vscode-text-muted'
-                        : 'border-t-transparent text-vscode-dimmed'
-                  }`}
-                >
-                  <span className="truncate text-xs font-medium">{step.label}</span>
-                </li>
-              );
-            })}
-          </ol>
+          <CompetitionPhases phase={activeCompetition.phase} />
 
           <div className="mt-4 border-t border-vscode-border pt-3">
             <details open={!singleOperator || pendingJoinLaneIds.length > 0}>
