@@ -328,6 +328,19 @@ export function verifyAppliedReceipt(
   return expected;
 }
 
+/**
+ * Both entry reports and manual outcomes advance one effect at a time.
+ * Callers handle exact replays before checking a new revision.
+ * @param {{ status: string, revision: string } | null | undefined} previous
+ * @param {string} revision
+ */
+export function requireNextApplicationRevision(previous, revision) {
+  requireValue(
+    previous?.status !== 'APPLIED' && revision === String(BigInt(previous?.revision ?? '0') + 1n),
+    'APPLICATION_REVISION_STALE',
+  );
+}
+
 /** Verifies that the confirmed receipt IDs match the expected set exactly. */
 export function requireReceiptSet(expectedIds, actualIds, extra = true) {
   requireValue(

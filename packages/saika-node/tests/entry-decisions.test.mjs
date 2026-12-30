@@ -237,6 +237,10 @@ for (const scenario of ['filed entry', 'absent entry', 'local owner'])
     assert.throws(() => edition(0, resultA, 'DSQ', receipt(0, 'APPLIED', '1', '2'))(), {
       code: 'ENTRY_OUTCOME_MISMATCH',
     });
+    // Each entry starts at revision one, independently of the other effects.
+    assert.throws(edition(0, resultA, 'DNF', receipt(0, 'APPLIED', '2', '2')), {
+      code: 'APPLICATION_REVISION_STALE',
+    });
     const appliedA = edition(0, resultA, 'DNF', receipt(0, 'APPLIED', '1', '2'));
     appliedA();
     assert.equal(desk().decisionEffectStatus, 'PARTIALLY_APPLIED');
@@ -249,6 +253,9 @@ for (const scenario of ['filed entry', 'absent entry', 'local owner'])
       code: 'RESULT_CASE_REVIEW_PENDING',
     });
     assert.throws(() => confirm(reports()), { code: 'APPLICATION_RECEIPT_SET_MISMATCH' });
+    assert.throws(edition(1, resultB, 'DSQ', receipt(1, 'APPLIED', '3', '3')), {
+      code: 'APPLICATION_REVISION_STALE',
+    });
     const appliedB = edition(1, resultB, 'DSQ', receipt(1, 'APPLIED', '2', '3'));
     appliedB();
     const applied = reports().filter(

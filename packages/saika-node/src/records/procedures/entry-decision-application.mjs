@@ -14,6 +14,7 @@ import {
   confirmRecordedApplication,
   matchesDecisionOutbox,
   requireCurrentApplicationDecision,
+  requireNextApplicationRevision,
   requireReceiptSet,
   requireRecord,
   saveNextRecord,
@@ -69,10 +70,7 @@ function verifyEntryReport({ order, edition, row, previous, venues }) {
     );
     return false;
   }
-  requireValue(
-    previous?.status !== 'APPLIED' && receipt.applicationRevision === String(BigInt(previous?.revision ?? '0') + 1n),
-    'APPLICATION_REVISION_STALE',
-  );
+  requireNextApplicationRevision(previous, receipt.applicationRevision);
   requireValue(
     venues.matchesEntry(input, row.resultRevisionId) && venues.heldEntryThrough(input, edition.previousSubmissionId),
     'TARGET_REVISION_STALE',

@@ -23,6 +23,7 @@ import {
   matchesDecisionOutbox,
   requireCurrentApplicationDecision,
   requireEffectOwnerMandate,
+  requireNextApplicationRevision,
   requireReceiptSet,
   requireRecord,
   unresolvedConflict,
@@ -316,10 +317,7 @@ function manualOutcome(
     json_extract(record,'$.status') AS status ${effectRecords} ORDER BY rowid DESC LIMIT 1`,
     )
     .get(...key);
-  requireValue(
-    last?.status !== 'APPLIED' && receipt.applicationRevision === String(BigInt(last?.revision ?? '0') + 1n),
-    'APPLICATION_REVISION_STALE',
-  );
+  requireNextApplicationRevision(last, receipt.applicationRevision);
   requireValue(
     status.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
       outbox.applicationState === status.effectStatus &&
