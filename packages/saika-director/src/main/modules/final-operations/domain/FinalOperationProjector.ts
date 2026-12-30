@@ -51,7 +51,8 @@ export function projectFinalOperation(
   entries: readonly FinalOperationEntry[],
   shootOffShots: readonly FinalOperationShootOffShot[] = [],
 ): FinalOperationProjection {
-  const orderedEntries = [...entries].sort(compareEntry);
+  // The repository supplies journal order. Neither recordedAt nor a random ID orders retries.
+  const orderedEntries = [...entries];
   const orderedShots = [...shootOffShots].sort(compareShot);
   if (orderedEntries.some((entry) => entry.entryType === 'ABORTED')) {
     return {
@@ -211,10 +212,6 @@ function pendingStep(run: FinalOperationRun, step: RuleCommandScriptStep): Final
 function scheduledFor(run: FinalOperationRun, step: RuleCommandScriptStep): string | null {
   if (step.timing.mode !== 'SCHEDULED_START_OFFSET') return null;
   return new Date(new Date(run.scheduledStartAt).getTime() + step.timing.offsetSeconds * 1000).toISOString();
-}
-
-function compareEntry(left: FinalOperationEntry, right: FinalOperationEntry): number {
-  return left.recordedAt.localeCompare(right.recordedAt) || left.id.localeCompare(right.id);
 }
 
 function compareShot(left: FinalOperationShootOffShot, right: FinalOperationShootOffShot): number {

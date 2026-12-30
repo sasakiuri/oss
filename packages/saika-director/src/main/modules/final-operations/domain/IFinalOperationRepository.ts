@@ -87,7 +87,9 @@ export interface IFinalOperationRepository {
   insertRun(run: FinalOperationRun): void;
   appendEntry(entry: FinalOperationEntry): void;
   findRunById(id: string): FinalOperationRun | null;
+  /** The last run appended for this competition, regardless of clock corrections. */
   findLatestRunByCompetition(competitionId: string): FinalOperationRun | null;
+  /** Entries in ledger order, including repeated attempts recorded in the same millisecond. */
   findEntriesByRun(runId: string): FinalOperationEntry[];
   appendShootOffShot(shot: FinalOperationShootOffShot): void;
   findShootOffShotsByRun(runId: string): FinalOperationShootOffShot[];

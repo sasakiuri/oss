@@ -118,18 +118,14 @@ export class SqliteFinalOperationRepository implements IFinalOperationRepository
 
   findLatestRunByCompetition(competitionId: string): FinalOperationRun | null {
     const row = this.db
-      .prepare(
-        'SELECT * FROM final_operation_runs WHERE competition_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
-      )
+      .prepare('SELECT * FROM final_operation_runs WHERE competition_id = ? ORDER BY rowid DESC LIMIT 1')
       .get(competitionId) as RunRow | undefined;
     return row ? toRun(row) : null;
   }
 
   findEntriesByRun(runId: string): FinalOperationEntry[] {
     return (
-      this.db
-        .prepare('SELECT * FROM final_operation_entries WHERE run_id = ? ORDER BY recorded_at, rowid')
-        .all(runId) as EntryRow[]
+      this.db.prepare('SELECT * FROM final_operation_entries WHERE run_id = ? ORDER BY rowid').all(runId) as EntryRow[]
     ).map(toEntry);
   }
 

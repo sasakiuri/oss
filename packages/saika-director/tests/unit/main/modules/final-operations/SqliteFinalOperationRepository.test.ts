@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 
 import { ISSF_2026_RULE_PACKS, JRSF_2026_RULE_PACKS, RulePackRegistry } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FinalOperationService } from '@/main/modules/final-operations';
+import { projectFinalOperation } from '@/main/modules/final-operations/domain/FinalOperationProjector';
 import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
 import type { FinalOperationRunDto } from '@/shared/ipc/contracts';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
@@ -36,7 +37,10 @@ describe('SqliteFinalOperationRepository', () => {
     );
   });
 
-  afterEach(() => database.close());
+  afterEach(() => {
+    vi.useRealTimers();
+    database.close();
+  });
 
   it('validates participant selection in the entire stored script before returning a run', () => {
     const run = service.create({
@@ -117,6 +121,57 @@ describe('SqliteFinalOperationRepository', () => {
         .prepare('SELECT metadata_json FROM final_operation_entries WHERE run_id = ? AND entry_type = ?')
         .get(runId, entryType) as { metadata_json: string }
     ).metadata_json;
+
+  it('still finds the active run and refuses a duplicate when the venue clock moves back', () => {
+    const input = {
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S_FINAL',
+      scheduledStartAt: '2026-09-11T00:00:00.000Z',
+      officialName: 'Recorder',
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.parse(input.scheduledStartAt);
+    vi.setSystemTime(start);
+    const previous = service.create(input);
+    service.abort({ runId: previous.id, officialName: input.officialName, reason: 'Previous run closed' });
+    vi.setSystemTime(start - 1000);
+    const active = service.create(input);
+    expect(service.getByCompetition(input.competitionId)?.id).toBe(active.id);
+    expect(() => service.create(input)).toThrow(/already has an active/);
+  });
+
+  it('keeps the confirmation and retries in ledger order across clock corrections', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const scheduledStartAt = '2026-09-11T00:00:00.000Z';
+    const start = Date.parse(scheduledStartAt);
+    vi.setSystemTime(start);
+    const run = service.create({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S_FINAL',
+      scheduledStartAt,
+      officialName: 'Recorder',
+    });
+    const common = { runId: run.id, officialName: 'Recorder' };
+    const confirmed = service.confirmStep({ ...common, stepId: run.currentStep!.step.id });
+    const confirmationEntryId = confirmed.currentStep!.confirmationEntryId!;
+    for (const [index, status] of (['ERROR', 'DONE'] as const).entries()) {
+      vi.setSystemTime(start - (index + 1) * 1000);
+      service.recordExecution({ ...common, confirmationEntryId, status, statement: status });
+    }
+    const history = repository.findEntriesByRun(run.id);
+    expect(history.map((entry) => entry.executionStatus)).toEqual([null, 'ERROR', 'DONE']);
+    const read = service.getByCompetition(COMPETITION_ID)!;
+    expect(read.entries.map((entry) => entry.id)).toEqual(history.map((entry) => entry.id));
+    expect(read.steps[0]!.executionAttempts.map((attempt) => attempt.status)).toEqual(['ERROR', 'DONE']);
+
+    // Make the retry IDs sort opposite to their actual order within one clock tick.
+    const sameTick = projectFinalOperation(repository.findRunById(run.id)!, [
+      history[0]!,
+      { ...history[1]!, recordedAt: scheduledStartAt, id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' },
+      { ...history[2]!, recordedAt: scheduledStartAt, id: '00000000-0000-4000-8000-000000000000' },
+    ]);
+    expect(sameTick.entries.map((entry) => entry.executionStatus)).toEqual([null, 'ERROR', 'DONE']);
+  });
 
   it('reads execution attempts without a command ID and the subsequent abort in ledger order', () => {
     const run = service.create({
