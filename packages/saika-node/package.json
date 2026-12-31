@@ -26,9 +26,9 @@
     "@sasakiuri/saika-protocol": "*",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "mqtt": "^5.15.2",
+    "mqtt": "^5.18.1",
     "saxes": "^6.0.0",
-    "ws": "^8.21.3"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@sasakiuri/eslint-config": "*",
